@@ -134,3 +134,40 @@ func TestLoadSettingsQuoteCustom(t *testing.T) {
 		t.Errorf("caps: prefix %d terms %d", len([]rune(s.QuotePrefix)), len([]rune(s.QuoteTerms)))
 	}
 }
+
+func TestLoadSettingsClient(t *testing.T) {
+	h := newFakeHost(t)
+	goodKey, goodHook := "sk_test_"+strings.Repeat("a", 24), "whsec_"+strings.Repeat("b", 24)
+	for _, c := range []struct {
+		name, raw string
+		days      []int
+		early     bool
+		text      string
+		ready     bool
+	}{
+		{"defaults", `{}`, []int{3, 7}, false, defaultEarlyStartText, false},
+		{"explicit empty days", `{"follow_up_days":[]}`, []int{}, false, defaultEarlyStartText, false},
+		{"null days", `{"follow_up_days":null}`, []int{3, 7}, false, defaultEarlyStartText, false},
+		{"range, duplicates and order", `{"follow_up_days":[9,0,3,61,9,-2,1]}`, []int{1, 3, 9}, false, defaultEarlyStartText, false},
+		{"at most five", `{"follow_up_days":[7,6,5,4,3,2,1]}`, []int{1, 2, 3, 4, 5}, false, defaultEarlyStartText, false},
+		{"blank early text", `{"early_start_request":true,"early_start_text":"  "}`, []int{3, 7}, true, defaultEarlyStartText, false},
+		{"custom early text", `{"early_start_text":"Start now"}`, []int{3, 7}, false, "Start now", false},
+		{"early text cap", `{"early_start_text":"` + strings.Repeat("é", 400) + `"}`, []int{3, 7}, false, strings.Repeat("é", 300), false},
+		{"good stripe values", `{"stripe_secret_key":"` + goodKey + `","stripe_webhook_secret":"` + goodHook + `"}`, []int{3, 7}, false, defaultEarlyStartText, true},
+		{"only the key", `{"stripe_secret_key":"` + goodKey + `"}`, []int{3, 7}, false, defaultEarlyStartText, false},
+		{"bad stripe values", `{"stripe_secret_key":"pk_test_aaaaaaaaaaaa","stripe_webhook_secret":"whsec_short"}`, []int{3, 7}, false, defaultEarlyStartText, false},
+	} {
+		h.settings = c.raw
+		s, err := loadSettings()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if !reflect.DeepEqual(s.FollowUpDays, c.days) || s.EarlyStartRequest != c.early || s.EarlyStartText != c.text || s.stripeReady() != c.ready {
+			t.Errorf("%s: days %v early %v text %.20q ready %v", c.name, s.FollowUpDays, s.EarlyStartRequest, s.EarlyStartText, s.stripeReady())
+		}
+	}
+	h.settings = `{"stripe_secret_key":"bad"}`
+	if s, _ := loadSettings(); s.StripeKey != "" {
+		t.Error("a bad Stripe key was kept")
+	}
+}

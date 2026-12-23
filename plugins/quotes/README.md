@@ -2,7 +2,7 @@
 
 Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.
 
-This version turns the answers of the forms you watch into requests in an inbox for the owner and editors, and lets you write a quote on a request, send it to the customer by email with a private link, and look at a print view of it. The customer page, acceptance, payments and the coverage check come in later versions.
+This version turns the answers of the forms you watch into requests in an inbox for the owner and editors, and lets you write a quote on a request, send it to the customer by email with a private link, and look at a print view of it. This version adds the customer page at `/quote` (it works without JavaScript): the customer opens the private link, ticks optional lines, accepts with a typed name, declines or asks for a change. A deposit is paid on Stripe Checkout and confirmed by a signed Stripe webhook, and an hourly job sends follow-ups and expires quotes nobody answered. The coverage check and review requests come in later versions.
 
 ## Use
 
@@ -17,6 +17,11 @@ This version turns the answers of the forms you watch into requests in an inbox 
 9. Change a sent quote: edit the lines and send again. That makes the next version; earlier versions stay as they were sent. Every send makes a new link and the link of the previous email stops working.
 10. If the email did not go out, the version is still saved as sent: press **Send again** to email the latest version with a new link, without a new version.
 11. Print view: `GET /admin/quotes/{id}/print` (add `?version=2` for an older version) is a page set for A4. The admin page runs in a frame that cannot open tabs or print, so the Preview and Print buttons show an on-page preview; printing on paper needs a way to open that route in its own tab from the admin (a follow-up in the host).
+12. The customer page: add a page at `/quote` with a content block whose anchor is `quotes`. The customer sees the quote, can tick or untick optional lines and press **Update total**, then **Accept this quote**. To accept they type their name and tick that they have read the quote terms; the cancellation notice and, when `early_start_request` is on, the early start tick are shown on that step. Every amount is worked out again on the server from the version that was sent. A customer can also ask for a change (you get an email and the quote stays open) or decline with a reason. A link to an older version shows that version without a form and points to the current one.
+13. Deposits: with the deposit rule `none` (or a deposit of 0) accepting moves the request to accepted at once and Stripe is not used. Otherwise set `stripe_secret_key` and `stripe_webhook_secret`, and in Stripe add a webhook endpoint for `https://<your site>/p/quotes/stripe/webhook` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. (The two async events matter for delayed methods such as Bacs or SEPA Direct Debit.) Try it in Stripe test mode first. If the signing secret is wrong every webhook is refused (the log says so) and no payment is recorded; before the plugin opens a second Checkout session it asks Stripe whether the last one was completed and, if so, does not open another. The customer is sent to Stripe's secure page and the request becomes accepted only when the signed webhook arrives; the page says so while it waits. Without both keys the customer sees that payment could not be started.
+14. Follow-ups and expiry run every hour: a quote nobody answered gets a reminder on each of the `follow_up_days` after it was sent, and once the valid-until day has ended in the site's time zone the request is marked lost as expired and the customer is told. Answering, accepting or declining stops the reminders. A quote the customer has accepted (even when the deposit is not paid yet) is never expired by the job, and neither is one with a payment session still open; the owner decides those.
+15. Have a lawyer check the cancellation notice and the early start text before you use them.
+16. Customer print copy: the accepted quote page has a "Print or save this quote" link to `GET /p/quotes/q/print?t=<token>`, the same A4 page with the extras the customer ticked. The private link is the only access control; a quote that is not accepted answers 404.
 
 Each form field is matched to a part of the request by its id (see Settings). Fields without a match are kept as plain "Label: value" text and shown on the request.
 
@@ -36,14 +41,19 @@ Each form field is matched to a part of the request by its id (see Settings). Fi
 - `quote_prefix`: put before the quote number, `Q-` by default (Q-1001). It is fixed when a quote is created.
 - `quote_terms`: terms copied onto every quote when it is sent, up to 4000 characters.
 - `cancellation_notice`: a short notice copied onto every quote when it is sent, up to 1000 characters. Empty hides it.
+- `follow_up_days`: the days after sending a quote when a reminder goes to a customer who has not answered, `[3, 7]` by default, at most five days from 1 to 60. An empty list sends none.
+- `early_start_request`: when on, the accept form offers a tick to start the work within the cancellation period. Off by default.
+- `early_start_text`: the words next to that tick, up to 300 characters, stored with each acceptance as shown. Have a lawyer check this text before you turn the tick on.
+- `stripe_secret_key`: a Stripe secret or restricted key for deposits on Stripe Checkout. It is write-only: stored, never shown again.
+- `stripe_webhook_secret`: the signing secret of the Stripe webhook endpoint. It is write-only too.
 
 ## Permissions
 
 - `db`: requests, customers and request history in the plugin's own tables.
 - `forms.read`: receive the answers of the forms named in `request_forms`; file fields arrive as references, never as files.
 - `entities.read`: show the title of the page a request came from, and read the address of the `/quote` page for the link in the quote email (later: service and area entries).
-- `mail.send`: sends the quote email with the private link to the customer (`quote_sent`). The permission was already declared in 0.1.0, so updating needs no new grant. The email, link included, appears in the site's email log, because this plugin API version cannot mark a message private. Follow-ups and owner notices come in later versions.
-- `http.fetch`: declared now for the same reason, only for api.stripe.com (and the header stripe-signature); used from a later version for deposits. This version makes no outside call.
+- `mail.send`: sends the quote email with the private link to the customer (`quote_sent`). The permission was already declared in 0.1.0, so updating needs no new grant. The email, link included, appears in the site's email log, because this plugin API version cannot mark a message private. It also sends the follow-up and expiry emails to customers, and notices to `notify_email` when a customer accepts, declines, asks a question or the deposit is paid (`owner_accepted`, `owner_declined`, `owner_asked`, `owner_paid`). Follow-up and expiry emails carry no link.
+- `http.fetch`: creates Stripe Checkout sessions on api.stripe.com only. The webhook route reads the header `stripe-signature` and checks it before anything is stored.
 - `settings`: reads the keys listed above.
 - `log`: operational lines only, never personal data.
 
@@ -61,6 +71,11 @@ Every personal field the plugin stores, why, and for how long. Nothing is kept f
 | Status history and the admin user id | Who moved a request, and when | With its request |
 | Quotes and their versions: lines, prices, tax, deposit, valid-until date, terms, cancellation notice, totals and a hash of each sent version | What was offered, unchanged once sent | With its request (deleted with it) |
 | Link token | Only its SHA-256 hash is kept, never the token or the link | With its quote |
+| Acceptance: typed name, time, hash of the version, ticked extras, the cancellation notice and early start text as shown, the early start tick, totals | Proof of what the customer agreed to | With its request |
+| Payments: Stripe session and payment ids, amount, currency, status (never card data) | To match the Stripe webhook and show the deposit | With its request |
+| Stripe event ids | To ignore a repeated webhook delivery | Until the purge job (a later version) |
+| Decline reason and a summary of a question | Shown in the status history; the full text of a question is only in the email to the owner | With its request |
+| Follow-up log: which reminders went out | So a reminder is never sent twice | With its quote |
 | Photo count and submission id | Photos stay in the form answer on the site and follow that form's own `retention_days` (365 by default); the request keeps only the count and the id | With its request |
 
 Retention: open and lost requests 12 months (`retention_open_months`), accepted requests and their customer 6 years (`retention_accepted_years`). The deletion job ships in a later version; until then nothing is deleted by the plugin.
@@ -75,6 +90,9 @@ Retention: open and lost requests 12 months (`retention_open_months`), accepted 
 - Money is whole minor units. A line is quantity times price, rounded half away from zero to a minor unit; tax and a percent deposit are rounded the same way. Quantities have up to two decimals.
 - A quote with a negative total cannot be sent. Terms are copied from Settings at the moment of sending and cannot be edited per quote.
 - Printing from the admin shows a preview only (see Use).
+- A question to the quote is at most 2000 characters, a decline detail 500 and a typed name 200.
+- A Checkout link lasts 1 hour; the quote page makes a new one when the customer asks.
+- Follow-ups are at most 5 days, each from 1 to 60. The hourly job handles 20 quotes per kind (follow-ups, expiry) per run.
 - Needs Hatamoto with plugin API 0.30 or later (`sdk` `^0.30`).
 
 ## Build

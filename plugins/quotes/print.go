@@ -28,6 +28,9 @@ type printView struct {
 	TaxLabel                          string
 	IncludesTax, ShowTax, ShowDeposit bool
 	Terms, Notice                     string
+	// The acceptance record, set on an accepted customer copy.
+	Accepted                          bool
+	AcceptedBy, AcceptedAt, EarlyText string
 }
 
 // formatQty writes hundredths as a quantity: 1400 is "14", 150 is "1.5".
@@ -51,9 +54,28 @@ func longDate(s string) string {
 	return t.Format("2 January 2006")
 }
 
+// shortDate writes YYYY-MM-DD in the given layout ("2 Jan"); anything else is
+// returned as is.
+func shortDate(s, layout string) string {
+	if len(s) > 10 {
+		s = s[:10]
+	}
+	t, err := time.Parse(dateLayout, s)
+	if err != nil {
+		return s
+	}
+	return t.Format(layout)
+}
+
 // buildPrintView lays out one version. A draft is priced from the settings, a
 // sent version from the figures frozen in it.
 func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error) {
+	return buildPrintViewAs(q, v, s, formatMoney, "Tax")
+}
+
+// buildPrintViewAs is buildPrintView with the money writer and the name of the
+// tax row chosen by the caller: the customer copy reads like the quote page.
+func buildPrintViewAs(q *quoteRow, v *quoteVersion, s settings, money func(int64, string) string, taxName string) (printView, error) {
 	draft := v.SentAt == ""
 	cur, taxBP, inclusive := v.Currency, v.TaxRateBP, v.PricesIncludeTax
 	var t totals
@@ -70,9 +92,9 @@ func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error)
 	pv := printView{
 		Ref: q.Ref, Customer: q.CustomerName, Draft: draft, Version: v.Version,
 		ValidUntil: longDate(v.ValidUntil), Terms: v.Terms, Notice: v.Notice,
-		Subtotal: formatMoney(t.SubtotalMinor, cur), Tax: formatMoney(t.TaxMinor, cur), Total: formatMoney(t.TotalMinor, cur),
-		Deposit: formatMoney(t.DepositMinor, cur), IncludesTax: inclusive, ShowTax: taxBP > 0, ShowDeposit: t.DepositMinor > 0,
-		TaxLabel: "Tax " + formatBP(taxBP),
+		Subtotal: money(t.SubtotalMinor, cur), Tax: money(t.TaxMinor, cur), Total: money(t.TotalMinor, cur),
+		Deposit: money(t.DepositMinor, cur), IncludesTax: inclusive, ShowTax: taxBP > 0, ShowDeposit: t.DepositMinor > 0,
+		TaxLabel: taxName + " " + formatBP(taxBP),
 	}
 	if draft {
 		pv.Terms, pv.Notice = s.QuoteTerms, s.CancellationNotice
@@ -84,7 +106,7 @@ func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error)
 		if err != nil {
 			return printView{}, err
 		}
-		row := printLine{Description: l.Description, Qty: formatQty(l.QtyH), Unit: l.Unit, Price: formatMoney(l.UnitPriceMinor, cur), Total: formatMoney(lt, cur)}
+		row := printLine{Description: l.Description, Qty: formatQty(l.QtyH), Unit: l.Unit, Price: money(l.UnitPriceMinor, cur), Total: money(lt, cur)}
 		switch {
 		case l.Optional && !l.Ticked:
 			pv.Extras = append(pv.Extras, row)
@@ -109,11 +131,13 @@ func formatBP(bp int) string {
 
 var printTemplate = template.Must(template.New("print").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quote {{.Ref}}</title>
 <style>
 @page { size: A4 portrait; margin: 14mm }
 * { box-sizing: border-box }
-body { font: 10pt/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0 }
+body { font: 10pt/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0 auto; padding: 4mm; max-width: 190mm }
+@media print { body { padding: 0; max-width: none } }
 h1 { font-size: 18pt; margin: 0 0 2mm }
 h2 { font-size: 11pt; margin: 6mm 0 2mm }
 .meta { color: #444; margin: 0 0 6mm }
@@ -150,7 +174,10 @@ tr { break-inside: avoid }
 <div class="text">{{.Terms}}</div>
 {{end}}{{if .Notice}}<h2>Cancellation</h2>
 <div class="text">{{.Notice}}</div>
-{{end}}</body></html>
+{{end}}{{if .Accepted}}<h2>Acceptance</h2>
+<p>Accepted by {{.AcceptedBy}} on {{.AcceptedAt}}.</p>
+{{if .EarlyText}}<p>Early start requested: {{.EarlyText}}</p>
+{{end}}{{end}}</body></html>
 `))
 
 // renderPrint is the standalone A4 document of one quote version.

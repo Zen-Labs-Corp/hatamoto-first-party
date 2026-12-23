@@ -10,9 +10,13 @@ import (
 const noSuchRoute = "no such route"
 
 // serve dispatches on the manifest pattern core matched (CONTRACT.md section
-// 6). Core authorises each route by its roles; a guest here means a call
-// outside core, so it is refused as well. It never returns a Go error.
+// 6). The public customer routes come first. Core authorises each admin route
+// by its roles; a guest here means a call outside core, so it is refused as
+// well. It never returns a Go error.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	if res, ok := servePublic(r); ok {
+		return res, nil
+	}
 	if r.User == nil {
 		return forbidden(), nil
 	}

@@ -33,6 +33,10 @@ type pgEnvT struct {
 	schema string
 	// settings is the JSON the fake host answers for settings.get; empty means {}.
 	settings string
+	// mails holds the arguments of each mail.send call.
+	mails []map[string]any
+	// zone is the site time zone the fake host reports; empty means UTC.
+	zone string
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -141,6 +145,18 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
 		return nil
+	case sdk.FnMailSend:
+		a, _ := args.(map[string]any)
+		e.mails = append(e.mails, a)
+		return nil
+	case sdk.FnSiteInfo:
+		zone := e.zone
+		if zone == "" {
+			zone = "UTC"
+		}
+		return json.Unmarshal([]byte(`{"title":"Test site","time_zone":"`+zone+`"}`), out)
+	case sdk.FnEntitiesGet:
+		return json.Unmarshal([]byte(`{"url":"https://example.com/quote"}`), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
 	}
@@ -276,7 +292,8 @@ func count(t *testing.T, e *pgEnvT, sql string, args ...any) int64 {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range []string{"customers", "requests", "request_events", "quotes", "quote_versions", "quote_lines"} {
+	for _, tbl := range []string{"customers", "requests", "request_events", "quotes", "quote_versions", "quote_lines",
+		"acceptances", "payments", "webhook_events", "followups"} {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)

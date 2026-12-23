@@ -54,6 +54,32 @@ func formatMoney(c int64, cur string) string {
 	return strings.ToUpper(cur) + " " + decimalAmount(c, cur)
 }
 
+// clientMoney is a price on the customer page: "£2,950" and "£1,713.60" for
+// pounds (whole amounts drop the pence), the code and a plain decimal for
+// every other currency.
+func clientMoney(c int64, cur string) string {
+	if !strings.EqualFold(cur, "GBP") {
+		return formatMoney(c, cur)
+	}
+	s := decimalAmount(c, cur)
+	sign := ""
+	if strings.HasPrefix(s, "-") {
+		sign, s = "-", s[1:]
+	}
+	whole, pence, _ := strings.Cut(s, ".")
+	for i := len(whole) - 3; i > 0; i -= 3 {
+		whole = whole[:i] + "," + whole[i:]
+	}
+	if pence == "00" {
+		return sign + "£" + whole
+	}
+	return sign + "£" + whole + "." + pence
+}
+
+// taxName is the label of the tax row on the customer page and copy; the
+// rate is the only tax setting, and the default is VAT.
+const taxName = "VAT"
+
 // Bounds that make int64 overflow impossible: qty_h * price <= 1e17 and
 // every line and the subtotal stay within +-1e12, so sub*10000 <= 1e16.
 const (

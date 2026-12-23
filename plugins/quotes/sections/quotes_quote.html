@@ -1,0 +1,91 @@
+{{define "section-quotes_quote"}}{{$c := .Content}}<section class="hm-quotes-quote">
+<style>
+.hm-quotes-quote{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-quote *{box-sizing:border-box}
+.hm-quotes-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.hm-quotes-lines{width:100%;border-collapse:collapse;margin:12px 0}
+.hm-quotes-lines td{padding:8px 0;border-bottom:1px solid rgba(128,128,128,.35);vertical-align:top}
+.hm-quotes-lines .hm-quotes-amount{text-align:right;white-space:nowrap;padding-left:16px}
+.hm-quotes-lines .hm-quotes-total td{font-weight:700}
+.hm-quotes-quote label{display:block}
+.hm-quotes-quote input[type=checkbox]{margin-right:8px}
+.hm-quotes-quote input[type=text],.hm-quotes-quote select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:CanvasText;background:Canvas;border:1px solid rgba(128,128,128,.7);border-radius:6px}
+.hm-quotes-quote button,.hm-quotes-button{display:inline-block;min-height:44px;padding:10px 20px;font:inherit;color:inherit;text-decoration:none;text-align:center;background:transparent;border:1px solid currentColor;border-radius:8px;cursor:pointer}
+.hm-quotes-quote .hm-quotes-primary{color:Canvas;background:CanvasText;border-color:CanvasText}
+.hm-quotes-notice{margin:12px 0;padding:10px 12px;border-left:4px solid currentColor;background:rgba(128,128,128,.12)}
+.hm-quotes-receipt{padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:8px}
+@media (max-width:480px){.hm-quotes-quote .hm-quotes-primary{width:100%}}
+</style>
+
+<div class="hm-quotes-status">
+{{with $c.banner_title}}<h2>{{.}}</h2>{{end}}
+{{with $c.banner_text}}<p>{{.}}</p>{{end}}
+{{with $c.contact}}<p>{{.}}</p>{{end}}
+</div>
+{{if $c.show_quote}}<div class="hm-quotes-head"><strong>Quote {{$c.ref}}</strong>{{with $c.valid_short}}<span>Valid to {{.}}</span>{{end}}</div>
+{{with $c.old_version_note}}<p>{{.}}</p>{{end}}
+{{with $c.customer}}<p>For {{.}}{{with $c.postcode}} · {{.}}{{end}}</p>{{end}}
+{{with $c.service}}<h3>{{.}}</h3>{{end}}
+{{if $c.show_quote_form}}<form method="post" action="/p/quotes/q/accept">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">{{end}}
+<table class="hm-quotes-lines">
+<tbody>
+{{range $c.lines}}<tr>
+<td>{{if and .optional $c.show_quote_form}}<label class="hm-quotes-optional">{{if .ticked}}<input type="checkbox" name="tick" value="{{.position}}" checked>{{else}}<input type="checkbox" name="tick" value="{{.position}}">{{end}}{{.description}}</label>{{else}}{{.description}}{{if .optional}}{{if .ticked}} (included){{else}} (not included){{end}}{{end}}{{end}}</td>
+<td class="hm-quotes-amount">{{.amount}}</td>
+</tr>
+{{end}}</tbody>
+<tfoot>
+{{if $c.show_tax}}<tr><td>{{$c.tax_label}}</td><td class="hm-quotes-amount">{{$c.tax}}</td></tr>
+{{end}}<tr class="hm-quotes-total"><td>Total</td><td class="hm-quotes-amount">{{$c.total}}</td></tr>
+</tfoot>
+</table>
+{{with $c.deposit_text}}<p>{{.}}</p>{{end}}
+{{if $c.show_quote_form}}{{if $c.has_optional}}<p><button type="submit" name="op" value="update">Update total</button></p>{{end}}
+<p><button type="submit" class="hm-quotes-primary" name="op" value="review">Accept this quote</button></p>
+</form>
+<p><a href="{{$c.href_ask}}">Ask for a change</a> · <a href="{{$c.href_decline}}">Decline</a></p>{{end}}{{end}}
+{{if $c.show_accept}}<div class="hm-quotes-accept">
+<form method="post" action="/p/quotes/q/accept">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<input type="hidden" name="op" value="accept">
+{{with $c.terms}}<p>{{.}}</p>{{end}}
+{{with $c.notice}}<div class="hm-quotes-notice">{{.}}</div>{{end}}
+<p><label>Type your full name to accept <input type="text" name="name" maxlength="200" required></label></p>
+<p><label><input type="checkbox" name="terms" required> I've read the quote terms</label></p>
+{{with $c.early_start_text}}<p><label><input type="checkbox" name="early_start"> {{.}}</label></p>{{end}}
+<p><button type="submit" class="hm-quotes-primary">{{$c.accept_label}}</button></p>
+{{if $c.has_deposit}}<p>You'll pay on Stripe's secure page. We never see your card.</p>{{end}}
+</form>
+<p><a href="{{$c.href_current}}">Back to the quote</a></p>
+</div>{{end}}
+{{if eq $c.state "ask"}}<form method="post" action="/p/quotes/q/ask">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<p><label>What would you like changed? <input type="text" name="text" maxlength="2000" required></label></p>
+<p><button type="submit" class="hm-quotes-primary">Send</button></p>
+</form>
+<p><a href="{{$c.href_current}}">Back to the quote</a></p>{{end}}
+{{if eq $c.state "decline"}}<form method="post" action="/p/quotes/q/decline">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<p><label>Reason <select name="reason">{{range $c.decline_reasons}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label></p>
+<p><label>Anything to add? <input type="text" name="detail" maxlength="500"></label></p>
+<p><button type="submit" class="hm-quotes-primary">Decline this quote</button></p>
+</form>
+<p><a href="{{$c.href_current}}">Back to the quote</a></p>{{end}}
+{{if eq $c.state "pay"}}<p><a class="hm-quotes-button hm-quotes-primary" href="{{$c.pay_href}}" rel="noopener">Pay {{$c.pay_amount}} on Stripe</a></p>{{end}}
+{{if $c.retry}}<form method="post" action="/p/quotes/q/checkout">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<p><button type="submit" class="hm-quotes-primary">Pay {{$c.pay_amount}} on Stripe</button></p>
+</form>{{end}}
+{{if eq $c.state "accepted"}}<div class="hm-quotes-receipt">
+{{if $c.deposit_paid}}<p>Deposit of {{$c.deposit}} received. Receipt sent to {{$c.email}}.</p>
+{{end}}<p>Quote {{$c.ref}}, {{$c.version_note}}{{with $c.accepted_at}} · Accepted {{.}}{{end}}{{with $c.typed_name}} · Signed {{.}}{{end}} · Balance {{$c.balance}} on completion</p>
+<p><a class="hm-quotes-button hm-quotes-primary" href="{{$c.href_print}}">Print or save this quote</a></p>
+</div>{{end}}
+{{if eq $c.state "superseded_view"}}<p><a href="{{$c.href_current}}">See the current quote</a></p>{{end}}
+</section>{{end}}

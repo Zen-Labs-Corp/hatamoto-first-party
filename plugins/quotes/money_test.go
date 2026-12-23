@@ -91,3 +91,19 @@ func TestMoneyFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestClientMoney(t *testing.T) {
+	for _, c := range []struct {
+		minor int64
+		cur   string
+		want  string
+	}{
+		{295000, "GBP", "£2,950"}, {856800, "gbp", "£8,568"}, {171360, "GBP", "£1,713.60"}, {65000, "GBP", "£650"},
+		{5, "GBP", "£0.05"}, {100000000, "GBP", "£1,000,000"}, {-12345, "GBP", "-£123.45"},
+		{46200, "EUR", "EUR 462.00"}, {1200, "JPY", "JPY 1200"},
+	} {
+		if got := clientMoney(c.minor, c.cur); got != c.want {
+			t.Errorf("clientMoney(%d, %s) = %q, want %q", c.minor, c.cur, got, c.want)
+		}
+	}
+}

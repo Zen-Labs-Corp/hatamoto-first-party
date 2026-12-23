@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.2.0` | scaffold, bumped for the quote builder | the plugin's own semver |
+| version | `0.3.0` | scaffold, bumped for the quote builder and the customer page | the plugin's own semver |
 | `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected with `typeof hatamoto.openAdmin === "function"`, so there is no `^0.32` floor |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
@@ -58,6 +58,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | coverage check | `POST /coverage` | areas | reads `postcode`, redirects to `/coverage?postcode=...` |
+| print | `GET /q/print` | client | with `?t=<token>`: the A4 print view of the accepted version with the ticked extras, for the customer's "Print or save this quote" link; 404 for a bad token or a quote not accepted yet |
 | accept | `POST /q/accept` | client | current version, before `valid_until`, ticks stored with the acceptance |
 | decline | `POST /q/decline` | client | |
 | ask | `POST /q/ask` | client | a question to the owner; mails `owner_asked` |
@@ -107,6 +108,7 @@ Every key has a default that works without editing, because a kit cannot set plu
 | `quote_terms` | empty text | builder | |
 | `cancellation_notice` | empty text | builder | empty hides the notice |
 | `early_start_request` | `false` | client | |
+| `early_start_text` | neutral sentence | client | the words next to the early-start tick, stored with the acceptance as shown |
 | `review_request` | `true` | aftercare | |
 | `review_link` | empty URL | aftercare | empty means no review mail |
 | `no_match_url` | `/contact` | areas | the "no" result of the coverage check links here |
@@ -123,7 +125,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 |---|---|---|---|
 | `001_requests.sql` | `customers`, `requests`, `request_events` | scaffold | unique `(form_id, submission_id)` on `requests`; `requests` keep `submission_id` and `photo_count` only (photos stay in core forms) |
 | `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions`; `quote_numbers` is a sequence that starts at 1001, the shown reference is `prefix` plus the number and a number is never reused |
-| `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 24 hours, so a session with more than 5 minutes left is reused) |
+| `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 1 hour (`expires_at`), so a session with more than 5 minutes left is reused) |
 | `004_aftercare.sql` | `review_requests` | aftercare | |
 | quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send). Every send mints a new token and replaces the stored hash (only the hash is kept, so a resend cannot reuse the old link); the previous link stops working |
 | version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance. Canonical field order (`version_hash.go`): `ref`, `version`, `currency`, `lines` (`description`, `qty_h`, `unit`, `unit_price_minor`, `optional`, `ticked`), `tax_rate_bp`, `prices_include_tax`, `deposit_rule`, `deposit_percent`, `deposit_fixed_minor`, `valid_until` (YYYY-MM-DD), `terms`, `notice`, `subtotal_minor`, `tax_minor`, `total_minor`, `deposit_minor` |
@@ -164,6 +166,9 @@ Themes call `quotes_coverage` and `quotes_cta` only through `section-dispatch`, 
 | `hm-quotes-accept` | the accept panel | hearth | |
 | `hm-quotes-notice` | the notice box | hearth | |
 | `hm-quotes-status` | the status banner | hearth | |
+| `hm-quotes-head`, `hm-quotes-amount`, `hm-quotes-total` | the quote header, a money cell and the total row | hearth | appended after the first release; the section ships its own `<style>` for them |
+| `hm-quotes-button`, `hm-quotes-primary` | a button or a link styled as one, and the main action | hearth | |
+| `hm-quotes-receipt` | the accepted-quote receipt with the print link | hearth | |
 
 Hearth styles exactly these classes and no other quotes markup.
 
@@ -190,10 +195,12 @@ Owner mail needs `notify_email`.
 |---|---|---|---|
 | Checkout mode | `payment` | client | card data never reaches the site |
 | metadata | `hm_plugin=quotes`, `quote_id`, `version`, `acceptance_id` | client | |
-| events | `checkout.session.completed`, `checkout.session.expired` | client | |
+| events | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` | client | `completed` with `payment_status` other than `paid` (delayed method) is answered 200 and not stored; `async_payment_succeeded` marks paid like a paid `completed`; `async_payment_failed` closes the session like `expired` |
 | idempotency | `event.id`, stored in `webhook_events` | client | a repeated event is acknowledged and ignored |
 | foreign event | metadata `hm_plugin` is not `quotes` (another plugin's session on the same Stripe account, such as service-booking) | client | answered 200, ignored, not stored in `webhook_events` |
-| outgoing idempotency | `Idempotency-Key: quotes-<acceptance_id>-<attempt>`, attempt = the count of earlier `payments` rows of that acceptance | client | `POST /q/checkout` inserts a `pending` row with the session id when it creates each session; an open session with more than 5 minutes left is reused, so a double click opens one session |
+| unmatched payment | a paid event whose session is unknown, or whose amount or currency differs from the stored `payments` row | client | answered 200 `unmatched`, a warn log line (session id only) and a mail to `notify_email`; nothing is marked paid and the event id is not stored, so a resend from Stripe is processed again |
+| second session | `POST /q/checkout` reads the last session of the acceptance (`GET /v1/checkout/sessions/<id>`, api.stripe.com) before it creates another | client | a `complete` session answers `s=paid` and creates nothing, so a missing webhook (wrong signing secret) cannot make the customer pay twice; the read confirms nothing, only the signed webhook marks a payment paid; if Stripe cannot be read the answer is `s=nopay` |
+| outgoing idempotency | `Idempotency-Key: quotes-<acceptance_id>-<attempt>-<hash>`, hash = the first 8 bytes of SHA-256 of the encoded request form without `expires_at` (which moves with the clock, so a retry of the same attempt keeps its key and Stripe returns the session it already created), attempt = the count of earlier `payments` rows of that acceptance | client | `POST /q/checkout` inserts a `pending` row with the session id when it creates each session; an open session with more than 5 minutes left is reused, so a double click opens one session |
 | amount | recomputed from the stored version and the stored ticks | client | never from the request |
 
 ## 14. Forms

@@ -20,7 +20,7 @@ func TestManifestNameAndSDK(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Name != "quotes" || m.Version != "0.2.0" || m.SDK != "^0.30" {
+	if m.Name != "quotes" || m.Version != "0.3.0" || m.SDK != "^0.30" {
 		t.Fatalf("manifest = %+v", m)
 	}
 	mod, err := os.ReadFile("go.mod")

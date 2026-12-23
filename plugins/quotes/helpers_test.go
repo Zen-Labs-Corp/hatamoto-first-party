@@ -43,6 +43,10 @@ type fakeHost struct {
 	// mails holds the arguments of each mail.send call; mailErr fails them.
 	mails   []map[string]any
 	mailErr error
+	// fetch answers http.fetch with a cell like {"status":200,"body":"{}"}; nil
+	// fails the call as unavailable. fetches holds the arguments of each call.
+	fetch   func(args map[string]any) (string, error)
+	fetches []map[string]any
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -66,6 +70,17 @@ func newFakeHost(t *testing.T) *fakeHost {
 			h.other = append(h.other, fn)
 			h.mails = append(h.mails, a)
 			return h.mailErr
+		case sdk.FnHTTPFetch:
+			h.other = append(h.other, fn)
+			h.fetches = append(h.fetches, a)
+			if h.fetch == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			cell, err := h.fetch(a)
+			if err != nil {
+				return err
+			}
+			return jsonInto(cell, out)
 		case sdk.FnSettingsGet:
 			h.other = append(h.other, fn)
 			if h.settings == "" {

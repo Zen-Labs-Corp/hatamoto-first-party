@@ -9,4 +9,6 @@ import (
 func init() {
 	guest.OnAction(sdk.FormSubmitted, onFormSubmitted)
 	guest.OnHTTP(serve)
+	guest.OnCron("maintain", onCronMaintain)
+	guest.OnFilter(sdk.RenderPage, pageFilter)
 }
