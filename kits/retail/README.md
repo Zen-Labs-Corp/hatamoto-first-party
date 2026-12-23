@@ -2,8 +2,8 @@
 
 Sets a site up for a small independent shop (up to a few hundred products): a catalogue, a cart and
 Stripe checkout with the `cart` plugin, plus `reviews`, `ratings`, `social-feeds`, `subscriber-sync`,
-`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 15 pages and a header
-and a footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin details:
+`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 18 pages and a header
+and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, the `media.private` feature); the review screen lists it as Private media files. Plugin details:
 [cart](../../plugins/cart/README.md), [reviews](../../plugins/reviews/README.md), [ratings](../../plugins/ratings/README.md),
 [social-feeds](../../plugins/social-feeds/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
@@ -15,7 +15,7 @@ and a footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin detai
 - Content type **Products** (`product`), addressed as `/products/<slug>`, with the list of published
   products at `/shop`. Its fields (price, photos, stock, categories and more) are the `cart`
   plugin's own.
-- 15 pages:
+- 18 pages:
   - **Home**: a welcome text, a "New in" grid of your newest products, category tiles, your
     reviews and a visit-us text. The grid, the tiles and the reviews show nothing until you have
     products, categories and a reviews place.
@@ -25,11 +25,15 @@ and a footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin detai
     and order number. **Collections** (`/collections`): the list of your collections, and one
     collection for `?c=<slug>`. Both are filled by the `cart` plugin and say that the page is not
     available until it does.
+  - **Gift card** (`/gift-card`): the form where anyone checks a gift card balance. **Unsubscribe**
+    (`/unsubscribe`) and **Back in stock** (`/alert`): the pages behind the links in checkout
+    reminder and back in stock emails. All three are filled by the `cart` plugin and say that the
+    page is not available until it does.
   - **Delivery and returns**, **Terms of sale**, **Privacy** and **Withdrawal**: templates for you
     to replace; they are not legal advice.
   - **Visit us**, **About**, **Contact**, **Trade** and **FAQ**, with placeholder text you replace.
 - Header menu: Shop, Collections, New in (the new-in grid on Home), Visit us, About, Cart. Footer menu: Delivery
-  and returns, FAQ, Contact, Trade, Terms of sale, Privacy, Withdrawal. A location that already
+  and returns, FAQ, Contact, Trade, Terms of sale, Privacy, Withdrawal, Gift card balance. A location that already
   holds a menu is kept: add the items by hand.
 - The seven plugins and the `ichi-go-ichi-e` theme, from the registry.
 
@@ -49,7 +53,8 @@ yourself or have it checked.
 stays a separate tick.
 
 - `cart`: `entities.read`, `terms.read`, `db`, `settings`, `http.fetch`, `mail.send`,
-  `builder.data` and `log`, and the web address `api.stripe.com` (Stripe Checkout and refunds). The
+  `builder.data`, `media.read`, `media.private` and `log`, the web addresses `api.stripe.com` and
+  `checkout.stripe.com` (Stripe Checkout and refunds; buyers are sent on to the second one). The
   plugin's README says what each one is for.
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
   `places.googleapis.com` and `api.trustpilot.com`.
@@ -106,6 +111,17 @@ community package there, and ticking it stops the apply.
 19. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
     its address has `new=1` (the first view after payment), so later visits to the order link do
     not count again.
+20. Downloads: in the media library make a private folder for paid files and upload them there.
+    Pick the files on a variant set to Digital in Shop / Products. Set Download limit and
+    Download days in the cart settings.
+21. Gift cards: add a product and set the kind of a variant to Gift card, one variant per amount.
+    The Gift card page shows the balance form with no setup. Set Gift card expiry (months) in the
+    cart settings if cards should lapse.
+22. Reminder and alert texts: read and edit the checkout reminder and back in stock emails in
+    Shop / Emails, and send yourself a test.
+23. Stripe webhook: besides the events you added at step 2, enable `charge.refunded`, so a refund
+    made in the Stripe dashboard is recorded in the shop. A restricted key needs the permission
+    Refunds: read.
 
 The products feed for shopping listings is at `/p/cart/feed.xml`. It is on from the start and lists
 published products only; switch it off with the `feed_enabled` setting.
@@ -125,9 +141,9 @@ number here differs from the cart README, the plugin README wins.
 ## Updating an existing site
 
 Update the plugins first, then apply the kit again. Pages and menus that already exist are kept as
-they are: new pages (Find your orders, Collections) are created, and new menu items go in by hand.
+they are: new pages (Find your orders, Collections, Gift card, Unsubscribe, Back in stock) are created, and new menu items go in by hand.
 A site that applied 0.1 gets the Collections page on apply but not its header menu item: add
-`Collections` linking to `/collections` yourself.
+`Collections` linking to `/collections` yourself. A site that applied 0.2 gets the Gift card page on apply; add `Gift card balance` linking to `/gift-card` to the footer menu by hand.
 
 ## Apply
 
