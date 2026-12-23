@@ -294,6 +294,7 @@ function fillBuyer(form) {
     [409, { ok: false, error: "sold out" }, "Sold out"],
     [422, { ok: false }, "Please check the highlighted fields."],
     [404, null, "Booking is closed."],
+    [429, { ok: false, error: "holds" }, s.HOLDS],
     [429, { ok: false }, "Try again later."],
     [503, null, "Try again later."],
   ]) {
@@ -487,6 +488,7 @@ function fillBuyer(form) {
     [409, { ok: false, error: "coupon" }, s.COUPON_BAD],
     [409, { ok: false, error: "sold out", sold_out: [5] }, "Sold out"],
     [422, { ok: false }, "Please check the highlighted fields."],
+    [429, { ok: false, error: "holds" }, s.HOLDS],
     [429, { ok: false }, "Try again later."],
     [503, null, "Try again later."],
   ]) {

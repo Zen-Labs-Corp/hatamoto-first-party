@@ -22,6 +22,7 @@ const SOLD_OUT = "Sold out";
 const CHECK = "Please check the highlighted fields.";
 const CLOSED = "Booking is closed.";
 const LATER = "Try again later.";
+const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
 const COUPON_BAD = "This coupon code is not valid.";
 const CHANGED = "Prices changed. Please check the total and try again.";
 const NO_PAY = "Online payment is not available yet.";
@@ -94,6 +95,7 @@ function messageFor(status, body) {
   if (status === 409) return SOLD_OUT;
   if (status === 422 || status === 400) return CHECK;
   if (status === 404) return CLOSED;
+  if (status === 429 && body && body.error === "holds") return HOLDS;
   return LATER;
 }
 
@@ -589,5 +591,5 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined") module.exports = {
-    BOOKED, WAITLISTED, SOLD_OUT, CHECK, CLOSED, LATER, COUPON_BAD, CHANGED, NO_PAY, HOLD_ENDED, clampQty, buildPayload, messageFor, safePath, redirectOK, swapRoute, mount,
+    BOOKED, WAITLISTED, SOLD_OUT, CHECK, CLOSED, LATER, HOLDS, COUPON_BAD, CHANGED, NO_PAY, HOLD_ENDED, clampQty, buildPayload, messageFor, safePath, redirectOK, swapRoute, mount,
   };
