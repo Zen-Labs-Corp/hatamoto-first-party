@@ -451,12 +451,13 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		releaseHold(orderID, "")
 		return refuse(pathCheckout, "error", 0)
 	}
-	if err := openSession(f, order, c.Rate, 1, dl); err != nil {
+	sessionURL, err := openSession(f, order, c.Rate, 1, dl)
+	if err != nil {
 		warnCode("session", err)
 		_, _ = releaseHold(orderID, "")
 		return refuse(pathCheckout, "payment", 0)
 	}
-	return see303(payStepPath(o.Token), cartCookie(id))
+	return seeStripe(sessionURL, payStepPath(o.Token), cartCookie(id))
 }
 
 // discountUsedAnswer is the answer to a discount the hold refused: a code goes
@@ -516,21 +517,22 @@ func shortRefusal(b basket, newStock string) (string, int) {
 const sqlCouponOpen = `UPDATE orders SET coupon_state = 'open', session_attempt = GREATEST(session_attempt, $3), updated_at = $2::timestamptz WHERE id = $1`
 
 // openSession creates the Stripe session of an order's attempt from the stored
-// order and records it. A session that cannot be recorded is closed again.
-func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadline) error {
+// order and records it, and returns the address of its payment page. A session
+// that cannot be recorded is closed again.
+func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadline) (string, error) {
 	origin := siteOrigin()
 	if origin == "" {
-		return errNoOrigin
+		return "", errNoOrigin
 	}
 	var coupon string
 	if o.DiscountTotal > 0 {
 		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
 		if err := dbExec(sqlCouponOpen, o.ID, stamp(now()), attempt); err != nil {
-			return err
+			return "", err
 		}
 		var err error
 		if coupon, err = stripeCreateCoupon(f, o, attempt, dl); err != nil {
-			return err
+			return "", err
 		}
 	}
 	promo := f.Promo
@@ -543,11 +545,11 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 	}
 	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate, coupon, promo), sessionKey(o.Token, attempt), dl)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !checkoutURLOK(pageURL) {
 		_ = stripeExpireSessionBy(f, sid, dl)
-		return errProviderBadAnswer
+		return "", errProviderBadAnswer
 	}
 	n, err := dbExecN(sqlStoreSession, o.ID, sid, pageURL, attempt, stamp(now()))
 	if err != nil || n != 1 {
@@ -555,9 +557,9 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 		if err == nil {
 			err = errState
 		}
-		return err
+		return "", err
 	}
-	return nil
+	return pageURL, nil
 }
 
 // pay answers POST /pay: the restart of a payment whose hold ended. The order
@@ -633,7 +635,8 @@ func pay(form url.Values) sdk.HTTPResponse {
 		return refuse(pathCheckout, "error", 0)
 	}
 	dl := newDeadline(sessionBudget)
-	if err := openSession(f, fresh, rate, o.Attempt+1, dl); err != nil {
+	sessionURL, err := openSession(f, fresh, rate, o.Attempt+1, dl)
+	if err != nil {
 		warnCode("session", err)
 		_, _ = releaseHold(o.ID, "")
 		return refuse(pathCheckout, "payment", 0)
@@ -641,7 +644,7 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if o.SessionID != "" {
 		_ = stripeExpireSessionBy(f, o.SessionID, dl)
 	}
-	return see303(payStepPath(o.Token))
+	return seeStripe(sessionURL, payStepPath(o.Token))
 }
 
 // orderPath is the order page of a token.

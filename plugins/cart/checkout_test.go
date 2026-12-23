@@ -56,6 +56,9 @@ func cl(pid, key string, qty int) string {
 	return fmt.Sprintf(`{"product_id":%q,"variant_key":%q,"qty":%d,"price_seen":100}`, pid, key, qty)
 }
 
+// stripePage is the payment page the fake Stripe answers with.
+const stripePage = "https://checkout.stripe.com/c/pay/cs_test_new"
+
 func newCoHost(t *testing.T, lines ...string) *coHostT {
 	h := &coHostT{fakeHost: newFakeHost(t), lines: "[" + strings.Join(lines, ",") + "]", zones: "[" + ukZone + "," + usZone + "]",
 		pickups: "[" + shop + "]", taxRows: "[]", country: "GB", reserve: `{"id":7,"lines":1}`, sessions: `[]`, stripeStatus: 200,
@@ -231,8 +234,14 @@ func TestCheckoutNeedsStripeKeys(t *testing.T) {
 func TestCheckoutHappyDelivery(t *testing.T) {
 	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
 	res := postCheckout(t, payForm("confirm_0", "1", "price", "1", "total", "1"))
-	wantSee(t, res, "/checkout?step=pay&t="+res.Headers["Location"][len("/checkout?step=pay&t="):], "")
-	token := strings.TrimPrefix(res.Headers["Location"], "/checkout?step=pay&t=")
+	wantSee(t, res, stripePage, "")
+	if res.Headers["Cache-Control"] != "no-store" {
+		t.Errorf("headers = %v", res.Headers)
+	}
+	if c, ok := cookieNamed(res, cookieCart); !ok || c.Value == "" {
+		t.Error("the cart cookie is not kept")
+	}
+	token := reserveArgs(h)[0].(string)
 	if !validToken(token) {
 		t.Fatalf("location = %s", res.Headers["Location"])
 	}
@@ -272,7 +281,7 @@ func TestCheckoutHappyDelivery(t *testing.T) {
 func TestCheckoutHappyPickupAndRegion(t *testing.T) {
 	h := newCoHost(t, cl("p2", "", 1))
 	res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "pickup:9"))
-	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+	if res.Status != 303 || res.Headers["Location"] != stripePage {
 		t.Fatalf("pickup = %d %v", res.Status, res.Headers)
 	}
 	for _, c := range h.calls {
@@ -285,7 +294,7 @@ func TestCheckoutHappyPickupAndRegion(t *testing.T) {
 	h = newCoHost(t, cl("p2", "", 1))
 	h.country = "US"
 	res = postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:4:gnd", "region", "CA"))
-	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+	if res.Status != 303 || res.Headers["Location"] != stripePage {
 		t.Fatalf("region = %d %v", res.Status, res.Headers)
 	}
 	for _, c := range h.calls {
@@ -485,7 +494,7 @@ func TestPayRestartReleasesTheCartsLapsedHold(t *testing.T) {
 		}
 		return inner(c)
 	}
-	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+testToken, "")
+	wantSee(t, payPost(t, testToken), stripePage, "")
 	if holds != 2 || !h.called(releaseCartStmt) {
 		t.Errorf("holds %d, cart released %v", holds, h.called(releaseCartStmt))
 	}
@@ -509,7 +518,7 @@ func TestPayRestartsALapsedOrder(t *testing.T) {
 		return checkoutEntries(a)
 	}
 	res := payPost(t, testToken)
-	wantSee(t, res, "/checkout?step=pay&t="+testToken, "")
+	wantSee(t, res, stripePage, "")
 	if !h.called(reHoldSQL) {
 		t.Error("no re-hold")
 	}
@@ -630,7 +639,7 @@ func TestCheckoutLocalRatePostcode(t *testing.T) {
 			}
 			continue
 		}
-		if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		if res.Status != 303 || res.Headers["Location"] != stripePage {
 			t.Fatalf("%s: %d %v", c.name, res.Status, res.Headers)
 		}
 		if a := reserveArgs(h); a == nil || a[12] != int64(300) {
@@ -775,7 +784,7 @@ func TestPayRestartRefusedWhenTaxSettingsChanged(t *testing.T) {
 		}
 		res := payPost(t, testToken)
 		if c.restart {
-			wantSee(t, res, "/checkout?step=pay&t="+testToken, "")
+			wantSee(t, res, stripePage, "")
 		} else {
 			wantSee(t, res, "/checkout", "")
 		}
@@ -820,7 +829,7 @@ func TestCheckoutStoresTheEmailAndPricesTheCode(t *testing.T) {
 	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
 	withDiscounts(h, "save10", saveCode)
 	res := postCheckout(t, payForm("confirm_0", "1"))
-	if !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+	if res.Headers["Location"] != stripePage {
 		t.Fatalf("location = %s", res.Headers["Location"])
 	}
 	args := reserveArgs(h)
@@ -965,7 +974,7 @@ func TestCheckoutOpensASessionWithACoupon(t *testing.T) {
 		return inner(args)
 	}
 	res := postCheckout(t, payForm("confirm_0", "1"))
-	if !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+	if res.Headers["Location"] != stripePage {
 		t.Fatalf("location = %s", res.Headers["Location"])
 	}
 	if !h.called(sqlCouponOpen) {
@@ -1053,7 +1062,7 @@ func digitalHost(t *testing.T, settings string, lines ...string) *coHostT {
 func TestCheckoutDigitalOnlyHasNoMethodStep(t *testing.T) {
 	h := digitalHost(t, `"withdrawal":"off",`, cl("p2", "", 2))
 	res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1"))
-	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+	if res.Status != 303 || res.Headers["Location"] != stripePage {
 		t.Fatalf("answer = %+v", res)
 	}
 	a := reserveArgs(h)
@@ -1101,7 +1110,7 @@ func TestPayRestartsADigitalOrder(t *testing.T) {
 	h.order = `{"id":7,"token":"` + testToken + `","status":"expired","hold_state":"released","hold_until":"2026-12-31T12:00:00Z","method":"digital","country":"GB","currency":"GBP",
 "items_total":750,"shipping_total":0,"total":750,"session_attempt":1,"stripe_session_id":"cs_old",
 "lines":[{"pos":1,"product_id":"p2","variant_key":"","name":"Item p2","unit_amount":750,"qty":1,"tracked":false}]}`
-	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+testToken, "")
+	wantSee(t, payPost(t, testToken), stripePage, "")
 	if !h.called(reHoldSQL) {
 		t.Error("no re-hold")
 	}

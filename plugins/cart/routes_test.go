@@ -595,3 +595,42 @@ func TestRouteFixedVariantIgnoresPWYWField(t *testing.T) {
 		t.Errorf("execs = %+v", ex)
 	}
 }
+
+func TestStripeLocationOK(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://checkout.stripe.com/c/pay/cs_test_x#frag": true,
+		"http://checkout.stripe.com/c/pay/x":               false,
+		"https://checkout.stripe.com.evil.example/":        false,
+		"https://checkout.stripe.com:443/":                 false,
+		"https://user@checkout.stripe.com/":                false,
+		"https://checkout.stripe.com\\@x/":                 false,
+		"https://checkout.stripe.com/c/pay/a\tb":           false,
+		"https://checkout.stripe.com/c/pay/a\nb":           false,
+		"https://checkout.stripe.com/c/pay/a b":            false,
+		"//checkout.stripe.com/":                           false,
+		"https://checkout.stripe.com":                      false,
+		"https://api.stripe.com/c/pay/x":                   false,
+		"/checkout?step=pay":                               false,
+		"":                                                 false,
+	} {
+		if got := stripeLocationOK(raw); got != want {
+			t.Errorf("stripeLocationOK(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestSeeStripe(t *testing.T) {
+	ck := cartCookie("abc")
+	res := seeStripe("https://checkout.stripe.com/c/pay/cs_test_x", "/checkout?step=pay&t=x", ck)
+	if res.Status != 303 || res.Headers["Location"] != "https://checkout.stripe.com/c/pay/cs_test_x" || res.Headers["Cache-Control"] != "no-store" || len(res.SetCookies) != 1 {
+		t.Errorf("stripe answer = %+v", res)
+	}
+	res = seeStripe("https://evil.example/", "/checkout?step=pay&t=x", ck)
+	if res.Headers["Location"] != "/checkout?step=pay&t=x" || len(res.SetCookies) != 1 {
+		t.Errorf("fallback answer = %+v", res)
+	}
+	// see303 stays same-site only.
+	if got := see303("https://checkout.stripe.com/x").Headers["Location"]; got != pathCart {
+		t.Errorf("see303 let an absolute address through: %q", got)
+	}
+}

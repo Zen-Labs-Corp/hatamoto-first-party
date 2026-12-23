@@ -164,6 +164,32 @@ func see303(path string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
 	return sdk.HTTPResponse{Status: 303, Headers: map[string]string{"Location": path, "Cache-Control": "no-store"}, SetCookies: cookies}
 }
 
+// stripeHost is the one off-site host a redirect may name (plugin.json redirect_hosts).
+const stripeHost = "checkout.stripe.com"
+
+// seeStripe answers 303 to Stripe's hosted payment page. Any other address, or
+// one with odd bytes, falls back to the same-site path. It is the only
+// redirect that leaves the site; see303 stays same-site.
+func seeStripe(raw, fallback string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
+	if !stripeLocationOK(raw) {
+		return see303(fallback, cookies...)
+	}
+	return sdk.HTTPResponse{Status: 303, Headers: map[string]string{"Location": raw, "Cache-Control": "no-store"}, SetCookies: cookies}
+}
+
+// stripeLocationOK reports an https address on the Stripe checkout host with no
+// user info, port, control byte, space or backslash.
+func stripeLocationOK(raw string) bool {
+	if strings.ContainsFunc(raw, func(r rune) bool { return r <= 0x20 || r == 0x7f || r == '\\' }) {
+		return false
+	}
+	if !strings.HasPrefix(raw, "https://"+stripeHost+"/") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host == stripeHost && u.User == nil && u.Port() == "" && u.Opaque == ""
+}
+
 // refuse answers a refused change: 303 with the message code, no cookie for a
 // cart, nothing written.
 func refuse(path, code string, n int) sdk.HTTPResponse {
