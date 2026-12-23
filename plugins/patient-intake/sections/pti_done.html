@@ -1,0 +1,7 @@
+{{define "section-pti_done"}}{{$c := .Content}}<section class="pti pti-done">
+<h2>{{$c.title}}</h2>
+{{with $c.who_reads}}<p>{{.}}</p>{{end}}
+{{with $c.encrypted}}<p>{{.}}</p>{{end}}
+{{with $c.receipt}}<p>{{.}}</p>{{end}}
+{{with $c.contact}}<p>{{.}}</p>{{end}}
+</section>{{end}}
