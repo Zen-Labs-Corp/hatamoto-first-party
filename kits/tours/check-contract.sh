@@ -16,18 +16,18 @@ if jq -e --slurpfile t $d/contract/tour.json --slurpfile g $d/contract/guide.jso
   ok K1 "kit.json schemas equal the contract files"
 else bad K1 "kit.json schemas differ from contract/tour.json and contract/guide.json"; fi
 
-# K3: plugins, theme, page slugs, switches, requires kit.forms, the private-tour form, no unexpected key
+# K3: plugins, theme, page slugs, switches, requires kit.forms and kit.page-doc, the sample tours, the private-tour form, no unexpected key
 p=$(jq -r '
   (if .plugins | map(.name) == ["event-tickets","reviews","form-alerts","share-buttons"] then empty else "plugin names" end),
   (if .plugins | map(.range) == ["^0.7","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end),
   (if .themes == [{"name":"yuugen","range":">=0.3.0 <1.0.0","activate":true}] then empty else "theme" end),
-  (if .pages | map(.slug) == ["home","private-tours","reviews","about","faq","meeting-points","contact","booking-terms","cancellation-policy","privacy"] then empty else "page slugs" end),
+  (if .pages | map(.slug) == ["home","private-tours","reviews","about","faq","meeting-points","contact","booking-terms","cancellation-policy","privacy","sample-old-town-walk","sample-food-tasting"] then empty else "page slugs" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
-  (if .sdk == "^0.33" then empty else "sdk must be ^0.33" end),
+  (if .sdk == "^0.36" then empty else "sdk must be ^0.36" end),
   (if .forms[0].settings | .retention_days == 365 and .no_ip == true and .store_submissions == true then empty else "private-tour settings" end),
-  (if .requires == ["kit.forms"] then empty else "requires must be [kit.forms]" end),
+  (if .requires == ["kit.forms","kit.page-doc"] then empty else "requires must be [kit.forms, kit.page-doc]" end),
   (if [.forms[]? | .slug] == ["private-tour"] then empty else "forms must be [private-tour]" end),
   (if [.forms[0].fields[]? | .name] == ["name","email","phone","date","group_size","message"] and [.forms[0].fields[]? | .type] == ["text","email","phone","date","number","textarea"] then empty else "private-tour fields" end),
   (if [.pages[] | select(.slug == "private-tours") | .blocks[].props.body? // ""] | join(" ") | (contains("[form slug=\"private-tour\"]") and contains("href=\"/contact\"")) then empty else "private-tours page lacks the form or the contact link" end),
@@ -46,7 +46,7 @@ p=$(jq -r '
 p=$(jq -r '
   ([.pages[] | select(.slug == "home") | .blocks[].type]) as $t
   | (if $t == ["hero","tour_cards","reviews","guide_cards","content","content"] then empty else "home block types" end),
-    (if [.pages[].blocks[].type | select(startswith("ext."))] | length == 0 then empty else "ext. block type" end)' "$kj")
+    (if [.pages[].blocks[]?.type | select(startswith("ext."))] | length == 0 then empty else "ext. block type" end)' "$kj")
 [ -z "$p" ] && ok K5 "home blocks, no ext. block type" || bad K5 "$p"
 
 # K6: legal pages carry the owner marker; the cancellation page the EU note
@@ -57,12 +57,24 @@ p=$(jq -r '
   (if [.pages[] | select(.slug == "cancellation-policy") | .blocks[].props.body? // ""] | join(" ") | contains("14-day") then empty else "cancellation-policy lacks the 14-day note" end)' "$kj")
 [ -z "$p" ] && ok K6 "legal markers and the withdrawal note" || bad K6 "$p"
 
-# K7: no sample content, no script
+# K7: no entries key, no theme settings, no time of day, no script
 if jq -e '(keys | any(. == "entries" or . == "theme_settings") | not)
     and ([.. | strings | select(test("\\b[0-2]?[0-9]:[0-5][0-9]\\b|<script|<svg|\\bselect \\*|\\binsert into\\b"; "i"))] | length == 0)
     and ([.. | strings | select(contains("Add your enquiry form"))] | length == 0)' "$kj" >/dev/null; then
   ok K7 "no entries, theme settings, times or script"
 else bad K7 "sample content, theme settings, a time of day or script text in kit.json"; fi
+
+# K8: sample tours: the last pages, type tour, labelled, each a page_doc with the Book a time widget only
+p=$(jq -r '
+  [.pages[] | select(.schema == "tour")] as $t
+  | (if ($t | map(.slug)) == ["sample-old-town-walk","sample-food-tasting"] then empty else "sample tour slugs" end),
+    (if (.pages[-($t | length):] | map(.schema) | all(. == "tour")) then empty else "sample tours must be the last pages" end),
+    ($t[] | select((.name | startswith("Sample tour: ")) | not) | "not labelled Sample tour: " + .slug),
+    ($t[] | select(has("blocks") or has("parent") or has("homepage")) | "blocks, parent or homepage on " + .slug),
+    ($t[] | select(.page_doc.v != 2 or (.page_doc.nodes | length) != 1 or .page_doc.nodes[0].t != "event-tickets_book-time") | "page_doc is not one Book a time node on " + .slug),
+    ($t[] | select([.page_doc.nodes[0].c[]? | select(.t == "loop" and .p.source == "ext.event-tickets.next") | .c[]?.t] != ["event-tickets_slot-time","loopempty"]) | "Book a time lacks the next-times loop on " + .slug),
+    (if .schemas[0].schema | has("required") then "tour must not require a field (kit pages carry no field data)" else empty end)' "$kj")
+[ -z "$p" ] && ok K8 "2 sample tours last, labelled, one Book a time widget each, tour requires no field" || bad K8 "$p"
 
 # R1: README sections, setup steps, care permission, licence
 p=""
