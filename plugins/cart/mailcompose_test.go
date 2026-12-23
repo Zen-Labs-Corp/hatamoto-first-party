@@ -103,7 +103,7 @@ func TestMailTextEmptyKeepsDoc(t *testing.T) {
 	}
 	a, _, _ := d.out()
 	b, _, _ := got.out()
-	if a != b {
+	if !reflect.DeepEqual(a, b) {
 		t.Errorf("out differs: %#v vs %#v", a, b)
 	}
 }

@@ -179,7 +179,8 @@ func TestMailCronFailsOpen(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
 	}
 	mailCron(mailBudget)
-	if len(h.logs) != 1 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
+	// The drain and the recovery step each log one line, both without the message.
+	if len(h.logs) != 2 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || !strings.Contains(h.logs[1], sdk.ErrUnavailable) || strings.Contains(strings.Join(h.logs, " "), "secret") {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
