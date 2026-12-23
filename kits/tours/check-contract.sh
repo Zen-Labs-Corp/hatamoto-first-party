@@ -16,7 +16,7 @@ if jq -e --slurpfile t $d/contract/tour.json --slurpfile g $d/contract/guide.jso
   ok K1 "kit.json schemas equal the contract files"
 else bad K1 "kit.json schemas differ from contract/tour.json and contract/guide.json"; fi
 
-# K3: plugins, theme, page slugs, switches, no requires, no unexpected key
+# K3: plugins, theme, page slugs, switches, requires kit.forms, the private-tour form, no unexpected key
 p=$(jq -r '
   (if .plugins | map(.name) == ["event-tickets","reviews","form-alerts","share-buttons"] then empty else "plugin names" end),
   (if .plugins | map(.range) == ["^0.7","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
@@ -25,9 +25,14 @@ p=$(jq -r '
   (if .themes == [{"name":"yuugen","range":">=0.3.0 <1.0.0","activate":true}] then empty else "theme" end),
   (if .pages | map(.slug) == ["home","private-tours","reviews","about","faq","meeting-points","contact","booking-terms","cancellation-policy","privacy"] then empty else "page slugs" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
-  (if has("requires") then "requires must be absent" else empty end),
-  (if (keys - ["name","version","kit","sdk","title","description","plugins","themes","schemas","pages","menus","switches"]) == [] then empty else "unexpected top-level key" end)' "$kj")
-[ -z "$p" ] && ok K3 "plugins, ranges, grants, theme, page slugs, switches" || bad K3 "$p"
+  (if .sdk == "^0.33" then empty else "sdk must be ^0.33" end),
+  (if .forms[0].settings | .retention_days == 365 and .no_ip == true and .store_submissions == true then empty else "private-tour settings" end),
+  (if .requires == ["kit.forms"] then empty else "requires must be [kit.forms]" end),
+  (if [.forms[]? | .slug] == ["private-tour"] then empty else "forms must be [private-tour]" end),
+  (if [.forms[0].fields[]? | .name] == ["name","email","phone","date","group_size","message"] and [.forms[0].fields[]? | .type] == ["text","email","phone","date","number","textarea"] then empty else "private-tour fields" end),
+  (if [.pages[] | select(.slug == "private-tours") | .blocks[].props.body? // ""] | join(" ") | (contains("[form slug=\"private-tour\"]") and contains("href=\"/contact\"")) then empty else "private-tours page lacks the form or the contact link" end),
+  (if (keys - ["name","version","kit","sdk","title","description","requires","plugins","themes","schemas","forms","pages","menus","switches"]) == [] then empty else "unexpected top-level key" end)' "$kj")
+[ -z "$p" ] && ok K3 "plugins, ranges, grants, theme, page slugs, switches, requires, private-tour form" || bad K3 "$p"
 
 # K4: menus; every url is a kit page, /tours or /guides
 p=$(jq -r '
@@ -53,10 +58,11 @@ p=$(jq -r '
 [ -z "$p" ] && ok K6 "legal markers and the withdrawal note" || bad K6 "$p"
 
 # K7: no sample content, no script
-if jq -e '(keys | any(. == "entries" or . == "forms" or . == "theme_settings") | not)
-    and ([.. | strings | select(test("\\b[0-2]?[0-9]:[0-5][0-9]\\b|<script|<svg|\\bselect \\*|\\binsert into\\b"; "i"))] | length == 0)' "$kj" >/dev/null; then
-  ok K7 "no entries, forms, theme settings, times or script"
-else bad K7 "sample content, forms, theme settings, a time of day or script text in kit.json"; fi
+if jq -e '(keys | any(. == "entries" or . == "theme_settings") | not)
+    and ([.. | strings | select(test("\\b[0-2]?[0-9]:[0-5][0-9]\\b|<script|<svg|\\bselect \\*|\\binsert into\\b"; "i"))] | length == 0)
+    and ([.. | strings | select(contains("Add your enquiry form"))] | length == 0)' "$kj" >/dev/null; then
+  ok K7 "no entries, theme settings, times or script"
+else bad K7 "sample content, theme settings, a time of day or script text in kit.json"; fi
 
 # R1: README sections, setup steps, care permission, licence
 p=""
