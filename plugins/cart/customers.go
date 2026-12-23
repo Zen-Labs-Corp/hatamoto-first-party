@@ -219,6 +219,12 @@ func serveCustomerErase(r sdk.HTTPRequest) sdk.HTTPResponse {
 			break
 		}
 	}
+	var cards struct {
+		Count int `json:"count"`
+	}
+	if err := dbJSON(sqlEraseCards, &cards, email); err != nil {
+		return unavailable()
+	}
 	logLine("cart: erased " + strconv.Itoa(total) + " orders of one customer")
 	return jsonReply(200, map[string]any{"ok": true, "count": total})
 }

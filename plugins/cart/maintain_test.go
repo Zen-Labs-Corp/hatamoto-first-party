@@ -35,8 +35,8 @@ func TestMaintainPrunes(t *testing.T) {
 		return `{"rows_affected":200}`, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 20 {
-		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 coupon read, 1 retention, 1 limits prune, 1 gift fails prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
+	if len(h.calls) != 21 {
+		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 coupon read, 2 retention statements, 1 limits prune, 1 gift fails prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
 	}
 	for _, c := range h.calls[:13] {
 		if c.sql != sqlPruneCarts || len(c.args) != 1 || c.args[0] != stamp(now().Add(-720*time.Hour)) {
@@ -72,8 +72,8 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		return r, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 9 { // two prune batches, one expiry, one coupon read, one retention, one limits prune, one gift fails prune, two collections statements
-		t.Errorf("%d calls, want 9", len(h.calls))
+	if len(h.calls) != 10 { // two prune batches, one expiry, one coupon read, two retention statements, one limits prune, one gift fails prune, two collections statements
+		t.Errorf("%d calls, want 10", len(h.calls))
 	}
 }
 
@@ -116,7 +116,7 @@ func expiryHost(t *testing.T, batches []string, refuse map[string]bool) *fakeHos
 		if c.sql == sqlPruneCarts {
 			return `{"rows_affected":0}`, nil
 		}
-		if c.sql == sqlRetainOrders {
+		if c.sql == sqlRetainOrders || c.sql == sqlRetainStaffCards {
 			return `{"count":0}`, nil
 		}
 		if c.sql == sqlCouponsDue {

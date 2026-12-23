@@ -191,3 +191,59 @@ func TestPGAnonymiseClearsCheckoutEmailAndUseHash(t *testing.T) {
 		t.Error("another person's order was touched")
 	}
 }
+
+// seedGiftCard inserts a card with a recipient and a message, sold by an order
+// (orderID > 0) or issued by staff, created at the given interval ago.
+func seedGiftCard(t *testing.T, e *pgEnvT, orderID int64, to, age string) int64 {
+	t.Helper()
+	seed(t, e, `INSERT INTO gift_cards (initial, balance, currency, order_id, pos, actor, recipient_email, message, send_at, created_at)
+  VALUES (5000, 5000, 'GBP', NULLIF($1::bigint, 0), CASE WHEN $1::bigint > 0 THEN 1 END, CASE WHEN $1::bigint > 0 THEN '' ELSE 'u1' END, $2, 'Enjoy', now(), now() - $3::interval)`, orderID, to, age)
+	return count(t, e, `SELECT max(id) FROM gift_cards`)
+}
+
+func cardCleared(t *testing.T, e *pgEnvT, id int64) bool {
+	t.Helper()
+	return count(t, e, `SELECT count(*) FROM gift_cards WHERE id = $1 AND recipient_email = '' AND message = '' AND balance = 5000 AND initial = 5000`, id) == 1
+}
+
+// Retention clears the recipient of the cards of an old order and of the cards
+// staff issued past the cut-off; rows and balances stay, recent ones are left.
+func TestPGRetainClearsGiftCardRecipients(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"retention_years":6}`
+	old := seedOldOrder(t, e, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "7 years")
+	recent := seedOldOrder(t, e, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "1 year")
+	byOld := seedGiftCard(t, e, old, "friend@example.org", "7 years")
+	byRecent := seedGiftCard(t, e, recent, "friend@example.org", "1 year")
+	staffOld := seedGiftCard(t, e, 0, "friend@example.org", "7 years")
+	staffRecent := seedGiftCard(t, e, 0, "friend@example.org", "1 year")
+
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	if !cardCleared(t, e, byOld) || !cardCleared(t, e, staffOld) {
+		t.Error("an old card still holds its recipient or lost its balance")
+	}
+	if cardCleared(t, e, byRecent) || cardCleared(t, e, staffRecent) {
+		t.Error("a recent card was cleared")
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards`); n != 4 {
+		t.Errorf("cards = %d, want 4: rows stay", n)
+	}
+}
+
+// An erase by address clears every card sent to it, whatever case, and no one else's.
+func TestPGEraseClearsGiftCardRecipients(t *testing.T) {
+	e := openPG(t)
+	staff := seedGiftCard(t, e, 0, "Friend@Example.org", "1 day")
+	other := seedGiftCard(t, e, 0, "kim@example.org", "1 day")
+	var res struct {
+		Count int `json:"count"`
+	}
+	if err := dbJSON(sqlEraseCards, &res, "friend@example.org"); err != nil || res.Count != 1 {
+		t.Fatalf("erase cards = %+v %v", res, err)
+	}
+	if !cardCleared(t, e, staff) || cardCleared(t, e, other) {
+		t.Error("the wrong cards were cleared")
+	}
+}

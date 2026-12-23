@@ -10,14 +10,17 @@ const (
 // and where the order went, the free text of a withdrawal, the tracking link of
 // each parcel, the text of staff notes and the tags (staff type the buyer's name
 // there), the email typed at checkout and the email hash of a once-per-email
-// discount use (the use row stays: it keeps counting); lines, amounts, dates,
-// the countries and the payment intent stay for the books.
-// $2 is the stamp. Rows already anonymised are never due, so a second run
+// discount use (the use row stays: it keeps counting), the recipient address
+// and the message of the gift cards the orders sold (the card rows and their
+// moves stay: they are the ledger); lines, amounts, dates, the countries and
+// the payment intent stay for the books. $2 is the stamp. Rows already anonymised are never due, so a second run
 // changes nothing.
 const anonymiseSQL = `, w AS (
   UPDATE withdrawals SET reason = '' FROM due WHERE withdrawals.order_id = due.id AND withdrawals.reason <> '' RETURNING 1
 ), p AS (
   UPDATE fulfilments SET tracking_url = '' FROM due WHERE fulfilments.order_id = due.id AND fulfilments.tracking_url <> '' RETURNING 1
+), g AS (
+  UPDATE gift_cards SET recipient_email = '', message = '' FROM due WHERE gift_cards.order_id = due.id AND (gift_cards.recipient_email <> '' OR gift_cards.message <> '') RETURNING 1
 ), n AS (
   UPDATE order_events SET text = '' FROM due WHERE order_events.order_id = due.id AND order_events.kind = 'note' AND order_events.text <> '' RETURNING 1
 ), d AS (
@@ -46,9 +49,27 @@ const sqlEraseOrders = `WITH due AS (
   ORDER BY id LIMIT 200 FOR UPDATE
 )` + anonymiseSQL
 
+// sqlRetainStaffCards clears the recipient address and the message of the gift
+// cards staff issued before $1 (the retention cut-off): no order owns them.
+// The rows and their moves stay.
+const sqlRetainStaffCards = `WITH c AS (
+  UPDATE gift_cards SET recipient_email = '', message = ''
+  WHERE order_id IS NULL AND created_at < $1::timestamptz AND (recipient_email <> '' OR message <> '') RETURNING 1
+)
+SELECT jsonb_build_object('count', (SELECT count(*) FROM c))`
+
+// sqlEraseCards clears the recipient address and the message of the gift cards
+// sent to the address $1 (any case), whoever sold them.
+const sqlEraseCards = `WITH c AS (
+  UPDATE gift_cards SET recipient_email = '', message = ''
+  WHERE lower(recipient_email) = lower($1::text) RETURNING 1
+)
+SELECT jsonb_build_object('count', (SELECT count(*) FROM c))`
+
 // retainOrders anonymises the orders older than retention_years in batches,
 // at most retainBatches per run, and stops when a batch comes back short or
 // over() says the budget is gone. The next run goes on where this one stopped.
+// The gift cards staff issued get the same cut-off.
 func retainOrders(over func() bool) error {
 	f, err := readFlow()
 	if err != nil {
@@ -56,6 +77,12 @@ func retainOrders(over func() bool) error {
 	}
 	at := now().UTC()
 	cut := stamp(at.AddDate(-f.RetentionYears, 0, 0))
+	var cards struct {
+		Count int `json:"count"`
+	}
+	if err := dbJSON(sqlRetainStaffCards, &cards, cut); err != nil {
+		return err
+	}
 	for range retainBatches {
 		if over() {
 			return nil
