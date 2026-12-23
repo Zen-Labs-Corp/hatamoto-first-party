@@ -74,7 +74,7 @@ func TestManifest(t *testing.T) {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindStringSubmatch(readFile(t, "go.mod"))
-	if m.SDK != "^0.30" || got == nil || !strings.HasPrefix(got[1], "0.30.") {
+	if m.SDK != "^0.36" || got == nil || !strings.HasPrefix(got[1], "0.36.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
 	want := []string{"data.seal", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
