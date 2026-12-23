@@ -35,6 +35,8 @@ type pgEnvT struct {
 	settings string
 	// entities answers entities.get; nil fails it as an unavailable host.
 	entities func(args map[string]any) (string, error)
+	// media answers the media calls; nil fails them as an unsupported call.
+	media *fakeMedia
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -149,6 +151,10 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return json.Unmarshal([]byte(cell), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
+	case sdk.FnMediaGet, sdk.FnMediaList, sdk.FnMediaSign:
+		if e.media != nil {
+			return e.media.wrap(nil)(fn, args, out)
+		}
 	}
 	return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: unsupported call " + fn}
 }
