@@ -77,3 +77,22 @@ func TestPGBackSkipsUnconfirmedUnsubscribedAndSent(t *testing.T) {
 		t.Errorf("claimed %+v without a stock row", a)
 	}
 }
+
+func TestPGUnsubscribeStopsEveryAlertOfTheAddress(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at) VALUES ('pp', 'a', 5, 0, now()), ('pp', 'b', 5, 0, now())`)
+	confirmedAlert(t, e, "a", "sam@example.test")
+	confirmedAlert(t, e, "b", "sam@example.test")
+	confirmedAlert(t, e, "a", "kim@example.test")
+	seed(t, e, `UPDATE stock_alerts SET token_hash = $1 WHERE email = 'sam@example.test' AND variant_key = 'a'`, tokenHash("tok"))
+	if err := dbExec(sqlUnsubscribe, tokenHash("tok"), stamp(now())); err != nil {
+		t.Fatal(err)
+	}
+	a := claimBack(t)
+	if a == nil || a.Email != "kim@example.test" {
+		t.Fatalf("claim = %+v, want only kim", a)
+	}
+	if a := claimBack(t); a != nil {
+		t.Errorf("claimed %+v for an address that unsubscribed", a)
+	}
+}
