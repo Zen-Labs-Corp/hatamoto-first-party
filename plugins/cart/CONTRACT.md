@@ -715,6 +715,7 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `GET /admin/reports` | owner | 0.3 | cart-reports-import | |
 | `GET /admin/reports.csv` | owner | 0.3 | cart-reports-import | |
 | `GET /admin/stock.csv` | owner | 0.3 | cart-reports-import | stock list as a file: product, variant, sku, on hand, reserved, available, cost, value |
+| `GET /admin/products/import` | owner | 0.3 | cart-reports-import | import progress and the inputs of the next batch of the `import_products` run |
 
 ## 28. Settings keys 0.2 to 0.4
 

@@ -91,6 +91,12 @@ type itemError struct {
 // and the commit use the same call. A slug taken inside the call gets "-2",
 // "-3" and so on.
 func mapImport(src importSource, header []string, rows [][]string, lines []int, cur string) ([]importProduct, []importSkip) {
+	return mapImportTaken(src, header, rows, lines, cur, nil)
+}
+
+// mapImportTaken is mapImport with slugs an earlier part of the same import
+// already holds.
+func mapImportTaken(src importSource, header []string, rows [][]string, lines []int, cur string, taken []string) ([]importProduct, []importSkip) {
 	cols := map[string]int{}
 	for i, h := range header {
 		k := strings.ToLower(strings.TrimSpace(h))
@@ -107,6 +113,9 @@ func mapImport(src importSource, header []string, rows [][]string, lines []int, 
 		rs[i] = csvRow{cols: cols, cell: c, line: line}
 	}
 	m := &importMapper{cur: strings.ToUpper(cur), taken: map[string]bool{}}
+	for _, s := range taken {
+		m.taken[s] = true
+	}
 	switch src {
 	case sourceShopify:
 		m.shopify(rs)
@@ -177,14 +186,7 @@ func atoiOr0(s string) int {
 
 // decimal writes minor units as the decimal number of an entry attribute.
 func (m *importMapper) decimal(minor int64) json.Number {
-	exp := cartmath.Exp(m.cur)
-	if exp == 0 {
-		return json.Number(strconv.FormatInt(minor, 10))
-	}
-	pow := int64(math.Pow10(exp))
-	frac := strconv.FormatInt(minor%pow, 10)
-	frac = strings.Repeat("0", exp-len(frac)) + frac
-	return json.Number(strconv.FormatInt(minor/pow, 10) + "." + frac)
+	return json.Number(cartmath.Decimal(minor, m.cur))
 }
 
 // draft is one product before its checks.

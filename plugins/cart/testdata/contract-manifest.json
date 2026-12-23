@@ -435,6 +435,10 @@
       "path": "/admin/stock.csv"
     },
     {
+      "method": "GET",
+      "path": "/admin/products/import"
+    },
+    {
       "method": "POST",
       "path": "/admin/orders/{id}/note",
       "roles": [

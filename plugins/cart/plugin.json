@@ -99,7 +99,9 @@
     { "method": "POST", "path": "/alert/confirm", "public": true },
     { "method": "GET", "path": "/admin/reports" },
     { "method": "GET", "path": "/admin/reports.csv" },
-    { "method": "GET", "path": "/admin/stock.csv" }
+    { "method": "GET", "path": "/admin/stock.csv" },
+    { "method": "POST", "path": "/admin/products/import" },
+    { "method": "GET", "path": "/admin/products/import" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },

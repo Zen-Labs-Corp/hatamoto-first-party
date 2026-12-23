@@ -69,6 +69,8 @@ var adminRoutes = []adminRoute{
 	{"GET", routeAdminMedia, true, serveMediaPicker},
 	{"GET", routeAdminReports, true, serveReports},
 	{"GET", routeAdminReportsCSV, true, serveReportsCSV},
+	{"POST", routeAdminImport, true, serveImportPost},
+	{"GET", routeAdminImport, true, serveImportGet},
 }
 
 // requestPattern is the manifest route that matched, or the path when the

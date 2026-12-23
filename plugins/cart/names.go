@@ -52,6 +52,7 @@ const (
 	routeAdminReports    = "/admin/reports"
 	routeAdminReportsCSV = "/admin/reports.csv"
 	routeAdminStockCSV   = "/admin/stock.csv"
+	routeAdminImport     = "/admin/products/import"
 
 	secWithdraw     = "cart_withdraw"
 	withdrawBlockID = "cart-withdraw"
