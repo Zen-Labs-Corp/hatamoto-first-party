@@ -337,3 +337,49 @@ func TestPageOrderShowsTheDownloadMessage(t *testing.T) {
 		t.Errorf("the message cookie is not cleared: %+v", out.SetCookies)
 	}
 }
+
+func TestPageOrderGiftCardPart(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"giftcard_id": 9, "giftcard_total": 2000, "paid_amount": 1295, "gift_last4": "CDEF"}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Paid by gift card</dt><dd>£20.00", "Paid by card (Stripe)</dt><dd>£12.95", `<p class="cart-total">Total £32.95</p>`)
+	if strings.Contains(html, "CDEF") {
+		t.Error("the page shows the card")
+	}
+	golden(t, "cart_order_giftcard", html)
+}
+
+func TestPageOrderGiftCardPaysWhole(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"giftcard_id": 9, "giftcard_total": 3295, "paid_amount": 0}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Paid by gift card</dt><dd>£32.95", `<p class="cart-total">Total £32.95</p>`)
+	if strings.Contains(html, "Stripe") {
+		t.Errorf("a full cover shows a Stripe row:\n%s", html)
+	}
+}
+
+func TestPageOrderGiftCardLines(t *testing.T) {
+	line := map[string]any{"pos": 1, "product_id": "g", "name": "Gift card", "unit_amount": 5000, "qty": 1}
+	orderHost(t, orderJSON(map[string]any{"method": "digital", "items_total": 5000, "shipping_total": 0, "total": 5000, "paid_amount": 5000, "lines": []any{line},
+		"sold_cards": []any{map[string]any{"id": 4, "pos": 1, "initial": 5000, "balance": 5000, "recipient_email": "ann@example.com", "send_at": "2027-02-01T09:00:00Z", "untouched": true}}}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Gift card for ann@example.com, sends 1 Feb 2027</dt><dd>£50.00")
+	orderHost(t, orderJSON(map[string]any{"method": "digital", "items_total": 5000, "shipping_total": 0, "total": 5000, "paid_amount": 5000, "lines": []any{line},
+		"sold_cards": []any{map[string]any{"id": 4, "pos": 1, "initial": 5000, "balance": 5000, "send_at": "2027-02-01T09:00:00Z", "sent_at": "2027-02-01T09:01:00Z"}}}))
+	wantAll(t, orderHTML(t, orderIn(testToken)), "Gift card for you, sent 1 Feb 2027")
+}
+
+func TestOrderBasisSkipsGiftLines(t *testing.T) {
+	o := &orderView{ItemsTotal: 6000, Lines: []orderLine{{Pos: 1, WeightG: 200, Qty: 1}, {Pos: 2, WeightG: 100, Qty: 2}}, SoldCards: []soldCard{{Pos: 2}}}
+	if b := orderBasis(o); b.WeightG != 200 {
+		t.Errorf("weight = %d, want 200", b.WeightG)
+	}
+}
+
+func TestPagePayGiftCardToPay(t *testing.T) {
+	h := newCoHost(t)
+	noStripe(t, h)
+	h.order = strings.Replace(coOrder("pending", "held", "2027-01-01T12:31:00Z", 1), `"stripe_session_id":"cs_old"`,
+		`"stripe_session_id":"cs_old","stripe_session_url":"https://checkout.stripe.com/c/pay/cs_old","giftcard_id":9,"giftcard_total":500`, 1)
+	html := renderSection(t, "cart_pay", runFilter(t, payIn(testToken)).Blocks[0].Content)
+	wantAll(t, html, "Gift card</dt><dd>-£5.00", "To pay</dt><dd>£12.95", "Pay £12.95 with Stripe")
+}

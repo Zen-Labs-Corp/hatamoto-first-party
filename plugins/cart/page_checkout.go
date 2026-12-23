@@ -318,11 +318,16 @@ func payPage(p sdk.PageContext) sdk.PageContext {
 		label = "Collect from " + o.Pickup.Name
 	}
 	rows = append(rows, map[string]any{"name": label, "amount_text": priceText(o.ShippingTotal, cur)})
-	c["rows"] = rows
 	c["total_text"] = cartmath.Full(o.Total, cur)
+	pay := o.Total
+	if o.GiftcardTotal > 0 {
+		rows = append(rows, map[string]any{"name": "Gift card", "amount_text": "-" + cartmath.Full(o.GiftcardTotal, cur)})
+		c["total_label"], c["total_text"], pay = "To pay", cartmath.Full(o.toPay(), cur), o.toPay()
+	}
+	c["rows"] = rows
 	if o.HoldState == "held" && o.Status == "pending" && o.HoldUntil.After(now()) && checkoutURLOK(o.SessionURL) {
 		c["pay_url"] = o.SessionURL
-		c["pay_text"] = "Pay " + cartmath.Full(o.Total, cur) + " with Stripe"
+		c["pay_text"] = "Pay " + cartmath.Full(pay, cur) + " with Stripe"
 		c["hold_text"] = holdText(o.HoldUntil.Sub(now()))
 	} else if o.HoldState == "held" && o.Status == "pending" && o.HoldUntil.After(now()) && o.SessionURL == "" {
 		// A submit that ran at the same time is still opening the session.

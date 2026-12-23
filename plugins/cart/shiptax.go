@@ -36,6 +36,9 @@ func basketBasis(b basket) cartmath.Basis {
 func orderBasis(o *orderView) cartmath.Basis {
 	b := cartmath.Basis{Items: o.ItemsTotal - o.DiscountTotal}
 	for _, l := range o.Lines {
+		if o.giftLine(l.Pos) {
+			continue
+		}
 		b.WeightG += int64(l.WeightG) * int64(l.Qty)
 	}
 	return b

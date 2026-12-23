@@ -413,8 +413,7 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
-  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, CASE WHEN $3 = '' THEN 'system' ELSE 'stripe' END, 'payment',
-    CASE WHEN $3 = '' THEN 'paid by gift card ' || o.giftcard_total ELSE 'paid ' || $4::bigint END FROM o
+  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
   RETURNING 1
 )
 SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
