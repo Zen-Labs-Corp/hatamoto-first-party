@@ -58,6 +58,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | coverage check | `POST /coverage` | areas | reads `postcode`, redirects to `/coverage?postcode=...` |
+| print | `GET /q/print` | client | with `?t=<token>`: the A4 print view of the accepted version with the ticked extras, for the customer's "Print or save this quote" link; 404 for a bad token or a quote not accepted yet |
 | accept | `POST /q/accept` | client | current version, before `valid_until`, ticks stored with the acceptance |
 | decline | `POST /q/decline` | client | |
 | ask | `POST /q/ask` | client | a question to the owner; mails `owner_asked` |

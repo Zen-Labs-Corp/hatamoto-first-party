@@ -10,7 +10,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// The public routes: the customer's accept, decline, ask and checkout, and the
+// The public routes: the customer's accept, decline, ask, checkout and print, and the
 // Stripe webhook. The token in the form is the only access control of the
 // customer routes (CONTRACT.md section 6); Stripe's signature guards the
 // webhook. Every customer
@@ -29,6 +29,9 @@ const (
 // not one of them. These run before the guest guard of serve, which stays in
 // place for every admin route.
 func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
+	if r.Method == http.MethodGet && r.Pattern == "/q/print" {
+		return serveClientPrint(r), true
+	}
 	if r.Method != http.MethodPost {
 		return sdk.HTTPResponse{}, false
 	}

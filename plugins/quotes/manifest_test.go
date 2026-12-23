@@ -131,7 +131,7 @@ func TestManifestSDKValidate(t *testing.T) {
 // their access control; the webhook is signed by Stripe.
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
-	"POST /stripe/webhook": true,
+	"POST /stripe/webhook": true, "GET /q/print": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -154,6 +154,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/quotes/{id}/print", "owner,editor"},
 	{"GET", "/admin/customers", "owner,editor"},
 	{"GET", "/admin/exports/customers.csv", "owner"},
+	{"GET", "/q/print", "public"},
 	{"POST", "/q/accept", "public"},
 	{"POST", "/q/decline", "public"},
 	{"POST", "/q/ask", "public"},

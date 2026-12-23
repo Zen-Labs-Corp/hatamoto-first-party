@@ -36,7 +36,7 @@ func TestPublicRoutesWithoutTokenMakeNoWrites(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "null", nil }
 	for _, rt := range routeRoles {
-		if rt.access != "public" || rt.path == "/stripe/webhook" {
+		if rt.access != "public" || rt.path == "/stripe/webhook" || rt.method != "POST" {
 			continue
 		}
 		r := routeRequest(rt.method, rt.path, nil)

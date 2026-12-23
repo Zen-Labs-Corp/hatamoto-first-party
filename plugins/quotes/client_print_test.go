@@ -1,0 +1,52 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+func (e *clientEnv) printReq(token string) sdk.HTTPResponse {
+	resp, err := serve(sdk.HTTPRequest{Method: http.MethodGet, Pattern: "/q/print", Query: map[string][]string{"t": {token}}})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return resp
+}
+
+func TestClientPrintShowsTheAcceptedQuote(t *testing.T) {
+	e := newClientEnv(t, `{"id":3,"version":2,"state":"accepted","ticked":[4],"typed_name":"Priya Shah"}`)
+	e.status, e.version.SentAt = "accepted", "2027-01-05T09:00:00Z"
+	resp := e.printReq(e.token)
+	if resp.Status != http.StatusOK || !strings.HasPrefix(resp.Headers["Content-Type"], "text/html") || resp.Headers["Cache-Control"] != "no-store" {
+		t.Fatalf("status %d, headers %v", resp.Status, resp.Headers)
+	}
+	for _, want := range []string{"Quote Q-1042", "GBP 8568.00", "GBP 1713.60", "optional, included"} {
+		if !strings.Contains(resp.Body, want) {
+			t.Errorf("print lacks %q", want)
+		}
+	}
+	if strings.Contains(resp.Body, `class="draft"`) {
+		t.Error("a customer copy is marked draft")
+	}
+}
+
+func TestClientPrintIsTokenScoped(t *testing.T) {
+	e := newClientEnv(t, draftAcceptance)
+	if resp := e.printReq(e.token); resp.Status != http.StatusNotFound {
+		t.Errorf("a quote not accepted: status %d", resp.Status)
+	}
+	e.status = "accepted"
+	for name, tok := range map[string]string{"empty": "", "short": "abc", "bad chars": strings.Repeat("!", 43)} {
+		if resp := e.printReq(tok); resp.Status != http.StatusNotFound {
+			t.Errorf("%s token: status %d", name, resp.Status)
+		}
+	}
+	// No quote behind a well-formed token.
+	e.answer = func(c call) (string, error) { return "null", nil }
+	if resp := e.printReq(e.token); resp.Status != http.StatusNotFound {
+		t.Errorf("unknown token: status %d", resp.Status)
+	}
+}
