@@ -72,10 +72,12 @@ stays a separate tick.
    (`review_url`), the cancellation window (`cancel_hours`, 24 is a good start) and `cancel_refund`.
    Online cancel and change stay off until you set the window. The settings `review_url`, `cancel_hours`,
    `cancel_refund` and `slot_window_days` appear in the form from event-tickets 0.7.
-3. For each tour (the two sample tours too): open the Times tab, choose "Make an entry bookable" and set its schedule. Then set the
+3. For each tour (the two sample tours too): open the Times tab, choose "Make an entry bookable" and set
+   its schedule. Then set the
    price categories, the private price and the questions you want to ask (phone, pick-up, diet). The
    sample tours already hold the **Book a time** widget; a tour you add yourself starts empty: open it
-   in the page builder and drop **Book a time** on it (and **Weekly times** if you want it). The widget needs `builder.island` for `event-tickets`. If you left it unticked on the review
+   in the page builder and drop **Book a time** on it (and **Weekly times** if you want it). The widget
+   needs `builder.island` for `event-tickets`. If you left it unticked on the review
    screen, tick `builder.island` under Settings > Plugins > Event tickets > Permissions (a later
    `hatamoto kit apply` does not grant it; `--grant event-tickets:builder.island` works only on the
    first apply). Until then the tour page shows "Turn on JavaScript to book a time". Check-in by QR
@@ -87,8 +89,8 @@ stays a separate tick.
 6. Replace the starter Booking terms, Cancellation policy (use the window from step 2) and Privacy with
    your own text. Put your licence number in the `yuugen` footer setting and your contact details on
    the Contact page.
-7. Add photos, a summary and the rest of each tour (with meeting point and price from), and your guides, and list your meeting
-   points on the Meeting points page.
+7. Add photos, a summary and the rest of each tour (with meeting point and price from), and your guides,
+   and list your meeting points on the Meeting points page.
 
 ## Data kept
 
@@ -115,8 +117,8 @@ are created, and new menu items go in by hand. Applying again changes nothing.
 From 0.1.0: applying creates the form Private tour enquiry, but your Private tours page is kept as it is.
 Put `[form slug="private-tour"]` on that page in place of the placeholder text.
 
-From 0.1.1: 0.1.2 adds only the two sample tours with Book a time. Your Tours content type was created
-by 0.1.1 with a required Summary, and applying never changes a content type, so applying 0.1.2 stops at
+From 0.1.0 or 0.1.1: 0.1.2 adds only the two sample tours with Book a time. Your Tours content type was
+created by 0.1.0 or 0.1.1 with a required Summary, and applying never changes a content type, so applying 0.1.2 stops at
 the first sample tour with `missing properties: 'summary'`; every other page, menu and form is already
 in place by then and nothing is changed or lost. Either do not apply 0.1.2 and keep dropping Book a time
 on each tour in the builder (step 3), or first make Summary optional on the Tours content type, then
