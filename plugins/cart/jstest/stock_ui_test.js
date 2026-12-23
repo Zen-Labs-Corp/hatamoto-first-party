@@ -13,16 +13,17 @@ const ROWS = [
   { product_id: "gift-wrap", product: "Gift wrapping", variant_key: "", variant: "", sku: "GW", state: "untracked", tracked: false, on_hand: 7, reserved: 0, in_carts: 0, rules_conflict: false },
 ];
 
-async function boot(role, post, moves = {}) {
+async function boot(role, post, moves = {}, download) {
   const posts = [];
   const gets = [];
   const respond = (method, p, body, query) => {
     if (method === "GET" && p.startsWith("/admin/products/")) { gets.push(p + (query && query.moves === "1" ? "?moves=1" : "")); return reply(200, { ok: true, moves }); }
     if (method === "POST") { posts.push(body); return post ? post(body) : reply(200, { ok: true }); }
+    if (p === "/admin/stock.csv") return { status: 200, body: "product,variant\nTea,Moss\n" };
     if (p === "/admin/stock") return reply(200, { ok: true, rows: ROWS, low: 2, threshold: 3, hour: "08:00", new_product_stock: "sold_out" });
     return reply(404, { error: "not found" });
   };
-  const ctx = await load({ files: ["common.js", "stock.js", "app.js"], status: { role }, respond });
+  const ctx = await load({ files: ["common.js", "stock.js", "app.js"], status: { role }, respond, download });
   ctx.posts = posts;
   ctx.gets = gets;
   await ctx.get("StockTab.open()");
@@ -130,6 +131,22 @@ const rowOf = (ctx, sku) => find(panel(ctx), (n) => n.tag === "tr").find((r) => 
   assert.equal(trs.filter((t) => !t.hidden).length, 2);
   await hist("TT-MOS").handlers.click();
   assert.equal(trs.filter((t) => !t.hidden).length, 1);
+
+  // Download CSV is for the owner and asks the bridge for the file, with no box
+  ctx = await boot("editor");
+  assert.equal(buttons(panel(ctx), "Download CSV").length, 0);
+  ctx = await boot("owner", null, {}, () => ({ ok: true }));
+  await buttons(panel(ctx), "Download CSV")[0].handlers.click();
+  same(ctx.downloads, [{ path: "/admin/stock.csv", query: {} }]);
+  assert.equal(find(panel(ctx), (n) => n.tag === "textarea").length, 0);
+  // a refusal shows the message
+  ctx = await boot("owner", null, {}, () => ({ ok: false }));
+  await buttons(panel(ctx), "Download CSV")[0].handlers.click();
+  assert.match(ctx.notice().textContent, /could not be downloaded/);
+  // without the bridge the route body opens in a box to copy
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "Download CSV")[0].handlers.click();
+  assert.match(find(panel(ctx), (n) => n.tag === "textarea")[0].value, /^product,variant/);
 
   console.log("stock_ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

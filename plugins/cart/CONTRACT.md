@@ -228,7 +228,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `terms_path` | `/terms-of-sale` | cart-checkout | |
 | `hold_minutes` | 30 | cart-checkout | 30-60 |
 | `low_stock_threshold` | 3 | cart-admin | |
-| `low_stock_hour` | `08:00` | cart-admin | UTC until the host exposes the site time zone |
+| `low_stock_hour` | `08:00` | cart-admin | site time zone from 0.3 (section 28), UTC when the host refuses `site.info` |
 | `withdrawal` | `auto` | cart-discovery | `auto`, `on`, `off`; auto = on when `shop_country` is in the EU |
 | `withdrawal_days` | 14 | cart-discovery | |
 | `withdrawal_grace_days` | 7 | cart-discovery | |
@@ -541,7 +541,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds no table (`014` is next if it ever needs one); cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), so `015` is the next free number; cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -609,6 +609,9 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `reminders` columns | `id`, `cart_id`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | one row per `cart_id`; `token_hash` (hex sha-256) is NULL until the mail is sent: the token is 32 random hex characters minted at send, never stored; deleted when its order is paid (a row that carries an unsubscribe stays, so the address is still skipped) or its cart is pruned, else 12 months after sending or unsubscribing |
 | `stock_alerts` columns | `id`, `product_id`, `variant_key`, `email`, `email_hash`, `token_hash`, `consent_at`, `confirm_sent_at`, `sent_at`, `unsubscribed_at`, `created_at` | 0.3 | cart-recovery | `consent_at` NULL until confirmed (double opt-in); `confirm_sent_at` is set when the `stock_alert_confirm` mail went out and NULL while it is pending, and `sent_at` is only the back in stock mail; `variant_key` is '' for a product without variants, never NULL; `email_hash` is the sha-256 of the case-folded email, unique with `product_id` and `variant_key`; an unconfirmed row is deleted 7 days after `created_at`, and a pending row (`confirm_sent_at` NULL) older than 1 day is deleted unsent; a confirmed one 12 months after sending or unsubscribing |
 | `orders.remind_consent_at` | timestamptz | 0.3 | cart-recovery | |
+| `014_reports.sql` | `refunds.created_at`, `import_items`, `orders_paid`, `refunds_created` | 0.3 | cart-reports-import | |
+| `import_items` columns | `slug`, `import_id`, `source`, `batch`, `position`, `name`, `entry`, `options`, `variants`, `state`, `product_id`, `created_at`, `queued_at`, `applied_at` | 0.3 | cart-reports-import | a checked product import waiting for its entry (`state` staged, queued when its batch is offered to a run for a slug that names no product, applied after a changeset publish, dropped when the slug already named a product or, after a changeset publish that applied an item of its batch, still named none; a queued item otherwise expires after 7 days); deleted by `maintain` 30 days after `created_at` |
+| `refunds.created_at` | timestamptz | 0.3 | cart-reports-import | backfilled from `order_events`, approximate for older orders with several refunds; new rows take the database time |
 | `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
@@ -711,6 +714,11 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `POST /admin/gift-cards` | owner | 0.3 | cart-giftcards | issue, disable |
 | `GET /admin/reports` | owner | 0.3 | cart-reports-import | |
 | `GET /admin/reports.csv` | owner | 0.3 | cart-reports-import | |
+| `GET /admin/stock.csv` | owner | 0.3 | cart-reports-import | stock list as a file: product, variant, sku, on hand, reserved, available, cost, value |
+| `GET /admin/products/import` | owner | 0.3 | cart-reports-import | import progress and the inputs of the next batch of the `import_products` run |
+| `import_products` (run) | owner | 0.3 | cart-reports-import | inputs `payload`, `payload_2` to `payload_15`, `status`; started from the Products tab; source key `product:<slug>`; no images in 0.3 |
+| `Reports tab` | owner | 0.3 | cart-reports-import | owner only as the routes; days in the site time zone |
+| `import parts` | owner | 0.3 | cart-reports-import | body `import`, `part`, `parts`, `source`, `header`, `rows`, `lines`, `total`; at most 900 KiB a part, 2000 rows a file; `dry=1` writes nothing |
 
 ## 28. Settings keys 0.2 to 0.4
 
@@ -728,6 +736,7 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `download_limit` | 5 | 0.3 | cart-digital | downloads per file |
 | `download_days` | 30 | 0.3 | cart-digital | days after payment |
 | `stripe_customer` | false | 0.4 | cart-accounts | one Stripe customer per member |
+| `low_stock_hour` | `08:00` | 0.3 | cart-reports-import | from 0.3 in the site time zone from `site.info`, UTC when the host refuses it; this replaces the note of section 16.1 |
 
 36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
 

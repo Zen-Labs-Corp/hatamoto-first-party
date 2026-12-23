@@ -1,0 +1,16 @@
+ID,Type,SKU,Name,Published,Short description,Description,Regular price,Sale price,Manage stock?,Stock,Weight (kg),Parent,Attribute 1 name,Attribute 1 value(s),Attribute 2 name,Attribute 2 value(s),Images
+101,simple,HONEY-250,Wildflower Honey,1,<p>Raw &amp; local.</p>,<p>Jar of wildflower honey.</p>,8.50,,1,40,0.35,,,,,,https://img.example.com/honey.jpg
+102,simple,SOAP-1,Oat Soap,1,Gentle bar,<p>Oat and goat milk.</p>,6.00,4.50,1,12,0.1,,,,,,
+103,variable,TEE-1,Meadow Tee,1,<p>Soft <b>organic</b> cotton.</p>,<p>Relaxed fit.</p>,,,,,0.2,,Size,"S, M",Color,"Sage, Clay",https://img.example.com/tee-1.jpg
+104,variation,TEE-1-S-SAGE,Meadow Tee - S Sage,1,,,22.00,,1,5,0.2,id:103,,S,,Sage,
+105,variation,TEE-1-S-CLAY,Meadow Tee - S Clay,1,,,22.00,18.00,1,3,0.2,id:103,,S,,Clay,
+106,variation,TEE-1-M-SAGE,Meadow Tee - M Sage,1,,,24.00,,1,0,0.22,TEE-1,,M,,Sage,
+107,variation,TEE-1-M-CLAY,Meadow Tee - M Clay,1,,,24.00,,0,,0.22,id:103,,M,,Clay,
+108,variation,CUP-1-RED,Tin Cup - Red,1,,,11.00,,1,7,0.15,id:109,,Red,,,
+109,variable,CUP-1,Tin Cup,1,Enamel on steel,<p>Camp cup.</p>,,,,,0.15,,Color,"Red, Blue",,,
+110,variation,CUP-1-BLUE,Tin Cup - Blue,1,,,11.00,,1,9,0.15,id:109,,Blue,,,
+111,variation,GHOST-1,Ghost Variation,1,,,5.00,,0,,,id:999,,Large,,,
+112,simple,CARD-1,Seed Card Set,1,,<p>Five cards.</p>,abc,,0,,0.05,,,,,,
+113,grouped,SET-1,Gift Set,1,,,,,,,,,,,,,
+114,simple,TAPE-1,,1,,,2.00,,0,,,,,,,,
+115,simple,HONEY-500,Wildflower Honey,1,,<p>Large jar.</p>,15.00,,1,20,0.6,,,,,,

@@ -64,7 +64,7 @@ function server(over = {}) {
 
 async function boot(role, over) {
   const s = server(over);
-  const ctx = await load({ files: FILES, status: { role }, respond: s.respond });
+  const ctx = await load({ files: FILES, status: { role }, respond: s.respond, download: over && over.download });
   ctx.posts = s.posts;
   await settle();
   return ctx;
@@ -299,6 +299,19 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   const box = find(panel(ctx), (n) => n.tag === "textarea")[0];
   assert.match(box.value, /^number,created/);
   assert.match(textOf(panel(ctx)), /Copy it \(Ctrl\+C\) into a spreadsheet/);
+
+  // with a download bridge the button asks for the file and shows no box
+  ctx = await boot("owner", { download: () => ({ ok: true }) });
+  await buttons(panel(ctx), "Export CSV")[0].handlers.click();
+  same(ctx.downloads, [{ path: "/admin/orders.csv", query: {} }]);
+  assert.equal(find(panel(ctx), (n) => n.tag === "textarea").length, 0);
+  // a refusal shows the message; a rejection shows its text
+  ctx = await boot("owner", { download: () => ({ ok: false }) });
+  await buttons(panel(ctx), "Export CSV")[0].handlers.click();
+  assert.match(ctx.notice().textContent, /could not be downloaded/);
+  ctx = await boot("owner", { download: () => { throw new Error("One download per click."); } });
+  await buttons(panel(ctx), "Export CSV")[0].handlers.click();
+  assert.equal(ctx.notice().textContent, "One download per click.");
 
   // the Discount code filter is an ordinary input of the All tab
   ctx = await boot("owner");

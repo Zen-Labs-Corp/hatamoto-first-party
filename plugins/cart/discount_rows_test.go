@@ -57,7 +57,7 @@ func TestPagePayShowsTheDiscount(t *testing.T) {
 func TestOrdersCSVHasTheDiscount(t *testing.T) {
 	o := sampleCSVOrder()
 	o.Discount, o.Total = 290, 3005
-	out, _, err := ordersCSV("HL-", []csvOrder{o}, maxCSVBytes)
+	out, _, err := ordersCSV("HL-", []csvOrder{o}, noLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

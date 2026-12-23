@@ -96,6 +96,33 @@ function copyField(value) {
   return input;
 }
 
+const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. This page cannot download a file here.";
+
+// downloadCSV saves an owner CSV route as a file through core (SDK 0.32 bridge). On an older
+// core it shows the text in the box to copy instead. Call it from a click handler only.
+async function downloadCSV(path, query, box) {
+  try {
+    if (typeof hatamoto.download === "function") {
+      const r = await hatamoto.download({ path, query: query || {} });
+      if (!r || r.ok !== true) say("This file could not be downloaded. Narrow the range and try again.", true);
+      return;
+    }
+    const r = await hatamoto.route("GET", path, null, query || {});
+    if (r.status >= 400) {
+      let msg = `HTTP ${r.status}`;
+      try { msg = JSON.parse(r.body || "{}").error || msg; } catch { /* not JSON */ }
+      say(msg, true);
+      return;
+    }
+    const text = el("textarea", { readOnly: true, rows: 8, value: r.body || "" });
+    text.addEventListener("click", () => text.select());
+    box.replaceChildren(el("div", { className: "panel-box" }, p(CSV_HINT, "muted"), text));
+    say("File ready to copy.");
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
 function isOwner() { return state.status !== null && state.status.role === "owner"; }
 
 function currency(cur) { return cur || (state.status && state.status.currency) || "GBP"; }

@@ -15,8 +15,8 @@ func init() {
 }
 
 // daily runs the once-a-day jobs. The cron fires hourly; a job waits for its
-// hour (UTC, the plugin cannot read the site time zone), runs once per day
-// and swallows its errors: the next hour tries again. The setting is HH:MM
+// hour (site time; UTC when the host does not share it), runs once per local
+// day and swallows its errors: the next hour tries again. The setting is HH:MM
 // but the cron minute is arbitrary, so the minutes are rounded down to the
 // hour: the job is due on the first tick in hour HH or later.
 func daily() {
@@ -25,14 +25,28 @@ func daily() {
 		logStep("daily settings", err)
 		return
 	}
-	t := now().UTC()
-	if len(s.LowStockHour) < 2 || t.Format("15") < s.LowStockHour[:2] {
+	tz, why := siteZoneWhy()
+	if why != nil {
+		logStep("daily site zone (using UTC)", why)
+	}
+	t := now()
+	var local struct{ Hour, Day string }
+	if _, err := zoneJSON(localNowSQL, &local, tz, stamp(t)); err != nil {
+		logStep("daily zone", err)
 		return
 	}
-	if err := lowStockRun(t, s.LowStock); err != nil {
+	if len(s.LowStockHour) < 2 || local.Hour < s.LowStockHour[:2] {
+		return
+	}
+	if err := lowStockRun(local.Day, t, s.LowStock); err != nil {
 		logStep("low stock", err)
 	}
 }
+
+// localNowSQL is the site-local hour (HH24) and day (YYYY-MM-DD) of $1; $2 is the zone.
+const localNowSQL = `SELECT jsonb_build_object(
+  'hour', to_char($1::timestamptz AT TIME ZONE $2::text, 'HH24'),
+  'day', to_char($1::timestamptz AT TIME ZONE $2::text, 'YYYY-MM-DD'))`
 
 // lowStockRunSQL records today's low-stock run and queues the owner mail when
 // the list is not empty and differs from the previous run's. $1 day (YYYY-MM-DD),
@@ -54,8 +68,8 @@ const lowStockRunSQL = `WITH low AS (
 )
 SELECT jsonb_build_object('ran', EXISTS (SELECT 1 FROM ins), 'queued', EXISTS (SELECT 1 FROM m))`
 
-// lowStockRun runs the low-stock job for the UTC day of t.
-func lowStockRun(t time.Time, threshold int) error {
+// lowStockRun runs the low-stock job for the site-local day (YYYY-MM-DD); t is the run time.
+func lowStockRun(day string, t time.Time, threshold int) error {
 	var res struct{ Ran, Queued bool }
-	return dbJSON(lowStockRunSQL, &res, t.Format("2006-01-02"), threshold, stamp(t))
+	return dbJSON(lowStockRunSQL, &res, day, threshold, stamp(t))
 }

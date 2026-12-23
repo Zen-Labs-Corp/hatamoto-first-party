@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,7 +101,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 58 {
+	if len(m.Routes) != 63 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -203,6 +204,11 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("route %d = %+v, want public POST %s", 55+i, r, path)
 		}
 	}
+	for i, p := range []string{"/admin/reports", "/admin/reports.csv"} {
+		if r := m.Routes[58+i]; r.Method != "GET" || r.Path != p || r.Public || len(r.Roles) != 0 {
+			t.Errorf("route %d = %+v, want owner-only GET %s", 58+i, r, p)
+		}
+	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
 		t.Errorf("cron = %v", m.Cron)
@@ -289,7 +295,7 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain", "on_entity_deleted", "on_entity_published", "on_entity_updated", "on_import_completed"}; !slices.Equal(got, want) {
+	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain", "on_entity_deleted", "on_entity_published", "on_entity_updated", "on_import_completed", "on_run_step"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
 	}
 	for _, fn := range m.Funcs {
@@ -297,9 +303,54 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no export", fn)
 		}
 	}
+	if len(m.Runs) > 0 && !slices.Contains(got, "on_run_step") {
+		t.Error("runs are declared but there is no //go:wasmexport on_run_step")
+	}
 	for _, c := range m.Cron {
 		if !slices.Contains(got, "on_cron_"+c.Name) {
 			t.Errorf("cron %q has no export", c.Name)
 		}
+	}
+}
+
+// TestManifestRunsImport pins the import_products run: 16 inputs with the
+// first required, the stages, no cron or standing approval, and no new
+// permission or host.
+func TestManifestRunsImport(t *testing.T) {
+	m := loadManifest(t, "plugin.json")
+	if len(m.Runs) != 1 || m.Runs[0].Name != runImportProducts {
+		t.Fatalf("runs = %+v", m.Runs)
+	}
+	r := m.Runs[0]
+	if len(r.Inputs) != 16 || r.Inputs[0].Name != "payload" || !r.Inputs[0].Required {
+		t.Fatalf("inputs = %+v", r.Inputs)
+	}
+	for i, in := range r.Inputs[:payloadParts] {
+		want := "payload"
+		if i > 0 {
+			want += "_" + strconv.Itoa(i+1)
+		}
+		if in.Name != want || in.Type != "text" || in.Required != (i == 0) {
+			t.Errorf("input %d = %+v", i, in)
+		}
+	}
+	if st := r.Inputs[15]; st.Name != "status" || st.Type != "select" || !slices.Equal(st.Options, []string{"published", "draft"}) {
+		t.Errorf("status input = %+v", st)
+	}
+	if !slices.Equal(r.Stages, []string{"fetch", "transform"}) {
+		t.Errorf("stages = %v", r.Stages)
+	}
+	if r.Cron != "" || r.StandingApproval != nil || len(r.Proposes) > 0 || len(r.Suggests) > 0 {
+		t.Errorf("the run declares more than it needs: %+v", r)
+	}
+	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com", "checkout.stripe.com"}) {
+		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
+	}
+	var perms []string
+	for _, p := range m.Permissions {
+		perms = append(perms, string(p))
+	}
+	if want := []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"}; !slices.Equal(perms, want) {
+		t.Errorf("permissions = %v", perms)
 	}
 }

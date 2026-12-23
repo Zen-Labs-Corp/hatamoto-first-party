@@ -37,6 +37,7 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/orders.csv", true, serveOrdersCSV},
 	{"GET", "/admin/stock", false, serveStock},
 	{"POST", "/admin/stock", false, serveStockPost},
+	{"GET", routeAdminStockCSV, true, serveStockCSV},
 	{"GET", "/admin/zones", true, serveZones},
 	{"POST", "/admin/zones", true, serveZonesPost},
 	{"GET", "/admin/pickups", true, servePickups},
@@ -66,6 +67,10 @@ var adminRoutes = []adminRoute{
 	{"POST", "/admin/emails/{name}/test", true, serveEmailTest},
 	{"POST", routeAdminDLReset, true, serveDownloadsReset},
 	{"GET", routeAdminMedia, true, serveMediaPicker},
+	{"GET", routeAdminReports, true, serveReports},
+	{"GET", routeAdminReportsCSV, true, serveReportsCSV},
+	{"POST", routeAdminImport, true, serveImportPost},
+	{"GET", routeAdminImport, true, serveImportGet},
 }
 
 // requestPattern is the manifest route that matched, or the path when the
@@ -161,9 +166,10 @@ func serveStatus(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
+	tz, fallback := siteZone()
 	return jsonReply(200, map[string]any{
 		"ok": true, "role": r.User.Role, "user_id": r.User.ID, "currency": f.Currency, "order_prefix": f.OrderPrefix,
 		"test_mode": f.testMode(), "stripe_ready": f.ready(), "owner_email_set": f.OwnerEmail != "",
-		"low_stock_threshold": f.LowStock, "low_stock_hour": f.LowStockHour, "time_zone": "UTC",
+		"low_stock_threshold": f.LowStock, "low_stock_hour": f.LowStockHour, "time_zone": tz, "tz_fallback": fallback,
 	})
 }

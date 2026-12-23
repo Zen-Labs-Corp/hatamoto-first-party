@@ -97,3 +97,14 @@ tr[hidden] { display: none !important; }
 }
 
 .preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.figures { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 8px 0; }
+.figure strong { font-size: 1.1em; }
+.bars { display: flex; align-items: flex-end; gap: 1px; height: 160px; margin: 12px 0; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+.bar { flex: 1; min-width: 1px; background: currentColor; opacity: 0.7; }
+@media (max-width: 390px) {
+  .figures { flex-direction: column; }
+  .bars { height: 120px; }
+}
+
+.import-panel h3 { margin: 0 0 8px; }

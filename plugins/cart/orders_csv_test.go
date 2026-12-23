@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func sampleCSVOrder() csvOrder {
 }
 
 func TestOrdersCSVShape(t *testing.T) {
-	out, fits, err := ordersCSV("HL-", []csvOrder{sampleCSVOrder()}, maxCSVBytes)
+	out, fits, err := ordersCSV("HL-", []csvOrder{sampleCSVOrder()}, noLimit)
 	if err != nil || !fits {
 		t.Fatalf("fits %v err %v", fits, err)
 	}
@@ -59,7 +60,7 @@ func TestOrdersCSVShape(t *testing.T) {
 	// A formula in any text cell is neutralised.
 	o := sampleCSVOrder()
 	o.Name, o.Items, o.City = "=cmd|' /C calc'!A0", "@SUM(A1)", "-2+3"
-	out, _, _ = ordersCSV("", []csvOrder{o}, maxCSVBytes)
+	out, _, _ = ordersCSV("", []csvOrder{o}, noLimit)
 	recs, _ = csv.NewReader(strings.NewReader(strings.TrimPrefix(out, csvBOM))).ReadAll()
 	for _, cell := range recs[1] {
 		if cell != "" && strings.ContainsRune("=+-@\t\r\n", rune(cell[0])) {
@@ -174,5 +175,36 @@ func TestAdminSlip(t *testing.T) {
 	}
 	if code, _, _ := adminCall(t, "GET", "/admin/orders/{id}/slip", "owner", id, map[string]string{"hide_prices": "yes"}, ""); code != 400 {
 		t.Errorf("bad flag = %d, want 400", code)
+	}
+}
+
+// TestAdminOrdersCSVAnswerCap fills the file with quote-heavy names, which double in the CSV
+// and again in the JSON answer, to just under and just over maxAnswerBytes.
+func TestAdminOrdersCSVAnswerCap(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	const orders = 6
+	for i := 0; i < orders; i++ {
+		seedOrder(t, e, seedOrd{})
+	}
+	encoded := func(quotes int) (int, int) {
+		per := quotes / orders
+		seed(t, e, `UPDATE orders SET name = repeat('"', $1::int)`, per)
+		seed(t, e, `UPDATE orders SET name = repeat('"', $1::int) WHERE id = (SELECT min(id) FROM orders)`, quotes-per*(orders-1))
+		resp, err := serve(adminRequest("GET", "/admin/orders.csv", "owner"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		enc, _ := json.Marshal(resp.Body)
+		return resp.Status, len(enc)
+	}
+	_, base := encoded(0)
+	// Each quote costs 2 bytes in the CSV and 2 more in the JSON; a quoted field adds 2 quotes.
+	// Six quoted fields add 4*6 bytes of their own.
+	under := (maxAnswerBytes - base - 4*orders) / 4
+	if code, size := encoded(under); code != 200 || size > maxAnswerBytes || maxAnswerBytes-size > 4*orders+4 {
+		t.Errorf("just under: status %d, encoded %d of %d", code, size, maxAnswerBytes)
+	}
+	if code, size := encoded(under + orders); code != 413 {
+		t.Errorf("just over: status %d, encoded %d of %d", code, size, maxAnswerBytes)
 	}
 }

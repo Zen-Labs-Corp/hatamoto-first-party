@@ -38,6 +38,13 @@ const ProductsTab = (() => {
       }
       out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...LIST_HEADS.map((h) => th(h, h === "Variants" ? "num" : "")))), body)));
     }
+    if (isOwner() && typeof ProductImport !== "undefined") {
+      const box = el("div", { className: "panel-box import-panel" });
+      out.push(box);
+      panel().replaceChildren(...out);
+      ProductImport.mount(box);
+      return;
+    }
     panel().replaceChildren(...out);
   }
 

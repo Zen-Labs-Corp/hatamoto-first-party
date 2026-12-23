@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 13 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql and 013_reminders.sql", files)
+	if len(files) != 14 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" || files[13] != "migrations/014_reports.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql, 013_reminders.sql and 014_reports.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -138,7 +138,8 @@ func TestCheckoutTables(t *testing.T) {
 	}
 }
 
-// Only holds.go changes stock: one statement per reserve, release and sale.
+// Only holds.go changes stock: one statement per reserve, release and sale. The product import
+// (import_apply.go) is the one other writer: it sets a count once per imported variant.
 func TestStockIsNeverWritten(t *testing.T) {
 	write := regexp.MustCompile(`(?i)(insert\s+into|update|delete\s+from)\s+stock\b`)
 	files, err := filepath.Glob("*.go")
@@ -146,7 +147,7 @@ func TestStockIsNeverWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || f == "holds.go" {
+		if strings.HasSuffix(f, "_test.go") || f == "holds.go" || f == "import_apply.go" {
 			continue
 		}
 		raw, err := os.ReadFile(f)
@@ -160,7 +161,7 @@ func TestStockIsNeverWritten(t *testing.T) {
 			}
 		}
 		if write.MatchString(strings.Join(code, "\n")) {
-			t.Errorf("%s writes to stock; only holds.go may", f)
+			t.Errorf("%s writes to stock; only holds.go and import_apply.go may", f)
 		}
 	}
 }

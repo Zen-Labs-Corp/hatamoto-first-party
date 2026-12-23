@@ -13,10 +13,18 @@ func init() {
 	guest.OnAction(sdk.EntityPublished, onProductChange)
 	guest.OnAction(sdk.EntityUpdated, onProductChange)
 	guest.OnAction(sdk.EntityDeleted, onProductChange)
-	guest.OnAction(sdk.ImportCompleted, func(sdk.ImportEvent) error {
-		markStale("import")
-		return nil
-	})
+	guest.OnAction(sdk.ImportCompleted, onImportCompleted)
+}
+
+// onImportCompleted marks the caches stale. A changeset publish (the product
+// import of this plugin ends in one) also applies the queued variants and
+// stock of the products it made: nothing else applies them. It never fails.
+func onImportCompleted(ev sdk.ImportEvent) error {
+	markStale("import")
+	if ev.Source == "changeset" {
+		sweepFor("import sweep")
+	}
+	return nil
 }
 
 // onProductChange returns before any host call for an entity that is not a

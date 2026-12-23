@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -12,12 +14,11 @@ import (
 )
 
 const (
-	// maxCSVBytes keeps the file well under the 1 MiB answer cap of a plugin
-	// call, leaving room for the JSON escaping of the body.
-	maxCSVBytes = 700 << 10
-	maxCSVRows  = 10000
-	csvBatch    = 500
-	csvBOM      = "\xEF\xBB\xBF"
+	maxCSVRows = 10000
+	// noLimit is the byte limit of a file whose size csvAnswer checks on the encoded body.
+	noLimit  = math.MaxInt32
+	csvBatch = 500
+	csvBOM   = "\xEF\xBB\xBF"
 )
 
 // csvCell neutralises a text cell a spreadsheet would run as a formula: one
@@ -124,9 +125,9 @@ const sqlOrdersCSV = csvSelectSQL + ` AND o.number IS NOT NULL` + csvTailSQL
 
 const csvBatchText = "500"
 
-// serveOrdersCSV answers GET /admin/orders.csv (owner). The page shows the
-// text in a box to copy: the sandboxed frame cannot download. A list that does
-// not fit is refused with 413, as a cut file would look complete.
+// serveOrdersCSV answers GET /admin/orders.csv (owner) as a file the download
+// bridge can save. A list that does not fit is refused with 413, as a cut file
+// would look complete.
 func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ownerOnly(r.User) {
 		return forbidden()
@@ -153,16 +154,26 @@ func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
-	body, fits, err := ordersCSV(f.OrderPrefix, rows, maxCSVBytes)
-	switch {
-	case err != nil:
+	body, _, err := ordersCSV(f.OrderPrefix, rows, noLimit)
+	if err != nil {
 		return unavailable()
-	case !fits:
-		return csvTooLarge()
+	}
+	return csvAnswer("orders.csv", body, "Too many orders for one file.")
+}
+
+// maxAnswerBytes is the largest JSON-encoded body a CSV answer may have: the 4 MiB
+// output cap is measured on the whole encoded answer, so the file leaves a margin.
+const maxAnswerBytes = 4<<20 - 64<<10
+
+// csvAnswer is a CSV download answer, or a 413 with the text tooBig when the
+// JSON-encoded body would not fit. A file is never cut short.
+func csvAnswer(filename, body, tooBig string) sdk.HTTPResponse {
+	if enc, err := json.Marshal(body); err != nil || len(enc) > maxAnswerBytes {
+		return failReply(http.StatusRequestEntityTooLarge, tooBig)
 	}
 	return sdk.HTTPResponse{Status: http.StatusOK, Body: body, Headers: map[string]string{
 		"Content-Type":        "text/csv; charset=utf-8",
-		"Content-Disposition": `attachment; filename="orders.csv"`,
+		"Content-Disposition": `attachment; filename="` + filename + `"`,
 		"Cache-Control":       "no-store",
 	}}
 }
