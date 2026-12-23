@@ -2,9 +2,12 @@
   "name": "tours",
   "version": "0.1.0",
   "kit": 1,
-  "sdk": "^0.30",
+  "sdk": "^0.32",
   "title": "Tour operator",
   "description": "Tour pages, booking by date and time with card payments, online cancel and change, and a week board for your departures.",
+  "requires": [
+    "kit.forms"
+  ],
   "plugins": [
     {
       "name": "event-tickets",
@@ -339,6 +342,27 @@
       }
     }
   ],
+  "forms": [
+    {
+      "slug": "private-tour",
+      "name": "Private tour enquiry",
+      "fields": [
+        {"id": "f_name", "type": "text", "label": "Your name", "name": "name", "required": true, "position": 0},
+        {"id": "f_email", "type": "email", "label": "Email", "name": "email", "required": true, "position": 1},
+        {"id": "f_phone", "type": "phone", "label": "Phone", "name": "phone", "required": false, "position": 2},
+        {"id": "f_date", "type": "date", "label": "Preferred date", "name": "date", "required": false, "position": 3},
+        {"id": "f_group", "type": "number", "label": "Group size", "name": "group_size", "required": true, "validation": {"min": 1}, "position": 4},
+        {"id": "f_message", "type": "textarea", "label": "Which tour, and anything we should know", "name": "message", "required": false, "position": 5}
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will reply with what is possible.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -411,7 +435,7 @@
           "type": "content",
           "props": {
             "headline": "Ask for a date",
-            "body": "<p>Use the form below or <a href=\"/contact\">contact us</a>. Add your enquiry form here (Forms, with form-alerts to send each enquiry to your team chat). Replace this text with your own.</p>"
+            "body": "<p>Tell us the tour, the date and how many of you there are, or <a href=\"/contact\">contact us</a>. Replace this text with your own.</p><p>[form slug=\"private-tour\"]</p>"
           }
         }
       ]
