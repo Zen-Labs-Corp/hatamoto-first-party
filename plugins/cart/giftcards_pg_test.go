@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -346,5 +347,148 @@ func TestPGApplyAndClearCartCard(t *testing.T) {
 	}
 	if _, applied, err := loadCartCard(strings.Repeat("c", 32), "GBP"); err != nil || applied {
 		t.Errorf("no cart: applied = %v, %v", applied, err)
+	}
+}
+
+// An overdraft aborts the whole statement: no order, no stock, no move.
+func TestPGHoldRefusesAnOverdraft(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	seedStaffCard(t, e, "0000000000000001", 1000, "GBP", "")
+	id := cardID(t, e, "0000000000000001")
+	if _, err := reserveOrder(cardOrder(t, "p1", id, 1001)); !errors.Is(err, errGiftUsed) {
+		t.Fatalf("err = %v, want errGiftUsed", err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders`); n != 0 {
+		t.Errorf("orders = %d", n)
+	}
+	if r := reservedOf(t, e, "p1", ""); r != 0 {
+		t.Errorf("reserved = %d", r)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 1000 {
+		t.Errorf("balance = %d, want 1000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != 0 {
+		t.Errorf("moves = %d", n)
+	}
+	// A part of the whole balance is fine, and a hold without a card is unchanged.
+	if _, err := reserveOrder(cardOrder(t, "p1", id, 1000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reserveOrder(orderFor(t, line("p1", "", 1))); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE giftcard_id IS NULL AND giftcard_total = 0`); n != 1 {
+		t.Errorf("orders without a card = %d, want 1", n)
+	}
+}
+
+// A refused discount never touches the card, and a refused card never uses the
+// discount.
+func TestPGHoldCardAndDiscountRefuseTogether(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	id := cardID(t, e, "0000000000000001")
+	seed(t, e, `INSERT INTO discounts (code, type, value, max_uses, uses, created_at, updated_at) VALUES ('USED', 'percent', 1000, 1, 1, now(), now())`)
+	seed(t, e, `INSERT INTO discounts (code, type, value, max_uses, created_at, updated_at) VALUES ('FRESH', 'percent', 1000, 5, now(), now())`)
+	used, fresh := count(t, e, `SELECT id FROM discounts WHERE code = 'USED'`), count(t, e, `SELECT id FROM discounts WHERE code = 'FRESH'`)
+
+	o := cardOrder(t, "p1", id, 2000)
+	o.DiscountID, o.DiscountCode, o.DiscountTotal = &used, "USED", 100
+	if _, err := reserveOrder(o); !errors.Is(err, errDiscountUsed) {
+		t.Fatalf("err = %v, want errDiscountUsed", err)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 5000 {
+		t.Errorf("a refused discount took %d from the card", 5000-n)
+	}
+
+	o = cardOrder(t, "p1", id, 6000)
+	o.DiscountID, o.DiscountCode, o.DiscountTotal = &fresh, "FRESH", 100
+	if _, err := reserveOrder(o); !errors.Is(err, errGiftUsed) {
+		t.Fatalf("err = %v, want errGiftUsed", err)
+	}
+	if n := count(t, e, `SELECT uses FROM discounts WHERE id = $1`, fresh); n != 0 {
+		t.Errorf("a refused card used the discount %d times", n)
+	}
+
+	o = cardOrder(t, "p1", id, 2000)
+	o.DiscountID, o.DiscountCode, o.DiscountTotal = &fresh, "FRESH", 100
+	if _, err := reserveOrder(o); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 3000 {
+		t.Errorf("balance = %d, want 3000", n)
+	}
+	if n := count(t, e, `SELECT uses FROM discounts WHERE id = $1`, fresh); n != 1 {
+		t.Errorf("uses = %d, want 1", n)
+	}
+}
+
+// Every release path gives the card part back once.
+func TestPGEveryReleaseGivesTheCardPartBackOnce(t *testing.T) {
+	releases := map[string]func(orderID int64, cart string) error{
+		"releaseHold": func(id int64, _ string) error { _, err := releaseHold(id, ""); return err },
+		"cancelHeld":  func(id int64, _ string) error { _, err := cancelHeld(id, ""); return err },
+		"releaseCart": func(_ int64, cart string) error { _, err := releaseCartPending(cart); return err },
+		"expireHolds": func(int64, string) error { _, err := expireHolds(10); return err },
+	}
+	for name, release := range releases {
+		t.Run(name, func(t *testing.T) {
+			e := openPG(t)
+			seedStock(t, e, "p1", "", 5)
+			seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+			id := cardID(t, e, "0000000000000001")
+			o := cardOrder(t, "p1", id, 2000)
+			o.HoldUntil = now().Add(-time.Minute) // due for expireHolds, harmless for the others
+			orderID, err := reserveOrder(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 3000 {
+				t.Fatalf("balance after the hold = %d, want 3000", n)
+			}
+			for i := range 2 {
+				if err := release(orderID, o.CartID); err != nil {
+					t.Fatal(err)
+				}
+				if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 5000 {
+					t.Errorf("run %d: balance = %d, want 5000", i+1, n)
+				}
+			}
+			if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE card_id = $1 AND order_id = $2 AND reason = 'release' AND delta = 2000`, id, orderID); n != 1 {
+				t.Errorf("release moves = %d, want 1", n)
+			}
+			if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE card_id = $1 AND reason = 'spend'`, id); n != 1 {
+				t.Errorf("spend moves = %d, want 1", n)
+			}
+		})
+	}
+}
+
+// Two lapsed orders on one card in one expire batch give back both parts.
+func TestPGExpireBatchWithTwoOrdersOnOneCard(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	id := cardID(t, e, "0000000000000001")
+	for _, part := range []int64{2000, 1500} {
+		o := cardOrder(t, "p1", id, part)
+		o.HoldUntil = now().Add(-time.Minute)
+		if _, err := reserveOrder(o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 1500 {
+		t.Fatalf("balance = %d, want 1500", n)
+	}
+	if res, err := expireHolds(10); err != nil || res.Count != 2 {
+		t.Fatalf("expire = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 5000 {
+		t.Errorf("balance = %d, want 5000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE reason = 'release'`); n != 2 {
+		t.Errorf("release moves = %d, want one per order", n)
 	}
 }

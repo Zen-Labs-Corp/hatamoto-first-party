@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestHoldReserveIsOneStatement(t *testing.T) {
 		t.Fatalf("%d db calls, want exactly one", len(h.calls))
 	}
 	c := h.calls[0]
-	if c.sql != reserveSQL || len(c.args) != 26 {
+	if c.sql != reserveSQL || len(c.args) != 28 {
 		t.Fatalf("sql ok=%v args=%d", c.sql == reserveSQL, len(c.args))
 	}
 	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock", "no_withdrawal"} {
@@ -374,5 +375,27 @@ func TestGiftSendAt(t *testing.T) {
 		if got := giftSendAt(day, at); got != want {
 			t.Errorf("giftSendAt(%q) = %q, want %q", day, got, want)
 		}
+	}
+}
+
+func TestGiftRefusedMatchesOnlyTheGiftCardCheck(t *testing.T) {
+	if !giftRefused(hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)) {
+		t.Error("the gift_cards CHECK is not recognised")
+	}
+	if giftRefused(hostErrText(stockCheckMsg)) || giftRefused(nil) {
+		t.Error("another error is taken for a gift card refusal")
+	}
+	if stockRefused(hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)) {
+		t.Error("a gift card CHECK is taken for a short line")
+	}
+}
+
+func TestReserveMapsAGiftCardRefusal(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)
+	}
+	if _, err := reserveOrder(sampleOrder()); !errors.Is(err, errGiftUsed) {
+		t.Errorf("err = %v, want errGiftUsed", err)
 	}
 }

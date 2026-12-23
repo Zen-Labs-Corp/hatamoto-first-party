@@ -28,6 +28,9 @@ var (
 	// errDiscountUsed is a discount the hold statement refused: used up, or
 	// already used by this email. Nothing was written.
 	errDiscountUsed = errors.New("discount is used up")
+	// errGiftUsed is a gift card whose balance no longer covers the part the
+	// hold takes: the gift_cards CHECK refused the statement, nothing was written.
+	errGiftUsed = errors.New("gift card balance is used up")
 )
 
 // holdLine is one line to hold: the entry's facts at checkout.
@@ -74,6 +77,8 @@ type newOrder struct {
 	DiscountID                                       *int64 // nil without a discount
 	DiscountCode, CheckoutEmail, EmailHash           string // EmailHash only for a once-per-email discount
 	DiscountTotal                                    int64
+	GiftcardID                                       *int64 // nil without a gift card
+	GiftcardTotal                                    int64  // the card's part of the total, taken by the hold
 	Confirms                                         []confirm
 	HoldUntil                                        time.Time
 	Untracked                                        bool
@@ -92,7 +97,15 @@ const (
 	// $16 confirms JSON, $17 hold until, $18 now, $19 untracked sales allowed,
 	// $20 lines JSON, $21 discount id (NULL without one), $22 discount code,
 	// $23 discount total, $24 checkout email, $25 email hash ('' is NULL),
-	// $26 digital consent time ('' is NULL).
+	// $26 digital consent time ('' is NULL), $27 gift card id (NULL without
+	// one), $28 the card's part of the total.
+	// The card part is taken by gt, an UPDATE that is not guarded by the balance:
+	// it subtracts, and the CHECK (balance >= 0) of gift_cards aborts the whole
+	// statement on an overdraft, as a deny stock line does, so a refused card
+	// writes no stock, no discount use and no order. gt runs after the stock
+	// rows are locked and only when the discount was taken, so a refused
+	// discount never touches the card; ok does not wait for gt, so a gated-out
+	// gt leaves no discount increment behind.
 	// A gift card line writes one gift_cards row per unit in gc: no code hash and
 	// balance 0, so the card is inactive until payment (the code is minted when
 	// it is sent). $11 is its currency and $18 its creation time and, for a line
@@ -123,6 +136,10 @@ const (
   RETURNING d.id
 ), ok AS (
   SELECT (SELECT go FROM stk) AND ($21::bigint IS NULL OR EXISTS (SELECT 1 FROM du)) AS go
+), gt AS (
+  UPDATE gift_cards g SET balance = g.balance - $28::bigint
+  WHERE g.id = $27::bigint AND $28::bigint > 0 AND (SELECT go FROM ok)
+  RETURNING g.id
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + need.q, updated_at = $18::timestamptz
   FROM need
@@ -133,10 +150,11 @@ const (
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at,
-    discount_id, discount_code, discount_total, checkout_email, digital_consent_at)
+    discount_id, discount_code, discount_total, checkout_email, digital_consent_at, giftcard_id, giftcard_total)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz,
-    $21::bigint, $22, $23::bigint, $24, NULLIF($26, '')::timestamptz
+    $21::bigint, $22, $23::bigint, $24, NULLIF($26, '')::timestamptz,
+    $27::bigint, COALESCE($28::bigint, 0)
   WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
@@ -161,13 +179,17 @@ const (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)
   SELECT o.id, $21::bigint, NULLIF($25, '') FROM o WHERE $21::bigint IS NOT NULL
   RETURNING 1
+), gtm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT gt.id, o.id, -$28::bigint, 'spend', $18::timestamptz FROM gt, o
+  RETURNING 1
 )
 SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FROM l),
   'discount', ($21::bigint IS NULL OR EXISTS (SELECT 1 FROM du) OR NOT (SELECT go FROM stk)))`
 
 	releaseSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $3::timestamptz
   WHERE id = $1 AND hold_state = 'held' AND ($2 = '' OR stripe_session_id = $2)
-  RETURNING id`
+  RETURNING id, giftcard_id, giftcard_total`
 
 	// cancelHeldSQL is the owner cancelling a checkout that holds stock: $1
 	// order id, $2 now, $3 the Stripe session the caller expired (empty when the
@@ -175,21 +197,25 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// opened a new one meanwhile keeps it. The units go back in the same statement.
 	cancelHeldSQL = `UPDATE orders SET hold_state = 'released', status = 'cancelled', cancelled_at = $2::timestamptz, updated_at = $2::timestamptz
   WHERE id = $1 AND status = 'pending' AND hold_state = 'held' AND stripe_session_id IS NOT DISTINCT FROM NULLIF($3::text, '')
-  RETURNING id`
+  RETURNING id, giftcard_id, giftcard_total`
 
 	releaseCartSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $2::timestamptz
   WHERE cart_id = $1 AND status = 'pending' AND hold_state = 'held'
-  RETURNING id, stripe_session_id`
+  RETURNING id, stripe_session_id, giftcard_id, giftcard_total`
 
 	expireSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $1::timestamptz
   FROM (SELECT id FROM orders WHERE hold_state = 'held' AND hold_until <= $1::timestamptz
     ORDER BY hold_until, id LIMIT $2 FOR UPDATE SKIP LOCKED) due
   WHERE orders.id = due.id
-  RETURNING orders.id, orders.stripe_session_id`
+  RETURNING orders.id, orders.stripe_session_id, orders.giftcard_id, orders.giftcard_total`
 
 	// releaseTail frees the tracked units of the orders o released ($%NOW%
 	// is the time) and gives their discount uses back: the use row goes and
 	// discounts.uses drops, after the stock rows are locked (as in reserveSQL).
+	// The card part each order took goes back to its card the same way, one
+	// release move per order, with the parts of one batch added per card. A
+	// released order never matches the releasing UPDATE again, so a part goes
+	// back once.
 	releaseTail = `, n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -207,6 +233,16 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   UPDATE discounts d SET uses = GREATEST(d.uses - c.n, 0)
   FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
   WHERE d.id = c.discount_id AND (SELECT count(*) FROM lk) >= 0
+  RETURNING 1
+), gr AS (
+  UPDATE gift_cards g SET balance = g.balance + c.amt
+  FROM (SELECT giftcard_id, sum(giftcard_total) AS amt FROM o WHERE giftcard_total > 0 GROUP BY giftcard_id) c
+  WHERE g.id = c.giftcard_id AND (SELECT count(*) FROM lk) >= 0
+  RETURNING g.id
+), grm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT o.giftcard_id, o.id, o.giftcard_total, 'release', $%NOW%::timestamptz
+  FROM o WHERE o.giftcard_total > 0 AND EXISTS (SELECT 1 FROM gr WHERE gr.id = o.giftcard_id)
   RETURNING 1
 )
 `
@@ -420,7 +456,7 @@ SELECT jsonb_build_object('held', EXISTS (SELECT 1 FROM o), 'moved', (SELECT cou
 // releases the orders (named o), nowArg the number of its time argument and
 // result the final SELECT.
 func releaseWith(update, nowArg, result string) string {
-	return "WITH o AS (\n  " + update + "\n)" + strings.Replace(releaseTail, "%NOW%", nowArg, 1) + result
+	return "WITH o AS (\n  " + update + "\n)" + strings.ReplaceAll(releaseTail, "%NOW%", nowArg) + result
 }
 
 var (
@@ -437,6 +473,13 @@ func hostText(err error) string {
 		return he.Message
 	}
 	return ""
+}
+
+// giftRefused reports the CHECK of the gift_cards table refusing a statement:
+// the card's balance no longer covers the part to take.
+func giftRefused(err error) bool {
+	m := hostText(err)
+	return strings.Contains(m, "check constraint") && strings.Contains(m, "gift_cards")
 }
 
 // stockRefused reports the CHECK of the stock table refusing a statement.
@@ -509,13 +552,15 @@ func reserveOrder(o newOrder) (int64, error) {
 		return dbJSON(reserveSQL, &res, o.Token, o.CartID, o.Method, o.ZoneID, o.RateKey, o.RateName, o.PickupID, string(pickupJSON),
 			o.Country, o.Region, o.Currency, o.Items, o.Shipping, o.Total, o.TaxIncl, string(confirmsJSON),
 			stamp(o.HoldUntil), stamp(now()), o.Untracked, string(linesJSON),
-			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt)
+			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt, o.GiftcardID, o.GiftcardTotal)
 	})
 	switch {
 	case discountOnceRefused(err):
 		return 0, errDiscountUsed
 	case stockRefused(err):
 		return 0, errShort
+	case giftRefused(err):
+		return 0, errGiftUsed
 	case cartHeld(err):
 		return 0, errCartHeld
 	case err != nil:
