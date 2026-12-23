@@ -215,7 +215,7 @@ func clickAll(n int, path string) []sdk.HTTPResponse {
 // dlRow sets the use state of the order's one download.
 func dlRow(t *testing.T, e *pgEnvT, id int64, used int, countedAgo string) {
 	t.Helper()
-	seed(t, e, `UPDATE downloads SET used = $2, counted_at = CASE WHEN $3::text = '' THEN NULL ELSE $4::timestamptz - $3::text::interval END WHERE order_id = $1`,
+	seed(t, e, `UPDATE downloads SET used = $2, counted_at = CASE WHEN $3::text = '' THEN NULL ELSE $4::timestamptz - $3::text::interval END, started_at = CASE WHEN $2::int > 0 THEN $4::timestamptz END WHERE order_id = $1`,
 		id, used, countedAgo, stamp(now()))
 }
 

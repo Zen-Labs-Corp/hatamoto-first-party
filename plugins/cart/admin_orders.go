@@ -102,7 +102,7 @@ const (
       'shipped_at', f.shipped_at, 'actor', f.actor) ORDER BY f.id) FROM fulfilments f WHERE f.order_id = o.id), '[]'::jsonb),
   'events', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.at DESC) FROM (SELECT ev.at, ev.actor, ev.kind, ev.text FROM order_events ev
       WHERE ev.order_id = o.id ORDER BY ev.at DESC LIMIT ` + eventsLimitText + `) v), '[]'::jsonb),
-  'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'max_uses', d.max_uses,
+  'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'started', d.started_at IS NOT NULL, 'max_uses', d.max_uses,
       'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb),
   'withdrawals', COALESCE((SELECT jsonb_agg(to_jsonb(w) || jsonb_build_object('lines', ` + adminWithdrawnSQL + `) ORDER BY w.id) FROM withdrawals w WHERE w.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE o.id = $1), 'null'::jsonb)`

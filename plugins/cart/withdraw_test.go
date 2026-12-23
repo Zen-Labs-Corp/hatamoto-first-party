@@ -152,7 +152,7 @@ func TestWithdrawDigitalLines(t *testing.T) {
 		return &orderView{
 			Status: "paid", Method: methodDigital, PaidAt: tp("2026-12-25T10:00:00Z"),
 			Lines:     []orderLine{{Pos: 1, Qty: 1}},
-			Downloads: []download{{Pos: 1, MediaID: "m", Used: used, MaxUses: 5, Until: *until}},
+			Downloads: []download{{Pos: 1, MediaID: "m", Used: used, Started: used > 0, MaxUses: 5, Until: *until}},
 		}
 	}
 	if offered, end := withdrawWindow(order(0), f, at); !offered || end == nil || end.Format(time.RFC3339) != "2027-01-08T00:00:00Z" {
@@ -160,6 +160,12 @@ func TestWithdrawDigitalLines(t *testing.T) {
 	}
 	if offered, _ := withdrawWindow(order(1), f, at); offered {
 		t.Error("an order whose only download started offers a withdrawal")
+	}
+	// An owner reset gives the uses back but not the right of withdrawal.
+	reset := order(1)
+	reset.Downloads[0].Used = 0
+	if offered, _ := withdrawWindow(reset, f, at); offered {
+		t.Error("a reset download offers the withdrawal again")
 	}
 	late := tp("2027-01-09T00:00:00Z")
 	if offered, _ := withdrawWindow(order(0), f, *late); offered {
@@ -171,7 +177,7 @@ func TestWithdrawMixedOrderKeepsPhysicalLine(t *testing.T) {
 	o := &orderView{
 		Status: "paid", Method: methodDelivery, PaidAt: tp("2026-12-25T10:00:00Z"),
 		Lines:     []orderLine{{Pos: 1, Qty: 1}, {Pos: 2, Qty: 1}},
-		Downloads: []download{{Pos: 2, Used: 2, MaxUses: 5}},
+		Downloads: []download{{Pos: 2, Used: 2, Started: true, MaxUses: 5}},
 	}
 	got := withdrawableLines(o)
 	if len(got) != 1 || got[0].Pos != 1 {

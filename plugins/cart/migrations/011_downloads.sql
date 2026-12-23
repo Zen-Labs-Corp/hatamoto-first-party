@@ -9,6 +9,8 @@ CREATE TABLE downloads (
   token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
   used integer NOT NULL DEFAULT 0,
   counted_at timestamptz,
+  -- Set by the first served click and never cleared, not even by an owner reset: the right of withdrawal ended with it.
+  started_at timestamptz,
   max_uses integer NOT NULL CHECK (max_uses BETWEEN 1 AND 1000),
   until timestamptz NOT NULL,
   CHECK (used >= 0 AND used <= max_uses),

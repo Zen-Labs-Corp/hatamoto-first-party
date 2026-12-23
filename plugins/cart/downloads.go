@@ -19,6 +19,7 @@ type download struct {
 	Pos     int       `json:"pos"`
 	MediaID string    `json:"media_id"`
 	Used    int       `json:"used"`
+	Started bool      `json:"started"`
 	MaxUses int       `json:"max_uses"`
 	Until   time.Time `json:"until"`
 }
@@ -63,10 +64,11 @@ func (o *orderView) digitalLine(pos int) bool {
 	return false
 }
 
-// downloadStarted reports whether any file of the line at pos was downloaded.
+// downloadStarted reports whether any file of the line at pos was ever served,
+// which an owner reset of the uses does not undo.
 func (o *orderView) downloadStarted(pos int) bool {
 	for _, d := range o.Downloads {
-		if d.Pos == pos && d.Used > 0 {
+		if d.Pos == pos && d.Started {
 			return true
 		}
 	}
@@ -111,7 +113,8 @@ const (
 ), u AS (
   UPDATE downloads d SET
     used = d.used + CASE WHEN d.counted_at IS NULL OR d.counted_at <= $2::timestamptz - interval '600 seconds' THEN 1 ELSE 0 END,
-    counted_at = CASE WHEN d.counted_at IS NULL OR d.counted_at <= $2::timestamptz - interval '600 seconds' THEN $2::timestamptz ELSE d.counted_at END
+    counted_at = CASE WHEN d.counted_at IS NULL OR d.counted_at <= $2::timestamptz - interval '600 seconds' THEN $2::timestamptz ELSE d.counted_at END,
+    started_at = COALESCE(d.started_at, $2::timestamptz)
   FROM cur WHERE d.id = cur.id AND d.until > $2::timestamptz
     AND (d.used < d.max_uses OR d.counted_at > $2::timestamptz - interval '600 seconds')
   RETURNING jsonb_build_object('counted', d.used > cur.used, 'used', d.used, 'max', d.max_uses) AS r

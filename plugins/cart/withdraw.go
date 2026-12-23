@@ -109,13 +109,13 @@ func lastDay(t time.Time, n int) *time.Time {
 // unique dedupe and then inserts nothing, so only one request reaches the
 // withdrawals insert. The customer mail row follows the withdrawal.
 const sqlWithdraw = `WITH lk AS (
-  SELECT d.id, d.used FROM downloads d
+  SELECT d.id, d.started_at FROM downloads d
   WHERE d.order_id = $1 AND d.pos IN (SELECT (x->>'pos')::int FROM jsonb_array_elements($3::jsonb) x) FOR UPDATE
 ), o AS (
   SELECT id FROM orders WHERE id = $1 AND anonymised_at IS NULL
     AND status IN ('paid','paid_short','partly_shipped','shipped','ready','collected')
     AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id = $1)
-    AND NOT EXISTS (SELECT 1 FROM lk WHERE lk.used > 0)
+    AND NOT EXISTS (SELECT 1 FROM lk WHERE lk.started_at IS NOT NULL)
 ), g AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT '` + mailOwnerWithdrawal + `', o.id, '` + mailOwnerWithdrawal + `:' || o.id, $2::timestamptz, $2::timestamptz FROM o

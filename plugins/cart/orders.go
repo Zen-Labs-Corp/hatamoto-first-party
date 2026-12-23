@@ -13,7 +13,7 @@ import (
 // document so a read is one statement.
 const (
 	orderDoc = `SELECT COALESCE((SELECT to_jsonb(o) || jsonb_build_object('discount_once', COALESCE((SELECT once_per_email FROM discounts WHERE id = o.discount_id), false), 'lines', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.pos) FROM order_lines l WHERE l.order_id = o.id), '[]'::jsonb),
-  'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'max_uses', d.max_uses, 'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb))
+  'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'started', d.started_at IS NOT NULL, 'max_uses', d.max_uses, 'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE `
 
 	sqlOrderByToken = orderDoc + `o.token = $1), 'null'::jsonb)`

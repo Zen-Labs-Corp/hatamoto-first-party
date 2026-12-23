@@ -176,7 +176,7 @@ func TestPageWithdrawConfirmStartedDownloadDisabled(t *testing.T) {
 			map[string]any{"pos": 1, "name": "Tea towel", "unit_amount": 1400, "qty": 1},
 			map[string]any{"pos": 2, "name": "Sample pack", "unit_amount": 500, "qty": 1},
 		},
-		"downloads": []any{map[string]any{"pos": 2, "media_id": "m", "used": 1, "max_uses": 5, "until": "2027-02-01T00:00:00Z"}},
+		"downloads": []any{map[string]any{"pos": 2, "media_id": "m", "used": 1, "started": true, "max_uses": 5, "until": "2027-02-01T00:00:00Z"}},
 	}, "")
 	html := withdrawHTML(t, orderIn(testToken, "w", "confirm"))
 	wantAll(t, html, `name="line" value="1" checked> Tea towel`, `name="line" value="2" disabled> Sample pack`)

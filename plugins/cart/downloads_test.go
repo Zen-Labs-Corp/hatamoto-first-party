@@ -35,7 +35,7 @@ func TestDownloadsOnOrderView(t *testing.T) {
 	var o orderView
 	doc := `{"id":1,"digital_consent_at":"2026-01-02T03:04:05Z","lines":[{"pos":1},{"pos":2}],
 "downloads":[{"pos":1,"media_id":"m","used":0,"max_uses":5,"until":"2026-02-01T00:00:00Z"},
-{"pos":2,"media_id":"n","used":2,"max_uses":5,"until":"2026-02-01T00:00:00Z"}]}`
+{"pos":2,"media_id":"n","used":2,"started":true,"max_uses":5,"until":"2026-02-01T00:00:00Z"}]}`
 	if err := json.Unmarshal([]byte(doc), &o); err != nil {
 		t.Fatal(err)
 	}
