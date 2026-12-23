@@ -454,8 +454,9 @@ func shortRefusal(b basket, newStock string) (string, int) {
 }
 
 // sqlCouponOpen marks an order whose session carries a Stripe coupon that the
-// clean-up has still to delete.
-const sqlCouponOpen = `UPDATE orders SET coupon_state = 'open', updated_at = $2::timestamptz WHERE id = $1 AND coupon_state <> 'done'`
+// clean-up has still to delete, and records the attempt that owns the coupon
+// (before the session exists) so a failed session create is still cleaned.
+const sqlCouponOpen = `UPDATE orders SET coupon_state = 'open', session_attempt = GREATEST(session_attempt, $3), updated_at = $2::timestamptz WHERE id = $1 AND coupon_state <> 'done'`
 
 // openSession creates the Stripe session of an order's attempt from the stored
 // order and records it. A session that cannot be recorded is closed again.
@@ -467,7 +468,7 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 	var coupon string
 	if o.DiscountTotal > 0 {
 		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
-		if err := dbExec(sqlCouponOpen, o.ID, stamp(now())); err != nil {
+		if err := dbExec(sqlCouponOpen, o.ID, stamp(now()), attempt); err != nil {
 			return err
 		}
 		var err error
