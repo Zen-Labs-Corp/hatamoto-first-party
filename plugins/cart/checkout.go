@@ -39,10 +39,11 @@ WHERE id = $1 AND status = 'pending' AND hold_state = 'held'`
 
 var errNoOrigin = errors.New("site address unknown")
 
-// digitalOnly reports a cart of downloads alone: nothing to deliver or collect.
+// digitalOnly reports a cart with nothing to deliver or collect: every line
+// is a download or a gift card.
 func (b basket) digitalOnly() bool {
 	for _, l := range b.Lines {
-		if !l.V.digital() {
+		if !l.V.digital() && !l.V.giftCard() {
 			return false
 		}
 	}
@@ -57,6 +58,27 @@ func (b basket) hasDigital() bool {
 		}
 	}
 	return false
+}
+
+// hasGiftCards reports a cart with at least one gift card line.
+func (b basket) hasGiftCards() bool {
+	for _, l := range b.Lines {
+		if l.V.giftCard() {
+			return true
+		}
+	}
+	return false
+}
+
+// giftValue is the value of the gift card lines: unit price times quantity.
+func (b basket) giftValue() int64 {
+	var sum int64
+	for _, l := range b.Lines {
+		if l.V.giftCard() {
+			sum += l.V.Price * int64(l.Line.Qty)
+		}
+	}
+	return sum
 }
 
 // basketLine is a cart line priced from its entry.

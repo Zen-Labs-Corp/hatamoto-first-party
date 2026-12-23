@@ -1118,3 +1118,22 @@ func TestPayRestartsADigitalOrder(t *testing.T) {
 		t.Error("a digital order looked up a zone or a pickup point")
 	}
 }
+
+func TestBasketGiftCardLines(t *testing.T) {
+	gift := basketLine{Line: cartLine{Qty: 2}, V: variant{Kind: kindGiftCard, Price: 2500}}
+	dl := basketLine{Line: cartLine{Qty: 1}, V: variant{Kind: kindDigital, Price: 900}}
+	tee := basketLine{Line: cartLine{Qty: 1}, V: variant{Price: 1200}}
+	only := basket{Lines: []basketLine{gift}}
+	if !only.digitalOnly() || only.hasDigital() || !only.hasGiftCards() || only.giftValue() != 5000 {
+		t.Errorf("gift card only: digitalOnly %v hasDigital %v hasGiftCards %v value %d", only.digitalOnly(), only.hasDigital(), only.hasGiftCards(), only.giftValue())
+	}
+	if mixed := (basket{Lines: []basketLine{gift, dl}}); !mixed.digitalOnly() || !mixed.hasDigital() || mixed.giftValue() != 5000 {
+		t.Error("gift card and download must need nothing shipped and keep the consent")
+	}
+	if phys := (basket{Lines: []basketLine{gift, tee}}); phys.digitalOnly() || phys.giftValue() != 5000 {
+		t.Error("gift card and physical line must ship")
+	}
+	if none := (basket{Lines: []basketLine{tee}}); none.hasGiftCards() || none.giftValue() != 0 {
+		t.Error("physical line has no gift card")
+	}
+}
