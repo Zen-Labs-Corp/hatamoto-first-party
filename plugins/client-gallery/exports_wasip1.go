@@ -9,8 +9,17 @@ import (
 
 // //go:wasmexport must sit in package main, one line per handled hook.
 
-//go:wasmexport filter_render_head
-func filterRenderHead() int32 { return guest.Run(sdk.RenderHead.Export()) }
+//go:wasmexport http_handle
+func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
+
+//go:wasmexport filter_render_page
+func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
+
+//go:wasmexport on_cron_expiry
+func onCronExpiryExport() int32 { return guest.Run(guest.CronExport("expiry")) }
+
+//go:wasmexport on_cron_retention
+func onCronRetentionExport() int32 { return guest.Run(guest.CronExport("retention")) }
 
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}

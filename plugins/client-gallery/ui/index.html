@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Client galleries</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <div class="row between">
+      <h1>Client galleries</h1>
+      <button id="new-gallery" type="button" class="primary">New gallery</button>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section id="panel-list" hidden>
+      <table id="list-table" hidden>
+        <thead><tr><th>Gallery</th><th>Status</th><th>Closes</th><th>Picks</th><th>Downloads</th></tr></thead>
+        <tbody id="list-rows"></tbody>
+      </table>
+      <p id="list-empty" class="muted" hidden>No galleries yet. Put files in a private folder in Media, then press New gallery.</p>
+    </section>
+
+    <section id="panel-edit" hidden></section>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

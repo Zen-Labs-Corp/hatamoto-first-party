@@ -2,49 +2,88 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
+	"net/http"
+	"os"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
-// head runs the registered render.head filter with a fake settings.get.
-func head(t *testing.T, settings string, hostErr error) []sdk.HeadTag {
+// noHostCalls makes any host call fail the test.
+func noHostCalls(t *testing.T) {
 	t.Helper()
-	callHost = func(fn string, _, out any) error {
-		if fn != "settings.get" {
-			t.Fatalf("unexpected host call %q", fn)
-		}
-		if hostErr != nil {
-			return hostErr
-		}
-		return json.Unmarshal([]byte(settings), out)
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(fn string, _, _ any) error {
+		t.Fatalf("unexpected host call %q", fn)
+		return nil
 	}
-	in, _ := json.Marshal(sdk.HeadContext{Path: "/"})
-	out, err := guest.Handle(sdk.RenderHead.Export(), in)
+}
+
+// TestRenderPageStubPassesThrough checks the page filter returns its input and calls nothing.
+func TestRenderPageStubPassesThrough(t *testing.T) {
+	noHostCalls(t)
+	in := sdk.PageContext{Path: "/g/abc", Blocks: []sdk.Block{{ID: "b1", Type: "text"}, {ID: "b2", Type: "image"}}}
+	raw, _ := json.Marshal(in)
+	out, err := guest.Handle(sdk.RenderPage.Export(), raw)
 	if err != nil {
-		t.Fatalf("filter returned an error: %v", err)
-	}
-	var c sdk.HeadContext
-	if err := json.Unmarshal(out, &c); err != nil {
 		t.Fatal(err)
 	}
-	return c.Tags
-}
-
-func TestGreetingEmitsOneMeta(t *testing.T) {
-	tags := head(t, `{"greeting":" hello "}`, nil)
-	if len(tags) != 1 || tags[0].Kind != "meta" || tags[0].Attrs["content"] != "hello" {
-		t.Fatalf("tags = %+v", tags)
+	var got sdk.PageContext
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Blocks) != 2 || got.Blocks[0].ID != "b1" || got.Blocks[1].ID != "b2" || got.Path != in.Path {
+		t.Fatalf("page changed: %+v", got)
 	}
 }
 
-func TestEmptyOrFailingSettingAddsNothing(t *testing.T) {
-	if tags := head(t, `{"greeting":"  "}`, nil); len(tags) != 0 {
-		t.Fatalf("empty greeting: tags = %+v", tags)
+// TestCronStubsMakeNoHostCall checks both cron jobs do nothing yet.
+func TestCronStubsMakeNoHostCall(t *testing.T) {
+	noHostCalls(t)
+	for _, name := range []string{"expiry", "retention"} {
+		if _, err := guest.Handle(guest.CronExport(name), []byte(`{"name":"`+name+`"}`)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	if tags := head(t, "", errors.New("host down")); len(tags) != 0 {
-		t.Fatalf("host error: tags = %+v", tags)
+}
+
+// TestPublicAndLaterRoutes404 checks routes without a handler answer 404 and call nothing.
+func TestPublicAndLaterRoutes404(t *testing.T) {
+	noHostCalls(t)
+	b, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m sdk.Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	later := map[string]bool{
+		"GET /admin/galleries/{id}/picks": true, "GET /admin/galleries/{id}/picks.csv": true,
+		"POST /admin/galleries/{id}/picks/reopen": true, "POST /admin/galleries/{id}/invite": true,
+		"POST /admin/galleries/{id}/extend": true, "POST /admin/galleries/{id}/close": true,
+		"POST /admin/galleries/{id}/reopen": true, "GET /admin/galleries/{id}/activity": true,
+		"POST /admin/galleries/{id}/visitors/{visitor}/delete": true, "POST /admin/galleries/{id}/data/delete": true,
+	}
+	n := 0
+	for _, r := range m.Routes {
+		if !r.Public && !later[r.Method+" "+r.Path] {
+			continue
+		}
+		n++
+		var user *sdk.HTTPUser
+		if !r.Public {
+			user = &sdk.HTTPUser{Role: "owner"}
+		}
+		res, err := serve(sdk.HTTPRequest{Method: r.Method, Path: r.Path, Pattern: r.Path, User: user})
+		if err != nil || res.Status != http.StatusNotFound || !strings.Contains(res.Body, "not found") {
+			t.Errorf("%s %s: status %d err %v", r.Method, r.Path, res.Status, err)
+		}
+	}
+	if n != 18 {
+		t.Errorf("checked %d routes, want 18", n)
 	}
 }
