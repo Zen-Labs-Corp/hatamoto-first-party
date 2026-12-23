@@ -63,6 +63,12 @@ func expiredMail(ref, customerName, validUntil, business string) (subject, text,
 // optoutPath is the public opt-out route; the token follows as ?t=.
 const optoutPath = "/p/quotes/optout"
 
+// mailLink is an escaped clickable link whose text is its address.
+func mailLink(u string) string {
+	e := html.EscapeString(u)
+	return `<a href="` + e + `">` + e + "</a>"
+}
+
 // reviewMail asks a customer of a finished job for a review. Every finished job
 // gets the same text: no rating, no filter. The subject holds no personal data.
 func reviewMail(customerName, business, reviewLink, optoutURL string) (subject, text, htmlBody string) {
@@ -71,13 +77,13 @@ func reviewMail(customerName, business, reviewLink, optoutURL string) (subject, 
 	if b := oneLine(business); b != "" {
 		thanks = "Thanks for choosing " + b + "."
 	}
-	text, htmlBody = paragraphs(
-		greeting(customerName),
-		thanks+" If you have a minute, a review helps us a lot:",
-		reviewLink,
-		"Don't want emails like this? Use this link: "+optoutURL,
-		signOff(business),
-	)
+	intro := thanks + " If you have a minute, a review helps us a lot:"
+	optoutLead := "Don't want emails like this? Use this link: "
+	text = strings.Join([]string{greeting(customerName), intro, reviewLink, optoutLead + optoutURL, signOff(business)}, "\n\n") + "\n"
+	htmlBody = "<p>" + html.EscapeString(greeting(customerName)) + "</p><p>" + html.EscapeString(intro) + "</p>" +
+		"<p>" + mailLink(reviewLink) + "</p>" +
+		"<p>" + html.EscapeString(optoutLead) + mailLink(optoutURL) + "</p>" +
+		"<p>" + html.EscapeString(signOff(business)) + "</p>"
 	return subject, text, htmlBody
 }
 

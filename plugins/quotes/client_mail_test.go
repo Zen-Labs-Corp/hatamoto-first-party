@@ -107,3 +107,16 @@ func TestReviewMail(t *testing.T) {
 		t.Errorf("plain = %q", plain)
 	}
 }
+
+func TestReviewMailHTMLLinks(t *testing.T) {
+	link, out := "https://g.page/r/abc?a=1&b=2", "https://example.com/p/quotes/optout?t=tok"
+	_, _, body := reviewMail("Priya", "Acme", link, out)
+	for _, want := range []string{
+		`<a href="https://g.page/r/abc?a=1&amp;b=2">`,
+		`<a href="` + out + `">` + out + `</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("html lacks %q: %q", want, body)
+		}
+	}
+}
