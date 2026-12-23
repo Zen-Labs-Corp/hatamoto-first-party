@@ -329,3 +329,24 @@ func TestPageCheckoutHintOnlyForLocalRates(t *testing.T) {
 		t.Errorf("a non-local rate gives the local hint: %s", html)
 	}
 }
+
+// A code shows in the totals line, the email field is empty (the address is
+// never echoed) and free shipping reads "free" on the rate.
+func TestPageCheckoutDiscountGolden(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	noStripe(t, h)
+	withDiscounts(h, "save10", saveCode)
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	for _, want := range []string{"Items £29.00 · SAVE10 -£2.90 · Delivery £3.95 · Total £30.05", `<input type="email" name="email" maxlength="254" autocomplete="email" required>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	golden(t, "cart_checkout_discount", html)
+
+	withDiscounts(h, "freeship", shipCode)
+	html = renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if !strings.Contains(html, "Tracked 48 · free") || !strings.Contains(html, "Free delivery (FREESHIP) · Total £29.00") {
+		t.Errorf("free shipping html = %s", html)
+	}
+}

@@ -48,7 +48,7 @@ type discountRow struct {
 func (r discountRow) engine() cartmath.Discount {
 	d := cartmath.Discount{
 		ID: r.ID, Title: r.Title, Type: r.Type, Scope: r.Scope, Value: r.Value,
-		ScopeIDs: r.ScopeIDs, MinSpend: r.MinSpend, MinQty: r.MinQty,
+		ScopeIDs: r.ScopeIDs, MinSpend: r.MinSpend, MinQty: r.MinQty, OncePerEmail: r.OncePerEmail,
 	}
 	if r.Code != nil {
 		d.Code = *r.Code
@@ -141,6 +141,73 @@ func discountFor(f flow, b basket, code string, at time.Time) (cartmath.Applied,
 	}
 	best, codeOK := cartmath.Choose(autos, codeD, basketDLines(b, cs, at), at)
 	return best, codeOK, nil
+}
+
+// discountHolds checks that the discount a stored order carries still gives
+// the same amounts on its lines: the same discount, live, with the same total
+// and shares. free says it now gives free shipping. An order without a
+// discount always holds (a new offer only makes a cheaper price, never a dearer one).
+func discountHolds(o orderView, f flow, held basket) (free, same bool) {
+	if o.DiscountID == nil {
+		return false, o.DiscountTotal == 0
+	}
+	if !f.DiscountCodes {
+		return false, false
+	}
+	at := now()
+	autos, codeD, rows, err := loadDiscounts(o.DiscountCode, at)
+	if err != nil {
+		return false, false
+	}
+	var d *cartmath.Discount
+	for i := range autos {
+		if autos[i].ID == *o.DiscountID {
+			d = &autos[i]
+		}
+	}
+	if codeD != nil && codeD.ID == *o.DiscountID {
+		d = codeD
+	}
+	if d == nil {
+		return false, false
+	}
+	var cs []collection
+	if rows[d.ID].Scope == cartmath.ScopeCollections {
+		if cs, err = readCollections(false); err != nil {
+			return false, false
+		}
+	}
+	ap, ok := cartmath.Evaluate(*d, basketDLines(held, cs, at), at)
+	if !ok || ap.Off != o.DiscountTotal || len(o.Lines) != len(ap.Alloc) {
+		return false, false
+	}
+	for i, l := range o.Lines {
+		if l.Discount != ap.Alloc[i] {
+			return false, false
+		}
+	}
+	return ap.FreeShipping, true
+}
+
+// withDiscount prices the basket after ap: rates, free_over and the order
+// total read the items net of it (plan D14).
+func (b *basket) withDiscount(ap cartmath.Applied) {
+	b.Applied, b.Discount = ap, ap.Off
+}
+
+// cartDiscount sets the discount the cart's stored code and the automatic
+// offers give on b.
+func cartDiscount(f flow, b *basket, cartID string) error {
+	code, err := loadCartCode(cartID)
+	if err != nil {
+		return err
+	}
+	ap, _, err := discountFor(f, *b, code, now())
+	if err != nil {
+		return err
+	}
+	b.withDiscount(ap)
+	return nil
 }
 
 // emailHash is what discount_uses stores for once-per-email: the hex sha-256

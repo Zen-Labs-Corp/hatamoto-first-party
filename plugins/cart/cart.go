@@ -181,6 +181,7 @@ var msgText = map[string]string{
 	"postcode": "Local delivery is not offered for that postcode.",
 	"ticks":    "Please tick the boxes to continue.",
 	"payment":  "Payment is not available right now. Nothing was charged. Please try again.",
+	"email":    "Please enter a valid email address.",
 	"error":    "Something went wrong. Please try again.",
 }
 

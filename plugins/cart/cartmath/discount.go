@@ -30,6 +30,8 @@ type Discount struct {
 	MinQty   int
 	StartsAt time.Time // zero is open
 	EndsAt   time.Time // zero is open
+	// OncePerEmail limits the discount to one use per buyer email (codes only).
+	OncePerEmail bool
 }
 
 // DLine is one basket line: Amount is unit price times quantity in minor

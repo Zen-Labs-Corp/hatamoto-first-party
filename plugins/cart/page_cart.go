@@ -132,14 +132,7 @@ func discountView(id string, b basket, cur string) (map[string]any, int64) {
 		}
 	}
 	if ap.Off > 0 {
-		label := ap.Discount.Code
-		if label == "" {
-			label = ap.Discount.Title
-		}
-		if label == "" {
-			label = "Discount"
-		}
-		out["discount_label"] = label
+		out["discount_label"] = discountName(ap.Discount)
 		out["discount_text"] = "-" + cartmath.Full(ap.Off, cur)
 		out["total_text"] = cartmath.Full(b.Items-ap.Off, cur)
 	}
