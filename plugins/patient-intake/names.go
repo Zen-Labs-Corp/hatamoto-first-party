@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 const routePrefix = "/p/patient-intake"
 
 // Public page paths and the query keys the page filter may read.
@@ -42,6 +44,17 @@ const (
 const (
 	metaPersonKey    = "person-key"
 	personKeyContext = "meta:person-key"
+)
+
+// The link keys live sealed in pti_meta; the pairing mark is plain: the slug
+// of the form a link with the current key last opened (CONTRACT sections 9, 10).
+const (
+	metaLinkKey        = "link-key"
+	metaLinkKeyPrev    = "link-key-prev"
+	metaLinkOpened     = "link-opened"
+	linkKeyContext     = "meta:link-key"
+	linkKeyPrevContext = "meta:link-key-prev"
+	linkOverlap        = 24 * time.Hour
 )
 
 // Public route paths (under routePrefix) of the form pages.

@@ -322,12 +322,23 @@ func TestContractFieldTypes(t *testing.T) {
 
 // TestContractSeal: the person key context of section 10 is the one in use.
 func TestContractSeal(t *testing.T) {
-	for _, r := range scaffoldRows(contractSection(t, "10")) {
-		if unquote(r[0]) == personKeyContext {
-			return
+	rows := contractRows(contractSection(t, "10"))
+	has := func(ctx, phase string) bool {
+		for _, r := range rows {
+			if unquote(r[0]) == ctx && r[2] == phase {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(personKeyContext, "scaffold") {
+		t.Errorf("section 10 has no scaffold row for %s", personKeyContext)
+	}
+	for _, ctx := range []string{linkKeyContext, linkKeyPrevContext} {
+		if !has(ctx, "link") {
+			t.Errorf("section 10 has no link row for %s", ctx)
 		}
 	}
-	t.Errorf("section 10 has no scaffold row for %s", personKeyContext)
 }
 
 // TestContractStarters: the starter forms of section 19 are the embedded ones.
