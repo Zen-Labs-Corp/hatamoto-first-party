@@ -98,8 +98,8 @@ func TestManifest(t *testing.T) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
 	for _, r := range m.Routes {
-		if r.Public {
-			t.Errorf("route %s %s is public", r.Method, r.Path)
+		if r.Public != publicRoutes[r.Method+" "+r.Path] {
+			t.Errorf("route %s %s: public = %v", r.Method, r.Path, r.Public)
 		}
 	}
 	if len(m.Cron) != 0 {
@@ -124,6 +124,12 @@ func TestManifestSDKValidate(t *testing.T) {
 	}
 }
 
+// publicRoutes are the only routes open to guests; the token in the form is
+// their access control. Later parts add the webhook.
+var publicRoutes = map[string]bool{
+	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
+}
+
 // routeRoles is the one table of every route with its access (contract
 // section 6). access is "owner,editor", or "owner": the owner-only route
 // carries no roles key and is not public. Check the manifest by hand with:
@@ -144,6 +150,10 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/quotes/{id}/print", "owner,editor"},
 	{"GET", "/admin/customers", "owner,editor"},
 	{"GET", "/admin/exports/customers.csv", "owner"},
+	{"POST", "/q/accept", "public"},
+	{"POST", "/q/decline", "public"},
+	{"POST", "/q/ask", "public"},
+	{"POST", "/q/checkout", "public"},
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -161,6 +171,12 @@ func TestManifestRoles(t *testing.T) {
 				continue
 			}
 			found = true
+			if want.access == "public" {
+				if !r.Public || len(r.Roles) != 0 {
+					t.Errorf("%s %s: public = %v, roles %v, want public without roles", r.Method, r.Path, r.Public, r.Roles)
+				}
+				continue
+			}
 			if slices.Contains(r.Roles, "viewer") || r.Public {
 				t.Errorf("%s %s: viewer or public access", r.Method, r.Path)
 			}

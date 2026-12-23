@@ -121,6 +121,26 @@
     {
       "method": "GET",
       "path": "/admin/exports/customers.csv"
+    },
+    {
+      "method": "POST",
+      "path": "/q/accept",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/q/decline",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/q/ask",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/q/checkout",
+      "public": true
     }
   ],
   "limits": {
