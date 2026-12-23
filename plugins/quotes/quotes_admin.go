@@ -113,9 +113,19 @@ func totalsReply(t totals) map[string]any {
 	}
 }
 
+// fillLineTotals sets the reply-only total of each line.
+func fillLineTotals(lines []quoteLine) {
+	for i, l := range lines {
+		lines[i].LineTotalMinor, _ = lineTotal(moneyLine{QtyH: l.QtyH, UnitPriceMinor: l.UnitPriceMinor})
+	}
+}
+
 // quoteReply is the editor document of GET /admin/quotes/{id}. Totals are the
 // server's: the page does no maths.
 func quoteReply(q *quoteRow, s settings) map[string]any {
+	if q.Latest != nil {
+		fillLineTotals(q.Latest.Lines)
+	}
 	reply := map[string]any{
 		"ok": true, "id": q.ID, "ref": q.Ref, "request_id": q.RequestID, "request_status": q.RequestStatus,
 		"customer": map[string]any{"name": q.CustomerName, "email": q.CustomerEmail},
@@ -133,6 +143,7 @@ func quoteReply(q *quoteRow, s settings) map[string]any {
 		if d.Lines == nil {
 			d.Lines = []quoteLine{}
 		}
+		fillLineTotals(d.Lines)
 		draft := map[string]any{
 			"version": d.Version, "rev": d.Rev, "valid_until": d.ValidUntil, "lines": d.Lines,
 			"deposit": map[string]any{"rule": d.DepositRule, "percent": d.DepositPercent, "fixed_minor": d.DepositFixedMinor},

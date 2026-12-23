@@ -263,6 +263,9 @@ func TestQuoteSaveStaleAndSaved(t *testing.T) {
 		t.Fatalf("saved = %d %s", resp.Status, resp.Body)
 	}
 	draft := m["draft"].(map[string]any)
+	if lines := draft["lines"].([]any); lines[0].(map[string]any)["line_total_minor"] != 680000.0 {
+		t.Errorf("line total = %v", lines[0])
+	}
 	if tt := draft["totals"].(map[string]any); tt["total_minor"] != 816000.0 || tt["deposit_minor"] != 163200.0 {
 		t.Errorf("totals = %v", tt)
 	}

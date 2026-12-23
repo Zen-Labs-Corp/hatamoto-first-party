@@ -115,6 +115,8 @@ type quoteLine struct {
 	UnitPriceMinor int64  `json:"unit_price_minor"`
 	Optional       bool   `json:"optional"`
 	Ticked         bool   `json:"ticked"`
+	// LineTotalMinor is filled for replies only: the editor does no maths.
+	LineTotalMinor int64 `json:"line_total_minor"`
 }
 
 // quoteVersion is a draft (SentAt empty) or a sent version.
