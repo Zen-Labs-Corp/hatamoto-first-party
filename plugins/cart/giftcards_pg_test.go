@@ -492,3 +492,163 @@ func TestPGExpireBatchWithTwoOrdersOnOneCard(t *testing.T) {
 		t.Errorf("release moves = %d, want one per order", n)
 	}
 }
+
+// lapsedCardOrder reserves a lapsed order of one unit of p1 with a card part
+// of 2000 on a card of 5000, expires it (the part goes back) and returns the
+// order and card ids.
+func lapsedCardOrder(t *testing.T, e *pgEnvT) (orderID, card int64) {
+	t.Helper()
+	seedStock(t, e, "p1", "", 5)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	card = cardID(t, e, "0000000000000001")
+	o := cardOrder(t, "p1", card, 2000)
+	o.HoldUntil = now().Add(-time.Minute)
+	orderID, err := reserveOrder(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := expireHolds(10); err != nil || res.Count != 1 {
+		t.Fatalf("expire = %+v %v", res, err)
+	}
+	return orderID, card
+}
+
+func balanceOf(t *testing.T, e *pgEnvT, card int64) int64 {
+	t.Helper()
+	return count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, card)
+}
+
+func TestPGRestartTakesTheCardAgain(t *testing.T) {
+	e := openPG(t)
+	id, card := lapsedCardOrder(t, e)
+	if n := balanceOf(t, e, card); n != 5000 {
+		t.Fatalf("balance after the lapse = %d, want 5000", n)
+	}
+	if err := reHold(id, now().Add(time.Hour), ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := balanceOf(t, e, card); n != 3000 {
+		t.Errorf("balance after the restart = %d, want 3000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE order_id = $1 AND reason = 'spend' AND delta = -2000`, id); n != 2 {
+		t.Errorf("spend moves = %d, want the hold and the restart", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND hold_state = 'held'`, id); n != 1 {
+		t.Error("the order is not held again")
+	}
+	// A release gives the second part back too.
+	if _, err := releaseHold(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := balanceOf(t, e, card); n != 5000 {
+		t.Errorf("balance after the second release = %d, want 5000", n)
+	}
+}
+
+func TestPGRestartRefusedWhenTheCardIsSpent(t *testing.T) {
+	e := openPG(t)
+	id, card := lapsedCardOrder(t, e)
+	seed(t, e, `UPDATE gift_cards SET balance = 1000 WHERE id = $1`, card)
+	moves := count(t, e, `SELECT count(*) FROM gift_card_moves`)
+	if err := reHold(id, now().Add(time.Hour), ""); !errors.Is(err, errGiftUsed) {
+		t.Fatalf("err = %v, want errGiftUsed", err)
+	}
+	if n := balanceOf(t, e, card); n != 1000 {
+		t.Errorf("balance = %d, want 1000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired'`, id); n != 1 {
+		t.Error("the order changed")
+	}
+	if r := reservedOf(t, e, "p1", ""); r != 0 {
+		t.Errorf("reserved = %d, want nothing held", r)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != moves {
+		t.Errorf("moves = %d, want %d", n, moves)
+	}
+}
+
+func TestPGFindCardByID(t *testing.T) {
+	e := openPG(t)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	seedStaffCard(t, e, "0000000000000002", 0, "GBP", "")
+	seedStaffCard(t, e, "0000000000000003", 5000, "GBP", "disabled_at = '2027-01-01T00:00:00Z'")
+	seedStaffCard(t, e, "0000000000000004", 5000, "GBP", "expires_at = '2027-01-01T11:00:00Z'")
+	seedStaffCard(t, e, "0000000000000005", 5000, "EUR", "")
+	for code, want := range map[string]bool{"0000000000000001": true, "0000000000000002": true, "0000000000000003": false, "0000000000000004": false, "0000000000000005": false} {
+		c, err := findCardByID(cardID(t, e, code), "GBP")
+		if err != nil || (c != nil) != want {
+			t.Errorf("%s: card = %+v, %v, want spendable %v", code, c, err, want)
+		}
+	}
+}
+
+// A late payment takes the card part again; with the balance gone the order
+// becomes paid_short and the card is untouched.
+func TestPGLatePaymentTakesTheCardOrGoesShort(t *testing.T) {
+	e := openPG(t)
+	id, card := lapsedCardOrder(t, e)
+	if got, err := sellOrder(paidFor(id)); err != nil || got != outcomeLateSold {
+		t.Fatalf("late sale = %q %v", got, err)
+	}
+	if n := balanceOf(t, e, card); n != 3000 {
+		t.Errorf("balance = %d, want 3000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE order_id = $1 AND reason = 'spend'`, id); n != 2 {
+		t.Errorf("spend moves = %d, want 2", n)
+	}
+	if got, err := sellOrder(paidFor(id)); err != nil || got != outcomeNoop {
+		t.Errorf("replay = %q %v", got, err)
+	}
+	if n := balanceOf(t, e, card); n != 3000 {
+		t.Errorf("balance after the replay = %d, want 3000", n)
+	}
+
+	// A second order whose card is spent elsewhere before the payment arrives.
+	o := cardOrder(t, "p1", card, 2500)
+	o.HoldUntil = now().Add(-time.Minute)
+	short, err := reserveOrder(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := expireHolds(10); err != nil || res.Count != 1 {
+		t.Fatalf("expire = %+v %v", res, err)
+	}
+	seed(t, e, `UPDATE gift_cards SET balance = 100 WHERE id = $1`, card)
+	moves := count(t, e, `SELECT count(*) FROM gift_card_moves`)
+	if _, err := sellOrder(paidFor(short)); !errors.Is(err, errShort) {
+		t.Fatalf("late sale with the card gone = %v, want errShort", err)
+	}
+	if ok, err := markPaidShort(paidFor(short)); err != nil || !ok {
+		t.Fatalf("markPaidShort = %v %v", ok, err)
+	}
+	if n := balanceOf(t, e, card); n != 100 {
+		t.Errorf("balance = %d, want 100: paid_short takes nothing from the card", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != moves {
+		t.Errorf("moves = %d, want %d", n, moves)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'paid_short'`, short); n != 1 {
+		t.Error("the order is not paid_short")
+	}
+}
+
+// A payment inside the hold takes nothing more from the card.
+func TestPGPaymentInsideTheHoldLeavesTheCard(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	card := cardID(t, e, "0000000000000001")
+	id, err := reserveOrder(cardOrder(t, "p1", card, 2000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sellOrder(paidFor(id)); err != nil || got != outcomeSold {
+		t.Fatalf("sale = %q %v", got, err)
+	}
+	if n := balanceOf(t, e, card); n != 3000 {
+		t.Errorf("balance = %d, want 3000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE reason = 'spend'`); n != 1 {
+		t.Errorf("spend moves = %d, want 1", n)
+	}
+}

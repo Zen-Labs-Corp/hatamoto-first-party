@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -1135,5 +1136,77 @@ func TestBasketGiftCardLines(t *testing.T) {
 	}
 	if none := (basket{Lines: []basketLine{tee}}); none.hasGiftCards() || none.giftValue() != 0 {
 		t.Error("physical line has no gift card")
+	}
+}
+
+// payGiftHost serves a lapsed order that spent part of a gift card; card is
+// the answer of the by-id card read ("null" for a card that cannot be spent).
+func payGiftHost(t *testing.T, card string) *coHostT {
+	h := newCoHost(t)
+	var o map[string]any
+	if err := json.Unmarshal([]byte(coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)), &o); err != nil {
+		t.Fatal(err)
+	}
+	o["giftcard_id"], o["giftcard_total"] = 9, 500
+	b, _ := json.Marshal(o)
+	h.order = string(b)
+	h.lines = "[]"
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCardByID {
+			return card, nil
+		}
+		return inner(c)
+	}
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	return h
+}
+
+func TestPayRestartChecksTheGiftCard(t *testing.T) {
+	h := payGiftHost(t, `{"id":9,"balance":500,"last4":"CDEF","expires_at":null}`)
+	wantSee(t, payPost(t, testToken), stripePage, "")
+	if !h.called(reHoldSQL) {
+		t.Error("a spendable card stopped the restart")
+	}
+	for _, c := range h.calls {
+		if c.sql == sqlCardByID && (c.args[0] != float64(9) && c.args[0] != int64(9)) && c.args[0] != 9 {
+			t.Errorf("card read args = %v", c.args)
+		}
+	}
+
+	h = payGiftHost(t, `null`)
+	wantSee(t, payPost(t, testToken), "/cart", "gcnone")
+	if h.called(reHoldSQL) || len(h.fetches) != 0 {
+		t.Error("a disabled or expired card was taken again")
+	}
+}
+
+func TestPayRestartGiftCardSpentMeanwhile(t *testing.T) {
+	h := payGiftHost(t, `{"id":9,"balance":0,"last4":"CDEF","expires_at":null}`)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == reHoldSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: `new row for relation "gift_cards" violates check constraint "gift_cards_check"`}
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/cart", "gcnone")
+	if len(h.fetches) != 0 {
+		t.Error("Stripe called without a hold")
+	}
+}
+
+func TestSellMapsAGiftCardRefusalToShort(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)
+	}
+	if _, err := sellOrder(paidIn{OrderID: 1}); !errors.Is(err, errShort) {
+		t.Errorf("err = %v, want errShort", err)
 	}
 }

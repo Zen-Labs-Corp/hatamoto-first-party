@@ -653,6 +653,16 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if o.DiscountOnce {
 		onceHash = emailHash(o.CheckoutEmail)
 	}
+	if o.GiftcardID != nil && o.GiftcardTotal > 0 {
+		// A card that was disabled or expired meanwhile is not taken again.
+		card, cerr := findCardByID(*o.GiftcardID, o.Currency)
+		if cerr != nil {
+			return refuse(pathCheckout, "error", 0)
+		}
+		if card == nil {
+			return refuse(pathCart, "gcnone", 0)
+		}
+	}
 	err = reHold(o.ID, until, onceHash)
 	if errors.Is(err, errCartHeld) {
 		if tok, terr := cartHoldToken(o.CartID); terr == nil && tok != "" {
@@ -669,6 +679,8 @@ func pay(form url.Values) sdk.HTTPResponse {
 			return refuse(pathCart, "soldout", 0)
 		case errors.Is(err, errDiscountUsed):
 			return discountUsedAnswer(o.DiscountCode)
+		case errors.Is(err, errGiftUsed):
+			return refuse(pathCart, "gcnone", 0)
 		case errors.Is(err, errState):
 			return see303(pathCheckout)
 		}

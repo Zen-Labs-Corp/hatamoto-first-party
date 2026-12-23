@@ -268,6 +268,9 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// token_hash is the hash of dlToken, computed here the same way. A paid order
 	// keeps its discount use; when the hold had lapsed the use was given back
 	// and is taken again without the cap: the money is already taken (plan D3).
+	// The same holds for the card part of a lapsed hold: gt takes it again with no
+	// balance guard, and the CHECK of gift_cards aborts the statement when the
+	// balance is gone (the caller books paid_short, which takes nothing from the card).
 	sellSQL = `WITH cur AS (
   SELECT id, hold_state AS was FROM orders
   WHERE id = $1 AND hold_state IN ('held', 'released') AND status IN ('pending', 'expired') FOR UPDATE
@@ -276,7 +279,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   FROM cur WHERE orders.id = cur.id
-  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, orders.token, cur.was
+  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, orders.token, orders.giftcard_id, orders.giftcard_total, cur.was
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -297,6 +300,14 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   UPDATE discounts d SET uses = d.uses + c.n
   FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
   WHERE d.id = c.discount_id AND (SELECT count(*) FROM lk) >= 0
+  RETURNING 1
+), gt AS (
+  UPDATE gift_cards g SET balance = g.balance - o.giftcard_total FROM o
+  WHERE g.id = o.giftcard_id AND o.giftcard_total > 0 AND o.was = 'released' AND (SELECT count(*) FROM lk) >= 0
+  RETURNING g.id, o.id AS order_id, o.giftcard_total AS amt
+), gtm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT id, order_id, -amt, 'spend', $2::timestamptz FROM gt
   RETURNING 1
 ), mv AS (
   INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
@@ -408,9 +419,12 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 
 	// reHoldSQL: $1 order id, $2 hold until, $3 now, $4 email hash ('' is NULL).
 	// An order with a discount takes its use again under the same guarded
-	// UPDATE as reserveSQL; when the guard refuses, nothing changes.
+	// UPDATE as reserveSQL; when the guard refuses, nothing changes. An order
+	// with a card part takes it again the way reserveSQL does: gt subtracts
+	// after the stock rows are locked and once the discount was taken, and the
+	// CHECK of gift_cards aborts the statement on an overdraft.
 	reHoldSQL = `WITH cur AS (
-  SELECT id, discount_id FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired' FOR UPDATE
+  SELECT id, discount_id, giftcard_id, giftcard_total FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired' FOR UPDATE
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q, COALESCE(bool_or(va.oversell = 'continue'), false) AS cont
   FROM order_lines l JOIN cur ON l.order_id = cur.id
@@ -425,6 +439,10 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
   RETURNING d.id
 ), ok AS (
   SELECT cur.discount_id IS NULL OR EXISTS (SELECT 1 FROM du) AS go FROM cur
+), gt AS (
+  UPDATE gift_cards g SET balance = g.balance - cur.giftcard_total FROM cur
+  WHERE g.id = cur.giftcard_id AND cur.giftcard_total > 0 AND (SELECT count(*) FROM lk) >= 0 AND (SELECT go FROM ok)
+  RETURNING g.id, cur.id AS order_id, cur.giftcard_total AS amt
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
@@ -446,6 +464,10 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 ), dw AS (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)
   SELECT o.id, cur.discount_id, NULLIF($4, '') FROM o JOIN cur ON cur.id = o.id WHERE cur.discount_id IS NOT NULL
+  RETURNING 1
+), gtm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT id, order_id, -amt, 'spend', $3::timestamptz FROM gt
   RETURNING 1
 )
 SELECT jsonb_build_object('held', EXISTS (SELECT 1 FROM o), 'moved', (SELECT count(*) FROM r),
@@ -664,14 +686,14 @@ const (
 )
 
 // sellOrder books a payment. errShort means the hold had lapsed and the units
-// are gone: the caller then calls markPaidShort.
+// or the card balance are gone: the caller then calls markPaidShort.
 func sellOrder(p paidIn) (string, error) {
 	var res struct {
 		Outcome *string `json:"outcome"`
 	}
 	err := retryDeadlock(func() error { return dbJSON(sellSQL, &res, p.args(p.mailKinds(false))...) })
 	switch {
-	case stockRefused(err):
+	case stockRefused(err), giftRefused(err):
 		return "", errShort
 	case err != nil:
 		return "", err
@@ -695,7 +717,8 @@ func markPaidShort(p paidIn) (bool, error) {
 // the given time (the pay step's restart). errShort when they are gone,
 // errCartHeld when its cart holds stock for another order, errState when the
 // order is not a released one, errDiscountUsed when the order's discount has
-// been used up meanwhile. emailHash is the order's hash for a once-per-email
+// been used up meanwhile, errGiftUsed when the order's gift card no longer covers
+// its part. emailHash is the order's hash for a once-per-email
 // discount, "" otherwise.
 func reHold(orderID int64, until time.Time, emailHash string) error {
 	var res struct {
@@ -711,6 +734,8 @@ func reHold(orderID int64, until time.Time, emailHash string) error {
 		return errDiscountUsed
 	case stockRefused(err):
 		return errShort
+	case giftRefused(err):
+		return errGiftUsed
 	case cartHeld(err):
 		return errCartHeld
 	case err != nil:

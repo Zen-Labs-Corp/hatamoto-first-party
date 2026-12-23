@@ -71,6 +71,8 @@ type orderView struct {
 	DiscountCode  string      `json:"discount_code"`
 	DiscountTotal int64       `json:"discount_total"`
 	DiscountOnce  bool        `json:"discount_once"` // the discount allows one use per email
+	GiftcardID    *int64      `json:"giftcard_id"`
+	GiftcardTotal int64       `json:"giftcard_total"` // the card's part of the total
 	CheckoutEmail string      `json:"checkout_email"`
 	CouponState   string      `json:"coupon_state"`
 	PaidAmount    *int64      `json:"paid_amount"`

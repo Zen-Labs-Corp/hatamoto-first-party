@@ -21,6 +21,13 @@ const sqlLiveCard = `SELECT (SELECT to_jsonb(c) FROM (SELECT id, balance, last4,
   WHERE code_hash = $1::text AND balance > 0 AND disabled_at IS NULL
     AND (expires_at IS NULL OR expires_at > $2::timestamptz) AND currency = $3::text) c)`
 
+// sqlCardByID reads a gift card of an order by id when it can still be spent:
+// not disabled, not expired, in the order currency, or null. The balance is
+// not read: the CHECK of the table refuses a part the balance no longer covers.
+// $1 card id, $2 now, $3 currency.
+const sqlCardByID = `SELECT (SELECT to_jsonb(c) FROM (SELECT id, balance, last4, expires_at FROM gift_cards
+  WHERE id = $1::bigint AND disabled_at IS NULL AND (expires_at IS NULL OR expires_at > $2::timestamptz) AND currency = $3::text) c)`
+
 // sqlGiftFails reads the failures of one scope in one hour. $1 scope, $2 hour.
 const sqlGiftFails = `SELECT to_jsonb(COALESCE((SELECT n FROM gift_card_fails WHERE scope = $1::text AND hour = $2::timestamptz), 0))`
 
@@ -53,6 +60,14 @@ func pruneGiftFails() error {
 func findLiveCard(hash, cur string) (*liveCard, error) {
 	var c *liveCard
 	err := dbJSON(sqlLiveCard, &c, hash, stamp(now()), cur)
+	return c, err
+}
+
+// findCardByID returns the card of an order when it can still be spent, nil
+// when it is disabled, expired or in another currency.
+func findCardByID(id int64, cur string) (*liveCard, error) {
+	var c *liveCard
+	err := dbJSON(sqlCardByID, &c, id, stamp(now()), cur)
 	return c, err
 }
 
