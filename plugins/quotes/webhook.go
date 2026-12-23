@@ -120,7 +120,10 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return webhookReply(http.StatusBadRequest, "bad request")
 	}
 	obj := ev.Data.Object
-	if ev.Type != "checkout.session.completed" && ev.Type != "checkout.session.expired" {
+	switch ev.Type {
+	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
+		"checkout.session.async_payment_failed", "checkout.session.expired":
+	default:
 		return webhookReply(http.StatusOK, "ignored")
 	}
 	if obj.Metadata["hm_plugin"] != "quotes" { // another plugin's checkout on the same account
@@ -132,7 +135,7 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	at := now()
 	var n int64
 	switch {
-	case ev.Type == "checkout.session.expired":
+	case ev.Type == "checkout.session.expired" || ev.Type == "checkout.session.async_payment_failed":
 		n, err = dbExecN(webhookExpiredSQL, ev.ID, obj.ID, ev.Type, at)
 	case obj.PaymentStatus == "paid":
 		pi := obj.PaymentIntent
@@ -140,7 +143,7 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 			pi = ""
 		}
 		n, err = dbExecN(webhookPaidSQL, ev.ID, obj.ID, ev.Type, pi, at, obj.AmountTotal, obj.Currency)
-	default: // completed, but the money has not arrived
+	default: // completed with a delayed method: the money comes with async_payment_succeeded
 		return webhookReply(http.StatusOK, "ignored")
 	}
 	if err != nil {

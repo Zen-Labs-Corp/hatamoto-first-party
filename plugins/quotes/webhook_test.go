@@ -156,3 +156,35 @@ func TestWebhookSQLGuardWords(t *testing.T) {
 		assertGuardWords(t, q)
 	}
 }
+
+func TestWebhookDelayedPaymentEvents(t *testing.T) {
+	asyncBody := func(typ, status string) string {
+		return strings.NewReplacer("session.completed", typ, `"paid"`, `"`+status+`"`).Replace(completedBody)
+	}
+	// completed with an unpaid delayed method: nothing is read or stored.
+	h := webhookHost(t)
+	resp, _ := serve(signed(asyncBody("session.completed", "unpaid")))
+	if resp.Status != 200 || !strings.Contains(resp.Body, `"ignored"`) || len(h.dbCalls()) != 0 {
+		t.Errorf("unpaid completed: %d %q, %d db calls", resp.Status, resp.Body, len(h.dbCalls()))
+	}
+	// async_payment_succeeded marks paid like a paid completed.
+	h = webhookHost(t)
+	h.answer = func(c call) (string, error) {
+		if c.sql == webhookOutcomeSQL {
+			return `"paid"`, nil
+		}
+		return "null", nil
+	}
+	resp, _ = serve(signed(asyncBody("session.async_payment_succeeded", "paid")))
+	if !strings.Contains(resp.Body, `"paid"`) || h.dbCalls()[0].sql != webhookPaidSQL ||
+		h.dbCalls()[0].args[2] != "checkout.session.async_payment_succeeded" {
+		t.Errorf("async succeeded: %q %+v", resp.Body, h.dbCalls())
+	}
+	// async_payment_failed never marks paid, even with a paid-looking body.
+	h = webhookHost(t)
+	h.answer = func(call) (string, error) { return `"expired"`, nil }
+	resp, _ = serve(signed(asyncBody("session.async_payment_failed", "paid")))
+	if !strings.Contains(resp.Body, `"expired"`) || h.dbCalls()[0].sql != webhookExpiredSQL || len(h.mails) != 0 {
+		t.Errorf("async failed: %q %+v", resp.Body, h.dbCalls())
+	}
+}
