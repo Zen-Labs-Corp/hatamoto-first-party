@@ -31,6 +31,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	get := r.Method == http.MethodGet
 	switch {
+	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries":
+		return serveGalleryCreate(r), true
 	case get && r.Pattern == "/admin/folders":
 		return serveFolders(r), true
 	}
