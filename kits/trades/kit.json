@@ -587,7 +587,311 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Local plumbing, electrical and building work",
+            "subheadline": "Replace this with what you do and where you work.",
+            "primaryCta": "Get a quote",
+            "ctaUrl": "/get-a-quote",
+            "secondaryCta": "Book a visit",
+            "secondaryCtaUrl": "/appointments"
+          }
+        },
+        {
+          "type": "quotes_coverage",
+          "props": {
+            "heading": "Do we cover your area?",
+            "placeholder": "Your postcode",
+            "button_label": "Check"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Our services",
+            "schema": "service",
+            "order": "title",
+            "limit": 6,
+            "moreLabel": "All services",
+            "moreUrl": "/services"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Need help today?",
+            "subheadline": "See what counts as an emergency and how to reach us.",
+            "buttonText": "Emergency call-outs",
+            "buttonUrl": "/emergency"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "services",
+      "name": "Services",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our services",
+            "body": "<p>Replace this text with a short intro to the work you do.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "service",
+            "order": "title",
+            "limit": 24,
+            "display": "rows"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "areas",
+      "name": "Areas",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Where we work",
+            "body": "<p>Replace this text with the areas you cover. Add one page per area you really work in, each with its own text. Pages that only swap the town name do not help you in search.</p>"
+          }
+        },
+        {
+          "type": "quotes_coverage",
+          "props": {
+            "heading": "Do we cover your area?",
+            "placeholder": "Your postcode",
+            "button_label": "Check"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "service-area",
+            "order": "title",
+            "limit": 24,
+            "emptyText": "Area pages will appear here once you add them."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "projects",
+      "name": "Projects",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recent projects",
+            "body": "<p>Replace this text with a line about your work. Show a customer's photos only with their consent.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "project",
+            "order": "newest",
+            "limit": 12,
+            "emptyText": "Projects will appear here once you add them."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "reviews",
+      "name": "Reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What customers say",
+            "body": "<p>Replace this text with a line about your customers.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "prices",
+      "name": "Prices",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prices",
+            "body": "<p>Replace this text with a price guide, for example your hourly rate or fixed prices for common jobs.</p><p>Call-out charge: replace this with your charge, or say there is none.</p><p>Every job gets a written quote before work starts. <a href=\"/get-a-quote\">Ask for a quote</a>.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Ready when you are",
+            "subheadline": "Tell us about the job and we will send a written quote.",
+            "buttonText": "Get a quote",
+            "buttonUrl": "/get-a-quote"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "emergency",
+      "name": "Emergency call-outs",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Emergency call-outs",
+            "body": "<p>Replace this text with what you treat as an emergency, your emergency hours and how fast you respond.</p><p>Ask for a call back and we will phone you.</p><p>[form slug=\"callback\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Replace this text with your story: who you are, how long you have worked in the trade and what customers can expect.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "get-a-quote",
+      "name": "Get a quote",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Get a quote",
+            "body": "<p>Tell us what needs doing. Photos of the job help us quote accurately. For some jobs we will suggest a survey visit first.</p><p>[form slug=\"quote-request\"]</p>"
+          }
+        },
+        {
+          "type": "quotes_coverage",
+          "props": {
+            "heading": "Do we cover your area?",
+            "placeholder": "Your postcode",
+            "button_label": "Check"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "faq",
+          "props": {
+            "heading": "Questions we hear a lot",
+            "faqs": [
+              {
+                "question": "What happens at a survey visit?",
+                "answer": "Replace this with what you check, how long it takes and what it costs."
+              },
+              {
+                "question": "How long is a quote valid?",
+                "answer": "Replace this with the number of days a quote stays open."
+              },
+              {
+                "question": "Do I pay a deposit?",
+                "answer": "Replace this with your deposit rule. Deposits are paid by card online when a customer accepts a quote."
+              },
+              {
+                "question": "Can I send photos?",
+                "answer": "Yes. You can attach up to three photos to the quote request form."
+              },
+              {
+                "question": "Which areas do you cover?",
+                "answer": "Replace this with your areas, or use the cover check on the home page."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>Replace this text with your quote terms: what a quote includes, how long it is valid, deposits and payment.</p><p>Replace this text with your cooling-off period and cancellation rules, and add a model cancellation form if the law requires one where you work.</p><p>Draft: have a lawyer check this before you use it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>[form slug=\"contact\"]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prefer a call?",
+            "body": "<p>[form slug=\"callback\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this text with who you are and how to reach you.</p><p>Answers sent through our forms are kept for 365 days and then deleted. Photos sent with a quote request are kept for the same time. We do not store IP addresses with form answers.</p><p>Deposits are paid by card through Stripe. Card details go to Stripe and never reach this site.</p><p>Draft: have a lawyer check this before you use it.</p>"
+          }
+        }
+      ]
+    }
+  ],
   "menus": [],
   "switches": {
     "homepage": "home"
