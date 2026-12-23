@@ -22,6 +22,7 @@ const sessionBudget = 7 * time.Second
 const (
 	methodDelivery   = "delivery"
 	methodCollection = "collection"
+	methodDigital    = "digital"
 
 	// Form fields of /checkout and /pay (CONTRACT.md § 19).
 	fieldDo      = "do"

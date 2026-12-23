@@ -182,6 +182,9 @@ var msgText = map[string]string{
 	"ticks":    "Please tick the boxes to continue.",
 	"payment":  "Payment is not available right now. Nothing was charged. Please try again.",
 	"email":    "Please enter a valid email address.",
+	"pwyw":     "Please enter an amount within the allowed range.",
+	"consent":  "Please tick the box to start your download.",
+	"dl":       "This download is used up or has expired. Please contact the shop.",
 	"error":    "Something went wrong. Please try again.",
 }
 

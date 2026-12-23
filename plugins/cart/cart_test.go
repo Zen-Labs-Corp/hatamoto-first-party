@@ -190,7 +190,7 @@ func TestMsgRoundTripMax(t *testing.T) {
 }
 
 func TestMsgCheckoutCodes(t *testing.T) {
-	for _, code := range []string{"method", "region", "ticks", "payment"} {
+	for _, code := range []string{"method", "region", "ticks", "payment", "pwyw", "consent", "dl"} {
 		if c, n, ok := parseMsg(code); !ok || c != code || n != 0 {
 			t.Errorf("parseMsg(%q) = %q,%d,%v", code, c, n, ok)
 		}

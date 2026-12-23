@@ -37,6 +37,11 @@ const (
 	routeDiscount       = "/discount"
 	routeAdminDiscounts = "/admin/discounts"
 
+	routeDL           = "/dl/{id}"
+	dlPathPrefix      = "/dl/"
+	routeAdminMedia   = "/admin/media"
+	routeAdminDLReset = "/admin/orders/{id}/downloads/reset"
+
 	secWithdraw     = "cart_withdraw"
 	withdrawBlockID = "cart-withdraw"
 
@@ -50,6 +55,9 @@ const (
 	fieldNote    = "note"
 	fieldCode    = "code"
 	fieldRemove  = "remove"
+
+	fieldPWYW           = "pwyw"
+	fieldConsentDigital = "consent_digital"
 
 	cookieCart   = "cart"
 	cookieMsg    = "msg"
@@ -220,6 +228,7 @@ const (
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
 	mailOrdersLookup       = "orders_lookup"
+	mailDownloadReady      = "download_ready"
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.
@@ -228,6 +237,13 @@ const (
 	mailOrderCollected = "order_collected"
 	mailOrderRefunded  = "order_refunded"
 	mailOrderCancelled = "order_cancelled"
+
+	// Variant kinds, the files of one variant and the download links (section 25).
+	kindPhysical       = "physical"
+	kindDigital        = "digital"
+	maxFilesPerVariant = 5
+	dlLinkTTL          = 600 // seconds a signed link stays valid
+	dlTokenPrefix      = "cart-dl:"
 
 	// variants.items.key.pattern of kit-schemas/product.json.
 	variantKeyPattern = `^[a-z0-9][a-z0-9-]{0,39}$`
