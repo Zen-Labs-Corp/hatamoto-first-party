@@ -91,7 +91,7 @@ This is everything the plugin stores, with the retention below. Answers are seal
 | Link key (sealed), previous key (24 hours), pairing mark (form name, last open time) | open links from Bookings | the key until replaced; the previous key 24 hours |
 | Readers, access requests | who may read answers | until removed |
 | Access log: who (user id), when, which response or person, action (open, print, review, export, erase); never the answers | accountability | 2 years, also after the response or person is erased |
-| Mail queue: recipient, subject, body without answers | retries | until sent or 3 days |
+| Mail queue: recipient, subject, body without answers | retries | until sent or 3 days. It has no person column, so mail is matched to a person by address: export and erase skip it when another person shares that address, and it then goes out or expires by itself |
 
 ## Limits
 

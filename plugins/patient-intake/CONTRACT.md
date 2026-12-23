@@ -361,8 +361,8 @@ What the inbox part (0.3.0) settles on top of sections 7, 8, 11 and 14.
 | dismiss | `DELETE readers/{user}` | inbox | also deletes a pending request; the Readers tab's Dismiss |
 | reader identity | `user.id` | inbox | the host gives no user name or owner email: readers, requests, `reviewed_by` and the log hold ids; the page says "you" for the signed-in user |
 | `access_request` recipient | `notify_email` | inbox | none when empty; the Readers tab lists the request either way (section 14 "to the owner") |
-| export reply | `export` JSON and `text` | inbox | owner; every kept field: the person with `email_key` and `birth_key`, every response with its opened answers, consents, links (token hash), queued mail to the email, access log rows about the person |
-| erase body | `{"duty_checked": true}` | inbox | owner; 400 without; one statement deletes consents, responses (steps and links cascade), queued `receipt` and `form_link` mail to the email and the person; `pti_access_log` rows stay |
+| export reply | `export` JSON and `text` | inbox | owner; every kept field: the person (name, email, dates; no keys), every response with its opened answers, consents, links (kind and expiry; no token hash), queued mail (kind, subject, date; no body) to the email unless another person shares it, access log rows about the person; each form definition is read once |
+| erase body | `{"duty_checked": true}` | inbox | owner; 400 without; one statement deletes consents, responses (steps and links cascade), queued `receipt` and `form_link` mail to the email (not when another person shares the email: the queue has no person column) and the person; `pti_access_log` rows stay |
 | cron `upkeep` | all seven jobs of section 11 | inbox | adds responses past `keep_until` and `pti_access_log` rows older than 2 years |
 | `receipt`, `staff_notice` | shipped by the fill part | inbox | section 14 names phase inbox; nothing changes |
 | `004_inbox.sql` | not needed | inbox | the scaffold tables suffice; the number stays unused |

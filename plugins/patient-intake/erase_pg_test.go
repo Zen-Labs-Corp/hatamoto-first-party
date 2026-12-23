@@ -86,3 +86,28 @@ func countThree(t *testing.T, e *pgEnvT, q string, a, b, c int64) int64 {
 	t.Helper()
 	return count(t, e, strings.NewReplacer(`$1`, fmt.Sprint(a), `$2`, fmt.Sprint(b), `$3`, fmt.Sprint(c)).Replace(q))
 }
+
+// Queued mail is matched by address. Two people who share one (a guardian with
+// two children) must not lose or leak each other's mail.
+func TestPGSharedEmailMailIsNeitherErasedNorExported(t *testing.T) {
+	e := openPG(t)
+	fixedClock(t, time.Date(2027, 1, 14, 9, 30, 0, 0, time.UTC))
+	_, ann := seedSubmitted(t, e, "Ann Reader", nil)
+	_, bo := seedSubmitted(t, e, "Bo Other", nil)
+	seed(t, e, `UPDATE pti_people SET email = 'family@example.test' WHERE id IN ($1, $2)`, ann, bo)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body) VALUES ('form_link', 'family@example.test', 'Bo form', 'https://x.test/?t=LIVE')`)
+
+	code, body := adminSend(t, http.MethodGet, "/admin/people/{id}/export", fmt.Sprint(ann), asOwner, "")
+	if code != http.StatusOK {
+		t.Fatalf("export = %d", code)
+	}
+	if mail := body["export"].(map[string]any)["mail"].([]any); len(mail) != 0 {
+		t.Errorf("export lists mail that may be another person's: %v", mail)
+	}
+	if code, _ := adminSend(t, http.MethodPost, "/admin/people/{id}/erase", fmt.Sprint(ann), asOwner, `{"duty_checked":true}`); code != http.StatusOK {
+		t.Fatalf("erase = %d", code)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE "to" = 'family@example.test'`); n != 1 {
+		t.Errorf("%d mails left, want the shared-address one kept", n)
+	}
+}

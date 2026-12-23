@@ -12,6 +12,9 @@ import (
 // Each form definition is sent once, not once per response: a person with
 // many responses would otherwise pass the 1 MiB query cap.
 //
+// Mail is matched by address, since the queue has no person column; it is left
+// out when another person shares the address.
+//
 // The export holds no link token hash, no person key and no mail body: a
 // queued form link carries a live link.
 //
@@ -31,7 +34,8 @@ SELECT coalesce((SELECT jsonb_build_object(
   'links', coalesce((SELECT jsonb_agg(jsonb_build_object('response', k.response, 'kind', k.kind, 'expires_at', k.expires_at, 'created_at', k.created_at) ORDER BY k.id)
     FROM pti_links k WHERE k.response IN (SELECT id FROM rs)), '[]'::jsonb),
   'mail', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', m.kind, 'subject', m.subject, 'created_at', m.created_at) ORDER BY m.id)
-    FROM pti_mail_queue m WHERE p.email <> '' AND m."to" = p.email), '[]'::jsonb),
+    FROM pti_mail_queue m WHERE p.email <> '' AND m."to" = p.email
+      AND NOT EXISTS (SELECT 1 FROM pti_people o WHERE o.email = p.email AND o.id <> p.id)), '[]'::jsonb),
   'access_log', coalesce((SELECT jsonb_agg(jsonb_build_object('user_id', a.user_id, 'action', a.action, 'response_id', a.response_id, 'at', a.at) ORDER BY a.id)
     FROM pti_access_log a WHERE a.person_id = p.id OR a.response_id IN (SELECT id FROM rs)), '[]'::jsonb))
  FROM p), 'null'::jsonb)`
