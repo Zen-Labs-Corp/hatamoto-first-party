@@ -189,3 +189,49 @@ func TestSiteGraphCap(t *testing.T) {
 	}
 	assertGuardWords(t, catalogueSQL)
 }
+
+func TestSiteGraphAcceptingNew(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = answerWith(twoServices)
+	node := func(typ any) map[string]any {
+		return extend(t, graphOf("/", map[string]any{"@type": typ})).Nodes[0]
+	}
+	for _, typ := range []any{"MedicalClinic", []any{"Dentist", "LocalBusiness"}, "Physiotherapy"} {
+		n := node(typ)
+		if n["isAcceptingNewPatients"] != true || !reflect.DeepEqual(n["@type"], typ) {
+			t.Errorf("%v: %v", typ, n)
+		}
+	}
+	if n := node("HairSalon"); n["isAcceptingNewPatients"] != nil {
+		t.Errorf("a salon gained the key: %v", n)
+	}
+	h.settings = `{"accepting_new":false}`
+	if n := node("Physician"); n["isAcceptingNewPatients"] != false {
+		t.Errorf("accepting_new off: %v", n)
+	}
+	h.settings = `{}`
+	kept := extend(t, graphOf("/", map[string]any{"@type": "Physician", "isAcceptingNewPatients": false})).Nodes[0]
+	if kept["isAcceptingNewPatients"] != false {
+		t.Errorf("an existing key was changed: %v", kept)
+	}
+	if got := extend(t, graphOf("/about", map[string]any{"@type": "Physician"})); got.Nodes[0]["isAcceptingNewPatients"] != nil {
+		t.Errorf("a page that is not the home page changed: %v", got.Nodes[0])
+	}
+}
+
+func TestSiteGraphAcceptingNewWithCatalogue(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		t.Error("the catalogue was read although core printed it")
+		return "[]", nil
+	}
+	n := extend(t, graphOf("/", map[string]any{"@type": "MedicalClinic", "hasOfferCatalog": map[string]any{}, "potentialAction": map[string]any{}})).Nodes[0]
+	if n["isAcceptingNewPatients"] != true {
+		t.Errorf("catalogue and action present: %v", n)
+	}
+	h.answer = answerWith(`[]`)
+	n = extend(t, graphOf("/", map[string]any{"@type": "MedicalClinic"})).Nodes[0]
+	if n["isAcceptingNewPatients"] != true || n["hasOfferCatalog"] != nil {
+		t.Errorf("no services: %v", n)
+	}
+}
