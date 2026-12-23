@@ -25,10 +25,10 @@ This version turns the answers of the forms you watch into requests in an inbox 
 
 17. Coverage check: add a page at `/coverage` with a content block whose anchor is `quotes`, and publish `service-area` entries with their postcode prefixes and towns. A visitor types a postcode in the `quotes_coverage` section (on that page or any other) and gets a yes with the area's towns, its reply time and links to `/get-a-quote` and `/appointments`, or a no that links to `no_match_url`. Matching ignores case, spaces and dashes; the longest prefix wins (KF3 before KF); a prefix ending in a digit never matches into a longer number (KF1 does not match KF10), and when the postcode has a space only the part before it is compared; draft areas never match. Works without JavaScript.
 18. Area pages: each `service-area` page's structured data gets `areaServed` (its towns) and `provider` (the site organisation). Pick the business type and the site-wide areas in Settings > Business; the plugin does not change them.
-19. Review request: when you mark a job done, the hourly job emails the customer once with your `review_link` (for example `https://g.page/r/...`), if `review_request` is on, the customer has an email and has not opted out. It is sent within an hour of Mark done, only for jobs marked done in the last 7 days, once per job, and the text is the same for every job. A mail that fails is not retried.
+19. Review request: when you mark a job done, the hourly job emails the customer once with your `review_link` (for example `https://g.page/r/...`), if `review_request` is on, the customer has an email and has not opted out. It is sent within an hour of Mark done, only for jobs marked done in the last 7 days, once per job, and the text is the same for every job. A mail the site refuses because mail is not set up or the hourly limit is reached is retried by the next run; other failures are not retried.
 20. Opt-out: the review mail has a link to `/p/quotes/optout?t=...` and, on an https site, an unsubscribe button in the mail client. Using either stops review, follow-up and expiry mails to that customer; the quote mail and your own notices are not affected.
 21. Open photos in Forms: a request with photos has an **Open photos in Forms** button that opens the form answer. It needs a host with admin links; otherwise the request shows "Photos: N (Forms > form)".
-22. Purge: every day the plugin deletes open and lost requests older than `retention_open_months` and accepted or done ones older than `retention_accepted_years`, counted from the last change of the request, with their quotes and customers left without a request. Six years is an example such as tax and warranty periods; set your own. Form answers and photos keep the `retention_days` of their form.
+22. Purge: every day the plugin deletes open and lost requests older than `retention_open_months` and accepted or done ones older than `retention_accepted_years`, counted from the last change of the request, with their quotes and, in the same run, customers left without a request, except customers who opted out: their row stays so the opt-out is kept. Six years is an example such as tax and warranty periods; set your own. Form answers and photos keep the `retention_days` of their form.
 
 Each form field is matched to a part of the request by its id (see Settings). Fields without a match are kept as plain "Label: value" text and shown on the request.
 
@@ -87,12 +87,12 @@ Every personal field the plugin stores, why, and for how long. Nothing is kept f
 | Decline reason and a summary of a question | Shown in the status history; the full text of a question is only in the email to the owner | With its request |
 | Follow-up log: which reminders went out | So a reminder is never sent twice | With its quote |
 | Review mail log: request and time, hash of the opt-out token | So a job is asked once and the opt-out link works | With its request |
-| Opt-out time | So no further review, follow-up or expiry mail is sent | With the customer |
+| Opt-out time | So no further review, follow-up or expiry mail is sent | With the customer; kept after the purge when the customer opted out |
 | Photo count and submission id | Photos stay in the form answer on the site and follow that form's own `retention_days` (365 by default); the request keeps only the count and the id | With its request |
 
 The postcode a visitor checks is not stored or logged; it only travels in the page address.
 
-Retention: open and lost requests 12 months (`retention_open_months`), accepted requests and their customer 6 years (`retention_accepted_years`). The daily purge job deletes them, counted from the last change of a request; a customer left without a request is deleted the next day.
+Retention: open and lost requests 12 months (`retention_open_months`), accepted requests and their customer 6 years (`retention_accepted_years`). The daily purge job deletes them, counted from the last change of a request; a customer left without a request is deleted in the same run, unless the customer opted out: that row stays, so the opt-out is not forgotten.
 
 ## Limits
 

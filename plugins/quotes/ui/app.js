@@ -251,7 +251,7 @@ function renderRequest(r) {
   ];
   if (r.extras) out.push(el("h2", { textContent: STRINGS.unmapped }), el("p", { className: "pre", textContent: r.extras }));
   out.push(quoteBox(r), detailsBox(r), notesBox(r), historyBox(r));
-  root.replaceChildren(...out);
+  root.replaceChildren(...out.filter(Boolean));
 }
 
 // photoLine links to the form answer when the host can open an admin screen.
@@ -265,7 +265,7 @@ function photoLine(r) {
         .catch(() => say(STRINGS.openFailed, true));
     }));
   }
-  return p(STRINGS.photoNote(n, r.form_slug), "muted");
+  return n > 0 ? p(STRINGS.photoNote(n, r.form_slug), "muted") : null;
 }
 
 function statusBox(r) {
