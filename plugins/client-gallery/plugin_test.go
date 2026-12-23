@@ -22,10 +22,10 @@ func noHostCalls(t *testing.T) {
 	}
 }
 
-// TestRenderPageStubPassesThrough checks the page filter returns its input and calls nothing.
-func TestRenderPageStubPassesThrough(t *testing.T) {
+// TestRenderPageOtherPathPassesThrough checks a path outside /g/ and /galleries comes back unchanged with no host call.
+func TestRenderPageOtherPathPassesThrough(t *testing.T) {
 	noHostCalls(t)
-	in := sdk.PageContext{Path: "/g/abc", Blocks: []sdk.Block{{ID: "b1", Type: "text"}, {ID: "b2", Type: "image"}}}
+	in := sdk.PageContext{Path: "/gallery", Blocks: []sdk.Block{{ID: "b1", Type: "text"}, {ID: "b2", Type: "image"}}}
 	raw, _ := json.Marshal(in)
 	out, err := guest.Handle(sdk.RenderPage.Export(), raw)
 	if err != nil {

@@ -14,10 +14,7 @@ import (
 
 func init() {
 	guest.OnFilter(sdk.RenderHead, robotsHead)
-	guest.OnFilter(sdk.RenderPage, passPage) // stub: the view part fills it
+	guest.OnFilter(sdk.RenderPage, pageFilter)
 	guest.OnCron("expiry", purgeExpired)
 	guest.OnCron("retention", func(sdk.CronEvent) error { return nil })
 }
-
-// passPage returns the page unchanged and makes no host call.
-func passPage(c sdk.PageContext) (sdk.PageContext, error) { return c, nil }
