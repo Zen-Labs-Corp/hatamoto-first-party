@@ -1,6 +1,6 @@
 {
   "name": "quotes",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "sdk": "^0.30",
   "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
   "permissions": [
