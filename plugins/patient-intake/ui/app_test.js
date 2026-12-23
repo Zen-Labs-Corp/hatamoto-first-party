@@ -12,7 +12,7 @@ class FakeNode {
 }
 globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector: () => new FakeNode("div") };
 
-const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyLine, sendable, keyFromLabel, stripPins } = require("./app.js");
+const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, sendable, keyFromLabel, stripPins } = require("./app.js");
 
 assert.deepEqual(TABS, ["inbox", "forms", "send", "readers", "settings"]);
 
@@ -83,3 +83,11 @@ assert.match(keyLine("unreadable", ""), /cannot be read any more/);
 // sendable keeps live forms only
 assert.deepEqual(sendable([{ slug: "a", status: "live" }, { slug: "b", status: "draft" }, { slug: "c", status: "archived" }]), [{ slug: "a", status: "live" }]);
 assert.deepEqual(sendable(undefined), []);
+
+// formBody carries short_form as the builder holds it
+state.meta = { title: " T ", slug: "t", keepN: "", keepUnit: "years", valid: "12" };
+state.def = { steps: [] };
+state.form = { short_form: true, site_start: false };
+assert.deepEqual(formBody(), { title: "T", slug: "t", retention_months: null, valid_months: 12, short_form: true, site_start: false, definition: { steps: [] } });
+state.form.short_form = false;
+assert.equal(formBody().short_form, false);

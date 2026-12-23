@@ -62,6 +62,7 @@ const STRINGS = {
   publish: "Publish version", saved: "Draft saved.", published: "Published version", archived: "Archived.", deleted: "Deleted.",
   copied: "Copied. Adapt it, set how long answers are kept, then publish.", created: "Form created.",
   needLabel: "Give the question some text.", needTitle: "Give the form a title.", badNumber: "Enter a whole number.",
+  shortForm: "Ask returning people \"anything changed?\"", shortFormHint: "\"Valid for\" applies to it.",
   consentHead: "Consent texts",
   consentNote: "Starter texts are blanks to fill in, not legal advice. Have yours checked by your indemnity provider or lawyer.",
   textVersion: "version", history: "History", saveVersion: "Save as a new version", textTitle: "Title", textBody: "Text",
@@ -587,8 +588,11 @@ function footer(readOnly) {
   unit.addEventListener("change", () => { m.keepUnit = unit.value; });
   const valid = el("input", { type: "number", min: "1", value: m.valid });
   valid.addEventListener("input", () => { m.valid = valid.value; });
+  const short = el("input", { type: "checkbox", checked: Boolean(f.short_form), disabled: readOnly });
+  short.addEventListener("change", () => { f.short_form = short.checked; });
   const version = f.current_version > 0 ? `${STRINGS.versionLive} ${f.current_version}${f.status === "live" ? ` (${STRINGS.live})` : ""}` : STRINGS.notPublished;
   const row = el("div", { className: "row" }, `${STRINGS.keep} `, keepN, unit, ` ${STRINGS.after}${DOT}${STRINGS.valid} `, valid, ` ${STRINGS.months}${DOT}${version}`);
+  const shortRow = el("div", { className: "row" }, labelled(STRINGS.shortForm, short), text(STRINGS.shortFormHint, "muted"));
   const buttons = el("div", { className: "row" });
   if (!readOnly) {
     buttons.append(
@@ -599,7 +603,7 @@ function footer(readOnly) {
     buttons.append(button(state.preview ? STRINGS.closePreview : STRINGS.preview, () => { state.preview = !state.preview; renderBuilder(); }));
     if (f.starter) buttons.append(text(`${STRINGS.starterHint}`, "muted"));
   }
-  return el("div", { className: "box" }, readOnly ? el("div") : row, buttons);
+  return el("div", { className: "box" }, readOnly ? el("div") : row, readOnly ? el("div") : shortRow, buttons);
 }
 
 async function publish() {
@@ -714,7 +718,7 @@ const OPENERS = {
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyLine, sendable, keyFromLabel, stripPins };
+  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, sendable, keyFromLabel, stripPins };
 }
 
 if (typeof hatamoto !== "undefined") {
