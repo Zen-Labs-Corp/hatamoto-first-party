@@ -1093,3 +1093,19 @@ func TestCheckoutMixedCartKeepsTheMethodStep(t *testing.T) {
 		t.Errorf("reserve args = %#v", a)
 	}
 }
+
+// A download order restarts without any zone or pickup lookup.
+func TestPayRestartsADigitalOrder(t *testing.T) {
+	h := digitalHost(t, `"withdrawal":"off",`)
+	h.lines = "[]"
+	h.order = `{"id":7,"token":"` + testToken + `","status":"expired","hold_state":"released","hold_until":"2026-12-31T12:00:00Z","method":"digital","country":"GB","currency":"GBP",
+"items_total":750,"shipping_total":0,"total":750,"session_attempt":1,"stripe_session_id":"cs_old",
+"lines":[{"pos":1,"product_id":"p2","variant_key":"","name":"Item p2","unit_amount":750,"qty":1,"tracked":false}]}`
+	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+testToken, "")
+	if !h.called(reHoldSQL) {
+		t.Error("no re-hold")
+	}
+	if h.called(sqlZones) || h.called(sqlPickups) {
+		t.Error("a digital order looked up a zone or a pickup point")
+	}
+}

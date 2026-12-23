@@ -562,3 +562,16 @@ func TestStripeCreateCouponCall(t *testing.T) {
 		t.Errorf("foreign id: %v", err)
 	}
 }
+
+func TestSessionFormDigitalGolden(t *testing.T) {
+	o := sessionOrder("digital")
+	o.CheckoutEmail = "buyer@example.com"
+	form := sessionForm(o, testFlow(), "https://shop.example", cartmath.Rate{}, "", false)
+	checkSessionKeys(t, form)
+	for k := range form {
+		if strings.Contains(k, "shipping_address_collection") || strings.Contains(k, "shipping_options") {
+			t.Errorf("digital form has %q", k)
+		}
+	}
+	formGolden(t, "stripe_session_digital", form)
+}

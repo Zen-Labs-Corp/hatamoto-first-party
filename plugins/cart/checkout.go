@@ -692,6 +692,9 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 	if !same {
 		return rate, rf, false
 	}
+	if o.Method == methodDigital {
+		return rate, rf, o.ShippingTotal == 0
+	}
 	if o.Method == methodCollection {
 		pickups, err := loadPickups()
 		if err != nil {
