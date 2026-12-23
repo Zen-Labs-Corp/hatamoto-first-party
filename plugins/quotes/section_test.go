@@ -39,7 +39,7 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 			t.Fatal(err)
 		}
 		src := string(raw)
-		for _, bad := range []string{"<textarea", "<script", "<style", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
+		for _, bad := range []string{"<textarea", "<script", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
 			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:"} {
 			if strings.Contains(strings.ToLower(src), bad) {
 				t.Errorf("%s contains %q", file, bad)
@@ -133,7 +133,7 @@ func livePayment() *paymentRow {
 func TestSectionQuoteFormPostsVersionAndTicks(t *testing.T) {
 	out := renderSection(t, "quotes_quote", sectionContent(t, "", nil))
 	for _, want := range []string{`name="t"`, `name="v" value="2"`, `name="tick" value="4" checked`, `name="tick" value="5">`,
-		`name="op" value="update"`, `name="op" value="review"`, "Tax 20%", "GBP 8568.00", "Deposit to book: 20%, GBP 1713.60. Price held until 14 January 2027."} {
+		`name="op" value="update"`, `name="op" value="review"`, "Tax 20%", "£8,568", "&#43;£340", "Valid to 14 Jan", "Deposit to book: 20%, £1,713.60. Price held until 14 January."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("quote output lacks %q", want)
 		}
@@ -143,7 +143,7 @@ func TestSectionQuoteFormPostsVersionAndTicks(t *testing.T) {
 func TestSectionAcceptPanel(t *testing.T) {
 	out := renderSection(t, "quotes_quote", sectionContent(t, "accept", nil))
 	for _, want := range []string{`name="op" value="accept"`, `name="v" value="2"`, `name="name" maxlength="200" required`, `name="terms" required`,
-		`name="early_start"`, defaultEarlyStartText, "Accept and pay GBP 1713.60 deposit", "We never see your card",
+		`name="early_start"`, defaultEarlyStartText, "Accept and pay £1,713.60 deposit", "We never see your card",
 		`<div class="hm-quotes-notice">Your right to cancel &lt;b&gt;within&lt;/b&gt; 14 days.` + "\nThe form is below.</div>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("accept output lacks %q", want)
@@ -156,7 +156,7 @@ func TestSectionAcceptPanel(t *testing.T) {
 	}
 	// With no notice, no notice box.
 	out = renderSection(t, "quotes_quote", sectionContent(t, "accept", func(cq *clientQuote, _ *settings) { cq.Latest.Notice = "" }))
-	if strings.Contains(out, "hm-quotes-notice") {
+	if strings.Contains(out, `class="hm-quotes-notice"`) {
 		t.Error("an empty notice was shown")
 	}
 }
@@ -165,15 +165,15 @@ func TestSectionPayAndAccepted(t *testing.T) {
 	out := renderSection(t, "quotes_quote", sectionContent(t, "", func(cq *clientQuote, _ *settings) {
 		cq.Acceptance, cq.Payment = &acceptanceRow{State: "pending", Ticked: []int{4}}, livePayment()
 	}))
-	if !strings.Contains(out, `<a href="https://checkout.stripe.com/c/pay/cs_test_1" rel="noopener">Pay GBP 1713.60 on Stripe</a>`) {
+	if !strings.Contains(out, `<a class="hm-quotes-button hm-quotes-primary" href="https://checkout.stripe.com/c/pay/cs_test_1" rel="noopener">Pay £1,713.60 on Stripe</a>`) {
 		t.Errorf("no pay link in %s", out)
 	}
 	out = renderSection(t, "quotes_quote", sectionContent(t, "", func(cq *clientQuote, _ *settings) {
 		cq.RequestStatus = "accepted"
 		cq.Acceptance = &acceptanceRow{State: "accepted", Ticked: []int{4}, TypedName: "Sam <Lee>", AcceptedAt: "2027-01-09T10:30:00Z", PaidAt: "2027-01-09T10:35:00Z"}
 	}))
-	for _, want := range []string{"You&#39;re booked in", "Typed name: Sam &lt;Lee&gt;", "9 January 2027, 10:30", "Stripe emails your receipt to priya@example.com.",
-		"Balance on completion: GBP 6854.40", "Quote ref: Q-1042, version 2", "print this page or save it as PDF"} {
+	for _, want := range []string{"Quote accepted", "You&#39;re booked in, Priya.", "Signed Sam &lt;Lee&gt;", "Accepted 9 Jan, 10:30", "Deposit of £1,713.60 received. Receipt sent to priya@example.com.",
+		"Balance £6,854.40 on completion", "Quote Q-1042, version 2", ">Print or save this quote</a>", `href="/p/quotes/q/print?t=`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("accepted output lacks %q", want)
 		}
@@ -186,6 +186,28 @@ func TestSectionLinksCarryTheToken(t *testing.T) {
 		u, err := url.Parse(c[k].(string))
 		if err != nil || u.Path != "/quote" || u.Query().Get("t") != strings.Repeat("t", 43) {
 			t.Errorf("%s = %v", k, c[k])
+		}
+	}
+}
+
+func TestSectionDeclinedAndExpiredHideTheQuote(t *testing.T) {
+	for name, mutate := range map[string]func(*clientQuote, *settings){
+		"declined": func(cq *clientQuote, _ *settings) { cq.RequestStatus, cq.LostReason = "lost", "Declined: too dear" },
+		"expired":  func(cq *clientQuote, _ *settings) { cq.RequestStatus, cq.LostReason = "lost", "expired" },
+		"closed":   func(cq *clientQuote, _ *settings) { cq.RequestStatus, cq.LostReason = "lost", "other" },
+	} {
+		c := sectionContent(t, "", mutate)
+		if c["state"] != name {
+			t.Fatalf("%s: state = %v", name, c["state"])
+		}
+		out := renderSection(t, "quotes_quote", c)
+		for _, bad := range []string{"<table", "Deposit", "Price held", "Total", "Q-1042", "<form"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s page shows %q", name, bad)
+			}
+		}
+		if !strings.Contains(out, "<h2>") || !strings.Contains(out, "contact us") {
+			t.Errorf("%s page lacks the banner or the contact line: %s", name, out)
 		}
 	}
 }

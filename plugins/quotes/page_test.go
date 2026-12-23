@@ -176,10 +176,10 @@ func TestPageDepositReceivedNeedsPayment(t *testing.T) {
 		out, _ := pageFilter(pageReq(e, nil))
 		c := pageContent(t, out)
 		html := renderSection(t, "quotes_quote", c)
-		if c["state"] != "accepted" || strings.Contains(html, "Deposit received") != tc.want {
+		if c["state"] != "accepted" || strings.Contains(html, "received. Receipt sent to") != tc.want {
 			t.Errorf("%s: state %v, deposit received shown = %v", tc.name, c["state"], !tc.want)
 		}
-		if !tc.want && strings.Contains(html, "Typed name") && c["typed_name"] == "" {
+		if !tc.want && strings.Contains(html, "Signed ") && c["typed_name"] == "" {
 			t.Errorf("%s: empty typed name shown", tc.name)
 		}
 	}

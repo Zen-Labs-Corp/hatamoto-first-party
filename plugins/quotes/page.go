@@ -89,15 +89,15 @@ func badLinkContent() map[string]any {
 }
 
 var banners = map[string][2]string{
-	"quote":     {"Your quote", "Tick any extras you want, then accept the quote."},
+	"quote":     {"", "Tick any extras you want, then accept the quote."},
 	"accept":    {"Accept this quote", "Check the details below and type your name to accept."},
 	"ask":       {"Ask for a change", "Tell us what you would like changed and we will get back to you."},
 	"decline":   {"Decline this quote", "Sorry it was not right this time. Tell us why if you like."},
 	"asked":     {"Thank you, we have your question", "We will get back to you about the quote."},
 	"declined":  {"You declined this quote", "Thank you for letting us know."},
-	"expired":   {"This quote has expired", "The quote ran out. Please contact us for a new one."},
-	"closed":    {"This quote is closed", "It can no longer be accepted. Please contact us if you need help."},
-	"accepted":  {"You're booked in", "Thank you. Your quote is accepted."},
+	"expired":   {"This quote has expired", "The quote ran out."},
+	"closed":    {"This quote is closed", "It can no longer be accepted."},
+	"accepted":  {"Quote accepted", "You're booked in."},
 	"paid_wait": {"Thank you, we are confirming your payment", "This can take a moment. Reload this page shortly."},
 	"pay":       {"One step left: pay the deposit", "Your quote is accepted once the deposit is paid."},
 	"nopay":     {"We could not start the payment", "Please try again. Your acceptance is saved."},
@@ -126,7 +126,7 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	switch {
 	case superseded:
 		state = "superseded_view"
-	case cq.RequestStatus == "accepted" || cq.RequestStatus == "done" || (acc != nil && acc.State == "accepted"):
+	case quoteAccepted(cq):
 		state = "accepted"
 	case cq.RequestStatus == "lost":
 		switch {
@@ -161,9 +161,13 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	hasOptional := false
 	for _, l := range view.Lines {
 		amount, _ := lineTotal(moneyLine{QtyH: l.QtyH, UnitPriceMinor: l.UnitPriceMinor})
+		shown := clientMoney(amount, cur)
+		if l.Optional {
+			shown = "+" + shown
+		}
 		hasOptional = hasOptional || l.Optional
 		lines = append(lines, map[string]any{"position": l.Position, "description": l.Description,
-			"amount": formatMoney(amount, cur), "optional": l.Optional, "ticked": l.Optional && slices.Contains(ticks, l.Position)})
+			"amount": shown, "optional": l.Optional, "ticked": l.Optional && slices.Contains(ticks, l.Position)})
 	}
 	reasons := make([]map[string]any, len(declineReasons))
 	for i, r := range declineReasons {
@@ -173,31 +177,33 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	hasDeposit := t.DepositMinor > 0
 	c := map[string]any{
 		"state": state, "ref": cq.Ref, "version": view.Version, "version_note": "version " + strconv.Itoa(view.Version),
-		"valid_until": longDate(view.ValidUntil), "customer": cq.CustomerName, "postcode": cq.Postcode, "service": cq.Service,
+		"valid_until": longDate(view.ValidUntil), "valid_short": shortDate(view.ValidUntil, "2 Jan"), "customer": cq.CustomerName, "postcode": cq.Postcode, "service": cq.Service,
 		"lines": lines, "has_optional": hasOptional,
-		"show_tax": view.TaxRateBP > 0, "subtotal": formatMoney(t.SubtotalMinor, cur), "tax": formatMoney(t.TaxMinor, cur),
-		"tax_label": "Tax " + formatBP(view.TaxRateBP), "total": formatMoney(t.TotalMinor, cur),
-		"has_deposit": hasDeposit, "deposit_paid": acc != nil && acc.State == "accepted" && acc.PaidAt != "", "deposit": formatMoney(t.DepositMinor, cur), "balance": formatMoney(t.TotalMinor-t.DepositMinor, cur),
+		"show_tax": view.TaxRateBP > 0, "subtotal": clientMoney(t.SubtotalMinor, cur), "tax": clientMoney(t.TaxMinor, cur),
+		"tax_label": "Tax " + formatBP(view.TaxRateBP), "total": clientMoney(t.TotalMinor, cur),
+		"has_deposit": hasDeposit, "deposit_paid": acc != nil && acc.State == "accepted" && acc.PaidAt != "", "deposit": clientMoney(t.DepositMinor, cur), "balance": clientMoney(t.TotalMinor-t.DepositMinor, cur),
 		"token": token, "form_version": strconv.Itoa(view.Version),
 		"show_quote_form": state == "quote", "show_accept": state == "accept",
 		"accept_label": "Accept quote", "notice": view.Notice, "terms": view.Terms, "early_start_text": "",
-		"decline_reasons": reasons, "pay_amount": formatMoney(t.DepositMinor, cur), "retry": state == "nopay",
+		"decline_reasons": reasons, "pay_amount": clientMoney(t.DepositMinor, cur), "retry": state == "nopay",
 		"href_accept": quoteHref(token, "accept", 0), "href_ask": quoteHref(token, "ask", 0),
 		"href_decline": quoteHref(token, "decline", 0), "href_current": quoteHref(token, "", 0),
 		"typed_name": "", "accepted_at": "", "email": cq.CustomerEmail,
+		"href_print": printHref(token), "old_version_note": "", "contact": "",
+		"show_quote": state != "declined" && state != "expired" && state != "closed",
 	}
 	if view.PricesIncludeTax {
 		c["tax_label"] = "Includes tax " + formatBP(view.TaxRateBP)
 	}
 	if hasDeposit {
-		c["accept_label"] = "Accept and pay " + formatMoney(t.DepositMinor, cur) + " deposit"
+		c["accept_label"] = "Accept and pay " + clientMoney(t.DepositMinor, cur) + " deposit"
 		text := "Deposit to book: "
 		if view.DepositRule == "percent" && view.DepositPercent != nil {
 			text += strconv.Itoa(*view.DepositPercent) + "%, "
 		}
-		text += formatMoney(t.DepositMinor, cur) + "."
+		text += clientMoney(t.DepositMinor, cur) + "."
 		if view.ValidUntil != "" {
-			text += " Price held until " + longDate(view.ValidUntil) + "."
+			text += " Price held until " + shortDate(view.ValidUntil, "2 January") + "."
 		}
 		c["deposit_text"] = text
 	}
@@ -210,7 +216,16 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	if state == "accepted" && acc != nil {
 		c["typed_name"], c["accepted_at"] = acc.TypedName, acceptedAtText(acc.AcceptedAt, zone)
 	}
+	if superseded {
+		c["old_version_note"] = "This is version " + strconv.Itoa(view.Version) + " of the quote."
+	}
+	if !c["show_quote"].(bool) {
+		c["contact"] = "Questions? Reply to the email we sent you, or contact us."
+	}
 	title, text := banners[state][0], banners[state][1]
+	if names := strings.Fields(cq.CustomerName); state == "accepted" && len(names) > 0 {
+		text = "You're booked in, " + names[0] + "."
+	}
 	if state == "pay" && pageState == "cancel" {
 		title, text = "Payment was not completed", "Your quote is accepted once the deposit is paid. You can pay again below."
 	}
@@ -243,5 +258,5 @@ func acceptedAtText(raw, zone string) string {
 	if err != nil {
 		loc = time.UTC
 	}
-	return at.In(loc).Format("2 January 2006, 15:04")
+	return at.In(loc).Format("2 Jan, 15:04")
 }

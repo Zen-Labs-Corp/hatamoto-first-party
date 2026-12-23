@@ -166,6 +166,9 @@ Themes call `quotes_coverage` and `quotes_cta` only through `section-dispatch`, 
 | `hm-quotes-accept` | the accept panel | hearth | |
 | `hm-quotes-notice` | the notice box | hearth | |
 | `hm-quotes-status` | the status banner | hearth | |
+| `hm-quotes-head`, `hm-quotes-amount`, `hm-quotes-total` | the quote header, a money cell and the total row | hearth | appended after the first release; the section ships its own `<style>` for them |
+| `hm-quotes-button`, `hm-quotes-primary` | a button or a link styled as one, and the main action | hearth | |
+| `hm-quotes-receipt` | the accepted-quote receipt with the print link | hearth | |
 
 Hearth styles exactly these classes and no other quotes markup.
 

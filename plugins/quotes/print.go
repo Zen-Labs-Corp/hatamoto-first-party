@@ -51,6 +51,19 @@ func longDate(s string) string {
 	return t.Format("2 January 2006")
 }
 
+// shortDate writes YYYY-MM-DD in the given layout ("2 Jan"); anything else is
+// returned as is.
+func shortDate(s, layout string) string {
+	if len(s) > 10 {
+		s = s[:10]
+	}
+	t, err := time.Parse(dateLayout, s)
+	if err != nil {
+		return s
+	}
+	return t.Format(layout)
+}
+
 // buildPrintView lays out one version. A draft is priced from the settings, a
 // sent version from the figures frozen in it.
 func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error) {
