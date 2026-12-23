@@ -110,7 +110,7 @@ CREATE TABLE cg_downloads (
 );
 CREATE INDEX cg_downloads_gallery_id_at_idx ON cg_downloads (gallery_id, at);
 
--- Mail log for the hourly limit and duplicate guard. Holds a hash of the address, never the address. Deleted after the retention period.
+-- Mail log for the hourly limit and duplicate guard. Holds a hash of the address, never the address. Kept 90 days.
 CREATE TABLE cg_mail_log (
   id bigserial PRIMARY KEY,
   gallery_id bigint REFERENCES cg_galleries (id) ON DELETE CASCADE,

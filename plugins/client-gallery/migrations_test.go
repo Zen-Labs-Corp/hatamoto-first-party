@@ -139,3 +139,14 @@ func TestKeyConstraints(t *testing.T) {
 		}
 	}
 }
+
+// TestMailLogCommentMatchesRetention checks the mail log comment says 90 days, as README and CONTRACT do.
+func TestMailLogCommentMatchesRetention(t *testing.T) {
+	b, err := os.ReadFile("migrations/001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "Kept 90 days.") {
+		t.Error("cg_mail_log comment does not say 90 days")
+	}
+}
