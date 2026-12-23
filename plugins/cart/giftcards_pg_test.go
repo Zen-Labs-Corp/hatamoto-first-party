@@ -194,6 +194,42 @@ func TestPGPaidShortActivatesGiftCards(t *testing.T) {
 	}
 }
 
+// A late payment for an order whose card part cannot be taken again books
+// paid_short and leaves the gift cards the order sold inactive and unmailed.
+func TestPGPaidShortWithLostCardPartKeepsSoldCardsInactive(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "pg", "v", 5)
+	seedStock(t, e, "px", "v", 5)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	card := cardID(t, e, "0000000000000001")
+	o := orderFor(t, giftLine("pg", "v", 1), line("px", "v", 1))
+	o.GiftcardID, o.GiftcardTotal = &card, 5000
+	o.HoldUntil = now().Add(-time.Minute)
+	id, err := reserveOrder(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := expireHolds(10); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE gift_cards SET balance = 0 WHERE id = $1`, card)
+	if got, err := sellOrder(paidFor(id)); !errors.Is(err, errShort) {
+		t.Fatalf("late sell = %q %v, want errShort", got, err)
+	}
+	if ok, err := markPaidShort(paidFor(id)); err != nil || !ok {
+		t.Fatalf("markPaidShort = %v %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND balance = 0`, id); n != 1 {
+		t.Errorf("inactive sold cards = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE reason = 'sale'`); n != 0 {
+		t.Errorf("sale moves = %d, want 0", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind LIKE 'gift_card_%'`, id); n != 0 {
+		t.Errorf("gift mails = %d, want 0", n)
+	}
+}
+
 // seedStaffCard inserts a staff issued card with a minted code; extra sets
 // the columns the case changes (a SQL fragment after the code hash).
 func seedStaffCard(t *testing.T, e *pgEnvT, code string, balance int64, currency, extra string) {

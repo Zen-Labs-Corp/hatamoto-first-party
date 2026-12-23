@@ -367,7 +367,7 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   WHERE id = $1 AND hold_state = 'released' AND status = 'expired'
-  RETURNING id, token, discount_id
+  RETURNING id, token, discount_id, giftcard_total
 ), du AS (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)
   SELECT o.id, o.discount_id, NULLIF($17, '') FROM o WHERE o.discount_id IS NOT NULL
@@ -398,7 +398,7 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
 ), ga AS (
   UPDATE gift_cards g SET balance = g.initial,
     expires_at = CASE WHEN $20::int > 0 THEN $2::timestamptz + make_interval(months => $20::int) END
-  FROM o WHERE g.order_id = o.id AND g.balance = 0
+  FROM o WHERE g.order_id = o.id AND o.giftcard_total = 0 AND g.balance = 0
     AND NOT EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'sale')
   RETURNING g.id, g.initial, g.send_at, g.order_id
 ), gm AS (
