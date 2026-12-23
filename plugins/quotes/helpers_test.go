@@ -48,6 +48,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 	t.Cleanup(func() { callHost = orig })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
+		if ls, ok := args.(map[string]string); ok {
+			a = map[string]any{"message": ls["message"]}
+		}
 		sql, _ := a["sql"].(string)
 		ar, _ := a["args"].([]any)
 		c := call{fn, sql, ar}

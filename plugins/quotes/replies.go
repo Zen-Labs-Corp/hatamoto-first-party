@@ -35,9 +35,11 @@ func failReply(code int, msg string) sdk.HTTPResponse {
 	return jsonReply(code, map[string]any{"ok": false, "error": msg})
 }
 
-func forbidden() sdk.HTTPResponse   { return plain(http.StatusForbidden, "not allowed") }
-func notFound() sdk.HTTPResponse    { return plain(http.StatusNotFound, "not found") }
-func unavailable() sdk.HTTPResponse { return plain(http.StatusServiceUnavailable, "try again in a moment") }
+func forbidden() sdk.HTTPResponse { return plain(http.StatusForbidden, "not allowed") }
+func notFound() sdk.HTTPResponse  { return plain(http.StatusNotFound, "not found") }
+func unavailable() sdk.HTTPResponse {
+	return plain(http.StatusServiceUnavailable, "try again in a moment")
+}
 
 // ownerOnly reports whether u is the owner. Routes without a roles key in the
 // manifest are owner-only; the handler checks it as well.
