@@ -91,7 +91,9 @@
     { "method": "POST", "path": "/admin/orders/{id}/downloads/reset" },
     { "method": "GET", "path": "/admin/media" },
     { "method": "POST", "path": "/gift-card", "public": true },
-    { "method": "POST", "path": "/gift-card/apply", "public": true }
+    { "method": "POST", "path": "/gift-card/apply", "public": true },
+    { "method": "GET", "path": "/admin/gift-cards" },
+    { "method": "POST", "path": "/admin/gift-cards" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },

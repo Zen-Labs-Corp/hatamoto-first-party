@@ -100,7 +100,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 53 {
+	if len(m.Routes) != 55 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -192,6 +192,11 @@ func TestManifestDiscovery(t *testing.T) {
 	}
 	if r := m.Routes[52]; r.Method != "POST" || r.Path != "/gift-card/apply" || !r.Public {
 		t.Errorf("route 52 = %+v, want public POST /gift-card/apply", r)
+	}
+	for i, method := range []string{"GET", "POST"} {
+		if r := m.Routes[53+i]; r.Method != method || r.Path != "/admin/gift-cards" || r.Public || len(r.Roles) != 0 {
+			t.Errorf("route %d = %+v, want owner-only %s /admin/gift-cards", 53+i, r, method)
+		}
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
