@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 
@@ -28,6 +29,21 @@ func buyPage(p sdk.PageContext) sdk.PageContext {
 	content := buyContentFor(pr, stock, s, inCartQty(p.Cookies[cookieCart], pr.ID), msg, selectionFrom(p, code))
 	p.Blocks = append(append([]sdk.Block(nil), p.Blocks...), sdk.Block{ID: buyBlockID, Type: secBuy, Content: content})
 	return p
+}
+
+// pwywVariant is the variant whose bounds the name your price field shows: the
+// base variant of a product without options, else the first pay what you want
+// variant. The server checks the amount against the variant the buyer chose.
+func pwywVariant(pr product) (variant, bool) {
+	if len(pr.Variants) == 0 {
+		return pr.Base, pr.Base.pwyw()
+	}
+	for _, v := range pr.Variants {
+		if v.pwyw() {
+			return v, true
+		}
+	}
+	return variant{}, false
 }
 
 // buyContent is the content of the cart_buy section.
@@ -105,6 +121,15 @@ func buyContentFor(pr product, stock map[string]int, s settings, inCart int, msg
 		}
 	}
 	c["price_text"] = cartmath.Short(price, s.Currency)
+	if pv, ok := pwywVariant(pr); ok {
+		lo := *pv.PWYWMin
+		c["price_text"] = "From " + cartmath.Full(lo, s.Currency)
+		c["pwyw"] = map[string]any{
+			"label": "Name your price (minimum " + cartmath.Decimal(lo, s.Currency) + ")",
+			"value": cartmath.Decimal(cmp.Or(pv.PWYWSuggested, lo), s.Currency),
+			"name":  fieldPWYW,
+		}
+	}
 	c["stock_text"] = strings.Join(low, "; ")
 
 	var rules []string

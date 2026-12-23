@@ -8,6 +8,7 @@
 {{end}}{{if $c.options}}<fieldset class="cart-opt">{{range $c.options}}<div class="cart-opt__group"><span>{{.name}}</span>{{$f := .field}}{{range .values}}{{if .disabled}}<label class="cart-opt__value is-unavailable"><input type="radio" name="{{$f}}" value="{{.value}}" disabled> {{.value}}</label>{{else if .checked}}<label class="cart-opt__value"><input type="radio" name="{{$f}}" value="{{.value}}" checked> {{.value}}</label>{{else}}<label class="cart-opt__value"><input type="radio" name="{{$f}}" value="{{.value}}"> {{.value}}</label>{{end}}{{end}}</div>{{end}}</fieldset>
 {{if $c.pairs}}<table class="cart-pairs">{{range $c.pairs}}<tr><th scope="row">{{.label}}</th><td>{{.price_text}}</td><td>{{.stock_text}}</td></tr>{{end}}</table>
 {{end}}{{end}}{{if $c.stock_text}}<p class="cart-buy__stock">{{$c.stock_text}}</p>
+{{end}}{{with $c.pwyw}}<label>{{.label}} <input type="text" name="{{.name}}" value="{{.value}}" inputmode="decimal" maxlength="12" required></label>
 {{end}}<label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="{{$c.qty_min}}" max="{{$c.qty_max}}" step="{{$c.qty_step}}" value="{{$c.qty_min}}">{{if $c.qty_steps}} <span>(steps of {{$c.qty_step}})</span>{{end}}</label>
 {{if $c.sold_out}}<button class="cart-button cart-buy__add" type="submit" disabled>Add to cart</button>{{else}}<button class="cart-button cart-buy__add" type="submit">Add to cart</button>{{end}}</form>
 {{if $c.in_cart_text}}<p class="cart-buy__incart">{{$c.in_cart_text}} · <a href="/cart">View cart</a></p>
