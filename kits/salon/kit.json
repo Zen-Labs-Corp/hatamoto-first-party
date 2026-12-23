@@ -1,14 +1,14 @@
 {
   "name": "salon",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
-  "sdk": "^0.30",
+  "sdk": "^0.36",
   "title": "Salon and spa",
   "description": "Service menu, team pages, online booking with deposits, and gift vouchers for a hair salon, barbershop, beauty salon or day spa.",
   "plugins": [
     {
       "name": "service-booking",
-      "range": "^0.1",
+      "range": "^0.3",
       "grant": "all"
     },
     {

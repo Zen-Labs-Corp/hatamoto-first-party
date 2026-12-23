@@ -1,8 +1,8 @@
 {
   "name": "trades",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
-  "sdk": "^0.33",
+  "sdk": "^0.36",
   "title": "Trades",
   "description": "Plumbers, electricians, builders and cleaners. Service and area pages, quote requests with photos, online quotes with deposits, booking and reviews.",
   "requires": [
@@ -17,7 +17,7 @@
     },
     {
       "name": "service-booking",
-      "range": "^0.2",
+      "range": "^0.3",
       "grant": "all"
     },
     {
