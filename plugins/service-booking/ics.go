@@ -82,7 +82,7 @@ func writeICS(b *flowBooking, set settings, host string, stamp time.Time) string
 		line("SUMMARY:" + escapeText(summary))
 		if where != "" {
 			line("LOCATION:" + escapeText(mailText(where)))
-		} else if set.Address != "" {
+		} else if set.Address != "" && b.Mode != modeVideo { // a video visit is not at the business
 			line("LOCATION:" + escapeText(mailText(set.Address)))
 		}
 		line("DESCRIPTION:" + escapeText(desc))

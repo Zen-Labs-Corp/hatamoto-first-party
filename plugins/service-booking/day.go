@@ -17,7 +17,7 @@ const maxDayItems = 300
 // they are; Go converts them to local times.
 func dayItemsSQL(kind, id string) string {
 	itemFilter, detail, travel := "bi.staff_id = "+id, `sv.name || COALESCE(' · ' || r.name, '')`, "bi.travel_minutes"
-	timeOff := `UNION ALL SELECT 'time_off', o.id, o.starts_at, o.ends_at, 0, '', '', '', '', NULL, NULL, 0
+	timeOff := `UNION ALL SELECT 'time_off', o.id, o.starts_at, o.ends_at, 0, '', '', '', '', NULL, NULL, 0, ''
      FROM sbk_time_off o WHERE o.staff_id = ` + id + ` AND o.starts_at < $2::timestamptz AND o.ends_at > $1::timestamptz`
 	if kind == "resource" {
 		itemFilter, detail, timeOff, travel = "bi.resource_id = "+id, `sv.name || ' · ' || p.name`, "", "0"
@@ -26,17 +26,18 @@ func dayItemsSQL(kind, id string) string {
    SELECT * FROM (
     SELECT 'booking' AS kind, b.id, bi.starts_at, bi.ends_at, bi.buffer_after_minutes, COALESCE(c.name, '') AS label,
         ` + detail + ` AS detail, b.status,
-        b.postcode, b.window_starts_at, b.window_ends_at, ` + travel + ` AS travel_minutes
+        b.postcode, b.window_starts_at, b.window_ends_at, ` + travel + ` AS travel_minutes,
+        CASE WHEN b.mode = 'video' THEN 'video' ELSE '' END AS mode
       FROM sbk_booking_items bi JOIN sbk_bookings b ON b.id = bi.booking_id
         JOIN sbk_services sv ON sv.service_id = bi.service_id JOIN sbk_staff p ON p.id = bi.staff_id
         LEFT JOIN sbk_resources r ON r.id = bi.resource_id LEFT JOIN sbk_clients c ON c.id = b.client_id
       WHERE ` + itemFilter + ` AND b.status NOT IN ('cancelled', 'expired')
         AND bi.starts_at - make_interval(mins => ` + travel + `) < $2::timestamptz
           AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes + ` + travel + `) > $1::timestamptz
-    UNION ALL SELECT 'block', k.id, k.starts_at, k.ends_at, 0, k.note, '', '', '', NULL, NULL, 0
+    UNION ALL SELECT 'block', k.id, k.starts_at, k.ends_at, 0, k.note, '', '', '', NULL, NULL, 0, ''
       FROM sbk_blocks k WHERE k.owner_kind = '` + kind + `' AND k.owner_id = ` + id + ` AND k.starts_at < $2::timestamptz AND k.ends_at > $1::timestamptz
     ` + timeOff + `
-    UNION ALL SELECT 'hold', x.hold_id, x.s, x.e, 0, '', '', '', '', NULL, NULL, 0
+    UNION ALL SELECT 'hold', x.hold_id, x.s, x.e, 0, '', '', '', '', NULL, NULL, 0, ''
       FROM (SELECT hold_id, min(cell_start) AS s, max(cell_start) + interval '5 minutes' AS e FROM sbk_cells
         WHERE owner_kind = '` + kind + `' AND owner_id = ` + id + ` AND hold_id IS NOT NULL AND booking_id IS NULL AND block_id IS NULL
           AND expires_at > now() AND cell_start >= $1::timestamptz AND cell_start < $2::timestamptz GROUP BY hold_id) x
@@ -85,6 +86,7 @@ type dayItemIn struct {
 	WindowStartsAt string `json:"window_starts_at"`
 	WindowEndsAt   string `json:"window_ends_at"`
 	Travel         int    `json:"travel_minutes"`
+	Mode           string `json:"mode"` // video, else ""
 }
 
 type dayOwnerIn struct {
@@ -120,6 +122,7 @@ type dayItem struct {
 	Window    string `json:"window,omitempty"`
 	Postcode  string `json:"postcode,omitempty"`
 	Travel    int    `json:"travel_minutes,omitempty"`
+	Mode      string `json:"mode,omitempty"` // video only; never the link
 	BookingID *int64 `json:"booking_id,omitempty"`
 	BlockID   *int64 `json:"block_id,omitempty"`
 	TimeOffID *int64 `json:"time_off_id,omitempty"`
@@ -164,6 +167,7 @@ func dayItems(in []dayItemIn, from, to time.Time, loc *time.Location) []dayItem 
 		case "booking":
 			d.BookingID = &id
 			d.Postcode, d.Travel = it.Postcode, it.Travel
+			d.Mode = it.Mode
 			d.Window = shortWindow(it.WindowStartsAt, it.WindowEndsAt, loc)
 		case "block":
 			d.BlockID = &id

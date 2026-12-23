@@ -286,6 +286,9 @@ func visitRows(b *flowBooking, env mailEnv, owner bool) [][2]string {
 	if owner && b.atCustomer() && b.Postcode != "" {
 		rows = append(rows, [2]string{"Postcode", mailText(b.Postcode)})
 	}
+	if owner && b.Mode == modeVideo { // the word only, never the link
+		rows = append(rows, [2]string{"Mode", "Video"})
+	}
 	if b.StaffName != "" {
 		rows = append(rows, [2]string{"With", mailText(b.StaffName)})
 	}

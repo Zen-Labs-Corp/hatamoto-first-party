@@ -77,6 +77,7 @@ assert.equal(dateLabel("2026-12-11"), "Fri 11 Dec");
 // item labels
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Blow-dry \u00b7 Room 1" }), "Ana \u00b7 Blow-dry \u00b7 Room 1");
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "" }), "Ana");
+assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Consult", mode: "video" }), "Ana \u00b7 Consult \u00b7 Video");
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Survey", window: "8-12", postcode: "KF1 4RD" }),
   "Ana \u00b7 8-12 \u00b7 KF1 4RD \u00b7 Survey");
 const dayWin = { start: "08:00", end: "18:00" };

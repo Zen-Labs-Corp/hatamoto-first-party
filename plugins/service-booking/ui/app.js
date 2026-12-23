@@ -21,7 +21,7 @@ const STRINGS = {
   saved: "Saved.", booked: "Booked.", blocked: "Time blocked.", removed: "Removed.", added: "Added.",
   service: "Service", person: "Person", room: "Room", noRoom: "No room", date: "Date", start: "Start", from: "From", to: "To",
   note: "Note", name: "Name", email: "Email", phone: "Phone", firstDay: "First day", lastDay: "Last day",
-  window: "Arrival window", address: "Address", postcode: "Postcode", accessNotes: "Access notes",
+  window: "Arrival window", mode: "Mode", video: "Video", inPerson: "In person", address: "Address", postcode: "Postcode", accessNotes: "Access notes",
   ref: "Reference", client: "Client", times: "Time", status: "Status",
   noStaff: "No people yet. Add a team-member page, or add a person on the Team tab.",
   noServices: "No services yet. Add a service page and it appears here.",
@@ -173,7 +173,7 @@ function dateLabel(iso) {
 
 function itemLabel(item) {
   switch (item.kind) {
-    case "booking": return [item.label, item.window, item.postcode, item.detail].filter(Boolean).join(DOT);
+    case "booking": return [item.label, item.window, item.postcode, item.detail, item.mode === "video" ? STRINGS.video : ""].filter(Boolean).join(DOT);
     case "block": return !item.label || item.label === "Blocked" ? "Blocked" : `Blocked: ${item.label}`;
     case "time_off": return "Off";
     default: return "Held";
@@ -849,6 +849,7 @@ async function showBooking(id, detail) {
   field(STRINGS.ref, b.ref);
   field(STRINGS.times, `${b.date} ${b.start}-${b.end}`);
   field(STRINGS.status, `${b.status} (${b.source})`);
+  field(STRINGS.mode, b.mode === "video" ? STRINGS.video : STRINGS.inPerson);
   if (b.window) field(STRINGS.window, b.window);
   if (b.location === "at_customer") {
     field(STRINGS.address, b.address);

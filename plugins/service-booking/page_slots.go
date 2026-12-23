@@ -378,6 +378,9 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 func peopleLinks(people []availPerson, chosen int64, services []string, date, postcode, mode string) []map[string]any {
 	out := []map[string]any{{"name": "Anyone", "href": slotsHrefMode(services, "", date, "", postcode, mode), "current": chosen == 0}}
 	for _, pe := range people {
+		if mode == modeVideo && !(pe.Video && offersVideo(pe.EntryID)) {
+			continue // no link, or not offered by video: not a choice
+		}
 		out = append(out, map[string]any{"name": pe.Name, "href": slotsHrefMode(services, strconv.FormatInt(pe.ID, 10), date, "", postcode, mode),
 			"current": chosen == pe.ID})
 	}

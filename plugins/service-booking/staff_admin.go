@@ -180,8 +180,8 @@ func serveStaffWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var video string
 	if row.VideoLink != nil {
 		video = strings.TrimSpace(*row.VideoLink)
-		if video != "" && (!httpsURL(video) || len(video) > sdk.MaxSealPlaintextBytes) {
-			return failReply(http.StatusBadRequest, "Enter an https video link (up to 64 KB).")
+		if video != "" && (!httpsURL(video)) {
+			return failReply(http.StatusBadRequest, "Enter an https video link (up to 500 characters).")
 		}
 	}
 	var bookable any
