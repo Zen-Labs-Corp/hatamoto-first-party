@@ -14,3 +14,5 @@ service-booking
 table-booking
 # donations: page.go placeBlock matches props.anchor "donations" on /donate, /donate/thanks and /donate/manage (its CONTRACT.md section 1.1)
 donations
+# quotes: page.go placeBlock and coverage_page.go match props.anchor "quotes" on /quote and /coverage (its CONTRACT.md section 4)
+quotes

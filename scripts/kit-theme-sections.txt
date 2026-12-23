@@ -51,3 +51,11 @@ kazahana entry_list
 omotenashi story_hero
 omotenashi card_grid
 omotenashi stats
+# hearth 2.0.0 (the trades kit): sections/hero.html, entry_list.html, cta.html, faq.html. Props the theme must honour:
+# hero: eyebrow, headline, subheadline, primaryCta, ctaUrl, secondaryCta, secondaryCtaUrl; entry_list: heading,
+# subheading, schema, order, limit, display, showImage, showExcerpt, emptyText, moreLabel, moreUrl; cta: eyebrow,
+# headline, subheadline, buttonText, buttonUrl; faq: heading, subheading, faqs ({question, answer})
+hearth hero
+hearth entry_list
+hearth cta
+hearth faq
