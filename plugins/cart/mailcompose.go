@@ -171,6 +171,9 @@ func orderRows(o *orderView) [][2]string {
 		}
 		rows = append(rows, [2]string{name, cartmath.Full(l.Unit*int64(l.Qty), o.Currency)})
 	}
+	if name, amount, ok := o.discountRow(); ok {
+		rows = append(rows, [2]string{plainText(name, false), amount})
+	}
 	label := plainText(o.RateName, false)
 	if o.Method == methodCollection {
 		label = "Collect from " + plainText(o.Pickup.Name, false)
@@ -246,7 +249,7 @@ func withdrawnRows(o *orderView, w *withdrawal) [][2]string {
 			if l.Qty > 1 {
 				name += " × " + strconv.Itoa(l.Qty)
 			}
-			rows = append(rows, [2]string{name, cartmath.Full(l.Unit*int64(l.Qty), o.Currency)})
+			rows = append(rows, [2]string{name, cartmath.Full(l.Unit*int64(l.Qty)-l.Discount, o.Currency)})
 		}
 	}
 	return rows

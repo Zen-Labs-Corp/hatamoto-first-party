@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"regexp"
 	"time"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
 )
 
 // Every statement is one call. The order and its lines come back as one jsonb
@@ -102,6 +104,15 @@ type orderPickup struct {
 	Hours        string `json:"hours"`
 	Instructions string `json:"instructions"`
 	ReadyText    string `json:"ready_text"`
+}
+
+// discountRow is the row that makes the lines add up to the total: the code (or
+// "Discount") and the amount taken off. It reports false for an order with none.
+func (o *orderView) discountRow() (name, amount string, ok bool) {
+	if o.DiscountTotal <= 0 {
+		return "", "", false
+	}
+	return discountName(cartmath.Discount{Code: o.DiscountCode}), "-" + cartmath.Full(o.DiscountTotal, o.Currency), true
 }
 
 // exclusiveTax is the tax added on top of the prices: set only when the

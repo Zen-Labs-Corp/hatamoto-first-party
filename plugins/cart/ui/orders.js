@@ -501,7 +501,8 @@ const OrdersTab = (() => {
     const out = [...head, el("table", {}, tbody)];
     if (s.totals) {
       const t = s.totals;
-      out.push(p(`Items ${money(t.items, t.currency)}, delivery ${money(t.shipping, t.currency)}, total ${money(t.total, t.currency)}`));
+      const off = t.discount > 0 ? `, discount -${money(t.discount, t.currency)}` : "";
+      out.push(p(`Items ${money(t.items, t.currency)}${off}, delivery ${money(t.shipping, t.currency)}, total ${money(t.total, t.currency)}`));
     }
     if (s.note) out.push(p(`Note: ${s.note}`));
     return out;
