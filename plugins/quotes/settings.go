@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"sort"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -46,9 +48,45 @@ type settings struct {
 	QuotePrefix        string
 	QuoteTerms         string
 	CancellationNotice string
+
+	// Client settings: follow-ups, the early start tick and the Stripe keys.
+	FollowUpDays      []int
+	EarlyStartRequest bool
+	EarlyStartText    string
+	StripeKey         string
+	StripeHook        string
 }
 
-var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+var (
+	currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+	stripeKeyRe  = regexp.MustCompile(`^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$`)
+	stripeHookRe = regexp.MustCompile(`^whsec_[A-Za-z0-9]{10,200}$`)
+)
+
+// defaultFollowUpDays and defaultEarlyStartText equal the manifest defaults.
+var defaultFollowUpDays = []int{3, 7}
+
+const defaultEarlyStartText = "Please start the work within the cancellation period. I understand I pay for work done if I cancel in that period."
+
+// stripeReady reports whether both Stripe values are set.
+func (s settings) stripeReady() bool { return s.StripeKey != "" && s.StripeHook != "" }
+
+// cleanFollowUpDays keeps the days from 1 to 60, once each, ascending, at most five.
+func cleanFollowUpDays(in []int) []int {
+	days := []int{}
+	seen := map[int]bool{}
+	for _, d := range in {
+		if d >= 1 && d <= 60 && !seen[d] {
+			seen[d] = true
+			days = append(days, d)
+		}
+	}
+	sort.Ints(days)
+	if len(days) > 5 {
+		days = days[:5]
+	}
+	return days
+}
 
 // defaultRequestForms is the fallback of the request_forms setting; it equals
 // the manifest default (the kit's form ids equal the roles).
@@ -81,6 +119,12 @@ func loadSettings() (settings, error) {
 		QuotePrefix        *string `json:"quote_prefix"`
 		QuoteTerms         string  `json:"quote_terms"`
 		CancellationNotice string  `json:"cancellation_notice"`
+
+		FollowUpDays      *[]int  `json:"follow_up_days"`
+		EarlyStartRequest bool    `json:"early_start_request"`
+		EarlyStartText    *string `json:"early_start_text"`
+		StripeKey         string  `json:"stripe_secret_key"`
+		StripeHook        string  `json:"stripe_webhook_secret"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return settings{}, err
@@ -101,6 +145,22 @@ func loadSettings() (settings, error) {
 		QuotePrefix:        "Q-",
 		QuoteTerms:         capRunes(raw.QuoteTerms, 4000),
 		CancellationNotice: capRunes(raw.CancellationNotice, 1000),
+
+		FollowUpDays:      defaultFollowUpDays,
+		EarlyStartRequest: raw.EarlyStartRequest,
+		EarlyStartText:    defaultEarlyStartText,
+	}
+	if raw.FollowUpDays != nil {
+		s.FollowUpDays = cleanFollowUpDays(*raw.FollowUpDays)
+	}
+	if raw.EarlyStartText != nil && strings.TrimSpace(*raw.EarlyStartText) != "" {
+		s.EarlyStartText = capRunes(*raw.EarlyStartText, 300)
+	}
+	if stripeKeyRe.MatchString(raw.StripeKey) {
+		s.StripeKey = raw.StripeKey
+	}
+	if stripeHookRe.MatchString(raw.StripeHook) {
+		s.StripeHook = raw.StripeHook
 	}
 	if raw.DepositPercent != nil && *raw.DepositPercent >= 0 && *raw.DepositPercent <= 100 {
 		s.DepositPercent = *raw.DepositPercent

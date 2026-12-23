@@ -332,6 +332,47 @@
         "description": "Short notice copied onto every quote when it is sent. Empty hides it.",
         "maxLength": 1000,
         "default": ""
+      },
+      "follow_up_days": {
+        "type": "array",
+        "title": "Follow-up days",
+        "description": "Days after sending a quote when a reminder goes to a customer who has not answered. Empty sends none.",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "maxItems": 5,
+        "default": [3, 7]
+      },
+      "early_start_request": {
+        "type": "boolean",
+        "title": "Ask about an early start",
+        "description": "When on, the accept form offers a tick to start within the cancellation period.",
+        "default": false
+      },
+      "early_start_text": {
+        "type": "string",
+        "title": "Early start text",
+        "description": "The words next to the early start tick, stored with each acceptance as shown. Have a lawyer check them.",
+        "maxLength": 300,
+        "default": "Please start the work within the cancellation period. I understand I pay for work done if I cancel in that period."
+      },
+      "stripe_secret_key": {
+        "type": "string",
+        "title": "Stripe secret key",
+        "description": "A secret or restricted key from your Stripe dashboard (sk_ or rk_), used for deposits on Stripe Checkout. Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$"
+      },
+      "stripe_webhook_secret": {
+        "type": "string",
+        "title": "Stripe webhook signing secret",
+        "description": "The signing secret (whsec_) of the webhook endpoint you added in Stripe for deposits. Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
       }
     }
   }

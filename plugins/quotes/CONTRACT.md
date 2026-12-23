@@ -107,6 +107,7 @@ Every key has a default that works without editing, because a kit cannot set plu
 | `quote_terms` | empty text | builder | |
 | `cancellation_notice` | empty text | builder | empty hides the notice |
 | `early_start_request` | `false` | client | |
+| `early_start_text` | neutral sentence | client | the words next to the early-start tick, stored with the acceptance as shown |
 | `review_request` | `true` | aftercare | |
 | `review_link` | empty URL | aftercare | empty means no review mail |
 | `no_match_url` | `/contact` | areas | the "no" result of the coverage check links here |

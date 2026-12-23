@@ -36,6 +36,11 @@ Each form field is matched to a part of the request by its id (see Settings). Fi
 - `quote_prefix`: put before the quote number, `Q-` by default (Q-1001). It is fixed when a quote is created.
 - `quote_terms`: terms copied onto every quote when it is sent, up to 4000 characters.
 - `cancellation_notice`: a short notice copied onto every quote when it is sent, up to 1000 characters. Empty hides it.
+- `follow_up_days`: the days after sending a quote when a reminder goes to a customer who has not answered, `[3, 7]` by default, at most five days from 1 to 60. An empty list sends none.
+- `early_start_request`: when on, the accept form offers a tick to start the work within the cancellation period. Off by default.
+- `early_start_text`: the words next to that tick, up to 300 characters, stored with each acceptance as shown. Have a lawyer check this text before you turn the tick on.
+- `stripe_secret_key`: a Stripe secret or restricted key for deposits on Stripe Checkout. It is write-only: stored, never shown again.
+- `stripe_webhook_secret`: the signing secret of the Stripe webhook endpoint. It is write-only too.
 
 ## Permissions
 
