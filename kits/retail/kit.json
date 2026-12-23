@@ -384,6 +384,21 @@
       ]
     },
     {
+      "slug": "gift-card",
+      "name": "Gift card",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Check a gift card balance",
+            "body": "<p>Gift cards are not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
       "slug": "collections",
       "name": "Collections",
       "schema": "page",
