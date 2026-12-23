@@ -1,0 +1,1090 @@
+{
+  "name": "trades",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Trades",
+  "description": "Plumbers, electricians, builders and cleaners. Service and area pages, quote requests with photos, online quotes with deposits, booking and reviews.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "quotes",
+      "range": "^0.5",
+      "grant": "all"
+    },
+    {
+      "name": "service-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "hearth",
+      "range": "^2.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "service",
+      "name": "Services",
+      "schema": {
+        "type": "object",
+        "title": "Service",
+        "description": "A service clients can book, with its time and price.",
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Groups the menu, for example Basics or Extras."
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "description": "A multiple of 5.",
+            "minimum": 5,
+            "maximum": 600
+          },
+          "price_from": {
+            "type": "number",
+            "title": "Price from",
+            "minimum": 0
+          },
+          "price_to": {
+            "type": "number",
+            "title": "Price to",
+            "minimum": 0
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "description": "Shown beside the price, for example: by length.",
+            "x-hm-field": "plaintext"
+          },
+          "aftercare": {
+            "type": "array",
+            "title": "Aftercare",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "duration_minutes"
+        ],
+        "x-hm-order": [
+          "image",
+          "summary",
+          "category",
+          "duration_minutes",
+          "price_from",
+          "price_to",
+          "price_note",
+          "aftercare",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/services/{slug}",
+        "archive_path": "/services"
+      }
+    },
+    {
+      "slug": "team-member",
+      "name": "Team",
+      "schema": {
+        "type": "object",
+        "title": "Team member",
+        "description": "A person clients can book.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "specialities": {
+            "type": "array",
+            "title": "Specialities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "days_in": {
+            "type": "string",
+            "title": "Days in",
+            "x-hm-field": "plaintext"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "specialities",
+          "days_in",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/team/{slug}",
+        "archive_path": "/team"
+      }
+    },
+    {
+      "slug": "service-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    },
+    {
+      "slug": "service-area",
+      "name": "Service areas",
+      "schema": {
+        "type": "object",
+        "title": "Service area",
+        "description": "An area you cover: its towns and postcode prefixes.",
+        "properties": {
+          "towns": {
+            "type": "array",
+            "title": "Towns",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "postcode_prefixes": {
+            "type": "array",
+            "title": "Postcode prefixes",
+            "description": "One per line, uppercase, no spaces, 1-8 characters.",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{1,8}$"
+            },
+            "x-hm-field": "lines"
+          },
+          "local_text": {
+            "type": "string",
+            "title": "Local text",
+            "x-hm-field": "richtext"
+          },
+          "reply_time": {
+            "type": "string",
+            "title": "Reply time",
+            "x-hm-field": "plaintext"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          }
+        },
+        "x-hm-order": [
+          "towns",
+          "postcode_prefixes",
+          "local_text",
+          "reply_time",
+          "image"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/areas/{slug}",
+        "schema_org_type": "Service"
+      }
+    },
+    {
+      "slug": "project",
+      "name": "Projects",
+      "schema": {
+        "type": "object",
+        "title": "Project",
+        "description": "A finished piece of work with before and after photos.",
+        "properties": {
+          "pairs": {
+            "type": "array",
+            "title": "Before and after",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "string",
+                  "title": "Before",
+                  "x-hm-field": "image"
+                },
+                "after": {
+                  "type": "string",
+                  "title": "After",
+                  "x-hm-field": "image"
+                },
+                "caption": {
+                  "type": "string",
+                  "title": "Caption",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "Slug of a service entry.",
+            "x-hm-field": "plaintext"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area",
+            "description": "Slug of a service-area entry.",
+            "x-hm-field": "plaintext"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "finished_on": {
+            "type": "string",
+            "title": "Finished on",
+            "format": "date"
+          },
+          "consent_recorded": {
+            "type": "boolean",
+            "title": "Customer agreed to publish",
+            "description": "For your records; themes never print it."
+          }
+        },
+        "x-hm-order": [
+          "pairs",
+          "service",
+          "area",
+          "summary",
+          "finished_on",
+          "consent_recorded"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/projects/{slug}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "quote-request",
+      "name": "Quote request",
+      "fields": [
+        {
+          "id": "service",
+          "type": "select",
+          "label": "Which service?",
+          "name": "service",
+          "required": false,
+          "options": [
+            {
+              "label": "Survey visit",
+              "value": "survey"
+            },
+            {
+              "label": "Other",
+              "value": "other"
+            }
+          ],
+          "position": 0
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Tell us about the job",
+          "name": "message",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "urgency",
+          "type": "select",
+          "label": "When do you need it done?",
+          "name": "urgency",
+          "required": false,
+          "options": [
+            {
+              "label": "As soon as possible",
+              "value": "As soon as possible"
+            },
+            {
+              "label": "In the next 2 weeks",
+              "value": "In the next 2 weeks"
+            },
+            {
+              "label": "In the next 2 months",
+              "value": "In the next 2 months"
+            },
+            {
+              "label": "Just planning",
+              "value": "Just planning"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "photo_1",
+          "type": "file",
+          "label": "Photo 1",
+          "name": "photo_1",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 10
+          },
+          "position": 3
+        },
+        {
+          "id": "photo_2",
+          "type": "file",
+          "label": "Photo 2",
+          "name": "photo_2",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 10
+          },
+          "position": 4
+        },
+        {
+          "id": "photo_3",
+          "type": "file",
+          "label": "Photo 3",
+          "name": "photo_3",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 10
+          },
+          "position": 5
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": false,
+          "position": 6
+        },
+        {
+          "id": "phone",
+          "type": "text",
+          "label": "Phone",
+          "name": "phone",
+          "required": true,
+          "position": 7
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 8
+        },
+        {
+          "id": "postcode",
+          "type": "text",
+          "label": "Postcode of the job",
+          "name": "postcode",
+          "required": true,
+          "position": 9
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may store these details and photos to quote for this job",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 10
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send request",
+        "success_message": "Thanks, we have your request. To book a survey visit now, go to /appointments?service=survey.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "confirmation_email": true
+      }
+    },
+    {
+      "slug": "callback",
+      "name": "Call me back",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "phone",
+          "type": "text",
+          "label": "Phone",
+          "name": "phone",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "postcode",
+          "type": "text",
+          "label": "Postcode",
+          "name": "postcode",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "best_time",
+          "type": "select",
+          "label": "Best time to call",
+          "name": "best_time",
+          "required": false,
+          "options": [
+            {
+              "label": "Morning",
+              "value": "morning"
+            },
+            {
+              "label": "Afternoon",
+              "value": "afternoon"
+            },
+            {
+              "label": "Evening",
+              "value": "evening"
+            }
+          ],
+          "position": 3
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may store these details to call me back",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 4
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Call me back",
+        "success_message": "Thanks, we will call you back.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to my message",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 3
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send message",
+        "success_message": "Thank you. We will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Local plumbing, electrical and building work",
+            "subheadline": "Replace this with what you do and where you work.",
+            "primaryCta": "Get a quote",
+            "ctaUrl": "/get-a-quote",
+            "secondaryCta": "Book a visit",
+            "secondaryCtaUrl": "/appointments"
+          }
+        },
+        {
+          "type": "quotes_coverage",
+          "props": {
+            "heading": "Do we cover your area?",
+            "placeholder": "Your postcode",
+            "button_label": "Check"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Our services",
+            "schema": "service",
+            "order": "title",
+            "limit": 6,
+            "moreLabel": "All services",
+            "moreUrl": "/services"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Need help today?",
+            "subheadline": "See what counts as an emergency and how to reach us.",
+            "buttonText": "Emergency call-outs",
+            "buttonUrl": "/emergency"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "services",
+      "name": "Services",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our services",
+            "body": "<p>Replace this text with a short intro to the work you do.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "service",
+            "order": "title",
+            "limit": 24,
+            "display": "rows"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "areas",
+      "name": "Areas",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Where we work",
+            "body": "<p>Replace this text with the areas you cover. Add one page per area you really work in, each with its own text. Pages that only swap the town name do not help you in search.</p>"
+          }
+        },
+        {
+          "type": "quotes_coverage",
+          "props": {
+            "heading": "Do we cover your area?",
+            "placeholder": "Your postcode",
+            "button_label": "Check"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "service-area",
+            "order": "title",
+            "limit": 24,
+            "emptyText": "Area pages will appear here once you add them."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "projects",
+      "name": "Projects",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recent projects",
+            "body": "<p>Replace this text with a line about your work. Show a customer's photos only with their consent.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "project",
+            "order": "newest",
+            "limit": 12,
+            "emptyText": "Projects will appear here once you add them."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "reviews",
+      "name": "Reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What customers say",
+            "body": "<p>Replace this text with a line about your customers.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "prices",
+      "name": "Prices",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prices",
+            "body": "<p>Replace this text with a price guide, for example your hourly rate or fixed prices for common jobs.</p><p>Call-out charge: replace this with your charge, or say there is none.</p><p>Every job gets a written quote before work starts. <a href=\"/get-a-quote\">Ask for a quote</a>.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Ready when you are",
+            "subheadline": "Tell us about the job and we will send a written quote.",
+            "buttonText": "Get a quote",
+            "buttonUrl": "/get-a-quote"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "emergency",
+      "name": "Emergency call-outs",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Emergency call-outs",
+            "body": "<p>Replace this text with what you treat as an emergency, your emergency hours and how fast you respond.</p><p>Ask for a call back and we will phone you.</p><p>[form slug=\"callback\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Replace this text with your story: who you are, how long you have worked in the trade and what customers can expect.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "get-a-quote",
+      "name": "Get a quote",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Get a quote",
+            "body": "<p>Tell us what needs doing. Photos of the job help us quote accurately. For some jobs we will suggest a survey visit first.</p><p>[form slug=\"quote-request\"]</p>"
+          }
+        },
+        {
+          "type": "quotes_coverage",
+          "props": {
+            "heading": "Do we cover your area?",
+            "placeholder": "Your postcode",
+            "button_label": "Check"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "faq",
+          "props": {
+            "heading": "Questions we hear a lot",
+            "faqs": [
+              {
+                "question": "What happens at a survey visit?",
+                "answer": "Replace this with what you check, how long it takes and what it costs."
+              },
+              {
+                "question": "How long is a quote valid?",
+                "answer": "Replace this with the number of days a quote stays open."
+              },
+              {
+                "question": "Do I pay a deposit?",
+                "answer": "Replace this with your deposit rule. Deposits are paid by card online when a customer accepts a quote."
+              },
+              {
+                "question": "Can I send photos?",
+                "answer": "Yes. You can attach up to three photos to the quote request form."
+              },
+              {
+                "question": "Which areas do you cover?",
+                "answer": "Replace this with your areas, or use the cover check on the home page."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>Replace this text with your quote terms: what a quote includes, how long it is valid, deposits and payment.</p><p>Replace this text with your cooling-off period and cancellation rules, and add a model cancellation form if the law requires one where you work.</p><p>Draft: have a lawyer check this before you use it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>[form slug=\"contact\"]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prefer a call?",
+            "body": "<p>[form slug=\"callback\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this text with who you are and how to reach you.</p><p>Answers sent through our forms, and photos sent with a quote request, are kept for 365 days and then deleted. We do not store IP addresses with form answers.</p><p>Quote requests and callback requests are also kept in our quotes records: for 12 months, or for 6 years once you accept a quote.</p><p>Form answers are forwarded to the chat app we choose (Slack, Telegram, Google Chat or Teams). Remove this line if you do not use that.</p><p>Deposits are paid by card through Stripe. Card details go to Stripe and never reach this site.</p><p>Draft: have a lawyer check this before you use it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "quote",
+      "name": "Quote",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quotes",
+            "headline": "Your quote",
+            "body": "<p>Open the link in your quote email to see your quote.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "coverage",
+      "name": "Cover check",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quotes",
+            "headline": "Do we cover your area?",
+            "body": "<p>Enter your postcode on the home page to check whether we cover your area, or call us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "appointments",
+      "name": "Book",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Book a visit",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Book details",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Booking confirmed",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-appointment",
+      "name": "Manage my booking",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Manage my booking",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-vouchers",
+      "name": "Gift vouchers",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Gift vouchers",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "voucher",
+      "name": "Your gift voucher",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your gift voucher",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Services",
+          "url": "/services"
+        },
+        {
+          "label": "Areas",
+          "url": "/areas"
+        },
+        {
+          "label": "Projects",
+          "url": "/projects"
+        },
+        {
+          "label": "Reviews",
+          "url": "/reviews"
+        },
+        {
+          "label": "Prices",
+          "url": "/prices"
+        },
+        {
+          "label": "Get a quote",
+          "url": "/get-a-quote"
+        },
+        {
+          "label": "Book",
+          "url": "/appointments"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Emergency call-outs",
+          "url": "/emergency"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Manage my booking",
+          "url": "/my-appointment"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
