@@ -24,8 +24,9 @@ func TestMigrationFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(files)
-	if len(files) != 2 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" {
-		t.Fatalf("migrations = %v, want 001_requests.sql and 002_quotes.sql", files)
+	if len(files) != 3 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" ||
+		filepath.Base(files[2]) != "003_acceptance.sql" {
+		t.Fatalf("migrations = %v, want 001_requests.sql, 002_quotes.sql and 003_acceptance.sql", files)
 	}
 	for _, f := range files {
 		checkMigration(t, f)
@@ -42,6 +43,8 @@ func checkMigration(t *testing.T, file string) {
 	wants := map[string][]string{
 		"001_requests.sql": {"-- +goose Up", "CONSTRAINT requests_submission_key UNIQUE (form_id, submission_id)"},
 		"002_quotes.sql":   {"-- +goose Up", "UNIQUE (quote_id, version)", "START WITH 1001", "WHERE sent_at IS NULL"},
+		"003_acceptance.sql": {"-- +goose Up", "event_id text PRIMARY KEY", "UNIQUE (quote_id, version)", "UNIQUE (session_id)",
+			"UNIQUE (acceptance_id, attempt)", "UNIQUE (quote_id, version, kind, day)"},
 	}[filepath.Base(file)]
 	for _, want := range wants {
 		if !strings.Contains(sql, want) {
