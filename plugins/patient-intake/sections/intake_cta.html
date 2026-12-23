@@ -1,0 +1,5 @@
+{{define "section-intake_cta"}}{{$c := .Content}}{{with $c.form}}<div class="pti pti-cta">
+<p>{{if $c.label}}{{$c.label}}{{else}}Fill in your form online before your visit.{{end}}</p>
+<p><a href="/p/patient-intake/start?f={{.}}">Start my form</a></p>
+<p>{{if $c.note}}{{$c.note}}{{else}}It takes a few minutes and you can finish it later.{{end}}</p>
+</div>{{end}}{{end}}

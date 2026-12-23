@@ -43,3 +43,49 @@ const (
 	metaPersonKey    = "person-key"
 	personKeyContext = "meta:person-key"
 )
+
+// Public route paths (under routePrefix) of the form pages.
+const (
+	routeStart = "/start"
+	routeStep  = "/step"
+	routeSign  = "/sign"
+)
+
+// placeholderAnchor marks the placeholder block of the intake page (CONTRACT
+// section 4); the page filter replaces it.
+const placeholderAnchor = "patient-intake"
+
+// Section types the plugin renders.
+const (
+	secStep   = "pti_step"
+	secDone   = "pti_done"
+	secNotice = "pti_notice"
+	secCTA    = "intake_cta"
+)
+
+// Post field names of the step form.
+const (
+	pGo   = "go"
+	pName = "_name"
+	pSign = "_sign"
+
+	prefixAnswer   = "a."
+	prefixFollowUp = "m."
+)
+
+// Values of the pGo post field.
+const (
+	goNext = "next"
+	goBack = "back"
+	goSave = "save"
+)
+
+// draftDays is how long a draft and its link stay valid after the last save.
+const draftDays = 7
+
+// Consent keys and field keys the plugin gives a meaning.
+const (
+	consentNews     = "news"
+	consentGuardian = "guardian"
+	birthKeyField   = "birth_date"
+)

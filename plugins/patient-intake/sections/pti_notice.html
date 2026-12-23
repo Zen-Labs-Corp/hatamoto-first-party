@@ -1,0 +1,6 @@
+{{define "section-pti_notice"}}{{$c := .Content}}<section class="pti pti-notice">
+<h2>{{$c.title}}</h2>
+{{with $c.text}}<p>{{.}}</p>{{end}}
+{{with $c.link}}<p><a href="{{.}}">{{$c.link_label}}</a></p>{{end}}
+{{with $c.phone}}<p>{{.}}</p>{{end}}
+</section>{{end}}

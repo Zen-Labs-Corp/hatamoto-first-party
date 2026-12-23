@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +37,12 @@ type pgEnvT struct {
 	settings string
 	// seal answers data.seal and data.open.
 	seal sealFake
+
+	mu sync.Mutex
+	// mails holds the arguments of each mail.send call that was accepted;
+	// mailErr, when set, makes every mail.send fail with it.
+	mails   []sdk.MailSendArgs
+	mailErr error
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -145,6 +152,17 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 	case sdk.FnDataSeal, sdk.FnDataOpen:
 		_, err := e.seal.handle(fn, args, out)
 		return err
+	case sdk.FnMailSend:
+		m := decodeMail(args)
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.mailErr != nil {
+			return e.mailErr
+		}
+		e.mails = append(e.mails, m)
+		return nil
+	case sdk.FnSiteInfo:
+		return json.Unmarshal([]byte(`{"title":"Test site","time_zone":"UTC"}`), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
 	}

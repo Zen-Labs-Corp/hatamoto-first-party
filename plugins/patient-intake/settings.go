@@ -9,7 +9,7 @@ import (
 
 // settings is the subset of the plugin settings this part reads.
 type settings struct {
-	NotifyEmail  string `json:"notify_email"`  // one address or "" (= the site admin email)
+	NotifyEmail  string `json:"notify_email"`  // one address or "" (= no staff notice)
 	GuardianAge  int64  `json:"guardian_age"`  // 12-21
 	ContactPhone string `json:"contact_phone"` // up to 40 runes
 	DemoBanner   bool   `json:"demo_banner"`

@@ -88,10 +88,19 @@ func TestManifest(t *testing.T) {
 	if n := len(m.Description); n < 20 || n > 160 || strings.ContainsAny(m.Description, "\"\\|&") {
 		t.Errorf("description length %d or forbidden character", n)
 	}
+	var public []string
 	for _, r := range m.Routes {
-		if r.Public {
-			t.Errorf("route %s %s is public", r.Method, r.Path)
+		switch {
+		case r.Public && len(r.Roles) != 0:
+			t.Errorf("public route %s %s has roles", r.Method, r.Path)
+		case r.Public:
+			public = append(public, r.Method+" "+r.Path)
+		case !strings.HasPrefix(r.Path, "/admin/"):
+			t.Errorf("route %s %s is neither public nor under /admin/", r.Method, r.Path)
 		}
+	}
+	if want := []string{"GET /start", "POST /step", "POST /sign"}; !slices.Equal(public, want) {
+		t.Errorf("public routes = %v, want %v", public, want)
 	}
 }
 
@@ -149,7 +158,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/consent-texts", "owner"},
 }
 
-// TestManifestRoles pins the admin page and every route's access to the table.
+// TestManifestRoles pins the admin page and every admin route's access to the
+// table; the public routes are pinned by TestManifest.
 func TestManifestRoles(t *testing.T) {
 	m := loadManifest(t)
 	both := []string{"owner", "editor"}
@@ -162,6 +172,9 @@ func TestManifestRoles(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, r := range m.Routes {
+		if r.Public {
+			continue
+		}
 		key := r.Method + " " + r.Path
 		seen[key] = true
 		access, ok := want[key]

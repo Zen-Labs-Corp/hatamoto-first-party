@@ -16,6 +16,15 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if res, ok := serveAdmin(r); ok {
 		return res, nil
 	}
+	post := r.Method == http.MethodPost
+	switch {
+	case r.Method == http.MethodGet && r.Pattern == routeStart:
+		return serveStart(r), nil
+	case post && r.Pattern == routeStep:
+		return serveStep(r), nil
+	case post && r.Pattern == routeSign:
+		return serveSign(r), nil
+	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
 

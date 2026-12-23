@@ -24,7 +24,10 @@
     { "method": "POST", "path": "/admin/forms/{id}/publish" },
     { "method": "POST", "path": "/admin/forms/{id}/archive" },
     { "method": "GET", "path": "/admin/consent-texts" },
-    { "method": "POST", "path": "/admin/consent-texts" }
+    { "method": "POST", "path": "/admin/consent-texts" },
+    { "method": "GET", "path": "/start", "public": true },
+    { "method": "POST", "path": "/step", "public": true },
+    { "method": "POST", "path": "/sign", "public": true }
   ],
   "cron": [
     { "name": "upkeep", "every": "1h" }
@@ -35,7 +38,7 @@
       "notify_email": {
         "type": "string",
         "title": "Staff notice address",
-        "description": "Where new-form notices go. Empty = the site admin email.",
+        "description": "Where new-form notices go. Empty = no notice.",
         "default": "",
         "maxLength": 254
       },

@@ -9,6 +9,15 @@ import (
 
 func jsonInto(raw string, out any) error { return json.Unmarshal([]byte(raw), out) }
 
+// decodeMail reads the arguments of a mail.send call the way the host would:
+// through JSON.
+func decodeMail(args any) sdk.MailSendArgs {
+	var m sdk.MailSendArgs
+	raw, _ := json.Marshal(args)
+	_ = json.Unmarshal(raw, &m)
+	return m
+}
+
 // call is one recorded host call.
 type call struct {
 	fn   string
@@ -28,6 +37,8 @@ type fakeHost struct {
 	logs []string
 	// seal answers data.seal and data.open.
 	seal *sealFake
+	// mails holds the arguments of each mail.send call.
+	mails []sdk.MailSendArgs
 }
 
 // newFakeHost installs a fake host as callHost until the test ends.
@@ -54,6 +65,12 @@ func (h *fakeHost) call(fn string, args, out any) error {
 	case sdk.FnDataSeal, sdk.FnDataOpen:
 		_, err := h.seal.handle(fn, args, out)
 		return err
+	case sdk.FnMailSend:
+		m := decodeMail(args)
+		h.mails = append(h.mails, m)
+		return nil
+	case sdk.FnSiteInfo:
+		return jsonInto(`{"title":"Test site","time_zone":"UTC"}`, out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		h.calls = append(h.calls, c)
 		cell := "null"

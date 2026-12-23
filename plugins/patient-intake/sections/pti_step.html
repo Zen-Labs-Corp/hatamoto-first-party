@@ -1,0 +1,60 @@
+{{define "section-pti_step"}}{{$c := .Content}}<section class="pti pti-step">
+{{if $c.demo}}<p class="pti-notice">Demo site: do not enter real health details</p>{{end}}
+<h2>{{$c.title}}</h2>
+<p class="pti-progress">Step {{$c.pos}} of {{$c.total}}</p>
+<ol class="pti-steps">{{range $c.steps}}<li aria-current="{{.current}}">{{.title}}</li>{{end}}</ol>
+{{with $c.for}}<p>{{.}}</p>{{end}}
+{{if $c.errors}}<div class="pti-notice" role="alert" tabindex="-1">
+<p>{{$c.error_intro}}</p>
+<ul>{{range $c.errors}}<li><a href="#{{.id}}">{{.msg}}</a></li>{{end}}</ul>
+</div>{{end}}
+{{with $c.notice}}<p class="pti-saved" role="status">{{.}}</p>{{end}}
+<form method="post" action="{{$c.action}}">
+{{if $c.token}}<input type="hidden" name="t" value="{{$c.token}}">{{end}}
+{{if $c.form}}<input type="hidden" name="f" value="{{$c.form}}">{{end}}
+<input type="hidden" name="step" value="{{$c.step}}">
+{{if $c.guardian}}<div class="pti-guardian"><p>{{$c.guardian_note}}</p></div>{{end}}
+{{if $c.ask_name}}<div class="pti-field">
+<label for="pti-name">Your full name (required)</label>
+{{if $c.name_error}}<input type="text" id="pti-name" name="_name" maxlength="200" autocomplete="name" value="{{$c.name_value}}" aria-invalid="true" aria-describedby="pti-name-err">
+<p id="pti-name-err" class="pti-notice">{{$c.name_error}}</p>{{else}}<input type="text" id="pti-name" name="_name" maxlength="200" autocomplete="name" value="{{$c.name_value}}">{{end}}
+</div>{{end}}
+{{range $f := $c.fields}}{{if $f.text}}<div class="pti-field">
+<label for="{{$f.id}}">{{$f.label}}{{if $f.required}} (required){{end}}</label>
+{{with $f.help}}<p id="{{$f.helpid}}">{{.}}</p>{{end}}
+<input type="{{$f.itype}}" id="{{$f.id}}" name="{{$f.name}}" maxlength="{{$f.max}}" value="{{$f.value}}" aria-invalid="{{$f.invalid}}" aria-describedby="{{$f.describedby}}">
+{{with $f.error}}<p id="{{$f.errid}}" class="pti-notice">{{.}}</p>{{end}}
+</div>{{end}}{{if $f.radio}}<fieldset class="pti-field {{$f.class}}" id="{{$f.id}}" tabindex="-1" aria-invalid="{{$f.invalid}}" aria-describedby="{{$f.describedby}}">
+<legend>{{$f.label}}{{if $f.required}} (required){{end}}</legend>
+{{with $f.help}}<p id="{{$f.helpid}}">{{.}}</p>{{end}}
+{{range $o := $f.options}}<div>{{if $o.checked}}<input type="radio" id="{{$o.id}}" name="{{$f.name}}" value="{{$o.value}}" checked>{{else}}<input type="radio" id="{{$o.id}}" name="{{$f.name}}" value="{{$o.value}}">{{end}} <label for="{{$o.id}}">{{$o.label}}</label></div>{{end}}
+{{with $f.error}}<p id="{{$f.errid}}" class="pti-notice">{{.}}</p>{{end}}
+</fieldset>{{end}}{{if $f.yesno}}<fieldset class="pti-field pti-yesno" id="{{$f.id}}" tabindex="-1" aria-invalid="{{$f.invalid}}" aria-describedby="{{$f.describedby}}">
+<legend>{{$f.label}}{{if $f.required}} (required){{end}}</legend>
+{{with $f.help}}<p id="{{$f.helpid}}">{{.}}</p>{{end}}
+<div>{{if $f.yes_checked}}<input type="radio" id="{{$f.id}}-yes" name="{{$f.name}}" value="yes" checked>{{else}}<input type="radio" id="{{$f.id}}-yes" name="{{$f.name}}" value="yes">{{end}} <label for="{{$f.id}}-yes">Yes</label></div>
+<div>{{if $f.no_checked}}<input type="radio" id="{{$f.id}}-no" name="{{$f.name}}" value="no" checked>{{else}}<input type="radio" id="{{$f.id}}-no" name="{{$f.name}}" value="no">{{end}} <label for="{{$f.id}}-no">No</label></div>
+{{if $f.more}}<div class="pti-more"><label for="{{$f.id}}-more">{{$f.more_label}}</label><input type="text" id="{{$f.id}}-more" name="{{$f.more_name}}" maxlength="1000" value="{{$f.more_value}}"></div>{{end}}
+{{with $f.error}}<p id="{{$f.errid}}" class="pti-notice">{{.}}</p>{{end}}
+</fieldset>{{end}}{{if $f.multi}}<fieldset class="pti-field" id="{{$f.id}}" tabindex="-1" aria-invalid="{{$f.invalid}}" aria-describedby="{{$f.describedby}}">
+<legend>{{$f.label}}{{if $f.required}} (required){{end}}</legend>
+{{with $f.help}}<p id="{{$f.helpid}}">{{.}}</p>{{end}}
+{{range $o := $f.options}}<div>{{if $o.checked}}<input type="checkbox" id="{{$o.id}}" name="{{$f.name}}" value="{{$o.value}}" checked>{{else}}<input type="checkbox" id="{{$o.id}}" name="{{$f.name}}" value="{{$o.value}}">{{end}} <label for="{{$o.id}}">{{$o.label}}</label></div>{{end}}
+{{with $f.error}}<p id="{{$f.errid}}" class="pti-notice">{{.}}</p>{{end}}
+</fieldset>{{end}}{{if $f.consent}}<div class="pti-field pti-consent">
+<details><summary>Read the consent (v{{$f.version}})</summary><p>{{$f.body}}</p></details>
+<div>{{if $f.checked}}<input type="checkbox" id="{{$f.id}}" name="{{$f.name}}" value="yes" checked aria-invalid="{{$f.invalid}}" aria-describedby="{{$f.describedby}}">{{else}}<input type="checkbox" id="{{$f.id}}" name="{{$f.name}}" value="yes" aria-invalid="{{$f.invalid}}" aria-describedby="{{$f.describedby}}">{{end}} <label for="{{$f.id}}">{{$f.label}}{{if $f.required}} (required){{end}}</label></div>
+{{with $f.error}}<p id="{{$f.errid}}" class="pti-notice">{{.}}</p>{{end}}
+</div>{{end}}{{end}}
+{{if $c.ask_sign}}<div class="pti-sign">
+<label for="pti-sign">{{$c.sign_label}}</label>
+{{if $c.sign_error}}<input type="text" id="pti-sign" name="_sign" maxlength="200" autocomplete="name" value="{{$c.sign_value}}" aria-invalid="true" aria-describedby="pti-sign-err">
+<p id="pti-sign-err" class="pti-notice">{{$c.sign_error}}</p>{{else}}<input type="text" id="pti-sign" name="_sign" maxlength="200" autocomplete="name" value="{{$c.sign_value}}">{{end}}
+</div>{{end}}
+<p>
+<button type="submit" name="go" value="next">{{$c.next_label}}</button>
+<button type="submit" name="go" value="save">Save and finish later</button>
+{{if $c.has_back}}<button type="submit" name="go" value="back">Back</button>{{end}}
+</p>
+</form>
+</section>{{end}}
