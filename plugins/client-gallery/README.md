@@ -8,7 +8,7 @@ Not released yet: this version keeps galleries and their sets; gallery pages, pi
 
 1. Install the plugin from Admin > Settings > Plugins.
 2. Grant the permissions it asks for.
-3. In Settings > Content types > Gallery, set the URL pattern to `/g/{slug}` BEFORE you make the first gallery. The plugin refuses to make a gallery until it is set.
+3. In Settings > Content types > Gallery, set the URL pattern to `/g/{slug}`, exclude the type from the sitemap and set comments to hidden, all BEFORE you make the first gallery. Every gallery is published when it is made, so an open comment form would show on the client's private page. The plugin refuses to make a gallery until the URL pattern is set.
 4. Open the plugin page and press **New gallery**.
 
 Type folder names as they are shown in Media. Only private folders can be sets, and one folder belongs to one gallery.

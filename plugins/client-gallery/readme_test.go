@@ -48,3 +48,13 @@ func TestReadmeDataKept(t *testing.T) {
 		}
 	}
 }
+
+// TestReadmeSetupStep checks the setup step keeps the URL pattern, sitemap and hidden comments.
+func TestReadmeSetupStep(t *testing.T) {
+	s := readme(t)
+	for _, want := range []string{"`/g/{slug}`", "exclude the type from the sitemap", "comments to hidden"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("README setup step lacks %q", want)
+		}
+	}
+}
