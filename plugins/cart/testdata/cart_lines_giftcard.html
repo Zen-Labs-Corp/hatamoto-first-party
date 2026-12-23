@@ -1,0 +1,26 @@
+<div class="cart cart-lines">
+<h2>Your cart · 3 items</h2>
+<div class="cart-line">
+<span>Tea towel, Moss</span>
+<span>£14.00</span>
+<span>Price updated</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="p1"><input type="hidden" name="variant" value="moss"><input type="hidden" name="qty" value="0"><button class="cart-button" type="submit" aria-label="Decrease quantity of Tea towel, Moss" disabled>-</button></form>
+<span class="cart-line__qty">1</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="p1"><input type="hidden" name="variant" value="moss"><input type="hidden" name="qty" value="2"><button class="cart-button" type="submit" aria-label="Increase quantity of Tea towel, Moss">+</button></form>
+<form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="p1"><input type="hidden" name="variant" value="moss"><button class="cart-button" type="submit" aria-label="Remove Tea towel, Moss">Remove</button></form>
+</div>
+<div class="cart-line">
+<span>Mug</span>
+<span>£7.50</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="p2"><input type="hidden" name="variant" value=""><input type="hidden" name="qty" value="0"><button class="cart-button" type="submit" aria-label="Decrease quantity of Mug" disabled>-</button></form>
+<span class="cart-line__qty">2</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="p2"><input type="hidden" name="variant" value=""><input type="hidden" name="qty" value="4"><button class="cart-button" type="submit" aria-label="Increase quantity of Mug">+</button></form>
+<form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="p2"><input type="hidden" name="variant" value=""><button class="cart-button" type="submit" aria-label="Remove Mug">Remove</button></form>
+</div>
+<form action="/p/cart/note" method="post"><input class="cart-note" type="text" name="note" maxlength="500" value="" aria-label="Note for the order"><button class="cart-button" type="submit">Save note</button></form>
+<form class="cart-code" action="/p/cart/discount" method="post"><label>Discount code <input type="text" name="code" maxlength="64"></label> <button class="cart-button" type="submit">Apply</button></form>
+<form class="cart-code__applied" action="/p/cart/gift-card/apply" method="post"><span>Gift card ••••4HTE applied</span> <input type="hidden" name="remove" value="1"><button class="cart-button" type="submit">Remove</button></form>
+<dl class="cart-summary"><dt>Subtotal</dt><dd>£29.00</dd><dt>Gift card ••••4HTE</dt><dd>-£10.00</dd><dt>To pay</dt><dd>£19.00</dd></dl>
+<p class="cart-gc__balance">Card balance after this order: £0.00</p>
+<a class="cart-button" href="/checkout">Checkout</a> <a href="/shop">Continue shopping</a>
+</div>

@@ -336,3 +336,63 @@ func TestCartPagePWYWLine(t *testing.T) {
 		t.Errorf("out of range html = %s", html)
 	}
 }
+
+// giftCardCartHost serves the two line cart (29.00) with a card applied: the
+// cart names one, and card is the live card it resolves to ("null" for none).
+func giftCardCartHost(t *testing.T, card string) *routeHost {
+	h := cartHost(t, twoLines, "")
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartCard {
+			return `{"applied":true,"card":` + card + `}`, nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func TestCartPageGiftCardPart(t *testing.T) {
+	giftCardCartHost(t, `{"id":7,"balance":1000,"last4":"4HTE","expires_at":null}`)
+	html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
+	for _, want := range []string{"<dt>Gift card ••••4HTE</dt><dd>-£10.00</dd>", "<dt>To pay</dt><dd>£19.00</dd>",
+		"Card balance after this order: £0.00", `name="remove" value="1"`, "Gift card ••••4HTE applied"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "Use card") {
+		t.Error("the card form shows next to an applied card")
+	}
+	golden(t, "cart_lines_giftcard", html)
+}
+
+func TestCartPageGiftCardCoversTheCart(t *testing.T) {
+	giftCardCartHost(t, `{"id":7,"balance":5000,"last4":"4HTE","expires_at":null}`)
+	html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
+	for _, want := range []string{"<dd>-£29.00</dd>", "<dt>To pay</dt><dd>£0.00</dd>", "Card balance after this order: £21.00"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+}
+
+// A card that is no longer live, or that Stripe Tax could not take in part,
+// leaves no row; the page offers the form and writes nothing.
+func TestCartPageDeadGiftCardShowsNoRow(t *testing.T) {
+	h := giftCardCartHost(t, `null`)
+	html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
+	for _, bad := range []string{"••••", "To pay", "balance after"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("html has %q", bad)
+		}
+	}
+	wantAll(t, html, `<form class="cart-gc" action="/p/cart/gift-card/apply"`, "Use card")
+	if len(h.execs()) != 0 {
+		t.Errorf("the page wrote: %+v", h.execs())
+	}
+	h = giftCardCartHost(t, `{"id":7,"balance":1000,"last4":"4HTE","expires_at":null}`)
+	h.settings = `{"currency":"GBP","tax_mode":"stripe"}`
+	if html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content); strings.Contains(html, "••••") {
+		t.Error("a part card shows under Stripe Tax")
+	}
+}

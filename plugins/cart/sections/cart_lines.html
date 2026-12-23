@@ -14,7 +14,10 @@
 {{if $c.code_message}}<p class="cart-notice" role="status">{{$c.code_message}}</p>
 {{end}}{{if $c.code_box}}<form class="cart-code" action="/p/cart/discount" method="post"><label>Discount code <input type="text" name="code" maxlength="64"></label> <button class="cart-button" type="submit">Apply</button></form>
 {{end}}{{if $c.code}}<form class="cart-code__applied" action="/p/cart/discount" method="post"><span>{{$c.code_text}}</span> <input type="hidden" name="remove" value="1"><button class="cart-button" type="submit">Remove</button></form>
+{{end}}{{if $c.gc_label}}<form class="cart-code__applied" action="/p/cart/gift-card/apply" method="post"><span>{{$c.gc_label}} applied</span> <input type="hidden" name="remove" value="1"><button class="cart-button" type="submit">Remove</button></form>
+{{else}}<form class="cart-gc" action="/p/cart/gift-card/apply" method="post"><label>Gift card <input type="text" name="code" maxlength="64" autocomplete="off"></label> <button class="cart-button" type="submit">Use card</button></form>
 {{end}}{{if $c.gap_text}}<p class="cart-gap">{{$c.gap_text}}</p>
-{{end}}<dl class="cart-summary"><dt>Subtotal</dt><dd>{{$c.subtotal_text}}</dd>{{if $c.discount_text}}<dt>{{$c.discount_label}}</dt><dd>{{$c.discount_text}}</dd><dt>Total before delivery</dt><dd>{{$c.total_text}}</dd>{{end}}</dl>
-<a class="cart-button" href="/checkout">Checkout</a> <a href="/shop">Continue shopping</a>
+{{end}}<dl class="cart-summary"><dt>Subtotal</dt><dd>{{$c.subtotal_text}}</dd>{{if $c.discount_text}}<dt>{{$c.discount_label}}</dt><dd>{{$c.discount_text}}</dd><dt>Total before delivery</dt><dd>{{$c.total_text}}</dd>{{end}}{{if $c.gc_label}}<dt>{{$c.gc_label}}</dt><dd>{{$c.gc_text}}</dd><dt>To pay</dt><dd>{{$c.gc_topay}}</dd>{{end}}</dl>
+{{if $c.gc_after}}<p class="cart-gc__balance">{{$c.gc_after}}</p>
+{{end}}<a class="cart-button" href="/checkout">Checkout</a> <a href="/shop">Continue shopping</a>
 </div>{{end}}

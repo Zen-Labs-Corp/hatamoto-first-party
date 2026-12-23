@@ -19,6 +19,7 @@
 <form action="/p/cart/note" method="post"><input class="cart-note" type="text" name="note" maxlength="500" value="" aria-label="Note for the order"><button class="cart-button" type="submit">Save note</button></form>
 <form class="cart-code" action="/p/cart/discount" method="post"><label>Discount code <input type="text" name="code" maxlength="64"></label> <button class="cart-button" type="submit">Apply</button></form>
 <form class="cart-code__applied" action="/p/cart/discount" method="post"><span>SPRING10 applied: 10% off knitwear</span> <input type="hidden" name="remove" value="1"><button class="cart-button" type="submit">Remove</button></form>
+<form class="cart-gc" action="/p/cart/gift-card/apply" method="post"><label>Gift card <input type="text" name="code" maxlength="64" autocomplete="off"></label> <button class="cart-button" type="submit">Use card</button></form>
 <p class="cart-gap">£13.60 more for free UK delivery</p>
 <dl class="cart-summary"><dt>Subtotal</dt><dd>£96.00</dd><dt>SPRING10</dt><dd>-£9.60</dd><dt>Total before delivery</dt><dd>£86.40</dd></dl>
 <a class="cart-button" href="/checkout">Checkout</a> <a href="/shop">Continue shopping</a>
