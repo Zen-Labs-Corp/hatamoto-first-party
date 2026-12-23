@@ -2,7 +2,7 @@
 
 Private galleries on your own domain: sets from private media folders, a door with password or email, picks with a limit, downloads and closing dates.
 
-Work in progress: this release fixes names only; galleries come in the next releases.
+Not released yet: this folder fixes the shared names; the first release adds galleries.
 
 ## Use
 
