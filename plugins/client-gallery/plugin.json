@@ -1,0 +1,19 @@
+{
+  "name": "client-gallery",
+  "version": "0.1.0",
+  "sdk": "^0.8",
+  "description": "Private galleries on your own domain: sets from private media folders, a door with password or email, picks with a limit, downloads and closing dates.",
+  "permissions": ["settings"],
+  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "greeting": {
+        "type": "string",
+        "title": "Greeting",
+        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
+        "maxLength": 64
+      }
+    }
+  }
+}
