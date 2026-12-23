@@ -178,6 +178,10 @@
     {
       "name": "maintain",
       "every": "1h"
+    },
+    {
+      "name": "purge",
+      "every": "24h"
     }
   ],
   "limits": {
@@ -187,7 +191,8 @@
       "http_handle": 10000,
       "render.page": 5000,
       "jsonld.enrich": 1000,
-      "on_cron_maintain": 10000
+      "on_cron_maintain": 10000,
+      "on_cron_purge": 10000
     }
   },
   "settings_schema": {

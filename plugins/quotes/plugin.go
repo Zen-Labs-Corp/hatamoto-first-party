@@ -10,6 +10,7 @@ func init() {
 	guest.OnAction(sdk.FormSubmitted, onFormSubmitted)
 	guest.OnHTTP(serve)
 	guest.OnCron("maintain", onCronMaintain)
+	guest.OnCron("purge", onCronPurge)
 	guest.OnFilter(sdk.RenderPage, pageFilter)
 	guest.OnFilter(sdk.JSONLDEnrich, jsonldFilter)
 }
