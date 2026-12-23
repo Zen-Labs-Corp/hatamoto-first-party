@@ -227,6 +227,29 @@ func TestManifestDiscovery(t *testing.T) {
 	}
 }
 
+// The two discount switches explain each other: the owner reads that a code or
+// offer from Shop / Discounts wins over Stripe's promotion code box.
+func TestSettingsDescriptions(t *testing.T) {
+	m := loadManifest(t, "plugin.json")
+	var schema struct {
+		Properties map[string]struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(m.SettingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"allow_promotion_codes", "discount_codes"} {
+		if d := schema.Properties[k].Description; !strings.Contains(d, "Shop / Discounts") || !strings.Contains(d, "promotion code") {
+			t.Errorf("%s description = %q, want it to name Shop / Discounts and promotion codes", k, d)
+		}
+	}
+	if d := schema.Properties["allow_promotion_codes"].Description; !strings.Contains(d, "Ignored while a code or offer") {
+		t.Errorf("allow_promotion_codes description = %q", d)
+	}
+}
+
 // A manifest entry without its //go:wasmexport is skipped by core silently.
 func TestManifestWasmExports(t *testing.T) {
 	m := loadManifest(t, "plugin.json")

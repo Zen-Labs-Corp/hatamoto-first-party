@@ -32,6 +32,9 @@ func TestFlowDefaults(t *testing.T) {
 	if f.TermsPath != "/terms-of-sale" || f.HoldMinutes != 30 {
 		t.Errorf("terms %q hold %d", f.TermsPath, f.HoldMinutes)
 	}
+	if !f.DiscountCodes {
+		t.Errorf("discount_codes must default on: %+v", f)
+	}
 	if f.AutoTax || f.Promo || f.Invoice || f.Phone || f.ready() || f.testMode() {
 		t.Errorf("flags must default off: %+v", f)
 	}
@@ -45,7 +48,10 @@ func TestFlowReadsValues(t *testing.T) {
 		"stripe_automatic_tax":true,"allow_promotion_codes":true,"invoice_creation":true,"collect_phone":true,
 		"stripe_secret_key":"`+testKey+`","stripe_webhook_secret":"`+testHook+`","order_prefix":"HL-",
 		"sender_name":"Acme Ltd","confirmation_text":"Thanks","owner_email":"owner@example.com",
-		"terms_path":"/terms","hold_minutes":45}`)
+		"terms_path":"/terms","hold_minutes":45,"discount_codes":false}`)
+	if f.DiscountCodes {
+		t.Errorf("discount_codes false not honoured: %+v", f)
+	}
 	if f.ShopName != "Acme" || f.Country != "DE" || f.InclTax || f.TaxRate != 19 {
 		t.Errorf("got %+v", f)
 	}

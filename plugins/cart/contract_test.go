@@ -233,7 +233,7 @@ func TestContractAppendix(t *testing.T) {
 
 // Neutral words only: a line that names a product kind must say it is an example.
 func TestContractNeutral(t *testing.T) {
-	fixed := strings.NewReplacer("shop_name", "", "shop_country", "", "`/shop`", "", `"/shop"`, "", `"Shop"`, "", "hasMerchantReturnPolicy", "")
+	fixed := strings.NewReplacer("shop_name", "", "shop_country", "", "`/shop`", "", `"/shop"`, "", `"Shop"`, "", "Shop / Discounts", "", "hasMerchantReturnPolicy", "")
 	words := regexp.MustCompile(`(?i)wine|museum|band|merch|retail|shop|drink|vintage|\babv\b|permit`)
 	for _, f := range []string{"CONTRACT.md", "plugin.json", "kit-schemas/product.json"} {
 		for i, line := range strings.Split(readFile(t, f), "\n") {

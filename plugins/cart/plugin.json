@@ -136,8 +136,8 @@
         "writeOnly": true,
         "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
       },
-      "discount_codes": { "type": "boolean", "title": "Discount codes and offers", "description": "Codes and automatic offers from the Discounts tab. While one is active, Stripe promotion codes are not offered.", "default": true },
-      "allow_promotion_codes": { "type": "boolean", "title": "Allow promotion codes", "default": false },
+      "discount_codes": { "type": "boolean", "title": "Discount codes and offers", "description": "Codes and automatic offers from Shop / Discounts. While one is active, Stripe promotion codes are not offered. Turn this off to stop all of them.", "default": true },
+      "allow_promotion_codes": { "type": "boolean", "title": "Allow promotion codes", "description": "Shows Stripe's promotion code box on the payment page. Ignored while a code or offer from Shop / Discounts is active: Stripe takes one or the other.", "default": false },
       "invoice_creation": { "type": "boolean", "title": "Create Stripe invoices", "default": false },
       "collect_phone": { "type": "boolean", "title": "Ask for a phone number", "default": false },
       "order_prefix": { "type": "string", "title": "Order number prefix", "description": "Up to 8 capital letters, digits or dashes.", "default": "", "pattern": "^[A-Z0-9-]{0,8}$" },
