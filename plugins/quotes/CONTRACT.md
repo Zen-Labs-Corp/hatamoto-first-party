@@ -73,6 +73,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | request | `GET\|POST /admin/requests/{id}` | scaffold | unmapped fields shown as label/value |
 | request status | `POST /admin/requests/{id}/status` | scaffold | edges below |
 | request notes | `POST /admin/requests/{id}/notes` | scaffold | |
+| quote create | `POST /admin/requests/{id}/quote` | builder | one quote per request; returns the existing one |
 | request done | `POST /admin/requests/{id}/done` | client | accepted to done |
 | quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
 | quote send | `POST /admin/quotes/{id}/send` | builder | |

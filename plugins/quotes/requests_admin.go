@@ -135,6 +135,7 @@ const requestSQL = `SELECT COALESCE((SELECT jsonb_build_object(
   'lost_reason', r.lost_reason, 'address', r.address, 'notes', r.notes,
   'submitted_at', r.submitted_at, 'created_at', r.created_at, 'updated_at', r.updated_at,
   'customer', jsonb_build_object('id', c.id, 'name', c.name, 'email', c.email, 'phone', c.phone, 'postcode', c.postcode),
+  'quote', (SELECT jsonb_build_object('id', q.id, 'ref', q.prefix || q.number) FROM quotes q WHERE q.request_id = r.id),
   'events', COALESCE((SELECT jsonb_agg(jsonb_build_object('from_status', e.from_status, 'to_status', e.to_status,
       'actor', e.actor, 'reason', e.reason, 'created_at', e.created_at) ORDER BY e.id)
     FROM request_events e WHERE e.request_id = r.id), '[]'::jsonb))

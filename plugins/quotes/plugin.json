@@ -71,6 +71,38 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/admin/requests/{id}/quote",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/quotes/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/quotes/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/quotes/{id}/send",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/admin/customers",
       "roles": [
