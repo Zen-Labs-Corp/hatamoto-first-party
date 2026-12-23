@@ -256,7 +256,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `invoice.payment_failed` | marks the membership past due | pay | sends `membership_failed` |
 | `customer.subscription.updated` | syncs the membership state | pay | |
 | `customer.subscription.deleted` | ends the membership | pay | |
-| `charge.refunded` | a full refund voids unused credits of that purchase; a partial refund is noted only | pay | matched through the metadata on the PaymentIntent; no match is logged |
+| `charge.refunded` | a full refund voids unused credits of that purchase; a partial refund is noted only | pay | matched on the payment intent stored with the purchase; the `cb_purchase` metadata is used only when `cb_site` is this install's marker and the purchase has no stored intent; anything else (another site's refund, an unknown intent) is logged and answered 200 without a change |
 | `cb_purchase` | metadata key | pay | |
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
