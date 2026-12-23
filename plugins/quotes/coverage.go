@@ -1,0 +1,161 @@
+package main
+
+import (
+	"encoding/json"
+	"sort"
+	"strings"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	areaSchema       = "service-area"
+	maxPostcodeBytes = 10
+	areaPageSize     = 100
+	maxAreaPages     = 5
+	maxListItems     = 50
+)
+
+// area is one published service area as the coverage check reads it.
+type area struct {
+	Title, Path, ReplyTime string
+	Towns, Prefixes        []string
+}
+
+// cleanPostcode uppercases raw, turns every run of characters outside
+// [A-Z0-9] into one space, trims it and cuts it to maxPostcodeBytes. It
+// returns "" when nothing is left.
+func cleanPostcode(raw string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range strings.ToUpper(raw) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			if space && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			space = false
+			b.WriteRune(r)
+		} else {
+			space = true
+		}
+	}
+	s := b.String()
+	if len(s) > maxPostcodeBytes {
+		s = s[:maxPostcodeBytes]
+	}
+	return strings.TrimSpace(s)
+}
+
+// normalizePostcode is cleanPostcode without spaces: the match key.
+func normalizePostcode(raw string) string {
+	return strings.ReplaceAll(cleanPostcode(raw), " ", "")
+}
+
+// outward returns the first space-separated token of a cleaned postcode, or
+// the whole value when it has no space.
+func outward(clean string) string {
+	first, _, _ := strings.Cut(clean, " ")
+	return first
+}
+
+// matchArea returns the area holding the longest prefix of key and that
+// prefix. Ties go to the title that sorts first. ok is false for an empty key
+// or when nothing matches.
+func matchArea(areas []area, key string) (a area, prefix string, ok bool) {
+	if key == "" {
+		return area{}, "", false
+	}
+	for _, c := range areas {
+		for _, p := range c.Prefixes {
+			if p == "" || !strings.HasPrefix(key, p) {
+				continue
+			}
+			if !ok || len(p) > len(prefix) || (len(p) == len(prefix) && titleBefore(c.Title, a.Title)) {
+				a, prefix, ok = c, p, true
+			}
+		}
+	}
+	return a, prefix, ok
+}
+
+// titleBefore orders titles case-insensitively, then by raw value.
+func titleBefore(x, y string) bool {
+	lx, ly := strings.ToLower(x), strings.ToLower(y)
+	if lx != ly {
+		return lx < ly
+	}
+	return x < y
+}
+
+// stringList decodes a JSON array of strings leniently: entries are trimmed,
+// empty and non-string ones skipped, duplicates dropped and the list capped.
+// Anything that is not an array yields nil.
+func stringList(raw json.RawMessage) []string {
+	var items []any
+	if json.Unmarshal(raw, &items) != nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		s, ok := it.(string)
+		s = strings.TrimSpace(s)
+		if !ok || s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+		if len(out) == maxListItems {
+			break
+		}
+	}
+	return out
+}
+
+// loadAreas reads the published service areas, up to maxAreaPages pages.
+func loadAreas() ([]area, error) {
+	var areas []area
+	cursor := ""
+	for page := 0; page < maxAreaPages; page++ {
+		args := map[string]any{"schema_slug": areaSchema, "status": "published", "limit": areaPageSize}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		var res struct {
+			Items []struct {
+				Name       string `json:"name"`
+				Status     string `json:"status"`
+				Path       string `json:"path"`
+				Attributes struct {
+					Towns            json.RawMessage `json:"towns"`
+					PostcodePrefixes json.RawMessage `json:"postcode_prefixes"`
+					ReplyTime        string          `json:"reply_time"`
+				} `json:"attributes"`
+			} `json:"items"`
+			NextCursor string `json:"next_cursor"`
+		}
+		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			return nil, err
+		}
+		for _, it := range res.Items {
+			if it.Status != "published" {
+				continue
+			}
+			a := area{Title: it.Name, Path: it.Path, ReplyTime: it.Attributes.ReplyTime, Towns: stringList(it.Attributes.Towns)}
+			seen := map[string]bool{}
+			for _, p := range stringList(it.Attributes.PostcodePrefixes) {
+				if n := normalizePostcode(p); n != "" && !seen[n] {
+					seen[n] = true
+					a.Prefixes = append(a.Prefixes, n)
+				}
+			}
+			sort.Strings(a.Prefixes)
+			areas = append(areas, a)
+		}
+		cursor = res.NextCursor
+		if cursor == "" {
+			break
+		}
+	}
+	return areas, nil
+}
