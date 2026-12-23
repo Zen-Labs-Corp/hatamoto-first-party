@@ -16,10 +16,14 @@ func init() { guest.OnHTTP(serve) }
 const maxBodyBytes = 16 << 10
 
 // serve answers the routes. It never returns a Go error and never puts host
-// or database error text in a body. Public routes and admin routes that a
-// later part builds answer 404 without a host call.
+// or database error text in a body. The door and find routes are public; other
+// public routes and admin routes that a later part builds answer 404 without a
+// host call.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if res, ok := serveAdmin(r); ok {
+		return res, nil
+	}
+	if res, ok := servePublic(r); ok {
 		return res, nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil

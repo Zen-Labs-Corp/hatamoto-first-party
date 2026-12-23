@@ -1,0 +1,9 @@
+{{define "section-client_gallery_find"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark">
+{{with $c.heading}}<h1>{{.}}</h1>{{end}}
+{{with $c.intro}}<p>{{.}}</p>{{end}}
+{{if $c.sent}}<p class="cg-status" role="status">If that address has open galleries, the links are on their way.</p>{{end}}
+<form class="cg-find" method="post" action="{{$c.action}}">
+<label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+<button type="submit">Email me my links</button>
+</form>
+</div>{{end}}

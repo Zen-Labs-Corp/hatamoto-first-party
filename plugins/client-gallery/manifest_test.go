@@ -49,8 +49,11 @@ func TestContractNames(t *testing.T) {
 	if !slices.Equal(m.PagePaths, []string{"/galleries"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"set", "photo", "view"}) {
+	if !slices.Equal(m.PageQuery, []string{"set", "photo", "view", "preview"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
+	}
+	if m.RenderPage == nil || !m.RenderPage.FullBlocks {
+		t.Errorf("render_page = %+v, want full_blocks", m.RenderPage)
 	}
 	if !slices.Equal(m.Cookies, []string{"s"}) {
 		t.Errorf("cookies = %v", m.Cookies)
@@ -170,7 +173,7 @@ func TestUIAndLimits(t *testing.T) {
 	if err := json.Unmarshal(b, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw.Limits.MemoryPages != 512 || raw.Limits.HookTimeouts["http_handle"] != 10000 || len(raw.Limits.HookTimeouts) != 1 {
+	if raw.Limits.MemoryPages != 512 || raw.Limits.HookTimeouts["http_handle"] != 10000 || raw.Limits.HookTimeouts["render.page"] != 2000 || len(raw.Limits.HookTimeouts) != 2 {
 		t.Errorf("limits = %+v", raw.Limits)
 	}
 }

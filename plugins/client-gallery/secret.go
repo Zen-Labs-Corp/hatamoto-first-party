@@ -38,6 +38,9 @@ func hashSecret(secret string) (string, error) {
 		enc.EncodeToString(salt), enc.EncodeToString(key)), nil
 }
 
+// checkSecret is verifySecret; tests replace it to count hash runs.
+var checkSecret = verifySecret
+
 // verifySecret reports whether secret matches stored. It refuses an unknown
 // prefix or version, m above 65536, t above 10, p other than 1 and a salt or
 // key of the wrong length, and compares in constant time.

@@ -52,6 +52,8 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 | `page_query` key `set` | set key (slug of the folder name, `[a-z0-9-]`) | view | missing or unknown: the first set |
 | `page_query` key `photo` | file id (media UUID) inside the current set | view | the single file page; unknown: the set grid |
 | `page_query` key `view` | `2`..`n` (tile page, 120 tiles each), `favourites`, `send`, `download` | view | `favourites` and `send` by proof, `download` by deliver; anything else: first tile page |
+| `page_query` key `preview` | 64 hex, the owner preview token | view | a live preview row of the gallery opens it without the door |
+| `view` values `wrong`, `wait`, `sent` | door: wrong answer, locked for now; find: reply | view | set by the routes on their 303 answer; nothing is rendered by a route |
 | noindex | `/g/*` by the entry `no_index`; `/galleries` by a `render.head` robots meta | view | `render.page` cannot set headers, so no `X-Robots-Tag` |
 
 ## 4. Sections
@@ -60,9 +62,9 @@ Shipped by the plugin as section packs (`sections/<type>.html`, defining `sectio
 
 | Name | Props | Phase | Notes |
 |---|---|---|---|
-| `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door |
-| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed` | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
-| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `src`, `name`, `picked` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
+| `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `password` and `email` (booleans set from `mode`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door; `mode` empty means an error only, no form |
+| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed`, `error` | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
+| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `back_href`, `src`, `name`, `picked` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
 | `client_gallery_picks` | `count`, `limit`, `left`, `sent`, `sent_at`, `message`, `action`, `tiles` | proof | renders `view=favourites` and `view=send` |
 | `client_gallery_find` | `heading`, `intro`, `action`, `sent` | view | `heading` and `intro` are set by the kit page; one reply for every address |
 
@@ -135,10 +137,13 @@ Admin (roles owner and editor unless marked owner):
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| cookie | `s` | contract | browser name `hmp_client-gallery_s`, HttpOnly, Lax; one random token, sessions server-side per (token, gallery), 30 days or gallery close |
-| cron `expiry` | every `1h`, export `on_cron_expiry` | contract | stub by scaffold; reminders and closing by deliver |
+| cookie | `s` | contract | browser name `hmp_client-gallery_s`, HttpOnly, Lax; one random token, sessions server-side per (token, gallery), 30 days or gallery close; every successful door post mints a fresh token, so unlocking a second gallery in the same browser signs the visitor out of the first (they enter it again) |
+| cron `expiry` | every `1h`, export `on_cron_expiry` | contract | view purges expired sessions, door failures after 24 h and the mail log after 90 days; deliver adds reminders and closing |
 | cron `retention` | every `24h`, export `on_cron_retention` | contract | stub by scaffold; deletion by deliver |
-| hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view |
+| hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view (door, closed notice, grid, single file, owner preview, find) |
+| hook `render.head` | `/galleries` and `/g/*` | view | adds `<meta name="robots" content="noindex, nofollow">`; no host call |
+| manifest `render_page.full_blocks` | `true` | view | keeps the kit's find heading and intro when the plugin fills the block |
+| manifest `limits.hook_timeouts_ms` `render.page` | `2000` | view | pages make up to two db and two `media.sign` calls |
 | hook `http_handle` | routes of section 6 | scaffold | |
 
 ## 8. Settings and tables
@@ -160,15 +165,17 @@ Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases 
 
 | Name | Holds | Phase | Notes |
 |---|---|---|---|
-| `cg_galleries` | gallery, client name and email, entry id, access, PIN hash, limits, dates, message | scaffold | |
+| `cg_galleries` | gallery, client name and email, entry id and entry address (`entry_url`), access, PIN hash, limits, dates, message | scaffold | |
 | `cg_sets` | ordered private folders of a gallery | scaffold | one folder belongs to one gallery |
+| `cg_files` | files of each set in order, file name | view | refreshed at save |
 | `cg_visitors` | visitor email or link visitor, first and last seen, unsubscribed | scaffold | used from view |
 | `cg_sessions` | session token hash, gallery, visitor, password version, expiry | scaffold | used from view |
 | `cg_picks` | picks per list | scaffold | used from proof |
 | `cg_notes` | notes per file | scaffold | used from proof |
 | `cg_sends` | sent picks with message and time | scaffold | used from proof |
 | `cg_downloads` | downloads log: visitor, file or bundle, size, time | scaffold | used from deliver |
-| `cg_mail_log` | mails sent, kept 90 days | scaffold | used from view (find) |
+| `cg_mail_log` | mails sent, kept 90 days | scaffold | used from view |
+| `cg_find_limits` | one row per address hash, one find mail per hour by atomic upsert, purged after 1 h | view | used from view (find) |
 | `cg_door_fails` | per-gallery wrong password and PIN counter, 24 h | scaffold | used from view |
 
 ## 9. Mail templates

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -26,6 +27,7 @@ type entryResult struct {
 	Slug   string `json:"slug"`
 	Path   string `json:"path"`
 	Status string `json:"status"`
+	URL    string `json:"url"`
 }
 
 var (
@@ -58,32 +60,32 @@ func newCode() (string, error) {
 // failure leaves an entry the gallery row knows, so gallery delete can find it.
 // On errURLPattern or errSlugTaken the draft is already deleted. A non-empty
 // id with an error means the entry still exists and is linked: the caller
-// removes it. Only the fixed name, the code and the fixed attributes reach core.
-func createEntry(code string, link func(id string) error) (id string, err error) {
+// removes it. url is the published address of the entry. Only the fixed name, the code and the fixed attributes reach core.
+func createEntry(code string, link func(id string) error) (id, url string, err error) {
 	var res entryResult
 	err = callHost(sdk.FnEntitiesCreate, map[string]any{
 		"name": entryName, "slug": code, "status": "draft", "attributes": entryAttrs,
 	}, &res)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if res.Slug != code {
 		_ = deleteEntry(res.ID)
-		return "", errSlugTaken
+		return "", "", errSlugTaken
 	}
 	if res.Path != "/g/"+code {
 		_ = deleteEntry(res.ID)
-		return "", errURLPattern
+		return "", "", errURLPattern
 	}
 	if err := link(res.ID); err != nil {
 		_ = deleteEntry(res.ID)
-		return "", err
+		return "", "", err
 	}
 	var published entryResult
 	if err := callHost(sdk.FnEntitiesUpdate, map[string]any{"id": res.ID, "status": "published"}, &published); err != nil {
-		return res.ID, err
+		return res.ID, "", err
 	}
-	return res.ID, nil
+	return res.ID, published.URL, nil
 }
 
 // deleteEntry deletes the entry; not_found counts as deleted.
@@ -93,4 +95,15 @@ func deleteEntry(id string) error {
 		return nil
 	}
 	return err
+}
+
+// storeEntryURL keeps the entry address for find mails when it is absolute;
+// a relative path (no site address set) is stored as none. A failure is
+// ignored: the gallery then gets no find mail.
+func storeEntryURL(id int64, url string) {
+	var v any
+	if strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://") {
+		v = url
+	}
+	_ = dbExec(sqlGalleryEntryURL, id, v)
 }

@@ -76,6 +76,9 @@ func TestPGCreateAndDeleteGallery(t *testing.T) {
 		t.Fatalf("delete: %d %v", code, body)
 	}
 	for _, tbl := range contractTables {
+		if tbl == "cg_find_limits" { // keyed by address hash, no gallery column
+			continue
+		}
 		if n := galleryRows(t, e, tbl, a); n != 0 {
 			t.Errorf("%s: %d rows of the deleted gallery left", tbl, n)
 		}
@@ -140,4 +143,32 @@ func TestPGURLPatternLeavesNothing(t *testing.T) {
 			t.Errorf("%s: %d rows", tbl, n)
 		}
 	}
+}
+
+// TestPGFilesSyncOnCreateAndUpdate checks create fills cg_files in order and update replaces the rows.
+func TestPGFilesSyncOnCreateAndUpdate(t *testing.T) {
+	e := openPG(t)
+	pgGalleryHost(e, map[string]int{"big": 250, "other": 3})
+	id, code, body := pgCreate(t, "Sync", "Big")
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	check := func(want int64) {
+		t.Helper()
+		if n := count(t, e, `SELECT count(*) FROM cg_files WHERE gallery_id = $1`, id); n != want {
+			t.Fatalf("files = %d, want %d", n, want)
+		}
+		if n := count(t, e, `SELECT count(*) FROM (SELECT pos - row_number() OVER (PARTITION BY set_id ORDER BY pos) AS d FROM cg_files WHERE gallery_id = $1) x WHERE d <> -1`, id); n != 0 {
+			t.Fatalf("pos not contiguous from 0: %d", n)
+		}
+	}
+	check(250)
+	if n := count(t, e, `SELECT count(*) FROM cg_galleries WHERE id = $1 AND entry_url LIKE 'https://%'`, id); n != 1 {
+		t.Errorf("entry_url not stored")
+	}
+	code, body = postUpdate(t, strconv.FormatInt(id, 10), asOwner, createBody(map[string]any{"title": "Sync", "sets": []string{"Other"}, "cover_media_id": ""}))
+	if code != http.StatusOK {
+		t.Fatalf("update: %d %v", code, body)
+	}
+	check(3)
 }

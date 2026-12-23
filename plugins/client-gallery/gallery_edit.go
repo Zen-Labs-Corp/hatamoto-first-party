@@ -154,7 +154,7 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if pinMissing(&in, cur.HasPIN) {
 		return badRequest(pinRequiredMsg)
 	}
-	infos, files, msg, err := checkSets(in.Sets, id)
+	infos, files, items, msg, err := checkSets(in.Sets, id)
 	if err != nil {
 		return unavailable()
 	}
@@ -191,6 +191,9 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		case err == nil:
 			return notFound()
 		}
+		return unavailable()
+	}
+	if syncFiles(id, items) != nil {
 		return unavailable()
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": id})

@@ -22,10 +22,10 @@ func noHostCalls(t *testing.T) {
 	}
 }
 
-// TestRenderPageStubPassesThrough checks the page filter returns its input and calls nothing.
-func TestRenderPageStubPassesThrough(t *testing.T) {
+// TestRenderPageOtherPathPassesThrough checks a path outside /g/ and /galleries comes back unchanged with no host call.
+func TestRenderPageOtherPathPassesThrough(t *testing.T) {
 	noHostCalls(t)
-	in := sdk.PageContext{Path: "/g/abc", Blocks: []sdk.Block{{ID: "b1", Type: "text"}, {ID: "b2", Type: "image"}}}
+	in := sdk.PageContext{Path: "/gallery", Blocks: []sdk.Block{{ID: "b1", Type: "text"}, {ID: "b2", Type: "image"}}}
 	raw, _ := json.Marshal(in)
 	out, err := guest.Handle(sdk.RenderPage.Export(), raw)
 	if err != nil {
@@ -40,13 +40,36 @@ func TestRenderPageStubPassesThrough(t *testing.T) {
 	}
 }
 
-// TestCronStubsMakeNoHostCall checks both cron jobs do nothing yet.
-func TestCronStubsMakeNoHostCall(t *testing.T) {
+// TestRetentionStubMakesNoHostCall checks the retention job does nothing yet.
+func TestRetentionStubMakesNoHostCall(t *testing.T) {
 	noHostCalls(t)
-	for _, name := range []string{"expiry", "retention"} {
-		if _, err := guest.Handle(guest.CronExport(name), []byte(`{"name":"`+name+`"}`)); err != nil {
-			t.Errorf("%s: %v", name, err)
+	if _, err := guest.Handle(guest.CronExport("retention"), []byte(`{"name":"retention"}`)); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestExpiryPurges checks the expiry job runs its four DELETEs and goes on after an error.
+func TestExpiryPurges(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "cg_door_fails") {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "boom"}
 		}
+		return "null", nil
+	}
+	if _, err := guest.Handle(guest.CronExport("expiry"), []byte(`{"name":"expiry"}`)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cg_sessions", "cg_door_fails", "cg_find_limits", "cg_mail_log"}
+	got := h.fnCalls(sdk.FnDBExec)
+	if len(got) != len(want) {
+		t.Fatalf("db.exec calls = %d, want 4", len(got))
+	}
+	for i, c := range got {
+		if !strings.HasPrefix(c.sql, "DELETE FROM "+want[i]) {
+			t.Errorf("call %d: %q", i, c.sql)
+		}
+		assertGuardWords(t, c.sql)
 	}
 }
 
@@ -70,6 +93,9 @@ func TestPublicAndLaterRoutes404(t *testing.T) {
 	}
 	n := 0
 	for _, r := range m.Routes {
+		if r.Method == "POST" && (r.Path == "/door/{code}" || r.Path == "/find") {
+			continue // built: door_test.go, find_test.go
+		}
 		if !r.Public && !later[r.Method+" "+r.Path] {
 			continue
 		}
@@ -83,7 +109,7 @@ func TestPublicAndLaterRoutes404(t *testing.T) {
 			t.Errorf("%s %s: status %d err %v", r.Method, r.Path, res.Status, err)
 		}
 	}
-	if n != 18 {
-		t.Errorf("checked %d routes, want 18", n)
+	if n != 16 {
+		t.Errorf("checked %d routes, want 16", n)
 	}
 }

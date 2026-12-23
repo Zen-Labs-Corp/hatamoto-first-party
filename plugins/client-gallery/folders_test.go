@@ -13,7 +13,7 @@ import (
 func privateFiles(n int) []map[string]any {
 	items := make([]map[string]any, n)
 	for i := range items {
-		items[i] = map[string]any{"id": "m" + strconv.Itoa(i), "filename": "f" + strconv.Itoa(i) + ".jpg"}
+		items[i] = map[string]any{"id": "m" + strconv.Itoa(i), "filename": "f" + strconv.Itoa(i) + ".jpg", "mime_type": "image/jpeg"}
 	}
 	return items
 }
