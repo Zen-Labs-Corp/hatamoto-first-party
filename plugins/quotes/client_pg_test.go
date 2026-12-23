@@ -94,3 +94,182 @@ func TestPGAcceptanceConstraints(t *testing.T) {
 		t.Error("a follow-up was claimed twice")
 	}
 }
+
+// pgSendV2 seeds a second sent version for a quote that has a sent version 1.
+func pgSendV2(t *testing.T, e *pgEnvT, id int64) {
+	t.Helper()
+	if ok, err := saveDraft(id, 0, draftInput{ValidUntil: "2027-01-14", Lines: []quoteLine{{Description: "Blueprint", QtyH: 100, UnitPriceMinor: 1200}}}); err != nil || !ok {
+		t.Fatalf("save v2 = %v, %v", ok, err)
+	}
+	if ok, err := freezeDraft(pgFreeze(id, 1, "quoted", 2, newToken())); err != nil || !ok {
+		t.Fatalf("freeze v2 = %v, %v", ok, err)
+	}
+}
+
+func versionHashOf(t *testing.T, id int64, version int) string {
+	t.Helper()
+	var v *quoteVersion
+	if err := dbJSON(sentVersionSQL, &v, id, version); err != nil || v == nil {
+		t.Fatalf("sent version = %v, %v", v, err)
+	}
+	return v.Hash
+}
+
+func pgAcceptIn(t *testing.T, id int64, state string, deposit int64) acceptIn {
+	return acceptIn{QuoteID: id, Version: 1, VersionHash: versionHashOf(t, id, 1), State: state, Ticked: []int{}, TypedName: "Priya Shah",
+		NoticeText: "notice", TotalMinor: 1200, DepositMinor: deposit, Currency: "GBP",
+		At: time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)}
+}
+
+func TestPGAcceptFlow(t *testing.T) {
+	e := openPG(t)
+	id := sentQuote(t, e)
+	at := time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC)
+
+	// Ticks are saved on a draft; a later save replaces them.
+	if ok, err := saveTicks(id, 1, []int{}, at); err != nil || !ok {
+		t.Fatalf("saveTicks = %v, %v", ok, err)
+	}
+	if ok, err := saveTicks(id, 1, []int{}, at); err != nil || !ok {
+		t.Fatalf("saveTicks again = %v, %v", ok, err)
+	}
+	if ok, _ := saveTicks(id, 2, []int{}, at); ok {
+		t.Error("ticks were saved for a version that is not sent")
+	}
+	token := newToken()
+	if ok, err := setToken(id, hashToken(token)); err != nil || !ok {
+		t.Fatalf("setToken = %v, %v", ok, err)
+	}
+	cq, err := loadClient(token)
+	if err != nil || cq == nil || cq.Latest == nil || cq.Latest.Version != 1 || cq.Acceptance == nil ||
+		cq.Acceptance.State != "draft" || cq.Payment != nil || cq.RequestStatus != "quoted" || cq.CustomerEmail != "priya@example.com" {
+		t.Fatalf("loadClient = %+v, %v", cq, err)
+	}
+
+	// A wrong hash changes nothing.
+	bad := pgAcceptIn(t, id, "pending", 240)
+	bad.VersionHash = strings.Repeat("b", 64)
+	if ok, err := recordAcceptance(bad); err != nil || ok {
+		t.Errorf("accept with a wrong hash = %v, %v", ok, err)
+	}
+
+	// Pending: the status stays quoted and a customer event is added.
+	pend := pgAcceptIn(t, id, "pending", 240)
+	if ok, err := recordAcceptance(pend); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'quoted'`); n != 1 {
+		t.Errorf("request status changed on a pending acceptance")
+	}
+	if n := count(t, e, `SELECT count(*) FROM request_events WHERE actor = 'customer' AND from_status = 'quoted' AND to_status = 'quoted' AND reason = 'Accepted, deposit pending'`); n != 1 {
+		t.Errorf("pending events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM acceptances WHERE state = 'pending' AND typed_name = 'Priya Shah' AND accepted_at = $1::timestamptz AND notice_text = 'notice'`, pend.At); n != 1 {
+		t.Errorf("stored acceptance rows = %d, want 1", n)
+	}
+	if ok, err := recordAcceptance(pend); err != nil || ok {
+		t.Errorf("second accept = %v, %v", ok, err)
+	}
+	if ok, _ := saveTicks(id, 1, []int{}, at); ok {
+		t.Error("ticks changed after accepting")
+	}
+	cq, err = loadClient(token)
+	if err != nil || cq.Acceptance == nil || cq.Acceptance.State != "pending" || cq.Acceptance.AcceptedAt == "" {
+		t.Errorf("loadClient after accepting = %+v, %v", cq, err)
+	}
+}
+
+func TestPGAcceptWithoutDepositMovesRequest(t *testing.T) {
+	e := openPG(t)
+	id := sentQuote(t, e)
+	in := pgAcceptIn(t, id, "accepted", 0)
+	if ok, err := recordAcceptance(in); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'accepted' AND updated_at = $1::timestamptz`, in.At); n != 1 {
+		t.Errorf("request not accepted at the clock time")
+	}
+	if n := count(t, e, `SELECT count(*) FROM request_events WHERE actor = 'customer' AND to_status = 'accepted'`); n != 1 {
+		t.Errorf("accepted events = %d, want 1", n)
+	}
+}
+
+func TestPGAcceptStaleVersionWritesNothing(t *testing.T) {
+	e := openPG(t)
+	id := sentQuote(t, e)
+	in := pgAcceptIn(t, id, "pending", 240) // version 1 hash, taken before v2 exists
+	pgSendV2(t, e, id)
+	if ok, err := recordAcceptance(in); err != nil || ok {
+		t.Fatalf("accept of a superseded version = %v, %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM acceptances`); n != 0 {
+		t.Errorf("acceptances = %d, want 0", n)
+	}
+	if ok, _ := saveTicks(id, 1, []int{}, in.At); ok {
+		t.Error("ticks saved for a superseded version")
+	}
+}
+
+func TestPGDeclineAsk(t *testing.T) {
+	e := openPG(t)
+	id := sentQuote(t, e)
+	at := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
+	if ok, err := recordAsk(id, askReason("Can you start in March?"), at); err != nil || !ok {
+		t.Fatalf("ask = %v, %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'quoted'`); n != 1 {
+		t.Error("an ask changed the status")
+	}
+	if n := count(t, e, `SELECT count(*) FROM request_events WHERE actor = 'customer' AND reason LIKE 'Asked for a change: %'`); n != 1 {
+		t.Errorf("ask events = %d, want 1", n)
+	}
+	reason, _ := declineText("price", "too much")
+	if ok, err := recordDecline(id, reason, at); err != nil || !ok {
+		t.Fatalf("decline = %v, %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'lost' AND lost_reason = $1::text`, reason); n != 1 {
+		t.Error("request not lost with the reason")
+	}
+	if ok, err := recordDecline(id, reason, at); err != nil || ok {
+		t.Errorf("second decline = %v, %v", ok, err)
+	}
+	if ok, _ := recordAsk(id, "again", at); ok {
+		t.Error("a question was recorded on a lost request")
+	}
+}
+
+func TestPGPaymentAttempts(t *testing.T) {
+	e := openPG(t)
+	id := sentQuote(t, e)
+	in := pgAcceptIn(t, id, "pending", 240)
+	pay := paymentIn{AcceptanceID: 0, Attempt: 0, SessionID: "cs_test_1", CheckoutURL: "https://checkout.stripe.com/c/pay/cs_test_1",
+		AmountMinor: 240, Currency: "GBP", ExpiresAt: in.At.Add(time.Hour), At: in.At}
+
+	// A draft acceptance takes no payment.
+	if ok, err := saveTicks(id, 1, []int{}, in.At); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	pay.AcceptanceID = count(t, e, `SELECT id FROM acceptances`)
+	if ok, err := recordPayment(pay); err != nil || ok {
+		t.Errorf("payment on a draft = %v, %v", ok, err)
+	}
+	if ok, err := recordAcceptance(in); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	if n, err := paymentAttempts(pay.AcceptanceID); err != nil || n != 0 {
+		t.Fatalf("attempts = %d, %v", n, err)
+	}
+	if ok, err := recordPayment(pay); err != nil || !ok {
+		t.Fatalf("payment = %v, %v", ok, err)
+	}
+	if ok, err := recordPayment(pay); err != nil || ok {
+		t.Errorf("same attempt twice = %v, %v", ok, err)
+	}
+	pay.Attempt, pay.SessionID = 1, "cs_test_2"
+	if ok, err := recordPayment(pay); err != nil || !ok {
+		t.Errorf("attempt 1 = %v, %v", ok, err)
+	}
+	if n, _ := paymentAttempts(pay.AcceptanceID); n != 2 {
+		t.Errorf("attempts = %d, want 2", n)
+	}
+}
