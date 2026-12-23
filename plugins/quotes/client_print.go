@@ -54,6 +54,15 @@ func serveClientPrint(r sdk.HTTPRequest) sdk.HTTPResponse {
 	pv.Subtotal, pv.Tax, pv.Total = formatMoney(t.SubtotalMinor, cur), formatMoney(t.TaxMinor, cur), formatMoney(t.TotalMinor, cur)
 	pv.Deposit, pv.ShowDeposit = formatMoney(t.DepositMinor, cur), t.DepositMinor > 0
 	pv.Business = siteTitle()
+	if a := cq.Acceptance; a != nil {
+		pv.Accepted, pv.AcceptedBy, pv.AcceptedAt = true, a.TypedName, acceptedAtText(a.AcceptedAt, siteZone())
+		if a.EarlyStart {
+			pv.EarlyText = a.EarlyStartText
+			if pv.EarlyText == "" {
+				pv.EarlyText = "yes"
+			}
+		}
+	}
 	body, err := renderPrint(pv)
 	if err != nil {
 		return unavailable()

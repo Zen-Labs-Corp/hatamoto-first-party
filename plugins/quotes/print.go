@@ -28,6 +28,9 @@ type printView struct {
 	TaxLabel                          string
 	IncludesTax, ShowTax, ShowDeposit bool
 	Terms, Notice                     string
+	// The acceptance record, set on an accepted customer copy.
+	Accepted                          bool
+	AcceptedBy, AcceptedAt, EarlyText string
 }
 
 // formatQty writes hundredths as a quantity: 1400 is "14", 150 is "1.5".
@@ -165,7 +168,10 @@ tr { break-inside: avoid }
 <div class="text">{{.Terms}}</div>
 {{end}}{{if .Notice}}<h2>Cancellation</h2>
 <div class="text">{{.Notice}}</div>
-{{end}}</body></html>
+{{end}}{{if .Accepted}}<h2>Acceptance</h2>
+<p>Accepted by {{.AcceptedBy}} on {{.AcceptedAt}}.</p>
+{{if .EarlyText}}<p>Early start requested: {{.EarlyText}}</p>
+{{end}}{{end}}</body></html>
 `))
 
 // renderPrint is the standalone A4 document of one quote version.

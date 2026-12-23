@@ -61,3 +61,19 @@ func TestClientPrintFitsAPhone(t *testing.T) {
 		}
 	}
 }
+
+func TestClientPrintShowsTheAcceptanceRecord(t *testing.T) {
+	e := newClientEnv(t, `{"id":3,"version":2,"state":"accepted","ticked":[4],"typed_name":"Priya Shah","accepted_at":"2027-01-09T10:30:00Z","early_start":true,"early_start_text":"Start before the cancellation period ends."}`)
+	e.status = "accepted"
+	body := e.printReq(e.token).Body
+	for _, want := range []string{"Accepted by Priya Shah on 9 Jan, 10:30.", "Early start requested: Start before the cancellation period ends."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("print lacks %q", want)
+		}
+	}
+	e = newClientEnv(t, `{"id":3,"version":2,"state":"accepted","ticked":[4],"typed_name":"Priya Shah","accepted_at":"2027-01-09T10:30:00Z"}`)
+	e.status = "accepted"
+	if body := e.printReq(e.token).Body; strings.Contains(body, "Early start") {
+		t.Error("early start shown when not ticked")
+	}
+}
