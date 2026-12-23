@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "title": "Project",
+  "description": "A finished piece of work with before and after photos.",
+  "properties": {
+    "pairs": {
+      "type": "array",
+      "title": "Before and after",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "before": { "type": "string", "title": "Before", "x-hm-field": "image" },
+          "after": { "type": "string", "title": "After", "x-hm-field": "image" },
+          "caption": { "type": "string", "title": "Caption", "x-hm-field": "plaintext" }
+        }
+      }
+    },
+    "service": {
+      "type": "string",
+      "title": "Service",
+      "description": "Slug of a service entry.",
+      "x-hm-field": "plaintext"
+    },
+    "area": {
+      "type": "string",
+      "title": "Area",
+      "description": "Slug of a service-area entry.",
+      "x-hm-field": "plaintext"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "finished_on": {
+      "type": "string",
+      "title": "Finished on",
+      "format": "date"
+    },
+    "consent_recorded": {
+      "type": "boolean",
+      "title": "Customer agreed to publish",
+      "description": "For your records; themes never print it."
+    }
+  },
+  "x-hm-order": ["pairs", "service", "area", "summary", "finished_on", "consent_recorded"]
+}
