@@ -3,6 +3,7 @@
 <form action="/p/cart/checkout" method="post"><label>Deliver to <select name="country"><option value="GB">GB</option><option value="US" selected>US</option></select></label> <button class="cart-button" type="submit" name="do" value="country">Update</button></form>
 <form action="/p/cart/checkout" method="post">
 <label class="cart-email">Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+<label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
 <label class="cart-method"><input type="radio" name="method" value="rate:4:gnd" checked> Ground · £15.00 <span>3-5 working days</span></label>
 <label>Region <select class="cart-region" name="region"><option value="">Choose a region</option><option value="CA">California</option><option value="TX">Texas</option></select></label>
 <label class="cart-method"><input type="radio" name="method" value="pickup:9"> Collect from Harrow Lane · free <span>14 Harrow Lane, about 2 hours</span></label>

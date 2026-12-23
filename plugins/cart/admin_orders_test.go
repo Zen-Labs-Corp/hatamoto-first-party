@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -1128,4 +1129,75 @@ func TestAdminOrderDetailGiftCard(t *testing.T) {
 	if strings.Contains(body, "code_hash") || strings.Contains(body, strings.Repeat("a", 64)) {
 		t.Error("detail holds a code hash")
 	}
+}
+
+func TestPGAdminOrdersNotPaidTab(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	at := func(id int64, age string) {
+		seed(t, e, `UPDATE orders SET created_at = $2::timestamptz - $3::interval WHERE id = $1`, id, stamp(now()), age)
+	}
+	sent, sentTok := seedOrder(t, e, seedOrd{Status: "expired", Hold: "released", Email: "paid@example.com", Lines: []seedLine{{"p1", "", 2, true, 0}}})
+	seed(t, e, `UPDATE orders SET email = NULL, checkout_email = 'Sam@Example.test', remind_consent_at = now() WHERE id = $1`, sent)
+	at(sent, "2 days")
+	seed(t, e, `INSERT INTO carts (id, created_at, updated_at) VALUES ($1, now(), now())`, sentTok)
+	seed(t, e, `INSERT INTO reminders (cart_id, email, consent_at, sent_at) VALUES ($1, 'Sam@Example.test', now(), $2::timestamptz)`, sentTok, "2027-01-01T09:00:00Z")
+	cancelled, _ := seedOrder(t, e, seedOrd{Status: "cancelled", Hold: "released", Paid: -1})
+	seed(t, e, `UPDATE orders SET paid_at = NULL, paid_amount = NULL, number = NULL, email = NULL, checkout_email = '' WHERE id = $1`, cancelled)
+	at(cancelled, "1 day")
+	waiting, _ := seedOrder(t, e, seedOrd{Status: "expired", Hold: "released"})
+	seed(t, e, `UPDATE orders SET checkout_email = 'late@example.test', remind_consent_at = now() WHERE id = $1`, waiting)
+	at(waiting, "3 hours")
+	old, _ := seedOrder(t, e, seedOrd{Status: "expired", Hold: "released"})
+	at(old, "31 days")
+	paidThenCancelled, _ := seedOrder(t, e, seedOrd{Status: "cancelled", Hold: "released"}) // keeps its paid_at
+	at(paidThenCancelled, "1 day")
+	seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"})
+	seedOrder(t, e, seedOrd{}) // a paid order
+
+	for _, role := range []string{"editor", "owner"} {
+		code, m, body := adminCall(t, "GET", "/admin/orders", role, 0, map[string]string{"tab": "not_paid"}, "")
+		if code != 200 || !sameIDs(rowIDs(m), waiting, cancelled, sent) {
+			t.Fatalf("%s: not_paid = %d %s", role, code, body)
+		}
+	}
+	_, m, body := adminCall(t, "GET", "/admin/orders", "editor", 0, map[string]string{"tab": "not_paid"}, "")
+	rows := m["rows"].([]any)
+	byID := map[int64]map[string]any{}
+	for _, r := range rows {
+		row := r.(map[string]any)
+		byID[int64(row["id"].(float64))] = row
+	}
+	s := byID[sent]
+	if s["email"] != "Sam@Example.test" || s["reminder"] != "sent" || !sameInstant(s["reminder_sent_at"], "2027-01-01T09:00:00Z") || s["items"] != 2.0 || s["status"] != "expired" || s["total"] != 2495.0 || s["ref"] != "" {
+		t.Errorf("sent row = %v", s)
+	}
+	if txt, _ := s["item_text"].(string); !strings.Contains(txt, "× 2") {
+		t.Errorf("item_text = %q", txt)
+	}
+	if byID[waiting]["reminder"] != "waiting" || byID[waiting]["email"] != "late@example.test" || byID[cancelled]["reminder"] != nil || byID[cancelled]["status"] != "cancelled" {
+		t.Errorf("rows = %v", byID)
+	}
+	for _, k := range []string{"token", "cart_id", "stripe_session_id", "payment_intent", "pi_test_", "cs_test_", sentTok} {
+		if strings.Contains(body, k) {
+			t.Errorf("a Not paid row holds %q", k)
+		}
+	}
+	// A newer order on the cart takes the reminder state: only the newest order of a cart shows it.
+	seed(t, e, `UPDATE orders SET cart_id = $2 WHERE id = $1`, waiting, sentTok)
+	_, m, _ = adminCall(t, "GET", "/admin/orders", "owner", 0, map[string]string{"tab": "not_paid"}, "")
+	for _, r := range m["rows"].([]any) {
+		row := r.(map[string]any)
+		if int64(row["id"].(float64)) == sent && row["reminder"] != nil {
+			t.Errorf("an older order of the cart shows the reminder: %v", row)
+		}
+	}
+	assertGuardWords(t, sqlTabNotPaid)
+}
+
+// sameInstant compares a JSON timestamp with an RFC 3339 one, whatever zone the database printed.
+func sameInstant(got any, want string) bool {
+	g, _ := got.(string)
+	a, err1 := time.Parse(time.RFC3339, g)
+	b, err2 := time.Parse(time.RFC3339, want)
+	return err1 == nil && err2 == nil && a.Equal(b)
 }

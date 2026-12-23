@@ -37,6 +37,11 @@ const (
 	routeDiscount       = "/discount"
 	routeGiftCard       = "/gift-card"
 	routeGiftCardApply  = "/gift-card/apply"
+	routeAlert          = "/alert"
+	routeAlertConfirm   = "/alert/confirm"
+	routeUnsubscribe    = "/remind/unsubscribe"
+	pathUnsubscribe     = "/unsubscribe" // kit pages of the recovery mail links (section 26)
+	pathAlert           = "/alert"
 	routeAdminDiscounts = "/admin/discounts"
 
 	routeDL           = "/dl/{id}"
@@ -63,6 +68,7 @@ const (
 	fieldGiftMsg        = "gc_msg"
 	fieldGiftOn         = "gc_on"
 	fieldConsentDigital = "consent_digital"
+	fieldRemind         = "remind"
 
 	cookieCart   = "cart"
 	cookieMsg    = "msg"
@@ -185,6 +191,7 @@ const (
 	sDownloadLimit  = "download_limit"
 	sDownloadDays   = "download_days"
 	sGiftExpiry     = "gift_card_expiry_months"
+	sRemindAfter    = "remind_after_minutes"
 	sFeedEnabled    = "feed_enabled"
 
 	// tax_mode values.
@@ -250,6 +257,9 @@ const (
 	mailGiftCardSent       = "gift_card_sent"
 	mailGiftCardReceipt    = "gift_card_receipt"
 	mailOwnerGiftAlarm     = "owner_gift_card_alarm"
+	mailCheckoutReminder   = "checkout_reminder"
+	mailStockAlertConfirm  = "stock_alert_confirm"
+	mailStockAlertBack     = "stock_alert_back"
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.
@@ -258,6 +268,12 @@ const (
 	mailOrderCollected = "order_collected"
 	mailOrderRefunded  = "order_refunded"
 	mailOrderCancelled = "order_cancelled"
+
+	// Checkout reminders and back in stock alerts (CONTRACT.md sections 24 and 25).
+	maxRecoveryMailsHour = 120 // checkout_reminder, stock_alert_back and stock_alert_confirm together per hour
+	maxAlertMailsHour    = 20  // stock_alert_confirm per hour
+	maxAlertPending      = 500 // stock alert rows still waiting for their confirm mail
+	restoreDays          = 7   // how long after the send the restore link works
 
 	// Variant kinds, the files of one variant and the download links (section 25).
 	kindPhysical       = "physical"

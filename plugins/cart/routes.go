@@ -81,6 +81,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "GET" && (r.Pattern == routeDL || (r.Pattern == "" && strings.HasPrefix(r.Path, dlPathPrefix))) {
 		return downloadRoute(r), nil
 	}
+	// The one-click unsubscribe comes from a mail provider: no cookie, a token in the query.
+	if r.Method == "POST" && (r.Pattern == routeUnsubscribe || (r.Pattern == "" && r.Path == routeUnsubscribe)) {
+		return unsubscribeRoute(r), nil
+	}
 	if isAdmin(r) {
 		return serveAdmin(r), nil
 	}
@@ -114,6 +118,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return balanceCheck(f, c[cookieCart]) }
 	case pattern == routeGiftCardApply:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return applyGiftCard(f, c[cookieCart]) }
+	case pattern == routeAlert:
+		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return alertSignup(f) }
+	case pattern == routeAlertConfirm:
+		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return alertConfirm(f) }
 	case pattern == routeCheckout:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return checkout(f, c[cookieCart]) }
 	case pattern == routePay:

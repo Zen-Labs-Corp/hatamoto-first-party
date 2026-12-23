@@ -214,6 +214,7 @@ var msgText = map[string]string{
 	"gcnone":   "We could not find a card with that code.",
 	"gctax":    "With automatic tax, a gift card must pay the whole order.",
 	"gcdate":   "Choose a send date within the next 365 days.",
+	"alertok":  "If that address can be notified, we have sent a message to confirm.",
 	"error":    "Something went wrong. Please try again.",
 }
 
@@ -250,6 +251,8 @@ func messageForCur(code string, n int, cur string) string {
 			return fmt.Sprintf(text, cartmath.Decimal(int64(n), cur))
 		}
 		return fmt.Sprintf(text, cartmath.Full(int64(n), cur))
+	case code == "alertok" && n == 1:
+		return "Thank you. We will email you once when it is back in stock."
 	case strings.Contains(text, "%d"):
 		return fmt.Sprintf(text, n)
 	}

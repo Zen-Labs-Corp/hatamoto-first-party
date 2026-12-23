@@ -103,7 +103,7 @@ func TestMailTextEmptyKeepsDoc(t *testing.T) {
 	}
 	a, _, _ := d.out()
 	b, _, _ := got.out()
-	if a != b {
+	if !reflect.DeepEqual(a, b) {
 		t.Errorf("out differs: %#v vs %#v", a, b)
 	}
 }
@@ -157,8 +157,8 @@ func TestShopLabel(t *testing.T) {
 }
 
 func TestMailInfos(t *testing.T) {
-	if len(mailInfos) != 18 {
-		t.Fatalf("%d emails, want 18", len(mailInfos))
+	if len(mailInfos) != 21 {
+		t.Fatalf("%d emails, want 21", len(mailInfos))
 	}
 	if i, ok := mailInfoOf(mailOwnerLowStock); !ok || i.To != "owner" {
 		t.Errorf("owner_low_stock = %v %v", i, ok)

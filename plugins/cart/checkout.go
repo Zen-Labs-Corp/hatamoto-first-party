@@ -408,7 +408,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	}
 
 	o := newOrder{CartID: id, Method: c.Method, Country: country, Region: region, Currency: f.Currency,
-		Items: b.Items, DigitalConsent: consent, Untracked: f.NewStock == "untracked", HoldUntil: now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)}
+		Items: b.Items, DigitalConsent: consent, RemindConsent: form.Get(fieldRemind) == "1", Untracked: f.NewStock == "untracked", HoldUntil: now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)}
 	if o.Token, err = newToken(); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}

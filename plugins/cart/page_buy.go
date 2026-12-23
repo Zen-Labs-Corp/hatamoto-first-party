@@ -154,6 +154,9 @@ func buyContentFor(pr product, stock map[string]int, s settings, inCart int, msg
 		}
 	}
 	c["stock_text"] = strings.Join(low, "; ")
+	if a := alertContent(pr, stock, s); a != nil {
+		c["alert"] = a
+	}
 
 	var rules []string
 	if pr.PickupOnly {

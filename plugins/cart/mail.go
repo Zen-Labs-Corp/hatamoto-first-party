@@ -62,6 +62,7 @@ func mailCron(budget time.Duration) {
 		}
 		logLine("cart mail drain failed: " + code)
 	}
+	recoverMail(over)
 }
 
 func logLine(msg string) {
@@ -69,7 +70,11 @@ func logLine(msg string) {
 }
 
 // outMail is one message, ready for mail.send.
-type outMail struct{ To, Subject, Text, HTML string }
+// Headers is sent only when it is not empty (List-Unsubscribe of the recovery mail).
+type outMail struct {
+	To, Subject, Text, HTML string
+	Headers                 map[string]string
+}
 
 // plainText trims s and turns control characters into spaces; keepLines lets
 // line breaks and tabs stay.
@@ -108,12 +113,16 @@ func capBytes(s string, n int) string {
 
 // sendMail sends one message to one recipient. The subject is one line.
 func sendMail(m outMail) error {
-	return callHost(sdk.FnMailSend, map[string]any{
+	args := map[string]any{
 		"to":      []string{m.To},
 		"subject": capBytes(plainText(m.Subject, false), maxSubject),
 		"text":    m.Text,
 		"html":    m.HTML,
-	}, nil)
+	}
+	if len(m.Headers) > 0 {
+		args["headers"] = m.Headers
+	}
+	return callHost(sdk.FnMailSend, args, nil)
 }
 
 type queuedMail struct {

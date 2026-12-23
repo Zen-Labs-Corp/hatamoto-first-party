@@ -112,8 +112,8 @@ func TestRetainStatementGuardWords(t *testing.T) {
 			t.Errorf("a statement lacks %q", want)
 		}
 	}
-	if strings.Contains(sqlRetainOrders, "DELETE") {
-		t.Error("a use row must stay: it keeps counting")
+	if strings.Count(sqlRetainOrders, "DELETE") != 1 || !strings.Contains(sqlRetainOrders, "DELETE FROM reminders WHERE cart_id") {
+		t.Error("a use row must stay: it keeps counting; only the cart's reminder is deleted")
 	}
 	if strings.Contains(sqlRetainOrders, ";") || strings.Contains(sqlRetainOrders, "%") {
 		t.Error("not a finished single statement")

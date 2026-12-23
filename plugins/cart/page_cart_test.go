@@ -396,3 +396,111 @@ func TestCartPageDeadGiftCardShowsNoRow(t *testing.T) {
 		t.Error("a part card shows under Stripe Tax")
 	}
 }
+
+const restoredCart = "abcdefabcdefabcdefabcdefabcdefab"
+
+func restoreHost(t *testing.T, answer func(call) (string, error)) *routeHost {
+	h := cartHost(t, twoLines, "")
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlRestoreCart {
+			if answer == nil {
+				return `"` + restoredCart + `"`, nil
+			}
+			return answer(c)
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func restoreIn(token string) sdk.PageContext {
+	return sdk.PageContext{Path: "/cart", Query: map[string]string{"t": token}, Cookies: map[string]string{"cart": liveID}}
+}
+
+func TestRestoreCartSetsTheCookieAndShowsTheLines(t *testing.T) {
+	h := restoreHost(t, nil)
+	token := "0123456789abcdef0123456789abcdef"
+	out := runFilter(t, restoreIn(token))
+	var got *sdk.SetCookie
+	for i, c := range out.SetCookies {
+		if c.Name == cookieCart {
+			got = &out.SetCookies[i]
+		}
+	}
+	if got == nil || got.Value != restoredCart || got.MaxAge != cartMaxAge {
+		t.Fatalf("cookies = %+v", out.SetCookies)
+	}
+	if len(out.Blocks) != 1 || out.Blocks[0].Type != "cart_lines" {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	if !strings.Contains(renderSection(t, "cart_lines", out.Blocks[0].Content), "£14.00") {
+		t.Error("the lines are not priced from the entries")
+	}
+	var restore, lines []any
+	for _, c := range h.calls {
+		switch c.sql {
+		case sqlRestoreCart:
+			restore = c.args
+		case sqlCartLines:
+			lines = c.args
+		}
+		if c.fn == sdk.FnDBExec {
+			t.Errorf("a page view wrote: %.60s", c.sql)
+		}
+	}
+	if restore == nil || restore[0] != tokenHash(token) || restore[1] != stamp(now()) {
+		t.Errorf("restore args = %v", restore)
+	}
+	if lines == nil || lines[0] != restoredCart {
+		t.Errorf("the lines were read for %v, want the restored cart", lines)
+	}
+	// Opening the link again sets the same cookie again.
+	again := runFilter(t, restoreIn(token))
+	if c, ok := func() (sdk.SetCookie, bool) {
+		for _, c := range again.SetCookies {
+			if c.Name == cookieCart {
+				return c, true
+			}
+		}
+		return sdk.SetCookie{}, false
+	}(); !ok || c.Value != restoredCart {
+		t.Errorf("second open cookies = %+v", again.SetCookies)
+	}
+	assertGuardWords(t, sqlRestoreCart)
+}
+
+func TestRestoreCartChangesNothingForAnUnknownOrBrokenToken(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token  string
+		answer func(call) (string, error)
+		asked  bool
+	}{
+		"unknown":   {"0123456789abcdef0123456789abcdef", func(call) (string, error) { return "null", nil }, true},
+		"host down": {"0123456789abcdef0123456789abcdef", func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }, true},
+		"bad id":    {"0123456789abcdef0123456789abcdef", func(call) (string, error) { return `"nope"`, nil }, true},
+		"malformed": {"zz", nil, false},
+		"empty":     {"", nil, false},
+	} {
+		h := restoreHost(t, tc.answer)
+		out := runFilter(t, restoreIn(tc.token))
+		for _, c := range out.SetCookies {
+			if c.Name == cookieCart {
+				t.Errorf("%s: cart cookie set to %q", name, c.Value)
+			}
+		}
+		if len(out.Blocks) != 1 || out.Blocks[0].Type != "cart_lines" {
+			t.Errorf("%s: blocks = %+v", name, out.Blocks)
+		}
+		asked := false
+		for _, c := range h.calls {
+			asked = asked || c.sql == sqlRestoreCart
+			if c.sql == sqlCartLines && c.args[0] != liveID {
+				t.Errorf("%s: lines read for %v", name, c.args[0])
+			}
+		}
+		if asked != tc.asked {
+			t.Errorf("%s: restore asked = %v", name, asked)
+		}
+	}
+}

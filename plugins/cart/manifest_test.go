@@ -82,7 +82,7 @@ func TestManifestDiscovery(t *testing.T) {
 	eq("redirect_hosts", m.RedirectHosts, []string{"checkout.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
-	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card"})
+	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card", "/unsubscribe", "/alert"})
 	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/", "/collections/"})
 	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"})
 	eq("funcs", m.Funcs, []string{"availability"})
@@ -100,7 +100,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 55 {
+	if len(m.Routes) != 58 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -198,6 +198,11 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("route %d = %+v, want owner-only %s /admin/gift-cards", 53+i, r, method)
 		}
 	}
+	for i, path := range []string{"/remind/unsubscribe", "/alert", "/alert/confirm"} {
+		if r := m.Routes[55+i]; r.Method != "POST" || r.Path != path || !r.Public {
+			t.Errorf("route %d = %+v, want public POST %s", 55+i, r, path)
+		}
+	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
 		t.Errorf("cron = %v", m.Cron)
@@ -208,13 +213,13 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 34 {
-		t.Errorf("settings = %v, want 34 keys", keys)
+	if len(keys) != 35 {
+		t.Errorf("settings = %v, want 35 keys", keys)
 	}
 	eq("settings", keys, []string{
 		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "download_days", "download_limit", "feed_enabled", "gift_card_expiry_months", "hold_minutes",
 		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "order_prefix", "oversell_default", "owner_email", "prices_include_tax",
-		"retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
+		"remind_after_minutes", "retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
 		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",
 		"withdrawal", "withdrawal_days", "withdrawal_grace_days",
 	})

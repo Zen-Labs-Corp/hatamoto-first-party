@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,6 +168,7 @@ func TestPGAnonymiseClearsCheckoutEmailAndUseHash(t *testing.T) {
 	seedDiscountUse(t, e, byRetention, "AAA10")
 	seedDiscountUse(t, e, byErase, "BBB10")
 	seedDiscountUse(t, e, other, "CCC10")
+	seed(t, e, `UPDATE orders SET checkout_email = 'kim@example.org' WHERE id = $1`, other)
 
 	if err := retainOrders(never); err != nil {
 		t.Fatal(err)
@@ -187,7 +190,7 @@ func TestPGAnonymiseClearsCheckoutEmailAndUseHash(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM discounts WHERE uses = 1 AND once_per_email`); n != 3 {
 		t.Errorf("%d discounts keep their count, want 3", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM orders o JOIN discount_uses u ON u.order_id = o.id WHERE o.id = $1 AND o.checkout_email = 'sam@example.org' AND u.email_hash IS NOT NULL`, other); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM orders o JOIN discount_uses u ON u.order_id = o.id WHERE o.id = $1 AND o.checkout_email = 'kim@example.org' AND u.email_hash IS NOT NULL`, other); n != 1 {
 		t.Error("another person's order was touched")
 	}
 }
@@ -246,4 +249,98 @@ func TestPGEraseClearsGiftCardRecipients(t *testing.T) {
 	if !cardCleared(t, e, staff) || cardCleared(t, e, other) {
 		t.Error("the wrong cards were cleared")
 	}
+}
+
+func TestPGPruneRecoveryRows(t *testing.T) {
+	e := reminderSetup(t)
+	for _, c := range []string{"a", "b", "c", "d", "e", "f"} {
+		seed(t, e, `INSERT INTO carts (id, created_at, updated_at) VALUES ($1, now(), now())`, strings.Repeat(c, 32))
+	}
+	ago := func(d string) string { return `$1::timestamptz - interval '` + d + `'` }
+	seed(t, e, `INSERT INTO reminders (cart_id, email, consent_at, sent_at, unsubscribed_at) VALUES
+	  ('`+strings.Repeat("a", 32)+`', 'old-sent@example.test', `+ago("14 months")+`, `+ago("13 months")+`, NULL),
+	  ('`+strings.Repeat("b", 32)+`', 'new-sent@example.test', `+ago("2 months")+`, `+ago("1 month")+`, NULL),
+	  ('`+strings.Repeat("c", 32)+`', 'old-unsub@example.test', `+ago("14 months")+`, `+ago("14 months")+`, `+ago("13 months")+`),
+	  ('`+strings.Repeat("d", 32)+`', 'resent-unsub@example.test', `+ago("14 months")+`, `+ago("14 months")+`, `+ago("2 months")+`),
+	  ('`+strings.Repeat("e", 32)+`', 'stale-unsent@example.test', `+ago("8 days")+`, NULL, NULL),
+	  ('`+strings.Repeat("f", 32)+`', 'fresh-unsent@example.test', `+ago("2 days")+`, NULL, NULL)`, stamp(now()))
+	row := func(email, hash string, consent, confirmSent, sent, unsub, created string) {
+		seed(t, e, `INSERT INTO stock_alerts (product_id, variant_key, email, email_hash, consent_at, confirm_sent_at, sent_at, unsubscribed_at, created_at)
+		  VALUES ('pp', 'v', $1, $2, NULLIF($3,'')::timestamptz, NULLIF($4,'')::timestamptz, NULLIF($5,'')::timestamptz, NULLIF($6,'')::timestamptz, $7::timestamptz)`,
+			email, emailHash(hash), consent, confirmSent, sent, unsub, created)
+	}
+	at := func(d string) string { return stamp(now().Add(-parseAgo(d))) }
+	row("old-done@example.test", "1", at("14mo"), at("14mo"), at("13mo"), "", at("14mo")) // confirmed, sent 13 months ago
+	row("new-done@example.test", "2", at("3d"), at("3d"), at("1d"), "", at("3d"))         // confirmed, sent a day ago
+	row("waiting@example.test", "3", at("3d"), at("3d"), "", "", at("3d"))                // confirmed, waits for stock
+	row("unconfirmed-old@example.test", "4", "", at("8d"), "", "", at("8d"))              // never confirmed, 8 days
+	row("unconfirmed-new@example.test", "5", "", at("2d"), "", "", at("2d"))              // never confirmed, 2 days
+	row("pending-old@example.test", "6", "", "", "", "", at("2d"))                        // never mailed, 2 days
+	row("pending-new@example.test", "7", "", "", "", "", at("2h"))                        // never mailed, 2 hours
+	if err := pruneRecovery(); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, q := range []string{`SELECT count(*) FROM reminders WHERE email IN ('new-sent@example.test', 'resent-unsub@example.test', 'fresh-unsent@example.test')`,
+		`SELECT count(*) FROM stock_alerts WHERE email IN ('new-done@example.test', 'waiting@example.test', 'unconfirmed-new@example.test', 'pending-new@example.test')`} {
+		left = append(left, strconv.FormatInt(count(t, e, q), 10))
+	}
+	if left[0] != "3" || left[1] != "4" {
+		t.Errorf("kept rows = %v, want the 3 reminders and 4 alerts that are not due", left)
+	}
+	if n := count(t, e, `SELECT count(*) FROM reminders`); n != 3 {
+		t.Errorf("reminders left = %d, want 3", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts`); n != 4 {
+		t.Errorf("alerts left = %d, want 4", n)
+	}
+}
+
+// parseAgo reads "14mo", "8d", "2h" for the table above.
+func parseAgo(s string) time.Duration {
+	switch {
+	case strings.HasSuffix(s, "mo"):
+		n, _ := strconv.Atoi(strings.TrimSuffix(s, "mo"))
+		return time.Duration(n) * 30 * 24 * time.Hour
+	case strings.HasSuffix(s, "d"):
+		n, _ := strconv.Atoi(strings.TrimSuffix(s, "d"))
+		return time.Duration(n) * 24 * time.Hour
+	}
+	n, _ := strconv.Atoi(strings.TrimSuffix(s, "h"))
+	return time.Duration(n) * time.Hour
+}
+
+// The anonymiser and the customer erase delete (not anonymise) the reminder and alert rows.
+func TestPGRetentionAndEraseDeleteRecoveryRows(t *testing.T) {
+	e := reminderSetup(t)
+	id, o := expiredOrder(t, e, "sam@example.test")
+	queued(t, e, 60)
+	seed(t, e, `INSERT INTO stock_alerts (product_id, variant_key, email, email_hash, created_at) VALUES ('pp', 'v', 'Sam@Example.test', $1, now()), ('pp', 'v', 'kim@example.test', $2, now())`,
+		emailHash("sam@example.test"), emailHash("kim@example.test"))
+	seed(t, e, `INSERT INTO carts (id, created_at, updated_at) VALUES ('`+strings.Repeat("9", 32)+`', now(), now())`)
+	seed(t, e, `INSERT INTO reminders (cart_id, email, consent_at) VALUES ('`+strings.Repeat("9", 32)+`', 'kim@example.test', now())`)
+
+	// Retention: the order is anonymised, its cart's reminder is gone, the other stays.
+	seed(t, e, `UPDATE orders SET created_at = $2::timestamptz - interval '20 years' WHERE id = $1`, id, stamp(now()))
+	var res struct{ Count int }
+	if err := dbJSON(sqlRetainOrders, &res, stamp(now().AddDate(-6, 0, 0)), stamp(now())); err != nil || res.Count != 1 {
+		t.Fatalf("retain = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM reminders WHERE cart_id = $1`, o.CartID); n != 0 {
+		t.Error("the reminder of an anonymised order stayed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM reminders`); n != 1 {
+		t.Errorf("reminders = %d, want the other cart's", n)
+	}
+	// Erase: every row of that address, any case, in both tables.
+	if err := dbExec(sqlEraseRecovery, "KIM@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM reminders`); n != 0 {
+		t.Errorf("reminders after erase = %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts`); n != 1 {
+		t.Errorf("alerts after erase = %d, want sam's only", n)
+	}
+	assertGuardWords(t, sqlEraseRecovery)
 }

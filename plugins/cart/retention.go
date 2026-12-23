@@ -12,7 +12,8 @@ const (
 // there), the email typed at checkout and the email hash of a once-per-email
 // discount use (the use row stays: it keeps counting), the recipient address
 // and the message of the gift cards the orders sold (the card rows and their
-// moves stay: they are the ledger); lines, amounts, dates, the countries and
+// moves stay: they are the ledger), and it deletes (not anonymises) the
+// checkout reminder of each order's cart; lines, amounts, dates, the countries and
 // the payment intent stay for the books. $2 is the stamp. Rows already anonymised are never due, so a second run
 // changes nothing.
 const anonymiseSQL = `, w AS (
@@ -25,6 +26,8 @@ const anonymiseSQL = `, w AS (
   UPDATE order_events SET text = '' FROM due WHERE order_events.order_id = due.id AND order_events.kind = 'note' AND order_events.text <> '' RETURNING 1
 ), d AS (
   UPDATE discount_uses SET email_hash = NULL FROM due WHERE discount_uses.order_id = due.id AND discount_uses.email_hash IS NOT NULL RETURNING 1
+), rm AS (
+  DELETE FROM reminders WHERE cart_id IN (SELECT cart_id FROM orders WHERE id IN (SELECT id FROM due) AND cart_id <> '') RETURNING 1
 ), u AS (
   UPDATE orders SET email = '', checkout_email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
     ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '', tags = '[]'::jsonb,
@@ -65,6 +68,11 @@ const sqlEraseCards = `WITH c AS (
   WHERE lower(recipient_email) = lower($1::text) RETURNING 1
 )
 SELECT jsonb_build_object('count', (SELECT count(*) FROM c))`
+
+// sqlEraseRecovery deletes the checkout reminders and the stock alerts of the
+// address $1 (any case), whether sent, unsubscribed or pending.
+const sqlEraseRecovery = `WITH r AS (DELETE FROM reminders WHERE lower(email) = lower($1::text) RETURNING 1)
+DELETE FROM stock_alerts WHERE lower(email) = lower($1::text)`
 
 // retainOrders anonymises the orders older than retention_years in batches,
 // at most retainBatches per run, and stops when a batch comes back short or

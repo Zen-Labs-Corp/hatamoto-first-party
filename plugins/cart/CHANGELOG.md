@@ -19,6 +19,12 @@
 - New page `/gift-card` checks a balance, with a limit on wrong codes for each cart and a site-wide alarm email to the owner.
 - New Shop / Gift cards tab: issue a card, disable one and read its ledger. New setting `gift_card_expiry_months`, default 0 for no expiry.
 - The shop now has 18 editable emails: gift card sent, gift card receipt and the owner's gift card alarm are new.
+- Checkout reminder: the checkout page has an unticked box asking for one email if the buyer does not finish. After `remind_after_minutes` (setting, default 60, 30 to 1440) without payment, one email goes out with a link that restores the cart and a one-click unsubscribe. Paying deletes the reminder.
+- Back in stock: a sold out variant shows an email form. The address is confirmed by a link in a first email; nothing else is sent to an unconfirmed address. When the variant is back in stock the confirmed address gets one email, with an unsubscribe link.
+- The mail has `List-Unsubscribe` headers on an `https` shop. The three mails together are capped at 120 an hour; the confirm mail at 20 an hour. The new pages `/unsubscribe` and `/alert` hold the buttons; opening a link in a mail never changes anything.
+- Orders has a Not paid tab: the checkouts of the last 30 days that were cancelled or ran out of time, with the reminder state.
+- Reminder and alert rows are deleted 12 months after they were sent or unsubscribed, unconfirmed alerts after 7 days, and with the cart or the customer erase.
+- The shop now has 21 editable emails: the checkout reminder and the two back in stock mails are new.
 - Not in this release: clean `/collections/<slug>` addresses, which need SDK 0.34.
 
 ## 0.2.0

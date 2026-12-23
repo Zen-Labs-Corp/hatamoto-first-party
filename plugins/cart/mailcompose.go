@@ -76,6 +76,10 @@ func (d mailDoc) out() (outMail, bool, error) {
 // nothing to send: an unknown kind (logged by code, the queue must not stick),
 // an order that is gone or has no number yet, or no recipient (a customer
 // without an email, an owner mail without an owner email).
+//
+// The three recovery mails (checkout_reminder, stock_alert_confirm and
+// stock_alert_back) are not queue kinds: recoverMail builds and sends them
+// from the mail cron, with their own claim and hourly budget.
 func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	switch kind {
 	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid,

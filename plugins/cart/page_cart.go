@@ -21,7 +21,7 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 	if err != nil {
 		return p
 	}
-	p, msg := takeMessage(p)
+	p, msg := takeMessage(restoreCart(p))
 	id, live, err := liveCart(p.Cookies[cookieCart])
 	if err != nil {
 		return p

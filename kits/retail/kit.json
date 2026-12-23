@@ -399,6 +399,36 @@
       ]
     },
     {
+      "slug": "unsubscribe",
+      "name": "Unsubscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Stop emails",
+            "body": "<p>This page is not available right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alert",
+      "name": "Back in stock",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Back in stock email",
+            "body": "<p>This page is not available right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
       "slug": "collections",
       "name": "Collections",
       "schema": "page",

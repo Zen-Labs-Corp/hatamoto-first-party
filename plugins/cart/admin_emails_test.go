@@ -67,8 +67,8 @@ func TestAdminEmailsList(t *testing.T) {
 		t.Fatalf("GET: %d %v", code, m)
 	}
 	list, _ := m["emails"].([]any)
-	if len(list) != 18 {
-		t.Fatalf("%d emails, want 18", len(list))
+	if len(list) != 21 {
+		t.Fatalf("%d emails, want 21", len(list))
 	}
 	for i, in := range mailInfos {
 		e := list[i].(map[string]any)
@@ -225,8 +225,14 @@ func TestAdminEmailPreviewEveryEmail(t *testing.T) {
 			t.Errorf("%s: %d %v", in.Name, code, m)
 			continue
 		}
-		if in.Name != mailOwnerLowStock && in.Name != mailOrdersLookup && in.Name != mailGiftCardSent && in.Name != mailOwnerGiftAlarm && !strings.Contains(subject+text, "HL-1001") {
+		if in.Name != mailOwnerLowStock && in.Name != mailOrdersLookup && in.Name != mailGiftCardSent && in.Name != mailOwnerGiftAlarm && in.Name != mailCheckoutReminder && in.Name != mailStockAlertConfirm && in.Name != mailStockAlertBack && !strings.Contains(subject+text, "HL-1001") {
 			t.Errorf("%s: the sample order number is missing:\n%s\n%s", in.Name, subject, text)
+		}
+		switch in.Name {
+		case mailCheckoutReminder, mailStockAlertConfirm, mailStockAlertBack:
+			if !strings.Contains(text, "Sample product") || !strings.Contains(text, "https://shop.example/") {
+				t.Errorf("%s: sample item or link missing:\n%s", in.Name, text)
+			}
 		}
 		if in.Name == mailOrdersLookup && !strings.Contains(text, "HL-1001") {
 			t.Errorf("lookup preview lists no order:\n%s", text)
@@ -396,7 +402,12 @@ func TestPGMailTextsRoundTrip(t *testing.T) {
 		return m
 	}
 	shipped := func() map[string]any {
-		return call("GET", "")["emails"].([]any)[1].(map[string]any)
+		for _, e := range call("GET", "")["emails"].([]any) {
+			if e.(map[string]any)["name"] == mailOrderShipped {
+				return e.(map[string]any)
+			}
+		}
+		return nil
 	}
 	if s := shipped(); s["edited_at"] != nil || s["subject"] != "" {
 		t.Fatalf("before save: %v", s)
