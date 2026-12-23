@@ -119,3 +119,20 @@ func TestPGUpkeepDropsOldMail(t *testing.T) {
 		t.Error("mail over 3 days old kept")
 	}
 }
+
+func TestPGUpkeepDropsOldPreviousKey(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO pti_meta (key, value, rotated_at) VALUES ('link-key', 'c', now() - interval '25 hours'), ('link-key-prev', 'p', now() - interval '25 hours')`)
+	runUpkeep()
+	if n := count(t, e, `SELECT count(*) FROM pti_meta WHERE key = 'link-key-prev'`); n != 0 {
+		t.Error("the previous key older than 24 hours is still there")
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_meta WHERE key = 'link-key'`); n != 1 {
+		t.Error("the current key was deleted")
+	}
+	seed(t, e, `INSERT INTO pti_meta (key, value, rotated_at) VALUES ('link-key-prev', 'p', now() - interval '1 hour')`)
+	runUpkeep()
+	if n := count(t, e, `SELECT count(*) FROM pti_meta WHERE key = 'link-key-prev'`); n != 1 {
+		t.Error("a previous key from 1 hour ago was deleted")
+	}
+}

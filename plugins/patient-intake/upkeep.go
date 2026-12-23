@@ -37,6 +37,8 @@ var purges = []purge{
   SELECT id FROM pti_responses WHERE status = 'started' AND draft_until < $1::timestamptz LIMIT $2::int)`},
 	{"link purge", `DELETE FROM pti_links WHERE id IN (
   SELECT id FROM pti_links WHERE expires_at < $1::timestamptz LIMIT $2::int)`},
+	{"previous key purge", `DELETE FROM pti_meta WHERE key = 'link-key-prev'
+  AND rotated_at < $1::timestamptz - interval '24 hours' AND $2::int > 0`},
 	{"person purge", `DELETE FROM pti_people WHERE id IN (
   SELECT q.id FROM pti_people q
   WHERE q.created_at < $1::timestamptz AND NOT EXISTS (SELECT 1 FROM pti_responses r WHERE r.person = q.id)

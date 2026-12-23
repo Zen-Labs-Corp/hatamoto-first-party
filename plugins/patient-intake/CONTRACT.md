@@ -152,7 +152,7 @@ Never a value in a log line or mail.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `upkeep` | every 1 h, `on_cron_upkeep` | inbox | six jobs, batches of 500: send `pti_mail_queue`; delete drafts past `draft_until` (last save + 7 days); delete responses past `keep_until`; delete links past `expires_at`; delete `pti_access_log` rows older than 2 years; delete people with nothing left |
+| `upkeep` | every 1 h, `on_cron_upkeep` | inbox | seven jobs, batches of 500: send `pti_mail_queue`; delete drafts past `draft_until` (last save + 7 days); delete responses past `keep_until`; delete links past `expires_at`; delete `pti_access_log` rows older than 2 years; delete people with nothing left; delete the previous link key 24 hours after its rotate |
 
 ## 12. Hooks
 
