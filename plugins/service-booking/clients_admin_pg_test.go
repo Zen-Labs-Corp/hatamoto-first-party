@@ -249,6 +249,38 @@ func TestPGBirthDateSealed(t *testing.T) {
 	}
 }
 
+// A phone booking has no typed name: the link still opens, with the stored
+// client's name and birth date.
+func TestPGFormLinkPhoneBooking(t *testing.T) {
+	e, _ := mailSalon(t)
+	e.settings = `{"contact_email":"` + ownerMail + `","timezone":"Europe/Paris","ask_birth_date":"optional","intake_link_key":"` + formKey + `"}`
+	seed(t, e, `UPDATE sbk_services SET intake_form = 'first-visit' WHERE service_id = 'cut'`)
+	done := postDetails(t, detailsForm(postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", holdSlot, raceFormToken(t))).Query().Get("t"),
+		url.Values{"email": {"ana@example.test"}, "birth_date": {"1988-03-04"}}))
+	secret, _ := verifyToken(mustKey(t), kindBooking, done.Query().Get("t"))
+	id := count(t, e, `SELECT id FROM sbk_bookings WHERE secret = $1`, secret)
+	seed(t, e, `UPDATE sbk_bookings SET guest_name = ''`)
+	b := &flowBooking{}
+	if err := dbJSON(bookingByIDSQL, &b, id); err != nil {
+		t.Fatal(err)
+	}
+	b.ClientName = ""
+	set := defaultSettings()
+	set.IntakeLinkKey = formKey
+	link := formLinkOf(set, testOrigin, b)
+	if link == "" {
+		t.Fatal("no link for a booking without a typed name")
+	}
+	u, _ := url.Parse(link)
+	plain := openTestLink(t, formKey, u.Query().Get("d"))
+	if strings.Contains(plain, `"n":""`) || !strings.Contains(plain, `"bd":"1988-03-04"`) {
+		t.Errorf("the link lacks the stored name or date: %s", plain)
+	}
+	if intakeLink(testOrigin, formKey, "f", "ref", time.Now(), " ", "a@b.test", "", "") != "" {
+		t.Error("a link was built without a name")
+	}
+}
+
 // A required date that is missing, or one that is not a date, sends the client
 // back to the form and writes nothing.
 func TestPGBirthDateRequired(t *testing.T) {

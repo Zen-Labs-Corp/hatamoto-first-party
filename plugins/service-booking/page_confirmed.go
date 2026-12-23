@@ -250,14 +250,19 @@ func formLinkOf(set settings, origin string, b *flowBooking) string {
 	if err := dbJSON(formClientSQL, &c, b.ID); err != nil || c.Email == "" {
 		return ""
 	}
-	// The name is the one typed on this booking. The stored birth date goes in
-	// only when the stored client carries that same name: a client found by
-	// email alone may be someone else.
+	// The name is the one typed on this booking; a phone booking has none, so
+	// the stored client's name stands in. The stored birth date goes in only
+	// when the stored client carries that same name: a client found by email
+	// alone may be someone else.
+	name := b.ClientName
+	if strings.TrimSpace(name) == "" {
+		name = c.Name
+	}
 	birth := ""
-	if c.Birth != "" && strings.EqualFold(strings.TrimSpace(c.Name), strings.TrimSpace(b.ClientName)) { // an unopened value is left out of the link
+	if c.Birth != "" && strings.EqualFold(strings.TrimSpace(c.Name), strings.TrimSpace(name)) { // an unopened value is left out of the link
 		birth, _ = openClient(c.ID, sealBirth, c.Birth)
 	}
-	return intakeLink(origin, set.IntakeLinkKey, b.IntakeForm, b.Ref, b.start(), b.ClientName, c.Email, b.StaffName, birth)
+	return intakeLink(origin, set.IntakeLinkKey, b.IntakeForm, b.Ref, b.start(), name, c.Email, b.StaffName, birth)
 }
 
 // pageFormLink is formLinkOf with the site address read only when the booking

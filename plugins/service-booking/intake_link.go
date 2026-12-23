@@ -94,7 +94,7 @@ func sealLink(key string, d linkData) (string, error) {
 // on any error: the link is an extra, never a reason to fail. Nothing here is
 // logged or stored.
 func intakeLink(origin, key, form, ref string, at time.Time, name, email, staff, birth string) string {
-	if key == "" || form == "" || origin == "" || ref == "" {
+	if key == "" || form == "" || origin == "" || ref == "" || strings.TrimSpace(name) == "" {
 		return ""
 	}
 	at = at.UTC()
