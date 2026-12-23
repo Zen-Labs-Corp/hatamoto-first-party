@@ -422,6 +422,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{24, "0.3", "cart-digital", "011_downloads.sql downloads orders.digital_consent_at cart_lines.pwyw orders.method"},
 		{24, "0.3", "cart-giftcards", "012_gift_cards.sql gift_cards gift_card_moves gift_card_fails orders.giftcard_total orders.giftcard_id carts.giftcard_id cart_lines.gc_email cart_lines.gc_message cart_lines.gc_send_on"},
 		{24, "0.3", "cart-recovery", "013_reminders.sql reminders stock_alerts orders.remind_consent_at"},
+		{24, "0.3", "cart-reports-import", "014_reports.sql refunds.created_at import_items"},
 		{25, "0.3", "cart-digital", "POST_/pay"},
 		{25, "0.2", "cart-orders-v2", "POST_/stripe/webhook"},
 		{28, "0.2", "cart-variants", "variants_cap"},
