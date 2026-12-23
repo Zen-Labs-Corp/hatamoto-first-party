@@ -75,7 +75,7 @@ func TestManifest(t *testing.T) {
 	if got == nil || m.SDK != "^"+got[1] || m.SDK != "^0.36" {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"data.seal", "db", "log", "mail.send", "settings"}
+	want := []string{"data.seal", "db", "entities.read", "log", "mail.send", "settings"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want exactly %v in this order", m.Permissions, want)
 	}

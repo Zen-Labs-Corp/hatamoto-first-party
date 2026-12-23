@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +38,9 @@ type pgEnvT struct {
 	settings string
 	// seal answers data.seal and data.open.
 	seal sealFake
+	// siteURL is the url the fake host answers for entities.get; empty means
+	// https://site.example.
+	siteURL string
 
 	mu sync.Mutex
 	// mails holds the arguments of each mail.send call that was accepted;
@@ -163,6 +167,12 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return nil
 	case sdk.FnSiteInfo:
 		return json.Unmarshal([]byte(`{"title":"Test site","time_zone":"UTC"}`), out)
+	case sdk.FnEntitiesGet:
+		u := e.siteURL
+		if u == "" {
+			u = "https://site.example"
+		}
+		return json.Unmarshal([]byte(`{"url":`+strconv.Quote(u)+`}`), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
 	}

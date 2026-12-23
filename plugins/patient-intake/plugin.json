@@ -6,6 +6,7 @@
   "permissions": [
     "data.seal",
     "db",
+    "entities.read",
     "log",
     "mail.send",
     "settings"

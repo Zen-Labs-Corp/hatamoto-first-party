@@ -34,8 +34,9 @@ The owner can edit forms and consent texts; editors can look at the forms. A for
 - `mail.send`: receipts, staff notices and sent form links, always as private mail; never the answers themselves.
 - `data.seal`: keeps every answer and the person key encrypted at rest.
 - `log`: writes errors to the host log, with ids only, never a value.
+- `entities.read`: reads the address of the /intake page, so a sent form link in an email points at the site. Nothing else is read.
 
-Not requested: entities.read, http.fetch, site.scripts.
+Not requested: http.fetch, site.scripts.
 
 ## Data kept
 

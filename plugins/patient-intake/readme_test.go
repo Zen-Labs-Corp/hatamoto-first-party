@@ -100,7 +100,7 @@ func TestPublicTextNeutral(t *testing.T) {
 // TestReadmeNotRequested: the README names what the plugin does not ask for.
 func TestReadmeNotRequested(t *testing.T) {
 	section := readmeSection(t, "Permissions")
-	for _, want := range []string{"Not requested:", "entities.read", "http.fetch", "site.scripts"} {
+	for _, want := range []string{"Not requested:", "http.fetch", "site.scripts"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Permissions does not mention %q", want)
 		}
