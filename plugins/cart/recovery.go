@@ -55,6 +55,16 @@ func recoverMail(over func() bool) {
 	if b.Mails == 0 || over() {
 		return
 	}
+	f, err := readFlow()
+	if err != nil {
+		logLine("cart recovery settings failed: " + hostCode(err))
+		return
+	}
+	// Reminders first, so the mail the buyer asked for is not starved by alerts.
+	if err := queueReminders(f); err != nil {
+		logLine("cart reminder queue failed: " + hostCode(err))
+	}
+	sendReminders(f, &b, over)
 }
 
 // stopsRecovery reports the answers that end a send run: the host is limiting
