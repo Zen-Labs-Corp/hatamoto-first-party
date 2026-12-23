@@ -42,7 +42,7 @@ const sqlRetainOrders = `WITH due AS (
 // address $1 (any case) and stamps them $2, the same way retention does. It
 // waits for an order a request holds instead of skipping it: the owner asked.
 const sqlEraseOrders = `WITH due AS (
-  SELECT id FROM orders WHERE anonymised_at IS NULL AND lower(email) = lower($1::text)
+  SELECT id FROM orders WHERE anonymised_at IS NULL AND (lower(email) = lower($1::text) OR lower(checkout_email) = lower($1::text))
   ORDER BY id LIMIT 200 FOR UPDATE
 )` + anonymiseSQL
 

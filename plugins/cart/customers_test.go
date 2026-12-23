@@ -232,3 +232,26 @@ func TestCustomerStatementsPassGuardWords(t *testing.T) {
 		assertGuardWords(t, s)
 	}
 }
+
+// An unpaid checkout holds the address only in checkout_email: erase clears it
+// and the export lists it.
+func TestPGEraseAndExportMatchCheckoutEmail(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seedOrder(t, e, seedOrd{Email: "sam@example.org"})
+	id, _ := seedOrder(t, e, seedOrd{Status: "pending", Hold: "released", Paid: -1, Email: "x"})
+	seed(t, e, `UPDATE orders SET email = '', checkout_email = 'Sam@Example.org' WHERE id = $1`, id)
+
+	code, m, body := exportCall(t, "owner", `{"email":"sam@example.org"}`)
+	if code != 200 || len(m["orders"].([]any)) != 2 {
+		t.Fatalf("export = %d %s", code, body)
+	}
+	var res struct {
+		Count int `json:"count"`
+	}
+	if err := dbJSON(sqlEraseOrders, &res, "sam@example.org", stamp(now())); err != nil || res.Count != 2 {
+		t.Fatalf("erase = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND checkout_email = '' AND anonymised_at IS NOT NULL`, id); n != 1 {
+		t.Error("the unpaid checkout keeps its address")
+	}
+}
