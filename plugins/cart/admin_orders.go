@@ -104,6 +104,11 @@ const (
       WHERE ev.order_id = o.id ORDER BY ev.at DESC LIMIT ` + eventsLimitText + `) v), '[]'::jsonb),
   'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'started', d.started_at IS NOT NULL, 'max_uses', d.max_uses,
       'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb),
+  'card_net', COALESCE((SELECT -sum(x.delta) FROM gift_card_moves x WHERE x.order_id = o.id AND x.card_id = o.giftcard_id AND x.reason IN ('spend', 'release', 'refund')), 0),
+  'card_returned', COALESCE((SELECT sum(x.delta) FROM gift_card_moves x WHERE x.order_id = o.id AND x.card_id = o.giftcard_id AND x.reason = 'refund'), 0),
+  'sold_cards', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', g.id, 'last4', g.last4, 'initial', g.initial, 'balance', g.balance, 'disabled', g.disabled_at IS NOT NULL,
+      'untouched', g.disabled_at IS NULL AND g.balance = g.initial AND NOT EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'spend')) ORDER BY g.pos, g.id)
+    FROM gift_cards g WHERE g.order_id = o.id), '[]'::jsonb),
   'withdrawals', COALESCE((SELECT jsonb_agg(to_jsonb(w) || jsonb_build_object('lines', ` + adminWithdrawnSQL + `) ORDER BY w.id) FROM withdrawals w WHERE w.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE o.id = $1), 'null'::jsonb)`
 )
@@ -194,6 +199,22 @@ type adminOrder struct {
 	Tags           []string          `json:"tags"`
 	Fulfilments    []adminFulfilment `json:"fulfilments"`
 	Events         []adminEvent      `json:"events"`
+	// CardNet is what the order's gift card still holds of it (taken at the
+	// hold, not given back yet), CardReturned what was given back by refunds.
+	CardNet      int64           `json:"card_net"`
+	CardReturned int64           `json:"card_returned"`
+	SoldCards    []adminSoldCard `json:"sold_cards"`
+}
+
+// adminSoldCard is a gift card the order sold. Untouched means it can still be
+// taken back: active, its balance whole and no spend on it.
+type adminSoldCard struct {
+	ID        int64  `json:"id"`
+	Last4     string `json:"last4"`
+	Initial   int64  `json:"initial"`
+	Balance   int64  `json:"balance"`
+	Disabled  bool   `json:"disabled"`
+	Untouched bool   `json:"untouched"`
 }
 
 // loadAdminOrder reads an order with its lines and withdrawals; nil when
@@ -217,11 +238,12 @@ func (o *adminOrder) paidSoFar() int64 {
 	return *o.PaidAmount
 }
 
-// canRefund says money is left to give back on an order that took payment.
+// canRefund says money is left to give back on an order that took payment,
+// on Stripe or on a gift card.
 func (o *adminOrder) canRefund(owner bool) bool {
 	switch o.Status {
 	case "paid", "paid_short", "partly_shipped", "shipped", "ready", "collected":
-		return owner && o.paidSoFar() > o.RefundedAmount
+		return owner && (o.paidSoFar() > o.RefundedAmount || o.CardNet > 0)
 	}
 	return false
 }

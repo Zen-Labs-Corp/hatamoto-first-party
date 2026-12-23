@@ -901,3 +901,80 @@ func TestAdminRefundNetOfDiscount(t *testing.T) {
 		t.Errorf("on_hand = %d, %d; want 8, 6", onHand(t, e, "p1"), onHand(t, e, "p2"))
 	}
 }
+
+// seedCardOrder gives a paid order a card part of the given size: the card of 5000 is
+// charged for it (balance 5000 - part, one spend move).
+func seedCardOrder(t *testing.T, e *pgEnvT, id, part int64) int64 {
+	t.Helper()
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	card := cardID(t, e, "0000000000000001")
+	seed(t, e, `UPDATE gift_cards SET balance = balance - $2 WHERE id = $1`, card, part)
+	seed(t, e, `UPDATE orders SET giftcard_id = $1, giftcard_total = $2 WHERE id = $3`, card, part, id)
+	seed(t, e, `INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at) VALUES ($1, $2, $3, 'spend', now())`, card, id, -part)
+	return card
+}
+
+// A refund of a card-only order makes no Stripe call; a mixed one asks Stripe
+// for its part with the key of the state before and gives the rest to the card.
+func TestAdminRefundSplitsStripeAndCard(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	id, tok := seedOrder(t, e, seedOrd{Paid: 1000})
+	card := seedCardOrder(t, e, id, 3000)
+
+	if code, m := refundPost(t, "owner", id, `{"amount":3001}`); code != 200 || m["status"] != "paid" || m["refunded_amount"] != 1000.0 {
+		t.Fatalf("mixed = %d %v", code, m)
+	}
+	if len(*fetches) != 1 {
+		t.Fatalf("%d Stripe calls, want 1", len(*fetches))
+	}
+	c := (*fetches)[0]
+	body, _ := url.ParseQuery(c["body"].(string))
+	if c["headers"].(map[string]string)["Idempotency-Key"] != "cart-refund-"+tok+"-0" || body.Get("amount") != "1000" {
+		t.Errorf("Stripe call = %v", c)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, card); n != 4001 {
+		t.Errorf("balance = %d, want 4001 (2000 left plus 2001 back)", n)
+	}
+	if code, _ := refundPost(t, "owner", id, `{"amount":1000}`); code != 400 {
+		t.Errorf("more than the card holds = %d, want 400", code)
+	}
+	if code, m := refundPost(t, "owner", id, `{"amount":999}`); code != 200 || m["status"] != "refunded" {
+		t.Fatalf("card only = %d %v", code, m)
+	}
+	if len(*fetches) != 1 {
+		t.Errorf("a card-only refund made %d Stripe calls, want none", len(*fetches)-1)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, card); n != 5000 {
+		t.Errorf("balance = %d, want 5000", n)
+	}
+}
+
+// A used sold card refuses the refund before Stripe; an untouched one is taken
+// back; an editor is refused.
+func TestAdminRefundSoldCards(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	id, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `INSERT INTO gift_cards (initial, balance, currency, order_id, pos, send_at, created_at) VALUES (5000, 5000, 'GBP', $1, 1, now(), now()), (5000, 4000, 'GBP', $1, 2, now(), now())`, id)
+	fresh := count(t, e, `SELECT min(id) FROM gift_cards`)
+	used := count(t, e, `SELECT max(id) FROM gift_cards`)
+	seed(t, e, `INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at) VALUES ($1, 99, -1000, 'spend', now())`, used)
+
+	if code, m := refundPost(t, "editor", id, `{"amount":100,"cards":[`+strconv.FormatInt(fresh, 10)+`]}`); code != 403 {
+		t.Errorf("editor = %d %v, want 403", code, m)
+	}
+	code, m := refundPost(t, "owner", id, `{"amount":100,"cards":[`+strconv.FormatInt(used, 10)+`]}`)
+	if code != 409 || m["error"] != "A gift card from this order has been used." {
+		t.Errorf("used card = %d %v", code, m)
+	}
+	if len(*fetches) != 0 {
+		t.Errorf("%d Stripe calls before the refusal, want 0", len(*fetches))
+	}
+	if code, m := refundPost(t, "owner", id, `{"amount":100,"cards":[`+strconv.FormatInt(fresh, 10)+`]}`); code != 200 {
+		t.Fatalf("take back = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE id = $1 AND disabled_at IS NOT NULL`, fresh); n != 1 {
+		t.Error("the untouched card was not disabled")
+	}
+}

@@ -107,7 +107,7 @@ Manifest `"ui": {"title": "Shop", "roles": ["owner", "editor"]}` (cart-admin). R
 | `POST /admin/orders/{id}/ship` | owner+editor | cart-admin | tracking URL; body `{"finish": true}` ships no parcel and moves a partly shipped order to shipped (409 otherwise) |
 | `POST /admin/orders/{id}/ready` | owner+editor | cart-admin | |
 | `POST /admin/orders/{id}/collected` | owner+editor | cart-admin | |
-| `POST /admin/orders/{id}/refund` | owner | cart-admin | full or part, restock tick |
+| `POST /admin/orders/{id}/refund` | owner | cart-admin | full or part, restock tick; body `cards`: sold gift cards to take back (each untouched, then disabled); a refund goes to Stripe first, the rest back to the gift card |
 | `POST /admin/orders/{id}/cancel` | owner | cart-admin | |
 | `GET /admin/orders/{id}/slip` | owner+editor | cart-admin | packing slip print view |
 | `GET /admin/orders.csv` | owner | cart-admin | personal data export |

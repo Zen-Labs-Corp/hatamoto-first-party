@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,10 +32,13 @@ func stripeFailure(err error) sdk.HTTPResponse {
 	return failReply(409, msgStripeRefused)
 }
 
-// serveRefund answers POST /admin/orders/{id}/refund {"amount", "restock":[{"pos","qty"}]}
-// (minor units). Stripe is asked first, with an idempotency key made of the
-// order token and what was refunded before; only when it answers does one
-// statement record the money and put the restocked units back (settleSQL).
+// serveRefund answers POST /admin/orders/{id}/refund {"amount", "restock":[{"pos","qty"}],
+// "cards":[id]} (minor units). The money goes to Stripe first, up to what
+// Stripe still holds of the order, the rest back to the order's gift card;
+// "cards" are sold gift cards to take back. Stripe is asked first, with an
+// idempotency key made of the order token and what was refunded before; only
+// when it answers does one statement record the money, the card part and the
+// restocked units (settleSQL). A card-only refund makes no Stripe call.
 func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ownerOnly(r.User) {
 		return forbidden()
@@ -46,6 +50,7 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var body struct {
 		Amount  int64         `json:"amount"`
 		Restock []restockLine `json:"restock"`
+		Cards   []int64       `json:"cards"`
 	}
 	if msg := decodeBody(r, &body); msg != "" {
 		return failReply(400, msg)
@@ -60,29 +65,38 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !o.canRefund(true) {
 		return failReply(409, "Nothing can be refunded on this order.")
 	}
-	rest := o.paidSoFar() - o.RefundedAmount
+	stripeRest := max(o.paidSoFar()-o.RefundedAmount, 0)
+	rest := stripeRest + o.CardNet
 	if body.Amount < 1 || body.Amount > rest {
 		return failReply(400, "Refund between "+cartmath.Full(1, o.Currency)+" and "+cartmath.Full(rest, o.Currency)+".")
 	}
-	if !idRe.MatchString(o.PaymentIntent) {
+	stripePart := min(body.Amount, stripeRest)
+	cardPart := body.Amount - stripePart
+	if stripePart > 0 && !idRe.MatchString(o.PaymentIntent) {
 		return failReply(409, "Nothing was paid by card.")
+	}
+	if msg := o.checkSoldCards(body.Cards); msg != "" {
+		return failReply(409, msg)
 	}
 	restock, msg := checkRestock(o, body.Restock)
 	if msg != "" {
 		return failReply(400, msg)
 	}
-	f, err := readFlow()
-	if err != nil {
-		return unavailable()
+	reID := ""
+	if stripePart > 0 {
+		f, err := readFlow()
+		if err != nil {
+			return unavailable()
+		}
+		if !f.ready() {
+			return failReply(503, msgStripeNotReady)
+		}
+		reID, err = stripeRefund(f, o.PaymentIntent, stripePart, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget))
+		if err != nil {
+			return stripeFailure(err)
+		}
 	}
-	if !f.ready() {
-		return failReply(503, msgStripeNotReady)
-	}
-	reID, err := stripeRefund(f, o.PaymentIntent, body.Amount, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget))
-	if err != nil {
-		return stripeFailure(err)
-	}
-	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded, reID, r.User.ID, 0, 0, nil, false)
+	res, err := settle(o.ID, o.RefundedAmount, stripePart, restock, false, mailOrderRefunded, reID, r.User.ID, cardPart, o.CardReturned, body.Cards, false)
 	if err != nil {
 		logLine("cart refund: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)
@@ -91,6 +105,25 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(409, msgOrderChanged)
 	}
 	return jsonReply(200, map[string]any{"ok": true, "status": res.Status, "refunded_amount": res.RefundedAmount, "restocked": res.Restocked})
+}
+
+// msgCardUsed refuses taking back a sold gift card that has been spent.
+const msgCardUsed = "A gift card from this order has been used."
+
+// checkSoldCards refuses (with a text) a request to take back cards that are
+// not this order's or have been used; a card already taken back is skipped.
+// With no ids it checks nothing.
+func (o *adminOrder) checkSoldCards(ids []int64) string {
+	for _, id := range ids {
+		i := slices.IndexFunc(o.SoldCards, func(c adminSoldCard) bool { return c.ID == id })
+		switch {
+		case i < 0:
+			return "That gift card is not from this order."
+		case !o.SoldCards[i].Untouched && !o.SoldCards[i].Disabled:
+			return msgCardUsed
+		}
+	}
+	return ""
 }
 
 // checkRestock validates the units to put back and returns them. Units go
@@ -196,8 +229,13 @@ func cancelCheckout(o *adminOrder) sdk.HTTPResponse {
 // cancelPaid cancels a paid order, refunding what is left when asked to.
 func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPResponse {
 	rest := o.paidSoFar() - o.RefundedAmount
-	if rest > 0 && !refund {
+	if (rest > 0 || o.CardNet > 0) && !refund {
 		return failReply(409, "Refund the rest first, or tick Refund.")
+	}
+	for _, c := range o.SoldCards {
+		if !c.Untouched && !c.Disabled {
+			return failReply(409, msgCardUsed)
+		}
 	}
 	var lines []restockLine
 	if restock && o.HoldState == "sold" {
@@ -224,7 +262,7 @@ func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPRespo
 			return stripeFailure(err)
 		}
 	}
-	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, reID, actor, 0, 0, nil, false)
+	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, reID, actor, o.CardNet, o.CardReturned, nil, true)
 	if err != nil {
 		logLine("cart cancel: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)
