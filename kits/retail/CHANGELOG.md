@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-Needs a cart with collections. A Collections page (`/collections`) carries the cart plugin's anchor block, so the cart plugin lists the collections there and shows one for `?c=<slug>`.
+Needs cart 0.2 and ratings 0.2. Adds the `ratings` plugin, the Find your orders page (`/orders`) and the Collections page (`/collections`), and a Collections item in the header menu after Shop. The cart plugin fills both pages through its anchor block: it shows the order lookup form, lists the collections and shows one for `?c=<slug>`. The kit has 7 plugins and 15 pages. The Products type is unchanged.
+
+The README lists the new setup steps: variants, collections, discounts, the tax table, Shop / Emails, the order lookup page and star ratings. Ratings are off for products until you add `product` to the entity types in the plugin's settings (a kit cannot set plugin settings). The theme range stays `>=0.2.0 <0.4.0`: it covers the 0.2 restyle and 0.3.
+
+On a site that applied 0.1, apply the kit again after updating the plugins: it adds the two pages and keeps everything else. The new menu item goes in by hand.
 
 ## 0.1.2
 
