@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 const pinnedDef = `{"version":1,"steps":[{"title":"One","fields":[{"type":"text","key":"city","label":"City"},` +
@@ -90,5 +91,31 @@ func TestPGPriorValid(t *testing.T) {
 				t.Errorf("prior = %+v", got)
 			}
 		})
+	}
+}
+
+// TestPGShortFormPage shows the page filter end to end: the question for an
+// eligible person, the normal step when the earlier response is too old.
+func TestPGShortFormPage(t *testing.T) {
+	for _, tc := range []struct {
+		ago, want string
+	}{{"30 days", secUnchanged}, {"13 months", secStep}} {
+		e := openPG(t)
+		r := seedReturning(t, e, tc.ago)
+		tok, err := newToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed(t, e, `INSERT INTO pti_links (token_hash, response, kind, expires_at) VALUES ($1, $2, 'booking', $3::timestamptz + interval '3 days')`, tokenHash(tok), r.fresh, storeNow)
+		old := now
+		now = func() time.Time { return storeNow }
+		out := pageOf(t, pathIntake, map[string]string{qToken: tok})
+		now = old
+		if b := main1(out); b.Type != tc.want {
+			t.Errorf("%s: block %s, want %s", tc.ago, b.Type, tc.want)
+		}
+		if n := count(t, e, `SELECT count(*) FROM pti_responses WHERE kind = 'unchanged'`); n != 0 {
+			t.Errorf("a page view wrote %d unchanged responses", n)
+		}
 	}
 }

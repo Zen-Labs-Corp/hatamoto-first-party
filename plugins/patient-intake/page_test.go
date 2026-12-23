@@ -26,6 +26,10 @@ type pageFlow struct {
 	draft  time.Time
 	steps  map[int]answers
 	email  string
+	// prior, when set, is the answer to the prior-response lookup; priorErr
+	// makes that lookup fail.
+	prior    string
+	priorErr bool
 }
 
 // newPageFlow installs the fake host. Saved steps are sealed under the real
@@ -42,6 +46,14 @@ func newPageFlow(t *testing.T, steps map[int]answers) *pageFlow {
 
 func (pf *pageFlow) answer(c call) (string, error) {
 	switch {
+	case strings.Contains(c.sql, "p.kind = 'full'"):
+		if pf.priorErr {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		if pf.prior == "" {
+			return "null", nil
+		}
+		return pf.prior, nil
 	case strings.Contains(c.sql, "FROM pti_links l"):
 		if len(c.args) == 1 && c.args[0] != tokenHash(testTok) {
 			return "null", nil
@@ -236,7 +248,10 @@ func TestPageFailsOpen(t *testing.T) {
 	check("host error")
 	pf.h.answer = func(call) (string, error) { panic("boom") }
 	check("panic")
-	pf.h.answer = func(call) (string, error) {
+	pf.h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "p.kind = 'full'") {
+			return "null", nil
+		}
 		return `{"response":7,"status":"started","definition":{"version":1,"steps":[]}}`, nil
 	}
 	check("form without steps")
@@ -244,4 +259,27 @@ func TestPageFailsOpen(t *testing.T) {
 	pf.h.seal.openErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "x"}
 	pf.steps = map[int]answers{1: {"city": {"x"}}}
 	check("answers that do not open")
+}
+
+const priorJSON = `{"response":5,"submitted_at":"2026-02-08T10:00:00Z","valid_months":12,"form_version":1}`
+
+func TestPageUnchangedQuestion(t *testing.T) {
+	pf := newPageFlow(t, nil)
+	pf.prior = priorJSON
+	b := main1(pageOf(t, pathIntake, map[string]string{qToken: testTok}))
+	if b.Type != secUnchanged || b.Content["token"] != testTok || b.Content["welcome"] != "Welcome back, Jane" {
+		t.Fatalf("returning person: %s %v", b.Type, b.Content)
+	}
+	if b := main1(pageOf(t, pathIntake, map[string]string{qToken: testTok, qStep: "1"})); b.Type != secStep {
+		t.Errorf("step=1: %s", b.Type)
+	}
+	pf.priorErr = true
+	if b := main1(pageOf(t, pathIntake, map[string]string{qToken: testTok})); b.Type != secStep {
+		t.Errorf("lookup error: %s", b.Type)
+	}
+	pf.priorErr = false
+	pf.steps = map[int]answers{1: {"city": {"Oslo"}}}
+	if b := main1(pageOf(t, pathIntake, map[string]string{qToken: testTok})); b.Type != secStep {
+		t.Errorf("saved step: %s", b.Type)
+	}
 }

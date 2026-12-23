@@ -94,6 +94,11 @@ func pageDraft(p sdk.PageContext, tok string) (sdk.PageContext, error) {
 		return pageNotice(p, "expired", ""), nil
 	}
 	s, loc := loadSettings(), siteLocation()
+	if p.Query[qStep] == "" && len(f.Saved) == 0 {
+		if out, ok := pageUnchanged(p, f, tok, s, at, loc); ok {
+			return out, nil
+		}
+	}
 	saved := map[int]answers{}
 	for n, sealed := range f.Saved {
 		plain, ok := openValue(responseStepContext(f.Response, n), sealed)
@@ -125,6 +130,29 @@ func pageDraft(p sdk.PageContext, tok string) (sdk.PageContext, error) {
 		return p, err
 	}
 	return placeBlock(p, secStep, stepContent(f, step, state, saved[step], errs, guardian, s, texts, false, tok, "", loc)), nil
+}
+
+// pageUnchanged shows the "anything changed?" question to a returning person
+// whose last full response is still valid. It reports false, and the page
+// shows the normal step, when there is none or the lookup fails (fail open,
+// nothing is logged and nothing written).
+func pageUnchanged(p sdk.PageContext, f *flow, tok string, s settings, at time.Time, loc *time.Location) (sdk.PageContext, bool) {
+	prior, err := priorValid(f, at)
+	if err != nil || prior == nil {
+		return p, false
+	}
+	pins := consentPins(f.Def)
+	var all formStep
+	for _, pin := range pins {
+		key, _ := pin["key"].(string)
+		version, _ := pin["version"].(int)
+		all.Fields = append(all.Fields, field{Type: typeConsent, Text: key, TextVersion: version})
+	}
+	texts, err := loadConsentTexts(all)
+	if err != nil {
+		return p, false
+	}
+	return placeBlock(p, secUnchanged, unchangedContent(f, prior, texts, pins, tok, s, loc)), true
 }
 
 // past reports whether t is set and before at.
