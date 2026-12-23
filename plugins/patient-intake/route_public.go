@@ -213,6 +213,9 @@ func serveStep(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if next := neighbour(visible, p.Step, 1); next > 0 {
 		return see303(pathIntake, intakeQuery(p.Tok, "", next, ""))
 	}
+	if len(visible) > 0 && visible[len(visible)-1] == p.Step {
+		return p.submit(a, s, guardian, visible)
+	}
 	return p.back("")
 }
 

@@ -103,7 +103,12 @@ func stepContent(f *flow, step int, state string, a answers, errs map[string]str
 		c["form"] = slug
 	}
 	if last {
-		c["action"], c["next_label"] = routePrefix+routeSign, "Send my form"
+		c["next_label"] = "Send my form"
+		// Before the response exists only /step may be posted to; it creates
+		// the draft and sends the form when this is the last visible step.
+		if token != "" {
+			c["action"] = routePrefix + routeSign
+		}
 	}
 	if f.PersonName != "" {
 		who := "For " + f.PersonName

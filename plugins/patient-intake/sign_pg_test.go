@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hatamoto.dev/sdk"
 	"net/url"
 	"testing"
 	"time"
@@ -59,5 +60,44 @@ func TestPGSubmitOnce(t *testing.T) {
 	res, _ = serve(post(routeSign, sign))
 	if res.Headers["Location"] != "/intake/done?t="+tok || count(t, e, `SELECT count(*) FROM pti_mail_queue`) != 2 {
 		t.Errorf("a post after submit = %v", res.Headers)
+	}
+}
+
+const oneStepDef = `{"version":1,"steps":[{"title":"Only","fields":[
+ {"type":"text","key":"city","label":"City","required":true},
+ {"type":"consent","key":"agree","label":"I agree","text":"privacy","text_version":1},
+ {"type":"signature","key":"sig","label":"Signature","required":true}]}]}`
+
+// A form whose first step is also its last has no token on its page: the page
+// must post to /step, which creates the draft and sends the form (JS off).
+func TestPGOneStepFormFromSiteStart(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO pti_forms (slug, title, status, site_start, retention_months, current_version) VALUES ('quick', 'Quick consent', 'live', true, 12, 1)`)
+	seed(t, e, `INSERT INTO pti_form_versions (form, version, definition, published_at) SELECT id, 1, $1::jsonb, now() FROM pti_forms`, oneStepDef)
+
+	res, err := serve(sdk.HTTPRequest{Method: "GET", Path: routeStart, Pattern: routeStart, Query: url.Values{qForm: {"quick"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := redirect(t, res)
+	b := show(t, u)
+	if b.Type != secStep || b.Content["action"] != routePrefix+routeStep || b.Content["next_label"] != "Send my form" {
+		t.Fatalf("the page of a site start shows %s action %v", b.Type, b.Content["action"])
+	}
+
+	res, err = serve(post(routeStep, url.Values{qForm: {"quick"}, qStep: {"1"}, pGo: {goNext}, pName: {"Jane Smith"},
+		"a.city": {"Springfield"}, "a.agree": {"yes"}, "a.sig": {"Jane Smith"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u = redirect(t, res)
+	if u.Path != pathDone || u.Query().Get(qToken) == "" || show(t, u).Type != secDone {
+		t.Fatalf("the post went to %s?%s", u.Path, u.RawQuery)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_responses WHERE status = 'done' AND submitted_at IS NOT NULL`); n != 1 {
+		t.Errorf("%d responses done, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_consents WHERE typed_name = 'Jane Smith'`); n != 1 {
+		t.Errorf("%d consent rows, want 1", n)
 	}
 }
