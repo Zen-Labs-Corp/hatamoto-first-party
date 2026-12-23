@@ -31,12 +31,12 @@ func TestEveryRouteRefusesAnonymous(t *testing.T) {
 }
 
 // TestPublicRoutesWithoutTokenMakeNoWrites posts an empty form as a guest to
-// every public route: a redirect to the bare quote page and no write.
+// every public route but the webhook and the opt-out (TestServeOptOutRefusals): a redirect to the bare quote page and no write.
 func TestPublicRoutesWithoutTokenMakeNoWrites(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "null", nil }
 	for _, rt := range routeRoles {
-		if rt.access != "public" || rt.path == "/stripe/webhook" || rt.method != "POST" {
+		if rt.access != "public" || rt.path == "/stripe/webhook" || rt.path == "/optout" || rt.method != "POST" {
 			continue
 		}
 		r := routeRequest(rt.method, rt.path, nil)
