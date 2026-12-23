@@ -21,6 +21,7 @@ const STRINGS = {
   saved: "Saved.", booked: "Booked.", blocked: "Time blocked.", removed: "Removed.", added: "Added.",
   service: "Service", person: "Person", room: "Room", noRoom: "No room", date: "Date", start: "Start", from: "From", to: "To",
   note: "Note", name: "Name", email: "Email", phone: "Phone", firstDay: "First day", lastDay: "Last day",
+  window: "Arrival window", address: "Address", postcode: "Postcode", accessNotes: "Access notes",
   ref: "Reference", client: "Client", times: "Time", status: "Status",
   noStaff: "No people yet. Add a team-member page, or add a person on the Team tab.",
   noServices: "No services yet. Add a service page and it appears here.",
@@ -168,11 +169,24 @@ function dateLabel(iso) {
 
 function itemLabel(item) {
   switch (item.kind) {
-    case "booking": return item.detail ? `${item.label}${DOT}${item.detail}` : item.label;
+    case "booking": return [item.label, item.window, item.postcode, item.detail].filter(Boolean).join(DOT);
     case "block": return !item.label || item.label === "Blocked" ? "Blocked" : `Blocked: ${item.label}`;
     case "time_off": return "Off";
     default: return "Held";
   }
+}
+
+// travelBars is the stretches of travel kept free before and after a visit, as
+// clock spans clipped to the day range; the one after starts behind the buffer.
+function travelBars(it, range) {
+  const travel = it.travel_minutes || 0;
+  if (travel <= 0) return [];
+  const lo = clockToMin(range.start);
+  const hi = clockToMin(range.end);
+  const start = clockToMin(it.start);
+  const afterFrom = clockToMin(it.end) + (it.buffer_after_minutes || 0);
+  const spans = [[Math.max(lo, start - travel), start], [afterFrom, Math.min(hi, afterFrom + travel)]];
+  return spans.filter(([a, b]) => b > a).map(([a, b]) => ({ start: minToClock(a), end: minToClock(b) }));
 }
 
 // durationText is "45 min", "1 h" or "1 h 30".
@@ -793,6 +807,7 @@ function dayGrid(columns, detail, reload) {
       b.append(node);
       const bufferEnd = Math.min(1440, clockToMin(it.end) + (it.buffer_after_minutes || 0));
       if (bufferEnd > clockToMin(it.end) && bufferEnd <= clockToMin(range.end)) b.append(place(el("div", { className: "buffer" }, ""), it.end, minToClock(bufferEnd)));
+      for (const t of travelBars(it, range)) b.append(place(el("div", { className: "travel" }, ""), t.start, t.end));
     }
     cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: columnHead(c) }), b));
   }
@@ -830,6 +845,12 @@ async function showBooking(id, detail) {
   field(STRINGS.ref, b.ref);
   field(STRINGS.times, `${b.date} ${b.start}-${b.end}`);
   field(STRINGS.status, `${b.status} (${b.source})`);
+  if (b.window) field(STRINGS.window, b.window);
+  if (b.location === "at_customer") {
+    field(STRINGS.address, b.address);
+    field(STRINGS.postcode, b.postcode);
+    if (b.access_notes) field(STRINGS.accessNotes, b.access_notes);
+  }
   for (const it of b.items) {
     field(STRINGS.service, `${it.service_name}, ${it.staff_name}${it.resource_name ? `${DOT}${it.resource_name}` : ""}`);
   }
@@ -1329,7 +1350,7 @@ const OPENERS = { desk: openDesk, clients: openClients, day: openDay, team: open
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-    itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
+    itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
     paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
     state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
   };

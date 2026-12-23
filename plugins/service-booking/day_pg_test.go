@@ -130,3 +130,35 @@ func TestPGDayKeepsInactiveOwnersWithItems(t *testing.T) {
 		t.Errorf("an empty day lists rooms %v", r)
 	}
 }
+
+// The day grid and the booking detail show a visit at the address: window,
+// postcode and travel on the grid; address and access notes on the detail
+// only (ISC-8, ISC-9).
+func TestPGDayShowsVisit(t *testing.T) {
+	e := visitSalon(t)
+	_, id := bookVisit(t, e, "0")
+	code, body := adminGet(t, "/admin/day", asEditor, map[string][]string{"date": {"2027-01-15"}})
+	if code != http.StatusOK {
+		t.Fatalf("day = %d %v", code, body)
+	}
+	var visit map[string]any
+	for _, c := range body["staff"].([]any) {
+		for _, it := range c.(map[string]any)["items"].([]any) {
+			if m := it.(map[string]any); m["kind"] == "booking" {
+				visit = m
+			}
+		}
+	}
+	if visit == nil || visit["window"] != "8-12" || visit["postcode"] != "KF1 4RD" || visit["travel_minutes"] != 30.0 {
+		t.Fatalf("visit item = %v", visit)
+	}
+	if _, has := visit["address"]; has {
+		t.Error("the day list carries the address")
+	}
+	code, body = adminRequestID(t, "editor", itoa(id))
+	b, _ := body["booking"].(map[string]any)
+	if code != http.StatusOK || b["location"] != "at_customer" || b["address"] != "12 Elm Road" || b["postcode"] != "KF1 4RD" ||
+		b["access_notes"] != "Side gate" || b["window"] != "8am to 12pm" {
+		t.Errorf("detail = %d %v", code, body)
+	}
+}

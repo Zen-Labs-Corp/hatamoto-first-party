@@ -47,3 +47,22 @@ func TestBookingDetail(t *testing.T) {
 	}
 	assertGuardWords(t, h.dbCalls()[len(h.dbCalls())-1].sql)
 }
+
+func TestBookingDetailShowsVisit(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"timezone":"Europe/Rome"}`
+	h.answer = func(call) (string, error) {
+		return `{"id":5,"ref":"SB-ABCDEF","status":"confirmed","source":"online","starts_at":"2027-01-15T07:30:00Z","ends_at":"2027-01-15T08:30:00Z",
+ "location":"at_customer","address":"4 Mill Lane, Kelford","postcode":"KF1 4RD","access_notes":"Side gate",
+ "window_starts_at":"2027-01-15T07:00:00Z","window_ends_at":"2027-01-15T11:00:00Z","items":[]}`, nil
+	}
+	code, body := adminRequestID(t, "editor", "5")
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	b := body["booking"].(map[string]any)
+	if b["location"] != "at_customer" || b["address"] != "4 Mill Lane, Kelford" || b["postcode"] != "KF1 4RD" ||
+		b["access_notes"] != "Side gate" || b["window"] != "8am to 12pm" {
+		t.Errorf("booking = %v", b)
+	}
+}

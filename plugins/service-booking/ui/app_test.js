@@ -23,7 +23,7 @@ globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector
 
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-  itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
+  itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
   state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
 } = require("./app.js");
@@ -77,6 +77,15 @@ assert.equal(dateLabel("2026-12-11"), "Fri 11 Dec");
 // item labels
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Blow-dry \u00b7 Room 1" }), "Ana \u00b7 Blow-dry \u00b7 Room 1");
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "" }), "Ana");
+assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Survey", window: "8-12", postcode: "KF1 4RD" }),
+  "Ana \u00b7 8-12 \u00b7 KF1 4RD \u00b7 Survey");
+const dayWin = { start: "08:00", end: "18:00" };
+assert.deepEqual(travelBars({ start: "09:00", end: "10:00", buffer_after_minutes: 15, travel_minutes: 30 }, dayWin),
+  [{ start: "08:30", end: "09:00" }, { start: "10:15", end: "10:45" }]);
+assert.deepEqual(travelBars({ start: "08:10", end: "09:00", travel_minutes: 30 }, dayWin), [{ start: "08:00", end: "08:10" }, { start: "09:00", end: "09:30" }]);
+assert.deepEqual(travelBars({ start: "17:45", end: "18:00", travel_minutes: 30 }, dayWin), [{ start: "17:15", end: "17:45" }]);
+assert.deepEqual(travelBars({ start: "09:00", end: "10:00" }, dayWin), []);
+assert.deepEqual(travelBars({ start: "09:00", end: "10:00", travel_minutes: 0 }, dayWin), []);
 assert.equal(itemLabel({ kind: "block", label: "Lunch" }), "Blocked: Lunch");
 assert.equal(itemLabel({ kind: "block", label: "Blocked" }), "Blocked");
 assert.equal(itemLabel({ kind: "block", label: "" }), "Blocked");
