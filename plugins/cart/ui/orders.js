@@ -7,13 +7,13 @@ const OrdersTab = (() => {
   const SUBTABS = [["to_pack", "To pack"], ["partly_shipped", "Partly shipped"], ["to_collect", "To collect"], ["shipped", "Shipped"], ["not_paid", "Not paid"], ["withdrawals", "Withdrawals"], ["all", "All"]];
   const STATUS = {
     paid: "paid", paid_short: "paid, short of stock", partly_shipped: "partly shipped", shipped: "shipped", ready: "ready to collect",
-    collected: "collected", refunded: "refunded", cancelled: "cancelled", pending: "checkout open",
+    collected: "collected", refunded: "refunded", cancelled: "cancelled", pending: "checkout open", expired: "checkout expired",
   };
   const WITHDRAWAL = { received: "received", handled: "handled" };
   const COUNTED = ["to_pack", "partly_shipped", "to_collect", "withdrawals"];
   const MAX_SELECT = 50;
   const SLIP_PARALLEL = 4;
-  const NOT_PAID_TEXT = "Unpaid checkouts appear here from 0.3.";
+  const REMINDER = { waiting: "reminder due", queued: "reminder queued", sent: "reminder sent", unsubscribed: "unsubscribed" };
   const FILTER_STATUSES = ["paid", "paid_short", "partly_shipped", "shipped", "ready", "collected", "refunded", "cancelled", "pending"];
   const CAN_SHIP = ["paid", "paid_short", "partly_shipped"];
   const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. The page cannot download a file.";
@@ -46,12 +46,9 @@ const OrdersTab = (() => {
     selected = new Map();
     $("#slip").hidden = true;
     panel().hidden = false;
-    let data = { rows: [] };
-    if (tab !== "not_paid") {
-      data = await run(() => api("GET", "/admin/orders", null, { tab, ...filters }));
-      if (!data) return;
-      counts = data.counts || counts;
-    }
+    const data = await run(() => api("GET", "/admin/orders", null, { tab, ...filters }));
+    if (!data) return;
+    counts = data.counts || counts;
     const head = el("div", { className: "row between" });
     const subs = el("div", { className: "subtabs" });
     for (const [key, name] of SUBTABS) {
@@ -63,12 +60,11 @@ const OrdersTab = (() => {
     const rows = data.rows || [];
     const out = [head];
     if (tab === "all") out.push(searchForm());
-    if (tab === "not_paid") out.push(p(NOT_PAID_TEXT, "muted"));
-    else if (!rows.length) out.push(p("Nothing here.", "muted"));
+    if (!rows.length) out.push(p(tab === "not_paid" ? "No unpaid checkouts in the last 30 days." : "Nothing here.", "muted"));
     else {
-      const bulk = tab === "withdrawals" ? null : bulkBar();
+      const bulk = tab === "withdrawals" || tab === "not_paid" ? null : bulkBar();
       if (bulk) out.push(bulk);
-      const table = tab === "withdrawals" ? withdrawalTable(body) : orderTable(body);
+      const table = tab === "withdrawals" ? withdrawalTable(body) : tab === "not_paid" ? notPaidTable(body) : orderTable(body);
       fill(body, rows, tab);
       out.push(scrolling(table));
       if (data.next) out.push(moreButton(body, tab, data.next));
@@ -171,12 +167,18 @@ const OrdersTab = (() => {
     return el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...ORDER_HEADS.map((h) => th(h, h === "Items" || h === "Total" ? "num" : "")))), body);
   }
 
+  const NOT_PAID_HEADS = ["Checkout", "Email", "Items", "Total", "Reminder", "Action"];
+
+  function notPaidTable(body) {
+    return el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...NOT_PAID_HEADS.map((h) => th(h, h === "Total" ? "num" : "")))), body);
+  }
+
   function withdrawalTable(body) {
     return el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...WITHDRAWAL_HEADS.map((h) => th(h)))), body);
   }
 
   function fill(body, rows, tab) {
-    for (const r of rows) body.append(tab === "withdrawals" ? withdrawalRow(r) : orderRow(r));
+    for (const r of rows) body.append(tab === "withdrawals" ? withdrawalRow(r) : tab === "not_paid" ? notPaidRow(r) : orderRow(r));
   }
 
   function orderLink(r) {
@@ -191,6 +193,13 @@ const OrdersTab = (() => {
     if (f) status.append(" ", f);
     return labelRow(ORDER_HEADS, first, cell(r.name || r.email || ""), el("td", { className: "num", textContent: String(r.items) }),
       cell(method), el("td", { className: "num", textContent: money(r.total, r.currency) }), status);
+  }
+
+  // notPaidRow is a checkout that ended without payment. The only action is Open.
+  function notPaidRow(r) {
+    const reminder = r.reminder === "sent" && r.reminder_sent_at ? `${REMINDER.sent} ${when(r.reminder_sent_at)}` : REMINDER[r.reminder] || "";
+    return labelRow(NOT_PAID_HEADS, cell(`${ref(r)} ${statusText(r.status)}, ${when(r.created_at)}`), cell(r.email || ""), cell(r.item_text || `${r.items} items`),
+      el("td", { className: "num", textContent: money(r.total, r.currency) }), cell(reminder), cell(button("Open", () => detail(r.id), { className: "link" })));
   }
 
   function withdrawalRow(r) {

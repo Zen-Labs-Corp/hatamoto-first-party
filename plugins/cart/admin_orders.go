@@ -21,6 +21,7 @@ const (
 	tabPartly      = "partly_shipped"
 	tabAll         = "all"
 	tabWithdrawals = "withdrawals"
+	tabNotPaid     = "not_paid"
 
 	// queueLimitText caps a queue tab; the counts stay exact. pageSize is a page
 	// of the All and Withdrawals tabs.
@@ -62,6 +63,25 @@ const (
 	sqlTabPartly = `SELECT jsonb_build_object('counts', ` + adminCountsSQL + `, 'rows', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.paid_at, t.id)
   FROM (` + adminRowSQL + ` FROM orders o WHERE o.status = 'partly_shipped'
     ORDER BY o.paid_at, o.id LIMIT ` + queueLimitText + `) t), '[]'::jsonb))`
+
+	// Not paid: the checkouts that ended without payment (expired or cancelled,
+	// never paid) of the last 30 days, newest first. They have no paid email, so
+	// the row carries the checkout email. The reminder state is that of the newest
+	// order of the cart: none, waiting (ticked, not queued yet), queued, sent or
+	// unsubscribed. The row holds no token and no cart id. $1 now.
+	sqlTabNotPaid = `SELECT jsonb_build_object('counts', ` + adminCountsSQL + `, 'rows', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.created_at DESC, t.id DESC)
+  FROM (SELECT o.id, 0 AS number, o.status, o.hold_state, o.method, '' AS name, o.checkout_email AS email, '' AS rate_name, o.currency,
+      COALESCE((SELECT sum(l.qty) FROM order_lines l WHERE l.order_id = o.id), 0)::int AS items,
+      COALESCE((SELECT string_agg(left(l.name, 60) || CASE WHEN l.variant_label <> '' THEN ', ' || left(l.variant_label, 40) ELSE '' END || ' × ' || l.qty, '; ' ORDER BY l.pos)
+        FROM order_lines l WHERE l.order_id = o.id), '') AS item_text,
+      o.total AS total, 0 AS refunded, false AS address_check, '' AS region, NULL::timestamptz AS paid_at, NULL::timestamptz AS shipped_at, o.tags, o.created_at,
+      CASE WHEN r.unsubscribed_at IS NOT NULL THEN 'unsubscribed' WHEN r.sent_at IS NOT NULL THEN 'sent' WHEN r.id IS NOT NULL THEN 'queued'
+        WHEN o.remind_consent_at IS NOT NULL AND o.status = 'expired' AND NOT EXISTS (SELECT 1 FROM orders n WHERE n.cart_id = o.cart_id AND n.id > o.id) THEN 'waiting'
+        ELSE '' END AS reminder, r.sent_at AS reminder_sent_at
+    FROM orders o LEFT JOIN reminders r ON r.cart_id = o.cart_id AND o.cart_id <> ''
+      AND NOT EXISTS (SELECT 1 FROM orders n WHERE n.cart_id = o.cart_id AND n.id > o.id)
+    WHERE o.status IN ('expired', 'cancelled') AND o.paid_at IS NULL AND o.created_at >= $1::timestamptz - interval '30 days'
+    ORDER BY o.created_at DESC, o.id DESC LIMIT ` + queueLimitText + `) t), '[]'::jsonb))`
 
 	// All: orders with a number, plus the checkouts that hold stock. $1 pages
 	// by id. The filters are nullable (NULL = no filter): $2 an order number,
@@ -154,6 +174,12 @@ type adminRow struct {
 	ShippedAt    *time.Time     `json:"shipped_at"`
 	Tags         []string       `json:"tags"`
 	Withdrawal   *withdrawalRow `json:"withdrawal,omitempty"`
+
+	// The Not paid tab adds these four.
+	CreatedAt      *time.Time `json:"created_at,omitempty"`
+	ItemText       string     `json:"item_text,omitempty"`
+	Reminder       string     `json:"reminder,omitempty"`
+	ReminderSentAt *time.Time `json:"reminder_sent_at,omitempty"`
 }
 
 // adminLine is an order line with what the owner screens add.
@@ -387,6 +413,8 @@ func serveOrders(r sdk.HTTPRequest) sdk.HTTPResponse {
 		sql = sqlTabToCollect
 	case tabShipped:
 		sql = sqlTabShipped
+	case tabNotPaid:
+		sql, args = sqlTabNotPaid, []any{stamp(now())}
 	case tabAll:
 		sql, paged = sqlTabAll, true
 		args = []any{before, fl.number, fl.prefix, fl.from, fl.to, fl.status, fl.tag, fl.code}

@@ -14,6 +14,12 @@ const ROWS = [
   { id: 5, number: 1042, ref: "HL-1042", status: "paid", method: "delivery", name: "Test Customer", email: "b@example.com", rate_name: "Tracked 48", currency: "GBP", items: 3, total: 3295, address_check: false, paid_at: "2027-03-12T09:12:00Z" },
 ];
 
+const NOT_PAID = [
+  { id: 9, number: 0, ref: "", status: "expired", hold_state: "released", method: "delivery", name: "", email: "buyer@example.test", currency: "GBP", items: 3, item_text: "Waffle tea towel, Moss \u00d7 1; Smoked sea salt 200g \u00d7 2", total: 3295, created_at: "2027-03-12T09:00:00Z", reminder: "sent", reminder_sent_at: "2027-03-12T11:00:00Z" },
+  { id: 8, number: 0, ref: "", status: "cancelled", hold_state: "released", method: "collection", name: "", email: "", currency: "GBP", items: 1, item_text: "Mug \u00d7 1", total: 800, created_at: "2027-03-11T09:00:00Z", reminder: "" },
+  { id: 6, number: 0, ref: "", status: "expired", hold_state: "released", method: "delivery", name: "", email: "late@example.test", currency: "GBP", items: 1, item_text: "Mug \u00d7 1", total: 800, created_at: "2027-03-10T09:00:00Z", reminder: "waiting" },
+];
+
 const ORDER = {
   ok: true, id: 5, number: 1042, ref: "HL-1042", status: "paid", hold_state: "sold", method: "delivery", rate_name: "Tracked 48",
   pickup: {}, country: "GB", region: "GB-LDS", address_check: false, currency: "GBP", items_total: 2995, shipping_total: 300, total: 3295,
@@ -43,6 +49,8 @@ function server(over = {}) {
   const posts = [];
   const respond = (method, p, body, query) => {
     if (method === "POST") { posts.push({ p, body }); return over.post ? over.post(p, body) : reply(200, { ok: true }); }
+    if (p === "/admin/orders" && query.tab === "not_paid") return reply(200, { ok: true, tab: "not_paid", rows: over.notPaid || NOT_PAID, counts: {}, next: 0 });
+    if (p === "/admin/orders/9") return reply(200, { ...ORDER, id: 9, number: 0, ref: "", status: "expired", hold_state: "released", paid_at: null, email: "", can_refund: false, can_cancel: false });
     if (p === "/admin/orders") return reply(200, { ok: true, tab: query.tab, rows: ROWS, counts: { to_pack: 4, partly_shipped: 1, to_collect: 2, withdrawals: 1 }, next: 0 });
     const m = /^\/admin\/orders\/(\d+)\/slip$/.exec(p);
     if (m && m[1] !== "5") return reply(200, { ok: true, slip: { ...SLIP(false).slip, ref: `HL-${m[1]}` } });
@@ -314,12 +322,35 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   await buttons(panel(ctx), /^Shipped/)[0].handlers.click();
   assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query.q, undefined);
 
-  // the Not paid tab shows its empty state and makes no call
-  ctx = await boot("owner");
-  const before = ctx.routes.length;
+  // the Not paid tab lists the unpaid checkouts: email, items, total, reminder state, and only an Open button
+  for (const role of ["editor", "owner"]) {
+    ctx = await boot(role);
+    await buttons(panel(ctx), /^Not paid/)[0].handlers.click();
+    assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query.tab, "not_paid");
+    const np = find(panel(ctx), (n) => n.tag === "tr").slice(1);
+    assert.equal(np.length, 3);
+    same(find(np[0], (n) => n.tag === "td").map((td) => td.attrs["data-label"]), ["Checkout", "Email", "Items", "Total", "Reminder", "Action"]);
+    const t0 = textOf(np[0]);
+    assert.match(t0, /Checkout 9 checkout expired/);
+    assert.match(t0, /buyer@example\.test/);
+    assert.match(t0, /Waffle tea towel, Moss \u00d7 1; Smoked sea salt 200g \u00d7 2/);
+    assert.match(t0, /£32\.95/);
+    assert.match(t0, /reminder sent/);
+    assert.match(textOf(np[1]), /Checkout 8 cancelled/);
+    assert.doesNotMatch(textOf(np[1]), /reminder/);
+    assert.match(textOf(np[2]), /reminder due/);
+    assert.equal(buttons(panel(ctx), "Open").length, 3);
+    assert.equal(find(panel(ctx), (n) => n.type === "checkbox").length, 0, "no tick boxes on unpaid checkouts");
+    assert.equal(buttons(panel(ctx), /Mark shipped|Print slips|Refund|Cancel/).length, 0);
+    assert.doesNotMatch(textOf(panel(ctx)), /appear here from 0\.3/);
+    // Open shows the checkout detail
+    await buttons(panel(ctx), "Open")[0].handlers.click();
+    assert.equal(ctx.routes.filter((r) => /^\/admin\/orders\/\d+$/.test(r.p)).pop().p, "/admin/orders/9");
+    assert.match(textOf(panel(ctx)), /Checkout 9 checkout expired/);
+  }
+  ctx = await boot("owner", { notPaid: [] });
   await buttons(panel(ctx), /^Not paid/)[0].handlers.click();
-  assert.equal(ctx.routes.length, before);
-  assert.match(textOf(panel(ctx)), /Unpaid checkouts appear here from 0\.3\./);
+  assert.match(textOf(panel(ctx)), /No unpaid checkouts in the last 30 days\./);
 
   // row checkboxes are named by order number
   ctx = await boot("editor");
