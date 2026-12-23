@@ -173,6 +173,8 @@ func serveRequest(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	path, _ := req["source_path"].(string)
 	req["source_title"] = sourceTitle(path)
+	cur, _ := req["status"].(string)
+	req["moves"] = movesFrom(cur, ownerOnly(r.User))
 	req["ok"] = true
 	return jsonReply(http.StatusOK, req)
 }
