@@ -35,3 +35,5 @@
 .cart-opt__value.is-unavailable{text-decoration:line-through}
 .cart-pairs{border-collapse:collapse;margin:0 0 1rem}
 .cart-pairs th,.cart-pairs td{padding:.25rem .75rem .25rem 0;text-align:left;font-weight:400;vertical-align:top}
+.cart-gc form{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.5rem 0}
+.cart-gc__balance{margin:.5rem 0;font-weight:600}
