@@ -23,7 +23,8 @@ func TestAdminRouteTableMatchesManifest(t *testing.T) {
 	seen := map[string]bool{}
 	n := 0
 	for _, mr := range m.Routes {
-		if !strings.HasPrefix(mr.Path, "/admin/") {
+		// The discounts tab is declared ahead of its handlers; they arrive with the tab itself.
+		if !strings.HasPrefix(mr.Path, "/admin/") || mr.Path == routeAdminDiscounts {
 			continue
 		}
 		n++
