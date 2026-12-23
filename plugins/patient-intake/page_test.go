@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -64,6 +65,14 @@ func (pf *pageFlow) answer(c call) (string, error) {
 		b, _ := json.Marshal(map[string]any{"form": 1, "form_version": 1, "status": "live", "slug": "new-visit",
 			"definition": json.RawMessage(pageDef), "title": "Intake form"})
 		return string(b), nil
+	case strings.Contains(c.sql, "FROM pti_meta"):
+		raw := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("k", personKeyLen)))
+		sealed, err := sealValue(personKeyContext, raw)
+		return `{"v":"` + sealed + `"}`, err
+	case strings.Contains(c.sql, "pti_response_steps"):
+		return `{"ok":true}`, nil
+	case strings.Contains(c.sql, "INSERT INTO pti_people"):
+		return `{"response":7,"person":3}`, nil
 	case strings.Contains(c.sql, "pti_consent_texts"):
 		return `[{"key":"privacy","title":"Privacy","body":"Privacy text v2"}]`, nil
 	}
