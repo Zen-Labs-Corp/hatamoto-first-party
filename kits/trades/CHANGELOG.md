@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+The header button reads "Get a quote" and leads to the quote request page (hearth `header_cta_label` and
+`header_cta_url`), where it showed the theme default "Book a first call". The README owner steps start with
+the phone number in Settings > Business details. It now also needs the `kit.theme-settings` feature.
+
 ## 0.1.0
 
 First release: quotes, service-booking 0.2, reviews, form-alerts and popups; the hearth theme; Services,

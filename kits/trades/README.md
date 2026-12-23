@@ -4,7 +4,7 @@ Sets a site up for a plumber, electrician, builder or cleaner: service and area 
 request form that takes photos, online quotes with a deposit through the `quotes` plugin, and booking
 for survey visits with the `service-booking` plugin. It also installs `reviews`, `form-alerts` and
 `popups`, the `hearth` theme, 21 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` feature (`sdk ^0.33`) and `hearth` 2.0 or newer.
+`kit.forms` and `kit.theme-settings` features (`sdk ^0.33`) and `hearth` 2.0 or newer.
 Plugin details: [quotes](../../plugins/quotes/README.md),
 [service-booking](../../plugins/service-booking/README.md),
 [reviews](../../plugins/reviews/README.md),
@@ -75,34 +75,35 @@ this kit runs a script on your pages.
 
 ## After applying
 
-1. Set the site address in Settings > General > Site address (the full address with `https://`, for
+1. Enter your phone number in Settings > Business details. The call-out and contact pages use it.
+2. Set the site address in Settings > General > Site address (the full address with `https://`, for
    example `https://www.example.com`). Online booking and quote links need it.
-2. Open Settings > Plugins > Quotes. Paste the Stripe secret key (`stripe_secret_key`) and the
+3. Open Settings > Plugins > Quotes. Paste the Stripe secret key (`stripe_secret_key`) and the
    webhook signing secret (`stripe_webhook_secret`), test mode first. In Stripe add a webhook
    endpoint at `https://<your site>/p/quotes/stripe/webhook` with the events
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed` and `checkout.session.expired`. You need the keys only if
    quotes take a deposit.
-3. Open Settings > Plugins > Service booking and paste its own Stripe keys. Its webhook is at
+4. Open Settings > Plugins > Service booking and paste its own Stripe keys. Its webhook is at
    `https://<your site>/p/service-booking/stripe/webhook`, with the events its README lists.
-4. In Quotes, set `notify_email`, `currency`, `tax_rate_bp`, the deposit rule (`deposit_rule`),
+5. In Quotes, set `notify_email`, `currency`, `tax_rate_bp`, the deposit rule (`deposit_rule`),
    `valid_days`, `quote_terms`, `cancellation_notice` and `review_link`. Check that `request_forms`
    watches the `quote-request` and `callback` forms and maps their fields.
-5. Create a service with the slug `survey` under Content > Services. The Quote request form links to
+6. Create a service with the slug `survey` under Content > Services. The Quote request form links to
    `/appointments?service=survey`. Then edit the `service` field of the Quote request form and add
    your real services next to Survey visit and Other. Every published service entry is bookable
    online by default, so each service page you add also appears on the Book page.
-6. Create one Service area for each area you really cover, with its own text. Add Projects with
+7. Create one Service area for each area you really cover, with its own text. Add Projects with
    photos only when the customer agrees.
-7. Fill in `contact_email`, `phone`, `address`, `timezone` and `currency` in Service booking, then
+8. Fill in `contact_email`, `phone`, `address`, `timezone` and `currency` in Service booking, then
    open Plugins > Appointments to set working hours, services and the payment rule. In Services,
    switch online booking off for every service except the survey visit (or any you really book as
    visits).
-8. Open Settings > Locales > Business details and set your business type. Turn on This locale has
+9. Open Settings > Locales > Business details and set your business type. Turn on This locale has
    an office and fill in the address, or no business details are printed.
-9. Set the reviews place ID (`google_place_id`) in `reviews`, and point `form-alerts` at the forms
+10. Set the reviews place ID (`google_place_id`) in `reviews`, and point `form-alerts` at the forms
    you want alerts for.
-10. Replace the draft Terms and Privacy text, and have a lawyer check it.
+11. Replace the draft Terms and Privacy text, and have a lawyer check it.
 
 ## Data kept
 
