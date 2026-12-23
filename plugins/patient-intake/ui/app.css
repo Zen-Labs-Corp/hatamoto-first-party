@@ -52,3 +52,4 @@ pre.note { white-space: pre-wrap; margin: 6px 0 0; font: inherit; }
 .flag { font-weight: 600; }
 table.table { width: 100%; border-collapse: collapse; }
 table.table th, table.table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+@media print { .tabs, button, .noprint, #notice, label { display: none; } body.printing main > h1, body.printing main > section { display: none; } }

@@ -8,6 +8,11 @@ const INBOX_STRINGS = {
   done: "done", started: "started", reviewed: "reviewed", noChanges: "no changes", flags: (n) => `${n} ${n === 1 ? "flag" : "flags"}`,
   markReviewed: "Mark reviewed", reviewedBy: (who, when) => `Reviewed by ${who} ${when}`, born: "born", booking: "booking",
   opened: (who, at) => `Opened by ${who} at ${at}. Every open is logged; the log never holds answers.`, unreadable: "Some answers could not be opened.",
+  print: "Print layout", printHint: "Print this page from the browser menu.", exportPerson: "Export person",
+  exportHint: "Copy it (Ctrl+C). Nothing is downloaded or sent.", erasePerson: "Erase person", eraseArmed: "Confirm erase",
+  eraseTick: "I have checked our own duty to keep records for this person. The plugin cannot judge it.",
+  eraseHint: "Click Confirm erase to erase this person and their answers. This cannot be undone.",
+  erased: "Erased. The access log keeps that it happened, not what was kept.",
   prev: "Previous day", next: "Next day", consents: "Consents",
 };
 
@@ -86,6 +91,73 @@ async function openInbox(day) {
   panel.replaceChildren(...body);
 }
 
+// printParts picks what the print view shows out of the page the plugin sends:
+// the elements of its <main>, as plain elements without scripts, styles,
+// links or attributes other than a class, so nothing in it can run.
+function printParts(doc) {
+  const keep = new Set(["H1", "H2", "P", "DIV", "STRONG", "SPAN"]);
+  const walk = (node, make) => {
+    const out = [];
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) out.push(make("#text", n.textContent, ""));
+      else if (n.nodeType === 1 && keep.has(n.tagName)) out.push(make(n.tagName, walk(n, make), n.getAttribute("class") || ""));
+    }
+    return out;
+  };
+  const main = doc.querySelector("main");
+  return main ? walk(main, (tag, kids, cls) => ({ tag, kids, cls })) : [];
+}
+
+// exportBoxes returns the two texts of the export box: the readable text, then the JSON.
+function exportBoxes(res) {
+  return [res.text, JSON.stringify(res.export, null, 2)];
+}
+
+// toNode builds a DOM node from a printParts entry.
+function toNode(p) {
+  return p.tag === "#text" ? document.createTextNode(p.kids)
+    : el(p.tag.toLowerCase(), p.cls ? { className: p.cls } : {}, ...p.kids.map(toNode));
+}
+
+// closePrint hides the print view again.
+function closePrint() {
+  $("#pti-printview").hidden = true;
+  document.body.classList.remove("printing");
+}
+
+// showPrint fetches the print page through the bridge and shows it in the page.
+// The frame is sandboxed without allow-modals, so the owner prints from the browser menu.
+async function showPrint(id) {
+  const r = await hatamoto.route("GET", `/admin/responses/${encodeURIComponent(id)}/print`);
+  if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+  const parts = printParts(new DOMParser().parseFromString(r.body || "", "text/html"));
+  $("#pti-printbody").replaceChildren(...parts.map(toNode));
+  $("#pti-printview").hidden = false;
+  document.body.classList.add("printing");
+  $("#pti-printview").scrollIntoView();
+}
+
+// showExport fetches everything kept about a person into two boxes to copy.
+async function showExport(person, out) {
+  const res = await call("GET", `/admin/people/${encodeURIComponent(person)}/export`);
+  const boxes = exportBoxes(res).map((v) => el("textarea", { className: "wide copybox", readOnly: true, value: v }));
+  out.replaceChildren(text(INBOX_STRINGS.exportHint, "muted"), ...boxes);
+}
+
+// eraseControls is the tick and the guarded erase button for a person.
+function eraseControls(person) {
+  const tick = el("input", { type: "checkbox" });
+  const erase = confirmButton(INBOX_STRINGS.erasePerson, INBOX_STRINGS.eraseArmed, INBOX_STRINGS.eraseHint, () => run(async () => {
+    if (!tick.checked) return;
+    await call("POST", `/admin/people/${encodeURIComponent(person)}/erase`, { duty_checked: true });
+    say(INBOX_STRINGS.erased);
+    await openInbox();
+  }));
+  erase.disabled = true;
+  tick.addEventListener("change", () => { erase.disabled = !tick.checked; });
+  return [el("label", {}, tick, ` ${INBOX_STRINGS.eraseTick}`), erase];
+}
+
 // reviewedLine is the line under the answers about who reviewed the form.
 function reviewedLine(by, at) {
   return by ? INBOX_STRINGS.reviewedBy(by, String(at || "").slice(0, 10)) : "";
@@ -125,9 +197,14 @@ async function openResponse(id, detail) {
     const r = await call("POST", `/admin/responses/${encodeURIComponent(id)}/reviewed`);
     reviewed.textContent = reviewedLine(r.reviewed_by, r.reviewed_at);
   }));
-  actions.append(mark);
-  box.append(actions, reviewed, text(INBOX_STRINGS.opened(whoLabel(res.user_id, res.user_id), res.opened_text), "muted"));
+  actions.append(mark, button(INBOX_STRINGS.print, () => run(() => showPrint(id))));
+  const out = el("div", { className: "stack" });
+  if (canWrite(state.status)) {
+    actions.append(button(INBOX_STRINGS.exportPerson, () => run(() => showExport(res.person, out))));
+    box.append(el("div", { className: "row" }, ...eraseControls(res.person)));
+  }
+  box.append(actions, out, reviewed, text(INBOX_STRINGS.opened(whoLabel(res.user_id, res.user_id), res.opened_text), "muted"));
   detail.replaceChildren(box);
 }
 
-if (typeof module !== "undefined") module.exports = { dayShift, dayTitle, statusText, bornText, INBOX_STRINGS };
+if (typeof module !== "undefined") module.exports = { printParts, exportBoxes, dayShift, dayTitle, statusText, bornText, INBOX_STRINGS };

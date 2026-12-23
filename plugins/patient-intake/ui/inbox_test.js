@@ -1,7 +1,7 @@
 // Run with: node ui/inbox_test.js
 "use strict";
 const assert = require("node:assert/strict");
-const { dayShift, dayTitle, statusText, bornText, INBOX_STRINGS } = require("./inbox.js");
+const { printParts, exportBoxes, dayShift, dayTitle, statusText, bornText, INBOX_STRINGS } = require("./inbox.js");
 
 assert.equal(dayShift("2027-01-14", -1), "2027-01-13");
 assert.equal(dayShift("2027-01-14", 1), "2027-01-15");
@@ -28,4 +28,21 @@ assert.equal(bornText(undefined), "");
 
 assert.equal(INBOX_STRINGS.count(1), "1 appointment with a form");
 assert.equal(INBOX_STRINGS.count(2), "2 appointments with a form");
+// printParts on a minimal fake tree
+const node = (tagName, cls, ...kids) => ({ nodeType: 1, tagName, childNodes: kids, getAttribute: (k) => (k === "class" ? cls : null) });
+const txt = (textContent) => ({ nodeType: 3, textContent });
+const doc = { querySelector: (sel) => (sel === "main" ? node("MAIN", "", node("H1", "", txt("Title")),
+  node("SCRIPT", "", txt("alert(1)")), node("STYLE", "", txt("x")), node("A", "", txt("link")),
+  node("P", "k", node("STRONG", "", txt("Bold")), txt(" plain"))) : null) };
+assert.deepEqual(printParts(doc), [
+  { tag: "H1", kids: [{ tag: "#text", kids: "Title", cls: "" }], cls: "" },
+  { tag: "P", kids: [{ tag: "STRONG", kids: [{ tag: "#text", kids: "Bold", cls: "" }], cls: "" }, { tag: "#text", kids: " plain", cls: "" }], cls: "k" },
+]);
+assert.deepEqual(printParts({ querySelector: () => null }), []);
+
+// exportBoxes: readable text first, JSON round-trips
+const exp = { person: { id: 1 }, responses: [{ form: "Intake" }] };
+const boxes = exportBoxes({ text: "readable", export: exp });
+assert.equal(boxes[0], "readable");
+assert.deepEqual(JSON.parse(boxes[1]), exp);
 console.log("inbox_test ok");
