@@ -21,6 +21,24 @@ const STRINGS = {
   lostHint: "Click Confirm lost to mark this request lost.", reasonLabel: "Reason", reasonNeeded: "Give a reason first.",
   customersEmpty: "No customers yet.", requests: "Requests", last: "Last request", name: "Name",
   csvHint: "Copy this address into a new tab to download the CSV.",
+  quote: "Quote", startQuote: "Start a quote",
+  quoteDraft: "draft", quoteSent: (v) => `sent v${v}`, nextVersion: (v) => `, next version v${v}`,
+  validUntil: "Valid until", validDefault: (days) => `empty: ${days} days after sending`,
+  lineDesc: "Description", lineQty: "Qty", lineUnit: "Unit", linePrice: "Price", lineOptional: "Optional", lineTicked: "Included",
+  addLine: "+ Add line", removeLine: "Remove", maxLines: "A quote has at most 50 lines.",
+  depositLabel: "Deposit", depositSettings: "As in Settings", depositNone: "No deposit", depositFixed: "Fixed amount", depositPercent: "Percent of total",
+  summary: (tax, incl, dep) => (tax ? `Tax ${tax}${incl ? " (included)" : ""} · ${dep}` : dep),
+  depositText: { none: () => "No deposit", fixed: (a) => `Deposit ${a}`, percent: (p) => `Deposit ${p}%` },
+  subtotal: "Subtotal", tax: "Tax", total: "Total", depositDue: "Deposit due",
+  extrasNote: (a) => `(optional extras not ticked: ${a})`, unsavedTotals: "Unsaved changes: save to update the totals.",
+  saveQuote: "Save quote", quoteSaved: "Quote saved.", preview: "Preview as customer", print: "Print",
+  closePreview: "Back to the quote", previewNote: "This is a preview. To print on paper, use the print view of the quote.",
+  previewTitle: (ref, v) => `Quote ${ref}${v ? ` (version ${v})` : " (draft)"}`, previewExtras: "Optional extras (not included)",
+  sendQuote: "Send quote", sendAgain: "Send again", sendArmed: "Confirm send",
+  sendHint: "Click Confirm send to email the quote link to the customer.", sentOk: (v) => `Quote version ${v} sent.`,
+  sentVersions: "Sent versions", notMailed: "The last version has not been emailed yet. Press Send again.", mailedAt: (t) => `Emailed ${t}`,
+  badLine: (n) => `Check line ${n}: it needs a description, a quantity (up to 2 decimals) and a price.`,
+  badDeposit: "Check the deposit amount.", badDate: "Check the valid-until date.",
   help: [
     "Requests come from the forms listed under Request forms in this plugin's Settings. By default these are quote-request and callback.",
     "Each form field is matched to a part of the request by its id: name, email, phone, postcode, service, message, urgency, consent and photos. Change the mapping in Settings if your form uses other ids.",
@@ -136,8 +154,8 @@ function who(name) { return name || "No name"; }
 // ---- Tabs
 
 function show(panel) {
-  for (const id of ["inbox", "request", "customers", "help"]) $(`#panel-${id}`).hidden = id !== panel;
-  for (const t of TABS) $(`#tab-${t}`).classList.toggle("active", t === (panel === "request" ? "inbox" : panel));
+  for (const id of ["inbox", "request", "quote-preview", "customers", "help"]) $(`#panel-${id}`).hidden = id !== panel;
+  for (const t of TABS) $(`#tab-${t}`).classList.toggle("active", t === (panel === "request" || panel === "quote-preview" ? "inbox" : panel));
 }
 
 async function showTab(tab) {
@@ -221,7 +239,7 @@ function renderRequest(r) {
     p(STRINGS.photoNote(r.photo_count), "muted"),
   ];
   if (r.extras) out.push(el("h2", { textContent: STRINGS.unmapped }), el("p", { className: "pre", textContent: r.extras }));
-  out.push(detailsBox(r), notesBox(r), historyBox(r));
+  out.push(quoteBox(r), detailsBox(r), notesBox(r), historyBox(r));
   root.replaceChildren(...out);
 }
 
@@ -294,6 +312,252 @@ function historyBox(r) {
   }
   return el("div", {}, el("h2", { textContent: STRINGS.history }), list,
     p(`Submission ${r.submission_id || ""}`, "muted small"));
+}
+
+// ---- Quote
+
+// qs is the editor state of the open request's quote: the server document and
+// the draft being edited. Line fields stay as typed text until Save.
+const qs = { doc: null, draft: null, dirty: false };
+
+function draftFromDoc(doc) {
+  const cur = doc.currency;
+  const src = doc.draft || doc.latest;
+  const lines = (src ? src.lines : []).map((l) => ({
+    description: l.description, qty: formatQty(l.qty_h), unit: l.unit,
+    price: decimalAmount(l.unit_price_minor, cur), optional: l.optional, ticked: l.ticked,
+  }));
+  const dep = doc.draft ? doc.draft.deposit : { rule: "", percent: null, fixed_minor: null };
+  return {
+    rev: doc.draft ? doc.draft.rev : 0,
+    validUntil: doc.draft ? doc.draft.valid_until : "",
+    depRule: dep.rule || "",
+    depPercent: dep.percent === null ? "" : String(dep.percent),
+    depFixed: dep.fixed_minor === null ? "" : decimalAmount(dep.fixed_minor, cur),
+    lines,
+  };
+}
+
+// draftBody parses the typed draft; it returns { error } for the first problem.
+function draftBody(doc, d) {
+  const lines = [];
+  for (const [i, l] of d.lines.entries()) {
+    const qty = parseQty(l.qty);
+    const price = parseMoney(l.price, doc.currency);
+    if (!l.description.trim() || qty === null || price === null) return { error: STRINGS.badLine(i + 1) };
+    lines.push({ description: l.description, qty_h: qty, unit: l.unit, unit_price_minor: price, optional: l.optional, ticked: l.optional && l.ticked });
+  }
+  const deposit = { rule: d.depRule, percent: null, fixed_minor: null };
+  if (d.depRule === "percent") {
+    if (!/^\d{1,3}$/.test(d.depPercent) || Number(d.depPercent) > 100) return { error: STRINGS.badDeposit };
+    deposit.percent = Number(d.depPercent);
+  }
+  if (d.depRule === "fixed") {
+    const fixed = parseMoney(d.depFixed, doc.currency);
+    if (fixed === null || fixed < 0) return { error: STRINGS.badDeposit };
+    deposit.fixed_minor = fixed;
+  }
+  if (d.validUntil && !/^\d{4}-\d{2}-\d{2}$/.test(d.validUntil)) return { error: STRINGS.badDate };
+  return { body: { rev: d.rev, valid_until: d.validUntil, deposit, lines } };
+}
+
+function quoteBox(r) {
+  const box = el("div", { className: "panel-box quote-box" });
+  if (!r.quote) {
+    box.append(el("h2", { textContent: STRINGS.quote }),
+      button(STRINGS.startQuote, async () => {
+        if (await run(() => api("POST", `/admin/requests/${r.id}/quote`))) openRequest(r.id);
+      }, { className: "primary" }));
+    return box;
+  }
+  loadQuote(box, r.quote.id);
+  return box;
+}
+
+async function loadQuote(box, quoteId) {
+  const doc = await run(() => api("GET", `/admin/quotes/${quoteId}`));
+  if (!doc) return;
+  qs.doc = doc;
+  qs.draft = draftFromDoc(doc);
+  qs.dirty = false;
+  paintQuote(box);
+}
+
+function quoteTitle(doc) {
+  if (doc.draft) {
+    const sent = doc.latest ? STRINGS.nextVersion(doc.draft.version) : "";
+    return `${STRINGS.quote} ${doc.ref} (${STRINGS.quoteDraft}${sent})`;
+  }
+  return `${STRINGS.quote} ${doc.ref} (${doc.latest ? STRINGS.quoteSent(doc.latest.version) : STRINGS.quoteDraft})`;
+}
+
+function depositSummary(doc, d) {
+  const def = doc.defaults;
+  const rule = d.depRule || def.deposit_rule;
+  if (rule === "none") return STRINGS.depositText.none();
+  if (rule === "fixed") {
+    const minor = d.depRule === "fixed" ? parseMoney(d.depFixed, doc.currency) : def.deposit_fixed_minor;
+    return STRINGS.depositText.fixed(formatMoney(minor ?? 0, doc.currency));
+  }
+  return STRINGS.depositText.percent(d.depRule === "percent" ? d.depPercent : def.deposit_percent);
+}
+
+// percentText shows basis points as a percentage (display only).
+function percentText(bp) { return `${Number((bp / 100).toFixed(2))}%`; }
+
+function paintQuote(box) {
+  const { doc, draft } = qs;
+  const touch = () => { qs.dirty = true; };
+  const parts = [el("h2", { textContent: quoteTitle(doc) })];
+  const mailedLatest = doc.mailed_at && doc.latest && doc.mailed_version === doc.latest.version;
+  if (mailedLatest) parts.push(p(STRINGS.mailedAt(stamp(doc.mailed_at)), "muted"));
+  else if (doc.latest && !doc.draft) parts.push(p(STRINGS.notMailed, "muted"));
+
+  const valid = el("input", { type: "date", value: draft.validUntil });
+  valid.addEventListener("input", () => { draft.validUntil = valid.value; touch(); });
+  parts.push(el("div", { className: "row" }, labelled(STRINGS.validUntil, valid), el("span", { className: "muted", textContent: STRINGS.validDefault(doc.defaults.valid_days) })));
+
+  const body = el("tbody");
+  for (const [i, l] of draft.lines.entries()) body.append(quoteLineRow(box, l, i));
+  const head = el("tr", {}, th(STRINGS.lineDesc), th(STRINGS.lineQty), th(STRINGS.lineUnit), th(STRINGS.linePrice), th(STRINGS.lineOptional), th(STRINGS.lineTicked), th(""));
+  parts.push(el("div", { className: "table-scroll" }, el("table", { className: "quote-lines" }, el("thead", {}, head), body)));
+  const add = button(STRINGS.addLine, () => {
+    draft.lines.push({ description: "", qty: "1", unit: "", price: "", optional: false, ticked: false });
+    touch();
+    paintQuote(box);
+  });
+  add.disabled = draft.lines.length >= 50;
+  if (add.disabled) add.title = STRINGS.maxLines;
+  parts.push(el("div", { className: "row" }, add));
+
+  parts.push(depositRow(doc, draft, touch, box));
+  parts.push(p(STRINGS.summary(doc.defaults.tax_rate_bp > 0 ? percentText(doc.defaults.tax_rate_bp) : "", doc.defaults.prices_include_tax, depositSummary(doc, draft)), "muted"));
+  parts.push(totalsBlock(doc, doc.draft ? doc.draft.totals : null, doc.defaults.tax_rate_bp));
+  if (qs.dirty) parts.push(p(STRINGS.unsavedTotals, "muted"));
+  parts.push(quoteButtons(box));
+  parts.push(sentList(doc));
+  box.replaceChildren(...parts);
+}
+
+function quoteLineRow(box, l, i) {
+  const text = (key, cls, extra = {}) => {
+    const input = el("input", { type: "text", value: l[key], className: cls, ...extra });
+    input.addEventListener("input", () => { l[key] = input.value; qs.dirty = true; });
+    return input;
+  };
+  const optional = el("input", { type: "checkbox", checked: l.optional });
+  const ticked = el("input", { type: "checkbox", checked: l.ticked, disabled: !l.optional });
+  optional.addEventListener("change", () => { l.optional = optional.checked; if (!l.optional) l.ticked = false; qs.dirty = true; paintQuote(box); });
+  ticked.addEventListener("change", () => { l.ticked = ticked.checked; qs.dirty = true; });
+  const remove = button(STRINGS.removeLine, () => { qs.draft.lines.splice(i, 1); qs.dirty = true; paintQuote(box); });
+  return el("tr", {}, el("td", {}, text("description", "wide", { maxLength: 200 })), el("td", {}, text("qty", "short")),
+    el("td", {}, text("unit", "short", { maxLength: 20 })), el("td", {}, text("price", "short")),
+    el("td", {}, optional), el("td", {}, ticked), el("td", {}, remove));
+}
+
+function depositRow(doc, d, touch, box) {
+  const select = el("select", {});
+  for (const [value, label] of [["", STRINGS.depositSettings], ["none", STRINGS.depositNone], ["fixed", STRINGS.depositFixed], ["percent", STRINGS.depositPercent]]) {
+    select.append(el("option", { value, textContent: label }));
+  }
+  select.value = d.depRule;
+  select.addEventListener("change", () => { d.depRule = select.value; touch(); paintQuote(box); });
+  const row = el("div", { className: "row" }, labelled(STRINGS.depositLabel, select));
+  if (d.depRule === "percent" || d.depRule === "fixed") {
+    const key = d.depRule === "percent" ? "depPercent" : "depFixed";
+    const value = el("input", { type: "text", className: "short", value: d[key] });
+    value.addEventListener("input", () => { d[key] = value.value; touch(); });
+    row.append(value);
+  }
+  return row;
+}
+
+function totalsBlock(doc, t, taxBP) {
+  if (!t) return p("");
+  const cur = doc.currency;
+  const rows = [[STRINGS.subtotal, t.subtotal_minor], [STRINGS.tax, t.tax_minor], [STRINGS.total, t.total_minor], [STRINGS.depositDue, t.deposit_minor]]
+    .filter(([label]) => taxBP > 0 || label !== STRINGS.tax);
+  const table = el("table", { className: "totals" }, el("tbody", {}, ...rows.map(([label, minor]) => el("tr", {}, td(label), td(formatMoney(minor, cur), "num")))));
+  const out = [table];
+  if (t.extras_minor > 0) out.push(p(STRINGS.extrasNote(formatMoney(t.extras_minor, cur)), "muted"));
+  return el("div", {}, ...out);
+}
+
+async function saveQuote(box) {
+  const parsed = draftBody(qs.doc, qs.draft);
+  if (parsed.error) { say(parsed.error, true); return false; }
+  const doc = await run(() => api("POST", `/admin/quotes/${qs.doc.id}`, parsed.body));
+  if (!doc) return false;
+  qs.doc = doc;
+  qs.draft = draftFromDoc(doc);
+  qs.dirty = false;
+  paintQuote(box);
+  say(STRINGS.quoteSaved);
+  return true;
+}
+
+async function sendQuote(box) {
+  if (qs.dirty && !(await saveQuote(box))) return;
+  const reload = () => openRequest(state.request.id);
+  try {
+    const res = await api("POST", `/admin/quotes/${qs.doc.id}/send`, { rev: qs.draft.rev });
+    await reload();
+    say(STRINGS.sentOk(res.version));
+  } catch (e) {
+    say(e.message, true);
+    // A mail failure still froze the version: show it so Send again is offered.
+    if (e.status === 503) await loadQuote(box, qs.doc.id);
+  }
+}
+
+function quoteButtons(box) {
+  const { doc } = qs;
+  const row = el("div", { className: "row" });
+  row.append(button(STRINGS.saveQuote, () => saveQuote(box), { className: "primary" }));
+  row.append(button(STRINGS.preview, () => openPreview(box)), button(STRINGS.print, () => openPreview(box)));
+  const again = !doc.draft && !qs.dirty && Boolean(doc.latest);
+  const send = confirmButton(again ? STRINGS.sendAgain : STRINGS.sendQuote, STRINGS.sendArmed, STRINGS.sendHint, () => sendQuote(box));
+  send.disabled = !doc.can_send.ok && !qs.dirty;
+  row.append(send);
+  if (send.disabled) row.append(el("span", { className: "muted", textContent: doc.can_send.reason }));
+  return row;
+}
+
+function sentList(doc) {
+  if (!doc.sent.length) return el("div");
+  const list = el("ul", { className: "history" });
+  for (const v of doc.sent) {
+    list.append(el("li", { textContent: `v${v.version} · ${stamp(v.sent_at)} · ${formatMoney(v.total_minor, v.currency || doc.currency)} · ${v.hash.slice(0, 8)}` }));
+  }
+  return el("div", {}, el("b", { textContent: STRINGS.sentVersions }), list);
+}
+
+// openPreview shows the quote as the customer sees it, from the server's
+// numbers: the saved draft, or the latest sent version when there is no draft.
+function openPreview(box) {
+  const { doc } = qs;
+  const v = doc.draft || doc.latest;
+  const cur = doc.latest && !doc.draft ? doc.latest.currency : doc.currency;
+  const totals = doc.draft
+    ? doc.draft.totals
+    : { subtotal_minor: v.subtotal_minor, tax_minor: v.tax_minor, total_minor: v.total_minor, deposit_minor: v.deposit_minor, extras_minor: 0 };
+  const lines = doc.draft ? doc.draft.lines : v.lines;
+  const row = (l) => el("tr", {}, td(l.description), td(`${formatQty(l.qty_h)}${l.unit ? ` ${l.unit}` : ""}`, "num"),
+    td(formatMoney(l.unit_price_minor, cur), "num"), td(formatMoney(l.line_total_minor, cur), "num"));
+  const included = lines.filter((l) => !l.optional || l.ticked);
+  const extras = lines.filter((l) => l.optional && !l.ticked);
+  const out = [
+    button(STRINGS.closePreview, () => { show("request"); }, { className: "link" }),
+    el("h2", { textContent: STRINGS.previewTitle(doc.ref, doc.draft ? 0 : v.version) }),
+    p(STRINGS.previewNote, "muted"),
+    el("table", {}, el("tbody", {}, ...included.map(row))),
+    totalsBlock({ currency: cur }, totals, doc.draft ? doc.defaults.tax_rate_bp : v.tax_rate_bp),
+  ];
+  if (extras.length) out.push(el("h3", { textContent: STRINGS.previewExtras }), el("table", {}, el("tbody", {}, ...extras.map(row))));
+  const terms = doc.draft ? "" : v.terms;
+  if (terms) out.push(el("p", { className: "pre", textContent: terms }));
+  $("#panel-quote-preview").replaceChildren(...out);
+  show("quote-preview");
 }
 
 // ---- Customers

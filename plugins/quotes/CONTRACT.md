@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.1.0` | scaffold | the plugin's own semver |
+| version | `0.2.0` | scaffold, bumped for the quote builder | the plugin's own semver |
 | `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected with `typeof hatamoto.openAdmin === "function"`, so there is no `^0.32` floor |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
@@ -73,6 +73,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | request | `GET\|POST /admin/requests/{id}` | scaffold | unmapped fields shown as label/value |
 | request status | `POST /admin/requests/{id}/status` | scaffold | edges below |
 | request notes | `POST /admin/requests/{id}/notes` | scaffold | |
+| quote create | `POST /admin/requests/{id}/quote` | builder | one quote per request; returns the existing one |
 | request done | `POST /admin/requests/{id}/done` | client | accepted to done |
 | quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
 | quote send | `POST /admin/quotes/{id}/send` | builder | |
@@ -121,11 +122,11 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `001_requests.sql` | `customers`, `requests`, `request_events` | scaffold | unique `(form_id, submission_id)` on `requests`; `requests` keep `submission_id` and `photo_count` only (photos stay in core forms) |
-| `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions` |
+| `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions`; `quote_numbers` is a sequence that starts at 1001, the shown reference is `prefix` plus the number and a number is never reused |
 | `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 24 hours, so a session with more than 5 minutes left is reused) |
 | `004_aftercare.sql` | `review_requests` | aftercare | |
-| quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send) |
-| version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance |
+| quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send). Every send mints a new token and replaces the stored hash (only the hash is kept, so a resend cannot reuse the old link); the previous link stops working |
+| version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance. Canonical field order (`version_hash.go`): `ref`, `version`, `currency`, `lines` (`description`, `qty_h`, `unit`, `unit_price_minor`, `optional`, `ticked`), `tax_rate_bp`, `prices_include_tax`, `deposit_rule`, `deposit_percent`, `deposit_fixed_minor`, `valid_until` (YYYY-MM-DD), `terms`, `notice`, `subtotal_minor`, `tax_minor`, `total_minor`, `deposit_minor` |
 
 ## 9. Cron
 

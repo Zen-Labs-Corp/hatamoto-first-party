@@ -1,6 +1,6 @@
 {
   "name": "quotes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "sdk": "^0.30",
   "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
   "permissions": [
@@ -65,6 +65,46 @@
     {
       "method": "POST",
       "path": "/admin/requests/{id}/notes",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/requests/{id}/quote",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/quotes/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/quotes/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/quotes/{id}/send",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/quotes/{id}/print",
       "roles": [
         "owner",
         "editor"
@@ -215,6 +255,83 @@
         "minimum": 1,
         "maximum": 10,
         "default": 6
+      },
+      "currency": {
+        "type": "string",
+        "title": "Currency",
+        "description": "ISO 4217 code of the amounts on a quote, for example EUR or GBP.",
+        "pattern": "^[A-Z]{3}$",
+        "default": "EUR"
+      },
+      "tax_rate_bp": {
+        "type": "integer",
+        "title": "Tax rate (basis points)",
+        "description": "Tax added to a quote in basis points: 2000 is 20%. 0 adds no tax.",
+        "minimum": 0,
+        "maximum": 10000,
+        "default": 0
+      },
+      "prices_include_tax": {
+        "type": "boolean",
+        "title": "Prices include tax",
+        "description": "When on, line prices already contain the tax and the total equals the subtotal.",
+        "default": false
+      },
+      "deposit_rule": {
+        "type": "string",
+        "title": "Deposit rule",
+        "description": "The deposit a quote asks for unless it is overridden on the quote.",
+        "enum": [
+          "none",
+          "fixed",
+          "percent"
+        ],
+        "default": "percent"
+      },
+      "deposit_percent": {
+        "type": "integer",
+        "title": "Deposit percent",
+        "description": "Share of the total asked as deposit when the rule is percent. 100 asks for the full amount.",
+        "minimum": 0,
+        "maximum": 100,
+        "default": 20
+      },
+      "deposit_fixed_minor": {
+        "type": "integer",
+        "title": "Deposit amount (minor units)",
+        "description": "Fixed deposit in minor units (cents or pence) when the rule is fixed.",
+        "minimum": 0,
+        "maximum": 1000000000000,
+        "default": 0
+      },
+      "valid_days": {
+        "type": "integer",
+        "title": "Quote validity (days)",
+        "description": "How many days a quote stays valid when no valid-until date is set.",
+        "minimum": 1,
+        "maximum": 365,
+        "default": 30
+      },
+      "quote_prefix": {
+        "type": "string",
+        "title": "Quote number prefix",
+        "description": "Put before the quote number, for example Q- gives Q-1001. Fixed when the quote is created.",
+        "maxLength": 16,
+        "default": "Q-"
+      },
+      "quote_terms": {
+        "type": "string",
+        "title": "Quote terms",
+        "description": "Terms copied onto every quote when it is sent.",
+        "maxLength": 4000,
+        "default": ""
+      },
+      "cancellation_notice": {
+        "type": "string",
+        "title": "Cancellation notice",
+        "description": "Short notice copied onto every quote when it is sent. Empty hides it.",
+        "maxLength": 1000,
+        "default": ""
       }
     }
   }

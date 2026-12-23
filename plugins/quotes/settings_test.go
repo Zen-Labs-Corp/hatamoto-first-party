@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -98,5 +99,38 @@ func TestLoadSettingsHostError(t *testing.T) {
 	h.settings = ""
 	if _, err := loadSettings(); err == nil {
 		t.Fatal("a settings.get error must be returned")
+	}
+}
+
+func TestLoadSettingsQuoteDefaults(t *testing.T) {
+	h := newFakeHost(t)
+	for _, raw := range []string{`{}`, `{"currency":"eur","tax_rate_bp":-1,"deposit_rule":"x","deposit_percent":101,"valid_days":0,"deposit_fixed_minor":-5}`} {
+		h.settings = raw
+		s, err := loadSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Currency != "EUR" || s.TaxRateBP != 0 || s.PricesIncludeTax || s.DepositRule != "percent" || s.DepositPercent != 20 ||
+			s.DepositFixedMinor != 0 || s.ValidDays != 30 || s.QuotePrefix != "Q-" || s.QuoteTerms != "" || s.CancellationNotice != "" {
+			t.Errorf("%s -> %+v", raw, s)
+		}
+	}
+}
+
+func TestLoadSettingsQuoteCustom(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"currency":"GBP","tax_rate_bp":2000,"prices_include_tax":true,"deposit_rule":"fixed","deposit_percent":0,"deposit_fixed_minor":5000,"valid_days":14,"quote_prefix":"","quote_terms":"Pay in 14 days","cancellation_notice":"No refunds"}`
+	s, err := loadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Currency != "GBP" || s.TaxRateBP != 2000 || !s.PricesIncludeTax || s.DepositRule != "fixed" || s.DepositPercent != 0 ||
+		s.DepositFixedMinor != 5000 || s.ValidDays != 14 || s.QuotePrefix != "" || s.QuoteTerms != "Pay in 14 days" || s.CancellationNotice != "No refunds" {
+		t.Errorf("custom = %+v", s)
+	}
+	h.settings = `{"quote_prefix":"` + strings.Repeat("x", 30) + `","quote_terms":"` + strings.Repeat("é", 4100) + `"}`
+	s, _ = loadSettings()
+	if len([]rune(s.QuotePrefix)) != 16 || len([]rune(s.QuoteTerms)) != 4000 {
+		t.Errorf("caps: prefix %d terms %d", len([]rune(s.QuotePrefix)), len([]rune(s.QuoteTerms)))
 	}
 }

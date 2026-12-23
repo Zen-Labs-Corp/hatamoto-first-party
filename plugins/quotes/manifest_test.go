@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.1.0" || m.SDK != "^0.30" {
+	if m.Name != "quotes" || m.Version != "0.2.0" || m.SDK != "^0.30" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -137,6 +137,11 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/requests/{id}", "owner,editor"},
 	{"POST", "/admin/requests/{id}/status", "owner,editor"},
 	{"POST", "/admin/requests/{id}/notes", "owner,editor"},
+	{"POST", "/admin/requests/{id}/quote", "owner,editor"},
+	{"GET", "/admin/quotes/{id}", "owner,editor"},
+	{"POST", "/admin/quotes/{id}", "owner,editor"},
+	{"POST", "/admin/quotes/{id}/send", "owner,editor"},
+	{"GET", "/admin/quotes/{id}/print", "owner,editor"},
 	{"GET", "/admin/customers", "owner,editor"},
 	{"GET", "/admin/exports/customers.csv", "owner"},
 }
@@ -192,10 +197,19 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if len(m.Settings.Properties) != 4 {
-		t.Errorf("settings_schema has %d keys, want 4", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 14 {
+		t.Errorf("settings_schema has %d keys, want 14", len(m.Settings.Properties))
 	}
 	p := m.Settings.Properties
+	for k, want := range map[string]any{
+		"currency": "EUR", "tax_rate_bp": 0.0, "prices_include_tax": false, "deposit_rule": "percent",
+		"deposit_percent": 20.0, "deposit_fixed_minor": 0.0, "valid_days": 30.0, "quote_prefix": "Q-",
+		"quote_terms": "", "cancellation_notice": "",
+	} {
+		if got, ok := p[k]; !ok || got.Default != want {
+			t.Errorf("setting %s default = %v (present %v), want %v", k, got.Default, ok, want)
+		}
+	}
 	if p["notify_email"].Default != "" || p["retention_open_months"].Default != 12.0 || p["retention_accepted_years"].Default != 6.0 {
 		t.Errorf("defaults = %v %v %v", p["notify_email"].Default, p["retention_open_months"].Default, p["retention_accepted_years"].Default)
 	}

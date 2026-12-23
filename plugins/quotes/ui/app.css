@@ -42,3 +42,10 @@ tr.clickable:hover { background: var(--color-accent-soft, #e8eef6); }
 .small { font-size: 12px; }
 .history { list-style: none; margin: 0 0 8px; padding: 0; }
 .history li { padding: 4px 0; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+.quote-lines input.wide { min-width: 200px; }
+.quote-lines input.short { width: 80px; box-sizing: border-box; }
+.quote-lines td { vertical-align: middle; }
+table.totals { width: auto; margin: 8px 0 8px auto; min-width: 260px; }
+table.totals td { border-bottom: 0; padding: 2px 0 2px 12px; }
+#panel-quote-preview table { margin: 8px 0; }
+h3 { font-size: 14px; margin: 16px 0 4px; }

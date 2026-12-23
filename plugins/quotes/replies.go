@@ -47,8 +47,11 @@ func ownerOnly(u *sdk.HTTPUser) bool { return u != nil && u.Role == "owner" }
 
 // decodeBody reads a JSON body of at most 16 KiB into v and refuses unknown
 // keys and trailing data. It returns an error message, empty when the body is fine.
-func decodeBody(r sdk.HTTPRequest, v any) string {
-	if r.BodyB64 != "" || len(r.Body) > maxBodyBytes {
+func decodeBody(r sdk.HTTPRequest, v any) string { return decodeBodyMax(r, v, maxBodyBytes) }
+
+// decodeBodyMax is decodeBody with its own size cap in bytes.
+func decodeBodyMax(r sdk.HTTPRequest, v any, max int) string {
+	if r.BodyB64 != "" || len(r.Body) > max {
 		return "bad request"
 	}
 	dec := json.NewDecoder(strings.NewReader(r.Body))
