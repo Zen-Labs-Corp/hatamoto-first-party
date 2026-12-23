@@ -125,7 +125,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if err != nil {
 			return formError(http.StatusServiceUnavailable)
 		}
-		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes)
+		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes, nil)
 		switch {
 		case isFormTokenUsed(err):
 			return back(stepUsed) // one hold per page view

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -50,6 +51,7 @@ SELECT jsonb_build_object(
  'services', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.service_id, 'name', s.name, 'minutes', s.duration_minutes,
      'buffer', s.buffer_after_minutes, 'price_cents', COALESCE(s.price_from_cents, 0), 'payment_mode', s.payment_mode,
      'bookable_online', s.bookable_online, 'active', s.active,
+     'location', s.location, 'arrival_windows', s.arrival_windows,
      'requires_service_id', COALESCE(s.requires_service_id, ''), 'requires_lead_hours', s.requires_lead_hours,
      'requires_valid_days', s.requires_valid_days,
      'staff', COALESCE((SELECT jsonb_agg(x.staff_id ORDER BY x.staff_id) FROM sbk_staff_services x WHERE x.service_id = s.service_id), '[]'::jsonb),
@@ -89,6 +91,10 @@ type availService struct {
 	Overrides         []availOverride `json:"overrides"`
 	RoomsTotal        int             `json:"rooms_total"`
 	Resources         []int64         `json:"resources"`
+	// Location and Windows are the visit rules: at_business or at_customer,
+	// and the stored arrival windows (null = the defaults, see windowsOrDefault).
+	Location string          `json:"location"`
+	Windows  json.RawMessage `json:"arrival_windows"`
 }
 
 type availSpan struct {
@@ -181,6 +187,9 @@ func (a availability) input(set settings, staffID int64) slots.Input {
 				ov.PriceCents, ov.Has = *o.Price, true
 			}
 			sv.Overrides[o.Staff] = ov
+		}
+		if s.Location == locCustomer {
+			sv.TravelMin = int(set.TravelMinutes)
 		}
 		if s.RoomsTotal > 0 && len(s.Resources) == 0 {
 			blocked = true

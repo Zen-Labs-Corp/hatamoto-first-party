@@ -14,11 +14,11 @@ const maxDayItems = 300
 // blocks, time off (people only) and live holds. Instants are returned as
 // they are; Go converts them to local times.
 func dayItemsSQL(kind, id string) string {
-	itemFilter, detail := "bi.staff_id = "+id, `sv.name || COALESCE(' · ' || r.name, '')`
+	itemFilter, detail, travel := "bi.staff_id = "+id, `sv.name || COALESCE(' · ' || r.name, '')`, "bi.travel_minutes"
 	timeOff := `UNION ALL SELECT 'time_off', o.id, o.starts_at, o.ends_at, 0, '', '', ''
      FROM sbk_time_off o WHERE o.staff_id = ` + id + ` AND o.starts_at < $2::timestamptz AND o.ends_at > $1::timestamptz`
 	if kind == "resource" {
-		itemFilter, detail, timeOff = "bi.resource_id = "+id, `sv.name || ' · ' || p.name`, ""
+		itemFilter, detail, timeOff, travel = "bi.resource_id = "+id, `sv.name || ' · ' || p.name`, "", "0"
 	}
 	return `COALESCE((SELECT jsonb_agg(to_jsonb(u) ORDER BY u.starts_at, u.kind, u.id) FROM (
    SELECT * FROM (
@@ -28,7 +28,8 @@ func dayItemsSQL(kind, id string) string {
         JOIN sbk_services sv ON sv.service_id = bi.service_id JOIN sbk_staff p ON p.id = bi.staff_id
         LEFT JOIN sbk_resources r ON r.id = bi.resource_id LEFT JOIN sbk_clients c ON c.id = b.client_id
       WHERE ` + itemFilter + ` AND b.status NOT IN ('cancelled', 'expired')
-        AND bi.starts_at < $2::timestamptz AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes) > $1::timestamptz
+        AND bi.starts_at - make_interval(mins => ` + travel + `) < $2::timestamptz
+          AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes + ` + travel + `) > $1::timestamptz
     UNION ALL SELECT 'block', k.id, k.starts_at, k.ends_at, 0, k.note, '', ''
       FROM sbk_blocks k WHERE k.owner_kind = '` + kind + `' AND k.owner_id = ` + id + ` AND k.starts_at < $2::timestamptz AND k.ends_at > $1::timestamptz
     ` + timeOff + `
@@ -43,14 +44,15 @@ func dayItemsSQL(kind, id string) string {
 // block or time off in [$1, $2). Such an owner keeps its column even when it
 // is no longer active or bookable, so its appointments stay reachable.
 func dayBusySQL(kind, id string) string {
-	itemFilter, timeOff := "bi.staff_id = "+id, ` OR EXISTS (SELECT 1 FROM sbk_time_off o WHERE o.staff_id = `+id+
+	itemFilter, travel, timeOff := "bi.staff_id = "+id, "bi.travel_minutes", ` OR EXISTS (SELECT 1 FROM sbk_time_off o WHERE o.staff_id = `+id+
 		` AND o.starts_at < $2::timestamptz AND o.ends_at > $1::timestamptz)`
 	if kind == "resource" {
-		itemFilter, timeOff = "bi.resource_id = "+id, ""
+		itemFilter, travel, timeOff = "bi.resource_id = "+id, "0", ""
 	}
 	return `(EXISTS (SELECT 1 FROM sbk_booking_items bi JOIN sbk_bookings b ON b.id = bi.booking_id
       WHERE ` + itemFilter + ` AND b.status NOT IN ('cancelled', 'expired')
-        AND bi.starts_at < $2::timestamptz AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes) > $1::timestamptz)
+        AND bi.starts_at - make_interval(mins => ` + travel + `) < $2::timestamptz
+          AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes + ` + travel + `) > $1::timestamptz)
     OR EXISTS (SELECT 1 FROM sbk_blocks k WHERE k.owner_kind = '` + kind + `' AND k.owner_id = ` + id + `
       AND k.starts_at < $2::timestamptz AND k.ends_at > $1::timestamptz)` + timeOff + `)`
 }

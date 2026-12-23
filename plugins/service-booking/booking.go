@@ -66,7 +66,7 @@ const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bi
  old AS (SELECT id FROM sbk_bookings WHERE hold_id = $1::bigint),
  fresh AS (SELECT h.id, h.items FROM h WHERE NOT EXISTS (SELECT 1 FROM old)),
  li AS (SELECT x.* FROM fresh, jsonb_to_recordset(fresh.items) AS x(kind text, service_id text, name text, staff_id bigint,
-   resource_id bigint, starts_at timestamptz, ends_at timestamptz, minutes int, buffer int, price_cents bigint)),
+   resource_id bigint, starts_at timestamptz, ends_at timestamptz, minutes int, buffer int, price_cents bigint, travel int)),
  svc AS (SELECT * FROM li WHERE kind = 'service'),
  tst AS (SELECT * FROM li WHERE kind = 'test'),
  ex AS (SELECT id FROM sbk_clients WHERE $6::text <> '' AND lower(email) = lower($6::text) ORDER BY id LIMIT 1),
@@ -87,11 +87,11 @@ const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bi
      'online', 'none', 0, 0, 0, 0, tst.price_cents, $9::text, 'online', (SELECT id FROM b)
    FROM tid, tst RETURNING id),
  i AS (INSERT INTO sbk_booking_items (booking_id, position, kind, service_id, staff_id, resource_id, starts_at, ends_at,
-     duration_minutes, buffer_after_minutes, price_cents)
+     duration_minutes, buffer_after_minutes, price_cents, travel_minutes)
    SELECT (SELECT id FROM b), (row_number() OVER (ORDER BY s.starts_at, s.service_id))::smallint, 'service', s.service_id, s.staff_id,
-     NULLIF(s.resource_id, 0), s.starts_at, s.ends_at, s.minutes, s.buffer, s.price_cents FROM svc s
+     NULLIF(s.resource_id, 0), s.starts_at, s.ends_at, s.minutes, s.buffer, s.price_cents, COALESCE(s.travel, 0) FROM svc s
    UNION ALL SELECT (SELECT id FROM t), 1, 'test', s.service_id, s.staff_id, NULLIF(s.resource_id, 0), s.starts_at, s.ends_at,
-     s.minutes, s.buffer, s.price_cents FROM tst s
+     s.minutes, s.buffer, s.price_cents, COALESCE(s.travel, 0) FROM tst s
    RETURNING 1)
 SELECT jsonb_build_object('id', COALESCE((SELECT id FROM b), (SELECT id FROM old)), 'repeat', EXISTS (SELECT 1 FROM old),
   'items', (SELECT count(*) FROM i))`
@@ -157,8 +157,10 @@ const confirmSQL = `WITH fam AS (SELECT id, voucher_id, voucher_cents, deposit_c
  b AS (SELECT status, hold_id, client_id FROM sbk_bookings WHERE id = $1::bigint FOR UPDATE),
  w AS (SELECT DISTINCT bi.booking_id, o.k, o.id, g AS c
    FROM sbk_booking_items bi JOIN fam ON fam.id = bi.booking_id,
-   LATERAL (SELECT 'staff'::text AS k, bi.staff_id AS id UNION ALL SELECT 'resource', bi.resource_id WHERE bi.resource_id IS NOT NULL) o,
-   generate_series(bi.starts_at, bi.ends_at + make_interval(mins => bi.buffer_after_minutes) - interval '5 minutes', interval '5 minutes') g
+   LATERAL (SELECT 'staff'::text AS k, bi.staff_id AS id, bi.travel_minutes AS tr
+            UNION ALL SELECT 'resource', bi.resource_id, 0 WHERE bi.resource_id IS NOT NULL) o,
+   generate_series(bi.starts_at - make_interval(mins => o.tr),
+     bi.ends_at + make_interval(mins => bi.buffer_after_minutes + o.tr) - interval '5 minutes', interval '5 minutes') g
    WHERE NOT EXISTS (SELECT 1 FROM bv) OR EXISTS (SELECT 1 FROM vs)),
  c AS (INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, booking_id)
    SELECT w.k, w.id, w.c, w.booking_id FROM w ORDER BY w.k, w.id, w.c
