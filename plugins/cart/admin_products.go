@@ -76,26 +76,30 @@ func optionNames(products []listedProduct) (map[string][]string, error) {
 // adminVariant is one row of the grid as GET /admin/products/{id} gives it.
 // Cost is set only for the owner (the statement selects it only then).
 type adminVariant struct {
-	Key          string `json:"key"`
-	Label        string `json:"label"`
-	Option1      string `json:"option1"`
-	Option2      string `json:"option2"`
-	Option3      string `json:"option3"`
-	Price        *int64 `json:"price"`
-	CompareAt    *int64 `json:"compare_at"`
-	Cost         *int64 `json:"cost,omitempty"`
-	SKU          string `json:"sku"`
-	Barcode      string `json:"barcode"`
-	WeightG      *int   `json:"weight_g"`
-	ImageID      string `json:"image_id"`
-	TaxClass     string `json:"tax_class"`
-	Oversell     string `json:"oversell"`
-	OversellText string `json:"oversell_text"`
-	Position     int    `json:"position"`
-	Archived     bool   `json:"archived"`
-	OnHand       *int   `json:"on_hand"`
-	Reserved     int    `json:"reserved"`
-	Tracked      bool   `json:"tracked"`
+	Key          string   `json:"key"`
+	Label        string   `json:"label"`
+	Option1      string   `json:"option1"`
+	Option2      string   `json:"option2"`
+	Option3      string   `json:"option3"`
+	Price        *int64   `json:"price"`
+	CompareAt    *int64   `json:"compare_at"`
+	Cost         *int64   `json:"cost,omitempty"`
+	SKU          string   `json:"sku"`
+	Barcode      string   `json:"barcode"`
+	WeightG      *int     `json:"weight_g"`
+	ImageID      string   `json:"image_id"`
+	TaxClass     string   `json:"tax_class"`
+	Oversell     string   `json:"oversell"`
+	OversellText string   `json:"oversell_text"`
+	Position     int      `json:"position"`
+	Archived     bool     `json:"archived"`
+	OnHand       *int     `json:"on_hand"`
+	Reserved     int      `json:"reserved"`
+	Tracked      bool     `json:"tracked"`
+	Kind         string   `json:"kind"`
+	PWYWMin      *int64   `json:"pwyw_min"`
+	PWYWSuggest  *int64   `json:"pwyw_suggested"`
+	Files        []string `json:"files"`
 }
 
 // adminProductRows is what sqlAdminProduct returns.
@@ -115,7 +119,8 @@ const sqlAdminProduct = `SELECT jsonb_build_object(
       'sku', v.sku, 'barcode', v.barcode, 'weight_g', v.weight_g, 'image_id', v.image_id, 'tax_class', v.tax_class,
       'oversell', v.oversell, 'oversell_text', v.oversell_text, 'position', v.position,
       'archived', v.archived_at IS NOT NULL, 'on_hand', s.on_hand, 'reserved', COALESCE(s.reserved, 0),
-      'tracked', COALESCE(s.tracked, false)) ORDER BY v.position, v.key)
+      'tracked', COALESCE(s.tracked, false), 'kind', v.kind, 'pwyw_min', v.pwyw_min,
+      'pwyw_suggested', v.pwyw_suggested, 'files', v.files) ORDER BY v.position, v.key)
     FROM variants v LEFT JOIN stock s ON s.product_id = v.product_id AND s.variant_key = v.key
     WHERE v.product_id = $1), '[]'::jsonb))`
 
@@ -518,6 +523,10 @@ type variantInput struct {
 	Oversell     *string       `json:"oversell"`
 	OversellText *string       `json:"oversell_text"`
 	Archive      *bool         `json:"archive"`
+	Kind         *string       `json:"kind"`
+	PWYWMin      optNum[int64] `json:"pwyw_min"`
+	PWYWSuggest  optNum[int64] `json:"pwyw_suggested"`
+	Files        *[]string     `json:"files"`
 }
 
 type variantsInput struct {
@@ -526,30 +535,88 @@ type variantsInput struct {
 
 // saveRow is a variantInput as saveVariantsSQL reads it.
 type saveRow struct {
-	Key          string  `json:"key"`
-	SetPrice     bool    `json:"set_price"`
-	Price        *int64  `json:"price"`
-	SetCompareAt bool    `json:"set_compare_at"`
-	CompareAt    *int64  `json:"compare_at"`
-	SetCost      bool    `json:"set_cost"`
-	Cost         *int64  `json:"cost"`
-	SetWeight    bool    `json:"set_weight"`
-	WeightG      *int    `json:"weight_g"`
-	SKU          *string `json:"sku"`
-	Barcode      *string `json:"barcode"`
-	ImageID      *string `json:"image_id"`
-	TaxClass     *string `json:"tax_class"`
-	Oversell     *string `json:"oversell"`
-	OversellText *string `json:"oversell_text"`
-	Archive      *bool   `json:"archive"`
+	Key          string    `json:"key"`
+	SetPrice     bool      `json:"set_price"`
+	Price        *int64    `json:"price"`
+	SetCompareAt bool      `json:"set_compare_at"`
+	CompareAt    *int64    `json:"compare_at"`
+	SetCost      bool      `json:"set_cost"`
+	Cost         *int64    `json:"cost"`
+	SetWeight    bool      `json:"set_weight"`
+	WeightG      *int      `json:"weight_g"`
+	SKU          *string   `json:"sku"`
+	Barcode      *string   `json:"barcode"`
+	ImageID      *string   `json:"image_id"`
+	TaxClass     *string   `json:"tax_class"`
+	Oversell     *string   `json:"oversell"`
+	OversellText *string   `json:"oversell_text"`
+	Archive      *bool     `json:"archive"`
+	Kind         *string   `json:"kind"`
+	SetPWYWMin   bool      `json:"set_pwyw_min"`
+	PWYWMin      *int64    `json:"pwyw_min"`
+	SetPWYWSugg  bool      `json:"set_pwyw_suggested"`
+	PWYWSuggest  *int64    `json:"pwyw_suggested"`
+	Files        *[]string `json:"files"`
 }
 
 var imageIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+// fileIDRe is a media id as core writes it: a lower-case UUID.
+var fileIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 const maxOversellText = 80
 
 // checkMoney is false for a negative amount or one above the money cap.
 func checkMoney(o optNum[int64]) bool { return o.Val == nil || *o.Val >= 0 && *o.Val <= maxMoney }
+
+// validFileIDs is true when every id is a lower-case UUID and none repeats.
+func validFileIDs(ids []string) bool {
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if !fileIDRe.MatchString(id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+// checkFiles re-reads every file the rows name from the media library: it must
+// exist and be private, whatever the screen said. A refusal is "" when all pass.
+func checkFiles(rows []variantInput) (msg string, hostErr error) {
+	checked := map[string]bool{}
+	for _, v := range rows {
+		if v.Files == nil {
+			continue
+		}
+		label := v.Key
+		if label == "" {
+			label = "the product"
+		}
+		for _, id := range *v.Files {
+			if checked[id] {
+				continue
+			}
+			checked[id] = true
+			var item mediaItem
+			if err := callHost(sdk.FnMediaGet, map[string]any{"id": id}, &item); err != nil {
+				var he *sdk.HostError
+				if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
+					return label + ": file " + id + " was not found.", nil
+				}
+				return "", err
+			}
+			if !item.private() {
+				name := item.Filename
+				if name == "" {
+					name = id
+				}
+				return label + ": " + name + " is not in a private folder.", nil
+			}
+		}
+	}
+	return "", nil
+}
 
 // checkRow returns a refusal for one row, "" when it is fine.
 func checkRow(in variantInput) string {
@@ -560,8 +627,18 @@ func checkRow(in variantInput) string {
 	switch {
 	case in.Key != "" && !variantKeyRe.MatchString(in.Key):
 		return "Unknown variant."
-	case !checkMoney(in.Price) || !checkMoney(in.CompareAt) || !checkMoney(in.Cost):
+	case !checkMoney(in.Price) || !checkMoney(in.CompareAt) || !checkMoney(in.Cost) || !checkMoney(in.PWYWMin) || !checkMoney(in.PWYWSuggest):
 		return label + ": a price takes a whole amount from 0 to " + strconv.Itoa(maxMoney) + "."
+	case in.Kind != nil && *in.Kind == "gift_card":
+		return label + ": Gift cards come later."
+	case in.Kind != nil && *in.Kind != kindPhysical && *in.Kind != kindDigital:
+		return label + ": the kind is physical or digital."
+	case in.PWYWMin.Val != nil && in.PWYWSuggest.Val != nil && *in.PWYWSuggest.Val < *in.PWYWMin.Val:
+		return label + ": the suggested amount is not below the minimum."
+	case in.Files != nil && len(*in.Files) > maxFilesPerVariant:
+		return label + ": a variant takes at most " + strconv.Itoa(maxFilesPerVariant) + " files."
+	case in.Files != nil && !validFileIDs(*in.Files):
+		return label + ": the files are lower-case ids, each once."
 	case in.WeightG.Val != nil && (*in.WeightG.Val < 0 || *in.WeightG.Val > maxWeightG):
 		return label + ": the weight is out of range."
 	case in.SKU != nil && utf8.RuneCountInString(strings.TrimSpace(*in.SKU)) > maxSKU:
@@ -585,11 +662,14 @@ func checkRow(in variantInput) string {
 // statement, or to none of them: nothing is written when a key is unknown or
 // when the rows would archive every variant (the product would fall back to
 // its entry) or restore one whose option values are no longer in the options
-// or whose combination a live row has. A row sets a column only when it carries the field. $3 is now.
+// or whose combination a live row has. A row sets a column only when it carries the field.
+// A variant saved as digital gets an untracked stock row when it has none, so
+// a download is never sold out. $3 is now.
 const saveVariantsSQL = `WITH r AS (
   SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(key text, set_price boolean, price bigint, set_compare_at boolean,
     compare_at bigint, set_cost boolean, cost bigint, set_weight boolean, weight_g integer, sku text, barcode text,
-    image_id text, tax_class text, oversell text, oversell_text text, archive boolean)),
+    image_id text, tax_class text, oversell text, oversell_text text, archive boolean, kind text,
+    set_pwyw_min boolean, pwyw_min bigint, set_pwyw_suggested boolean, pwyw_suggested bigint, files jsonb)),
 cur AS (
   SELECT COALESCE(jsonb_agg(values ORDER BY position), '[]'::jsonb) AS o FROM product_options WHERE product_id = $1),
 chk AS (
@@ -613,9 +693,17 @@ up AS (
     sku = COALESCE(r.sku, v.sku), barcode = COALESCE(r.barcode, v.barcode), image_id = COALESCE(r.image_id, v.image_id),
     tax_class = COALESCE(r.tax_class, v.tax_class), oversell = COALESCE(r.oversell, v.oversell),
     oversell_text = COALESCE(r.oversell_text, v.oversell_text),
+    kind = COALESCE(r.kind, v.kind),
+    pwyw_min = CASE WHEN r.set_pwyw_min THEN r.pwyw_min ELSE v.pwyw_min END,
+    pwyw_suggested = CASE WHEN r.set_pwyw_suggested THEN r.pwyw_suggested ELSE v.pwyw_suggested END,
+    files = COALESCE(r.files, v.files),
     archived_at = CASE WHEN r.archive IS NULL THEN v.archived_at WHEN r.archive THEN COALESCE(v.archived_at, $3::timestamptz) END
   FROM r WHERE v.product_id = $1 AND v.key = r.key AND (SELECT known AND keeps AND restorable FROM chk)
-  RETURNING v.key)
+  RETURNING v.key),
+st AS (
+  INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at)
+  SELECT $1, up.key, 0, 0, false, $3::timestamptz FROM up JOIN r ON r.key = up.key WHERE r.kind = 'digital'
+  ON CONFLICT (product_id, variant_key) DO NOTHING RETURNING 1)
 SELECT jsonb_build_object('known', (SELECT known FROM chk), 'keeps', (SELECT keeps FROM chk),
   'restorable', (SELECT restorable FROM chk),
   'saved', COALESCE((SELECT jsonb_agg(key) FROM up), '[]'::jsonb))`
@@ -648,7 +736,15 @@ func serveVariantsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		rows[i] = saveRow{Key: v.Key, SetPrice: v.Price.Set, Price: v.Price.Val, SetCompareAt: v.CompareAt.Set, CompareAt: v.CompareAt.Val,
 			SetCost: v.Cost.Set, Cost: v.Cost.Val, SetWeight: v.WeightG.Set, WeightG: v.WeightG.Val, SKU: v.SKU, Barcode: v.Barcode,
-			ImageID: v.ImageID, TaxClass: v.TaxClass, Oversell: v.Oversell, OversellText: v.OversellText, Archive: v.Archive}
+			ImageID: v.ImageID, TaxClass: v.TaxClass, Oversell: v.Oversell, OversellText: v.OversellText, Archive: v.Archive,
+			Kind: v.Kind, SetPWYWMin: v.PWYWMin.Set, PWYWMin: v.PWYWMin.Val, SetPWYWSugg: v.PWYWSuggest.Set,
+			PWYWSuggest: v.PWYWSuggest.Val, Files: v.Files}
+	}
+	if msg, err := checkFiles(in.Rows); err != nil {
+		logStep("variants files", err)
+		return unavailable()
+	} else if msg != "" {
+		return failReply(400, msg)
 	}
 	arg, err := json.Marshal(rows)
 	if err != nil {
