@@ -242,4 +242,13 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, name)
 		}
 	}
+	if len(m.Routes) > 0 && !has("http_handle") {
+		t.Error("routes are declared but there is no //go:wasmexport http_handle")
+	}
+	if !has("on_form_submitted") {
+		t.Error("no //go:wasmexport on_form_submitted")
+	}
+	if got := m.Limits.HookTimeouts; len(got) != 1 || got["http_handle"] != 10000 {
+		t.Errorf("hook_timeouts_ms = %v, want only http_handle 10000", got)
+	}
 }

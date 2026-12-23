@@ -85,7 +85,10 @@
   ],
   "limits": {
     "memory_pages": 256,
-    "max_instances": 4
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "http_handle": 10000
+    }
   },
   "settings_schema": {
     "type": "object",

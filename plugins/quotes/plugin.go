@@ -8,4 +8,5 @@ import (
 
 func init() {
 	guest.OnAction(sdk.FormSubmitted, onFormSubmitted)
+	guest.OnHTTP(serve)
 }

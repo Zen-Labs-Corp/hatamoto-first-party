@@ -1,0 +1,38 @@
+package main
+
+import (
+	"net/http"
+
+	"hatamoto.dev/sdk"
+)
+
+// noSuchRoute is the body of the fallthrough, distinct from a missing row.
+const noSuchRoute = "no such route"
+
+// serve dispatches on the manifest pattern core matched (CONTRACT.md section
+// 6). Core authorises each route by its roles; a guest here means a call
+// outside core, so it is refused as well. It never returns a Go error.
+func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	if r.User == nil {
+		return forbidden(), nil
+	}
+	get := r.Method == http.MethodGet || r.Method == http.MethodHead
+	post := r.Method == http.MethodPost
+	switch {
+	case get && r.Pattern == "/admin/inbox":
+		return serveInbox(r), nil
+	case get && r.Pattern == "/admin/requests/{id}":
+		return serveRequest(r), nil
+	case post && r.Pattern == "/admin/requests/{id}":
+		return serveRequestUpdate(r), nil
+	case post && r.Pattern == "/admin/requests/{id}/status":
+		return serveRequestStatus(r), nil
+	case post && r.Pattern == "/admin/requests/{id}/notes":
+		return serveRequestNotes(r), nil
+	case get && r.Pattern == "/admin/customers":
+		return serveCustomers(r), nil
+	case get && r.Pattern == "/admin/exports/customers.csv":
+		return serveCustomersCSV(r), nil
+	}
+	return plain(http.StatusNotFound, noSuchRoute), nil
+}
