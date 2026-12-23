@@ -352,6 +352,29 @@ func TestGiftCardsMigration(t *testing.T) {
 	}
 }
 
+func TestRemindersMigration(t *testing.T) {
+	raw, err := os.ReadFile("migrations/013_reminders.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"CREATE TABLE reminders", "cart_id text NOT NULL UNIQUE REFERENCES carts (id) ON DELETE CASCADE",
+		"CREATE TABLE stock_alerts", "UNIQUE (email_hash, product_id, variant_key)",
+		"orders ADD COLUMN remind_consent_at timestamptz",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("013_reminders.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"drop table", "drop column", "token text", "create function", "create trigger", "create extension"} {
+		if strings.Contains(body, no) {
+			t.Errorf("013_reminders.sql must not contain %q", no)
+		}
+	}
+}
+
 func TestCollectionsMigrationAdditive(t *testing.T) {
 	raw, err := os.ReadFile("migrations/006_collections.sql")
 	if err != nil {
