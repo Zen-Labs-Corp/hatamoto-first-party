@@ -36,6 +36,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveResponseReviewed(r), true
 	case get && r.Pattern == "/admin/people/{id}/export":
 		return serveExport(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/people/{id}/erase":
+		return serveErase(r), true
 	case get && r.Pattern == "/admin/forms":
 		return serveFormList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/forms":
