@@ -79,3 +79,7 @@ console.log("ui tests ok");
 assert.equal(keyLine("ok", "ab12cd"), "ab12cd (shown once)");
 assert.equal(keyLine("none", ""), "No key yet.");
 assert.match(keyLine("unreadable", ""), /cannot be read any more/);
+
+// sendable keeps live forms only
+assert.deepEqual(sendable([{ slug: "a", status: "live" }, { slug: "b", status: "draft" }, { slug: "c", status: "archived" }]), [{ slug: "a", status: "live" }]);
+assert.deepEqual(sendable(undefined), []);

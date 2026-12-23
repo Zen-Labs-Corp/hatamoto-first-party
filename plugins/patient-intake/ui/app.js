@@ -677,12 +677,38 @@ function historyBox() {
   return box;
 }
 
+// ---- Send a form
+
+async function openSend() {
+  const panel = $("#panel-send");
+  const data = await run(() => call("GET", "/admin/forms"));
+  if (!data) return;
+  const forms = sendable(data.forms);
+  if (forms.length === 0) {
+    panel.replaceChildren(el("h2", { textContent: STRINGS.sendHead }), text(STRINGS.noLiveForms, "muted"));
+    return;
+  }
+  const pick = select(forms.map((f) => [f.slug, f.title]));
+  const email = el("input", { type: "email" });
+  const name = el("input", { type: "text" });
+  const send = button(STRINGS.send, () => run(async () => {
+    await call("POST", "/admin/send", { form: pick.value, email: email.value, name: name.value });
+    email.value = "";
+    name.value = "";
+    say(STRINGS.sent);
+  }), { className: "primary" });
+  panel.replaceChildren(el("h2", { textContent: STRINGS.sendHead }),
+    el("form", { className: "box stack", onsubmit: (ev) => ev.preventDefault() },
+      labelled(STRINGS.sendForm, pick), labelled(STRINGS.sendEmail, email), labelled(STRINGS.sendName, name),
+      text(STRINGS.sendNote, "muted"), el("div", { className: "row" }, send)));
+}
+
 // ---- Startup
 
 const OPENERS = {
   inbox: () => openPlaceholder("inbox", STRINGS.inboxLater),
   forms: openForms,
-  send: () => openPlaceholder("send", STRINGS.sendLater),
+  send: openSend,
   readers: () => openPlaceholder("readers", STRINGS.readersLater),
   settings: openSettings,
 };
