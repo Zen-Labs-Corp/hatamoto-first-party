@@ -27,7 +27,7 @@ func TestEntryNewCode(t *testing.T) {
 // TestEntryCreate checks the create arguments, the publish step and nothing else.
 func TestEntryCreate(t *testing.T) {
 	h := newFakeHost(t)
-	id, err := createEntry("abc1234567")
+	id, err := createEntry("abc1234567", func(string) error { return nil })
 	if err != nil || id != "e-1" {
 		t.Fatalf("%q %v", id, err)
 	}
@@ -57,7 +57,7 @@ func TestEntryCreate(t *testing.T) {
 	}
 }
 
-// TestEntryRefusals checks a wrong path or slug deletes the draft before publishing, and a failed publish deletes it too.
+// TestEntryRefusals checks a wrong path or slug deletes the draft before publishing, and a failed publish keeps it linked for the caller.
 func TestEntryRefusals(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -80,11 +80,17 @@ func TestEntryRefusals(t *testing.T) {
 	for _, c := range cases {
 		h := newFakeHost(t)
 		h.entities = c.answer
-		_, err := createEntry("abc1234567")
+		id, err := createEntry("abc1234567", func(string) error { return nil })
 		if err == nil || (c.want != nil && !errors.Is(err, c.want)) {
 			t.Errorf("%s: err %v", c.name, err)
 		}
 		del := h.fnCalls(sdk.FnEntitiesDelete)
+		if c.name == "update" {
+			if id != "e-9" || len(del) != 0 {
+				t.Errorf("update: id %q, deletes %+v; the caller owns the cleanup", id, del)
+			}
+			continue
+		}
 		if len(del) != 1 || del[0].raw["id"] != "e-9" {
 			t.Errorf("%s: deletes %+v", c.name, del)
 		}

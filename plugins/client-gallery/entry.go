@@ -53,10 +53,13 @@ func newCode() (string, error) {
 	return string(code), nil
 }
 
-// createEntry makes the draft entry, checks its slug and path, and publishes
-// it. On errURLPattern or errSlugTaken the draft is already deleted. Only the
-// fixed name, the code and the fixed attributes reach core.
-func createEntry(code string) (id string, err error) {
+// createEntry makes the draft entry, checks its slug and path, links it
+// through link, then publishes it. Linking before publishing means a later
+// failure leaves an entry the gallery row knows, so gallery delete can find it.
+// On errURLPattern or errSlugTaken the draft is already deleted. A non-empty
+// id with an error means the entry still exists and is linked: the caller
+// removes it. Only the fixed name, the code and the fixed attributes reach core.
+func createEntry(code string, link func(id string) error) (id string, err error) {
 	var res entryResult
 	err = callHost(sdk.FnEntitiesCreate, map[string]any{
 		"name": entryName, "slug": code, "status": "draft", "attributes": entryAttrs,
@@ -72,10 +75,13 @@ func createEntry(code string) (id string, err error) {
 		_ = deleteEntry(res.ID)
 		return "", errURLPattern
 	}
-	var published entryResult
-	if err := callHost(sdk.FnEntitiesUpdate, map[string]any{"id": res.ID, "status": "published"}, &published); err != nil {
+	if err := link(res.ID); err != nil {
 		_ = deleteEntry(res.ID)
 		return "", err
+	}
+	var published entryResult
+	if err := callHost(sdk.FnEntitiesUpdate, map[string]any{"id": res.ID, "status": "published"}, &published); err != nil {
+		return res.ID, err
 	}
 	return res.ID, nil
 }

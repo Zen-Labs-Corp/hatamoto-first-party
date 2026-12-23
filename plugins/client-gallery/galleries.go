@@ -262,7 +262,12 @@ func serveGalleryCreate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if err != nil {
 			return unavailable()
 		}
-		entryID, err := createEntry(code)
+		entryID, err := createEntry(code, func(entryID string) error { return dbExec(sqlGalleryEntry, id, entryID) })
+		if err != nil && entryID != "" && deleteEntry(entryID) != nil {
+			// The entry could not be removed: keep the linked row so the
+			// owner's Delete cleans up both.
+			return unavailable()
+		}
 		switch {
 		case err == errSlugTaken && attempt == 0:
 			_ = dbExec(sqlGalleryDelete, id)
@@ -275,11 +280,6 @@ func serveGalleryCreate(r sdk.HTTPRequest) sdk.HTTPResponse {
 			if hostCode(err) == string(sdk.ErrRateLimited) {
 				return failReply(http.StatusTooManyRequests, "Too many galleries at once. Wait a minute and try again.")
 			}
-			return unavailable()
-		}
-		if err := dbExec(sqlGalleryEntry, id, entryID); err != nil {
-			_ = deleteEntry(entryID)
-			_ = dbExec(sqlGalleryDelete, id)
 			return unavailable()
 		}
 		return jsonReply(http.StatusCreated, map[string]any{"ok": true, "id": id, "code": code, "path": "/g/" + code})

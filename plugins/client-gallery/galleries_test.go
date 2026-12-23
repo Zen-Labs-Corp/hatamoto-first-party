@@ -67,7 +67,7 @@ func TestGalleryCreateHappy(t *testing.T) {
 			order = append(order, "link")
 		}
 	}
-	want := "media.list media.list insert entities.create entities.update link"
+	want := "media.list media.list insert entities.create link entities.update"
 	if strings.Join(order, " ") != want {
 		t.Fatalf("order %v", order)
 	}
@@ -221,5 +221,28 @@ func TestValidateKeepsBlankSecretsOnUpdate(t *testing.T) {
 	}
 	if msg := in.validate(true); msg == "" {
 		t.Error("create without password accepted")
+	}
+}
+
+// TestGalleryCreatePublishFailureKeepsLinkedRow checks the entry is linked before
+// it is published, and that a publish failure whose cleanup also fails keeps the
+// linked row, so gallery delete can still find the entry.
+func TestGalleryCreatePublishFailureKeepsLinkedRow(t *testing.T) {
+	h := galleryHost(t)
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesUpdate || fn == sdk.FnEntitiesDelete {
+			return "", &sdk.HostError{Code: sdk.ErrRateLimited}
+		}
+		return h.defaultEntities(fn, a)
+	}
+	code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(nil))
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("%d", code)
+	}
+	if len(dbSQL(h, "UPDATE cg_galleries")) != 1 {
+		t.Error("entry not linked before publish")
+	}
+	if len(dbSQL(h, "DELETE FROM cg_galleries")) != 0 {
+		t.Error("row deleted although the entry is still there")
 	}
 }
