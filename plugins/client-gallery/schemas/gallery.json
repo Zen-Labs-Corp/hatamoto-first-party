@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "title": "Gallery",
+  "description": "A private gallery made by the client-gallery plugin. The entry holds no names and is never indexed.",
+  "properties": {}
+}
