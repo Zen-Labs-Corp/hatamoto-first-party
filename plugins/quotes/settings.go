@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 
 	"hatamoto.dev/sdk"
 )
@@ -33,7 +34,21 @@ type settings struct {
 	NotifyEmail            string
 	RetentionOpenMonths    int
 	RetentionAcceptedYears int
+
+	// Quote builder settings, always valid after loadSettings.
+	Currency           string
+	TaxRateBP          int
+	PricesIncludeTax   bool
+	DepositRule        string
+	DepositPercent     int
+	DepositFixedMinor  int64
+	ValidDays          int
+	QuotePrefix        string
+	QuoteTerms         string
+	CancellationNotice string
 }
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // defaultRequestForms is the fallback of the request_forms setting; it equals
 // the manifest default (the kit's form ids equal the roles).
@@ -55,6 +70,17 @@ func loadSettings() (settings, error) {
 		NotifyEmail            string          `json:"notify_email"`
 		RetentionOpenMonths    int             `json:"retention_open_months"`
 		RetentionAcceptedYears int             `json:"retention_accepted_years"`
+
+		Currency           string  `json:"currency"`
+		TaxRateBP          int     `json:"tax_rate_bp"`
+		PricesIncludeTax   bool    `json:"prices_include_tax"`
+		DepositRule        string  `json:"deposit_rule"`
+		DepositPercent     *int    `json:"deposit_percent"`
+		DepositFixedMinor  int64   `json:"deposit_fixed_minor"`
+		ValidDays          *int    `json:"valid_days"`
+		QuotePrefix        *string `json:"quote_prefix"`
+		QuoteTerms         string  `json:"quote_terms"`
+		CancellationNotice string  `json:"cancellation_notice"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return settings{}, err
@@ -64,6 +90,40 @@ func loadSettings() (settings, error) {
 		NotifyEmail:            raw.NotifyEmail,
 		RetentionOpenMonths:    raw.RetentionOpenMonths,
 		RetentionAcceptedYears: raw.RetentionAcceptedYears,
+
+		Currency:           raw.Currency,
+		TaxRateBP:          raw.TaxRateBP,
+		PricesIncludeTax:   raw.PricesIncludeTax,
+		DepositRule:        raw.DepositRule,
+		DepositPercent:     20,
+		DepositFixedMinor:  raw.DepositFixedMinor,
+		ValidDays:          30,
+		QuotePrefix:        "Q-",
+		QuoteTerms:         capRunes(raw.QuoteTerms, 4000),
+		CancellationNotice: capRunes(raw.CancellationNotice, 1000),
+	}
+	if raw.DepositPercent != nil && *raw.DepositPercent >= 0 && *raw.DepositPercent <= 100 {
+		s.DepositPercent = *raw.DepositPercent
+	}
+	if raw.ValidDays != nil && *raw.ValidDays >= 1 && *raw.ValidDays <= 365 {
+		s.ValidDays = *raw.ValidDays
+	}
+	if raw.QuotePrefix != nil {
+		s.QuotePrefix = capRunes(*raw.QuotePrefix, 16)
+	}
+	if !currencyCode.MatchString(s.Currency) {
+		s.Currency = "EUR"
+	}
+	if s.TaxRateBP < 0 || s.TaxRateBP > 10000 {
+		s.TaxRateBP = 0
+	}
+	switch s.DepositRule {
+	case "none", "fixed", "percent":
+	default:
+		s.DepositRule = "percent"
+	}
+	if s.DepositFixedMinor < 0 || s.DepositFixedMinor > maxAmountMinor {
+		s.DepositFixedMinor = 0
 	}
 	if s.RetentionOpenMonths <= 0 {
 		s.RetentionOpenMonths = 12

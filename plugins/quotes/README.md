@@ -21,6 +21,16 @@ Each form field is matched to a part of the request by its id (see Settings). Fi
 - `notify_email`: where owner notices will go from a later version. Empty turns them off.
 - `retention_open_months`: how long open and lost requests are kept, 12 by default. The purge job arrives in a later version; the period is stated now.
 - `retention_accepted_years`: how long accepted requests are kept, 6 by default. Same note.
+- `currency`: the ISO 4217 code of the amounts on a quote, `EUR` by default.
+- `tax_rate_bp`: the tax rate in basis points, 2000 is 20%, 0 by default (no tax).
+- `prices_include_tax`: when on, line prices already contain the tax. Off by default.
+- `deposit_rule`: `none`, `fixed` or `percent` (default), the deposit a quote asks for unless the quote overrides it.
+- `deposit_percent`: the share of the total for a percent deposit, 20 by default, 100 asks for the full amount.
+- `deposit_fixed_minor`: the amount of a fixed deposit in minor units (cents or pence), 0 by default.
+- `valid_days`: how many days a quote stays valid when no valid-until date is set, 30 by default.
+- `quote_prefix`: put before the quote number, `Q-` by default (Q-1001). It is fixed when a quote is created.
+- `quote_terms`: terms copied onto every quote when it is sent, up to 4000 characters.
+- `cancellation_notice`: a short notice copied onto every quote when it is sent, up to 1000 characters. Empty hides it.
 
 ## Permissions
 
