@@ -222,7 +222,12 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// $6 name, $7 phone, $8 ship name, $9 line1, $10 line2, $11 city,
 	// $12 state, $13 postal code, $14 country, $15 address_check,
 	// $16 JSON list of mail kinds, $17 email hash ('' is NULL), $18 download
-	// limit, $19 download days. A digital line mints one downloads row per file
+	// limit, $19 download days, $20 gift card validity in months (0 never
+	// expires). A gift card of the order is activated in the same statement: its
+	// balance becomes its initial amount, one sale move is written and its send
+	// mail is queued for its send time (the code is minted when it is sent); a
+	// card that has a sale move is left alone, so a replay changes nothing. A
+	// digital line mints one downloads row per file
 	// (at most 5) in the same statement and queues download_ready when it did;
 	// token_hash is the hash of dlToken, computed here the same way. A paid order
 	// keeps its discount use; when the hold had lapsed the use was given back
@@ -279,6 +284,23 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   FROM o, (SELECT jsonb_array_elements_text($16::jsonb) UNION ALL SELECT 'download_ready' WHERE EXISTS (SELECT 1 FROM dl)) AS k(k)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
+), ga AS (
+  UPDATE gift_cards g SET balance = g.initial,
+    expires_at = CASE WHEN $20::int > 0 THEN $2::timestamptz + make_interval(months => $20::int) END
+  FROM o WHERE g.order_id = o.id AND g.balance = 0
+    AND NOT EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'sale')
+  RETURNING g.id, g.initial, g.send_at, g.order_id
+), gm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT id, order_id, initial, 'sale', $2::timestamptz FROM ga
+  RETURNING 1
+), gq AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT 'gift_card_sent', ga.order_id, 'gift_card_sent:' || ga.order_id || ':' || ga.id, GREATEST(ga.send_at, $2::timestamptz), $2::timestamptz FROM ga
+  UNION ALL
+  SELECT 'gift_card_receipt', o.id, 'gift_card_receipt:' || o.id, $2::timestamptz, $2::timestamptz FROM o WHERE EXISTS (SELECT 1 FROM ga)
+  ON CONFLICT (dedupe) DO NOTHING
+  RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
   RETURNING 1
@@ -291,7 +313,7 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
 	// paidShortSQL records a payment that arrived after the hold lapsed and
 	// the units were gone. $1 order id, $2 now, $3 payment intent, $4 amount,
 	// $5..$14 as sellSQL $5..$14, $15 address_check, $16 mail kinds, $17 email
-	// hash, $18 and $19 as sellSQL (downloads are minted the same way). The discount use is booked like a late sale.
+	// hash, $18, $19 and $20 as sellSQL (downloads are minted and gift cards activated the same way). The discount use is booked like a late sale.
 	paidShortSQL = `WITH o AS (
   UPDATE orders SET status = 'paid_short', hold_state = 'none', number = nextval('order_no'), paid_at = $2::timestamptz, updated_at = $2::timestamptz,
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
@@ -323,6 +345,23 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT k.k, o.id, k.k || ':' || o.id, $2::timestamptz, $2::timestamptz
   FROM o, (SELECT jsonb_array_elements_text($16::jsonb) UNION ALL SELECT 'download_ready' WHERE EXISTS (SELECT 1 FROM dl)) AS k(k)
+  ON CONFLICT (dedupe) DO NOTHING
+  RETURNING 1
+), ga AS (
+  UPDATE gift_cards g SET balance = g.initial,
+    expires_at = CASE WHEN $20::int > 0 THEN $2::timestamptz + make_interval(months => $20::int) END
+  FROM o WHERE g.order_id = o.id AND g.balance = 0
+    AND NOT EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'sale')
+  RETURNING g.id, g.initial, g.send_at, g.order_id
+), gm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT id, order_id, initial, 'sale', $2::timestamptz FROM ga
+  RETURNING 1
+), gq AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT 'gift_card_sent', ga.order_id, 'gift_card_sent:' || ga.order_id || ':' || ga.id, GREATEST(ga.send_at, $2::timestamptz), $2::timestamptz FROM ga
+  UNION ALL
+  SELECT 'gift_card_receipt', o.id, 'gift_card_receipt:' || o.id, $2::timestamptz, $2::timestamptz FROM o WHERE EXISTS (SELECT 1 FROM ga)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
@@ -547,6 +586,7 @@ type paidIn struct {
 	AddressCheck, OwnerMail                               bool
 	EmailHash                                             string // only for a once-per-email discount
 	DownloadLimit, DownloadDays                           int    // what a digital line mints
+	ExpiryMonths                                          int    // validity of a gift card, 0 for none
 }
 
 // mailKinds is the queue rows a payment makes. paidShort replaces the new
@@ -568,7 +608,7 @@ func (p paidIn) mailKinds(paidShort bool) string {
 }
 
 func (p paidIn) args(kinds string) []any {
-	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash, p.DownloadLimit, p.DownloadDays}
+	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash, p.DownloadLimit, p.DownloadDays, p.ExpiryMonths}
 }
 
 // Outcomes of sellOrder.

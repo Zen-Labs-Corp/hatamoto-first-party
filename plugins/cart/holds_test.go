@@ -336,7 +336,7 @@ func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
 
 func TestPaidInArgsCarryTheEmailHash(t *testing.T) {
 	args := paidIn{OrderID: 3, EmailHash: "ab"}.args("[]")
-	if len(args) != 19 || args[16] != "ab" {
+	if len(args) != 20 || args[16] != "ab" {
 		t.Errorf("args = %v", args)
 	}
 }

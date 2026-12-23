@@ -83,3 +83,110 @@ func TestPGCartLineKeepsRecipient(t *testing.T) {
 		t.Errorf("an empty date must store NULL, got %d rows", n)
 	}
 }
+
+// giftPaid reserves an order of two 50.00 gift cards (dated 2027-01-11 08:00
+// UTC) and a physical unit, and returns its id.
+func giftPaid(t *testing.T, e *pgEnvT, product string) int64 {
+	t.Helper()
+	seedStock(t, e, product, "v", 10)
+	seedStock(t, e, product+"x", "v", 10)
+	g := giftLine(product, "v", 2)
+	g.GiftSendAt = "2027-01-11T08:00:00Z"
+	id, err := reserveOrder(orderFor(t, g, line(product+"x", "v", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestPGPaymentActivatesGiftCards(t *testing.T) {
+	e := openPG(t)
+	id := giftPaid(t, e, "pg")
+	other := giftPaid(t, e, "po")
+	p := paidFor(id)
+	p.ExpiryMonths = 12
+	if got, err := sellOrder(p); err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND balance = initial AND expires_at = '2028-01-01T12:00:00Z'`, id); n != 2 {
+		t.Errorf("active cards = %d, want 2 expiring at paid + 12 months", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves m JOIN gift_cards g ON g.id = m.card_id WHERE g.order_id = $1 AND m.reason = 'sale' AND m.delta = 5000 AND m.order_id = $1`, id); n != 2 {
+		t.Errorf("sale moves = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'gift_card_sent' AND next_at = '2027-01-11T08:00:00Z'`, id); n != 2 {
+		t.Errorf("gift_card_sent rows at the send time = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'gift_card_receipt'`, id); n != 1 {
+		t.Errorf("gift_card_receipt rows = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND balance = 0`, other); n != 2 {
+		t.Errorf("another order's cards changed: %d inactive, want 2", n)
+	}
+
+	// A replay changes nothing.
+	if got, err := sellOrder(p); err != nil || got != outcomeNoop {
+		t.Fatalf("replay = %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != 2 {
+		t.Errorf("moves after a replay = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE kind LIKE 'gift_card_%'`); n != 3 {
+		t.Errorf("gift mails after a replay = %d, want 3", n)
+	}
+}
+
+// A card with no wait is sent now, and a validity of 0 never expires.
+func TestPGPaymentGiftCardSendNowNeverExpires(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "pg", "v", 10)
+	g := giftLine("pg", "v", 1)
+	id, err := reserveOrder(orderFor(t, g))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sellOrder(paidFor(id)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND balance = 5000 AND expires_at IS NULL`, id); n != 1 {
+		t.Errorf("card without expiry = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'gift_card_sent' AND next_at = $2::timestamptz`, id, now().UTC().Format(time.RFC3339)); n != 1 {
+		t.Errorf("gift_card_sent due now = %d, want 1", n)
+	}
+}
+
+// A payment for units that are gone activates the cards too.
+// The validity is added in the session time zone, so a summer expiry may sit
+// an hour away from the same clock time in UTC.
+func TestPGPaidShortActivatesGiftCards(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "pg", "v", 2)
+	o := orderFor(t, giftLine("pg", "v", 2))
+	o.HoldUntil = now().Add(-time.Minute)
+	id, err := reserveOrder(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := expireHolds(10); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE stock SET on_hand = 0`)
+	p := paidFor(id)
+	p.ExpiryMonths = 6
+	if ok, err := markPaidShort(p); err != nil || !ok {
+		t.Fatalf("markPaidShort = %v %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND balance = initial AND expires_at BETWEEN '2027-07-01T10:00:00Z' AND '2027-07-01T14:00:00Z'`, id); n != 2 {
+		t.Errorf("active cards = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind IN ('gift_card_sent', 'gift_card_receipt')`, id); n != 3 {
+		t.Errorf("gift mails = %d, want 3", n)
+	}
+	if ok, err := markPaidShort(p); err != nil || ok {
+		t.Fatalf("replay = %v %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != 2 {
+		t.Errorf("moves after a replay = %d, want 2", n)
+	}
+}
