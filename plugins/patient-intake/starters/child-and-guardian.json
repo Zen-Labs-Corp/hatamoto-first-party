@@ -1,0 +1,129 @@
+{
+  "slug": "child-and-guardian",
+  "title": "Child and guardian",
+  "valid_months": 12,
+  "definition": {
+    "version": 1,
+    "steps": [
+      {
+        "title": "About you",
+        "fields": [
+          {
+            "type": "date",
+            "key": "birth_date",
+            "label": "Date of birth",
+            "required": true
+          },
+          {
+            "type": "phone",
+            "key": "phone",
+            "label": "Phone number",
+            "required": true
+          },
+          {
+            "type": "email",
+            "key": "email",
+            "label": "Email address"
+          },
+          {
+            "type": "address",
+            "key": "address",
+            "label": "Home address",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "About the child",
+        "fields": [
+          {
+            "type": "text",
+            "key": "child_school",
+            "label": "School or nursery"
+          },
+          {
+            "type": "yesno",
+            "key": "allergies",
+            "label": "Does the child have any allergies?",
+            "more_on": "yes",
+            "flag_if": "yes"
+          },
+          {
+            "type": "yesno",
+            "key": "medicines",
+            "label": "Does the child take any medicines?",
+            "more_on": "yes"
+          },
+          {
+            "type": "textarea",
+            "key": "concerns",
+            "label": "What would you like to talk about?"
+          }
+        ]
+      },
+      {
+        "title": "Parent or guardian",
+        "guardian_only": true,
+        "fields": [
+          {
+            "type": "text",
+            "key": "guardian_name",
+            "label": "Parent or guardian full name",
+            "required": true
+          },
+          {
+            "type": "choice",
+            "key": "relationship",
+            "label": "Your relationship to the child",
+            "required": true,
+            "options": [
+              "Mother",
+              "Father",
+              "Legal guardian",
+              "Other"
+            ]
+          },
+          {
+            "type": "consent",
+            "key": "consent_guardian",
+            "label": "I am the parent or guardian and I agree for the child",
+            "required": true,
+            "text": "guardian"
+          }
+        ]
+      },
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "type": "consent",
+            "key": "consent_privacy",
+            "label": "I have read how my answers are used and kept",
+            "required": true,
+            "text": "privacy"
+          },
+          {
+            "type": "consent",
+            "key": "consent_agreement",
+            "label": "I agree to the terms of my visits",
+            "required": true,
+            "text": "agreement"
+          },
+          {
+            "type": "consent",
+            "key": "consent_news",
+            "label": "You may send me news and offers by email (optional)",
+            "text": "news"
+          },
+          {
+            "type": "signature",
+            "key": "signature",
+            "label": "Type your full name to sign",
+            "required": true,
+            "help": "Typing your name counts as your signature."
+          }
+        ]
+      }
+    ]
+  }
+}

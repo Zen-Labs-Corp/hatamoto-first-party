@@ -1,0 +1,71 @@
+{
+  "name": "patient-intake",
+  "version": "0.1.0",
+  "sdk": "^0.36",
+  "description": "Pre-visit forms with consent and a typed signature: form builder, answers encrypted at rest, named readers, retention per form and a link in booking emails.",
+  "permissions": [
+    "data.seal",
+    "db",
+    "log",
+    "mail.send",
+    "settings"
+  ],
+  "page_paths": ["/intake", "/intake/done"],
+  "page_query": ["t", "step", "f"],
+  "ui": { "title": "Forms", "roles": ["owner", "editor"] },
+  "routes": [
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/forms", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/forms/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/forms" },
+    { "method": "PUT", "path": "/admin/forms/{id}" },
+    { "method": "DELETE", "path": "/admin/forms/{id}" },
+    { "method": "POST", "path": "/admin/forms/{id}/clone" },
+    { "method": "POST", "path": "/admin/forms/{id}/publish" },
+    { "method": "POST", "path": "/admin/forms/{id}/archive" },
+    { "method": "GET", "path": "/admin/consent-texts" },
+    { "method": "POST", "path": "/admin/consent-texts" }
+  ],
+  "cron": [
+    { "name": "upkeep", "every": "1h" }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "notify_email": {
+        "type": "string",
+        "title": "Staff notice address",
+        "description": "Where new-form notices go. Empty = the site admin email.",
+        "default": "",
+        "maxLength": 254
+      },
+      "guardian_age": {
+        "type": "integer",
+        "title": "Guardian signs under age",
+        "default": 16,
+        "minimum": 12,
+        "maximum": 21
+      },
+      "contact_phone": {
+        "type": "string",
+        "title": "Contact phone",
+        "default": "",
+        "maxLength": 40
+      },
+      "demo_banner": {
+        "type": "boolean",
+        "title": "Demo banner",
+        "default": false
+      }
+    }
+  },
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "render.page": 5000,
+      "http_handle": 10000,
+      "on_cron_upkeep": 10000
+    }
+  }
+}

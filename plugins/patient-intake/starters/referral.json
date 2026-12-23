@@ -1,0 +1,102 @@
+{
+  "slug": "referral",
+  "title": "Referral",
+  "valid_months": 12,
+  "definition": {
+    "version": 1,
+    "steps": [
+      {
+        "title": "About you",
+        "fields": [
+          {
+            "type": "date",
+            "key": "birth_date",
+            "label": "Date of birth",
+            "required": true
+          },
+          {
+            "type": "phone",
+            "key": "phone",
+            "label": "Phone number",
+            "required": true
+          },
+          {
+            "type": "email",
+            "key": "email",
+            "label": "Email address"
+          },
+          {
+            "type": "address",
+            "key": "address",
+            "label": "Home address",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "Your referral",
+        "fields": [
+          {
+            "type": "text",
+            "key": "referrer_name",
+            "label": "Who referred you?",
+            "required": true
+          },
+          {
+            "type": "text",
+            "key": "referrer_place",
+            "label": "Where do they work?"
+          },
+          {
+            "type": "date",
+            "key": "referral_date",
+            "label": "Date of the referral"
+          },
+          {
+            "type": "textarea",
+            "key": "referral_reason",
+            "label": "What were you referred for?"
+          },
+          {
+            "type": "yesno",
+            "key": "letter",
+            "label": "Do you have a referral letter to bring?",
+            "more_on": "none"
+          }
+        ]
+      },
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "type": "consent",
+            "key": "consent_privacy",
+            "label": "I have read how my answers are used and kept",
+            "required": true,
+            "text": "privacy"
+          },
+          {
+            "type": "consent",
+            "key": "consent_agreement",
+            "label": "I agree to the terms of my visits",
+            "required": true,
+            "text": "agreement"
+          },
+          {
+            "type": "consent",
+            "key": "consent_news",
+            "label": "You may send me news and offers by email (optional)",
+            "text": "news"
+          },
+          {
+            "type": "signature",
+            "key": "signature",
+            "label": "Type your full name to sign",
+            "required": true,
+            "help": "Typing your name counts as your signature."
+          }
+        ]
+      }
+    ]
+  }
+}

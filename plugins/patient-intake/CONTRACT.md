@@ -294,6 +294,21 @@ Names that earlier programme text used and this contract replaced.
 - The `intake-page` files live in `kit-schemas/` with a settings file; `check-kit.sh` step 4 diffs the schemas a kit pastes for a plugin against that plugin's `kit-schemas/`.
 - `condition` is kit-owned: no plugin has a `kit-schemas/condition.json`, so no parity step covers it until the kit part adds its own check.
 
+## 22. Scaffold additions
+
+The builder routes of section 7 (`GET forms` to `POST consent-texts`) ship with the scaffold, with the access section 7 gives them. What the scaffold adds to them:
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `DELETE forms/{id}` | owner | scaffold | only a form with no response; a starter is never deleted; else archive |
+| draft version | `pti_form_versions` row with `published_at` null | scaffold | at most one per form; version = `current_version` + 1; publish stamps it |
+| `buckets` | field prop of `scale` | scaffold | 2 to 11 labels |
+| `text` | field prop of `consent` | scaffold | consent text key |
+| `text_version` | field prop of `consent` | scaffold | set at publish to the latest version; a live form keeps it |
+| consent text keys | `privacy`, `agreement`, `guardian`, `news` | scaffold | starter texts, version 1, blanks to fill |
+| `more_on` values | `yes`, `no`, `none` | scaffold | as section 16 |
+| cron `upkeep` | stub | scaffold | declared now; jobs per section 11 |
+
 ## Appendix: intake-page schema
 
 ```json

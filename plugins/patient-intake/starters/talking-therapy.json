@@ -1,0 +1,122 @@
+{
+  "slug": "talking-therapy",
+  "title": "Talking therapy",
+  "valid_months": 6,
+  "definition": {
+    "version": 1,
+    "steps": [
+      {
+        "title": "About you",
+        "fields": [
+          {
+            "type": "date",
+            "key": "birth_date",
+            "label": "Date of birth",
+            "required": true
+          },
+          {
+            "type": "phone",
+            "key": "phone",
+            "label": "Phone number",
+            "required": true
+          },
+          {
+            "type": "email",
+            "key": "email",
+            "label": "Email address"
+          },
+          {
+            "type": "address",
+            "key": "address",
+            "label": "Home address",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "What brings you here",
+        "fields": [
+          {
+            "type": "textarea",
+            "key": "reason",
+            "label": "What would you like help with?",
+            "required": true
+          },
+          {
+            "type": "choice",
+            "key": "mood",
+            "label": "How have you been feeling over the last two weeks?",
+            "options": [
+              "Mostly well",
+              "Up and down",
+              "Mostly low",
+              "Very low"
+            ]
+          },
+          {
+            "type": "yesno",
+            "key": "harm",
+            "label": "Have you had thoughts of harming yourself?",
+            "more_on": "yes",
+            "flag_if": "yes",
+            "help": "If you are in danger now, call your local emergency number."
+          },
+          {
+            "type": "yesno",
+            "key": "seen_before",
+            "label": "Have you seen someone for this before?",
+            "more_on": "yes"
+          },
+          {
+            "type": "scale",
+            "key": "sleep",
+            "label": "How well have you been sleeping?",
+            "buckets": [
+              "Badly",
+              "Not well",
+              "Fairly well",
+              "Well"
+            ]
+          },
+          {
+            "type": "text",
+            "key": "contact_person",
+            "label": "Who should we call if we cannot reach you?"
+          }
+        ]
+      },
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "type": "consent",
+            "key": "consent_privacy",
+            "label": "I have read how my answers are used and kept",
+            "required": true,
+            "text": "privacy"
+          },
+          {
+            "type": "consent",
+            "key": "consent_agreement",
+            "label": "I agree to the terms of my visits",
+            "required": true,
+            "text": "agreement"
+          },
+          {
+            "type": "consent",
+            "key": "consent_news",
+            "label": "You may send me news and offers by email (optional)",
+            "text": "news"
+          },
+          {
+            "type": "signature",
+            "key": "signature",
+            "label": "Type your full name to sign",
+            "required": true,
+            "help": "Typing your name counts as your signature."
+          }
+        ]
+      }
+    ]
+  }
+}

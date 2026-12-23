@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Forms</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Forms</h1>
+    <nav class="tabs">
+      <button id="tab-inbox" type="button" class="tab">Inbox</button>
+      <button id="tab-forms" type="button" class="tab">Forms</button>
+      <button id="tab-send" type="button" class="tab">Send a form</button>
+      <button id="tab-readers" type="button" class="tab">Readers</button>
+      <button id="tab-settings" type="button" class="tab">Settings</button>
+    </nav>
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section id="panel-inbox" hidden></section>
+    <section id="panel-forms" hidden></section>
+    <section id="panel-send" hidden></section>
+    <section id="panel-readers" hidden></section>
+    <section id="panel-settings" hidden></section>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
