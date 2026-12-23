@@ -268,3 +268,72 @@ func TestPGBackorderTexts(t *testing.T) {
 		t.Error("label fallback")
 	}
 }
+
+const dlMediaA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+// digitalOrderJSON is a paid digital order with one file, used 1 of 5 times.
+func digitalOrderJSON(mods map[string]any) string {
+	m := map[string]any{
+		"method": "digital", "rate_key": "", "rate_name": "", "shipping_total": 0, "items_total": 1400, "total": 1400, "paid_amount": 1400,
+		"ship_line1": "", "ship_city": "", "digital_consent_at": "2027-01-01T11:00:00Z",
+		"lines":     []any{map[string]any{"pos": 1, "product_id": "p1", "variant_key": "pdf", "name": "Garden guide", "variant_label": "PDF", "unit_amount": 1400, "qty": 1}},
+		"downloads": []any{map[string]any{"pos": 1, "media_id": dlMediaA, "used": 1, "max_uses": 5, "until": "2027-01-31T12:00:00Z"}},
+	}
+	for k, v := range mods {
+		m[k] = v
+	}
+	return orderJSON(m)
+}
+
+func TestPageOrderDownloads(t *testing.T) {
+	orderHost(t, digitalOrderJSON(nil))
+	html := orderHTML(t, orderIn(testToken, "new", "1"))
+	link := "/p/cart/dl/" + dlToken(testToken, 1, dlMediaA)
+	wantAll(t, html, "Thank you, Sam. Your order is in.", "<h3>Your downloads</h3>",
+		`<a class="cart-button" href="`+link+`" rel="nofollow">Download Garden guide, PDF</a> 4 of 5 downloads left, until 31 January`,
+		"Each click makes a fresh 10-minute link.", "On 1 Jan 2027 at 11:00 UTC you asked for the download to start now")
+	for _, banned := range []string{"/-/pm/", "Going to", "cart-steps", "Tracked 48"} {
+		if strings.Contains(html, banned) {
+			t.Errorf("the page holds %q", banned)
+		}
+	}
+	golden(t, "cart_order_downloads", html)
+}
+
+func TestPageOrderDownloadsSpentShowsNoLink(t *testing.T) {
+	orderHost(t, digitalOrderJSON(map[string]any{"downloads": []any{
+		map[string]any{"pos": 1, "media_id": dlMediaA, "used": 5, "max_uses": 5, "until": "2027-01-31T12:00:00Z"},
+		map[string]any{"pos": 1, "media_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "used": 0, "max_uses": 5, "until": "2026-12-31T12:00:00Z"},
+	}}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Garden guide, PDF (file 1 of 2) Used up or expired", "Garden guide, PDF (file 2 of 2) Used up or expired")
+	if strings.Contains(html, "/p/cart/dl/") {
+		t.Errorf("a spent file keeps its link: %s", html)
+	}
+}
+
+func TestPageOrderDownloadsHiddenWhenClosed(t *testing.T) {
+	for name, mods := range map[string]map[string]any{
+		"refunded":   {"status": "refunded"},
+		"cancelled":  {"status": "cancelled"},
+		"anonymised": {"anonymised_at": "2027-01-01T00:00:00Z", "name": ""},
+	} {
+		orderHost(t, digitalOrderJSON(mods))
+		html := orderHTML(t, orderIn(testToken))
+		if strings.Contains(html, "Your downloads") || strings.Contains(html, "/p/cart/dl/") {
+			t.Errorf("%s order lists downloads", name)
+		}
+	}
+}
+
+func TestPageOrderShowsTheDownloadMessage(t *testing.T) {
+	orderHost(t, digitalOrderJSON(nil))
+	p := orderIn(testToken)
+	p.Cookies = map[string]string{"msg": "dl"}
+	out := runFilter(t, p)
+	html := renderSection(t, "cart_order", out.Blocks[0].Content)
+	wantAll(t, html, `<p class="cart-notice" role="alert">This download is used up or has expired. Please contact the shop.</p>`)
+	if len(out.SetCookies) != 1 || out.SetCookies[0].Name != "msg" || out.SetCookies[0].MaxAge != 1 {
+		t.Errorf("the message cookie is not cleared: %+v", out.SetCookies)
+	}
+}

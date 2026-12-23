@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -124,9 +125,10 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	if o == nil {
 		return placeBlock(p, secNotice, map[string]any{"text": "Order not found.", "link": "/", "link_text": "Back to the home page."})
 	}
+	p, msg := takeMessage(p)
 	cur := o.Currency
 	anonymised := o.AnonymisedAt != nil
-	c := map[string]any{"test_mode": f.testMode()}
+	c := map[string]any{"test_mode": f.testMode(), "message": msg}
 
 	var back [][2]string
 	for _, l := range o.Lines {
@@ -152,11 +154,13 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	if name, amount, ok := o.discountRow(); ok {
 		rows = append(rows, map[string]any{"name": name, "amount_text": amount})
 	}
-	label := o.RateName
-	if o.Method == methodCollection {
-		label = "Collect from " + o.Pickup.Name
+	if o.Method != methodDigital {
+		label := o.RateName
+		if o.Method == methodCollection {
+			label = "Collect from " + o.Pickup.Name
+		}
+		rows = append(rows, map[string]any{"name": label, "amount_text": priceText(o.ShippingTotal, cur)})
 	}
-	rows = append(rows, map[string]any{"name": label, "amount_text": priceText(o.ShippingTotal, cur)})
 	if t := o.exclusiveTax(); t > 0 {
 		rows = append(rows, map[string]any{"name": "Tax", "amount_text": cartmath.Full(t, cur)})
 	}
@@ -198,12 +202,16 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	if anonymised {
 		return placeBlock(p, secOrder, c)
 	}
-	if p.Query[qNew] == "1" && stepIndex(o.Method, o.Status) >= 0 {
+	digitalPaid := o.Method == methodDigital && (o.Status == "paid" || o.Status == "paid_short")
+	if p.Query[qNew] == "1" && (stepIndex(o.Method, o.Status) >= 0 || digitalPaid) {
 		c["thanks"] = thanksText(o.Name)
+	}
+	if o.Status != "refunded" && o.Status != "cancelled" {
+		downloadsBlock(o, c)
 	}
 	if o.Method == methodCollection {
 		c["pickup"] = nonEmpty(o.Pickup.Name, o.Pickup.Address, o.Pickup.Hours, o.Pickup.Instructions, o.Pickup.ReadyText)
-	} else if where := strings.Join(nonEmpty(o.ShipLine1, o.ShipCity), ", "); where != "" {
+	} else if where := strings.Join(nonEmpty(o.ShipLine1, o.ShipCity), ", "); where != "" && o.Method != methodDigital {
 		text := "Going to " + where + "."
 		if o.Status == "shipped" || o.Status == "partly_shipped" {
 			if o.TrackingURL != "" && validTrackingURL(o.TrackingURL) {
@@ -227,4 +235,47 @@ func thanksText(name string) string {
 		return "Thank you, " + first + ". Your order is in."
 	}
 	return "Thank you. Your order is in."
+}
+
+// downloadsBlock lists the files of a paid digital order with their links. A
+// link is derived from the order token the page was opened with; a spent or
+// expired file shows no link.
+func downloadsBlock(o *orderView, c map[string]any) {
+	if len(o.Downloads) == 0 {
+		return
+	}
+	files := map[int]int{}
+	for _, d := range o.Downloads {
+		files[d.Pos]++
+	}
+	seen := map[int]int{}
+	var rows []map[string]any
+	for _, d := range o.Downloads {
+		name := "Download"
+		for _, l := range o.Lines {
+			if l.Pos == d.Pos {
+				name = l.Name
+				if l.VariantLabel != "" {
+					name += ", " + l.VariantLabel
+				}
+			}
+		}
+		seen[d.Pos]++
+		if files[d.Pos] > 1 {
+			name += fmt.Sprintf(" (file %d of %d)", seen[d.Pos], files[d.Pos])
+		}
+		left := d.MaxUses - d.Used
+		row := map[string]any{"name": name, "left_text": fmt.Sprintf("%d of %d downloads left, until %s", left, d.MaxUses, dayText(d.Until))}
+		if left > 0 && d.Until.After(now()) {
+			row["href"] = actionPrefix + dlPathPrefix + dlToken(o.Token, d.Pos, d.MediaID)
+		} else {
+			row["left_text"] = "Used up or expired"
+		}
+		rows = append(rows, row)
+	}
+	c["downloads"] = rows
+	c["downloads_note"] = "Each click makes a fresh 10-minute link."
+	if o.DigitalConsentAt != nil {
+		c["consent_text"] = consentText(*o.DigitalConsentAt)
+	}
 }
