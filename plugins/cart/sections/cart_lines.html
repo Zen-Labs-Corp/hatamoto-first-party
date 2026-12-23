@@ -11,7 +11,10 @@
 <form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><button class="cart-button" type="submit" aria-label="Remove {{.label}}">Remove</button></form>
 </div>
 {{end}}<form action="/p/cart/note" method="post"><input class="cart-note" type="text" name="note" maxlength="500" value="{{$c.note}}" aria-label="Note for the order"><button class="cart-button" type="submit">Save note</button></form>
-{{if $c.gap_text}}<p class="cart-gap">{{$c.gap_text}}</p>
-{{end}}<dl class="cart-summary"><dt>Subtotal</dt><dd>{{$c.subtotal_text}}</dd></dl>
+{{if $c.code_message}}<p class="cart-notice" role="status">{{$c.code_message}}</p>
+{{end}}{{if $c.code_box}}<form class="cart-code" action="/p/cart/discount" method="post"><label>Discount code <input type="text" name="code" maxlength="64"></label> <button class="cart-button" type="submit">Apply</button></form>
+{{end}}{{if $c.code}}<form class="cart-code__applied" action="/p/cart/discount" method="post"><span>{{$c.code_text}}</span> <input type="hidden" name="remove" value="1"><button class="cart-button" type="submit">Remove</button></form>
+{{end}}{{if $c.gap_text}}<p class="cart-gap">{{$c.gap_text}}</p>
+{{end}}<dl class="cart-summary"><dt>Subtotal</dt><dd>{{$c.subtotal_text}}</dd>{{if $c.discount_text}}<dt>{{$c.discount_label}}</dt><dd>{{$c.discount_text}}</dd><dt>Total before delivery</dt><dd>{{$c.total_text}}</dd>{{end}}</dl>
 <a class="cart-button" href="/checkout">Checkout</a> <a href="/shop">Continue shopping</a>
 </div>{{end}}

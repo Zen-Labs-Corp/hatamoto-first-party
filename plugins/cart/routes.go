@@ -103,6 +103,8 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return remove(f, c[cookieCart]) }
 	case pattern == routeNote:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return note(f, c[cookieCart]) }
+	case pattern == routeDiscount:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return applyDiscount(f, c[cookieCart]) }
 	case pattern == routeCheckout:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return checkout(f, c[cookieCart]) }
 	case pattern == routePay:

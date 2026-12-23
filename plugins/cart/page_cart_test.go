@@ -286,3 +286,37 @@ func cartPageInWithAnchor() sdk.PageContext {
 	p.Blocks = []sdk.Block{{ID: "a", Type: "content", Fields: map[string]any{"anchor": "cart"}}}
 	return p
 }
+
+// The Client view basket: 72.00 + 24.00, 10% off the knitwear collection,
+// and the free-delivery gap measured on the discounted subtotal.
+func TestCartPageDiscountGolden(t *testing.T) {
+	h := cartHost(t, `[{"product_id":"jumper","variant_key":"","qty":1,"price_seen":7200},{"product_id":"scarf","variant_key":"","qty":1,"price_seen":2400}]`, "")
+	h.settings = `{"currency":"GBP","shop_country":"GB"}`
+	h.entities = func(args map[string]any) (string, error) {
+		prices := map[any]string{"jumper": "72", "scarf": "24"}
+		return `{"id":"` + args["id"].(string) + `","schema_slug":"product","name":"` + map[any]string{"jumper": "Fisherman jumper", "scarf": "Ribbed scarf"}[args["id"]] + `","status":"published","path":"/products/x","attributes":{"price":` + prices[args["id"]] + `}}`, nil
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlCartCode:
+			return `"SPRING10"`, nil
+		case sqlLiveDiscounts:
+			return `[{"id":3,"code":"SPRING10","title":"10% off knitwear","type":"percent","scope":"collections","value":1000,"scope_ids":["7"],"min_spend":0,"min_qty":0,"starts_at":null,"ends_at":null,"max_uses":0,"uses":0,"once_per_email":false,"active":true}]`, nil
+		case sqlCollectionsAll:
+			return `[{"id":7,"slug":"knitwear","title":"Knitwear","kind":"manual","match":"all","rules":[],"entry_ids":["jumper","scarf"],"sort":"manual","published":false,"updated_at":""}]`, nil
+		case sqlZones:
+			return `[{"id":1,"name":"UK","countries":["GB"],"rates":[{"key":"std","name":"Standard","amount":495,"free_over":10000}],"regions":[]}]`, nil
+		}
+		return inner(c)
+	}
+	p := cartPageIn()
+	p.Query = map[string]string{qCode: codeApplied}
+	html := renderSection(t, "cart_lines", runFilter(t, p).Blocks[0].Content)
+	for _, want := range []string{"SPRING10 applied: 10% off knitwear", "<dt>SPRING10</dt><dd>-£9.60</dd>", "Total before delivery</dt><dd>£86.40", "£13.60 more for free UK delivery"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	golden(t, "cart_lines_discount", html)
+}

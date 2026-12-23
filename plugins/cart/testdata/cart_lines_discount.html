@@ -1,0 +1,25 @@
+<div class="cart cart-lines">
+<h2>Your cart · 2 items</h2>
+<div class="cart-line">
+<span>Fisherman jumper</span>
+<span>£72.00</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="jumper"><input type="hidden" name="variant" value=""><input type="hidden" name="qty" value="0"><button class="cart-button" type="submit" aria-label="Decrease quantity of Fisherman jumper" disabled>-</button></form>
+<span class="cart-line__qty">1</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="jumper"><input type="hidden" name="variant" value=""><input type="hidden" name="qty" value="2"><button class="cart-button" type="submit" aria-label="Increase quantity of Fisherman jumper">+</button></form>
+<form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="jumper"><input type="hidden" name="variant" value=""><button class="cart-button" type="submit" aria-label="Remove Fisherman jumper">Remove</button></form>
+</div>
+<div class="cart-line">
+<span>Ribbed scarf</span>
+<span>£24.00</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="scarf"><input type="hidden" name="variant" value=""><input type="hidden" name="qty" value="0"><button class="cart-button" type="submit" aria-label="Decrease quantity of Ribbed scarf" disabled>-</button></form>
+<span class="cart-line__qty">1</span>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="scarf"><input type="hidden" name="variant" value=""><input type="hidden" name="qty" value="2"><button class="cart-button" type="submit" aria-label="Increase quantity of Ribbed scarf">+</button></form>
+<form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="scarf"><input type="hidden" name="variant" value=""><button class="cart-button" type="submit" aria-label="Remove Ribbed scarf">Remove</button></form>
+</div>
+<form action="/p/cart/note" method="post"><input class="cart-note" type="text" name="note" maxlength="500" value="" aria-label="Note for the order"><button class="cart-button" type="submit">Save note</button></form>
+<form class="cart-code" action="/p/cart/discount" method="post"><label>Discount code <input type="text" name="code" maxlength="64"></label> <button class="cart-button" type="submit">Apply</button></form>
+<form class="cart-code__applied" action="/p/cart/discount" method="post"><span>SPRING10 applied: 10% off knitwear</span> <input type="hidden" name="remove" value="1"><button class="cart-button" type="submit">Remove</button></form>
+<p class="cart-gap">£13.60 more for free UK delivery</p>
+<dl class="cart-summary"><dt>Subtotal</dt><dd>£96.00</dd><dt>SPRING10</dt><dd>-£9.60</dd><dt>Total before delivery</dt><dd>£86.40</dd></dl>
+<a class="cart-button" href="/checkout">Checkout</a> <a href="/shop">Continue shopping</a>
+</div>
