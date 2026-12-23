@@ -1,6 +1,7 @@
 "use strict";
-// Forms admin page: Inbox, Forms, Send a form, Readers and Settings. Only the Forms tab
-// does anything yet. It runs in a sandboxed iframe and reaches the plugin only through
+// Forms admin page. Inbox (inbox.js) lists the forms of a day and opens them; Forms
+// builds and publishes forms; Send a form mails a link; Readers (readers.js) lists who may
+// open answers; Settings shows the settings, the link key and the news opt-ins. It runs in a sandboxed iframe and reaches the plugin only through
 // the hatamoto bridge. Text is set with textContent or value, never as markup.
 const $ = (sel) => document.querySelector(sel);
 
@@ -41,7 +42,6 @@ const STRINGS = {
   pairing: "Pairing", testLink: "Test the link",
   sendHead: "Send a form", noLiveForms: "Publish a form first.", sendForm: "Form", sendEmail: "Email", sendName: "Name", send: "Send",
   sendNote: "The link works for 14 days. The email says only that the team sent a form.", sent: "Sent.",
-  readersLater: "The people who may open answers will be listed here.",
   settingsHint: "Change these on the plugin's Settings page.",
   settingGuardian: "A guardian signs under age", settingBanner: "Demo banner", settingNotify: "Staff notice address",
   settingPhone: "Contact phone", set: "set", notSet: "not set", on: "on", off: "off",
@@ -162,6 +162,7 @@ async function call(method, path, body, query) {
   if (res.status >= 400) {
     const err = new Error(Array.isArray(data.errors) ? data.errors.join(" ") : data.error || `HTTP ${res.status}`);
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;
@@ -240,7 +241,10 @@ async function openSettings() {
   const dl = el("dl", { className: "fields" });
   for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   panel.replaceChildren(dl, text(STRINGS.settingsHint, "muted"));
-  if (canWrite(status)) await renderKeyBlock(panel);
+  if (canWrite(status)) {
+    await renderKeyBlock(panel);
+    await renderNewsBlock(panel);
+  }
 }
 
 // renderKeyBlock adds the owner's link key block to the Settings panel. A new
@@ -713,7 +717,7 @@ const OPENERS = {
   inbox: () => openPlaceholder("inbox", STRINGS.inboxLater),
   forms: openForms,
   send: openSend,
-  readers: () => openPlaceholder("readers", STRINGS.readersLater),
+  readers: () => openReaders(),
   settings: openSettings,
 };
 
