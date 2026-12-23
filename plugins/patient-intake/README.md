@@ -2,7 +2,7 @@
 
 Pre-visit forms with consent and a typed signature: form builder, answers encrypted at rest, named readers, retention per form and a link in booking emails.
 
-This version (0.1.0) is the builder: you copy a starter form, adapt it, set how long answers are kept, edit the consent texts and publish. Filling in forms comes in later versions.
+This version (0.1.0) has the builder and the form pages. You copy a starter form, adapt it, set how long answers are kept, edit the consent texts and publish. A person then fills in the live form on `/intake` without JavaScript, one step at a time. Each step is saved encrypted, and the person can come back by the same link for 7 days. They sign with a typed name (a parent or guardian signs for anyone under `guardian_age`) and land on `/intake/done`. A receipt goes to the person's email address, if they gave one, and a staff notice goes to `notify_email`; neither carries the answers.
 
 ## Use
 
@@ -12,11 +12,17 @@ This version (0.1.0) is the builder: you copy a starter form, adapt it, set how 
 4. Set **Keep answers for** and how long a completed form counts, then **Publish**. A form cannot go live until the retention period is set. Each publish is a new version; a live form keeps the version it was published with.
 5. Edit the consent texts below the form list. Each save is a new version and old versions stay. The starter texts are blanks to fill in, not legal advice.
 
+### Put the form on the site
+
+1. Add the `intake_cta` section to a page. Its content `form` is the form's slug; `label` and `note` are optional. It shows a button that starts the form.
+2. Turn on site start for the form. Until then the button leads to a "This form is not open" page.
+3. Create the pages `/intake` and `/intake/done` (kit schema intake-page). A block with the anchor `patient-intake` marks where the form goes; without one the form is added at the end of the page.
+
 The owner can edit forms and consent texts; editors can look at the forms. A form nobody has filled in can be deleted; any other form is archived instead. The Inbox, Send a form and Readers tabs are placeholders for later versions.
 
 ## Settings
 
-- `notify_email`: where the staff notice goes. Empty means the site admin email.
+- `notify_email`: where the staff notice goes. Empty means no staff notice.
 - `guardian_age`: under this age a guardian signs (12 to 21, default 16).
 - `contact_phone`: shown to people who need to reach you.
 - `demo_banner`: shows a "demo" banner on every form page.
@@ -33,7 +39,7 @@ Not requested: entities.read, http.fetch, site.scripts.
 
 ## Data kept
 
-Forms are the only data this version stores. The rows for people, answers and the rest are created by later versions, with the retention below.
+This is everything the plugin stores, with the retention below. Answers are sealed per step and never appear in a URL, a log line or a mail.
 
 | Field | Why | Kept |
 |---|---|---|
@@ -51,7 +57,12 @@ Forms are the only data this version stores. The rows for people, answers and th
 
 ## Limits
 
-- 0.1.0 has no public pages (`/intake` and `/intake/done` are declared and show nothing yet), no links in booking emails, no inbox and no retention job: nothing is filled in or deleted automatically yet.
+- Forms are started from the website only: there are no links in booking emails yet and no "No changes" short form.
+- There is no inbox yet: answers cannot be read in this version, only stored and kept for the retention period.
+- The hourly upkeep sends the mail queue and clears expired drafts, expired links and people with nothing left. It does not delete finished forms yet.
+- A signature is a typed name; there is no drawn signature and no file upload.
+- A request body over 1 MiB gets the host's own error page.
+- The plugin does not style its markup: your theme does.
 - Consent texts are blanks to fill in, not legal advice. Have yours checked by your indemnity provider or lawyer.
 - Starter forms cannot go live: copy one first.
 - Sealed values cannot be opened if the server secret changes.

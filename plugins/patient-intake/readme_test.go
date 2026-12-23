@@ -71,6 +71,13 @@ func TestReadmeDataKept(t *testing.T) {
 	}
 }
 
+// TestReadmeStartButton: the README says how to put the form on a page.
+func TestReadmeStartButton(t *testing.T) {
+	if !strings.Contains(readmeSection(t, "Use"), "`intake_cta`") {
+		t.Error("README Use does not mention intake_cta")
+	}
+}
+
 func TestChangelogVersion(t *testing.T) {
 	if want := "## " + loadManifest(t).Version; !strings.Contains(readFile(t, "CHANGELOG.md"), want) {
 		t.Errorf("CHANGELOG.md has no %q", want)
