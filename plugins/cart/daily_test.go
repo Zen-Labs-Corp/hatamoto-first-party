@@ -53,6 +53,7 @@ func lowStockSeed(t *testing.T, e *pgEnvT) {
 
 func TestLowStockRunSQLGuard(t *testing.T) {
 	assertGuardWords(t, lowStockRunSQL)
+	assertGuardWords(t, localNowSQL)
 	assertGuardWords(t, sqlLowStock)
 }
 
@@ -177,7 +178,68 @@ func TestDailyCronNeverFails(t *testing.T) {
 	}
 	atTime(t, "2027-01-01", "23:00")
 	daily() // must not panic; the failure is logged
-	if len(h.logs) == 0 || !strings.Contains(h.logs[0], "low stock failed") {
+	if len(h.logs) == 0 || !strings.Contains(h.logs[0], "daily zone failed") {
 		t.Errorf("logs = %v", h.logs)
+	}
+}
+
+// zoneShop is dailyShop on a host that reports the site time zone.
+func zoneShop(t *testing.T, settings, zone string) *pgEnvT {
+	t.Helper()
+	e := dailyShop(t, settings)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSiteInfo {
+			return json.Unmarshal([]byte(`{"title":"Shop","time_zone":"`+zone+`"}`), out)
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	return e
+}
+
+func TestDailyWaitsForTheSiteHour(t *testing.T) {
+	e := zoneShop(t, `{"low_stock_hour":"08:00","low_stock_threshold":0}`, "Europe/Berlin")
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-pot', '', 0, 0, true, now())`)
+	// 06:30 UTC is 07:30 in Berlin in January: not yet
+	atTime(t, "2027-01-11", "06:30")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM daily_runs`); n != 0 {
+		t.Fatalf("ran at 07:30 local: %d", n)
+	}
+	// 07:30 UTC is 08:30 local
+	atTime(t, "2027-01-11", "07:30")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM daily_runs WHERE day = '2027-01-11'`); n != 1 {
+		t.Fatalf("no run at 08:30 local: %d", n)
+	}
+}
+
+func TestDailyKeysTheRunByTheLocalDay(t *testing.T) {
+	e := zoneShop(t, `{"low_stock_hour":"08:00","low_stock_threshold":0}`, "Pacific/Auckland")
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-pot', '', 0, 0, true, now())`)
+	// 20:30 UTC on the 11th is 09:30 on the 12th in Auckland (UTC+13 in January)
+	atTime(t, "2027-01-11", "20:30")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM daily_runs WHERE day = '2027-01-12'`); n != 1 {
+		t.Fatalf("run not keyed by the local day: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM daily_runs WHERE day = '2027-01-11'`); n != 0 {
+		t.Fatalf("a run is keyed by the UTC day: %d", n)
+	}
+}
+
+func TestDailyWithoutSiteInfoUsesUTC(t *testing.T) {
+	e := dailyShop(t, `{"low_stock_hour":"08:00","low_stock_threshold":0}`)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-pot', '', 0, 0, true, now())`)
+	atTime(t, "2027-01-11", "07:30")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM daily_runs`); n != 0 {
+		t.Fatalf("ran at 07:30 UTC: %d", n)
+	}
+	atTime(t, "2027-01-11", "08:30")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM daily_runs WHERE day = '2027-01-11'`); n != 1 {
+		t.Fatalf("no run at 08:30 UTC: %d", n)
 	}
 }
