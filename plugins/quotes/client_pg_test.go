@@ -519,14 +519,37 @@ func TestPGMaintainExpiry(t *testing.T) {
 	if got := pgMaintainAt(t, e, time.Date(2027, 7, 7, 23, 45, 0, 0, time.UTC)); len(got) != 0 {
 		t.Errorf("rerun: mails %q", got)
 	}
-	// Once the session has ended the second quote expires too.
-	if got := pgMaintainAt(t, e, sessionEnds.Add(15*time.Minute)); len(got) != 1 {
-		t.Errorf("after the session ended: mails %q, want 1", got)
+	// The second quote was accepted, so it stays even after the session ended.
+	if got := pgMaintainAt(t, e, sessionEnds.Add(15*time.Minute)); len(got) != 0 {
+		t.Errorf("after the session ended: mails %q, want none", got)
 	}
-	if n := count(t, e, `SELECT count(*) FROM followups WHERE kind = 'expired'`); n != 2 {
-		t.Errorf("expired rows = %d, want 2", n)
+	if n := count(t, e, `SELECT count(*) FROM followups WHERE kind = 'expired'`); n != 1 {
+		t.Errorf("expired rows = %d, want 1", n)
 	}
 	if got := pgMaintainAt(t, e, sessionEnds.Add(2*time.Hour)); len(got) != 0 {
 		t.Errorf("final rerun: mails %q", got)
+	}
+}
+
+// A customer who accepted is not quiet: without Stripe keys or after an
+// abandoned Checkout the acceptance is pending with no open session, and the
+// quote must not be expired.
+func TestPGMaintainKeepsAcceptedQuotes(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"follow_up_days":[30]}`
+	mailed := time.Date(2027, 7, 1, 10, 0, 0, 0, time.UTC)
+	id := sentQuote(t, e)
+	pgMailed(t, e, id, mailed, "2027-07-07")
+	if ok, err := recordAcceptance(pgAcceptIn(t, id, "pending", 240)); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	if got := pgMaintainAt(t, e, time.Date(2027, 7, 20, 12, 0, 0, 0, time.UTC)); len(got) != 0 {
+		t.Errorf("mails %q, want none", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests r JOIN quotes q ON q.request_id = r.id WHERE q.id = $1::bigint AND r.status = 'quoted'`, id); n != 1 {
+		t.Error("a quote with a pending acceptance was expired")
+	}
+	if n := count(t, e, `SELECT count(*) FROM followups WHERE kind = 'expired'`); n != 0 {
+		t.Errorf("expired rows = %d, want 0", n)
 	}
 }

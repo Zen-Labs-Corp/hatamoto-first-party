@@ -20,8 +20,9 @@ const (
 	latestSentSQL = `(SELECT max(version) FROM quote_versions WHERE quote_id = q.id AND sent_at IS NOT NULL)`
 
 	// dueExpirySQL lists quoted requests whose latest sent version ran out: the
-	// valid-until day has ended in the zone $1 at the moment $2, and no payment
-	// session is still open.
+	// valid-until day has ended in the zone $1 at the moment $2, the customer has
+	// not accepted that version (pending or accepted) and no payment session is
+	// still open.
 	dueExpirySQL = `SELECT COALESCE(jsonb_agg(t.doc ORDER BY t.id), '[]'::jsonb) FROM (
   SELECT q.id, jsonb_build_object('quote_id', q.id, 'request_id', r.id, 'version', v.version, 'ref', q.prefix || q.number,
     'name', c.name, 'email', c.email, 'valid_until', v.valid_until) AS doc
@@ -29,6 +30,7 @@ const (
   JOIN customers c ON c.id = r.customer_id
   JOIN quote_versions v ON v.quote_id = q.id AND v.version = ` + latestSentSQL + `
   WHERE v.valid_until IS NOT NULL AND ((v.valid_until + 1)::timestamp AT TIME ZONE $1::text) <= $2::timestamptz
+    AND NOT EXISTS (SELECT 1 FROM acceptances a WHERE a.quote_id = q.id AND a.version = v.version AND a.state IN ('pending', 'accepted'))
     AND NOT EXISTS (SELECT 1 FROM payments p JOIN acceptances a ON a.id = p.acceptance_id
       WHERE a.quote_id = q.id AND p.status = 'pending' AND p.expires_at > $2::timestamptz)
   ORDER BY q.id LIMIT 20) t`
