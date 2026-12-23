@@ -29,7 +29,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 // refuses a request without a user before any host call. It returns false for
 // any other pattern.
 func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
+	get := r.Method == http.MethodGet
 	switch {
+	case get && r.Pattern == "/admin/folders":
+		return serveFolders(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
