@@ -20,6 +20,7 @@ class Node {
     this.className = "";
     this.checked = false;
     this.disabled = false;
+    this.style = {};
     this.classes = new Set();
     this.classList = {
       toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)),
