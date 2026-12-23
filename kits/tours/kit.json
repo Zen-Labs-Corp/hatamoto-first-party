@@ -1,12 +1,13 @@
 {
   "name": "tours",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
-  "sdk": "^0.33",
+  "sdk": "^0.36",
   "title": "Tour operator",
   "description": "Tour pages, booking by date and time with card payments, online cancel and change, and a week board for your departures.",
   "requires": [
-    "kit.forms"
+    "kit.forms",
+    "kit.page-doc"
   ],
   "plugins": [
     {
@@ -552,6 +553,26 @@
           }
         }
       ]
+    },
+    {
+      "slug": "sample-old-town-walk",
+      "name": "Sample tour: old town walk",
+      "schema": "tour",
+      "page_doc": {"v": 2, "nodes": [
+        {"id": "bk", "t": "event-tickets_book-time", "p": {"heading": "Pick a day and time"}, "c": [
+          {"id": "lp", "t": "loop", "p": {"from": "source", "source": "ext.event-tickets.next", "limit": 48}, "c": [
+            {"id": "st", "t": "event-tickets_slot-time", "b": {"entry_id": "loop.item.attributes.entry_id", "date": "loop.item.attributes.date", "time": "loop.item.attributes.time", "left": "loop.item.attributes.left", "full": "loop.item.attributes.full", "title": "loop.item.title"}},
+            {"id": "le", "t": "loopempty"}]}]}]}
+    },
+    {
+      "slug": "sample-food-tasting",
+      "name": "Sample tour: food tasting",
+      "schema": "tour",
+      "page_doc": {"v": 2, "nodes": [
+        {"id": "bk", "t": "event-tickets_book-time", "p": {"heading": "Pick a day and time"}, "c": [
+          {"id": "lp", "t": "loop", "p": {"from": "source", "source": "ext.event-tickets.next", "limit": 48}, "c": [
+            {"id": "st", "t": "event-tickets_slot-time", "b": {"entry_id": "loop.item.attributes.entry_id", "date": "loop.item.attributes.date", "time": "loop.item.attributes.time", "left": "loop.item.attributes.left", "full": "loop.item.attributes.full", "title": "loop.item.title"}},
+            {"id": "le", "t": "loopempty"}]}]}]}
     }
   ],
   "menus": [
