@@ -66,6 +66,8 @@ var adminRoutes = []adminRoute{
 	{"POST", "/admin/emails/{name}/test", true, serveEmailTest},
 	{"POST", routeAdminDLReset, true, serveDownloadsReset},
 	{"GET", routeAdminMedia, true, serveMediaPicker},
+	{"GET", routeAdminReports, true, serveReports},
+	{"GET", routeAdminReportsCSV, true, serveReportsCSV},
 }
 
 // requestPattern is the manifest route that matched, or the path when the

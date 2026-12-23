@@ -49,6 +49,9 @@ const (
 	routeAdminMedia   = "/admin/media"
 	routeAdminDLReset = "/admin/orders/{id}/downloads/reset"
 
+	routeAdminReports    = "/admin/reports"
+	routeAdminReportsCSV = "/admin/reports.csv"
+
 	secWithdraw     = "cart_withdraw"
 	withdrawBlockID = "cart-withdraw"
 

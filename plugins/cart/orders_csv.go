@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -163,6 +164,23 @@ func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return sdk.HTTPResponse{Status: http.StatusOK, Body: body, Headers: map[string]string{
 		"Content-Type":        "text/csv; charset=utf-8",
 		"Content-Disposition": `attachment; filename="orders.csv"`,
+		"Cache-Control":       "no-store",
+	}}
+}
+
+// maxAnswerBytes is the largest JSON-encoded body a CSV answer may have: the 4 MiB
+// output cap is measured on the whole encoded answer, so the file leaves a margin.
+const maxAnswerBytes = 4<<20 - 64<<10
+
+// csvAnswer is a CSV download answer, or a 413 with the text tooBig when the
+// JSON-encoded body would not fit. A file is never cut short.
+func csvAnswer(filename, body, tooBig string) sdk.HTTPResponse {
+	if enc, err := json.Marshal(body); err != nil || len(enc) > maxAnswerBytes {
+		return failReply(http.StatusRequestEntityTooLarge, tooBig)
+	}
+	return sdk.HTTPResponse{Status: http.StatusOK, Body: body, Headers: map[string]string{
+		"Content-Type":        "text/csv; charset=utf-8",
+		"Content-Disposition": `attachment; filename="` + filename + `"`,
 		"Cache-Control":       "no-store",
 	}}
 }
