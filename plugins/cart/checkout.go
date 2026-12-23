@@ -597,7 +597,7 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 		return "", errNoOrigin
 	}
 	var coupon string
-	if o.DiscountTotal > 0 {
+	if o.DiscountTotal+o.GiftcardTotal > 0 {
 		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
 		if err := dbExec(sqlCouponOpen, o.ID, stamp(now()), attempt); err != nil {
 			return "", err

@@ -103,6 +103,11 @@ func newCoHost(t *testing.T, lines ...string) *coHostT {
 		if h.stripeStatus != 200 {
 			return fmt.Sprintf(`{"status":%d,"body":"{}"}`, h.stripeStatus), nil
 		}
+		if strings.HasSuffix(fmt.Sprint(a["url"]), "/v1/coupons") {
+			// The coupon answers with the id it was asked for.
+			q, _ := url.ParseQuery(fmt.Sprint(a["body"]))
+			return `{"status":200,"body":"{\"id\":\"` + q.Get("id") + `\"}"}`, nil
+		}
 		return `{"status":200,"body":"{\"id\":\"cs_test_new\",\"url\":\"` + h.stripeURL + `\"}"}`, nil
 	}
 	return h
@@ -1272,8 +1277,11 @@ func TestCheckoutGiftCardPartCoverOpensASession(t *testing.T) {
 	h := giftCoHost(t, `"withdrawal":"off",`, 500, cl("p2", "", 2))
 	h.order = giftOrder("digital", 1500, 500)
 	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), stripePage, "")
-	if h.called(sellSQL) || len(h.fetches) == 0 {
-		t.Error("a part cover must go to Stripe")
+	if h.called(sellSQL) || len(h.fetches) != 2 {
+		t.Error("a part cover must go to Stripe: a coupon and a session")
+	}
+	if body, _ := url.ParseQuery(h.fetches[0]["body"].(string)); body.Get("amount_off") != "500" {
+		t.Errorf("coupon = %v", body)
 	}
 	if a := reserveArgs(h); a[27] != int64(500) {
 		t.Errorf("card part = %v", a[27])

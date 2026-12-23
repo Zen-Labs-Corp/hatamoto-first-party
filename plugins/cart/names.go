@@ -233,6 +233,7 @@ const (
 	giftMaxDays       = 365 // how far ahead a gift card send date may be
 	stripeMinCharge   = 50  // the smallest amount Stripe takes, in minor units
 	taxCodeNontaxable = "txcd_00000000"
+	taxCodeShipping   = "txcd_92010001" // the Stripe Tax code of shipping
 
 	// Email kinds written by this part (section 16.2).
 	mailOrderConfirmed    = "order_confirmed"
