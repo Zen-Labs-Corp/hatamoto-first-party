@@ -1,14 +1,17 @@
 {
   "name": "retail",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "kit": 1,
-  "sdk": "^0.30",
+  "sdk": "^0.33",
   "title": "Small shop",
   "description": "An online shop for an independent store: product pages with live stock, cart, Stripe checkout, delivery or collection, and an orders screen.",
+  "requires": [
+    "media.private"
+  ],
   "plugins": [
     {
       "name": "cart",
-      "range": "^0.2.0",
+      "range": "^0.3.0",
       "grant": "all"
     },
     {
@@ -632,6 +635,10 @@
         {
           "label": "Withdrawal",
           "url": "/withdrawal"
+        },
+        {
+          "label": "Gift card balance",
+          "url": "/gift-card"
         }
       ]
     }
