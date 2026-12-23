@@ -104,9 +104,10 @@ const (
       WHERE ev.order_id = o.id ORDER BY ev.at DESC LIMIT ` + eventsLimitText + `) v), '[]'::jsonb),
   'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'started', d.started_at IS NOT NULL, 'max_uses', d.max_uses,
       'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb),
+  'gift_last4', COALESCE((SELECT last4 FROM gift_cards WHERE id = o.giftcard_id), ''),
   'card_net', COALESCE((SELECT -sum(x.delta) FROM gift_card_moves x WHERE x.order_id = o.id AND x.card_id = o.giftcard_id AND x.reason IN ('spend', 'release', 'refund')), 0),
   'card_returned', COALESCE((SELECT sum(x.delta) FROM gift_card_moves x WHERE x.order_id = o.id AND x.card_id = o.giftcard_id AND x.reason = 'refund'), 0),
-  'sold_cards', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', g.id, 'last4', g.last4, 'initial', g.initial, 'balance', g.balance, 'disabled', g.disabled_at IS NOT NULL,
+  'cards_sold', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', g.id, 'last4', g.last4, 'initial', g.initial, 'balance', g.balance, 'disabled', g.disabled_at IS NOT NULL,
       'untouched', g.disabled_at IS NULL AND g.balance = g.initial AND NOT EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'spend')) ORDER BY g.pos, g.id)
     FROM gift_cards g WHERE g.order_id = o.id), '[]'::jsonb),
   'withdrawals', COALESCE((SELECT jsonb_agg(to_jsonb(w) || jsonb_build_object('lines', ` + adminWithdrawnSQL + `) ORDER BY w.id) FROM withdrawals w WHERE w.order_id = o.id), '[]'::jsonb))
@@ -203,7 +204,7 @@ type adminOrder struct {
 	// hold, not given back yet), CardReturned what was given back by refunds.
 	CardNet      int64           `json:"card_net"`
 	CardReturned int64           `json:"card_returned"`
-	SoldCards    []adminSoldCard `json:"sold_cards"`
+	CardsSold    []adminSoldCard `json:"cards_sold"`
 }
 
 // adminSoldCard is a gift card the order sold. Untouched means it can still be
@@ -443,6 +444,8 @@ func (o *adminOrder) detail(ref string, owner bool) map[string]any {
 		"id": o.ID, "number": o.Number, "ref": ref, "status": o.Status, "hold_state": o.HoldState, "method": o.Method,
 		"rate_name": o.RateName, "pickup": o.Pickup, "country": o.Country, "region": o.Region, "address_check": o.AddressCheck,
 		"currency": o.Currency, "items_total": o.ItemsTotal, "shipping_total": o.ShippingTotal, "total": o.Total,
+		"giftcard_total": o.GiftcardTotal, "giftcard_last4": o.GiftLast4, "card_refundable": o.CardNet,
+		"stripe_refundable": max(o.paidSoFar()-o.RefundedAmount, 0), "sold_cards": nonNil(o.CardsSold),
 		"discount_code": o.DiscountCode, "discount_total": o.DiscountTotal,
 		"tax_included": o.TaxIncluded, "paid_amount": o.PaidAmount, "refunded_amount": o.RefundedAmount,
 		"email": o.Email, "name": o.Name, "phone": o.Phone,

@@ -75,7 +75,7 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if stripePart > 0 && !idRe.MatchString(o.PaymentIntent) {
 		return failReply(409, "Nothing was paid by card.")
 	}
-	if msg := o.checkSoldCards(body.Cards); msg != "" {
+	if msg := o.checkCardsSold(body.Cards); msg != "" {
 		return failReply(409, msg)
 	}
 	restock, msg := checkRestock(o, body.Restock)
@@ -110,16 +110,16 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 // msgCardUsed refuses taking back a sold gift card that has been spent.
 const msgCardUsed = "A gift card from this order has been used."
 
-// checkSoldCards refuses (with a text) a request to take back cards that are
+// checkCardsSold refuses (with a text) a request to take back cards that are
 // not this order's or have been used; a card already taken back is skipped.
 // With no ids it checks nothing.
-func (o *adminOrder) checkSoldCards(ids []int64) string {
+func (o *adminOrder) checkCardsSold(ids []int64) string {
 	for _, id := range ids {
-		i := slices.IndexFunc(o.SoldCards, func(c adminSoldCard) bool { return c.ID == id })
+		i := slices.IndexFunc(o.CardsSold, func(c adminSoldCard) bool { return c.ID == id })
 		switch {
 		case i < 0:
 			return "That gift card is not from this order."
-		case !o.SoldCards[i].Untouched && !o.SoldCards[i].Disabled:
+		case !o.CardsSold[i].Untouched && !o.CardsSold[i].Disabled:
 			return msgCardUsed
 		}
 	}
@@ -232,7 +232,7 @@ func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPRespo
 	if (rest > 0 || o.CardNet > 0) && !refund {
 		return failReply(409, "Refund the rest first, or tick Refund.")
 	}
-	for _, c := range o.SoldCards {
+	for _, c := range o.CardsSold {
 		if !c.Untouched && !c.Disabled {
 			return failReply(409, msgCardUsed)
 		}

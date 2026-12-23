@@ -250,6 +250,10 @@ const OrdersTab = (() => {
     field(left, "Paid", when(o.paid_at));
     if (o.discount_total > 0) field(left, "Discount", `${o.discount_code || "Offer"} -${money(o.discount_total, o.currency)}`);
     field(left, "Total", money(o.total, o.currency));
+    if (o.giftcard_total > 0) {
+      field(left, "Paid by gift card", `${money(o.giftcard_total, o.currency)}${o.giftcard_last4 ? ` (••••${o.giftcard_last4})` : ""}`);
+      field(left, "Paid by card (Stripe)", money(o.paid_amount || 0, o.currency));
+    }
     if (o.refunded_amount > 0) field(left, "Refunded", money(o.refunded_amount, o.currency));
     if (o.tracking_url) field(left, "Tracking", o.tracking_url);
     const canShip = o.method === "delivery" && CAN_SHIP.includes(o.status);
@@ -412,7 +416,11 @@ const OrdersTab = (() => {
     return Math.floor(net * k / qty);
   }
 
-  function remaining(o) { return Math.max(0, (o.paid_amount || 0) - (o.refunded_amount || 0)); }
+  // remaining is what a refund can still give back: what Stripe holds, then what the gift card part holds.
+  function remaining(o) {
+    const stripe = o.stripe_refundable ?? Math.max(0, (o.paid_amount || 0) - (o.refunded_amount || 0));
+    return stripe + (o.card_refundable || 0);
+  }
 
   // refundForm asks for the amount (all by default) and which units go back to stock.
   function refundForm(o, extra) {
@@ -460,6 +468,14 @@ const OrdersTab = (() => {
     }
     const form = el("div", { className: "panel-box" }, p(`Left to refund: ${money(rest, o.currency)}`),
       labelled("Refund", kind), " ", labelled("Amount", amount), unitBox);
+    if (o.card_refundable > 0) form.append(p("Stripe first, the rest back to the gift card.", "muted"));
+    const takeBack = [];
+    for (const c of o.sold_cards || []) {
+      if (!c.untouched || c.disabled) continue;
+      const tick = el("input", { type: "checkbox" });
+      takeBack.push([c.id, tick]);
+      form.append(el("div", {}, labelled(`Take back gift card ${c.last4 ? `••••${c.last4}` : "(not sent yet)"}`, tick)));
+    }
     if (stockable(o) && qtys.length) form.append(el("div", {}, labelled("Put items back in stock", back), list));
     form.append(confirmButton("Refund", "Confirm refund", "Click Confirm refund to send the money back through Stripe.", async () => {
       const minor = kind.value === "full" ? rest : parseMoney(amount.value, o.currency);
@@ -472,7 +488,10 @@ const OrdersTab = (() => {
           if (n > 0) restock.push({ pos, qty: n });
         }
       }
-      await step(o, "refund", { amount: minor, restock }, "Refunded.");
+      const body = { amount: minor, restock };
+      const cards = takeBack.filter(([, tick]) => tick.checked).map(([id]) => id);
+      if (cards.length) body.cards = cards;
+      await step(o, "refund", body, "Refunded.");
     }));
     extra.replaceChildren(form);
   }

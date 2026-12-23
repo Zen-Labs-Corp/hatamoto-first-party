@@ -223,6 +223,24 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.equal(ctx.posts.length, 0);
   assert.ok(ctx.notice().classes.has("error"));
 
+  // an order part paid by gift card: both parts show, the dialog holds Stripe plus the card, untouched sold cards can be taken back
+  ctx = await refundCtx({ order: { giftcard_total: 2000, giftcard_last4: "4HTE", paid_amount: 1295, stripe_refundable: 1295, card_refundable: 2000,
+    sold_cards: [{ id: 11, last4: "9WDA", initial: 5000, balance: 5000, disabled: false, untouched: true },
+      { id: 12, last4: "2XRP", initial: 5000, balance: 4000, disabled: false, untouched: false },
+      { id: 13, last4: "", initial: 5000, balance: 5000, disabled: true, untouched: false }] } });
+  assert.match(textOf(panel(ctx)), /Paid by gift card £20\.00 \(••••4HTE\) Paid by card \(Stripe\) £12\.95/);
+  assert.match(textOf(panel(ctx)), /Left to refund: £32\.95 .*Stripe first, the rest back to the gift card\./);
+  assert.equal(find(panel(ctx), (n) => n.className === "money")[0].value, "32.95");
+  const takes = find(panel(ctx), (n) => n.tag === "label" && /Take back gift card/.test(textOf(n)));
+  assert.equal(takes.length, 1, "only the untouched card can be taken back");
+  assert.match(textOf(takes[0]), /Take back gift card ••••9WDA/);
+  find(takes[0], (n) => n.type === "checkbox")[0].checked = true;
+  confirm = buttons(panel(ctx), "Refund").pop();
+  await confirm.handlers.click();
+  ctx.tick(1000);
+  await confirm.handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/refund", body: { amount: 3295, restock: [], cards: [11] } }]);
+
   // cancel of a paid order: refund and restock ticks go in the body
   ctx = await boot("owner");
   await buttons(panel(ctx), "HL-1042")[0].handlers.click();
