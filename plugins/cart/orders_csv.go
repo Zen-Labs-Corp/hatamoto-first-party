@@ -36,7 +36,7 @@ func csvCell(s string) string {
 // shop never has any).
 var csvHeader = []string{"number", "created_utc", "status", "method", "name", "email", "phone",
 	"address_line1", "address_line2", "city", "state", "postal_code", "country", "items",
-	"subtotal", "delivery", "tax", "total", "refunded", "currency", "note", "region", "address_check"}
+	"subtotal", "discount", "delivery", "tax", "total", "refunded", "currency", "note", "region", "address_check"}
 
 // csvOrder is one order of the export. Items is "SKU x2; SKU2 x1" (the name
 // when a line has no SKU).
@@ -57,6 +57,7 @@ type csvOrder struct {
 	Country      string    `json:"country"`
 	Items        string    `json:"items"`
 	Subtotal     int64     `json:"subtotal"`
+	Discount     int64     `json:"discount"`
 	Delivery     int64     `json:"delivery"`
 	Tax          int64     `json:"tax"`
 	Total        int64     `json:"total"`
@@ -87,7 +88,7 @@ func ordersCSV(prefix string, rows []csvOrder, maxBytes int) (string, bool, erro
 			csvCell(r.Name), csvCell(r.Email), csvCell(r.Phone),
 			csvCell(r.Line1), csvCell(r.Line2), csvCell(r.City), csvCell(r.State), csvCell(r.Postal), csvCell(r.Country),
 			csvCell(r.Items),
-			cartmath.Decimal(r.Subtotal, r.Currency), cartmath.Decimal(r.Delivery, r.Currency), cartmath.Decimal(r.Tax, r.Currency),
+			cartmath.Decimal(r.Subtotal, r.Currency), cartmath.Decimal(r.Discount, r.Currency), cartmath.Decimal(r.Delivery, r.Currency), cartmath.Decimal(r.Tax, r.Currency),
 			cartmath.Decimal(r.Total, r.Currency), cartmath.Decimal(r.Refunded, r.Currency), csvCell(r.Currency),
 			csvCell(r.Note), csvCell(r.Region), check,
 		}
@@ -103,23 +104,23 @@ func ordersCSV(prefix string, rows []csvOrder, maxBytes int) (string, bool, erro
 	return buf.String(), true, w.Error()
 }
 
-// csvSelectSQL is the head of a batch of numbered orders after the id in $1;
-// csvTailSQL ends it. A caller may add conditions between them.
+// csvSelectSQL is the head of a batch of orders after the id in $1; csvTailSQL
+// ends it. A caller adds its conditions between them.
 const csvSelectSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'number', x.number, 'created', x.created_at, 'status', x.status,
   'method', x.method, 'name', COALESCE(x.name, ''), 'email', COALESCE(x.email, ''), 'phone', COALESCE(x.phone, ''),
   'line1', COALESCE(x.ship_line1, ''), 'line2', COALESCE(x.ship_line2, ''), 'city', COALESCE(x.ship_city, ''),
   'state', COALESCE(x.ship_state, ''), 'postal', COALESCE(x.ship_postal_code, ''), 'country', COALESCE(x.ship_country, ''),
-  'items', x.items, 'subtotal', x.items_total, 'delivery', x.shipping_total, 'tax', x.tax_included, 'total', x.total,
+  'items', x.items, 'subtotal', x.items_total, 'discount', x.discount_total, 'delivery', x.shipping_total, 'tax', x.tax_included, 'total', x.total,
   'refunded', x.refunded_amount, 'currency', x.currency, 'note', x.note, 'region', x.region,
   'address_check', x.address_check) ORDER BY x.id), '[]'::jsonb)
 FROM (SELECT o.*, COALESCE((SELECT string_agg(COALESCE(NULLIF(l.sku, ''), l.name) || ' x' || l.qty, '; ' ORDER BY l.pos)
     FROM order_lines l WHERE l.order_id = o.id), '') AS items
-  FROM orders o WHERE o.number IS NOT NULL AND o.id > $1::bigint`
+  FROM orders o WHERE o.id > $1::bigint`
 
 const csvTailSQL = ` ORDER BY o.id LIMIT ` + csvBatchText + `) x`
 
 // sqlOrdersCSV is a batch of numbered orders after the id in $1.
-const sqlOrdersCSV = csvSelectSQL + csvTailSQL
+const sqlOrdersCSV = csvSelectSQL + ` AND o.number IS NOT NULL` + csvTailSQL
 
 const csvBatchText = "500"
 

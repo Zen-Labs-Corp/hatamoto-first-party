@@ -14,7 +14,6 @@ const OrdersTab = (() => {
   const MAX_SELECT = 50;
   const SLIP_PARALLEL = 4;
   const NOT_PAID_TEXT = "Unpaid checkouts appear here from 0.3.";
-  const CODE_HINT = "Filtering by discount code arrives with discounts.";
   const FILTER_STATUSES = ["paid", "paid_short", "partly_shipped", "shipped", "ready", "collected", "refunded", "cancelled", "pending"];
   const CAN_SHIP = ["paid", "paid_short", "partly_shipped"];
   const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. The page cannot download a file.";
@@ -23,7 +22,7 @@ const OrdersTab = (() => {
   const panel = () => $("#panel-orders");
   let current = "to_pack";
   let extraBox = el("div"); // refund, cancel and CSV forms open here
-  let filters = {}; // the search of the All tab: q, from, to, status, tag
+  let filters = {}; // the search of the All tab: q, from, to, status, tag, code
   let counts = {};
   let selected = new Map(); // order id -> ref, for the bulk bar
 
@@ -86,16 +85,15 @@ const OrdersTab = (() => {
     const to = el("input", { type: "date", value: filters.to || "" });
     const status = select([["", "Any status"], ...FILTER_STATUSES.map((s) => [s, statusText(s)])], filters.status || "");
     const tag = el("input", { type: "text", maxLength: 30, value: filters.tag || "" });
-    const code = el("input", { type: "text", disabled: true });
+    const code = el("input", { type: "text", maxLength: 32, value: filters.code || "" });
     const go = () => {
-      const f = { q: q.value.trim(), from: from.value, to: to.value, status: status.value, tag: tag.value.trim() };
+      const f = { q: q.value.trim(), from: from.value, to: to.value, status: status.value, tag: tag.value.trim(), code: code.value.trim() };
       return open("all", Object.fromEntries(Object.entries(f).filter(([, v]) => v)));
     };
     return el("div", { className: "panel-box search" },
       el("div", { className: "row" }, labelled("Search: number, name, email", q), labelled("From", from), labelled("To", to),
-        labelled("Status", status), labelled("Tag", tag), labelled("Code", code), button("Search", go, { className: "primary" }),
-        button("Clear", () => open("all"))),
-      p(CODE_HINT, "muted small"));
+        labelled("Status", status), labelled("Tag", tag), labelled("Discount code", code), button("Search", go, { className: "primary" }),
+        button("Clear", () => open("all"))));
   }
 
   // ---- Bulk bar: ship and print slips for the ticked orders
@@ -250,6 +248,7 @@ const OrdersTab = (() => {
       field(left, "Delivery", o.rate_name);
     }
     field(left, "Paid", when(o.paid_at));
+    if (o.discount_total > 0) field(left, "Discount", `${o.discount_code || "Offer"} -${money(o.discount_total, o.currency)}`);
     field(left, "Total", money(o.total, o.currency));
     if (o.refunded_amount > 0) field(left, "Refunded", money(o.refunded_amount, o.currency));
     if (o.tracking_url) field(left, "Tracking", o.tracking_url);
@@ -258,7 +257,8 @@ const OrdersTab = (() => {
     const lines = el("tbody");
     for (const l of o.lines || []) {
       const name = l.variant_label ? `${l.name}, ${l.variant_label}` : l.name;
-      const row = el("tr", {}, cell(`${name}${l.sku ? ` (${l.sku})` : ""}`), el("td", { className: "num", textContent: String(l.qty) }),
+      const net = l.discount > 0 ? `, net ${money(l.net, o.currency)}` : "";
+      const row = el("tr", {}, cell(`${name}${l.sku ? ` (${l.sku})` : ""}${net}`), el("td", { className: "num", textContent: String(l.qty) }),
         cell(shippedText(l, o.fulfilments)));
       if (canShip) {
         const left = l.left || 0;
@@ -380,6 +380,14 @@ const OrdersTab = (() => {
 
   function stockable(o) { return o.hold_state === "sold" && o.status !== "paid_short"; }
 
+  // partNet is cartmath.PartNet: the net amount of k of qty units of a line, in whole minor units.
+  function partNet(gross, discount, qty, k) {
+    const net = Math.max(gross - discount, 0);
+    if (qty <= 0 || k <= 0) return 0;
+    if (k >= qty) return net;
+    return Math.floor(net * k / qty);
+  }
+
   function remaining(o) { return Math.max(0, (o.paid_amount || 0) - (o.refunded_amount || 0)); }
 
   // refundForm asks for the amount (all by default) and which units go back to stock.
@@ -387,23 +395,47 @@ const OrdersTab = (() => {
     const rest = remaining(o);
     const kind = select([["full", "Full (what is left)"], ["part", "Part"]], "full");
     const amount = el("input", { type: "text", className: "money", value: plainMoney(rest, o.currency), disabled: true });
+    // A part refund can name the units: the amount box then holds their net price, still editable.
+    const units = [];
+    const unitBox = el("div", { hidden: true });
+    for (const l of o.lines || []) {
+      if (l.qty <= 0) continue;
+      const u = el("input", { type: "number", min: 0, max: l.qty, step: 1, value: "0" });
+      units.push([l, u]);
+      unitBox.append(labelled(`${l.name}${l.variant_label ? `, ${l.variant_label}` : ""}: refund units`, u), " ");
+    }
     kind.addEventListener("change", () => {
       amount.disabled = kind.value === "full";
+      unitBox.hidden = kind.value === "full";
       if (kind.value === "full") amount.value = plainMoney(rest, o.currency);
     });
     const back = el("input", { type: "checkbox" });
     const qtys = [];
+    const restockOf = new Map();
     const list = el("div", { hidden: true });
     for (const l of o.lines || []) {
       const max = l.qty - (l.restocked || 0);
       if (!l.tracked || max <= 0) continue;
       const q = el("input", { type: "number", min: 0, max, step: 1, value: String(max) });
       qtys.push([l.pos, q, max]);
+      restockOf.set(l.pos, [q, max]);
       list.append(labelled(`${l.name}${l.variant_label ? `, ${l.variant_label}` : ""}: put back`, q), " ");
     }
     back.addEventListener("change", () => { list.hidden = !back.checked; });
+    for (const [l, u] of units) {
+      u.addEventListener("input", () => {
+        let sum = 0;
+        for (const [x, ux] of units) {
+          const k = Math.min(Math.max(Number(ux.value) || 0, 0), x.qty);
+          sum += partNet((x.unit_amount || 0) * x.qty, x.discount || 0, x.qty, k);
+        }
+        amount.value = plainMoney(Math.min(sum, rest), o.currency);
+        const r = restockOf.get(l.pos);
+        if (r) r[0].value = String(Math.min(Math.max(Number(u.value) || 0, 0), r[1]));
+      });
+    }
     const form = el("div", { className: "panel-box" }, p(`Left to refund: ${money(rest, o.currency)}`),
-      labelled("Refund", kind), " ", labelled("Amount", amount));
+      labelled("Refund", kind), " ", labelled("Amount", amount), unitBox);
     if (stockable(o) && qtys.length) form.append(el("div", {}, labelled("Put items back in stock", back), list));
     form.append(confirmButton("Refund", "Confirm refund", "Click Confirm refund to send the money back through Stripe.", async () => {
       const minor = kind.value === "full" ? rest : parseMoney(amount.value, o.currency);
@@ -469,7 +501,8 @@ const OrdersTab = (() => {
     const out = [...head, el("table", {}, tbody)];
     if (s.totals) {
       const t = s.totals;
-      out.push(p(`Items ${money(t.items, t.currency)}, delivery ${money(t.shipping, t.currency)}, total ${money(t.total, t.currency)}`));
+      const off = t.discount > 0 ? `, discount -${money(t.discount, t.currency)}` : "";
+      out.push(p(`Items ${money(t.items, t.currency)}${off}, delivery ${money(t.shipping, t.currency)}, total ${money(t.total, t.currency)}`));
     }
     if (s.note) out.push(p(`Note: ${s.note}`));
     return out;

@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
@@ -42,6 +43,7 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 	codes := map[string]string{}
 	rows := make([]map[string]any, 0, len(lines))
 	priced := make([]cartmath.Line, 0, len(lines))
+	var b basket
 	for _, l := range lines {
 		if _, seen := codes[l.ProductID]; !seen {
 			if now().After(deadline) {
@@ -53,6 +55,11 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 		row, line, code := lineView(l, products[l.ProductID], codes[l.ProductID], s.Currency)
 		rows = append(rows, row)
 		priced = append(priced, line)
+		if code == "" {
+			v, _ := resolveVariant(products[l.ProductID], l.VariantKey)
+			b.Lines = append(b.Lines, basketLine{l, products[l.ProductID], v})
+			b.Items += line.Unit * int64(line.Qty)
+		}
 		if code == "error" && msg == "" {
 			msg = messageFor("error", 0)
 		}
@@ -65,12 +72,71 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 		"note":          note,
 		"message":       msg,
 	}
+	cart, off := discountView(id, b, s.Currency)
+	for k, v := range cart {
+		c[k] = v
+	}
 	if threshold, zone, ok := homeZoneFreeOver(); ok {
-		if gap, open := cartmath.Gap(subtotal, threshold, true); open {
+		if gap, open := cartmath.Gap(subtotal-off, threshold, true); open {
 			c["gap_text"] = gapText(gap, zone, s.Currency)
 		}
 	}
+	if p.Query[qCode] != "" {
+		c["code_message"] = codeMessage(p.Query[qCode])
+	}
 	return placeBlock(p, secLines, c)
+}
+
+// codeMessage is the fixed text of the ?code= answer of POST /discount; one
+// text for every refusal.
+func codeMessage(answer string) string {
+	switch answer {
+	case codeRemoved:
+		return "Code removed."
+	case codeRefused:
+		return "That code is not valid for this cart."
+	}
+	return ""
+}
+
+// discountView prices the cart's stored code and the automatic offers for the
+// page: the template keys and the items discount. The page fails open: a read
+// error shows no discount (plan D16).
+func discountView(id string, b basket, cur string) (map[string]any, int64) {
+	out := map[string]any{}
+	f, err := readFlow()
+	if err != nil || !f.DiscountCodes {
+		return out, 0
+	}
+	out["code_box"] = true
+	code, err := loadCartCode(id)
+	if err != nil {
+		return out, 0
+	}
+	ap, codeOK, err := discountFor(f, b, code, now())
+	if err != nil {
+		return out, 0
+	}
+	if code != "" {
+		out["code"] = code
+		switch {
+		case !codeOK:
+			out["code_text"] = code + " does not apply to this cart"
+		case strings.EqualFold(ap.Discount.Code, code):
+			out["code_text"] = code + " applied"
+			if ap.Discount.Title != "" {
+				out["code_text"] = code + " applied: " + ap.Discount.Title
+			}
+		default:
+			out["code_text"] = code + " saved: a better offer applies"
+		}
+	}
+	if ap.Off > 0 {
+		out["discount_label"] = discountName(ap.Discount)
+		out["discount_text"] = "-" + cartmath.Full(ap.Off, cur)
+		out["total_text"] = cartmath.Full(b.Items-ap.Off, cur)
+	}
+	return out, ap.Off
 }
 
 func emptyCart(p sdk.PageContext, msg string) sdk.PageContext {

@@ -47,6 +47,8 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		}
 		return backToCart(p, text)
 	}
+	// The page fails open: a discount read error shows the prices without it.
+	_ = cartDiscount(f, &b, id)
 	zs, err := loadZones()
 	if err != nil {
 		return p
@@ -82,6 +84,9 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 				continue
 			}
 			amount := cartmath.RateAmount(r, basketBasis(b))
+			if b.Applied.FreeShipping {
+				amount = 0
+			}
 			value := "rate:" + strconv.FormatInt(z.ID, 10) + ":" + r.Key
 			m := map[string]any{"value": value, "name": r.Name, "price_text": priceText(amount, cur),
 				"detail": strings.Join(nonEmpty(daysText(r), postcodesText(r)), ", ")}
@@ -165,9 +170,16 @@ func totalText(b basket, c *choice, f flow, table cartmath.TaxTable, country, re
 		country = f.Country
 	}
 	pr := priceOrder(f, b, *c, table, country, region)
-	text := "Items " + cartmath.Full(itemsBasis(b), cur)
+	text := "Items " + cartmath.Full(b.Items, cur)
+	if b.Discount > 0 {
+		text += " · " + discountName(b.Applied.Discount) + " -" + cartmath.Full(b.Discount, cur)
+	}
 	if c.Method == methodDelivery {
-		text += " · Delivery " + cartmath.Full(pr.Shipping, cur)
+		if b.Applied.FreeShipping {
+			text += " · Free delivery (" + discountName(b.Applied.Discount) + ")"
+		} else {
+			text += " · Delivery " + cartmath.Full(pr.Shipping, cur)
+		}
 	}
 	if regionOpen && f.taxMode() == taxTable {
 		// the rate depends on the region the buyer picks next
@@ -188,6 +200,17 @@ func totalText(b basket, c *choice, f flow, table cartmath.TaxTable, country, re
 		text += " (incl. VAT " + cartmath.Full(pr.Tax, cur) + ")"
 	}
 	return text
+}
+
+// discountName is how the buyer sees a discount: its code, else its title.
+func discountName(d cartmath.Discount) string {
+	switch {
+	case d.Code != "":
+		return d.Code
+	case d.Title != "":
+		return d.Title
+	}
+	return "Discount"
 }
 
 func priceText(amount int64, cur string) string {
@@ -269,6 +292,9 @@ func payPage(p sdk.PageContext) sdk.PageContext {
 			name += ", " + l.VariantLabel
 		}
 		rows = append(rows, map[string]any{"name": name + " × " + strconv.Itoa(l.Qty), "amount_text": cartmath.Full(l.Unit*int64(l.Qty), cur)})
+	}
+	if name, amount, ok := o.discountRow(); ok {
+		rows = append(rows, map[string]any{"name": name, "amount_text": amount})
 	}
 	label := o.RateName
 	if o.Method == methodCollection {

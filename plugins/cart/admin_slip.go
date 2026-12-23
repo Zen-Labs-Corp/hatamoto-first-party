@@ -38,6 +38,7 @@ type slipPickup struct {
 
 type slipTotals struct {
 	Items    int64  `json:"items"`
+	Discount int64  `json:"discount"`
 	Shipping int64  `json:"shipping"`
 	Total    int64  `json:"total"`
 	Currency string `json:"currency"`
@@ -87,7 +88,7 @@ func buildSlip(o *adminOrder, ref string, hidePrices bool) slip {
 		s.Lines = append(s.Lines, sl)
 	}
 	if !hidePrices {
-		s.Totals = &slipTotals{Items: o.ItemsTotal, Shipping: o.ShippingTotal, Total: o.Total, Currency: o.Currency}
+		s.Totals = &slipTotals{Items: o.ItemsTotal, Discount: o.DiscountTotal, Shipping: o.ShippingTotal, Total: o.Total, Currency: o.Currency}
 	}
 	return s
 }

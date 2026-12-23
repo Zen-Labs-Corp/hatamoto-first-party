@@ -471,7 +471,7 @@ func TestPGReHold(t *testing.T) {
 	e := openPG(t)
 	seedStock(t, e, "p1", "", 1)
 	id := reserveLapsed(t, "p1")
-	if err := reHold(id, now().Add(time.Hour)); !errors.Is(err, errState) {
+	if err := reHold(id, now().Add(time.Hour), ""); !errors.Is(err, errState) {
 		t.Fatalf("reHold of a held order = %v, want errState", err)
 	}
 	if _, err := expireHolds(10); err != nil {
@@ -480,11 +480,11 @@ func TestPGReHold(t *testing.T) {
 	if _, err := reserveOrder(orderFor(t, line("p1", "", 1))); err != nil {
 		t.Fatal(err)
 	}
-	if err := reHold(id, now().Add(time.Hour)); !errors.Is(err, errShort) {
+	if err := reHold(id, now().Add(time.Hour), ""); !errors.Is(err, errShort) {
 		t.Fatalf("reHold without units = %v, want errShort", err)
 	}
 	seed(t, e, `UPDATE stock SET on_hand = 2`)
-	if err := reHold(id, now().Add(time.Hour)); err != nil {
+	if err := reHold(id, now().Add(time.Hour), ""); err != nil {
 		t.Fatalf("reHold = %v", err)
 	}
 	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'pending' AND hold_state = 'held'`, id); n != 1 {
@@ -512,7 +512,7 @@ func TestPGReHoldUntrackedThenTracked(t *testing.T) {
 			if res, err := setStock("p1", "", 0, false, &five, "u1"); err != nil || !res.Done {
 				t.Fatalf("untrack = %+v %v", res, err)
 			}
-			if err := reHold(id, now().Add(-time.Minute)); err != nil {
+			if err := reHold(id, now().Add(-time.Minute), ""); err != nil {
 				t.Fatalf("reHold = %v", err)
 			}
 			if res, err := setStock("p1", "", 5, true, &five, "u1"); err != nil || !res.Done {
@@ -757,7 +757,7 @@ func TestPGReHoldContinueUntrackedMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed(t, e, `UPDATE stock SET tracked = false WHERE product_id = 'p1' AND variant_key = 'c'`)
-	if err := reHold(id, now().Add(time.Hour)); err != nil {
+	if err := reHold(id, now().Add(time.Hour), ""); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE order_id = $1 AND backordered`, id); n != 0 {
@@ -782,7 +782,7 @@ func TestPGReHoldContinue(t *testing.T) {
 	if _, err := reserveOrder(orderFor(t, continueLine("p1", "c", 2))); err != nil {
 		t.Fatal(err)
 	}
-	if err := reHold(id, now().Add(time.Hour)); err != nil {
+	if err := reHold(id, now().Add(time.Hour), ""); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE order_id = $1 AND backordered AND NOT tracked`, id); n != 1 {

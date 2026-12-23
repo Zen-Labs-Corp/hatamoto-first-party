@@ -26,6 +26,7 @@ type flow struct {
 	WithdrawalMode, ReturnAddress                         string
 	WithdrawalDays, GraceDays, ReturnDays, RetentionYears int
 	FeedEnabled                                           bool
+	DiscountCodes                                         bool
 }
 
 var (
@@ -48,7 +49,7 @@ func readFlow() (flow, error) {
 	base, err := readSettings()
 	f := flow{
 		settings: base, Country: "GB", InclTax: true, TermsPath: "/terms-of-sale", HoldMinutes: minHoldMinutes,
-		TaxMode: taxFlat, WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true,
+		TaxMode: taxFlat, WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true, DiscountCodes: true,
 	}
 	if err != nil {
 		return f, err
@@ -77,6 +78,7 @@ func readFlow() (flow, error) {
 	}
 	f.TaxIDs = flag(sTaxIDs, false)
 	f.Promo = flag(sPromoCodes, false)
+	f.DiscountCodes = flag(sDiscountCodes, true)
 	f.Invoice = flag(sInvoice, false)
 	f.Phone = flag(sCollectPhone, false)
 	if k := str(sStripeKey); stripeKeyRe.MatchString(k) {

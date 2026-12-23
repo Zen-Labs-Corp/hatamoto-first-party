@@ -149,6 +149,9 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		}
 		rows = append(rows, map[string]any{"name": name, "amount_text": cartmath.Full(l.Unit*int64(l.Qty), cur)})
 	}
+	if name, amount, ok := o.discountRow(); ok {
+		rows = append(rows, map[string]any{"name": name, "amount_text": amount})
+	}
 	label := o.RateName
 	if o.Method == methodCollection {
 		label = "Collect from " + o.Pickup.Name

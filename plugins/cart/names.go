@@ -34,6 +34,9 @@ const (
 	routeFeed     = "/feed.xml"
 	routeSummary  = "/summary"
 
+	routeDiscount       = "/discount"
+	routeAdminDiscounts = "/admin/discounts"
+
 	secWithdraw     = "cart_withdraw"
 	withdrawBlockID = "cart-withdraw"
 
@@ -45,6 +48,8 @@ const (
 	fieldOpt3    = "o3"
 	fieldQty     = "qty"
 	fieldNote    = "note"
+	fieldCode    = "code"
+	fieldRemove  = "remove"
 
 	cookieCart   = "cart"
 	cookieMsg    = "msg"
@@ -91,6 +96,7 @@ const (
 	qOpt   = "opt"
 	qSort  = "sort"
 	qPage  = "page"
+	qCode  = "code" // result of POST /discount (section 26)
 
 	// Collection kinds, match modes and sort values.
 	kindRules  = "rules"
@@ -140,21 +146,22 @@ const (
 	sLowStock        = "low_stock_threshold"
 	sLowStockHour    = "low_stock_hour"
 
-	sShopName     = "shop_name"
-	sAutoTax      = "stripe_automatic_tax"
-	sTaxMode      = "tax_mode"
-	sTaxIDs       = "tax_id_collection"
-	sStripeKey    = "stripe_secret_key"
-	sStripeHook   = "stripe_webhook_secret"
-	sPromoCodes   = "allow_promotion_codes"
-	sInvoice      = "invoice_creation"
-	sCollectPhone = "collect_phone"
-	sOrderPrefix  = "order_prefix"
-	sSenderName   = "sender_name"
-	sConfirmText  = "confirmation_text"
-	sOwnerEmail   = "owner_email"
-	sTermsPath    = "terms_path"
-	sHoldMinutes  = "hold_minutes"
+	sShopName      = "shop_name"
+	sAutoTax       = "stripe_automatic_tax"
+	sTaxMode       = "tax_mode"
+	sTaxIDs        = "tax_id_collection"
+	sStripeKey     = "stripe_secret_key"
+	sStripeHook    = "stripe_webhook_secret"
+	sPromoCodes    = "allow_promotion_codes"
+	sDiscountCodes = "discount_codes"
+	sInvoice       = "invoice_creation"
+	sCollectPhone  = "collect_phone"
+	sOrderPrefix   = "order_prefix"
+	sSenderName    = "sender_name"
+	sConfirmText   = "confirmation_text"
+	sOwnerEmail    = "owner_email"
+	sTermsPath     = "terms_path"
+	sHoldMinutes   = "hold_minutes"
 
 	sWithdrawal     = "withdrawal"
 	sWithdrawalDays = "withdrawal_days"

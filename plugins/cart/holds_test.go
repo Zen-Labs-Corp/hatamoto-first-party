@@ -64,7 +64,7 @@ func TestHoldReserveIsOneStatement(t *testing.T) {
 		t.Fatalf("%d db calls, want exactly one", len(h.calls))
 	}
 	c := h.calls[0]
-	if c.sql != reserveSQL || len(c.args) != 20 {
+	if c.sql != reserveSQL || len(c.args) != 25 {
 		t.Fatalf("sql ok=%v args=%d", c.sql == reserveSQL, len(c.args))
 	}
 	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock", "no_withdrawal"} {
@@ -225,15 +225,15 @@ func TestHoldPaidShortAndReHold(t *testing.T) {
 		t.Errorf("call = %+v", h.calls[0])
 	}
 	answerWith(h, `{"held":true,"moved":1}`)
-	if err := reHold(3, now().Add(time.Hour)); err != nil {
+	if err := reHold(3, now().Add(time.Hour), ""); err != nil {
 		t.Errorf("reHold = %v", err)
 	}
 	answerWith(h, `{"held":false,"moved":0}`)
-	if err := reHold(3, now()); err != errState {
+	if err := reHold(3, now(), ""); err != errState {
 		t.Errorf("not released = %v, want errState", err)
 	}
 	h.answer = func(call) (string, error) { return "", hostErrText(stockCheckMsg) }
-	if err := reHold(3, now()); err != errShort {
+	if err := reHold(3, now(), ""); err != errShort {
 		t.Errorf("no units = %v, want errShort", err)
 	}
 }
@@ -258,5 +258,85 @@ func TestHoldReserveCarriesTheContinueRule(t *testing.T) {
 	}
 	if lines, _ := h.calls[0].args[19].(string); !strings.Contains(lines, `"oversell":"continue"`) {
 		t.Errorf("lines %s lack the oversell rule", lines)
+	}
+}
+
+func TestHoldReserveWithDiscount(t *testing.T) {
+	did := int64(9)
+	o := sampleOrder()
+	o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash = &did, "SPRING10", 300, "buyer@example.org", "ab"
+	o.Lines[0].Discount = 300
+	h := newFakeHost(t)
+	answerWith(h, `{"id":42,"lines":3,"discount":true}`)
+	if _, err := reserveOrder(o); err != nil {
+		t.Fatal(err)
+	}
+	c := h.calls[0]
+	if got, ok := c.args[20].(*int64); !ok || *got != 9 || c.args[21] != "SPRING10" || c.args[22] != int64(300) || c.args[23] != "buyer@example.org" || c.args[24] != "ab" {
+		t.Errorf("discount args = %v", c.args[20:])
+	}
+	if lines, _ := c.args[19].(string); !strings.Contains(lines, `"discount":300`) {
+		t.Errorf("lines %s lack the line discount", lines)
+	}
+}
+
+func TestHoldDiscountRefusals(t *testing.T) {
+	h := newFakeHost(t)
+	answerWith(h, `{"id":null,"lines":0,"discount":false}`)
+	if _, err := reserveOrder(sampleOrder()); err != errDiscountUsed {
+		t.Errorf("used up = %v, want errDiscountUsed", err)
+	}
+	answerWith(h, `{"id":null,"lines":0,"discount":true}`)
+	if _, err := reserveOrder(sampleOrder()); err != errShort {
+		t.Errorf("no stock row = %v, want errShort", err)
+	}
+	h.answer = func(call) (string, error) {
+		return "", hostErrText(`database: duplicate key value violates unique constraint "discount_uses_once"`)
+	}
+	if _, err := reserveOrder(sampleOrder()); err != errDiscountUsed {
+		t.Errorf("once per email = %v, want errDiscountUsed", err)
+	}
+	if err := reHold(3, now(), "ab"); err != errDiscountUsed {
+		t.Errorf("reHold once per email = %v, want errDiscountUsed", err)
+	}
+	answerWith(h, `{"held":false,"moved":0,"discount":false}`)
+	if err := reHold(3, now(), ""); err != errDiscountUsed {
+		t.Errorf("reHold used up = %v, want errDiscountUsed", err)
+	}
+	if got := h.calls[len(h.calls)-1].args; len(got) != 4 || got[3] != "" {
+		t.Errorf("reHold args = %v", got)
+	}
+}
+
+func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
+	// The guard is a counter UPDATE that re-checks the row after its lock; a
+	// count of discount_uses rows would not see a concurrent insert (plan D1).
+	for _, want := range []string{"UPDATE discounts d SET uses = d.uses + 1", "d.max_uses = 0 OR d.uses < d.max_uses", "INSERT INTO discount_uses"} {
+		if !strings.Contains(reserveSQL, want) {
+			t.Errorf("reserveSQL lacks %q", want)
+		}
+		if !strings.Contains(reHoldSQL, want) {
+			t.Errorf("reHoldSQL lacks %q", want)
+		}
+	}
+	if strings.Contains(reserveSQL, "count(*) FROM discount_uses") || strings.Contains(reHoldSQL, "count(*) FROM discount_uses") {
+		t.Error("the use guard must not count discount_uses rows")
+	}
+	for name, sql := range map[string]string{"release": releaseStmt, "cancel": cancelHeldStmt, "releaseCart": releaseCartStmt, "expire": expireStmt} {
+		if !strings.Contains(sql, "DELETE FROM discount_uses") || !strings.Contains(sql, "uses = GREATEST(d.uses - c.n, 0)") {
+			t.Errorf("%s does not give the use back", name)
+		}
+	}
+	for name, sql := range map[string]string{"sell": sellSQL, "paidShort": paidShortSQL} {
+		if !strings.Contains(sql, "INSERT INTO discount_uses") || !strings.Contains(sql, "ON CONFLICT DO NOTHING") || strings.Contains(sql, "max_uses") {
+			t.Errorf("%s must book the use without the cap", name)
+		}
+	}
+}
+
+func TestPaidInArgsCarryTheEmailHash(t *testing.T) {
+	args := paidIn{OrderID: 3, EmailHash: "ab"}.args("[]")
+	if len(args) != 17 || args[16] != "ab" {
+		t.Errorf("args = %v", args)
 	}
 }

@@ -2,7 +2,10 @@
 
 ## 0.2.0 (unreleased)
 
-- Orders can be searched by number, name or email and filtered by date, status and tag. Searching by discount code arrives with discounts.
+- Orders can be searched by number, name or email and filtered by date, status and tag.
+- Discount codes and automatic offers (Shop / Discounts, owner only): percent, fixed amount or free delivery; the whole order, chosen products or collections; a minimum spend or quantity; start and end dates (UTC); a total number of uses and once per email. The cart shows a code box and the discount before payment; Stripe gets one single-use coupon per payment attempt, which is removed afterwards. New setting `discount_codes` turns codes and offers off. While a code or offer is active, Stripe's promotion code box is not shown, because Stripe takes one or the other.
+- Checkout asks for the buyer's email and passes it to Stripe as the customer email.
+- Orders can be filtered by discount code on the All tab.
 - Orders ship in parcels: choose the quantity of each line, add an `https` tracking link, and the buyer gets one email per parcel. The new status "Partly shipped" has its own tab; the withdrawal window starts at the last parcel. Tracking links must now be `https`.
 - Each order has a timeline of payments, status changes, refunds and sent emails, plus staff notes that buyers never see, and up to 10 tags.
 - Bulk actions: mark up to 50 orders shipped, or print their slips one per page.

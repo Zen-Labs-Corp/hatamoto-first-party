@@ -8,7 +8,7 @@
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
   "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections"],
-  "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page"],
+  "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"],
   "page_path_prefixes": ["/products/", "/collections/"],
   "funcs": ["availability"],
   "builder_sources": [
@@ -82,7 +82,10 @@
     { "method": "GET", "path": "/admin/emails" },
     { "method": "POST", "path": "/admin/emails" },
     { "method": "GET", "path": "/admin/emails/{name}/preview" },
-    { "method": "POST", "path": "/admin/emails/{name}/test" }
+    { "method": "POST", "path": "/admin/emails/{name}/test" },
+    { "method": "POST", "path": "/discount", "public": true },
+    { "method": "GET", "path": "/admin/discounts" },
+    { "method": "POST", "path": "/admin/discounts" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
@@ -133,7 +136,8 @@
         "writeOnly": true,
         "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
       },
-      "allow_promotion_codes": { "type": "boolean", "title": "Allow promotion codes", "default": false },
+      "discount_codes": { "type": "boolean", "title": "Discount codes and offers", "description": "Codes and automatic offers from Shop / Discounts. While one is active, Stripe promotion codes are not offered. Turn this off to stop all of them.", "default": true },
+      "allow_promotion_codes": { "type": "boolean", "title": "Allow promotion codes", "description": "Shows Stripe's promotion code box on the payment page. Ignored while a code or offer from Shop / Discounts is active: Stripe takes one or the other.", "default": false },
       "invoice_creation": { "type": "boolean", "title": "Create Stripe invoices", "default": false },
       "collect_phone": { "type": "boolean", "title": "Ask for a phone number", "default": false },
       "order_prefix": { "type": "string", "title": "Order number prefix", "description": "Up to 8 capital letters, digits or dashes.", "default": "", "pattern": "^[A-Z0-9-]{0,8}$" },

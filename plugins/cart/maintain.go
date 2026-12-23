@@ -39,6 +39,9 @@ func maintain(budget time.Duration) {
 	if err := expireLapsed(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("expire", err)
 	}
+	if err := cleanCoupons(func() bool { return !now().Before(deadline) }); err != nil {
+		logStep("coupons", err)
+	}
 	if err := retainOrders(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("retain", err)
 	}
@@ -82,6 +85,78 @@ func expireLapsed(over func() bool) error {
 		}
 	}
 	return nil
+}
+
+// couponBatch is how many orders one coupon clean-up pass reads.
+const couponBatch = 20
+
+const (
+	// sqlCouponsDue lists the orders whose coupons are to be deleted: marked
+	// open and no longer held (a held order's session may still be open).
+	sqlCouponsDue = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'token', token, 'attempt', session_attempt) ORDER BY id), '[]') FROM (
+  SELECT id, token, session_attempt FROM orders WHERE coupon_state = 'open' AND NOT (status = 'pending' AND hold_state = 'held')
+  ORDER BY id LIMIT $1) x`
+	sqlCouponDone = `UPDATE orders SET coupon_state = 'done', updated_at = $2::timestamptz WHERE id = $1 AND coupon_state = 'open' AND session_attempt = $3
+  AND NOT (status = 'pending' AND hold_state = 'held')`
+)
+
+// cleanCoupons deletes the Stripe coupon of every session attempt of the orders
+// that are no longer held, then marks them done. An order whose delete failed
+// stays open for the next run and its error is returned (logged by step only);
+// the others go on. It stops when over() says the budget is gone.
+func cleanCoupons(over func() bool) error {
+	var firstErr error
+	var f flow
+	var haveFlow bool
+	for !over() {
+		var due []struct {
+			ID      int64  `json:"id"`
+			Token   string `json:"token"`
+			Attempt int    `json:"attempt"`
+		}
+		if err := dbJSON(sqlCouponsDue, &due, couponBatch); err != nil {
+			return err
+		}
+		if len(due) == 0 {
+			return firstErr
+		}
+		if !haveFlow {
+			haveFlow = true
+			var err error
+			if f, err = readFlow(); err != nil {
+				return err
+			}
+		}
+		dl := newDeadline(expireCallsMax)
+		failed := 0
+		for _, o := range due {
+			if over() {
+				return firstErr
+			}
+			if !validToken(o.Token) {
+				failed++
+				continue
+			}
+			var err error
+			for a := o.Attempt; a >= 1 && err == nil; a-- {
+				err = stripeDeleteCoupon(f, couponID(o.Token, a), dl)
+			}
+			if err == nil {
+				err = dbExec(sqlCouponDone, o.ID, stamp(now()), o.Attempt)
+			}
+			if err != nil {
+				failed++
+				if firstErr == nil {
+					firstErr = err
+				}
+			}
+		}
+		// An order that failed stays open and would come back first: one pass per run.
+		if failed > 0 || len(due) < couponBatch {
+			return firstErr
+		}
+	}
+	return firstErr
 }
 
 // pruneCarts deletes old carts in batches until a batch comes back short,

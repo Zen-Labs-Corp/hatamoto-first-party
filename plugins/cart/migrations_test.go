@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 9 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/008_tax_rates.sql" || files[7] != "migrations/009_orders_v2.sql" || files[8] != "migrations/010_mail_texts.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 008_tax_rates.sql, 009_orders_v2.sql and 010_mail_texts.sql", files)
+	if len(files) != 10 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql and 010_mail_texts.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -187,6 +187,32 @@ func TestAdminMigrationAdditive(t *testing.T) {
 		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
 			t.Errorf("004_admin.sql must stay additive: found %q", no)
 		}
+	}
+}
+
+func TestDiscountsMigration(t *testing.T) {
+	raw, err := os.ReadFile("migrations/007_discounts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"CREATE TABLE discounts", "CREATE TABLE discount_uses",
+		"CREATE UNIQUE INDEX discounts_code ON discounts (lower(code)) WHERE code IS NOT NULL",
+		"CREATE UNIQUE INDEX discount_uses_once ON discount_uses (discount_id, email_hash)",
+		"ALTER TABLE carts ADD COLUMN discount_code", "ADD COLUMN coupon_state",
+		"ALTER TABLE order_lines ADD COLUMN discount bigint",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("007_discounts.sql lacks %q", want)
+		}
+	}
+	// holds.go stockRefused matches "stock" in a constraint error: no name may carry it.
+	if strings.Contains(strings.ToLower(text), "stock") {
+		t.Error("007_discounts.sql must not contain the word stock")
+	}
+	if strings.Contains(text, "uses <= max_uses") {
+		t.Error("a late payment may exceed max_uses: no CHECK on uses")
 	}
 }
 

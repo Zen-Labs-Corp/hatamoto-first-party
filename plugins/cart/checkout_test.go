@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
 	"hatamoto.dev/sdk"
 )
 
@@ -154,7 +155,7 @@ func (h *coHostT) expired(session string) bool {
 }
 
 func payForm(extra ...string) string {
-	return form(append([]string{"do", "pay", "method", "rate:3:t48", "terms", "1"}, extra...)...)
+	return form(append([]string{"do", "pay", "email", "buyer@example.com", "method", "rate:3:t48", "terms", "1"}, extra...)...)
 }
 
 func postCheckout(t *testing.T, body string) sdk.HTTPResponse {
@@ -194,15 +195,15 @@ func TestCheckoutRefusalsBeforeAnyHold(t *testing.T) {
 		lines            []string
 		country          string
 	}{
-		{"no method", form("do", "pay", "terms", "1"), "method", nil, "GB"},
-		{"forged method", form("do", "pay", "terms", "1", "method", "rate:3:free"), "method", nil, "GB"},
-		{"rate of another zone", form("do", "pay", "terms", "1", "method", "rate:4:gnd"), "method", nil, "GB"},
-		{"unknown pickup", form("do", "pay", "terms", "1", "method", "pickup:99"), "method", nil, "GB"},
+		{"no method", form("do", "pay", "email", "buyer@example.com", "terms", "1"), "method", nil, "GB"},
+		{"forged method", form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:3:free"), "method", nil, "GB"},
+		{"rate of another zone", form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:4:gnd"), "method", nil, "GB"},
+		{"unknown pickup", form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "pickup:99"), "method", nil, "GB"},
 		{"pickup-only product by delivery", payForm(), "method", []string{cl("pick", "", 1)}, "GB"},
-		{"no terms", form("do", "pay", "method", "rate:3:t48"), "ticks", nil, "GB"},
+		{"no terms", form("do", "pay", "email", "buyer@example.com", "method", "rate:3:t48"), "ticks", nil, "GB"},
 		{"statement not ticked", payForm(), "ticks", []string{cl("p1", "moss", 1)}, "GB"},
-		{"missing region", form("do", "pay", "terms", "1", "method", "rate:4:gnd"), "region", nil, "US"},
-		{"forged region", form("do", "pay", "terms", "1", "method", "rate:4:gnd", "region", "NY"), "region", nil, "US"},
+		{"missing region", form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:4:gnd"), "region", nil, "US"},
+		{"forged region", form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:4:gnd", "region", "NY"), "region", nil, "US"},
 	}
 	for _, c := range cases {
 		lines := c.lines
@@ -270,7 +271,7 @@ func TestCheckoutHappyDelivery(t *testing.T) {
 
 func TestCheckoutHappyPickupAndRegion(t *testing.T) {
 	h := newCoHost(t, cl("p2", "", 1))
-	res := postCheckout(t, form("do", "pay", "terms", "1", "method", "pickup:9"))
+	res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "pickup:9"))
 	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
 		t.Fatalf("pickup = %d %v", res.Status, res.Headers)
 	}
@@ -283,7 +284,7 @@ func TestCheckoutHappyPickupAndRegion(t *testing.T) {
 	}
 	h = newCoHost(t, cl("p2", "", 1))
 	h.country = "US"
-	res = postCheckout(t, form("do", "pay", "terms", "1", "method", "rate:4:gnd", "region", "CA"))
+	res = postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:4:gnd", "region", "CA"))
 	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
 		t.Fatalf("region = %d %v", res.Status, res.Headers)
 	}
@@ -621,7 +622,7 @@ func TestCheckoutLocalRatePostcode(t *testing.T) {
 	} {
 		h := newCoHost(t, c.line)
 		h.zones = "[" + localZone + "]"
-		res := postCheckout(t, form("do", "pay", "terms", "1", "method", "rate:3:loc", "postcode", c.postcode))
+		res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "rate:3:loc", "postcode", c.postcode))
 		if c.want != "" {
 			wantSee(t, res, "/checkout", c.want)
 			if h.called(reserveSQL) {
@@ -642,13 +643,13 @@ func TestCheckoutWeightRatePricedFromLines(t *testing.T) {
 	// p1 weighs 120 g: two of them are 240 g, the second band
 	h := newCoHost(t, cl("p1", "moss", 2))
 	h.zones = "[" + localZone + "]"
-	postCheckout(t, form("do", "pay", "terms", "1", "confirm_0", "1", "method", "rate:3:wt"))
+	postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "confirm_0", "1", "method", "rate:3:wt"))
 	if a := reserveArgs(h); a == nil || a[12] != int64(600) || a[13] != int64(2800+600) {
 		t.Errorf("two lines: reserve args = %v", a)
 	}
 	h = newCoHost(t, cl("p1", "moss", 1))
 	h.zones = "[" + localZone + "]"
-	postCheckout(t, form("do", "pay", "terms", "1", "confirm_0", "1", "method", "rate:3:wt"))
+	postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "confirm_0", "1", "method", "rate:3:wt"))
 	if a := reserveArgs(h); a == nil || a[12] != int64(250) {
 		t.Errorf("one line: reserve args = %v", a)
 	}
@@ -735,7 +736,7 @@ func TestCheckoutPickupTaxUsesShopCountry(t *testing.T) {
 	h := newCoHost(t, cl("p2", "", 2))
 	h.taxRows = `[{"country":"GB","region":"","class":"standard","rate_bp":2000,"shipping_taxed":true},{"country":"ES","region":"","class":"standard","rate_bp":1000,"shipping_taxed":true}]`
 	h.settings = `{"currency":"GBP","tax_mode":"table","shop_country":"ES","prices_include_tax":false,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
-	postCheckout(t, form("do", "pay", "terms", "1", "method", "pickup:9"))
+	postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "method", "pickup:9"))
 	// 15.00 at the shop country's 10 percent
 	if a := reserveArgs(h); a == nil || a[13] != int64(1650) || a[14] != int64(150) {
 		t.Errorf("reserve args = %v", a)
@@ -781,5 +782,202 @@ func TestPayRestartRefusedWhenTaxSettingsChanged(t *testing.T) {
 		if h.called(reHoldSQL) != c.restart {
 			t.Errorf("%s: re-held = %v, want %v", c.name, h.called(reHoldSQL), c.restart)
 		}
+	}
+}
+
+const (
+	saveCode  = `{"id":3,"code":"SAVE10","title":"","type":"percent","scope":"order","value":1000,"scope_ids":[],"min_spend":0,"min_qty":0,"starts_at":null,"ends_at":null,"max_uses":0,"uses":0,"once_per_email":false,"active":true}`
+	shipCode  = `{"id":5,"code":"FREESHIP","title":"","type":"free_shipping","scope":"order","value":0,"scope_ids":[],"min_spend":0,"min_qty":0,"starts_at":null,"ends_at":null,"max_uses":0,"uses":0,"once_per_email":false,"active":true}`
+	autoSpend = `{"id":6,"code":null,"title":"Spring offer","type":"percent","scope":"order","value":1000,"scope_ids":[],"min_spend":0,"min_qty":0,"starts_at":null,"ends_at":null,"max_uses":0,"uses":0,"once_per_email":false,"active":true}`
+)
+
+// withDiscounts makes the cart store code and the live discount rows answer.
+func withDiscounts(h *coHostT, code, rows string) {
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlCartCode:
+			return fmt.Sprintf("%q", code), nil
+		case sqlLiveDiscounts:
+			return "[" + rows + "]", nil
+		}
+		return inner(c)
+	}
+}
+
+func TestCheckoutNeedsAValidEmail(t *testing.T) {
+	for _, email := range []string{"", "   ", "nobody", "x y@example.com"} {
+		h := newCoHost(t, cl("p2", "", 1))
+		body := form("do", "pay", "email", email, "method", "rate:3:t48", "terms", "1")
+		wantSee(t, postCheckout(t, body), "/checkout", "email")
+		if h.called(reserveSQL) || len(h.fetches) != 0 {
+			t.Errorf("%q: something was reserved or sent", email)
+		}
+	}
+}
+
+func TestCheckoutStoresTheEmailAndPricesTheCode(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	withDiscounts(h, "save10", saveCode)
+	res := postCheckout(t, payForm("confirm_0", "1"))
+	if !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		t.Fatalf("location = %s", res.Headers["Location"])
+	}
+	args := reserveArgs(h)
+	// $12 items, $13 shipping, $14 total, $21 discount id, $22 code, $23 total, $24 email, $25 hash.
+	if args[11] != int64(2900) || args[12] != int64(395) || args[13] != int64(2900-290+395) {
+		t.Errorf("amounts = %v %v %v", args[11], args[12], args[13])
+	}
+	if id, ok := args[20].(*int64); !ok || id == nil || *id != 3 || args[21] != "SAVE10" || args[22] != int64(290) || args[23] != "buyer@example.com" || args[24] != "" {
+		t.Errorf("discount args = %v", args[20:])
+	}
+	var lines []holdLine
+	_ = json.Unmarshal([]byte(args[19].(string)), &lines)
+	var sum int64
+	for _, l := range lines {
+		sum += l.Discount
+	}
+	if len(lines) != 2 || sum != 290 || lines[0].Discount != 140 {
+		t.Errorf("line discounts = %+v", lines)
+	}
+}
+
+func TestCheckoutFreeShippingCode(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	withDiscounts(h, "freeship", shipCode)
+	postCheckout(t, payForm("confirm_0", "1"))
+	args := reserveArgs(h)
+	if args[12] != int64(0) || args[13] != int64(2900) || args[22] != int64(0) {
+		t.Errorf("shipping %v total %v discount %v, want 0 2900 0", args[12], args[13], args[22])
+	}
+	if id, ok := args[20].(*int64); !ok || id == nil || *id != 5 {
+		t.Errorf("the use of the code is not recorded: %v", args[20])
+	}
+}
+
+// A pickup order is not touched by free shipping, an automatic offer applies
+// without a stored code.
+func TestCheckoutAutomaticOffer(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	withDiscounts(h, "", autoSpend)
+	postCheckout(t, payForm("confirm_0", "1"))
+	args := reserveArgs(h)
+	if args[21] != "" || args[22] != int64(290) {
+		t.Errorf("offer args = %v", args[20:])
+	}
+}
+
+// Table tax is taken on the lines net of their share of the discount, and the
+// order is still recognised as carrying tax on top.
+func TestPriceOrderTableExclusiveNetLines(t *testing.T) {
+	f := flow{InclTax: false, TaxMode: taxTable}
+	b := taxBasket()
+	b.withDiscount(cartmath.Applied{Off: 290, Alloc: []int64{200, 90}})
+	got := priceOrder(f, b, deliveryVia(400), shipTable, "GB", "")
+	// standard 2000-200+400 at 20%, reduced 500-90 at 5%: 440 + 20 (half up on 20.5)
+	if got.Shipping != 400 || got.Total != 2500-290+400+got.Tax || got.Tax < 450 || got.Tax > 465 {
+		t.Errorf("exclusive with a discount = %+v", got)
+	}
+	o := orderView{ItemsTotal: 2500, DiscountTotal: 290, ShippingTotal: 400, TaxIncluded: got.Tax, Total: got.Total}
+	if o.exclusiveTax() != got.Tax {
+		t.Error("exclusiveTax does not find the tax on top")
+	}
+	free := b
+	free.Applied.FreeShipping = true
+	if got := priceOrder(f, free, deliveryVia(400), shipTable, "GB", ""); got.Shipping != 0 {
+		t.Errorf("free shipping = %+v", got)
+	}
+}
+
+func TestCheckoutUsedUpDiscountAtHold(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1))
+	h.reserve = `{"id":null,"discount":false}`
+	withDiscounts(h, "SAVE10", saveCode)
+	wantSee(t, postCheckout(t, payForm("confirm_0", "1")), "/cart?code=refused", "")
+	if len(h.fetches) != 0 {
+		t.Error("Stripe was called for a refused hold")
+	}
+	h = newCoHost(t, cl("p1", "moss", 1))
+	h.reserve = `{"id":null,"discount":false}`
+	withDiscounts(h, "", autoSpend)
+	wantSee(t, postCheckout(t, payForm("confirm_0", "1")), "/checkout", "")
+}
+
+func TestCheckoutDiscountReadErrorRefuses(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1))
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartCode {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return inner(c)
+	}
+	wantSee(t, postCheckout(t, payForm("confirm_0", "1")), "/checkout", "error")
+	if h.called(reserveSQL) {
+		t.Error("held stock without knowing the discount")
+	}
+}
+
+func TestRepricedWithDiscount(t *testing.T) {
+	h := newCoHost(t)
+	withDiscounts(h, "", saveCode)
+	var o orderView
+	doc := `{"id":7,"token":"` + testToken + `","status":"expired","method":"delivery","zone_id":3,"rate_key":"t48","rate_name":"Tracked 48","country":"GB","currency":"GBP",
+"items_total":1400,"discount_id":3,"discount_code":"SAVE10","discount_total":140,"shipping_total":395,"total":1655,
+"lines":[{"pos":1,"product_id":"p1","variant_key":"moss","unit_amount":1400,"qty":1,"discount":140}]}`
+	if err := json.Unmarshal([]byte(doc), &o); err != nil {
+		t.Fatal(err)
+	}
+	f := flow{DiscountCodes: true}
+	if _, rf, ok := repriced(o, f); !ok || rf.Code != "" {
+		t.Errorf("unchanged discount: ok %v refusal %+v", ok, rf)
+	}
+	// turned off: the same order no longer reprices
+	withDiscounts(h, "", "")
+	if _, _, ok := repriced(o, f); ok {
+		t.Error("a discount that is no longer live still reprices")
+	}
+	// free shipping: the stored shipping must be 0
+	withDiscounts(h, "", shipCode)
+	o.DiscountID, o.DiscountCode, o.DiscountTotal, o.ShippingTotal = ptr(int64(5)), "FREESHIP", 0, 0
+	o.Lines[0].Discount = 0
+	if _, _, ok := repriced(o, f); !ok {
+		t.Error("free shipping order does not reprice")
+	}
+}
+
+// A discounted order marks its coupon open, creates the coupon, and the
+// session carries it and the buyer's email and no promotion box.
+func TestCheckoutOpensASessionWithACoupon(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	h.settings = `{"currency":"GBP","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `","allow_promotion_codes":true}`
+	var doc map[string]any
+	_ = json.Unmarshal([]byte(h.order), &doc)
+	doc["discount_total"], doc["discount_code"], doc["checkout_email"] = 140, "SAVE10", "buyer@example.com"
+	raw, _ := json.Marshal(doc)
+	h.order = string(raw)
+	withDiscounts(h, "SAVE10", saveCode)
+	inner := h.fetch
+	h.fetch = func(args map[string]any) (string, error) {
+		if args["url"] == "https://api.stripe.com/v1/coupons" {
+			return `{"status":200,"body":"{\"id\":\"cart-` + testToken + `-1\"}"}`, nil
+		}
+		return inner(args)
+	}
+	res := postCheckout(t, payForm("confirm_0", "1"))
+	if !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		t.Fatalf("location = %s", res.Headers["Location"])
+	}
+	if !h.called(sqlCouponOpen) {
+		t.Error("coupon not marked open")
+	}
+	var session url.Values
+	for _, f := range h.fetches {
+		if f["url"] == "https://api.stripe.com/v1/checkout/sessions" {
+			session, _ = url.ParseQuery(f["body"].(string))
+		}
+	}
+	if session.Get("discounts[0][coupon]") != "cart-"+testToken+"-1" || session.Get("customer_email") != "buyer@example.com" || session.Has("allow_promotion_codes") {
+		t.Errorf("session form = %v", session)
 	}
 }

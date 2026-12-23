@@ -183,6 +183,32 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   await confirm.handlers.click();
   same(ctx.posts, [{ p: "/admin/orders/5/refund", body: { amount: 1050, restock: [{ pos: 2, qty: 1 }] } }]);
 
+  // a part refund by units: the amount box holds the net price of the units, and so does the restock quantity
+  ctx = await refundCtx({ order: { discount_code: "SPRING10", discount_total: 300, lines: [
+    { pos: 1, name: "Waffle tea towel", variant_label: "Moss", sku: "TT-MOS", unit_amount: 1000, qty: 1, discount: 100, net: 900, tracked: true, restocked: 0, shipped: 0, left: 1 },
+    { pos: 2, name: "Smoked sea salt 200g", variant_label: "", sku: "SS-200", unit_amount: 995, qty: 2, discount: 200, net: 1790, tracked: true, restocked: 0, shipped: 0, left: 2 },
+  ] } });
+  assert.match(textOf(panel(ctx)), /SPRING10 -£3\.00/);
+  const kind3 = find(panel(ctx), (n) => n.tag === "select")[0];
+  kind3.value = "part";
+  await kind3.handlers.change();
+  const unitInputs = find(panel(ctx), (n) => n.tag === "label" && /: refund units/.test(textOf(n))).map((l) => find(l, (n) => n.type === "number")[0]);
+  assert.equal(unitInputs.length, 2);
+  unitInputs[1].value = "1";
+  await unitInputs[1].handlers.input();
+  assert.equal(find(panel(ctx), (n) => n.className === "money")[0].value, "8.95", "floor of 1790 / 2");
+  unitInputs[1].value = "2";
+  await unitInputs[1].handlers.input();
+  assert.equal(find(panel(ctx), (n) => n.className === "money")[0].value, "17.90");
+  const back3 = find(panel(ctx), (n) => n.tag === "input" && n.type === "checkbox")[0];
+  back3.checked = true;
+  await back3.handlers.change();
+  confirm = buttons(panel(ctx), "Refund").pop();
+  await confirm.handlers.click();
+  ctx.tick(1000);
+  await confirm.handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/refund", body: { amount: 1790, restock: [{ pos: 1, qty: 1 }, { pos: 2, qty: 2 }] } }]);
+
   // an amount above what is left is refused client-side; a short-of-stock order offers no restock
   ctx = await refundCtx({ order: { status: "paid_short", hold_state: "held" } });
   assert.equal(find(panel(ctx), (n) => n.tag === "input" && n.type === "checkbox").length, 0);
@@ -248,23 +274,25 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.match(box.value, /^number,created/);
   assert.match(textOf(panel(ctx)), /Copy it \(Ctrl\+C\) into a spreadsheet/);
 
-  // the Code filter is not offered yet: a disabled control with a hint, never sent
+  // the Discount code filter is an ordinary input of the All tab
   ctx = await boot("owner");
   await buttons(panel(ctx), /^All/)[0].handlers.click();
   const labelOf = (c, text) => find(panel(c), (n) => n.tag === "label" && textOf(n).startsWith(text))[0];
-  assert.equal(find(labelOf(ctx, "Code"), (n) => n.tag === "input")[0].disabled, true);
-  assert.match(textOf(panel(ctx)), /discount code arrives with discounts/);
+  assert.equal(find(labelOf(ctx, "Discount code"), (n) => n.tag === "input")[0].disabled, false);
+  assert.ok(!/arrives with discounts/.test(textOf(panel(ctx))));
 
   // search sends the filters, every control has a label
   const ctl = (c, text) => find(labelOf(c, text), (n) => n.tag === "input" || n.tag === "select")[0];
-  for (const t of ["Search: number, name, email", "From", "To", "Status", "Tag"]) assert.ok(labelOf(ctx, t), `label ${t}`);
+  for (const t of ["Search: number, name, email", "From", "To", "Status", "Tag", "Discount code"]) assert.ok(labelOf(ctx, t), `label ${t}`);
   ctl(ctx, "Search").value = " 1042 ";
   ctl(ctx, "From").value = "2027-03-01";
   ctl(ctx, "Status").value = "paid";
   ctl(ctx, "Tag").value = "wholesale";
+  ctl(ctx, "Discount code").value = " SPRING10 ";
   await buttons(panel(ctx), "Search")[0].handlers.click();
-  same(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query, { tab: "all", q: "1042", from: "2027-03-01", status: "paid", tag: "wholesale" });
+  same(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query, { tab: "all", q: "1042", from: "2027-03-01", status: "paid", tag: "wholesale", code: "SPRING10" });
   assert.equal(ctl(ctx, "Search").value, "1042", "the search stays in the box");
+  assert.equal(ctl(ctx, "Discount code").value, "SPRING10", "the code stays in the box");
   await buttons(panel(ctx), /^Shipped/)[0].handlers.click();
   assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query.q, undefined);
 

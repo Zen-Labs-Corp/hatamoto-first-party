@@ -385,6 +385,9 @@ func bookPayment(f flow, ev stripeEvent, o *orderView) (string, error) {
 	}
 	p := paymentOf(ev, o.ID)
 	p.OwnerMail = f.OwnerEmail != ""
+	if o.DiscountOnce {
+		p.EmailHash = emailHash(o.CheckoutEmail)
+	}
 	if o.Method == "delivery" && o.ZoneID > 0 {
 		var raw json.RawMessage
 		if err := dbJSON(sqlZoneRegions, &raw, o.ZoneID); err != nil {

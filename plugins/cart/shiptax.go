@@ -13,8 +13,9 @@ const (
 	maxPostcodeInput = 20
 )
 
-// itemsBasis is the value shipping rates and free_over are priced on.
-func itemsBasis(b basket) int64 { return b.Items }
+// itemsBasis is the value shipping rates and free_over are priced on: the
+// items after the discount (plan D14).
+func itemsBasis(b basket) int64 { return b.Items - b.Discount }
 
 // basketBasis is what a rate is priced on for a live basket: the items value
 // and the weight of every line (a missing weight counts 0).
@@ -29,7 +30,7 @@ func basketBasis(b basket) cartmath.Basis {
 
 // orderBasis is the same for a stored order, from its stored lines.
 func orderBasis(o *orderView) cartmath.Basis {
-	b := cartmath.Basis{Items: o.ItemsTotal}
+	b := cartmath.Basis{Items: o.ItemsTotal - o.DiscountTotal}
 	for _, l := range o.Lines {
 		b.WeightG += int64(l.WeightG) * int64(l.Qty)
 	}
@@ -50,14 +51,15 @@ func postcodeRefused(c choice, b basket, postcode string) bool {
 // the total to pay.
 type priced struct{ Shipping, Tax, Total int64 }
 
-// priceOrder prices a basket for a choice. Tax by mode: flat is the one rate
+// priceOrder prices a basket for a choice, after the discount in b.Applied
+// (free shipping zeroes the delivery rate, table tax is taken on the net lines). Tax by mode: flat is the one rate
 // of 0.1; table looks every line up (the class of its variant) at the place
 // and adds the tax to the total only when prices exclude tax; stripe is 0,
 // Stripe computes it. country and region are the place of delivery (the shop
 // country for a collection). A place missing from the table has no tax.
 func priceOrder(f flow, b basket, c choice, t cartmath.TaxTable, country, region string) priced {
 	var ship int64
-	if c.Method == methodDelivery {
+	if c.Method == methodDelivery && !b.Applied.FreeShipping {
 		ship = cartmath.RateAmount(c.Rate, basketBasis(b))
 	}
 	items := itemsBasis(b)
@@ -67,9 +69,13 @@ func priceOrder(f flow, b basket, c choice, t cartmath.TaxTable, country, region
 		p.Tax = taxIncluded(f, p.Total)
 	case taxTable:
 		lines := make([]cartmath.TaxLine, 0, len(b.Lines)+1)
-		for _, l := range b.Lines {
+		for i, l := range b.Lines {
 			bp, _ := t.Lookup(country, region, l.P.taxClass(l.Line.VariantKey))
-			lines = append(lines, cartmath.TaxLine{Amount: l.V.Price * int64(l.Line.Qty), BP: bp})
+			amount := l.V.Price * int64(l.Line.Qty)
+			if len(b.Applied.Alloc) == len(b.Lines) {
+				amount -= b.Applied.Alloc[i]
+			}
+			lines = append(lines, cartmath.TaxLine{Amount: amount, BP: bp})
 		}
 		lines = append(lines, cartmath.TaxLine{Amount: ship, BP: t.ShippingBP(country, region)})
 		p.Tax = cartmath.SumTax(cartmath.LineTaxes(lines, f.InclTax))

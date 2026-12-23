@@ -38,9 +38,10 @@ FROM (SELECT lower(o.email) AS email, count(*)::int AS orders,
     AND ($1::text IS NULL OR lower(o.email) LIKE $1::text || '%' ESCAPE '\')
   GROUP BY lower(o.email) ORDER BY max(o.created_at) DESC, lower(o.email) LIMIT 51 OFFSET $2::bigint) t`
 
-// sqlCustomerOrdersCSV is a batch of one person's numbered orders after the id
-// in $1, for the address $2 (any case).
-const sqlCustomerOrdersCSV = csvSelectSQL + ` AND o.anonymised_at IS NULL AND lower(o.email) = lower($2::text)` + csvTailSQL
+// sqlCustomerOrdersCSV is a batch of one person's orders after the id in $1, for
+// the address $2 (any case). It holds the unpaid checkouts too: their address
+// is in checkout_email, and they have no number.
+const sqlCustomerOrdersCSV = csvSelectSQL + ` AND o.anonymised_at IS NULL AND (lower(o.email) = lower($2::text) OR lower(o.checkout_email) = lower($2::text))` + csvTailSQL
 
 // sqlCustomerNotes is the staff notes of the numbered orders of the address $1
 // (any case), oldest first. Notes may name the buyer, so a data export holds

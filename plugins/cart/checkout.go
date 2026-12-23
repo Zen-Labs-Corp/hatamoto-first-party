@@ -50,7 +50,9 @@ type basketLine struct {
 type basket struct {
 	Lines      []basketLine
 	Items      int64
-	Confirms   []string // each distinct confirm_text, in cart order
+	Discount   int64            // the items discount; set by the caller after discountFor
+	Applied    cartmath.Applied // the discount behind Discount
+	Confirms   []string         // each distinct confirm_text, in cart order
 	PickupOnly bool
 }
 
@@ -285,6 +287,14 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		return refuse(pathCheckout, "error", 0)
 	}
 	country := chooseCountry(f, zs, stored)
+	email := strings.TrimSpace(form.Get(fieldEmail))
+	if !validEmail(email) {
+		return refuse(pathCheckout, "email", 0)
+	}
+	// A discount that cannot be read refuses: charging more than the page showed is worse (plan D16).
+	if err := cartDiscount(f, &b, id); err != nil {
+		return refuse(pathCheckout, "error", 0)
+	}
 	postcode := capRunes(form.Get(fieldPostcode), maxPostcodeInput)
 	c, ok := resolveMethod(form.Get(fieldMethod), b, zs, pickups, country, postcode)
 	if !ok {
@@ -327,12 +337,23 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	}
 	pr := priceOrder(f, b, c, table, taxCountry, region)
 	o.Shipping, o.TaxIncl, o.Total = pr.Shipping, pr.Tax, pr.Total
+	o.CheckoutEmail = email
+	if ap := b.Applied; !ap.None() {
+		o.DiscountID, o.DiscountCode, o.DiscountTotal = &ap.Discount.ID, ap.Discount.Code, ap.Off
+		if ap.Discount.OncePerEmail {
+			o.EmailHash = emailHash(email)
+		}
+	}
 	for _, text := range b.Confirms {
 		o.Confirms = append(o.Confirms, confirm{Text: text})
 	}
-	for _, l := range b.Lines {
+	for i, l := range b.Lines {
 		sku, weight := l.P.lineFacts(l.Line.VariantKey)
-		o.Lines = append(o.Lines, holdLine{ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
+		var share int64
+		if len(b.Applied.Alloc) == len(b.Lines) {
+			share = b.Applied.Alloc[i]
+		}
+		o.Lines = append(o.Lines, holdLine{Discount: share, ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
 			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
 			Oversell: oversellOf(l.P, l.Line.VariantKey)})
 	}
@@ -362,6 +383,9 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		code, n := shortRefusal(b, f.NewStock)
 		return refuse(pathCart, code, n)
 	}
+	if errors.Is(err, errDiscountUsed) {
+		return discountUsedAnswer(o.DiscountCode)
+	}
 	if err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
@@ -376,6 +400,16 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		return refuse(pathCheckout, "payment", 0)
 	}
 	return see303(payStepPath(o.Token), cartCookie(id))
+}
+
+// discountUsedAnswer is the answer to a discount the hold refused: a code goes
+// back to the cart as refused (no oracle), an automatic offer re-renders
+// /checkout without it (plan D15).
+func discountUsedAnswer(code string) sdk.HTTPResponse {
+	if code != "" {
+		return see303(pathCart + "?" + qCode + "=" + codeRefused)
+	}
+	return see303(pathCheckout)
 }
 
 // payStepPath is the pay step of an order.
@@ -419,6 +453,11 @@ func shortRefusal(b basket, newStock string) (string, int) {
 	return "soldout", 0
 }
 
+// sqlCouponOpen marks an order whose session carries a Stripe coupon that the
+// clean-up has still to delete, and records the attempt that owns the coupon
+// (before the session exists) so a failed session create is still cleaned.
+const sqlCouponOpen = `UPDATE orders SET coupon_state = 'open', session_attempt = GREATEST(session_attempt, $3), updated_at = $2::timestamptz WHERE id = $1`
+
 // openSession creates the Stripe session of an order's attempt from the stored
 // order and records it. A session that cannot be recorded is closed again.
 func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadline) error {
@@ -426,7 +465,26 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 	if origin == "" {
 		return errNoOrigin
 	}
-	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate), sessionKey(o.Token, attempt), dl)
+	var coupon string
+	if o.DiscountTotal > 0 {
+		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
+		if err := dbExec(sqlCouponOpen, o.ID, stamp(now()), attempt); err != nil {
+			return err
+		}
+		var err error
+		if coupon, err = stripeCreateCoupon(f, o, attempt, dl); err != nil {
+			return err
+		}
+	}
+	promo := f.Promo
+	if promo && coupon == "" && f.DiscountCodes {
+		// Stripe takes a coupon or the promotion box, not both: a live code or
+		// offer (or a read that failed) turns the box off.
+		if live, err := anyLiveDiscount(now()); err != nil || live {
+			promo = false
+		}
+	}
+	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate, coupon, promo), sessionKey(o.Token, attempt), dl)
 	if err != nil {
 		return err
 	}
@@ -487,20 +545,26 @@ func pay(form url.Values) sdk.HTTPResponse {
 		return see303(pathCheckout)
 	}
 	until := now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)
-	err = reHold(o.ID, until)
+	var onceHash string
+	if o.DiscountOnce {
+		onceHash = emailHash(o.CheckoutEmail)
+	}
+	err = reHold(o.ID, until, onceHash)
 	if errors.Is(err, errCartHeld) {
 		if tok, terr := cartHoldToken(o.CartID); terr == nil && tok != "" {
 			return see303(payStepPath(tok))
 		}
 		// The other hold has lapsed and cron has not released it yet: release it and retry once.
 		if _, rerr := releaseCartPending(o.CartID); rerr == nil {
-			err = reHold(o.ID, until)
+			err = reHold(o.ID, until, onceHash)
 		}
 	}
 	if err != nil {
 		switch {
 		case errors.Is(err, errShort):
 			return refuse(pathCart, "soldout", 0)
+		case errors.Is(err, errDiscountUsed):
+			return discountUsedAnswer(o.DiscountCode)
 		case errors.Is(err, errState):
 			return see303(pathCheckout)
 		}
@@ -538,6 +602,7 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 		return rate, rf, false
 	}
 	var rules []ruleLine
+	var held basket
 	products := map[string]product{}
 	for _, l := range o.Lines {
 		p, seen := products[l.ProductID]
@@ -553,8 +618,13 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 			return rate, rf, false
 		}
 		rules = append(rules, ruleLine{l.ProductID, l.Qty, p.Rules})
+		held.Lines = append(held.Lines, basketLine{cartLine{ProductID: l.ProductID, VariantKey: l.VariantKey, Qty: l.Qty}, p, v})
 	}
 	if rf = ruleRefusal(rules); rf.Code != "" {
+		return rate, rf, false
+	}
+	free, same := discountHolds(o, f, held)
+	if !same {
 		return rate, rf, false
 	}
 	if o.Method == methodCollection {
@@ -578,7 +648,11 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 		return rate, rf, false
 	}
 	rate, found = rateIn(z, o.RateKey)
-	if !found || rate.Name != o.RateName || cartmath.RateAmount(rate, orderBasis(&o)) != o.ShippingTotal {
+	expected := cartmath.RateAmount(rate, orderBasis(&o))
+	if free {
+		expected = 0
+	}
+	if !found || rate.Name != o.RateName || expected != o.ShippingTotal {
 		return rate, rf, false
 	}
 	return rate, rf, true

@@ -233,7 +233,7 @@ func TestContractAppendix(t *testing.T) {
 
 // Neutral words only: a line that names a product kind must say it is an example.
 func TestContractNeutral(t *testing.T) {
-	fixed := strings.NewReplacer("shop_name", "", "shop_country", "", "`/shop`", "", `"/shop"`, "", `"Shop"`, "", "hasMerchantReturnPolicy", "")
+	fixed := strings.NewReplacer("shop_name", "", "shop_country", "", "`/shop`", "", `"/shop"`, "", `"Shop"`, "", "Shop / Discounts", "", "hasMerchantReturnPolicy", "")
 	words := regexp.MustCompile(`(?i)wine|museum|band|merch|retail|shop|drink|vintage|\babv\b|permit`)
 	for _, f := range []string{"CONTRACT.md", "plugin.json", "kit-schemas/product.json"} {
 		for i, line := range strings.Split(readFile(t, f), "\n") {
@@ -414,6 +414,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{24, "0.2", "cart-variants", "005_variants.sql product_options variants stock_moves"},
 		{24, "0.2", "cart-collections", "006_collections.sql collections"},
 		{24, "0.2", "cart-discounts", "007_discounts.sql discounts discount_uses orders.discount_id orders.discount_code orders.discount_total orders.checkout_email"},
+		{24, "0.2", "cart-discounts", "carts.discount_code orders.coupon_state order_lines.discount"},
 		{24, "0.4", "cart-accounts", "discounts.access_level discounts.access_tiers orders.subject"},
 		{24, "0.2", "cart-shipping-tax", "008_tax_rates.sql tax_rates kind bands postcodes min_order"},
 		{24, "0.2", "cart-orders-v2", "009_orders_v2.sql fulfilments order_events refunds orders.tags"},

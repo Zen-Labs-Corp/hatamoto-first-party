@@ -9,7 +9,8 @@ const (
 // of a due CTE (a statement's first part). It clears what identifies the buyer
 // and where the order went, the free text of a withdrawal, the tracking link of
 // each parcel, the text of staff notes and the tags (staff type the buyer's name
-// there); lines, amounts, dates,
+// there), the email typed at checkout and the email hash of a once-per-email
+// discount use (the use row stays: it keeps counting); lines, amounts, dates,
 // the countries and the payment intent stay for the books.
 // $2 is the stamp. Rows already anonymised are never due, so a second run
 // changes nothing.
@@ -19,8 +20,10 @@ const anonymiseSQL = `, w AS (
   UPDATE fulfilments SET tracking_url = '' FROM due WHERE fulfilments.order_id = due.id AND fulfilments.tracking_url <> '' RETURNING 1
 ), n AS (
   UPDATE order_events SET text = '' FROM due WHERE order_events.order_id = due.id AND order_events.kind = 'note' AND order_events.text <> '' RETURNING 1
+), d AS (
+  UPDATE discount_uses SET email_hash = NULL FROM due WHERE discount_uses.order_id = due.id AND discount_uses.email_hash IS NOT NULL RETURNING 1
 ), u AS (
-  UPDATE orders SET email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
+  UPDATE orders SET email = '', checkout_email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
     ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '', tags = '[]'::jsonb,
     anonymised_at = $2::timestamptz, updated_at = $2::timestamptz
   FROM due WHERE orders.id = due.id RETURNING 1
@@ -39,7 +42,7 @@ const sqlRetainOrders = `WITH due AS (
 // address $1 (any case) and stamps them $2, the same way retention does. It
 // waits for an order a request holds instead of skipping it: the owner asked.
 const sqlEraseOrders = `WITH due AS (
-  SELECT id FROM orders WHERE anonymised_at IS NULL AND lower(email) = lower($1::text)
+  SELECT id FROM orders WHERE anonymised_at IS NULL AND (lower(email) = lower($1::text) OR lower(checkout_email) = lower($1::text))
   ORDER BY id LIMIT 200 FOR UPDATE
 )` + anonymiseSQL
 
