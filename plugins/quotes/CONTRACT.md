@@ -133,7 +133,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 |---|---|---|---|
 | `maintain` | every 1h | client | follow-ups and expiry |
 | `purge` | every 24h | aftercare | retention (section 7) |
-| hook timeouts | as `plugins/stay-booking/plugin.json` | scaffold | |
+| hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
 
 ## 10. Hooks
 
@@ -289,6 +289,7 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 | a `business_type` setting | none; core Settings > Business owns it (section 7, section 17) |
 | seven mail templates | eight: `owner_paid` added (section 12) |
 | kit pages `quote` and `coverage` filled by `render.page` with no named section | each holds a `props.anchor` `quotes` placeholder; sections `quotes_quote` and `quotes_coverage_result` (sections 4 and 11) |
+| hook timeouts "as `plugins/stay-booking/plugin.json`" | the exact map in section 9 (stay-booking's `func_from_price`, `on_cron_mail` and `on_cron_ical` keys are refused for quotes) |
 | `POST /q/checkout` redirects to Stripe | 303 to the same-site `/quote`, which links to Checkout (section 5) |
 
 ## 20. Schema notes
