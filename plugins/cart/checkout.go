@@ -432,8 +432,12 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		if len(b.Applied.Alloc) == len(b.Lines) {
 			share = b.Applied.Alloc[i]
 		}
+		taxCode := l.P.TaxCode
+		if l.V.giftCard() {
+			weight, taxCode = 0, taxCodeNontaxable
+		}
 		o.Lines = append(o.Lines, holdLine{Discount: share, ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
-			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
+			SKU: sku, TaxCode: taxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
 			Oversell: oversellOf(l.P, l.Line.VariantKey)})
 	}
 
