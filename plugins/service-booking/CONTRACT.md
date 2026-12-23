@@ -712,6 +712,38 @@ The six property objects added to `kit-schemas/team-member.json`:
       "title": "Days in",
       "x-hm-field": "plaintext"
     },
+    "profession": {
+      "type": "string",
+      "title": "Profession",
+      "x-hm-field": "plaintext"
+    },
+    "regulator": {
+      "type": "string",
+      "title": "Regulator",
+      "x-hm-field": "plaintext"
+    },
+    "registration_number": {
+      "type": "string",
+      "title": "Registration number",
+      "x-hm-field": "plaintext"
+    },
+    "register_url": {
+      "type": "string",
+      "title": "Register link",
+      "format": "uri"
+    },
+    "languages": {
+      "type": "array",
+      "title": "Languages",
+      "items": {
+        "type": "string"
+      },
+      "x-hm-field": "lines"
+    },
+    "offers_video": {
+      "type": "boolean",
+      "title": "Offers video appointments"
+    },
     "order": {
       "type": "integer",
       "title": "Order",
@@ -723,6 +755,12 @@ The six property objects added to `kit-schemas/team-member.json`:
     "role",
     "specialities",
     "days_in",
+    "profession",
+    "regulator",
+    "registration_number",
+    "register_url",
+    "languages",
+    "offers_video",
     "order"
   ]
 }
