@@ -232,3 +232,154 @@ Settings: `retention_days` 365.
 Settings: `retention_days` 365. `contact` is the kit's general form; it is not in the default `request_forms`.
 
 Open question Q1: how `?service=` prefills the `service` select. Default: a plain select with an "Other" option; `quotes_cta` passes `?service=` either way. Settled by the fleet core contract; the answer changes no name here.
+
+## 15. Shared schemas
+
+The schemas are bare: `kit-schemas/<slug>.json` is the schema and `kit-schemas/<slug>.settings.json` holds the settings each kit entry must carry, as in service-booking (`plugins/service-booking/CONTRACT.md` section 18). They are not packed: a packed `schemas/` directory would make core install the types itself, without `url_pattern`. A kit pastes each schema byte for byte as `.schemas[].schema` and compares with `jq -S`; `check-kit.sh` step 4 enforces both files for a kit that lists the plugin. Comments stay off.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `service-area` | `/areas/{slug}`, files `kit-schemas/service-area.json`, `kit-schemas/service-area.settings.json` | scaffold | read by `areas` (coverage check, `jsonld.enrich`) and `kit`; fields `towns`, `postcode_prefixes`, `local_text`, `reply_time`, `image` |
+| `project` | `/projects/{slug}`, files `kit-schemas/project.json`, `kit-schemas/project.settings.json` | scaffold | read by `kit` and `hearth`; fields `pairs`, `service`, `area`, `summary`, `finished_on`, `consent_recorded` |
+| `service` | cited, not copied: `plugins/service-booking/kit-schemas/service.json` | service-booking | owned by `plugins/service-booking/CONTRACT.md` section 18 |
+| `service-booking-page` | cited, not copied: `plugins/service-booking/kit-schemas/service-booking-page.json` | service-booking | same |
+
+## 16. Visits fields
+
+An additive request to service-booking (part `visits`). Nothing here changes `service.json`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| service rule `location` | `at_business` or `at_customer`; default `at_business` | visits | |
+| setting `area_type` | content type slug read for coverage; default `service-area` | visits | |
+| setting `travel_minutes` | `30` | visits | |
+| arrival windows | `[{label, start, end}]` per service; default `08:00`-`12:00` and `12:00`-`16:00` | visits | |
+| booking fields | `address` (text), `postcode`, `access_notes` | visits | |
+| page paths | unchanged | visits | `/appointments` gains an address step when the service is `at_customer` |
+
+## 17. JSON-LD split
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| quotes | `jsonld.enrich` on `service-area` entity nodes only: `areaServed` (the towns as `Place` names) and `provider` `{"@id": "<base>#organization"}` | areas | the id is the site organization node of core `backend/internal/render/graph_org.go` |
+| service-booking | `jsonld.enrich` on `service` entity nodes only | service-booking | `plugins/service-booking/CONTRACT.md` section 12 |
+| core business node | untouched by both | core | `#localbusiness-<id>`, its `@type`, `telephone` and `areaServed` (core `backend/internal/render/graph_lb.go`); the owner sets Business type and Areas served in Settings > Business |
+
+## 18. Extensibility
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| mapping roles | venue adds `date`, `units`, `resource`, `budget` to the roles of section 7 | venue (later part) | additive; no role, key, table or route is renamed |
+| unmapped fields | keep showing as label/value | scaffold | |
+| new tables, routes, keys | append rows to their sections | any | never renumber |
+
+## 19. Renamed
+
+| Was | Now |
+|---|---|
+| `plugins/quotes/schemas/{service-area,project}.json` | `plugins/quotes/kit-schemas/<slug>.json` plus `<slug>.settings.json` (section 15) |
+| partial `plugin/quotes/cta` | section `quotes_cta`, called through `section-dispatch` (section 11) |
+| admin link screens `form_submission` and `entity` | `form.submission` and `entity.edit` (section 6) |
+| a `business_type` setting | none; core Settings > Business owns it (section 7, section 17) |
+| seven mail templates | eight: `owner_paid` added (section 12) |
+
+## 20. Schema notes
+
+- `x-hm-field` kinds used: `plaintext`, `richtext`, `lines`, `image`. `finished_on` is `"format": "date"`; `consent_recorded` is a boolean.
+- The plugin normalises postcode prefixes (uppercase, no spaces); the `pattern` only guards input.
+- Themes never print `consent_recorded`.
+- `project.service` and `project.area` hold entry slugs as plain text.
+
+## Appendix: service-area schema
+
+```json
+{
+  "type": "object",
+  "title": "Service area",
+  "description": "An area you cover: its towns and postcode prefixes.",
+  "properties": {
+    "towns": {
+      "type": "array",
+      "title": "Towns",
+      "items": { "type": "string" },
+      "x-hm-field": "lines"
+    },
+    "postcode_prefixes": {
+      "type": "array",
+      "title": "Postcode prefixes",
+      "description": "One per line, uppercase, no spaces, 1-8 characters.",
+      "items": { "type": "string", "pattern": "^[A-Z0-9]{1,8}$" },
+      "x-hm-field": "lines"
+    },
+    "local_text": {
+      "type": "string",
+      "title": "Local text",
+      "x-hm-field": "richtext"
+    },
+    "reply_time": {
+      "type": "string",
+      "title": "Reply time",
+      "x-hm-field": "plaintext"
+    },
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "x-hm-field": "image"
+    }
+  },
+  "x-hm-order": ["towns", "postcode_prefixes", "local_text", "reply_time", "image"]
+}
+```
+
+## Appendix: project schema
+
+```json
+{
+  "type": "object",
+  "title": "Project",
+  "description": "A finished piece of work with before and after photos.",
+  "properties": {
+    "pairs": {
+      "type": "array",
+      "title": "Before and after",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "before": { "type": "string", "title": "Before", "x-hm-field": "image" },
+          "after": { "type": "string", "title": "After", "x-hm-field": "image" },
+          "caption": { "type": "string", "title": "Caption", "x-hm-field": "plaintext" }
+        }
+      }
+    },
+    "service": {
+      "type": "string",
+      "title": "Service",
+      "description": "Slug of a service entry.",
+      "x-hm-field": "plaintext"
+    },
+    "area": {
+      "type": "string",
+      "title": "Area",
+      "description": "Slug of a service-area entry.",
+      "x-hm-field": "plaintext"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "finished_on": {
+      "type": "string",
+      "title": "Finished on",
+      "format": "date"
+    },
+    "consent_recorded": {
+      "type": "boolean",
+      "title": "Customer agreed to publish",
+      "description": "For your records; themes never print it."
+    }
+  },
+  "x-hm-order": ["pairs", "service", "area", "summary", "finished_on", "consent_recorded"]
+}
+```
