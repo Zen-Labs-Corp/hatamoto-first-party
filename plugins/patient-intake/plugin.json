@@ -30,6 +30,7 @@
     { "method": "POST", "path": "/admin/key/rotate" },
     { "method": "POST", "path": "/admin/key/test" },
     { "method": "POST", "path": "/admin/send", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/inbox", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/start", "public": true },
     { "method": "POST", "path": "/step", "public": true },
     { "method": "POST", "path": "/sign", "public": true },
