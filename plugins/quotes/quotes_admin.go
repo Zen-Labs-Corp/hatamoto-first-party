@@ -85,6 +85,9 @@ func sendBlocker(q *quoteRow, s settings, today string) string {
 	}
 	if q.Draft == nil {
 		if q.RequestStatus == "quoted" && q.Latest != nil {
+			if q.Latest.ValidUntil != "" && q.Latest.ValidUntil < today {
+				return "This quote has expired. Edit it to send a new version."
+			}
 			return ""
 		}
 		return "Nothing to send yet."

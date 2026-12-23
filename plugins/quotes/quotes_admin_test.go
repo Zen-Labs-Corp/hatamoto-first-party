@@ -177,7 +177,7 @@ func TestQuoteSendRefusals(t *testing.T) {
 }
 
 func TestQuoteResendMailsLatestWithFreshToken(t *testing.T) {
-	latest := `{"version":2,"rev":3,"sent_at":"2026-12-01T10:00:00Z","valid_until":"2027-01-07","lines":[]}`
+	latest := `{"version":2,"rev":3,"sent_at":"2026-12-01T10:00:00Z","valid_until":"2099-01-07","lines":[]}`
 	h := quoteHost(t, quoteDoc("a@b.c", "quoted", "null", latest))
 	resp := serveQuoteSend(sendReq(owner, 0))
 	if resp.Status != 200 || replyMap(t, resp)["version"] != 2.0 {
@@ -191,8 +191,20 @@ func TestQuoteResendMailsLatestWithFreshToken(t *testing.T) {
 	if sawFreeze || !sawRotate || len(h.mails) != 1 {
 		t.Errorf("freeze %v rotate %v mails %d", sawFreeze, sawRotate, len(h.mails))
 	}
-	if text, _ := h.mails[0]["text"].(string); !strings.Contains(text, "Valid until 7 January 2027.") {
+	if text, _ := h.mails[0]["text"].(string); !strings.Contains(text, "Valid until 7 January 2099.") {
 		t.Errorf("text = %q", text)
+	}
+}
+
+func TestQuoteResendRefusesExpiredQuote(t *testing.T) {
+	latest := `{"version":2,"rev":3,"sent_at":"2001-01-01T10:00:00Z","valid_until":"2001-01-07","lines":[]}`
+	h := quoteHost(t, quoteDoc("a@b.c", "quoted", "null", latest))
+	resp := serveQuoteSend(sendReq(owner, 0))
+	if resp.Status != http.StatusConflict || replyMap(t, resp)["error"] != "This quote has expired. Edit it to send a new version." {
+		t.Fatalf("reply = %d %s", resp.Status, resp.Body)
+	}
+	if quoteExecs(h) != 0 || len(h.mails) != 0 {
+		t.Error("an expired quote was rotated or mailed")
 	}
 }
 
