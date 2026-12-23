@@ -27,6 +27,10 @@ type customerRow struct {
 	Postcode string `json:"postcode"`
 	Requests int64  `json:"requests"`
 	Last     string `json:"last"`
+	// Address, Accepted and OptedOut are filled for the CSV export only.
+	Address  string `json:"address,omitempty"`
+	Accepted int64  `json:"accepted,omitempty"`
+	OptedOut bool   `json:"opted_out,omitempty"`
 }
 
 // serveCustomers is GET /admin/customers?after= for owner and editor.
