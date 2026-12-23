@@ -127,9 +127,45 @@ func TestServiceSaveSendsJSONArrays(t *testing.T) {
 	if strings.Contains(strings.ToUpper(c.sql), "DELETE FROM SBK_SERVICES") {
 		t.Error("a service is never deleted")
 	}
-	if len(c.args) != 12 || c.args[0] != "svc-root" || c.args[1] != "deposit" || c.args[3] == nil || c.args[7] != nil ||
+	if len(c.args) != 14 || c.args[12] != locBusiness || c.args[13] != nil || c.args[0] != "svc-root" || c.args[1] != "deposit" || c.args[3] == nil || c.args[7] != nil ||
 		c.args[10] != "[3]" || c.args[11] != `[{"staff_id":1,"duration_minutes":null,"price_cents":6400}]` {
 		t.Errorf("args = %#v", c.args)
+	}
+}
+
+func TestServiceWriteVisitRules(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return `{"service_ok":true,"requires_ok":true,"unknown_resources":0,"unknown_staff":0}`, nil
+	}
+	save := func(extra string) call {
+		h.calls = nil
+		body := `{"op":"save","row":{"service_id":"svc-survey","payment_mode":"none","buffer_after_minutes":0,"bookable_online":true` + extra + `}}`
+		if code, b := adminPost(t, "/admin/services", nil, asOwner, body); code != http.StatusOK {
+			t.Fatalf("%d %v", code, b)
+		}
+		return h.dbCalls()[0]
+	}
+	defaults := `[{"label":"8am to 12pm","start":"08:00","end":"12:00"},{"label":"12pm to 4pm","start":"12:00","end":"16:00"}]`
+	if c := save(`,"location":"at_customer","arrival_windows":` + defaults); c.args[12] != locCustomer || c.args[13] != nil {
+		t.Errorf("default windows are stored as NULL: %#v", c.args[12:])
+	}
+	custom := `[{"label":"Morning","start":"07:00","end":"11:00"}]`
+	if c := save(`,"location":"at_customer","arrival_windows":` + custom); c.args[13] != `[{"label":"Morning","start":"07:00","end":"11:00"}]` {
+		t.Errorf("custom windows: %#v", c.args[13])
+	}
+	if c := save(`,"location":"at_business","arrival_windows":` + custom); c.args[12] != locBusiness || c.args[13] != nil {
+		t.Errorf("at the business drops windows: %#v", c.args[12:])
+	}
+	h.calls = nil
+	for _, extra := range []string{`,"location":"at_customer","resource_ids":[3],"arrival_windows":` + defaults, `,"location":"at_customer"`} {
+		body := `{"op":"save","row":{"service_id":"svc-survey","payment_mode":"none","buffer_after_minutes":0,"bookable_online":true` + extra + `}}`
+		if code, _ := adminPost(t, "/admin/services", nil, asOwner, body); code != http.StatusBadRequest {
+			t.Errorf("%s = %d", extra, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Error("a refused visit rule reached the database")
 	}
 }
 
@@ -210,5 +246,32 @@ func TestPGServiceRules(t *testing.T) {
 		if m["service_id"] == "svc-root" && (m["payment_mode"] != "card" || len(m["staff"].([]any)) != 1 || len(m["resource_ids"].([]any)) != 1) {
 			t.Errorf("read back = %v", m)
 		}
+	}
+}
+
+func TestPGServiceVisitRules(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO sbk_services (service_id, name, duration_minutes) VALUES ('svc-root', 'Root colour', 60)`)
+	save := func(extra string) (int, map[string]any) {
+		return adminPost(t, "/admin/services", nil, asOwner,
+			`{"op":"save","row":{"service_id":"svc-root","payment_mode":"none","buffer_after_minutes":0,"bookable_online":true`+extra+`}}`)
+	}
+	if code, body := save(`,"location":"at_customer","arrival_windows":[{"label":"Morning","start":"07:00","end":"11:00"}]`); code != http.StatusOK {
+		t.Fatalf("visit rules: %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_services WHERE service_id = 'svc-root' AND location = 'at_customer'
+      AND arrival_windows->0->>'label' = 'Morning'`); n != 1 {
+		t.Error("visit rules not stored")
+	}
+	if code, body := save(``); code != http.StatusOK {
+		t.Fatalf("back to the business: %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_services WHERE service_id = 'svc-root' AND location = 'at_business' AND arrival_windows IS NULL`); n != 1 {
+		t.Error("windows not cleared")
+	}
+	code, body := adminGet(t, "/admin/services", asEditor, nil)
+	if svcs, _ := body["services"].([]any); code != http.StatusOK || len(svcs) != 1 ||
+		svcs[0].(map[string]any)["location"] != locBusiness || len(svcs[0].(map[string]any)["arrival_windows"].([]any)) != 2 {
+		t.Errorf("list: %d %v", code, body)
 	}
 }

@@ -19,6 +19,7 @@ const serviceListSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object(
    'deposit_percent', s.deposit_percent, 'deposit_cents', s.deposit_cents,
    'noshow_fee_cents', s.noshow_fee_cents, 'buffer_after_minutes', s.buffer_after_minutes,
    'bookable_online', s.bookable_online, 'requires_service_id', s.requires_service_id,
+   'location', s.location, 'arrival_windows', COALESCE(s.arrival_windows, $1::jsonb),
    'requires_lead_hours', s.requires_lead_hours, 'requires_valid_days', s.requires_valid_days,
    'resource_ids', COALESCE((SELECT jsonb_agg(r.resource_id ORDER BY r.resource_id)
      FROM sbk_service_resources r WHERE r.service_id = s.service_id), '[]'::jsonb),
@@ -36,7 +37,11 @@ func serveServiceList(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return forbidden()
 	}
 	var rows []json.RawMessage
-	if err := dbJSON(serviceListSQL, &rows); err != nil {
+	defaults, err := json.Marshal(defaultWindows)
+	if err != nil {
+		return unavailable()
+	}
+	if err := dbJSON(serviceListSQL, &rows, string(defaults)); err != nil {
 		return unavailable()
 	}
 	if rows == nil {
@@ -72,6 +77,10 @@ type serviceRowIn struct {
 	ValidDays    *int64           `json:"requires_valid_days"`
 	ResourceIDs  []int64          `json:"resource_ids"`
 	Staff        []serviceStaffIn `json:"staff"`
+	// Location is at_business (also when empty) or at_customer; the windows
+	// only count for at_customer.
+	Location       string          `json:"location"`
+	ArrivalWindows []arrivalWindow `json:"arrival_windows"`
 }
 
 // inRange reports whether v is unset or lo..hi.
@@ -108,6 +117,15 @@ func validateServiceRow(row serviceRowIn) string {
 		return "at most 50 rooms per service"
 	case len(row.Staff) > maxServiceStaff:
 		return "at most 100 people per service"
+	case row.Location != "" && row.Location != locBusiness && row.Location != locCustomer:
+		return "a visit is at the business or at the customer's address"
+	case row.Location == locCustomer && len(row.ResourceIDs) > 0:
+		return "A visit at the customer's address cannot need a room."
+	}
+	if row.Location == locCustomer {
+		if msg := validWindows(row.ArrivalWindows); msg != "" {
+			return msg
+		}
 	}
 	seen := map[int64]bool{}
 	for _, id := range row.ResourceIDs {
@@ -145,7 +163,8 @@ const serviceSaveSQL = `WITH ids AS (SELECT jsonb_array_elements_text($11::jsonb
  go AS (SELECT 1 FROM chk WHERE service_ok AND requires_ok AND unknown_resources = 0 AND unknown_staff = 0),
  sv AS (UPDATE sbk_services SET payment_mode = $2::text, deposit_percent = $3::int, deposit_cents = $4::bigint,
     noshow_fee_cents = $5::bigint, buffer_after_minutes = $6::int, bookable_online = $7::boolean,
-    requires_service_id = $8::text, requires_lead_hours = $9::int, requires_valid_days = $10::int, updated_at = now()
+    requires_service_id = $8::text, requires_lead_hours = $9::int, requires_valid_days = $10::int,
+    location = $13::text, arrival_windows = $14::jsonb, updated_at = now()
   WHERE service_id = $1 AND EXISTS (SELECT 1 FROM go) RETURNING 1),
  rd AS (DELETE FROM sbk_service_resources WHERE service_id = $1 AND resource_id NOT IN (SELECT id FROM ids)
   AND EXISTS (SELECT 1 FROM go) RETURNING 1),
@@ -194,6 +213,18 @@ func serveServiceWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err1 != nil || err2 != nil {
 		return unavailable()
 	}
+	// Stored rules: NULL windows mean the defaults.
+	location, windows := locBusiness, any(nil)
+	if row.Location == locCustomer {
+		location = locCustomer
+		if !sameWindows(row.ArrivalWindows, defaultWindows) {
+			raw, err := json.Marshal(row.ArrivalWindows)
+			if err != nil {
+				return unavailable()
+			}
+			windows = string(raw)
+		}
+	}
 	var out struct {
 		ServiceOK        bool  `json:"service_ok"`
 		RequiresOK       bool  `json:"requires_ok"`
@@ -202,7 +233,7 @@ func serveServiceWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if err := dbJSON(serviceSaveSQL, &out, row.ServiceID, row.PaymentMode, row.DepositPct, row.DepositCents,
 		row.NoShowFee, row.Buffer, *row.Bookable, requires, row.LeadHours, row.ValidDays,
-		string(roomsJSON), string(staffJSON)); err != nil {
+		string(roomsJSON), string(staffJSON), location, windows); err != nil {
 		return unavailable()
 	}
 	switch {

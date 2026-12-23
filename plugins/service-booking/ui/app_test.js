@@ -25,7 +25,7 @@ const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
+  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status", "vouchers"]);
@@ -315,3 +315,8 @@ assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "javascript:alert(1)" 
 }
 
 console.log("ui/app_test.js ok");
+
+// visit rules in the service save payload
+assert.deepEqual(visitRules("at_business", [{ label: "x", start: "08:00", end: "12:00" }]), { location: "at_business", arrival_windows: [] });
+assert.deepEqual(visitRules("at_customer", [{ label: " Morning ", start: "08:00 ", end: "12:00" }]),
+  { location: "at_customer", arrival_windows: [{ label: "Morning", start: "08:00", end: "12:00" }] });

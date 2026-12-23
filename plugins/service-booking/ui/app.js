@@ -37,6 +37,8 @@ const STRINGS = {
   depositPercent: "Deposit percent", depositAmount: "Or fixed deposit", noShowFee: "No-show fee", bookableOnline: "Bookable online",
   needsTest: "Needs a test visit", noTest: "No test visit", leadHours: "Test at least (hours) before", validDays: "Test valid (days)",
   minutes: "Minutes", price: "Price", sameAsPage: "as page",
+  where: "Where", atBusiness: "At your place", atCustomer: "At the customer's address",
+  arrivalWindows: "Arrival windows", windowLabel: "Label", windowFrom: "From", windowTo: "To", addWindow: "Add window", removeWindow: "Remove",
   statusHint: "Team and services come from your Team and Services pages.",
   payOnline: "Online payment: ", payTest: "Stripe test mode", payLive: "Stripe live mode", payOff: "not set up",
   upcoming: "Upcoming bookings", liveHolds: "Held slots", roomCount: "Rooms", linked: "has a page", unlinked: "no page",
@@ -1060,6 +1062,41 @@ async function openServices() {
   $("#panel-services").replaceChildren(...out);
 }
 
+const MAX_WINDOWS = 6;
+
+// visitRules is the where-part of a service save: the location, and for a
+// visit at the customer's address its arrival windows (blank rows dropped).
+function visitRules(location, windows) {
+  if (location !== "at_customer") return { location: "at_business", arrival_windows: [] };
+  const rows = windows.map((w) => ({ label: w.label.trim(), start: w.start.trim(), end: w.end.trim() }));
+  return { location, arrival_windows: rows };
+}
+
+// windowEditor lists the windows of a service with add and remove; rows()
+// reads them back.
+function windowEditor(initial, dis) {
+  const box = el("div", { className: "windows" });
+  const rows = [];
+  const add = (w) => {
+    const row = {
+      label: el("input", { type: "text", maxLength: 40, value: w.label, placeholder: STRINGS.windowLabel, disabled: dis }),
+      start: el("input", { type: "text", value: w.start, size: 5, placeholder: "08:00", disabled: dis }),
+      end: el("input", { type: "text", value: w.end, size: 5, placeholder: "12:00", disabled: dis }),
+    };
+    row.node = el("div", { className: "row" }, row.label, labelled(STRINGS.windowFrom, row.start), labelled(STRINGS.windowTo, row.end),
+      dis ? "" : button(STRINGS.removeWindow, () => { rows.splice(rows.indexOf(row), 1); box.replaceChildren(...rows.map((r) => r.node), more); }));
+    rows.push(row);
+  };
+  const more = dis ? "" : button(STRINGS.addWindow, () => {
+    if (rows.length >= MAX_WINDOWS) return;
+    add({ label: "", start: "", end: "" });
+    box.replaceChildren(...rows.map((r) => r.node), more);
+  });
+  for (const w of initial) add(w);
+  box.replaceChildren(...rows.map((r) => r.node), more);
+  return { node: box, rows: () => rows.map((r) => ({ label: r.label.value, start: r.start.value, end: r.end.value })) };
+}
+
 function serviceCard(s, all, rooms, staff, defaults) {
   const dis = !isOwner();
   const roomBoxes = rooms.map((r) => ({ r, box: el("input", { type: "checkbox", checked: s.resource_ids.includes(r.id), disabled: dis }) }));
@@ -1084,6 +1121,13 @@ function serviceCard(s, all, rooms, staff, defaults) {
   const lead = el("input", { type: "number", min: 0, max: 720, value: s.requires_lead_hours === null ? "" : String(s.requires_lead_hours), placeholder: `${defaults.test_lead_hours}`, disabled: dis });
   const valid = el("input", { type: "number", min: 1, max: 730, value: s.requires_valid_days === null ? "" : String(s.requires_valid_days), placeholder: `${defaults.test_valid_days}`, disabled: dis });
 
+  const where = select([["at_business", STRINGS.atBusiness], ["at_customer", STRINGS.atCustomer]], s.location || "at_business");
+  where.disabled = dis;
+  const windows = windowEditor(s.arrival_windows || [], dis);
+  const syncWhere = () => { windows.node.hidden = where.value !== "at_customer"; };
+  where.addEventListener("change", syncWhere);
+  syncWhere();
+
   const line = (label, ...controls) => el("div", { className: "row" }, el("strong", { textContent: label }), ...controls);
   const submit = () => run(async () => {
     const fixedCents = parseMoney(fixed.value, moneyExp());
@@ -1107,12 +1151,15 @@ function serviceCard(s, all, rooms, staff, defaults) {
       requires_service_id: needs.value, requires_lead_hours: needs.value ? parseCount(lead.value) : null,
       requires_valid_days: needs.value ? parseCount(valid.value) : null,
       resource_ids: roomBoxes.filter((x) => x.box.checked).map((x) => x.r.id), staff: staffOut,
+      ...visitRules(where.value, windows.rows()),
     });
     say(STRINGS.saved);
   });
   return el("div", { className: "box" },
     el("h2", { textContent: s.name }),
     text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents, moneyExp())}`}${s.active ? "" : " (page removed)"}`, "muted"),
+    line(STRINGS.where, where),
+    windows.node,
     line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
     line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
     line(STRINGS.buffer, buffer),
@@ -1283,7 +1330,7 @@ if (typeof module !== "undefined") {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
     paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
+    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
   };
 }
 
