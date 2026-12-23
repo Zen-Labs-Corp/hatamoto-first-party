@@ -249,7 +249,7 @@ The files `kit-schemas/<slug>.json` are bare schemas and `kit-schemas/<slug>.set
 |---|---|---|---|
 | `intake-page` | `kit-schemas/intake-page.json` and `kit-schemas/intake-page.settings.json` (`url_pattern` `/{path}`) | scaffold | this plugin; appendix |
 | `service`, `team-member`, `service-booking-page` | service-booking's `kit-schemas/` | clinic-ready | the team-member credential fields are named in service-booking section 28 |
-| `condition` | kit-owned, reference copy in `kits/clinic/schemas/condition.json` | kit | appendix; no plugin ships it |
+| `condition` | kit-owned, reference copy in `kits/clinic/contract/condition.json` | kit | appendix; no plugin ships it |
 | comments | off on every type | kit | |
 
 ## 19. Kit `clinic`
@@ -273,7 +273,7 @@ Vertical words are allowed here only. The kit is the first to use patient-intake
 | kit form `contact` | fields `name` (required), `email` (required), `phone` (optional), `message` (required, help "Please do not send health details here."); retention 365 days, no IP, success message only | kit | `kit.forms` format of core |
 | validity | a starter form's `valid_months` is how long a completed form counts for a returning person ("No changes") | kit | 12, and 6 for `talking-therapy` |
 
-The directory `kits/clinic/` holds only `schemas/condition.json` until the kit part adds `kits/clinic/kit.json`. `scripts/check-kit.sh` step 1 ("only kit.json and docs") then fails on that file unless the kit part adds a `clinic)` allow case, as `tours)` allows `contract/tour.json`, together with its own contract check; or it moves the file.
+The directory `kits/clinic/` holds only `contract/condition.json` until the kit part adds `kits/clinic/kit.json`. It is not under `schemas/` because `kit pack` copies a top-level `schemas/` directory and core refuses a kit package that holds a directory; `contract/` is left out, as in `kits/tours`. `scripts/check-kit.sh` step 1 allows the file in the `clinic` kit only.
 
 ## 20. Renamed
 

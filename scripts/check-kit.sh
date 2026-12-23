@@ -124,14 +124,15 @@ pending=$(for p in "${plugs[@]}"; do
 done | jq -cs .)
 
 # 1. files: only what core allows in a kit directory (core packs only kit.json and docs; kits/dealer, kits/directory and kits/jobs
-# also carry their contract sources as flat files, and kits/tours carries contract/tour.json and contract/guide.json,
-# which `kit pack` leaves out)
+# also carry their contract sources as flat files, kits/tours carries contract/tour.json and contract/guide.json, and
+# kits/clinic carries contract/condition.json, which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
   directory) allow="$allow|CONTRACT\.md|forms\.md|listing\.schema\.json|category\.schema\.json|area\.schema\.json|check-contract\.sh" ;;
   jobs) allow="$allow|CONTRACT\.md|listing\.schema\.json|company\.schema\.json|forms\.json|check-contract\.sh" ;;
   tours) allow="$allow|contract/tour\.json|contract/guide\.json|check-contract\.sh" ;;
+  clinic) allow="$allow|contract/condition\.json|check-contract\.sh" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')
@@ -217,6 +218,12 @@ done
 # kit-schemas/<slug>.settings.json holds settings the kit entry must carry
 # (e.g. {"url_pattern":"/products/{slug}"}): each key must equal the entry's
 # .settings key, so a kit cannot drift from the page paths the plugin serves.
+# own_settings lists the keys a kit's own contract moves (a type's address is not a plugin
+# page path: the plugin reads entry paths from core); every other key stays the plugin's.
+own_settings=""
+case $name in
+  clinic) own_settings="service.url_pattern service.archive_path team-member.url_pattern team-member.archive_path" ;;
+esac
 for p in "${plugs[@]}"; do
   for f in "plugins/$p"/kit-schemas/*.json; do
     [ -f "$f" ] || continue
@@ -232,6 +239,7 @@ for p in "${plugs[@]}"; do
     [ -f "$sf" ] || continue
     jq -e 'type == "object"' "$sf" >/dev/null 2>&1 || { probs+="$p: $sf is not a JSON object"$'\n'; continue; }
     while IFS=$'\t' read -r key want; do
+      [[ " $own_settings " == *" $s.$key "* ]] && continue
       got=$(jq -c --arg s "$s" --arg key "$key" '[.schemas[]? | objects | select(.slug == $s) | .settings[$key]?] | first // "(unset)"' "$k")
       [ "$got" = "$want" ] || probs+="$p: kit schema $s $key is $got, want $want"$'\n'
     done < <(jq -r 'to_entries[] | [.key, (.value | tojson)] | @tsv' "$sf")

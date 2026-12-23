@@ -114,6 +114,23 @@ mkdir "$r/kits/tours/contract"; touch "$r/kits/tours/contract/"{tour,guide}.json
 if (cd "$r" && scripts/check-kit.sh kits/tours >/dev/null 2>&1); then echo "ok   tours contract files pass"; else echo "FAIL tours contract files refused"; fails=$((fails + 1)); fi
 touch "$r/kits/tours/contract/other.json"
 if out=$(cd "$r" && scripts/check-kit.sh kits/tours 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL tours other contract file passed"; fails=$((fails + 1)); else echo "ok   tours other contract file refused"; fi
+
+# clinic: the schema file kit pack leaves out, and the type addresses its own contract moves
+fixture; mv "$r/kits/hn" "$r/kits/clinic"; jq '.name = "clinic"' "$r/kits/clinic/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/clinic/kit.json"
+mkdir "$r/kits/clinic/contract"; touch "$r/kits/clinic/contract/condition.json" "$r/kits/clinic/check-contract.sh"
+if out=$(cd "$r" && scripts/check-kit.sh kits/clinic 2>&1); then echo "ok   clinic contract files pass"; else echo "FAIL clinic contract files refused: $out"; fails=$((fails + 1)); fi
+touch "$r/kits/clinic/contract/other.json"
+if out=$(cd "$r" && scripts/check-kit.sh kits/clinic 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL clinic other schema file passed"; fails=$((fails + 1)); else echo "ok   clinic other schema file refused"; fi
+fixture; mkdir "$r/kits/hn/contract"; touch "$r/kits/hn/contract/condition.json"; expect_fail "condition.json outside kits/clinic" 'FAIL  files'
+tsvc='.schemas += [{"slug":"service","name":"Treatments","schema":$s[0],"settings":{"url_pattern":"/treatments/{slug}","archive_path":"/treatments"}}]'
+svcschema() { mkdir -p "$r/plugins/hn/kit-schemas" && cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/service.json"; echo '{"url_pattern":"/services/{slug}","archive_path":"/services"}' >"$r/plugins/hn/kit-schemas/service.settings.json"; }
+fixture; svcschema; kmutate "$tsvc"; expect_fail "own type address in another kit" 'kit schema service url_pattern is "/treatments/{slug}", want "/services/{slug}"'
+fixture; svcschema; kmutate "$tsvc"; mv "$r/kits/hn" "$r/kits/clinic"; jq '.name = "clinic"' "$r/kits/clinic/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/clinic/kit.json"
+if (cd "$r" && scripts/check-kit.sh kits/clinic >/dev/null 2>&1); then echo "ok   clinic own type address passes"; else echo "FAIL clinic own type address refused"; fails=$((fails + 1)); fi
+fixture; svcschema; kmutate "$tsvc"; mv "$r/kits/hn" "$r/kits/clinic"; jq '.name = "clinic"' "$r/kits/clinic/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/clinic/kit.json"
+cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/other-page.json"; echo '{"url_pattern":"/{path}"}' >"$r/plugins/hn/kit-schemas/other-page.settings.json"
+jq --slurpfile s plugins/cart/kit-schemas/product.json '.schemas += [{"slug":"other-page","name":"Other","schema":$s[0],"settings":{"url_pattern":"/x/{slug}"}}]' "$r/kits/clinic/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/clinic/kit.json"
+if out=$(cd "$r" && scripts/check-kit.sh kits/clinic 2>&1) || ! grep -q 'kit schema other-page url_pattern is "/x/{slug}", want "/{path}"' <<<"$out"; then echo "FAIL clinic unlisted key passed: $out"; fails=$((fails + 1)); else echo "ok   clinic unlisted settings key still enforced"; fi
 fixture; mutate '.plugins[0].grant = ["site.scripts"]'; expect_fail "care permission in a grant list" 'FAIL  grants'
 fixture; sed -i 's/site[.]scripts/the script permission/g' "$r/kits/hn/README.md"; expect_fail "care permission not in the README" 'FAIL  grants'
 
