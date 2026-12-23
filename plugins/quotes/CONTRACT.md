@@ -122,7 +122,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 |---|---|---|---|
 | `001_requests.sql` | `customers`, `requests`, `request_events` | scaffold | unique `(form_id, submission_id)` on `requests`; `requests` keep `submission_id` and `photo_count` only (photos stay in core forms) |
 | `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions` |
-| `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events` |
+| `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 24 hours, so a session with more than 5 minutes left is reused) |
 | `004_aftercare.sql` | `review_requests` | aftercare | |
 | quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send) |
 | version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance |
@@ -142,7 +142,7 @@ All hooks fail open: a hook never fails a render or a request because of its own
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
-| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; the manifest `render_page.sections` lists `quotes_quote` and `quotes_coverage_result` |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest does not use `render_page.sections` (it needs `sdk` 0.32 or later, the contract fixes `^0.30`) |
 | `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
 
 ## 11. Sections and CSS hooks
