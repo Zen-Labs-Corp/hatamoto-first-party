@@ -409,7 +409,8 @@ function paintQuote(box) {
   const { doc, draft } = qs;
   const touch = () => { qs.dirty = true; };
   const parts = [el("h2", { textContent: quoteTitle(doc) })];
-  if (doc.mailed_at) parts.push(p(STRINGS.mailedAt(stamp(doc.mailed_at)), "muted"));
+  const mailedLatest = doc.mailed_at && doc.latest && doc.mailed_version === doc.latest.version;
+  if (mailedLatest) parts.push(p(STRINGS.mailedAt(stamp(doc.mailed_at)), "muted"));
   else if (doc.latest && !doc.draft) parts.push(p(STRINGS.notMailed, "muted"));
 
   const valid = el("input", { type: "date", value: draft.validUntil });
