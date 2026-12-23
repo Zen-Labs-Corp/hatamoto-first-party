@@ -375,3 +375,36 @@ func TestImportApplyQueuedItemExpires(t *testing.T) {
 		t.Errorf("an expired import wrote %d variants to a later product", n)
 	}
 }
+
+// An item the run skipped, or the owner dropped in the changeset review, stays
+// queued for ever. Once its window is over it must not block the later batches,
+// and reading the page again must not restart that window.
+func TestImportGetSettledBatchDoesNotBlockTheNext(t *testing.T) {
+	e := openApply(t)
+	e.listSlugs()
+	stageOnly(t, testImportID)
+	if _, err := dbExecN(`UPDATE import_items SET batch = CASE WHEN slug IN ('canvas-tote', 'wool-socks') THEN 1 ELSE 2 END WHERE import_id = $1`, testImportID); err != nil {
+		t.Fatal(err)
+	}
+	batchOf := func(m map[string]any) float64 {
+		n, _ := m["next"].(map[string]any)
+		b, _ := n["batch"].(float64)
+		return b
+	}
+	if b := batchOf(importGet(t)); b != 1 {
+		t.Fatalf("offered batch %v, want 1", b)
+	}
+	if b := batchOf(importGet(t)); b != 1 {
+		t.Fatalf("a batch inside its window was replaced by batch %v", b)
+	}
+	old := stamp(now().Add(-queueWindow - time.Hour))
+	if _, err := dbExecN(`UPDATE import_items SET queued_at = $2::timestamptz WHERE import_id = $1 AND batch = 1 AND state = 'queued'`, testImportID, old); err != nil {
+		t.Fatal(err)
+	}
+	if b := batchOf(importGet(t)); b != 2 {
+		t.Fatalf("offered batch %v after batch 1 settled, want 2", b)
+	}
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE batch = 1 AND queued_at > $1::timestamptz`, old); n != 0 {
+		t.Errorf("reading the page restarted the window of %d expired items", n)
+	}
+}

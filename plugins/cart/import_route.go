@@ -251,11 +251,14 @@ func skippedOrEmpty(s []importSkip) []importSkip {
 	return s
 }
 
-// sqlImportState reads the newest import: its counts and its batches.
+// sqlImportState reads the newest import: its counts and its batches. $1 is
+// the oldest queued_at that still counts. An item is settled once it is applied,
+// dropped, or queued longer ago than that (the owner skipped or dropped it, or
+// never published), so one such item does not block the later batches.
 const sqlImportState = `WITH cur AS (
   SELECT import_id FROM import_items ORDER BY created_at DESC, position LIMIT 1
 ), per AS (
-  SELECT batch, count(*) AS items, count(*) FILTER (WHERE state IN ('applied', 'dropped')) AS applied
+  SELECT batch, count(*) AS items, count(*) FILTER (WHERE state IN ('applied', 'dropped') OR (state = 'queued' AND queued_at < $1::timestamptz)) AS applied
   FROM import_items WHERE import_id = (SELECT import_id FROM cur) GROUP BY batch
 )
 SELECT jsonb_build_object(
@@ -283,7 +286,7 @@ func serveImportGet(r sdk.HTTPRequest) sdk.HTTPResponse {
 			Applied int `json:"applied"`
 		} `json:"batches"`
 	}
-	if err := dbJSON(sqlImportState, &st); err != nil {
+	if err := dbJSON(sqlImportState, &st, queueCutoff()); err != nil {
 		logStep("import state", err)
 		return unavailable()
 	}

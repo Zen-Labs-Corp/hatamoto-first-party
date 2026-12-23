@@ -26,13 +26,14 @@ type stagedItem struct {
 
 // sqlImportQueue queues the staged items of batch $2 of import $1 whose slug
 // is not in $3 (the slugs that name an entry now), and drops the staged
-// items whose slug is. A queued item stays queued; its window restarts at $4.
+// items whose slug is. A queued item stays queued and keeps its window, so a
+// batch that is read again is not offered for ever.
 const sqlImportQueue = `WITH ex AS (SELECT jsonb_array_elements_text($3::jsonb) AS slug), drop_ AS (
   UPDATE import_items SET state = 'dropped' WHERE import_id = $1 AND batch = $2::int AND state = 'staged'
     AND slug IN (SELECT slug FROM ex) RETURNING 1
 )
 UPDATE import_items SET state = 'queued', queued_at = $4::timestamptz
-WHERE import_id = $1 AND batch = $2::int AND state IN ('staged', 'queued') AND slug NOT IN (SELECT slug FROM ex)`
+WHERE import_id = $1 AND batch = $2::int AND state = 'staged' AND slug NOT IN (SELECT slug FROM ex)`
 
 // sqlImportQueuedSlugs lists the slugs queued since $1, in import order.
 const sqlImportQueuedSlugs = `SELECT COALESCE(jsonb_agg(slug ORDER BY created_at, position), '[]'::jsonb)
