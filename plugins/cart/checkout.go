@@ -50,7 +50,9 @@ type basketLine struct {
 type basket struct {
 	Lines      []basketLine
 	Items      int64
-	Confirms   []string // each distinct confirm_text, in cart order
+	Discount   int64            // the items discount; set by the caller after discountFor
+	Applied    cartmath.Applied // the discount behind Discount
+	Confirms   []string         // each distinct confirm_text, in cart order
 	PickupOnly bool
 }
 

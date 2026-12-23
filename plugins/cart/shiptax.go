@@ -13,8 +13,9 @@ const (
 	maxPostcodeInput = 20
 )
 
-// itemsBasis is the value shipping rates and free_over are priced on.
-func itemsBasis(b basket) int64 { return b.Items }
+// itemsBasis is the value shipping rates and free_over are priced on: the
+// items after the discount (plan D14).
+func itemsBasis(b basket) int64 { return b.Items - b.Discount }
 
 // basketBasis is what a rate is priced on for a live basket: the items value
 // and the weight of every line (a missing weight counts 0).
