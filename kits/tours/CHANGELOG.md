@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+The Private tours page now holds a live enquiry form, Private tour enquiry (name, email, phone, preferred date,
+group size and message), in place of the placeholder text; the kit now needs Hatamoto with sdk ^0.32 (kit forms).
+The README tells you to grant builder.island to event-tickets before the Book a time widget works, and how to grant
+it after applying, and counts 10 pages plus the Tours and Guides lists.
+
 ## 0.1.0
 
 First release. Sets a site up for a tour operator: event-tickets 0.7 (times with places, booking, online cancel and
