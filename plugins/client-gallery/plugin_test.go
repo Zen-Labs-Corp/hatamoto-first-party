@@ -93,6 +93,9 @@ func TestPublicAndLaterRoutes404(t *testing.T) {
 	}
 	n := 0
 	for _, r := range m.Routes {
+		if r.Method == "POST" && (r.Path == "/door/{code}" || r.Path == "/find") {
+			continue // built: door_test.go, find_test.go
+		}
 		if !r.Public && !later[r.Method+" "+r.Path] {
 			continue
 		}
@@ -106,7 +109,7 @@ func TestPublicAndLaterRoutes404(t *testing.T) {
 			t.Errorf("%s %s: status %d err %v", r.Method, r.Path, res.Status, err)
 		}
 	}
-	if n != 18 {
-		t.Errorf("checked %d routes, want 18", n)
+	if n != 16 {
+		t.Errorf("checked %d routes, want 16", n)
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 // seedLockGallery inserts a bare gallery row and returns its id.
@@ -119,5 +121,40 @@ func TestPGReserveWindowAndRefund(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT min(fails) FROM cg_door_fails WHERE gallery_id = $1`, id); n != 0 {
 		t.Errorf("refund went below 0: %d", n)
+	}
+}
+
+// TestPGDoorRouteRace checks 50 parallel wrong posts to the door route run argon2 at most 10 times, and a right password inside the window answers view=wait.
+func TestPGDoorRouteRace(t *testing.T) {
+	e := openPG(t)
+	id := seedLockGallery(t, e, "lockrte001")
+	hash, err := hashSecret("right horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE cg_galleries SET password_hash = $2 WHERE id = $1`, id, hash)
+	var runs atomic.Int64
+	orig := checkSecret
+	t.Cleanup(func() { checkSecret = orig })
+	checkSecret = func(stored, secret string) bool { runs.Add(1); return verifySecret(stored, secret) }
+	post := func(body string) string {
+		res, err := serve(sdk.HTTPRequest{Method: "POST", Pattern: "/door/{code}", PathValues: map[string]string{"code": "lockrte001"},
+			Body: body, Headers: map[string]string{"content-type": "application/x-www-form-urlencoded"}})
+		if err != nil {
+			t.Error(err)
+		}
+		return res.Headers["Location"]
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); post("password=wrong") }()
+	}
+	wg.Wait()
+	if runs.Load() > 10 {
+		t.Errorf("argon2 ran %d times, want at most 10", runs.Load())
+	}
+	if loc := post("password=right+horse"); loc != "/g/lockrte001?view=wait" {
+		t.Errorf("right password inside the window: %q", loc)
 	}
 }

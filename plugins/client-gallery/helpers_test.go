@@ -45,6 +45,8 @@ type fakeHost struct {
 	// entities answers entities.create|update|delete; nil uses the default stub.
 	entities func(fn string, args map[string]any) (string, error)
 	created  int
+	mailErr  error // mail.send error
+	signErr  error // media.sign error
 }
 
 // newFakeHost installs a fake callHost for the test.
@@ -92,6 +94,24 @@ func (h *fakeHost) host(fn string, args, out any) error {
 			return h.mediaErr
 		}
 		return jsonInto(h.mediaPage(raw), out)
+	case sdk.FnMailSend:
+		h.calls = append(h.calls, c)
+		if h.mailErr != nil {
+			return h.mailErr
+		}
+		return jsonInto(`{"sent":1}`, out)
+	case sdk.FnMediaSign:
+		h.calls = append(h.calls, c)
+		if h.signErr != nil {
+			return h.signErr
+		}
+		links := []map[string]any{}
+		ids, _ := raw["ids"].([]any)
+		for _, id := range ids {
+			links = append(links, map[string]any{"id": id, "url": "/-/pm/t-" + id.(string), "expires_at": "2030-01-01T00:00:00Z"})
+		}
+		b, _ := json.Marshal(links)
+		return jsonInto(string(b), out)
 	case sdk.FnEntitiesCreate, sdk.FnEntitiesUpdate, sdk.FnEntitiesDelete:
 		h.calls = append(h.calls, c)
 		answer := h.entities
@@ -162,6 +182,22 @@ func (h *fakeHost) fnCalls(fn string) []call {
 		}
 	}
 	return out
+}
+
+// count returns how many times fn was called.
+func (h *fakeHost) count(fn string) int { return len(h.fnCalls(fn)) }
+
+// publicPost runs a public form post through serve.
+func publicPost(t *testing.T, pattern string, pathValues map[string]string, body string, cookies map[string]string, addrKey string) sdk.HTTPResponse {
+	t.Helper()
+	res, err := serve(sdk.HTTPRequest{
+		Method: http.MethodPost, Path: pattern, Pattern: pattern, PathValues: pathValues, Body: body, Cookies: cookies, AddrKey: addrKey,
+		Headers: map[string]string{"content-type": "application/x-www-form-urlencoded"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
 }
 
 // noCalls fails the test when any host call was made.
