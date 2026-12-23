@@ -39,7 +39,7 @@ func TestPGCollectionsStore(t *testing.T) {
 	if err := writeMembers("knit", `[]`); err != nil {
 		t.Fatalf("upsert twice: %v", err)
 	}
-	items, fresh, ok, err := readMembers("knit")
+	items, fresh, ok, err := readMembersRaw("knit")
 	if err != nil || !ok || len(items) != 0 {
 		t.Fatalf("members: %v %v %v", items, ok, err)
 	}
@@ -132,7 +132,7 @@ func TestPGMembersClaimIsSingleFlight(t *testing.T) {
 			t.Fatalf("claim %d = %v %v, want %v", i, res.Claimed, err, want)
 		}
 	}
-	if _, _, ok, err := readMembers("knit"); err != nil || ok {
+	if _, _, ok, err := readMembersRaw("knit"); err != nil || ok {
 		t.Errorf("a placeholder read as a row: %v %v", ok, err)
 	}
 	if counts, err := memberCounts(); err != nil || len(counts) != 0 {
@@ -144,7 +144,7 @@ func TestPGMembersClaimIsSingleFlight(t *testing.T) {
 	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now()), int64(0)); err != nil {
 		t.Fatal(err)
 	}
-	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
+	if _, fresh, ok, err := readMembersRaw("knit"); err != nil || !ok || !fresh {
 		t.Errorf("walked row: ok %v fresh %v %v", ok, fresh, err)
 	}
 	var fresh []string
@@ -168,7 +168,7 @@ func TestPGStaleMarkDuringWalkSurvives(t *testing.T) {
 		if err := dbExec(sqlMembersUpsert, slug, `[]`, stamp(now()), gens[slug]); err != nil {
 			t.Fatal(err)
 		}
-		if _, fresh, ok, err := readMembers(slug); err != nil || !ok || fresh {
+		if _, fresh, ok, err := readMembersRaw(slug); err != nil || !ok || fresh {
 			t.Errorf("%s: a stale mark made during the walk was cleared (ok %v fresh %v %v)", slug, ok, fresh, err)
 		}
 	}
@@ -179,7 +179,7 @@ func TestPGStaleMarkDuringWalkSurvives(t *testing.T) {
 	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now()), gens["knit"]); err != nil {
 		t.Fatal(err)
 	}
-	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
+	if _, fresh, ok, err := readMembersRaw("knit"); err != nil || !ok || !fresh {
 		t.Errorf("a walk begun after the mark left the row stale: ok %v fresh %v %v", ok, fresh, err)
 	}
 	// Marking a row that is stale already still moves its generation on.
@@ -200,7 +200,7 @@ func TestPGCollectionUpdateMarksItsCacheStale(t *testing.T) {
 	if err := writeMembers("knit", `[{"id":"p1"}]`); err != nil {
 		t.Fatal(err)
 	}
-	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
+	if _, fresh, ok, err := readMembersRaw("knit"); err != nil || !ok || !fresh {
 		t.Fatalf("seeded row: ok %v fresh %v %v", ok, fresh, err)
 	}
 	var res struct {
@@ -213,13 +213,13 @@ func TestPGCollectionUpdateMarksItsCacheStale(t *testing.T) {
 	if err := dbJSON(sqlCollectionUpdate, &res, args("2026-01-01T00:00:00Z")...); err != nil || res.Done {
 		t.Fatalf("stale token saved: %v %v", res.Done, err)
 	}
-	if _, fresh, _, _ := readMembers("knit"); !fresh {
+	if _, fresh, _, _ := readMembersRaw("knit"); !fresh {
 		t.Error("a refused save made the cache stale")
 	}
 	if err := dbJSON(sqlCollectionUpdate, &res, args("2027-01-01T10:00:00Z")...); err != nil || !res.Done {
 		t.Fatalf("save: %v %v", res.Done, err)
 	}
-	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || fresh {
+	if _, fresh, ok, err := readMembersRaw("knit"); err != nil || !ok || fresh {
 		t.Errorf("after the save the old members are still fresh: ok %v fresh %v %v", ok, fresh, err)
 	}
 }
@@ -237,7 +237,55 @@ func TestPGWalkEndingAfterDeleteLeavesNoRow(t *testing.T) {
 	if err := dbExec(sqlMembersUpsert, "gone", `[{"id":"p1"}]`, stamp(now()), gens["gone"]); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, err := readMembers("gone"); err != nil || ok {
+	if _, _, ok, err := readMembersRaw("gone"); err != nil || ok {
 		t.Errorf("an orphan row came back: ok %v %v", ok, err)
+	}
+}
+
+// readMembersRaw reads the row of slug without the instance cache: ok is false
+// without a row, fresh false for a stale or old row.
+func readMembersRaw(slug string) (items []memberSummary, fresh, ok bool, err error) {
+	row, err := readMembersRow(slug)
+	if err != nil || row == nil {
+		return nil, false, false, err
+	}
+	return row.Items, row.Fresh, true, nil
+}
+
+func TestMembersVersionPG(t *testing.T) {
+	openPG(t)
+	version := func() *string {
+		t.Helper()
+		var v *string
+		if err := dbJSON(sqlMembersVersion, &v, "knit"); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if err := dbJSON(sqlMembersClaim, &struct{}{}, "knit"); err != nil {
+		t.Fatal(err)
+	}
+	if v := version(); v != nil {
+		t.Fatalf("a placeholder has version %q", *v)
+	}
+	if err := writeMembers("knit", `[]`); err != nil {
+		t.Fatal(err)
+	}
+	first := version()
+	if first == nil || *first == "" {
+		t.Fatalf("written row version = %v", first)
+	}
+	if err := writeMembers("knit", `[]`); err != nil {
+		t.Fatal(err)
+	}
+	second := version()
+	if second == nil || *second == *first {
+		t.Fatalf("an upsert kept version %v", second)
+	}
+	if err := markCollectionsStale(); err != nil {
+		t.Fatal(err)
+	}
+	if third := version(); third == nil || *third == *second {
+		t.Fatalf("a stale mark kept version %v", third)
 	}
 }

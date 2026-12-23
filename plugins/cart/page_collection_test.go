@@ -18,6 +18,7 @@ type collectionPageHost struct {
 	stale  bool // cache rows are stale
 	taken  bool // another request holds the claim of every missing cache
 	fail   bool
+	ver    int // row version of the cached rows; bump it when they change
 }
 
 func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionPageHost {
@@ -73,11 +74,16 @@ func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionP
 			}
 			raw, _ := json.Marshal(counts)
 			return string(raw), nil
+		case sqlMembersVersion:
+			if !h.cached[c.args[0].(string)] {
+				return "null", nil
+			}
+			return fmt.Sprintf("%q", fmt.Sprint(h.ver)), nil
 		case sqlMembersRead:
 			if !h.cached[c.args[0].(string)] {
 				return "null", nil
 			}
-			raw, _ := json.Marshal(map[string]any{"items": members, "fresh": !h.stale})
+			raw, _ := json.Marshal(map[string]any{"items": members, "ver": fmt.Sprint(h.ver), "fresh": !h.stale})
 			return string(raw), nil
 		case sqlMembersClaim:
 			return fmt.Sprintf(`{"claimed":%v}`, !h.cached[c.args[0].(string)] && !h.taken), nil
@@ -294,11 +300,54 @@ func TestCollectionsPageCallBudget(t *testing.T) {
 	if h.entityCalls > collectionPageSize {
 		t.Errorf("entities.get = %d", h.entityCalls)
 	}
-	if n := len(h.calls) + len(h.variantCalls); n > 6 {
+	if n := len(h.calls) + len(h.variantCalls); n > 7 {
 		t.Errorf("statements = %d", n)
 	}
 	if h.listCalls != 0 {
 		t.Errorf("walks = %d", h.listCalls)
+	}
+	// A second view of the unchanged row reads the version, not the items.
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	if n := h.statements(sqlMembersRead); n != 0 {
+		t.Errorf("second view read the items %d times", n)
+	}
+	if n := h.statements(sqlMembersVersion); n != 1 {
+		t.Errorf("second view version reads = %d", n)
+	}
+}
+
+func TestCollectionsPageRereadsOnNewVersion(t *testing.T) {
+	h := newCollectionPageHost(t, 10, summer(true))
+	h.cached["summer"] = true
+	q := map[string]string{"c": "summer"}
+	runFilter(t, collectionsPageIn("/collections", q))
+	h.ver++
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", q))
+	if n := h.statements(sqlMembersRead); n != 1 {
+		t.Errorf("items reads after a version change = %d, want 1", n)
+	}
+}
+
+func TestMembersServeStaleCopyOnReadError(t *testing.T) {
+	h := newCollectionPageHost(t, 10, summer(true))
+	h.cached["summer"] = true
+	if items, ok, err := readMembers("summer"); err != nil || !ok || len(items) != 10 {
+		t.Fatalf("first read: %d %v %v", len(items), ok, err)
+	}
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"} }
+	h.logs = nil
+	items, ok, err := readMembers("summer")
+	if err != nil || !ok || len(items) != 10 {
+		t.Errorf("stale copy: %d %v %v", len(items), ok, err)
+	}
+	if len(h.logs) != 1 {
+		t.Errorf("logs = %v", h.logs)
+	}
+	resetMembersCache()
+	if _, _, err := readMembers("summer"); err == nil {
+		t.Error("no copy and a failing read must fail")
 	}
 }
 

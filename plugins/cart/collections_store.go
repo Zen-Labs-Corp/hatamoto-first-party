@@ -40,8 +40,13 @@ const sqlCollectionsAll = `SELECT COALESCE(jsonb_agg(` + collectionColumns + ` O
 // sqlMembersRead reads the cache row of slug $1: null without a row, else the
 // items and whether the row is fresh (not stale, computed after $2). A
 // placeholder (see sqlMembersClaim) is no row.
-const sqlMembersRead = `SELECT COALESCE((SELECT jsonb_build_object('items', m.items, 'fresh', NOT m.stale AND m.computed_at > $2::timestamptz)
+const sqlMembersRead = `SELECT COALESCE((SELECT jsonb_build_object('items', m.items, 'ver', m.xmin::text, 'fresh', NOT m.stale AND m.computed_at > $2::timestamptz)
   FROM collection_members m WHERE m.slug = $1 AND m.computed_at > '` + pendingAt + `'::timestamptz), 'null'::jsonb)`
+
+// sqlMembersVersion reads the row version of the cache row of slug $1: null
+// without a row (a placeholder is no row), else the xmin text. Any UPDATE of
+// the row changes it, so an equal version means the same items.
+const sqlMembersVersion = `SELECT COALESCE((SELECT to_jsonb(m.xmin::text) FROM collection_members m WHERE m.slug = $1 AND m.computed_at > '` + pendingAt + `'::timestamptz), 'null'::jsonb)`
 
 // sqlMembersClaim takes the right to build the first cache of slug $1: it
 // inserts a stale, empty placeholder row, and only one caller can. {claimed}
@@ -139,20 +144,57 @@ func readCollections(publishedOnly bool) ([]collection, error) {
 	return append([]collection{builtinAll()}, rows...), nil
 }
 
-// readMembers reads the cache of slug. ok is false without a row; fresh is
-// false for a stale row or one older than membersMaxAge.
-func readMembers(slug string) (items []memberSummary, fresh, ok bool, err error) {
-	var row *struct {
-		Items []memberSummary `json:"items"`
-		Fresh bool            `json:"fresh"`
+// readMembers reads the members of slug; ok is false without a row. The
+// decoded list is kept per instance and checked against the row version on
+// each call, so an unchanged row costs one small statement. If a read fails
+// while a copy is held, the copy is served and the failure logged. The
+// returned slice is shared and READ-ONLY: clone it before sorting or filtering.
+func readMembers(slug string) (items []memberSummary, ok bool, err error) {
+	cached, have := cachedVersion(slug)
+	var ver *string
+	if err := dbJSON(sqlMembersVersion, &ver, slug); err != nil {
+		return staleCopy(cached, have, err)
 	}
-	if err := dbJSON(sqlMembersRead, &row, slug, stamp(now().Add(-membersMaxAge))); err != nil {
-		return nil, false, false, err
+	if ver == nil {
+		return nil, false, nil
+	}
+	if have && cached.ver == *ver {
+		return cached.items, true, nil
+	}
+	row, err := readMembersRow(slug)
+	if err != nil {
+		return staleCopy(cached, have, err)
 	}
 	if row == nil {
-		return nil, false, false, nil
+		return nil, false, nil
 	}
-	return row.Items, row.Fresh, true, nil
+	storeMembers(slug, row.Ver, row.Items)
+	return row.Items, true, nil
+}
+
+// staleCopy answers a failed read with the held copy, if any.
+func staleCopy(e membersEntry, have bool, err error) ([]memberSummary, bool, error) {
+	if !have {
+		return nil, false, err
+	}
+	logStep("collection cache stale copy", err)
+	return e.items, true, nil
+}
+
+// membersRow is the answer of sqlMembersRead.
+type membersRow struct {
+	Items []memberSummary `json:"items"`
+	Ver   string          `json:"ver"`
+	Fresh bool            `json:"fresh"`
+}
+
+// readMembersRow reads the row of slug with its items: nil without a row.
+func readMembersRow(slug string) (*membersRow, error) {
+	var row *membersRow
+	if err := dbJSON(sqlMembersRead, &row, slug, stamp(now().Add(-membersMaxAge))); err != nil {
+		return nil, err
+	}
+	return row, nil
 }
 
 // computeMembers evaluates the collections in one walk of the catalogue. A
@@ -276,7 +318,7 @@ func markCollectionsStale() error { return dbExec(sqlMembersStaleAll) }
 // viewWalkBudget; the others, and a walk that gives up, get
 // errCollectionPending and leave the placeholder to the cron.
 func membersFor(c collection, cur string) ([]memberSummary, error) {
-	items, _, ok, err := readMembers(c.Slug)
+	items, ok, err := readMembers(c.Slug)
 	if err != nil || ok {
 		return items, err
 	}
@@ -287,7 +329,7 @@ func membersFor(c collection, cur string) ([]memberSummary, error) {
 // catalogue: a collection with no usable row gets errCollectionPending, and
 // the maintain cron builds the row.
 func cachedMembers(c collection) ([]memberSummary, error) {
-	items, _, ok, err := readMembers(c.Slug)
+	items, ok, err := readMembers(c.Slug)
 	if err == nil && !ok {
 		err = errCollectionPending
 	}

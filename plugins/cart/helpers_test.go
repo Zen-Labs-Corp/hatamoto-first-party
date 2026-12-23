@@ -59,7 +59,8 @@ type fakeHost struct {
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	resetMembersCache()
+	t.Cleanup(func() { callHost = orig; resetMembersCache() })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		sql, _ := a["sql"].(string)
