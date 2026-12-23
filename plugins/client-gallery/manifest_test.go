@@ -95,3 +95,82 @@ func TestContractNames(t *testing.T) {
 		}
 	}
 }
+
+// TestRoutesMatchContract pins section 6 of CONTRACT.md.
+func TestRoutesMatchContract(t *testing.T) {
+	m := readManifest(t)
+	type key struct{ method, path string }
+	got := map[key]sdk.Route{}
+	for _, r := range m.Routes {
+		got[key{r.Method, r.Path}] = r
+	}
+	both := []string{"owner", "editor"}
+	want := []struct {
+		method, path string
+		public       bool
+		roles        []string
+	}{
+		{"POST", "/door/{code}", true, nil},
+		{"POST", "/pick/{code}", true, nil},
+		{"POST", "/note/{code}", true, nil},
+		{"POST", "/send/{code}", true, nil},
+		{"POST", "/download/{code}", true, nil},
+		{"POST", "/find", true, nil},
+		{"GET", "/unsubscribe/{token}", true, nil},
+		{"POST", "/unsubscribe/{token}", true, nil},
+		{"GET", "/admin/galleries", false, both},
+		{"POST", "/admin/galleries", false, both},
+		{"GET", "/admin/galleries/{id}", false, both},
+		{"POST", "/admin/galleries/{id}", false, both},
+		{"POST", "/admin/galleries/{id}/delete", false, both},
+		{"GET", "/admin/folders", false, both},
+		{"GET", "/admin/galleries/{id}/preview", false, both},
+		{"GET", "/admin/galleries/{id}/picks", false, both},
+		{"GET", "/admin/galleries/{id}/picks.csv", false, both},
+		{"POST", "/admin/galleries/{id}/picks/reopen", false, both},
+		{"POST", "/admin/galleries/{id}/invite", false, both},
+		{"POST", "/admin/galleries/{id}/extend", false, both},
+		{"POST", "/admin/galleries/{id}/close", false, both},
+		{"POST", "/admin/galleries/{id}/reopen", false, both},
+		{"GET", "/admin/galleries/{id}/activity", false, both},
+		{"POST", "/admin/galleries/{id}/visitors/{visitor}/delete", false, nil},
+		{"POST", "/admin/galleries/{id}/data/delete", false, nil},
+	}
+	for _, w := range want {
+		r, ok := got[key{w.method, w.path}]
+		if !ok {
+			t.Errorf("missing route %s %s", w.method, w.path)
+			continue
+		}
+		if r.Public != w.public || !slices.Equal(r.Roles, w.roles) {
+			t.Errorf("%s %s: public=%v roles=%v, want public=%v roles=%v", w.method, w.path, r.Public, r.Roles, w.public, w.roles)
+		}
+	}
+	if len(m.Routes) != len(want) || len(want) != 25 {
+		t.Errorf("routes = %d, want 25", len(m.Routes))
+	}
+}
+
+// TestUIAndLimits pins the admin page and the route time budget.
+func TestUIAndLimits(t *testing.T) {
+	m := readManifest(t)
+	if m.UI == nil || m.UI.Title != "Client galleries" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
+		t.Errorf("ui = %+v", m.UI)
+	}
+	b, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw struct {
+		Limits struct {
+			MemoryPages  int            `json:"memory_pages"`
+			HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+		} `json:"limits"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw.Limits.MemoryPages != 512 || raw.Limits.HookTimeouts["http_handle"] != 10000 || len(raw.Limits.HookTimeouts) != 1 {
+		t.Errorf("limits = %+v", raw.Limits)
+	}
+}
