@@ -173,7 +173,7 @@ func (p *publicPost) mailRows(all map[int]answers, visible []int, s settings) []
 		}
 		email, _ = personFromAnswers(f.Def.Steps[n-1], all[n])
 	}
-	if email != "" {
+	if emailShapeRe.MatchString(email) {
 		subject, body := receiptMail(siteTitle(), s.ContactPhone)
 		rows = append(rows, mailRow{Kind: "receipt", To: email, Subject: subject, Body: body})
 	}

@@ -101,3 +101,26 @@ func TestPGOneStepFormFromSiteStart(t *testing.T) {
 		t.Errorf("%d consent rows, want 1", n)
 	}
 }
+
+// The receipt address is checked again at sign time: an address saved with
+// "save and finish later" that is not an address gets no receipt.
+func TestPGReceiptAddressRevalidated(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO pti_forms (slug, title, status, site_start, retention_months, current_version) VALUES ('new-visit', 'Intake form', 'live', true, 12, 1)`)
+	seed(t, e, `INSERT INTO pti_form_versions (form, version, definition, published_at) SELECT id, 1, $1::jsonb, now() FROM pti_forms`, signDef)
+
+	res, _ := serve(post(routeStep, url.Values{qForm: {"new-visit"}, qStep: {"1"}, pGo: {goSave}, pName: {"Jane Smith"}, "a.mail": {"not an address"}}))
+	tok := redirect(t, res).Query().Get(qToken)
+	if tok == "" {
+		t.Fatal("no draft")
+	}
+	seed(t, e, `UPDATE pti_people SET email = 'not an address' WHERE email IS NULL OR email = ''`)
+	res, _ = serve(post(routeSign, url.Values{qToken: {tok}, qStep: {"1"}, pGo: {goNext}, pSign: {"Jane Smith"},
+		"a.city": {"Springfield"}, "a.agree": {"yes"}}))
+	if redirect(t, res).Path != pathDone {
+		t.Fatalf("sign = %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE kind = 'receipt'`); n != 0 {
+		t.Errorf("%d receipts queued for an invalid address", n)
+	}
+}
