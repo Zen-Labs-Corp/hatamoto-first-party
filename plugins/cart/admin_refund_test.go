@@ -863,3 +863,41 @@ func TestPGMirrorConcurrentCountsOnce(t *testing.T) {
 		t.Error("the refund was recorded more than once")
 	}
 }
+
+// A7: the admin order carries each line's stored discount and net amount, and
+// a part refund of the units' net price goes through.
+func TestAdminRefundNetOfDiscount(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	seedStock(t, e, "p2", "", 5)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}, Paid: 9135})
+	seed(t, e, `UPDATE order_lines SET unit_amount = 7200, discount = 720 WHERE order_id = $1 AND pos = 1`, id)
+	seed(t, e, `UPDATE order_lines SET unit_amount = 2400, discount = 240 WHERE order_id = $1 AND pos = 2`, id)
+	seed(t, e, `UPDATE orders SET items_total = 9600, discount_code = 'SPRING10', discount_total = 960, total = 9135 WHERE id = $1`, id)
+
+	code, m, _ := adminCall(t, "GET", "/admin/orders/{id}", "owner", id, nil, "")
+	if code != 200 || m["discount_code"] != "SPRING10" || m["discount_total"] != 960.0 {
+		t.Fatalf("order = %d %v", code, m)
+	}
+	lines, _ := m["lines"].([]any)
+	if len(lines) != 2 {
+		t.Fatalf("lines = %v", m["lines"])
+	}
+	for i, want := range [][2]float64{{720, 6480}, {240, 2160}} {
+		l := lines[i].(map[string]any)
+		if l["discount"] != want[0] || l["net"] != want[1] {
+			t.Errorf("line %d: discount %v net %v, want %v", i+1, l["discount"], l["net"], want)
+		}
+	}
+
+	code, m = refundPost(t, "owner", id, `{"amount":2160,"restock":[{"pos":2,"qty":1}]}`)
+	if code != 200 || m["ok"] != true || m["refunded_amount"] != 2160.0 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	if len(*fetches) != 1 || !strings.Contains((*fetches)[0]["body"].(string), "amount=2160") {
+		t.Errorf("Stripe calls = %v", *fetches)
+	}
+	if onHand(t, e, "p2") != 6 || onHand(t, e, "p1") != 8 {
+		t.Errorf("on_hand = %d, %d; want 8, 6", onHand(t, e, "p1"), onHand(t, e, "p2"))
+	}
+}

@@ -183,6 +183,32 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   await confirm.handlers.click();
   same(ctx.posts, [{ p: "/admin/orders/5/refund", body: { amount: 1050, restock: [{ pos: 2, qty: 1 }] } }]);
 
+  // a part refund by units: the amount box holds the net price of the units, and so does the restock quantity
+  ctx = await refundCtx({ order: { discount_code: "SPRING10", discount_total: 300, lines: [
+    { pos: 1, name: "Waffle tea towel", variant_label: "Moss", sku: "TT-MOS", unit_amount: 1000, qty: 1, discount: 100, net: 900, tracked: true, restocked: 0, shipped: 0, left: 1 },
+    { pos: 2, name: "Smoked sea salt 200g", variant_label: "", sku: "SS-200", unit_amount: 995, qty: 2, discount: 200, net: 1790, tracked: true, restocked: 0, shipped: 0, left: 2 },
+  ] } });
+  assert.match(textOf(panel(ctx)), /SPRING10 -£3\.00/);
+  const kind3 = find(panel(ctx), (n) => n.tag === "select")[0];
+  kind3.value = "part";
+  await kind3.handlers.change();
+  const unitInputs = find(panel(ctx), (n) => n.tag === "label" && /: refund units/.test(textOf(n))).map((l) => find(l, (n) => n.type === "number")[0]);
+  assert.equal(unitInputs.length, 2);
+  unitInputs[1].value = "1";
+  await unitInputs[1].handlers.input();
+  assert.equal(find(panel(ctx), (n) => n.className === "money")[0].value, "8.95", "floor of 1790 / 2");
+  unitInputs[1].value = "2";
+  await unitInputs[1].handlers.input();
+  assert.equal(find(panel(ctx), (n) => n.className === "money")[0].value, "17.90");
+  const back3 = find(panel(ctx), (n) => n.tag === "input" && n.type === "checkbox")[0];
+  back3.checked = true;
+  await back3.handlers.change();
+  confirm = buttons(panel(ctx), "Refund").pop();
+  await confirm.handlers.click();
+  ctx.tick(1000);
+  await confirm.handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/refund", body: { amount: 1790, restock: [{ pos: 1, qty: 1 }, { pos: 2, qty: 2 }] } }]);
+
   // an amount above what is left is refused client-side; a short-of-stock order offers no restock
   ctx = await refundCtx({ order: { status: "paid_short", hold_state: "held" } });
   assert.equal(find(panel(ctx), (n) => n.tag === "input" && n.type === "checkbox").length, 0);

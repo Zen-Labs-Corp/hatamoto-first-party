@@ -153,6 +153,9 @@ type adminLine struct {
 	NoWithdrawal bool `json:"no_withdrawal"`
 	Shipped      int  `json:"shipped"`
 	Left         int  `json:"left"`
+	// Net is what the line cost after its stored share of the discount: the
+	// base of a refund by units.
+	Net int64 `json:"net"`
 }
 
 // adminFulfilment is one parcel of an order.
@@ -194,6 +197,11 @@ type adminOrder struct {
 func loadAdminOrder(id int64) (*adminOrder, error) {
 	var o *adminOrder
 	err := dbJSON(sqlAdminOrder, &o, id)
+	if o != nil {
+		for i, l := range o.Lines {
+			o.Lines[i].Net = max(l.Unit*int64(l.Qty)-l.Discount, 0)
+		}
+	}
 	return o, err
 }
 
@@ -402,6 +410,7 @@ func (o *adminOrder) detail(ref string, owner bool) map[string]any {
 		"id": o.ID, "number": o.Number, "ref": ref, "status": o.Status, "hold_state": o.HoldState, "method": o.Method,
 		"rate_name": o.RateName, "pickup": o.Pickup, "country": o.Country, "region": o.Region, "address_check": o.AddressCheck,
 		"currency": o.Currency, "items_total": o.ItemsTotal, "shipping_total": o.ShippingTotal, "total": o.Total,
+		"discount_code": o.DiscountCode, "discount_total": o.DiscountTotal,
 		"tax_included": o.TaxIncluded, "paid_amount": o.PaidAmount, "refunded_amount": o.RefundedAmount,
 		"email": o.Email, "name": o.Name, "phone": o.Phone,
 		"ship_name": o.ShipName, "ship_line1": o.ShipLine1, "ship_line2": o.ShipLine2, "ship_city": o.ShipCity,
