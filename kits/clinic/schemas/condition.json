@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "title": "Condition",
+  "description": "A problem people come with: what it feels like, how you help and who to see.",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "x-hm-field": "image"
+    },
+    "symptoms": {
+      "type": "array",
+      "title": "Symptoms",
+      "items": {
+        "type": "string"
+      },
+      "x-hm-field": "lines"
+    },
+    "how_we_help": {
+      "type": "string",
+      "title": "How we help",
+      "x-hm-field": "richtext"
+    },
+    "treatments": {
+      "type": "array",
+      "title": "Treatments",
+      "items": {
+        "type": "string"
+      },
+      "x-entity-schema": "service",
+      "maxItems": 12
+    },
+    "practitioners": {
+      "type": "array",
+      "title": "Practitioners",
+      "items": {
+        "type": "string"
+      },
+      "x-entity-schema": "team-member",
+      "maxItems": 12
+    },
+    "urgent_care": {
+      "type": "string",
+      "title": "When to get urgent care",
+      "description": "When to see a GP or get emergency care.",
+      "x-hm-field": "richtext"
+    },
+    "order": {
+      "type": "integer",
+      "title": "Order",
+      "minimum": 0
+    }
+  },
+  "x-hm-order": [
+    "summary",
+    "image",
+    "symptoms",
+    "how_we_help",
+    "treatments",
+    "practitioners",
+    "urgent_care",
+    "order"
+  ]
+}
