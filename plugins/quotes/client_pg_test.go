@@ -32,7 +32,21 @@ func seedErr(t *testing.T, e *pgEnvT, sql string, args ...any) error {
 // sentQuote seeds a request with one quote whose version 1 is frozen and sent.
 func sentQuote(t *testing.T, e *pgEnvT) int64 {
 	t.Helper()
-	reqID := seedRequest(t, e, "new")
+	return sentQuoteFor(t, e, seedRequest(t, e, "new"))
+}
+
+// anotherQuote seeds one more customer, request and sent quote (the second,
+// third and so on in a test); n must be different for each.
+func anotherQuote(t *testing.T, e *pgEnvT, n string) int64 {
+	t.Helper()
+	seed(t, e, `INSERT INTO customers (name, email, email_key) VALUES ('Sam '||$1::text, 'sam'||$1::text||'@example.com', 'sam'||$1::text||'@example.com')`, n)
+	seed(t, e, `INSERT INTO requests (form_id, form_slug, submission_id, customer_id, status, submitted_at)
+		SELECT 'f', 'quote-request', 's'||$1::text, id, 'new', now() FROM customers WHERE email_key = 'sam'||$1::text||'@example.com'`, n)
+	return sentQuoteFor(t, e, count(t, e, `SELECT r.id FROM requests r WHERE r.submission_id = 's'||$1::text`, n))
+}
+
+func sentQuoteFor(t *testing.T, e *pgEnvT, reqID int64) int64 {
+	t.Helper()
 	id, err := createQuote(reqID, "Q-")
 	if err != nil {
 		t.Fatal(err)
@@ -371,5 +385,148 @@ func TestPGWebhookAmountMismatchAndExpiry(t *testing.T) {
 	}
 	if resp := pgEvent("evt_3", "checkout.session.completed", "cs_test_1", 171360); !strings.Contains(resp.Body, `"paid"`) {
 		t.Errorf("late payment: %q", resp.Body)
+	}
+}
+
+// pgMailed marks a sent quote as mailed at a moment, with a valid-until day.
+func pgMailed(t *testing.T, e *pgEnvT, id int64, mailedAt time.Time, validUntil string) {
+	t.Helper()
+	seed(t, e, `UPDATE quotes SET mailed_at = $2::timestamptz, mailed_version = 1 WHERE id = $1::bigint`, id, mailedAt)
+	seed(t, e, `UPDATE quote_versions SET valid_until = $2::date WHERE quote_id = $1::bigint`, id, validUntil)
+}
+
+// pgMaintainAt runs the cron at a moment and returns the subjects it mailed.
+func pgMaintainAt(t *testing.T, e *pgEnvT, at time.Time) []string {
+	t.Helper()
+	fixedNow(t, at)
+	before := len(e.mails)
+	if err := onCronMaintain(sdk.CronEvent{Name: "maintain"}); err != nil {
+		t.Fatal(err)
+	}
+	var subjects []string
+	for _, m := range e.mails[before:] {
+		subjects = append(subjects, m["subject"].(string))
+	}
+	return subjects
+}
+
+func TestPGMaintainFollowups(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"follow_up_days":[3,7]}`
+	mailed := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	day := func(d int, h int) time.Time { return mailed.AddDate(0, 0, d).Add(time.Duration(h) * time.Hour) }
+
+	plain := sentQuote(t, e)
+	pgMailed(t, e, plain, mailed, "2027-01-21")
+	asked := anotherQuote(t, e, "2")
+	pgMailed(t, e, asked, mailed, "2027-01-21")
+	if ok, err := recordAsk(asked, askReason("Can you start in March?"), day(1, 0)); err != nil || !ok {
+		t.Fatalf("ask = %v, %v", ok, err)
+	}
+	accepted := anotherQuote(t, e, "3")
+	pgMailed(t, e, accepted, mailed, "2027-01-21")
+	if ok, err := recordAcceptance(pgAcceptIn(t, accepted, "pending", 240)); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	declined := anotherQuote(t, e, "4")
+	pgMailed(t, e, declined, mailed, "2027-01-21")
+	if ok, err := recordDecline(declined, "Declined: The price", day(1, 0)); err != nil || !ok {
+		t.Fatalf("decline = %v, %v", ok, err)
+	}
+
+	steps := []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{"day 2: nothing is due", day(2, 0), 0},
+		{"day 3: the first reminder, only for the quiet quote", day(3, 1), 1},
+		{"day 3 again: already sent", day(3, 2), 0},
+		{"day 7: the second reminder", day(7, 1), 1},
+		{"day 8: no more", day(8, 0), 0},
+	}
+	for _, s := range steps {
+		got := pgMaintainAt(t, e, s.at)
+		if len(got) != s.want || (s.want == 1 && got[0] != "Your quote Q-1001 is waiting") {
+			t.Fatalf("%s: mails %q, want %d", s.name, got, s.want)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM followups WHERE kind = 'followup' AND quote_id = $1::bigint AND day IN (3, 7)`, plain); n != 2 {
+		t.Errorf("follow-up rows = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM followups WHERE quote_id <> $1::bigint`, plain); n != 0 {
+		t.Errorf("follow-ups claimed for answered quotes = %d", n)
+	}
+}
+
+func TestPGMaintainSkipsToTheLatestDueDay(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"follow_up_days":[3,7]}`
+	mailed := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	id := sentQuote(t, e)
+	pgMailed(t, e, id, mailed, "2027-01-21")
+	// The cron was down until day 8: one mail for day 7, none for day 3.
+	if got := pgMaintainAt(t, e, mailed.AddDate(0, 0, 8)); len(got) != 1 {
+		t.Fatalf("mails = %q, want 1", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM followups WHERE day = 7`); n != 1 {
+		t.Errorf("day 7 rows = %d", n)
+	}
+	if got := pgMaintainAt(t, e, mailed.AddDate(0, 0, 9)); len(got) != 0 {
+		t.Errorf("mails = %q, want none", got)
+	}
+}
+
+func TestPGMaintainExpiry(t *testing.T) {
+	e := openPG(t)
+	e.zone = "Europe/London"
+	e.settings = `{"follow_up_days":[30]}`
+	mailed := time.Date(2027, 7, 1, 10, 0, 0, 0, time.UTC)
+
+	// The valid-until day ends at 00:00 London summer time, 23:00 UTC.
+	plain := sentQuote(t, e)
+	pgMailed(t, e, plain, mailed, "2027-07-07")
+	open := anotherQuote(t, e, "2")
+	pgMailed(t, e, open, mailed, "2027-07-07")
+	pending := pgAcceptIn(t, open, "pending", 240)
+	if ok, err := recordAcceptance(pending); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	accID := count(t, e, `SELECT id FROM acceptances WHERE quote_id = $1::bigint`, open)
+	sessionEnds := time.Date(2027, 7, 8, 0, 30, 0, 0, time.UTC)
+	if ok, err := recordPayment(paymentIn{AcceptanceID: accID, SessionID: "cs_test_9", CheckoutURL: "https://checkout.stripe.com/c/pay/cs_test_9",
+		AmountMinor: 240, Currency: "GBP", ExpiresAt: sessionEnds, At: sessionEnds.Add(-time.Hour)}); err != nil || !ok {
+		t.Fatalf("payment = %v, %v", ok, err)
+	}
+
+	if got := pgMaintainAt(t, e, time.Date(2027, 7, 7, 22, 30, 0, 0, time.UTC)); len(got) != 0 {
+		t.Fatalf("before the day ends: mails %q", got)
+	}
+	got := pgMaintainAt(t, e, time.Date(2027, 7, 7, 23, 30, 0, 0, time.UTC))
+	if len(got) != 1 || got[0] != "Your quote Q-1001 has expired" {
+		t.Fatalf("after the day ends: mails %q", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests r JOIN quotes q ON q.request_id = r.id
+		WHERE q.id = $1::bigint AND r.status = 'lost' AND r.lost_reason = 'expired'`, plain); n != 1 {
+		t.Error("the quiet quote was not expired")
+	}
+	if n := count(t, e, `SELECT count(*) FROM request_events WHERE actor = 'cron' AND reason = 'expired'`); n != 1 {
+		t.Errorf("cron events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests r JOIN quotes q ON q.request_id = r.id WHERE q.id = $1::bigint AND r.status = 'quoted'`, open); n != 1 {
+		t.Error("a quote with an open payment session was expired")
+	}
+	if got := pgMaintainAt(t, e, time.Date(2027, 7, 7, 23, 45, 0, 0, time.UTC)); len(got) != 0 {
+		t.Errorf("rerun: mails %q", got)
+	}
+	// Once the session has ended the second quote expires too.
+	if got := pgMaintainAt(t, e, sessionEnds.Add(15*time.Minute)); len(got) != 1 {
+		t.Errorf("after the session ended: mails %q, want 1", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM followups WHERE kind = 'expired'`); n != 2 {
+		t.Errorf("expired rows = %d, want 2", n)
+	}
+	if got := pgMaintainAt(t, e, sessionEnds.Add(2*time.Hour)); len(got) != 0 {
+		t.Errorf("final rerun: mails %q", got)
 	}
 }

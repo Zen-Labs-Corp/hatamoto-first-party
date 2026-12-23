@@ -105,8 +105,8 @@ func TestManifest(t *testing.T) {
 			t.Errorf("route %s %s: public = %v", r.Method, r.Path, r.Public)
 		}
 	}
-	if len(m.Cron) != 0 {
-		t.Errorf("cron = %v, want none in this part", m.Cron)
+	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
+		t.Errorf("cron = %v, want maintain every 1h", m.Cron)
 	}
 	for _, p := range []string{"site.scripts", "kv"} {
 		if slices.Contains(m.Permissions, p) {
@@ -292,7 +292,7 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("on_form_submitted") {
 		t.Error("no //go:wasmexport on_form_submitted")
 	}
-	if got := m.Limits.HookTimeouts; len(got) != 2 || got["http_handle"] != 10000 || got["render.page"] != 5000 {
-		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000 and render.page 5000", got)
+	if got := m.Limits.HookTimeouts; len(got) != 3 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 {
+		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000 and on_cron_maintain 10000", got)
 	}
 }
