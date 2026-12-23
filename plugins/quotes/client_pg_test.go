@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // seedErr runs one statement in the test schema and returns its error.
@@ -271,5 +274,102 @@ func TestPGPaymentAttempts(t *testing.T) {
 	}
 	if n, _ := paymentAttempts(pay.AcceptanceID); n != 2 {
 		t.Errorf("attempts = %d, want 2", n)
+	}
+}
+
+// pgPendingPayment seeds a pending acceptance with a pending session and
+// returns the settings the webhook needs.
+func pgPendingPayment(t *testing.T, e *pgEnvT, deposit int64) int64 {
+	t.Helper()
+	id := sentQuote(t, e)
+	in := pgAcceptIn(t, id, "pending", deposit)
+	if ok, err := recordAcceptance(in); err != nil || !ok {
+		t.Fatalf("accept = %v, %v", ok, err)
+	}
+	accID := count(t, e, `SELECT id FROM acceptances`)
+	pay := paymentIn{AcceptanceID: accID, SessionID: "cs_test_1", CheckoutURL: "https://checkout.stripe.com/c/pay/cs_test_1",
+		AmountMinor: deposit, Currency: "GBP", ExpiresAt: in.At.Add(time.Hour), At: in.At}
+	if ok, err := recordPayment(pay); err != nil || !ok {
+		t.Fatalf("payment = %v, %v", ok, err)
+	}
+	e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testWebhookSecret + `","notify_email":"owner@example.com"}`
+	fixedNow(t, webhookAt)
+	return id
+}
+
+func pgEvent(eventID, typ, session string, amount int64) sdk.HTTPResponse {
+	body := `{"id":"` + eventID + `","type":"` + typ + `","data":{"object":{"id":"` + session + `","payment_status":"paid",` +
+		`"amount_total":` + strconv.FormatInt(amount, 10) + `,"currency":"gbp","payment_intent":"pi_123",` +
+		`"metadata":{"hm_plugin":"quotes"}}}}`
+	return serveStripeWebhook(signed(body))
+}
+
+func TestPGWebhookSameEventTwice(t *testing.T) {
+	e := openPG(t)
+	pgPendingPayment(t, e, 171360)
+
+	if resp := pgEvent("evt_1", "checkout.session.completed", "cs_test_1", 171360); resp.Status != 200 || !strings.Contains(resp.Body, `"paid"`) {
+		t.Fatalf("first delivery: %d %q", resp.Status, resp.Body)
+	}
+	if resp := pgEvent("evt_1", "checkout.session.completed", "cs_test_1", 171360); resp.Status != 200 || !strings.Contains(resp.Body, `"duplicate"`) {
+		t.Fatalf("second delivery: %d %q", resp.Status, resp.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE status = 'paid' AND payment_intent = 'pi_123' AND paid_at = $1::timestamptz`, webhookAt); n != 1 {
+		t.Errorf("paid payments = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM webhook_events`); n != 1 {
+		t.Errorf("webhook events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM acceptances WHERE state = 'accepted' AND paid_at = $1::timestamptz`, webhookAt); n != 1 {
+		t.Errorf("accepted acceptances = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'accepted'`); n != 1 {
+		t.Errorf("accepted requests = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM request_events WHERE actor = 'webhook' AND to_status = 'accepted'`); n != 1 {
+		t.Errorf("accepted events = %d, want 1", n)
+	}
+	if len(e.mails) != 1 {
+		t.Errorf("owner mails = %d, want 1", len(e.mails))
+	}
+
+	// Another event for the same session changes nothing.
+	if resp := pgEvent("evt_2", "checkout.session.completed", "cs_test_1", 171360); !strings.Contains(resp.Body, `"ignored"`) {
+		t.Errorf("second event: %q", resp.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE status = 'paid'`); n != 1 {
+		t.Errorf("paid payments = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM webhook_events WHERE outcome = 'ignored'`); n != 1 {
+		t.Errorf("ignored events = %d, want 1", n)
+	}
+	if len(e.mails) != 1 {
+		t.Errorf("owner mails = %d, want still 1", len(e.mails))
+	}
+}
+
+func TestPGWebhookAmountMismatchAndExpiry(t *testing.T) {
+	e := openPG(t)
+	pgPendingPayment(t, e, 171360)
+
+	if resp := pgEvent("evt_1", "checkout.session.completed", "cs_test_1", 100); !strings.Contains(resp.Body, `"ignored"`) {
+		t.Fatalf("mismatch: %q", resp.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE status = 'pending'`); n != 1 {
+		t.Errorf("a payment of the wrong amount left pending = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'quoted'`); n != 1 || len(e.mails) != 0 {
+		t.Errorf("the request moved or a mail went out on a mismatch")
+	}
+
+	// An expired session closes once; a later payment event may still pay it.
+	if resp := pgEvent("evt_2", "checkout.session.expired", "cs_test_1", 171360); !strings.Contains(resp.Body, `"expired"`) {
+		t.Fatalf("expired: %q", resp.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE status = 'expired'`); n != 1 {
+		t.Errorf("expired payments = %d, want 1", n)
+	}
+	if resp := pgEvent("evt_3", "checkout.session.completed", "cs_test_1", 171360); !strings.Contains(resp.Body, `"paid"`) {
+		t.Errorf("late payment: %q", resp.Body)
 	}
 }

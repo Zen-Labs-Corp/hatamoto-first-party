@@ -141,6 +141,11 @@
       "method": "POST",
       "path": "/q/checkout",
       "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/webhook",
+      "public": true
     }
   ],
   "limits": {

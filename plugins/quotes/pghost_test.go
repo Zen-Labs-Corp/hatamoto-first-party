@@ -33,6 +33,8 @@ type pgEnvT struct {
 	schema string
 	// settings is the JSON the fake host answers for settings.get; empty means {}.
 	settings string
+	// mails holds the arguments of each mail.send call.
+	mails []map[string]any
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -140,6 +142,10 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		}
 		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
+		return nil
+	case sdk.FnMailSend:
+		a, _ := args.(map[string]any)
+		e.mails = append(e.mails, a)
 		return nil
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)

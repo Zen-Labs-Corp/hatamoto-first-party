@@ -10,8 +10,10 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// The public routes of the customer: accept, decline, ask and checkout. The
-// token in the form is the only access control (CONTRACT.md section 6). Every
+// The public routes: the customer's accept, decline, ask and checkout, and the
+// Stripe webhook. The token in the form is the only access control of the
+// customer routes (CONTRACT.md section 6); Stripe's signature guards the
+// webhook. Every customer
 // answer is a 303 to the same-site quote page; a refusal writes nothing.
 
 const (
@@ -39,6 +41,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveQuoteAsk(r), true
 	case "/q/checkout":
 		return serveQuoteCheckout(r), true
+	case "/stripe/webhook":
+		return serveStripeWebhook(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }

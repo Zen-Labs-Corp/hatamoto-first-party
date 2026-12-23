@@ -125,9 +125,10 @@ func TestManifestSDKValidate(t *testing.T) {
 }
 
 // publicRoutes are the only routes open to guests; the token in the form is
-// their access control. Later parts add the webhook.
+// their access control; the webhook is signed by Stripe.
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
+	"POST /stripe/webhook": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -154,6 +155,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/q/decline", "public"},
 	{"POST", "/q/ask", "public"},
 	{"POST", "/q/checkout", "public"},
+	{"POST", "/stripe/webhook", "public"},
 }
 
 func TestManifestRoles(t *testing.T) {
