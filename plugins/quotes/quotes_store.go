@@ -62,7 +62,7 @@ nv AS (
 u AS (
   UPDATE quote_versions v SET rev = v.rev + 1, valid_until = NULLIF($3::text, '')::date, deposit_rule = $4::text,
     deposit_percent = $5::int, deposit_fixed_minor = $6::bigint, updated_at = now()
-  FROM d WHERE v.id = d.id AND v.sent_at IS NULL RETURNING v.id),
+  FROM d WHERE v.id = d.id AND v.sent_at IS NULL AND v.rev = $2::int RETURNING v.id),
 del AS (
   DELETE FROM quote_lines WHERE version_id IN (SELECT id FROM u))
 INSERT INTO quote_lines (version_id, position, description, qty_h, unit, unit_price_minor, optional, ticked)
