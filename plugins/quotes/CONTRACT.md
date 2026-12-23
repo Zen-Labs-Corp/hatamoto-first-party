@@ -45,8 +45,10 @@ All plain; nothing is Handle with care. There is no `kv` (the database holds eve
 | `page_paths` | `/quote`, `/coverage` | scaffold | exact paths; a locale-prefixed copy is not covered |
 | `page_query` on `/quote` | `t` (quote link token), `v` (printable version), `s` (state: `pay`, `nopay` and the Checkout return states) | client | |
 | `page_query` on `/coverage` | `postcode` | areas | |
-| kit page `quote` | title "Quote", path `/quote`, built-in `page` type | kit | a `page` page is `/<slug>`, so no page schema is needed; the plugin fills it through `render.page` |
-| kit page `coverage` | title "Cover check", path `/coverage`, built-in `page` type | kit | same |
+| kit page `quote` | title "Quote", path `/quote`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | a `page` page is `/<slug>`, so no page schema is needed; `render.page` replaces the placeholder with section `quotes_quote` (section 11) |
+| kit page `coverage` | title "Cover check", path `/coverage`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | `render.page` replaces the placeholder with sections `quotes_coverage` and `quotes_coverage_result` (section 11) |
+| placeholder block | content block with `props.anchor` `quotes` | scaffold | the scaffold adds the `quotes` line to `scripts/kit-anchor-plugins.txt`, so `check-kit.sh` step 6 holds for `/quote` and `/coverage`; without a placeholder the page hook appends |
+| free sections | `quotes_coverage`, `quotes_cta` | scaffold | the scaffold lists both in `scripts/kit-free-sections.txt` (they render without `render.page`, so a kit may put them on any page, the home page included); `quotes_quote` and `quotes_coverage_result` are page-only and are not listed |
 | kit page `get-a-quote` | path `/get-a-quote`, holds form `quote-request` | kit | the kit's page, not a `page_path` of the plugin |
 
 ## 5. Public routes
@@ -140,17 +142,19 @@ All hooks fail open: a hook never fails a render or a request because of its own
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
-| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; the manifest `render_page.sections` lists `quotes_quote` and `quotes_coverage_result` |
 | `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
 
 ## 11. Sections and CSS hooks
 
-Themes call both sections only through `section-dispatch`, which renders nothing when quotes is absent. No `plugin/quotes/` partial exists for a theme to call.
+Themes call `quotes_coverage` and `quotes_cta` only through `section-dispatch`, which renders nothing when quotes is absent. `quotes_quote` and `quotes_coverage_result` are emitted by `render.page` in place of the placeholder; a theme never places them. No `plugin/quotes/` partial exists for a theme to call.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| section `quotes_coverage` | Content props `heading`, `placeholder`, `button_label` | areas | postcode form posting to `POST /coverage` |
-| section `quotes_cta` | Content props `service` (a service slug), `label`; links to `/get-a-quote?service=<slug>` | scaffold | the link carries `?service=` whether or not the form prefills (section 14, Q1) |
+| section `quotes_coverage` | Content props `heading`, `placeholder`, `button_label` | areas | postcode form posting to `POST /coverage`; free (section 4) |
+| section `quotes_quote` | no props; prints the quote page: version, `hm-quotes-lines`, the optional-line ticks, the accept form, the decline and ask forms, the notices, the status banner and the pay link (section 5) | client | page-only, placed by `render.page` on `/quote` |
+| section `quotes_coverage_result` | no props; prints the answer for `?postcode=` (`hm-quotes-result--yes` or `--no`, the `no` result links to `no_match_url`) | areas | page-only, placed by `render.page` on `/coverage` after `quotes_coverage` |
+| section `quotes_cta` | Content props `service` (a service slug), `label`; links to `/get-a-quote?service=<slug>` | scaffold | free (section 4); the link carries `?service=` whether or not the form prefills (section 14, Q1) |
 | `hm-quotes-coverage` | the coverage form | hearth | the class list is closed for the first release; additions append |
 | `hm-quotes-result--yes`, `hm-quotes-result--no` | the coverage result | hearth | |
 | `hm-quotes-quote` | the quote page | hearth | |
@@ -283,6 +287,7 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 | admin link screens `form_submission` and `entity` | `form.submission` and `entity.edit` (section 6) |
 | a `business_type` setting | none; core Settings > Business owns it (section 7, section 17) |
 | seven mail templates | eight: `owner_paid` added (section 12) |
+| kit pages `quote` and `coverage` filled by `render.page` with no named section | each holds a `props.anchor` `quotes` placeholder; sections `quotes_quote` and `quotes_coverage_result` (sections 4 and 11) |
 | `POST /q/checkout` redirects to Stripe | 303 to the same-site `/quote`, which links to Checkout (section 5) |
 
 ## 20. Schema notes
