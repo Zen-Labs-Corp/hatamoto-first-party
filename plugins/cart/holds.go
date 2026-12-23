@@ -49,6 +49,12 @@ type holdLine struct {
 	Oversell string `json:"oversell"`
 	// Discount is the line's share of the order's items discount (largest remainder).
 	Discount int64 `json:"discount"`
+	// Gift marks a gift card line: the hold writes one inactive card per unit.
+	// GiftSendAt is when the code goes out (RFC 3339 UTC), empty at payment.
+	Gift       bool   `json:"gift"`
+	GiftTo     string `json:"gift_to"`
+	GiftMsg    string `json:"gift_msg"`
+	GiftSendAt string `json:"gift_send_at"`
 }
 
 // confirm is one confirmation text the buyer ticked.
@@ -87,6 +93,10 @@ const (
 	// $20 lines JSON, $21 discount id (NULL without one), $22 discount code,
 	// $23 discount total, $24 checkout email, $25 email hash ('' is NULL),
 	// $26 digital consent time ('' is NULL).
+	// A gift card line writes one gift_cards row per unit in gc: no code hash and
+	// balance 0, so the card is inactive until payment (the code is minted when
+	// it is sent). $11 is its currency and $18 its creation time and, for a line
+	// without a send time, its send time.
 	// A discount is taken by the guarded UPDATE du: it re-checks the latest
 	// version of the row after the lock, so 20 parallel holds on a one-use code
 	// give one winner (a count of discount_uses would not see a concurrent
@@ -97,7 +107,7 @@ const (
 	// stock row stays as it is. A deny line over the free units still trips the
 	// CHECK of the stock table, which aborts the whole statement.
 	reserveSQL = `WITH v AS (
-  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean, oversell text, discount bigint)
+  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean, oversell text, discount bigint, gift boolean, gift_to text, gift_msg text, gift_send_at text)
 ), need AS (
   SELECT product_id, variant_key, sum(qty)::int AS q, COALESCE(bool_or(oversell = 'continue'), false) AS cont FROM v GROUP BY product_id, variant_key
 ), lk AS (
@@ -140,6 +150,12 @@ const (
         OR (NOT $19::boolean AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key))),
     COALESCE(v.discount, 0)
   FROM o, v
+  RETURNING 1
+), gc AS (
+  INSERT INTO gift_cards (initial, balance, currency, order_id, pos, recipient_email, message, send_at, created_at)
+  SELECT v.unit, 0, $11, o.id, v.pos, COALESCE(v.gift_to, ''), COALESCE(v.gift_msg, ''),
+    COALESCE(NULLIF(v.gift_send_at, '')::timestamptz, $18::timestamptz), $18::timestamptz
+  FROM o, v CROSS JOIN generate_series(1, v.qty) WHERE v.gift
   RETURNING 1
 ), dw AS (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)

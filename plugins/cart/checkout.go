@@ -60,6 +60,21 @@ func (b basket) hasDigital() bool {
 	return false
 }
 
+// giftSendAt is the send time of a gift card dated on the given day: giftSendHour
+// UTC that day. A day that is not set, or whose time has passed, is "": the
+// card goes out at payment.
+func giftSendAt(day string, at time.Time) string {
+	d, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return ""
+	}
+	t := d.Add(giftSendHour * time.Hour)
+	if !t.After(at) {
+		return ""
+	}
+	return stamp(t)
+}
+
 // hasGiftCards reports a cart with at least one gift card line.
 func (b basket) hasGiftCards() bool {
 	for _, l := range b.Lines {
@@ -439,6 +454,10 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		o.Lines = append(o.Lines, holdLine{Discount: share, ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
 			SKU: sku, TaxCode: taxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
 			Oversell: oversellOf(l.P, l.Line.VariantKey)})
+		if l.V.giftCard() {
+			g := &o.Lines[len(o.Lines)-1]
+			g.Gift, g.GiftTo, g.GiftMsg, g.GiftSendAt = true, l.Line.GiftTo, l.Line.GiftMsg, giftSendAt(l.Line.GiftOn, now())
+		}
 	}
 
 	// An earlier pending order of this cart gives its units back first.

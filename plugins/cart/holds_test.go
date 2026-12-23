@@ -340,3 +340,39 @@ func TestPaidInArgsCarryTheEmailHash(t *testing.T) {
 		t.Errorf("args = %v", args)
 	}
 }
+
+func TestHoldGiftLineJSON(t *testing.T) {
+	h := newFakeHost(t)
+	answerWith(h, `{"id":42,"lines":1}`)
+	o := sampleOrder()
+	o.Lines = []holdLine{{ProductID: "p1", VariantKey: "moss", Name: "Gift card", Unit: 5000, Qty: 2,
+		Gift: true, GiftTo: "friend@example.org", GiftMsg: "Enjoy", GiftSendAt: "2027-01-11T08:00:00Z"}}
+	if _, err := reserveOrder(o); err != nil {
+		t.Fatal(err)
+	}
+	lines, _ := h.calls[0].args[19].(string)
+	for _, want := range []string{`"gift":true`, `"gift_to":"friend@example.org"`, `"gift_msg":"Enjoy"`, `"gift_send_at":"2027-01-11T08:00:00Z"`} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("lines %s lack %s", lines, want)
+		}
+	}
+	for _, want := range []string{"INSERT INTO gift_cards", "generate_series(1, v.qty)", "gift_send_at text"} {
+		if !strings.Contains(reserveSQL, want) {
+			t.Errorf("reserveSQL lacks %q", want)
+		}
+	}
+}
+
+func TestGiftSendAt(t *testing.T) {
+	at := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	for day, want := range map[string]string{
+		"":           "",
+		"junk":       "",
+		"2027-01-01": "", // 08:00 has passed
+		"2027-01-02": "2027-01-02T08:00:00Z",
+	} {
+		if got := giftSendAt(day, at); got != want {
+			t.Errorf("giftSendAt(%q) = %q, want %q", day, got, want)
+		}
+	}
+}
