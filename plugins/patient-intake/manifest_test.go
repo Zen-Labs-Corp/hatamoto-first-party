@@ -156,6 +156,9 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/forms/{id}/archive", "owner"},
 	{"GET", "/admin/consent-texts", "owner"},
 	{"POST", "/admin/consent-texts", "owner"},
+	{"GET", "/admin/key", "owner"},
+	{"POST", "/admin/key/rotate", "owner"},
+	{"POST", "/admin/key/test", "owner"},
 }
 
 // TestManifestRoles pins the admin page and every admin route's access to the

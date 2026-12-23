@@ -25,6 +25,9 @@
     { "method": "POST", "path": "/admin/forms/{id}/archive" },
     { "method": "GET", "path": "/admin/consent-texts" },
     { "method": "POST", "path": "/admin/consent-texts" },
+    { "method": "GET", "path": "/admin/key" },
+    { "method": "POST", "path": "/admin/key/rotate" },
+    { "method": "POST", "path": "/admin/key/test" },
     { "method": "GET", "path": "/start", "public": true },
     { "method": "POST", "path": "/step", "public": true },
     { "method": "POST", "path": "/sign", "public": true }
