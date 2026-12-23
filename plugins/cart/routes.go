@@ -183,6 +183,7 @@ type request struct {
 	lines  []cartLine
 	line   *cartLine // the line of this product and variant, nil when new
 	others int       // quantity of this product's other variants
+	pwyw   *int64    // the buyer's amount of a pay what you want line
 }
 
 // prepare validates a quantity change. A non-nil response is the refusal; it
@@ -267,7 +268,11 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 		}
 		return refuse(path, rf.Code, rf.N)
 	}
-	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, rq.v.Price); err != nil {
+	price := rq.v.Price
+	if rq.pwyw != nil {
+		price = *rq.pwyw
+	}
+	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, price, rq.pwyw); err != nil {
 		return refuse(path, "error", 0)
 	}
 	return see303(path, cartCookie(rq.cartID))
@@ -279,6 +284,13 @@ func add(form url.Values, cookie string) sdk.HTTPResponse {
 	rq, res := prepare(form, cookie, false)
 	if res != nil {
 		return *res
+	}
+	if rq.v.pwyw() {
+		a, ok := cartmath.PWYWAmount(form.Get(fieldPWYW), rq.set.Currency, *rq.v.PWYWMin, rq.v.PWYWSuggested, maxMoney)
+		if !ok {
+			return refuse(rq.p.Path, "pwyw", 0)
+		}
+		rq.pwyw = &a
 	}
 	newQty := rq.qty
 	if rq.line != nil {
@@ -295,6 +307,9 @@ func update(form url.Values, cookie string) sdk.HTTPResponse {
 	}
 	if rq.line == nil {
 		return refuse(pathCart, "gone", 0)
+	}
+	if rq.v.pwyw() {
+		rq.pwyw = rq.line.PWYW
 	}
 	return rq.commit(rq.qty, pathCart)
 }

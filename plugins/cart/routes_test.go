@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -531,4 +532,66 @@ func TestRouteOrdersOneAnswer(t *testing.T) {
 	res := send(t, post{pattern: "/add", body: "x=1", headers: map[string]string{"content-type": "application/json"}})
 	wantSee(t, res, "/cart", "")
 	_ = h
+}
+
+// storedPWYW names the pwyw argument of an upsert: its amount or NULL.
+func storedPWYW(a any) string {
+	if p, ok := a.(*int64); ok && p != nil {
+		return strconv.FormatInt(*p, 10)
+	}
+	return "NULL"
+}
+
+// pwywVariants makes the product's variants pay what you want (moss, minimum
+// 5.00, suggested 12.00) beside a fixed price one (sand).
+func pwywVariants(h *routeHost) {
+	h.variants = func(call) (string, error) {
+		return `{"variants":[{"key":"moss","option1":"Moss","kind":"digital","pwyw_min":500,"pwyw_suggested":1200,"position":1},
+ {"key":"sand","option1":"Sand","price":2000,"position":2}]}`, nil
+	}
+}
+
+func TestRoutePWYWAdd(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	pwywVariants(h)
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1", "pwyw", "12.00")}), "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].sql != sqlUpsertLine {
+		t.Fatalf("execs = %+v", ex)
+	}
+	if ex[1].args[4] != int64(1200) || storedPWYW(ex[1].args[6]) != "1200" {
+		t.Errorf("upsert args = %#v", ex[1].args)
+	}
+}
+
+func TestRoutePWYWRefused(t *testing.T) {
+	for _, amount := range []string{"4", "4.99", "", "abc", "-5", "1200.01", "1e3"} {
+		h := newRouteHost(t, routeProduct)
+		pwywVariants(h)
+		wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1", "pwyw", amount)}), "/products/waffle-tea-towel", "pwyw")
+		if len(h.execs()) != 0 {
+			t.Errorf("amount %q wrote %+v", amount, h.execs())
+		}
+	}
+}
+
+func TestRoutePWYWUpdateKeepsAmount(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	pwywVariants(h)
+	h.lines = `[{"product_id":"p1","variant_key":"moss","qty":1,"price_seen":900,"pwyw":900}]`
+	wantSee(t, send(t, post{pattern: "/update", body: form("entry", "p1", "variant", "moss", "qty", "3", "pwyw", "7")}), "/cart", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[3] != 3 || ex[1].args[4] != int64(900) || storedPWYW(ex[1].args[6]) != "900" {
+		t.Errorf("execs = %+v", ex)
+	}
+}
+
+func TestRouteFixedVariantIgnoresPWYWField(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	pwywVariants(h)
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "sand", "qty", "1", "pwyw", "1")}), "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[4] != int64(2000) || storedPWYW(ex[1].args[6]) != "NULL" {
+		t.Errorf("execs = %+v", ex)
+	}
 }

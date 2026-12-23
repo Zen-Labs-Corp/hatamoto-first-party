@@ -352,7 +352,9 @@ func resolveVariant(p product, key string) (variant, string) {
 		if key != "" {
 			return variant{}, "unknown"
 		}
-		return variant{Price: p.Price}, ""
+		v := p.Base
+		v.Price = p.Price
+		return v, ""
 	}
 	if !variantKeyRe.MatchString(key) {
 		return variant{}, "unknown"

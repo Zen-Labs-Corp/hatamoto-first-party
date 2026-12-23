@@ -78,7 +78,7 @@ func TestCartStore(t *testing.T) {
 		return "null", nil
 	}
 	lines, err := loadLines(liveID)
-	if err != nil || len(lines) != 1 || lines[0] != (cartLine{"p1", "moss", 2, 1400}) {
+	if err != nil || len(lines) != 1 || lines[0] != (cartLine{ProductID: "p1", VariantKey: "moss", Qty: 2, PriceSeen: 1400}) {
 		t.Errorf("lines = %+v, %v", lines, err)
 	}
 	if note, err := loadNote(liveID); err != nil || note != "leave at the door" {
@@ -92,7 +92,7 @@ func TestCartStore(t *testing.T) {
 		t.Errorf("malformed cookie: %d, %d calls", n, len(h.calls))
 	}
 
-	if err := saveLine(liveID, "p1", "moss", 2, 1400); err != nil {
+	if err := saveLine(liveID, "p1", "moss", 2, 1400, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.calls) != 2 || h.calls[0].sql != sqlTouchCart || h.calls[1].sql != sqlUpsertLine {
