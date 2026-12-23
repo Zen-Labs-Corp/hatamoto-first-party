@@ -40,6 +40,9 @@ type fakeHost struct {
 	entity func(args map[string]any) (string, error)
 	// logs holds the message of each log call.
 	logs []string
+	// mails holds the arguments of each mail.send call; mailErr fails them.
+	mails   []map[string]any
+	mailErr error
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -59,6 +62,10 @@ func newFakeHost(t *testing.T) *fakeHost {
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)
 			return nil
+		case sdk.FnMailSend:
+			h.other = append(h.other, fn)
+			h.mails = append(h.mails, a)
+			return h.mailErr
 		case sdk.FnSettingsGet:
 			h.other = append(h.other, fn)
 			if h.settings == "" {
