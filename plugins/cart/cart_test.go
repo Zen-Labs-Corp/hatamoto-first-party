@@ -92,7 +92,7 @@ func TestCartStore(t *testing.T) {
 		t.Errorf("malformed cookie: %d, %d calls", n, len(h.calls))
 	}
 
-	if err := saveLine(liveID, "p1", "moss", 2, 1400, nil); err != nil {
+	if err := saveLine(liveID, "p1", "moss", 2, 1400, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.calls) != 2 || h.calls[0].sql != sqlTouchCart || h.calls[1].sql != sqlUpsertLine {
@@ -103,12 +103,31 @@ func TestCartStore(t *testing.T) {
 		t.Errorf("upsert args = %v", up)
 	}
 	h.calls = nil
+	if err := saveLine(liveID, "p1", "moss", 1, 5000, nil, &giftLineInput{To: "a@example.com", Msg: "hi", On: "2027-02-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if up := h.calls[1].args; up[7] != true || up[8] != "a@example.com" || up[9] != "hi" || up[10] != "2027-02-01" {
+		t.Errorf("gift upsert args = %v", up)
+	}
+	h.calls = nil
 	if err := deleteLine(liveID, "p1", "moss"); err != nil || len(h.calls) != 2 || h.calls[1].sql != sqlRemoveLine {
 		t.Errorf("delete calls = %+v, %v", h.calls, err)
 	}
 	h.calls = nil
 	if err := saveNote(liveID, "hi"); err != nil || len(h.calls) != 2 || h.calls[1].sql != sqlSetNote || h.calls[1].args[1] != "hi" {
 		t.Errorf("note calls = %+v, %v", h.calls, err)
+	}
+}
+
+func TestLoadLinesGiftFields(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		return `[{"product_id":"p1","variant_key":"moss","qty":1,"price_seen":5000,"pwyw":null,"gift_to":"a@example.com","gift_msg":"hi","gift_on":"2027-02-01"}]`, nil
+	}
+	lines, err := loadLines(liveID)
+	want := cartLine{ProductID: "p1", VariantKey: "moss", Qty: 1, PriceSeen: 5000, GiftTo: "a@example.com", GiftMsg: "hi", GiftOn: "2027-02-01"}
+	if err != nil || len(lines) != 1 || lines[0] != want {
+		t.Errorf("lines = %+v, %v", lines, err)
 	}
 }
 

@@ -59,6 +59,9 @@ const (
 	fieldRemove  = "remove"
 
 	fieldPWYW           = "pwyw"
+	fieldGiftTo         = "gc_to"
+	fieldGiftMsg        = "gc_msg"
+	fieldGiftOn         = "gc_on"
 	fieldConsentDigital = "consent_digital"
 
 	cookieCart   = "cart"
@@ -226,6 +229,8 @@ const (
 	maxGiftFailsCart  = 5   // failed codes per cart cookie per hour
 	maxGiftFailsAll   = 200 // failed codes per hour for the site, an alarm threshold
 	giftSendHour      = 8   // UTC hour of a dated gift card send
+	maxGiftMessage    = 500 // characters of a gift card message
+	giftMaxDays       = 365 // how far ahead a gift card send date may be
 	stripeMinCharge   = 50  // the smallest amount Stripe takes, in minor units
 	taxCodeNontaxable = "txcd_00000000"
 

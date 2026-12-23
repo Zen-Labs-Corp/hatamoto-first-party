@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -211,9 +212,10 @@ type request struct {
 	cartID string // the id a write goes to
 	live   bool   // that cart exists
 	lines  []cartLine
-	line   *cartLine // the line of this product and variant, nil when new
-	others int       // quantity of this product's other variants
-	pwyw   *int64    // the buyer's amount of a pay what you want line
+	line   *cartLine      // the line of this product and variant, nil when new
+	others int            // quantity of this product's other variants
+	pwyw   *int64         // the buyer's amount of a pay what you want line
+	gift   *giftLineInput // the recipient of a gift card line, nil to keep the stored one
 }
 
 // prepare validates a quantity change. A non-nil response is the refusal; it
@@ -302,7 +304,7 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 	if rq.pwyw != nil {
 		price = *rq.pwyw
 	}
-	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, price, rq.pwyw); err != nil {
+	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, price, rq.pwyw, rq.gift); err != nil {
 		return refuse(path, "error", 0)
 	}
 	return see303(path, cartCookie(rq.cartID))
@@ -322,11 +324,40 @@ func add(form url.Values, cookie string) sdk.HTTPResponse {
 		}
 		rq.pwyw = &a
 	}
+	if rq.v.giftCard() {
+		g, code := readGift(form)
+		if code != "" {
+			return refuse(rq.p.Path, code, 0)
+		}
+		rq.gift = &g
+	}
 	newQty := rq.qty
 	if rq.line != nil {
 		newQty += rq.line.Qty
 	}
 	return rq.commit(newQty, rq.p.Path)
+}
+
+// readGift reads the recipient fields of a gift card line. An empty recipient
+// sends to the buyer, an empty date sends at payment; a message longer than
+// its input allows is cut. The refusal code is "" when the fields are fine.
+func readGift(form url.Values) (giftLineInput, string) {
+	g := giftLineInput{
+		To:  strings.TrimSpace(form.Get(fieldGiftTo)),
+		Msg: capRunes(plainText(form.Get(fieldGiftMsg), false), maxGiftMessage),
+	}
+	if g.To != "" && !validEmail(g.To) {
+		return g, "email"
+	}
+	if on := strings.TrimSpace(form.Get(fieldGiftOn)); on != "" {
+		d, err := time.Parse("2006-01-02", on)
+		today := now().UTC().Truncate(24 * time.Hour)
+		if err != nil || d.Before(today) || d.After(today.AddDate(0, 0, giftMaxDays)) {
+			return g, "gcdate"
+		}
+		g.On = d.Format("2006-01-02")
+	}
+	return g, ""
 }
 
 // update sets the quantity of a line that is in the cart.

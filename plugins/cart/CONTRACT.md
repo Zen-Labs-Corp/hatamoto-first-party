@@ -638,6 +638,9 @@ Form fields that the samples of section 30 use, so parts and themes agree:
 | `field email` | address on `POST /checkout` | 0.2 | cart-discounts | stored as `orders.checkout_email`; also the field of `POST /orders` and `POST /alert` |
 | `field remind` | `1` on `POST /checkout` | 0.3 | cart-recovery | the reminder consent tick |
 | `field pwyw` | amount on `POST /add` in whole currency units, up to 2 decimals | 0.3 | cart-digital | for a pay what you want variant, within `pwyw_min` and the maximum the site allows |
+| `field gc_to` | recipient email of a gift card line on `POST /add` | 0.3 | cart-giftcards | optional: empty sends to the buyer |
+| `field gc_msg` | message of a gift card line on `POST /add` | 0.3 | cart-giftcards | up to 500 characters, a longer value is cut |
+| `field gc_on` | send date `YYYY-MM-DD` of a gift card line on `POST /add` | 0.3 | cart-giftcards | today to 365 days ahead, UTC; empty sends at payment |
 | `field postcode` | postcode on `POST /checkout` | 0.2 | cart-shipping-tax | needed only for a rate with `postcodes`; normalised upper case without spaces |
 | `field consent_digital` | `1` on `POST /checkout` | 0.3 | cart-digital | the digital content consent tick |
 
