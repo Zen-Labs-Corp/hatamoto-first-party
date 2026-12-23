@@ -168,6 +168,7 @@ func TestPGAnonymiseClearsCheckoutEmailAndUseHash(t *testing.T) {
 	seedDiscountUse(t, e, byRetention, "AAA10")
 	seedDiscountUse(t, e, byErase, "BBB10")
 	seedDiscountUse(t, e, other, "CCC10")
+	seed(t, e, `UPDATE orders SET checkout_email = 'kim@example.org' WHERE id = $1`, other)
 
 	if err := retainOrders(never); err != nil {
 		t.Fatal(err)
@@ -189,7 +190,7 @@ func TestPGAnonymiseClearsCheckoutEmailAndUseHash(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM discounts WHERE uses = 1 AND once_per_email`); n != 3 {
 		t.Errorf("%d discounts keep their count, want 3", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM orders o JOIN discount_uses u ON u.order_id = o.id WHERE o.id = $1 AND o.checkout_email = 'sam@example.org' AND u.email_hash IS NOT NULL`, other); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM orders o JOIN discount_uses u ON u.order_id = o.id WHERE o.id = $1 AND o.checkout_email = 'kim@example.org' AND u.email_hash IS NOT NULL`, other); n != 1 {
 		t.Error("another person's order was touched")
 	}
 }

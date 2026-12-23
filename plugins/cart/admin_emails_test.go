@@ -402,7 +402,12 @@ func TestPGMailTextsRoundTrip(t *testing.T) {
 		return m
 	}
 	shipped := func() map[string]any {
-		return call("GET", "")["emails"].([]any)[1].(map[string]any)
+		for _, e := range call("GET", "")["emails"].([]any) {
+			if e.(map[string]any)["name"] == mailOrderShipped {
+				return e.(map[string]any)
+			}
+		}
+		return nil
 	}
 	if s := shipped(); s["edited_at"] != nil || s["subject"] != "" {
 		t.Fatalf("before save: %v", s)

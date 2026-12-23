@@ -67,8 +67,9 @@ func TestPGLookupList(t *testing.T) {
 func TestPGHitLimit(t *testing.T) {
 	e := openPG(t)
 	base := time.Date(2027, 1, 1, 12, 30, 0, 0, time.UTC)
+	orig := now
 	now = func() time.Time { return base }
-	t.Cleanup(func() { now = time.Now })
+	t.Cleanup(func() { now = orig })
 	for want := 1; want <= 3; want++ {
 		if n, err := hitLimit("x"); err != nil || n != want {
 			t.Fatalf("hit %d = %d, %v", want, n, err)
@@ -88,8 +89,9 @@ func TestPGHitLimit(t *testing.T) {
 
 func TestPGPruneLimits(t *testing.T) {
 	e := openPG(t)
+	orig := now
 	now = func() time.Time { return time.Date(2027, 1, 1, 12, 30, 0, 0, time.UTC) }
-	t.Cleanup(func() { now = time.Now })
+	t.Cleanup(func() { now = orig })
 	seed(t, e, `INSERT INTO mail_limits (scope, hour, n) VALUES ('old', '2027-01-01T09:00:00Z', 1), ('new', '2027-01-01T11:00:00Z', 1)`)
 	if err := pruneLimits(); err != nil {
 		t.Fatal(err)
