@@ -82,7 +82,7 @@ func TestManifestDiscovery(t *testing.T) {
 	eq("redirect_hosts", m.RedirectHosts, []string{"checkout.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
-	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections"})
+	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card"})
 	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/", "/collections/"})
 	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"})
 	eq("funcs", m.Funcs, []string{"availability"})
@@ -100,7 +100,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 51 {
+	if len(m.Routes) != 52 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -186,6 +186,9 @@ func TestManifestDiscovery(t *testing.T) {
 		if r := m.Routes[49+i]; r.Method != a.method || r.Path != a.path || r.Public || len(r.Roles) != 0 {
 			t.Errorf("route %d = %+v, want owner-only %s %s", 49+i, r, a.method, a.path)
 		}
+	}
+	if r := m.Routes[51]; r.Method != "POST" || r.Path != "/gift-card" || !r.Public {
+		t.Errorf("route 51 = %+v, want public POST /gift-card", r)
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {

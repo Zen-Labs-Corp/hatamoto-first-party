@@ -8,7 +8,7 @@
   "redirect_hosts": ["checkout.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections"],
+  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card"],
   "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"],
   "page_path_prefixes": ["/products/", "/collections/"],
   "funcs": ["availability"],
@@ -89,7 +89,8 @@
     { "method": "POST", "path": "/admin/discounts" },
     { "method": "GET", "path": "/dl/{id}", "public": true },
     { "method": "POST", "path": "/admin/orders/{id}/downloads/reset" },
-    { "method": "GET", "path": "/admin/media" }
+    { "method": "GET", "path": "/admin/media" },
+    { "method": "POST", "path": "/gift-card", "public": true }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
