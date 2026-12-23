@@ -41,9 +41,10 @@ This is everything the plugin stores, with the retention below.
 
 | Field | Why | Kept |
 |---|---|---|
-| Gallery (`cg_galleries`): title, client name, client email, date, message | identify and run the gallery | until the gallery is deleted (deleting a gallery deletes all its rows and its entry) |
+| Gallery (`cg_galleries`): title, client name, client email, date, message, entry address | identify and run the gallery | until the gallery is deleted (deleting a gallery deletes all its rows and its entry) |
 | Password and PIN (`cg_galleries`) | open the gallery, full-size downloads | argon2id slow hashes only; until changed or the gallery is deleted |
 | Sets (`cg_sets`): folder name, order, file count | which files the gallery shows | until the gallery is deleted; files stay in Media |
+| Set files (`cg_files`): file id, file name, order | show the sets in order without listing Media on every page | until the gallery is deleted or the set is saved again |
 | Visitors (`cg_visitors`): email or "link visitor", first and last seen, unsubscribed | who opened the gallery | retention_months after close (default 12) |
 | Sessions (`cg_sessions`): token hash, expiry, owner preview flag | stay signed in to the gallery | 30 days or gallery close; previews 15 minutes |
 | Picks (`cg_picks`), notes (`cg_notes`), sends (`cg_sends`) | proofing | same as visitors |

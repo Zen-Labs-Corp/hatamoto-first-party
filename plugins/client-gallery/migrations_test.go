@@ -96,7 +96,7 @@ func migrationText(t *testing.T) string {
 	return b.String()
 }
 
-var contractTables = []string{"cg_galleries", "cg_sets", "cg_visitors", "cg_sessions", "cg_picks", "cg_notes", "cg_sends", "cg_downloads", "cg_mail_log", "cg_door_fails"}
+var contractTables = []string{"cg_galleries", "cg_sets", "cg_files", "cg_visitors", "cg_sessions", "cg_picks", "cg_notes", "cg_sends", "cg_downloads", "cg_mail_log", "cg_door_fails"}
 
 // TestContractTables checks every contract table is created, in one file.
 func TestContractTables(t *testing.T) {

@@ -160,8 +160,9 @@ Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases 
 
 | Name | Holds | Phase | Notes |
 |---|---|---|---|
-| `cg_galleries` | gallery, client name and email, entry id, access, PIN hash, limits, dates, message | scaffold | |
+| `cg_galleries` | gallery, client name and email, entry id and entry address (`entry_url`), access, PIN hash, limits, dates, message | scaffold | |
 | `cg_sets` | ordered private folders of a gallery | scaffold | one folder belongs to one gallery |
+| `cg_files` | files of each set in order, file name | view | refreshed at save |
 | `cg_visitors` | visitor email or link visitor, first and last seen, unsubscribed | scaffold | used from view |
 | `cg_sessions` | session token hash, gallery, visitor, password version, expiry | scaffold | used from view |
 | `cg_picks` | picks per list | scaffold | used from proof |

@@ -4,6 +4,7 @@ CREATE TABLE cg_galleries (
   id bigserial PRIMARY KEY,
   code text NOT NULL UNIQUE CHECK (code ~ '^[a-z0-9]{10}$'),
   entry_id text UNIQUE,
+  entry_url text CHECK (entry_url IS NULL OR length(entry_url) <= 2048),
   title text NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
   client_name text NOT NULL DEFAULT '' CHECK (length(client_name) <= 200),
   client_email text NOT NULL DEFAULT '' CHECK (length(client_email) <= 254),
@@ -37,6 +38,18 @@ CREATE TABLE cg_sets (
   UNIQUE (gallery_id, position)
 );
 CREATE INDEX cg_sets_gallery_id_idx ON cg_sets (gallery_id);
+
+-- Files of each set in display order (images only, by file name), refreshed when the gallery is saved. Kept with the gallery.
+CREATE TABLE cg_files (
+  gallery_id bigint NOT NULL REFERENCES cg_galleries (id) ON DELETE CASCADE,
+  set_id bigint NOT NULL REFERENCES cg_sets (id) ON DELETE CASCADE,
+  pos int NOT NULL CHECK (pos >= 0),
+  media_id text NOT NULL,
+  filename text NOT NULL CHECK (length(filename) <= 255),
+  PRIMARY KEY (set_id, pos),
+  UNIQUE (set_id, media_id)
+);
+CREATE INDEX cg_files_gallery_id_idx ON cg_files (gallery_id);
 
 -- Visitors who entered a gallery. The email is kept only for email doors. Deleted after the retention period or on request.
 CREATE TABLE cg_visitors (
