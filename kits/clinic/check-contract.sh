@@ -59,7 +59,7 @@ p=$(jq -r '
   (if [.forms[]? | .slug] == ["contact"] then empty else "forms must be [contact]" end),
   (if [.forms[0].fields[]? | .name] == ["name","email","phone","message"] then empty else "contact field names" end),
   (if [.forms[0].fields[]? | .required] == [true,true,false,true] then empty else "contact required flags" end),
-  (if [.forms[0].fields[]? | select(.name == "message") | .help_text // ""] | .[0] | contains("health details") then empty else "message help text" end),
+  (if [.forms[0].fields[]? | select(.name == "message") | .help_text // ""] | (.[0] // "") | contains("health details") then empty else "message help text" end),
   (if .forms[0].settings | .retention_days == 365 and .no_ip == true then empty else "contact settings" end)' "$kj")
 [ -z "$p" ] && ok K4 "contact form: four fields, 365 days, no IP" || bad K4 "$p"
 

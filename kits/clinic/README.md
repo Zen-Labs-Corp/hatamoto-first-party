@@ -90,7 +90,9 @@ your public pages, for example for new patients. Without it, no bar shows and no
 
 1. Set the site address in Settings > General > Site address (the full address with `https://`).
    Until it is set, the booking pages say online booking is not open. Then open Settings > Plugins >
-   Service booking and paste the Stripe secret key (`stripe_secret_key`) and the webhook signing
+   Service booking and fill in `contact_email`, `phone`, `address`, `timezone` and `currency`
+   (the defaults are UTC and EUR, and with no `contact_email` no booking notices are sent), then paste
+   the Stripe secret key (`stripe_secret_key`) and the webhook signing
    secret (`stripe_webhook_secret`), test mode first. In the Stripe dashboard create a webhook
    endpoint at `https://<your site>/p/service-booking/stripe/webhook` with the events
    `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`,
@@ -105,12 +107,13 @@ your public pages, for example for new patients. Without it, no bar shows and no
 4. Give each practitioner who sees patients by video a video link on the Team tab, and tick "Offers
    video appointments" on their practitioner page.
 5. Turn on discreet messages (`discreet_messages`) in Settings > Plugins > Service booking, so
-   emails carry no client name in the subject.
-6. Open Plugins > Patient forms, Settings tab, choose Make a key and copy the link key (shown once).
-   Paste it into Bookings > Settings > Form link key (`intake_link_key`; it starts with `pik1_`). On
+   pages, emails and calendar files say "Appointment with <practitioner>" and never name the
+   treatment.
+6. Open Plugins > Forms, Settings tab, choose Make a key and copy the link key (shown once).
+   Paste it into Settings > Plugins > Service booking > Form link key (`intake_link_key`; it starts with `pik1_`). On
    the Services tab, type the slug of the published form each treatment sends in the form column
-   (`intake_form`; it is a column, not a setting). Choose Test the link to check the pairing.
-7. Edit the starter forms and consent texts in Patient forms. Have them checked by your indemnity
+   (`intake_form`; it is a column, not a setting). On the Forms Settings tab, choose Test the link to check the pairing.
+7. Edit the starter forms and consent texts in Plugins > Forms. Have them checked by your indemnity
    provider or lawyer before you publish.
 8. Set the retention period of each form (Keep answers for). A form cannot go live without one.
 9. Add readers on the Readers tab: the owner always reads, an editor reads only once added.

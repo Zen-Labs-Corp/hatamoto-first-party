@@ -437,7 +437,7 @@
           "type": "content",
           "props": {
             "headline": "Before you come",
-            "body": "<p>After you book we email a link to your health form. Please fill it in before your visit.</p><p><a href=\"/appointments\">Book an appointment</a> or see our <a href=\"/fees\">fees</a>.</p>"
+            "body": "<p>After you book we email a link to your health form. Please fill it in before your visit.</p><p>Replace this text with your own.</p><p><a href=\"/appointments\">Book an appointment</a> or see our <a href=\"/fees\">fees</a>.</p>"
           }
         }
       ]

@@ -120,7 +120,7 @@ fixture; mv "$r/kits/hn" "$r/kits/clinic"; jq '.name = "clinic"' "$r/kits/clinic
 mkdir "$r/kits/clinic/contract"; touch "$r/kits/clinic/contract/condition.json" "$r/kits/clinic/check-contract.sh"
 if out=$(cd "$r" && scripts/check-kit.sh kits/clinic 2>&1); then echo "ok   clinic contract files pass"; else echo "FAIL clinic contract files refused: $out"; fails=$((fails + 1)); fi
 touch "$r/kits/clinic/contract/other.json"
-if out=$(cd "$r" && scripts/check-kit.sh kits/clinic 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL clinic other schema file passed"; fails=$((fails + 1)); else echo "ok   clinic other schema file refused"; fi
+if out=$(cd "$r" && scripts/check-kit.sh kits/clinic 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL clinic other contract file passed"; fails=$((fails + 1)); else echo "ok   clinic other contract file refused"; fi
 fixture; mkdir "$r/kits/hn/contract"; touch "$r/kits/hn/contract/condition.json"; expect_fail "condition.json outside kits/clinic" 'FAIL  files'
 tsvc='.schemas += [{"slug":"service","name":"Treatments","schema":$s[0],"settings":{"url_pattern":"/treatments/{slug}","archive_path":"/treatments"}}]'
 svcschema() { mkdir -p "$r/plugins/hn/kit-schemas" && cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/service.json"; echo '{"url_pattern":"/services/{slug}","archive_path":"/services"}' >"$r/plugins/hn/kit-schemas/service.settings.json"; }
