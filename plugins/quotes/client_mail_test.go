@@ -83,3 +83,27 @@ func TestNotifyOwner(t *testing.T) {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
+
+func TestReviewMail(t *testing.T) {
+	link, out := "https://g.page/r/abc/review", "https://example.com/p/quotes/optout?t=tok"
+	subj, text, html := reviewMail("Priya Shah", "Acme", link, out)
+	if subj != "How did we do?" {
+		t.Errorf("subject = %q", subj)
+	}
+	for _, want := range []string{"Hi Priya,", link, out, "Thanks for choosing Acme."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q: %q", want, text)
+		}
+	}
+	if strings.Contains(strings.ToLower(text), "stop") || strings.Contains(html, "<script") {
+		t.Errorf("text = %q", text)
+	}
+	_, other, _ := reviewMail("Tom Reed", "Acme", link, out)
+	if strings.Replace(other, "Hi Tom,", "Hi Priya,", 1) != text {
+		t.Error("the review text differs between customers")
+	}
+	_, plain, _ := reviewMail("", "", link, out)
+	if !strings.Contains(plain, "Thanks for choosing us.") || !strings.HasPrefix(plain, "Hello,") {
+		t.Errorf("plain = %q", plain)
+	}
+}

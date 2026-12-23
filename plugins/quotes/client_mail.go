@@ -60,6 +60,27 @@ func expiredMail(ref, customerName, validUntil, business string) (subject, text,
 	return subject, text, htmlBody
 }
 
+// optoutPath is the public opt-out route; the token follows as ?t=.
+const optoutPath = "/p/quotes/optout"
+
+// reviewMail asks a customer of a finished job for a review. Every finished job
+// gets the same text: no rating, no filter. The subject holds no personal data.
+func reviewMail(customerName, business, reviewLink, optoutURL string) (subject, text, htmlBody string) {
+	subject = "How did we do?"
+	thanks := "Thanks for choosing us."
+	if b := oneLine(business); b != "" {
+		thanks = "Thanks for choosing " + b + "."
+	}
+	text, htmlBody = paragraphs(
+		greeting(customerName),
+		thanks+" If you have a minute, a review helps us a lot:",
+		reviewLink,
+		"Don't want emails like this? Use this link: "+optoutURL,
+		signOff(business),
+	)
+	return subject, text, htmlBody
+}
+
 // ownerNote is what an owner mail tells. Kind is accepted, declined, asked, paid or unmatched.
 type ownerNote struct {
 	Kind, Ref, Customer, Email string
