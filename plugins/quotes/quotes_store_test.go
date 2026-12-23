@@ -8,7 +8,7 @@ import (
 func storeSQLs() map[string]string {
 	return map[string]string{
 		"create": createQuoteSQL, "idByRequest": quoteIDByRequestSQL, "load": quoteSQL, "save": saveDraftSQL,
-		"freeze": freezeSQL, "rotate": rotateTokenSQL, "mailed": markMailedSQL, "byToken": quoteByTokenSQL,
+		"freeze": freezeSQL, "sentVersion": sentVersionSQL, "rotate": rotateTokenSQL, "mailed": markMailedSQL, "byToken": quoteByTokenSQL,
 	}
 }
 

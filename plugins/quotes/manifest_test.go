@@ -141,6 +141,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/quotes/{id}", "owner,editor"},
 	{"POST", "/admin/quotes/{id}", "owner,editor"},
 	{"POST", "/admin/quotes/{id}/send", "owner,editor"},
+	{"GET", "/admin/quotes/{id}/print", "owner,editor"},
 	{"GET", "/admin/customers", "owner,editor"},
 	{"GET", "/admin/exports/customers.csv", "owner"},
 }

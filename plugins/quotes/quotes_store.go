@@ -93,6 +93,10 @@ m AS (
 INSERT INTO request_events (request_id, from_status, to_status, actor)
 SELECT id, $3::text, 'quoted', $4::text FROM m`
 
+	// sentVersionSQL is one sent version, lines included.
+	sentVersionSQL = `SELECT COALESCE((SELECT ` + versionObjectSQL + ` FROM quote_versions v
+  WHERE v.quote_id = $1::bigint AND v.version = $2::int AND v.sent_at IS NOT NULL), 'null'::jsonb)`
+
 	// rotateTokenSQL replaces the token hash of a quote that has a sent version.
 	rotateTokenSQL = `UPDATE quotes SET token_hash = $2::text, token_at = now(), updated_at = now()
 WHERE id = $1::bigint AND EXISTS (SELECT 1 FROM quote_versions WHERE quote_id = $1::bigint AND sent_at IS NOT NULL)`
@@ -196,6 +200,15 @@ func loadQuote(id int64) (*quoteRow, error) {
 		return nil, err
 	}
 	return q, nil
+}
+
+// loadSentVersion returns nil when the quote has no sent version n.
+func loadSentVersion(id int64, version int) (*quoteVersion, error) {
+	var v *quoteVersion
+	if err := dbJSON(sentVersionSQL, &v, id, version); err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 // saveDraft stores the draft. It returns false when nothing was saved: the
