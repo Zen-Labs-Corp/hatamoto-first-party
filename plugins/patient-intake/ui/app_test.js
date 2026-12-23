@@ -12,7 +12,7 @@ class FakeNode {
 }
 globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector: () => new FakeNode("div") };
 
-const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel } = require("./app.js");
+const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel, stripPins } = require("./app.js");
 
 assert.deepEqual(TABS, ["inbox", "forms", "send", "readers", "settings"]);
 
@@ -65,3 +65,12 @@ assert.equal(keyFromLabel("Pain", ["pain"]), "pain_2");
 assert.equal(keyFromLabel("123", []), "question");
 
 console.log("ui tests ok");
+
+// stripPins: a published version loads into the editor without text_version
+{
+  const live = { version: 1, steps: [{ title: "", fields: [{ key: "ok", type: "consent", label: "OK", text: "privacy", text_version: 3 }, { key: "n", type: "text", label: "N" }] }] };
+  const out = stripPins(live);
+  assert.equal(JSON.stringify(out).includes("text_version"), false);
+  assert.equal(out.steps[0].fields[0].text, "privacy");
+  assert.deepEqual(stripPins({ version: 1 }), { version: 1 });
+}

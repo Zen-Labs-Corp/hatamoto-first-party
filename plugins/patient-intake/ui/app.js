@@ -320,10 +320,19 @@ function starterBox(owner) {
 
 // ---- Forms: builder
 
+// stripPins drops text_version from every question of a definition: a publish
+// sets it, and a save that carries it is refused.
+function stripPins(def) {
+  for (const step of def.steps || []) {
+    for (const f of step.fields || []) delete f.text_version;
+  }
+  return def;
+}
+
 async function openForm(id) {
   const detail = await call("GET", `/admin/forms/${id}`);
   state.form = detail;
-  state.def = JSON.parse(JSON.stringify(detail.draft || detail.live || { version: 1, steps: [] }));
+  state.def = stripPins(JSON.parse(JSON.stringify(detail.draft || detail.live || { version: 1, steps: [] })));
   if (state.def.steps.length === 0) state.def.steps.push({ title: "", fields: [] });
   const keep = detail.retention_months === null || detail.retention_months === undefined ? { n: "", unit: "years" } : fromMonths(detail.retention_months);
   state.meta = { title: detail.title, slug: detail.slug, keepN: String(keep.n), keepUnit: keep.unit, valid: String(detail.valid_months) };
@@ -623,7 +632,7 @@ const OPENERS = {
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel };
+  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel, stripPins };
 }
 
 if (typeof hatamoto !== "undefined") {

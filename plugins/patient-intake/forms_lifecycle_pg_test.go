@@ -240,3 +240,41 @@ func TestPGDeleteOnlyWithoutResponses(t *testing.T) {
 		t.Error("its versions are still there")
 	}
 }
+
+// The editor loads a published version, drops text_version and saves; a save
+// that keeps the pins is refused. Both must hold so Save draft and Publish work.
+func TestPGSaveAfterPublishNeedsStrippedPins(t *testing.T) {
+	openPG(t)
+	id := cloneForm(t, starterIDs(t)[0])
+	setRetention(t, id, "60")
+	if code, body := publish(t, id); code != http.StatusOK {
+		t.Fatalf("publish = %d %v", code, body)
+	}
+	_, got := adminSend(t, http.MethodGet, "/admin/forms/{id}", id, asOwner, "")
+	raw, _ := json.Marshal(got["live"])
+	if !strings.Contains(string(raw), "text_version") {
+		t.Fatal("the live version carries no text_version; the test proves nothing")
+	}
+	put := func(def []byte) int {
+		body := `{"title":"` + got["title"].(string) + `","slug":"` + got["slug"].(string) + `","retention_months":60,"valid_months":12,"definition":` + string(def) + `}`
+		code, _ := adminSend(t, http.MethodPut, "/admin/forms/{id}", id, asOwner, body)
+		return code
+	}
+	if code := put(raw); code != http.StatusBadRequest {
+		t.Errorf("save with pins = %d, want 400", code)
+	}
+	var def map[string]any
+	_ = json.Unmarshal(raw, &def) // what the UI does: drop text_version from each question
+	for _, s := range def["steps"].([]any) {
+		for _, f := range s.(map[string]any)["fields"].([]any) {
+			delete(f.(map[string]any), "text_version")
+		}
+	}
+	stripped, _ := json.Marshal(def)
+	if code := put(stripped); code != http.StatusOK {
+		t.Fatalf("save without pins = %d", code)
+	}
+	if code, body := publish(t, id); code != http.StatusOK || body["version"] != float64(2) {
+		t.Errorf("second publish = %d %v", code, body)
+	}
+}
