@@ -36,13 +36,14 @@ All plain; nothing is Handle with care. There is no `kv` (the database holds eve
 |---|---|---|---|
 | `allowed_hosts` | `["api.stripe.com"]` | client | Checkout session create and retrieve |
 | `request_headers` | `["stripe-signature"]` | client | the only header the webhook route reads |
+| `redirect_hosts` | none | client | no route sends a visitor to another site; Checkout is reached by a link on the same-site `/quote` page (section 5), as `plugins/service-booking/CONTRACT.md` section 14 does, so `sdk` stays `^0.30` |
 
 ## 4. Page paths and kit pages
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `page_paths` | `/quote`, `/coverage` | scaffold | exact paths; a locale-prefixed copy is not covered |
-| `page_query` on `/quote` | `t` (quote link token), `v` (printable version), `s` (Checkout return state) | client | |
+| `page_query` on `/quote` | `t` (quote link token), `v` (printable version), `s` (state: `pay`, `nopay` and the Checkout return states) | client | |
 | `page_query` on `/coverage` | `postcode` | areas | |
 | kit page `quote` | title "Quote", path `/quote`, built-in `page` type | kit | a `page` page is `/<slug>`, so no page schema is needed; the plugin fills it through `render.page` |
 | kit page `coverage` | title "Cover check", path `/coverage`, built-in `page` type | kit | same |
@@ -58,7 +59,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | accept | `POST /q/accept` | client | current version, before `valid_until`, ticks stored with the acceptance |
 | decline | `POST /q/decline` | client | |
 | ask | `POST /q/ask` | client | a question to the owner; mails `owner_asked` |
-| checkout | `POST /q/checkout` | client | creates the Stripe Checkout session and redirects to it |
+| checkout | `POST /q/checkout` | client | creates the Stripe Checkout session, stores its URL on the `payments` row and answers 303 to the same-site `/quote?t=<token>&s=pay`, where `quotes_quote` links to the stored `checkout.stripe.com` URL with a plain `<a href>`; no keys, no deposit due or a failure: `/quote?t=<token>&s=nopay` |
 | Stripe webhook | `POST /stripe/webhook` | client | signed with `stripe_webhook_secret`, idempotent by event id (section 13) |
 
 ## 6. Admin `ui` and admin routes
@@ -282,6 +283,7 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 | admin link screens `form_submission` and `entity` | `form.submission` and `entity.edit` (section 6) |
 | a `business_type` setting | none; core Settings > Business owns it (section 7, section 17) |
 | seven mail templates | eight: `owner_paid` added (section 12) |
+| `POST /q/checkout` redirects to Stripe | 303 to the same-site `/quote`, which links to Checkout (section 5) |
 
 ## 20. Schema notes
 
