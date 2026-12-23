@@ -178,6 +178,7 @@ Per plugin, goose Up only, plugin role, no functions or triggers; append, never 
 | `004_pay.sql` | `sbk_payments`, `sbk_webhook_events`; columns `sbk_bookings.stripe_customer_id`, `stripe_payment_method_id` | pay | |
 | `005_vouchers.sql` | `sbk_vouchers`, `sbk_voucher_ledger` | vouchers | |
 | `006_desk.sql` | `sbk_client_notes` | desk | |
+| `007_visits.sql` | columns only: `sbk_services.location`, `arrival_windows`; `sbk_booking_items.travel_minutes`; `sbk_holds.visit`; `sbk_bookings.location`, `address`, `postcode`, `access_notes`, `window_starts_at`, `window_ends_at`, `after_visit_queued_at` | visits | see section 27 |
 | `sbk_meta` | `key`, `value`; keys `token_key`, `entries_synced_at` | scaffold | |
 | `sbk_staff` | `id` (integer), `entry_id` (team-member entry or NULL), `name`, `email`, `active`, `sort` | scaffold | |
 | `sbk_hours` | `staff_id`, `weekday` (ISO 1-7), `start_minute`, `end_minute` | scaffold | several rows a day, gaps are breaks |

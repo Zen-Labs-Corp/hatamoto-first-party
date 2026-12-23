@@ -293,7 +293,7 @@ func TestContractScaffoldColumns(t *testing.T) {
 	}
 	files, _ := os.ReadDir("migrations")
 	for _, f := range files {
-		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" && n != "005_vouchers.sql" && n != "006_desk.sql" {
+		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" && n != "005_vouchers.sql" && n != "006_desk.sql" && n != "007_visits.sql" {
 			t.Errorf("unexpected migration %s (002 belongs to other parts)", n)
 		}
 	}
