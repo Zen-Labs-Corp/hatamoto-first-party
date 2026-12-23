@@ -30,6 +30,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveInbox(r), true
 	case get && r.Pattern == "/admin/responses/{id}":
 		return serveResponseOpen(r), true
+	case get && r.Pattern == "/admin/responses/{id}/print":
+		return servePrint(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/responses/{id}/reviewed":
 		return serveResponseReviewed(r), true
 	case get && r.Pattern == "/admin/forms":

@@ -33,6 +33,7 @@
     { "method": "GET", "path": "/admin/inbox", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/responses/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/responses/{id}/reviewed", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/responses/{id}/print", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/start", "public": true },
     { "method": "POST", "path": "/step", "public": true },
     { "method": "POST", "path": "/sign", "public": true },
