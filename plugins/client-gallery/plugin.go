@@ -15,7 +15,7 @@ import (
 func init() {
 	guest.OnFilter(sdk.RenderHead, robotsHead)
 	guest.OnFilter(sdk.RenderPage, passPage) // stub: the view part fills it
-	guest.OnCron("expiry", func(sdk.CronEvent) error { return nil })
+	guest.OnCron("expiry", purgeExpired)
 	guest.OnCron("retention", func(sdk.CronEvent) error { return nil })
 }
 
