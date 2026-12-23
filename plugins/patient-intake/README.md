@@ -28,6 +28,8 @@ On the **Send a form** tab pick a live form, enter an email address and a name, 
 
 On a form, tick **Ask returning people "anything changed?"**. A returning person within the "valid for" months answers "No changes" or "Something changed", and the earlier answers are filled in.
 
+A link from Bookings does not prove who opens it, so it is trusted only when the birth date on it matches the person's earlier form. Otherwise the person gets the full form, with no earlier answers and no "Welcome back". Turn on the birth-date question in Bookings to give returning people the short form. A link you send from **Send a form** always counts, because you chose the person.
+
 ### Put the form on the site
 
 1. Add the `intake_cta` section to a page. Its content `form` is the form's slug; `label` and `note` are optional. It shows a button that starts the form.
@@ -69,6 +71,7 @@ This is everything the plugin stores, with the retention below. Answers are seal
 | Consents: version, time, typed name, guardian name | proof of consent | as long as the response |
 | Links: token hash, expiry | open and resume a form | until expiry |
 | Sent links: token hash | a form sent by email | 14 days |
+| Mail queue: the sent-form email, with its link, until it goes out | send the email | until sent; a failed one is dropped after 3 days |
 | Link key (sealed), previous key (24 hours), pairing mark (form name, last open time) | open links from Bookings | the key until replaced; the previous key 24 hours |
 | Readers, access requests | who may read answers | until removed |
 | Access log: who, when, which response, action | accountability | 2 years |

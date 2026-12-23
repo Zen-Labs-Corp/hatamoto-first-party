@@ -21,7 +21,7 @@ func bookingStart(t *testing.T, formID int64, ref, name, email, birth string) li
 		t.Fatal(err)
 	}
 	return linkStart{Form: formID, Version: 1, Ref: ref, Name: name, Email: email, EmailKey: ek, BirthKey: bk,
-		NameNorm: normName(name), Staff: "Sam", At: storeNow.Add(72 * time.Hour), TokHash: tokenHash(tok), Now: storeNow}
+		Staff: "Sam", At: storeNow.Add(72 * time.Hour), TokHash: tokenHash(tok), Now: storeNow}
 }
 
 // TestNormName checks the matching form of a name.
@@ -87,16 +87,20 @@ func TestPGOpenBookingPersonMatch(t *testing.T) {
 	if c == a {
 		t.Error("another birth key matched")
 	}
-	// Same email, no birth key: the name decides.
-	if d := open("AAA4", " alex  EXAMPLE ", "family@example.com", ""); d != a && d != c {
-		t.Errorf("same name without birth key: new person %d", d)
-	}
+	// Same email and name, no birth key: a booking link does not prove who
+	// holds it, so a name never matches. Each is a new person.
+	d := open("AAA4", " alex  EXAMPLE ", "family@example.com", "")
 	e1 := open("AAA5", "Kim Other", "family@example.com", "")
-	if e1 == a || e1 == c {
-		t.Error("another name matched on email alone")
+	if d == a || d == c || e1 == a || e1 == c || d == e1 {
+		t.Errorf("a name matched: %d %d", d, e1)
 	}
-	if n := count(t, e, `SELECT count(*) FROM pti_people`); n != 3 {
-		t.Errorf("%d people, want 3", n)
+	// Birth key on the link, none on the person: still no match.
+	seed(t, e, `UPDATE pti_people SET birth_key = '' WHERE id = $1`, a)
+	if f := open("AAA6", "Alex Example", "family@example.com", "1990-05-17"); f == a {
+		t.Error("a person with no birth key matched")
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_people`); n != 5 {
+		t.Errorf("%d people, want 5", n)
 	}
 	// The plain birth date is never stored.
 	if n := count(t, e, `SELECT count(*) FROM pti_people WHERE birth_key LIKE '%1990%'`); n != 0 {

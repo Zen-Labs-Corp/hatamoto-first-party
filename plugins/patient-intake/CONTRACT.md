@@ -146,7 +146,7 @@ Never a value in a log line or mail.
 | `meta:link-key-prev` | seal context | link | the previous link key, kept until the next rotate or 24 hours after this one, whichever comes first |
 | `meta:person-key` | seal context | scaffold | the person key, generated on first use |
 | `email_key`, `birth_key` | HMAC-SHA256 under the person key | fill | stored in `pti_people`; the plain email is stored, the birth date only as its key |
-| person matching | email key plus birth key when both are known, else email key plus the normalised name | fill | two family members sharing one email are never merged |
+| person matching | a booking link matches an earlier person only by email key plus birth key, both known and equal; a name never matches (section 17) | fill, link | two family members sharing one email are never merged; a link without a matching birth date makes a new person |
 
 ## 11. Cron
 
@@ -235,6 +235,7 @@ A link built by service-booking, opened at `GET /p/patient-intake/start`. Nothin
 | rotation | the current key, and the previous one until the next rotate or 24 hours after this rotate, whichever comes first | link | links built with an older key stop opening; the reminder mail carries a link built with the key service-booking holds then |
 | key hand-off | after a rotate the owner pastes the new key into service-booking `intake_link_key` within 24 hours | link | until then service-booking still builds links with the previous key, which still opens; after 24 hours those links fail |
 | re-open after submit | a `done` or `reviewed` response: `/start` 303s to `/intake/done?t=` and the page shows only a neutral "Your form was already sent" text; no answer is ever rendered on a public page again | link, fill | a `started` response shows its own draft only |
+| identity | holding a booking link does not prove who you are (the confirmed page shows it to whoever booked): the response is tied to an earlier person only when the email key and the birth key (`bd`) both match; a match on email and name alone is never made, the person is new and gets the full form, with no "Welcome back", no date of an earlier form and no earlier answer copied | link | the short form and the "Something changed" prefill stay for sent links (staff chose the person) and for booking links whose birth date matched |
 | shared email | a second family member who uses the same booking email gets a separate response, keyed by booking ref plus form | link | never merged (section 10) |
 | sealed value limits | an empty value is not sealed (nothing is stored for an empty step or birth date); a value over 65536 bytes (`data.seal` limit) is refused with a friendly error on that step, nothing is saved | fill | applies also to service-booking `video_link` and `birth_date` |
 | resume rule | one response per booking ref and form; opening the link again resumes it | link | never a second response |
@@ -339,7 +340,7 @@ What the link part (0.2.0) settles on top of sections 6, 8, 10 and 17.
 | `POST key/test` | owner only | link | builds a link with the current key and reads it back; "Working: a test link from Bookings opened {form title}." after a link opened with the current key, else "Not paired yet: no link from Bookings has opened a form." |
 | `short_form` | opt-in per form | link | turns on "anything changed?" for returning people; starters have it on except `referral` |
 | validity | `valid_months` counted from the last `full` response's `submitted_at` | link | the consents of that response must match the current pins |
-| `go=changed` prefill | keys of fields of the same type in the same step | link | never consent or signature; resealed under `response:<new>:<n>` |
+| `go=changed` prefill | keys of fields of the same type in the same step | link | never consent or signature; resealed under `response:<new>:<n>`; only for a sent link or a booking link whose birth date matched (section 17 "identity") |
 | sent link | `source` `sent`, 14 days | link | a save never shortens it; mail `form_link` names neither the person nor the form |
 | refusal status | 410 for an expired `x` or a form that is not live, 400 otherwise | link | the same body for all (section 17) |
 | one token per open | a `pti_links` row per open of a booking link | link | only token hashes are stored; upkeep purges them with the other links |

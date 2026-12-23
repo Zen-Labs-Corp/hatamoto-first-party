@@ -58,7 +58,7 @@ func serveLinkStart(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	_, status, err := openBookingResponse(linkStart{
 		Form: f.Form, Version: f.FormVersion, Ref: p.Ref, Name: p.Name, Email: p.Email,
-		EmailKey: ek, BirthKey: bk, NameNorm: normName(p.Name), Staff: p.Staff,
+		EmailKey: ek, BirthKey: bk, Staff: p.Staff,
 		At: p.At, TokHash: tokenHash(tok), Now: at,
 	})
 	if err != nil {

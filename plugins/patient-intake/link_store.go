@@ -42,7 +42,6 @@ type linkStart struct {
 	Email    string
 	EmailKey string
 	BirthKey string
-	NameNorm string
 	Staff    string
 	At       time.Time // the appointment
 	TokHash  string
@@ -50,18 +49,18 @@ type linkStart struct {
 }
 
 // $1 form, $2 form version, $3 booking ref, $4 name, $5 email, $6 email key,
-// $7 birth key, $8 normalised name, $9 staff name, $10 appointment, $11 token
-// hash, $12 now. old is the response already made for (ref, form); m the
-// returning person (email key plus birth key when both are known, else email
-// key plus normalised name); np a new person when neither exists; r the new
-// response. One link is always added: until the draft ends for a started
-// response, for one day for a finished one. One jsonb cell: response, status.
+// $7 birth key, $8 staff name, $9 appointment, $10 token hash, $11 now. old is
+// the response already made for (ref, form); m the returning person (email key
+// plus birth key, both known and equal: holding a booking link does not prove
+// who you are, so a name never matches); np a new person when there is none;
+// r the new response. One link is always added: until the draft ends for a
+// started response, for one day for a finished one. One jsonb cell: response,
+// status.
 const sqlOpenBooking = `WITH old AS (
   SELECT id, status, draft_until FROM pti_responses WHERE booking_ref = $3::text AND form = $1::bigint),
  m AS (
   SELECT id FROM pti_people WHERE $6::text <> '' AND email_key = $6::text
-   AND (CASE WHEN $7::text <> '' AND birth_key <> '' THEN birth_key = $7::text
-        ELSE lower(regexp_replace(btrim(name), '\s+', ' ', 'g')) = $8::text END)
+   AND $7::text <> '' AND birth_key = $7::text
    ORDER BY last_seen_at DESC LIMIT 1),
  np AS (
   INSERT INTO pti_people (name, email, email_key, birth_key)
@@ -70,18 +69,17 @@ const sqlOpenBooking = `WITH old AS (
  r AS (
   INSERT INTO pti_responses (person, form, form_version, kind, status, source, booking_ref, appointment_at, staff_name, draft_until)
   SELECT coalesce((SELECT id FROM m), (SELECT id FROM np)), $1::bigint, $2::int, 'full', 'started', 'booking', $3::text,
-   $10::timestamptz, $9::text, $12::timestamptz + interval '7 days'
+   $9::timestamptz, $8::text, $11::timestamptz + interval '7 days'
    WHERE NOT EXISTS (SELECT 1 FROM old) RETURNING id, status, draft_until),
  tgt AS (
   SELECT id, status, draft_until FROM old UNION ALL SELECT id, status, draft_until FROM r),
  l AS (
   INSERT INTO pti_links (token_hash, response, kind, expires_at)
-  SELECT $11::text, tgt.id, 'booking',
-   CASE WHEN tgt.status = 'started' THEN coalesce(tgt.draft_until, $12::timestamptz + interval '7 days')
-        ELSE $12::timestamptz + interval '1 day' END FROM tgt RETURNING id),
+  SELECT $10::text, tgt.id, 'booking',
+   CASE WHEN tgt.status = 'started' THEN coalesce(tgt.draft_until, $11::timestamptz + interval '7 days')
+        ELSE $11::timestamptz + interval '1 day' END FROM tgt RETURNING id),
  up AS (
-  UPDATE pti_people SET last_seen_at = $12::timestamptz,
-   birth_key = CASE WHEN birth_key = '' THEN $7::text ELSE birth_key END
+  UPDATE pti_people SET last_seen_at = $11::timestamptz
    WHERE id IN (SELECT id FROM m) RETURNING id)
 SELECT jsonb_build_object('response', tgt.id, 'status', tgt.status) FROM tgt, l`
 
@@ -97,7 +95,7 @@ func openBookingResponse(s linkStart) (resp int64, status string, err error) {
 	nowS := s.Now.UTC().Format(time.RFC3339)
 	for try := 0; try < 2; try++ {
 		err = dbJSON(sqlOpenBooking, &res, s.Form, s.Version, s.Ref, s.Name, s.Email, s.EmailKey, s.BirthKey,
-			s.NameNorm, s.Staff, at, s.TokHash, nowS)
+			s.Staff, at, s.TokHash, nowS)
 		if err == nil || !isUniqueViolation(err, "pti_responses_booking_idx") {
 			break
 		}
