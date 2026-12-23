@@ -136,3 +136,93 @@ func TestPGUpkeepDropsOldPreviousKey(t *testing.T) {
 		t.Error("a previous key from 1 hour ago was deleted")
 	}
 }
+
+// fixedClock freezes now() at base until the test ends.
+func fixedClock(t *testing.T, base time.Time) {
+	t.Helper()
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return base }
+}
+
+func TestPGUpkeepPurgesExpiredResponses(t *testing.T) {
+	e := openPG(t)
+	base := time.Now().UTC().Add(time.Hour).Truncate(time.Second) // after the seeded rows' created_at
+	fixedClock(t, base)
+	seedLiveForm(t, e, "new-visit", true)
+	gone := seedDraft(t, e, "done", "2999-01-01T00:00:00Z", "gone")
+	kept := seedDraft(t, e, "done", "2999-01-01T00:00:00Z", "kept")
+	seed(t, e, `UPDATE pti_responses SET keep_until = $2::timestamptz WHERE id = $1`, gone, base.Add(-time.Hour).Format(time.RFC3339))
+	seed(t, e, `UPDATE pti_responses SET keep_until = $2::timestamptz WHERE id = $1`, kept, base.Add(time.Hour).Format(time.RFC3339))
+	for _, id := range []int64{gone, kept} {
+		seed(t, e, `INSERT INTO pti_consents (response, person, text_key, version, typed_name, signer)
+ SELECT id, person, 'treatment', 1, 'Sam', 'self' FROM pti_responses WHERE id = $1`, id)
+	}
+
+	runUpkeep()
+
+	for _, tbl := range []string{"pti_responses WHERE id", "pti_response_steps WHERE response", "pti_links WHERE response", "pti_consents WHERE response"} {
+		if n := count(t, e, `SELECT count(*) FROM `+tbl+` = $1`, gone); n != 0 {
+			t.Errorf("%s of the expired response left: %d", tbl, n)
+		}
+		if n := count(t, e, `SELECT count(*) FROM `+tbl+` = $1`, kept); n != 1 {
+			t.Errorf("%s of the other response = %d, want 1", tbl, n)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_people WHERE name = 'Person gone'`); n != 0 {
+		t.Error("the person of the purged response is still there")
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_people WHERE name = 'Person kept'`); n != 1 {
+		t.Error("the other person was deleted")
+	}
+}
+
+func TestPGUpkeepPurgesOldAccessLogInBatches(t *testing.T) {
+	e := openPG(t)
+	base := time.Now().UTC().Add(time.Hour).Truncate(time.Second) // after the seeded rows' created_at
+	fixedClock(t, base)
+	ts := base.Format(time.RFC3339)
+	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at)
+ SELECT 'u', g, 'open', $1::timestamptz - interval '2 years 1 day' FROM generate_series(1, 1201) g`, ts)
+	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at)
+ SELECT 'u', g, 'open', $1::timestamptz - interval '1 year' FROM generate_series(1, 3) g`, ts)
+
+	runUpkeep()
+
+	if n := count(t, e, `SELECT count(*) FROM pti_access_log`); n != 3 {
+		t.Errorf("%d log rows left, want 3", n)
+	}
+}
+
+func TestPGUpkeepSecondRunDeletesNothing(t *testing.T) {
+	e := openPG(t)
+	base := time.Now().UTC().Add(time.Hour).Truncate(time.Second) // after the seeded rows' created_at
+	fixedClock(t, base)
+	past := base.Add(-time.Hour).Format(time.RFC3339)
+	future := base.Add(time.Hour).Format(time.RFC3339)
+	seedLiveForm(t, e, "new-visit", true)
+
+	expired := seedDraft(t, e, "done", "2999-01-01T00:00:00Z", "expired")
+	seed(t, e, `UPDATE pti_responses SET keep_until = $2::timestamptz WHERE id = $1`, expired, past)
+	seedDraft(t, e, "started", past, "lapsed")
+	fresh := seedDraft(t, e, "done", "2999-01-01T00:00:00Z", "fresh")
+	seed(t, e, `UPDATE pti_responses SET keep_until = $2::timestamptz WHERE id = $1`, fresh, future)
+	seed(t, e, `INSERT INTO pti_links (token_hash, response, kind, expires_at) VALUES ($1, $2, 'site', $3::timestamptz)`, tokenHash("old-link"), fresh, past)
+	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at) VALUES ('u', $1, 'open', $2::timestamptz - interval '3 years'), ('u', $1, 'open', $2::timestamptz)`, fresh, base.Format(time.RFC3339))
+
+	runUpkeep()
+	tables := []string{"pti_people", "pti_responses", "pti_response_steps", "pti_links", "pti_access_log"}
+	first := map[string]int64{}
+	for _, tbl := range tables {
+		first[tbl] = count(t, e, `SELECT count(*) FROM `+tbl)
+	}
+	if first["pti_responses"] != 1 || first["pti_links"] != 1 || first["pti_access_log"] != 1 {
+		t.Fatalf("after the first run: %v", first)
+	}
+	runUpkeep()
+	for _, tbl := range tables {
+		if n := count(t, e, `SELECT count(*) FROM `+tbl); n != first[tbl] {
+			t.Errorf("%s: %d rows after the second run, %d after the first", tbl, n, first[tbl])
+		}
+	}
+}
