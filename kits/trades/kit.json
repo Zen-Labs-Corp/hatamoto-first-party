@@ -1,12 +1,13 @@
 {
   "name": "trades",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Trades",
   "description": "Plumbers, electricians, builders and cleaners. Service and area pages, quote requests with photos, online quotes with deposits, booking and reviews.",
   "requires": [
-    "kit.forms"
+    "kit.forms",
+    "kit.theme-settings"
   ],
   "plugins": [
     {
@@ -42,6 +43,12 @@
       "activate": true
     }
   ],
+  "theme_settings": {
+    "hearth": {
+      "header_cta_label": "Get a quote",
+      "header_cta_url": "/get-a-quote"
+    }
+  },
   "schemas": [
     {
       "slug": "service",
