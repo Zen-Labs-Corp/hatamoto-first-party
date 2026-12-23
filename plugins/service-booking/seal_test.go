@@ -160,3 +160,29 @@ func TestSealedTextHasNoPlaintext(t *testing.T) {
 		t.Errorf("sealed = %q, %v", sealed, err)
 	}
 }
+
+func TestStaffSealContextAndRoundTrip(t *testing.T) {
+	h := newFakeHost(t)
+	if got := staffSealContext(7); got != "staff:7:video_link" || !sdk.ValidSealContext(got) {
+		t.Errorf("context = %q", got)
+	}
+	sealed, err := sealStaff(7, "https://meet.example/room-7")
+	if err != nil || sealed == "" || strings.Contains(sealed, "meet.example") {
+		t.Fatalf("sealStaff = %q, %v", sealed, err)
+	}
+	if got, ok := openStaff(7, sealed); !ok || got != "https://meet.example/room-7" {
+		t.Errorf("openStaff = %q, %v", got, ok)
+	}
+	if got, ok := openStaff(8, sealed); ok || got != "" {
+		t.Errorf("another person opened the link: %q", got)
+	}
+	if s, err := sealStaff(7, ""); s != "" || err != nil {
+		t.Errorf("sealStaff(empty) = %q, %v", s, err)
+	}
+	if _, err := sealStaff(7, strings.Repeat("a", sdk.MaxSealPlaintextBytes+1)); err == nil {
+		t.Error("an oversized link was sealed")
+	}
+	if h.seal.sealedN != 1 {
+		t.Errorf("seal calls = %d, want 1", h.seal.sealedN)
+	}
+}

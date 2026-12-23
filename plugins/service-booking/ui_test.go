@@ -119,3 +119,18 @@ func TestUITabs(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestUIVideoLinkWriteOnly: the Team tab has a password-type video link field
+// and never reads a link back from the list.
+func TestUIVideoLinkWriteOnly(t *testing.T) {
+	js := readFile(t, "ui/app.js")
+	if !strings.Contains(js, `STRINGS.videoLink, video`) || !strings.Contains(js, `type: "password"`) {
+		t.Error("the Team tab lacks the video link field")
+	}
+	if strings.Contains(js, "p.video_link") {
+		t.Error("ui/app.js reads a video link from the list")
+	}
+	if !strings.Contains(js, "has_video_link") {
+		t.Error("ui/app.js does not use has_video_link")
+	}
+}

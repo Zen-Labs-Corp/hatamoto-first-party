@@ -30,6 +30,7 @@ const STRINGS = {
   timeOffHead: "Time off", noTimeOff: "No time off planned.",
   does: "Does", doesNone: "Nobody has chosen what this person does yet. Set it on the Services tab.",
   seeServices: "Services tab", addPerson: "Add a person without a page", bookable: "Bookable",
+  videoLink: "Video link", videoSaved: "Saved", videoRemove: "Remove link",
   roomsHead: "Rooms and stations", roomsHint: "A service can need one of these rooms. Rooms are checked together with the person.",
   inactiveCol: "not bookable", kind: "Kind", order: "Order", active: "In use", noRooms: "No rooms yet.",
   servicesHint: "Name, length and price come from the service page.",
@@ -952,6 +953,15 @@ async function openTeam() {
   panel.replaceChildren(...out);
 }
 
+// staffRow is the body row of a person save: the video link is sent only when
+// typed (a new value) or removed (""), never echoed back from the list.
+function staffRow(p, email, bookable, link, remove) {
+  const row = { id: p.id, email, bookable };
+  if (remove) row.video_link = "";
+  else if (link !== "") row.video_link = link;
+  return row;
+}
+
 function personCard(p, timeOff) {
   const head = el("h2", { textContent: p.name + (p.linked ? "" : ` (${STRINGS.unlinked})`) + (p.active ? "" : " - off") });
   const works = el("div", {}, el("h3", { textContent: STRINGS.hoursHead }), text(hoursSummary(p.hours)));
@@ -979,9 +989,14 @@ function personCard(p, timeOff) {
   const settings = ownerOnly(el("div", { className: "row" }));
   const email = el("input", { type: "email", value: p.email, placeholder: STRINGS.email });
   const bookable = el("input", { type: "checkbox", checked: p.bookable });
-  settings.append(email, labelled(STRINGS.bookable, bookable), button(STRINGS.save, () => run(async () => {
-    await save("staffSave", { id: p.id, email: email.value, bookable: bookable.checked });
+  const video = el("input", { type: "password", value: "", autocomplete: "off", placeholder: p.has_video_link ? STRINGS.videoSaved : "" });
+  const clear = el("input", { type: "checkbox", checked: false });
+  settings.append(email, labelled(STRINGS.bookable, bookable), labelled(STRINGS.videoLink, video));
+  if (p.has_video_link) settings.append(labelled(STRINGS.videoRemove, clear));
+  settings.append(button(STRINGS.save, () => run(async () => {
+    await save("staffSave", staffRow(p, email.value, bookable.checked, video.value.trim(), clear.checked));
     say(STRINGS.saved);
+    if (video.value !== "" || clear.checked) openTeam();
   })));
   if (!p.linked) {
     settings.append(confirmButton(STRINGS.retire, STRINGS.retireArmed, STRINGS.retireHint, () => run(async () => {
@@ -1352,7 +1367,7 @@ if (typeof module !== "undefined") {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
     paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
+    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow,
   };
 }
 

@@ -25,7 +25,7 @@ const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
+  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status", "vouchers"]);
@@ -329,3 +329,8 @@ console.log("ui/app_test.js ok");
 assert.deepEqual(visitRules("at_business", [{ label: "x", start: "08:00", end: "12:00" }]), { location: "at_business", arrival_windows: [] });
 assert.deepEqual(visitRules("at_customer", [{ label: " Morning ", start: "08:00 ", end: "12:00" }]),
   { location: "at_customer", arrival_windows: [{ label: "Morning", start: "08:00", end: "12:00" }] });
+
+// The video link is write-only: sent when typed or removed, absent otherwise.
+assert.deepEqual(staffRow({ id: 3 }, "a@x.test", true, "", false), { id: 3, email: "a@x.test", bookable: true });
+assert.deepEqual(staffRow({ id: 3 }, "a@x.test", true, "https://meet.example/r", false), { id: 3, email: "a@x.test", bookable: true, video_link: "https://meet.example/r" });
+assert.deepEqual(staffRow({ id: 3 }, "", false, "https://meet.example/r", true), { id: 3, email: "", bookable: false, video_link: "" });
