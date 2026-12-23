@@ -12,7 +12,7 @@ The Phase column names the phase that ships each item: `scaffold`, `search`, `ma
 | description | Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources. | scaffold | at most 200 characters, exactly this text |
 | DB schema | `plugin_listings` | scaffold | one schema per plugin |
 | version | `0.1.0` | scaffold | the plugin's own semver |
-| `sdk` | `^0.33` | scaffold | SDK v0.33.0, the first release at or above 0.32 that the public proxy serves; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod` |
+| `sdk` | `^0.36` | scaffold | SDK v0.36.0, the first release that accepts `private` on `mail.send`; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod` |
 
 ## 2. Permissions
 

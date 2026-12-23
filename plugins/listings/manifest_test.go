@@ -564,7 +564,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	}
 	// The one place the sdk range is pinned. Bump it with go.mod when the
 	// range moves; TestPrivateMailNeedsSDK036 holds the floor.
-	if m.Version != "0.16.4" || m.SDK != "^0.33" {
+	if m.Version != "0.16.4" || m.SDK != "^0.36" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
