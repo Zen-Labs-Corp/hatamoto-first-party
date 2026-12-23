@@ -39,6 +39,18 @@ WHERE import_id = $1 AND batch = $2::int AND state = 'staged' AND slug NOT IN (S
 const sqlImportQueuedSlugs = `SELECT COALESCE(jsonb_agg(slug ORDER BY created_at, position), '[]'::jsonb)
 FROM import_items WHERE state = 'queued' AND queued_at >= $1::timestamptz`
 
+// sqlImportSettle drops the queued items without an entry (slug not in $3) of
+// every batch that has an item applied since $2. The publish that applied one
+// is the changeset of that batch, and a changeset is final: an item it did not
+// create was dropped in the review or skipped by the run, and will not appear.
+// A batch with no item applied is left to the queue window, because the
+// publish may be another changeset (the owner can publish others while the
+// import's changeset is still in review).
+const sqlImportSettle = `UPDATE import_items SET state = 'dropped'
+WHERE state = 'queued' AND slug NOT IN (SELECT jsonb_array_elements_text($3::jsonb))
+  AND (import_id, batch) IN (SELECT import_id, batch FROM import_items WHERE state = 'applied' AND applied_at >= $2::timestamptz)
+  AND queued_at >= $1::timestamptz`
+
 // sqlImportItem reads the item of slug $1 if it was queued since $2.
 const sqlImportItem = `SELECT COALESCE((SELECT jsonb_build_object('slug', slug, 'options', options, 'variants', variants)
 FROM import_items WHERE slug = $1 AND state = 'queued' AND queued_at >= $2::timestamptz), 'null'::jsonb)`
@@ -239,6 +251,7 @@ func applySweep(over func() bool) error {
 	if over() {
 		return nil
 	}
+	start := now()
 	var slugs []string
 	if err := dbJSON(sqlImportQueuedSlugs, &slugs, queueCutoff()); err != nil || len(slugs) == 0 {
 		return err
@@ -270,7 +283,20 @@ func applySweep(over func() bool) error {
 			logStep("import apply item", err) // one bad item must not stop the rest
 		}
 	}
-	return nil
+	// A sweep that ran out of budget has not seen every item: settle nothing.
+	if over() {
+		return nil
+	}
+	known := make([]string, 0, len(ids))
+	for slug := range ids {
+		known = append(known, slug)
+	}
+	b, err := json.Marshal(known)
+	if err != nil {
+		return err
+	}
+	_, err = dbExecN(sqlImportSettle, queueCutoff(), stamp(start), string(b))
+	return err
 }
 
 // sweepFor runs applySweep with the budget of one request or hook and logs a

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 
 	"hatamoto.dev/sdk"
@@ -50,8 +51,15 @@ func (in importPart) problem() string {
 	return ""
 }
 
+// errTooManyProducts is returned when the catalogue is longer than the pages
+// listProductSlugs reads: a slug that is missing from a cut list would look new.
+var errTooManyProducts = errors.New("too many products to list")
+
+const tooManyProducts = "This shop has more products than an import can check against. Import is not available yet."
+
 // listProductSlugs maps the slug of every product entry, whatever its status,
-// to its id. It is one host call per page and reads no table.
+// to its id. It is one host call per page and reads no table. It fails with
+// errTooManyProducts rather than return a list that stops short.
 func listProductSlugs() (map[string]string, error) {
 	out := map[string]string{}
 	cursor := ""
@@ -73,11 +81,11 @@ func listProductSlugs() (map[string]string, error) {
 			}
 		}
 		if res.NextCursor == "" {
-			break
+			return out, nil
 		}
 		cursor = res.NextCursor
 	}
-	return out, nil
+	return nil, errTooManyProducts
 }
 
 // dryProduct is one product of the dry-run list.
@@ -178,12 +186,20 @@ func serveImportPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return importCommit(in, s.Currency)
 }
 
+// listFailed answers a failed slug listing: 413 when the catalogue is too long.
+func listFailed(err error) sdk.HTTPResponse {
+	if errors.Is(err, errTooManyProducts) {
+		return failReply(413, tooManyProducts)
+	}
+	logStep("import list", err)
+	return unavailable()
+}
+
 func importDry(in importPart, cur string) sdk.HTTPResponse {
 	ps, skips := mapImport(in.Source, in.Header, in.Rows, in.Lines, cur)
 	existing, err := listProductSlugs()
 	if err != nil {
-		logStep("import list", err)
-		return unavailable()
+		return listFailed(err)
 	}
 	images := 0
 	for _, p := range ps {
@@ -315,8 +331,7 @@ func serveImportGet(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	existing, err := listProductSlugs()
 	if err != nil {
-		logStep("import list", err)
-		return unavailable()
+		return listFailed(err)
 	}
 	if err := queueBatch(*st.Import, next, existing); err != nil {
 		logStep("import queue", err)

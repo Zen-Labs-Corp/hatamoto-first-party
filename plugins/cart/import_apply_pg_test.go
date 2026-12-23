@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -209,8 +211,8 @@ func TestImportApplySweepMatchesBySlug(t *testing.T) {
 	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'applied'`); n != 2 {
 		t.Errorf("%d applied, want the 2 whose slug names an entry", n)
 	}
-	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'queued'`); n != staged-2 {
-		t.Errorf("%d still staged, want %d", n, staged-2)
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'dropped'`); n != staged-2 {
+		t.Errorf("%d dropped, want the %d whose slug the publish did not make", n, staged-2)
 	}
 	// product ids come from the listing: e1 is canvas-tote, e2 the candle
 	if n := scalar(t, `SELECT count(*) FROM variants WHERE product_id = 'e1'`); n != 6 {
@@ -406,5 +408,74 @@ func TestImportGetSettledBatchDoesNotBlockTheNext(t *testing.T) {
 	}
 	if n := scalar(t, `SELECT count(*) FROM import_items WHERE batch = 1 AND queued_at > $1::timestamptz`, old); n != 0 {
 		t.Errorf("reading the page restarted the window of %d expired items", n)
+	}
+}
+
+// The owner drops an entry in the changeset review. The publish settles it, so
+// the next batch is offered at once and not after the queue window.
+func TestImportGetDroppedInReviewDoesNotBlockTheNext(t *testing.T) {
+	e := openApply(t)
+	e.listSlugs()
+	stageOnly(t, testImportID)
+	if _, err := dbExecN(`UPDATE import_items SET batch = CASE WHEN slug IN ('canvas-tote', 'wool-socks') THEN 1 ELSE 2 END WHERE import_id = $1`, testImportID); err != nil {
+		t.Fatal(err)
+	}
+	batchOf := func(m map[string]any) float64 {
+		n, _ := m["next"].(map[string]any)
+		b, _ := n["batch"].(float64)
+		return b
+	}
+	if b := batchOf(importGet(t)); b != 1 {
+		t.Fatalf("offered batch %v, want 1", b)
+	}
+	// An unrelated changeset publishes first: batch 1 stays as it is.
+	e.listSlugs("unrelated")
+	if err := onImportCompleted(sdk.ImportEvent{Source: "changeset", Created: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if b := batchOf(importGet(t)); b != 1 {
+		t.Fatalf("an unrelated publish moved the offer to batch %v", b)
+	}
+	// The import's changeset publishes canvas-tote; wool-socks was dropped in the review.
+	e.listSlugs("canvas-tote")
+	if err := onImportCompleted(sdk.ImportEvent{Source: "changeset", Created: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE slug = 'wool-socks' AND state = 'dropped'`); n != 1 {
+		t.Fatal("the entry dropped in the review is not settled")
+	}
+	if b := batchOf(importGet(t)); b != 2 {
+		t.Fatalf("offered batch %v after batch 1 was published, want 2", b)
+	}
+}
+
+// A catalogue longer than the pages that are read is refused, not read short.
+func TestImportRefusesATruncatedProductList(t *testing.T) {
+	e := openApply(t)
+	e.listSlugs()
+	next := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn != sdk.FnEntitiesList {
+			return next(fn, args, out)
+		}
+		return json.Unmarshal([]byte(`{"items":[],"next_cursor":"more"}`), out)
+	}
+	if _, err := listProductSlugs(); !errors.Is(err, errTooManyProducts) {
+		t.Fatalf("err = %v", err)
+	}
+	stageOnly(t, testImportID)
+	resp, err := serve(importRequest("GET", "owner", "", false))
+	if err != nil || resp.Status != 413 {
+		t.Fatalf("GET = %d %v %s", resp.Status, err, resp.Body)
+	}
+	if n := e.count(t, "state = 'queued'"); n != 0 {
+		t.Errorf("%d items queued from a cut list", n)
+	}
+	p := fixturePart(t, "import_shopify.csv", sourceShopify)
+	p.Import = testImportID
+	req := importRequest("POST", "owner", importBody(t, p), false)
+	req.Query = map[string][]string{"dry": {"1"}}
+	if resp, err := serve(req); err != nil || resp.Status != 413 {
+		t.Fatalf("dry run = %d %v %s", resp.Status, err, resp.Body)
 	}
 }
