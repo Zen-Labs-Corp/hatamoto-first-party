@@ -17,7 +17,7 @@ const STRINGS = {
   message: "Message", photoNote: (n) => `Photos: ${n} (in the form answer)`, unmapped: "Other answers",
   address: "Address", addEmail: "Email (this request had none)", save: "Save", saved: "Saved.",
   notes: "Notes (visible to staff only)", notesSaved: "Notes saved.", history: "History",
-  status: "Status", move: "Move", moved: "Moved.", markLost: "Mark lost", lostArmed: "Confirm lost",
+  status: "Status", moved: "Moved.", markLost: "Mark lost", lostArmed: "Confirm lost",
   lostHint: "Click Confirm lost to mark this request lost.", reasonLabel: "Reason", reasonNeeded: "Give a reason first.",
   customersEmpty: "No customers yet.", requests: "Requests", last: "Last request", name: "Name",
   csvHint: "Copy this address into a new tab to download the CSV.",
@@ -231,29 +231,36 @@ function statusBox(r) {
   for (const s of [r.status, ...moves.filter((m) => m !== "lost")]) {
     select.append(el("option", { value: s, textContent: STATUS_LABELS[s] || s }));
   }
-  const reason = el("input", { type: "text", className: "wide", maxLength: 200, placeholder: STRINGS.reasonLabel });
+  select.value = r.status;
   const row = el("div", { className: "row" }, el("b", { textContent: `${STRINGS.status}: ` }), select);
-  if (moves.some((m) => m !== "lost")) {
-    row.append(button(STRINGS.move, () => moveTo(r, select.value, "")));
-  } else {
+  if (select.options.length < 2) {
     select.disabled = true;
+  } else {
+    select.addEventListener("change", async () => {
+      const ok = await moveTo(r, select.value, "");
+      if (!ok) select.value = r.status;
+    });
   }
   if (moves.includes("lost")) {
+    // Only an accepted request (owner) takes a reason when it is lost.
     const needReason = r.status === "accepted";
+    const reason = el("input", { type: "text", className: "wide", maxLength: 200, placeholder: STRINGS.reasonLabel });
     const lost = confirmButton(STRINGS.markLost, STRINGS.lostArmed, STRINGS.lostHint, async () => {
       if (needReason && !reason.value.trim()) { say(STRINGS.reasonNeeded, true); return; }
-      await moveTo(r, "lost", reason.value);
+      await moveTo(r, "lost", needReason ? reason.value : "");
     });
-    row.append(reason, lost);
+    if (needReason) row.append(reason);
+    row.append(lost);
   }
   if (r.status === "lost" && r.lost_reason) row.append(p(`${STRINGS.reasonLabel}: ${r.lost_reason}`, "muted"));
   return row;
 }
 
 async function moveTo(r, status, reason) {
-  if (status === r.status) return;
+  if (status === r.status) return false;
   const ok = await run(() => api("POST", `/admin/requests/${r.id}/status`, { status, reason }));
   if (ok) { say(STRINGS.moved); openRequest(r.id); }
+  return Boolean(ok);
 }
 
 function detailsBox(r) {
