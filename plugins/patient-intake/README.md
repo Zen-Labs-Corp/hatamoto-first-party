@@ -26,9 +26,9 @@ On the **Send a form** tab pick a live form, enter an email address and a name, 
 
 ### Short form
 
-On a form, tick **Ask returning people "anything changed?"**. A returning person within the "valid for" months answers "No changes" or "Something changed", and the earlier answers are filled in.
+On a form, tick **Ask returning people "anything changed?"**. A returning person within the "valid for" months answers "No changes" or "Something changed". On a form you sent, "Something changed" fills in the earlier answers.
 
-A link from Bookings does not prove who opens it, so it is trusted only when the birth date on it matches the person's earlier form. Otherwise the person gets the full form, with no earlier answers and no "Welcome back". Turn on the birth-date question in Bookings to give returning people the short form. A link you send from **Send a form** always counts, because you chose the person.
+A link from Bookings does not prove who opens it, so it is trusted only when the birth date on it matches the person's earlier form. Otherwise the person gets the full form, with no "Welcome back". Even then, "Something changed" on a booking link opens an empty form: earlier answers are never copied into a page opened from a booking link. Turn on the birth-date question in Bookings to give returning people the "No changes" short form. A link you send from **Send a form** always counts, because you chose the person; a person made by an unverified booking link is never matched by it.
 
 ### Put the form on the site
 

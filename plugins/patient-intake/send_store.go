@@ -4,12 +4,15 @@ import "time"
 
 // $1 form, $2 form version, $3 name, $4 email, $5 email key, $6 normalised
 // name, $7 token hash, $8 expiry of draft and link, $9 mail subject, $10 mail
-// body. m is the returning person (same email key and same normalised name);
+// body. m is the returning person (same email key and same normalised name)
+// among people who already have a sent response: a person made by a booking
+// link nobody verified is never matched here;
 // np a new person when there is none; r the response; l its sent link; q the
 // queued mail. One statement, one jsonb cell: the response.
 const sqlCreateSentDraft = `WITH m AS (
   SELECT id FROM pti_people WHERE email_key = $5::text
    AND lower(regexp_replace(btrim(name), '\s+', ' ', 'g')) = $6::text
+   AND EXISTS (SELECT 1 FROM pti_responses sr WHERE sr.person = pti_people.id AND sr.source = 'sent')
    ORDER BY last_seen_at DESC LIMIT 1),
  np AS (
   INSERT INTO pti_people (name, email, email_key)

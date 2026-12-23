@@ -54,8 +54,12 @@ func serveUnchanged(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case goSame:
 		return markUnchanged(f, tok, at)
 	case goChanged:
-		if err := copyPrior(f, prior, at); err != nil {
-			logLine(fmt.Sprintf("prefill failed response=%d code=%s", f.Response, hostCode(err)))
+		// Only a link staff sent may carry earlier answers into the form: a
+		// booking link is held by whoever booked, whatever they typed.
+		if f.Source == "sent" {
+			if err := copyPrior(f, prior, at); err != nil {
+				logLine(fmt.Sprintf("prefill failed response=%d code=%s", f.Response, hostCode(err)))
+			}
 		}
 		return see303(pathIntake, intakeQuery(tok, "", 1, ""))
 	}

@@ -71,7 +71,7 @@ func TestPGUnchangedTooOld(t *testing.T) {
 	}
 }
 
-// TestPGUnchangedChanged: Q1, "Something changed" prefills step 1 under the
+// TestPGUnchangedChanged: Q1, "Something changed" on a sent link prefills step 1 under the
 // new response's own context and leaves the earlier response alone.
 func TestPGUnchangedChanged(t *testing.T) {
 	e := openPG(t)
@@ -81,6 +81,7 @@ func TestPGUnchangedChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed(t, e, `INSERT INTO pti_response_steps (response, step, sealed) VALUES ($1, 1, $2)`, r.prior, sealed)
+	seed(t, e, `UPDATE pti_responses SET source = 'sent' WHERE id = $1`, r.fresh)
 	tok := unchangedTok(t, e, r)
 
 	res, err := serve(post(routeUnchanged, url.Values{qToken: {tok}, pGo: {goChanged}}))

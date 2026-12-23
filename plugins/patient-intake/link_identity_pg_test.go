@@ -1,7 +1,9 @@
 package main
 
 import (
+	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,8 +52,8 @@ func seedKnownPerson(t *testing.T, e *pgEnvT, r returning, email, birth string) 
 }
 
 // TestPGBookingLinkIdentity: holding a booking link does not prove who you
-// are. The short form and the copy of earlier answers need the birth date to
-// match too, or a link the staff sent.
+// are. The short form needs the birth date to match too, or a link the staff
+// sent. Earlier answers are copied only into a sent link's response.
 func TestPGBookingLinkIdentity(t *testing.T) {
 	const email = "jane@example.com"
 	cases := []struct {
@@ -108,12 +110,70 @@ func TestPGBookingLinkIdentity(t *testing.T) {
 			if err != nil || got == nil {
 				t.Fatalf("flowByToken = %v, %v", got, err)
 			}
-			if tc.short && len(got.Saved) != 1 {
-				t.Errorf("%d steps copied, want 1", len(got.Saved))
+			// Only a link staff sent ever copies earlier answers.
+			want := 0
+			if tc.sent {
+				want = 1
 			}
-			if !tc.short && len(got.Saved) != 0 {
-				t.Errorf("%d steps copied into a full form", len(got.Saved))
+			if len(got.Saved) != want {
+				t.Errorf("%d steps copied, want %d", len(got.Saved), want)
 			}
 		})
+	}
+}
+
+// TestPGBookingPersonNeverMatchedBySend: someone who knows a person's name
+// and email opens a booking link without a birth date and files made-up
+// answers. A form staff then send to the person lands on a person of its own:
+// no "Welcome back", no short form, none of the attacker's answers.
+func TestPGBookingPersonNeverMatchedBySend(t *testing.T) {
+	const email = "jane@example.com"
+	e := openPG(t)
+	r := seedReturning(t, e, "30 days")
+	seed(t, e, `DELETE FROM pti_responses WHERE person = $1`, r.person)
+	seed(t, e, `DELETE FROM pti_people WHERE id = $1`, r.person)
+	f, _ := openedByBooking(t, r, "BK0666", "Jane Smith", email, "")
+	sealed, err := sealValue(responseStepContext(f.Response, 1), `{"city":["Mars"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `INSERT INTO pti_response_steps (response, step, sealed) VALUES ($1, 1, $2)`, f.Response, sealed)
+	seed(t, e, `INSERT INTO pti_consents (response, person, text_key, version, typed_name, signer) VALUES ($1, $2, 'privacy', 1, 'Jane Smith', 'self')`, f.Response, f.Person)
+	seed(t, e, `UPDATE pti_responses SET status = 'done', submitted_at = $2::timestamptz - interval '2 days' WHERE id = $1`, f.Response, storeNow)
+
+	body := `{"form":"first-visit","email":"` + email + `","name":"Jane Smith"}`
+	if code, _ := adminSend(t, http.MethodPost, "/admin/send", "", asOwner, body); code != http.StatusOK {
+		t.Fatalf("send = %d", code)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_people`); n != 2 {
+		t.Fatalf("%d people, want 2 (the send made its own)", n)
+	}
+	mail := queryText(t, e, `SELECT body FROM pti_mail_queue WHERE kind = 'form_link'`)
+	const prefix = "https://site.example/intake?t="
+	i := strings.Index(mail, prefix)
+	if i < 0 {
+		t.Fatalf("mail body has no link: %q", mail)
+	}
+	rest := mail[i+len(prefix):]
+	tok := rest[:strings.IndexAny(rest, "\n ")]
+	sf, err := flowByToken(tok)
+	if err != nil || sf == nil {
+		t.Fatalf("flowByToken = %v, %v", sf, err)
+	}
+	if sf.Person == f.Person {
+		t.Fatal("the sent form went to the booking person")
+	}
+	prior, err := priorValid(sf, storeNow)
+	if err != nil || prior != nil {
+		t.Fatalf("priorValid = %v, %v; want nil", prior, err)
+	}
+	if b := show(t, &url.URL{Path: pathIntake, RawQuery: url.Values{qToken: {tok}}.Encode()}); b.Type != secStep {
+		t.Errorf("the sent link shows %s, want the full form", b.Type)
+	}
+	if _, err := serve(post(routeUnchanged, url.Values{qToken: {tok}, pGo: {goChanged}})); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := flowByToken(tok); err != nil || got == nil || len(got.Saved) != 0 {
+		t.Errorf("answers copied into the sent form: %v, %v", got, err)
 	}
 }

@@ -18,6 +18,7 @@ type flow struct {
 	Form            int64          `json:"form"`
 	FormVersion     int            `json:"form_version"`
 	Status          string         `json:"status"`
+	Source          string         `json:"source"`
 	Slug            string         `json:"slug"`
 	Def             definition     `json:"definition"`
 	Title           string         `json:"title"`
@@ -50,7 +51,7 @@ func hostCode(err error) string {
 
 // $1 token hash. One jsonb cell: the response behind the link, or null.
 const sqlFlowByToken = `SELECT coalesce((SELECT jsonb_build_object(
-  'response', r.id, 'person', r.person, 'form', r.form, 'form_version', r.form_version, 'status', r.status,
+  'response', r.id, 'person', r.person, 'form', r.form, 'form_version', r.form_version, 'status', r.status, 'source', r.source,
   'slug', f.slug, 'definition', v.definition, 'title', f.title,
   'person_name', p.name, 'person_email', p.email, 'staff_name', r.staff_name,
   'appointment_at', r.appointment_at, 'draft_until', r.draft_until, 'link_expires', l.expires_at,
