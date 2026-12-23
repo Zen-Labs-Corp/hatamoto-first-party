@@ -122,3 +122,26 @@ func TestPGVisitHoldFallsThrough(t *testing.T) {
 		}
 	}
 }
+
+// A basket that holds a visit at the customer's address with any other
+// service is refused whatever the order, and writes nothing: the address,
+// postcode and window checks are never skipped.
+func TestPGVisitHoldRefusesMixedBasket(t *testing.T) {
+	e := visitSalon(t)
+	for _, order := range [][]string{{"cut", "colour"}, {"colour", "cut"}} {
+		v := visitForm("0", "KF1 4RD", "12 Elm Road", "", raceFormToken(t))
+		v["service"] = order
+		u := postHold(t, v)
+		if got := u.Path + " " + u.Query().Get("step"); got != pathSlots+" "+stepGone {
+			t.Errorf("%v: %s, want %s %s", order, got, pathSlots, stepGone)
+		}
+		// the first service is the business one: a start, no window, no address
+		w := url.Values{"service": order, "date": {"2027-01-15"}, "start": {holdSlot}, "ft": {raceFormToken(t)}}
+		if u := postHold(t, w); u.Path != pathSlots || u.Query().Get("step") != stepGone {
+			t.Errorf("%v with a start: %s", order, u)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds`) + count(t, e, `SELECT count(*) FROM sbk_cells`); n != 0 {
+		t.Errorf("a refused post wrote %d rows", n)
+	}
+}

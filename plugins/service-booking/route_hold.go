@@ -137,7 +137,10 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !onlineBookable(avail.Services) {
 		return back(stepCall)
 	}
-	customer := avail.Services[0].Location == locCustomer
+	customer := false
+	for _, s := range avail.Services {
+		customer = customer || s.Location == locCustomer
+	}
 	if customer != (windowText != "") || customer && len(services) > 1 {
 		return back(stepGone) // a start for a visit at the address, or a window for one at the business
 	}
