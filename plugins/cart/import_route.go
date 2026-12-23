@@ -125,12 +125,12 @@ const sqlImportStage = `WITH inc AS (
   DELETE FROM import_items WHERE $2::int = 1 AND state = 'staged' AND import_id <> $1
     AND slug NOT IN (SELECT slug FROM inc) AND (SELECT ok FROM room) RETURNING 1
 ), ins AS (
-  INSERT INTO import_items (slug, import_id, source, batch, position, name, entry, options, variants, state, product_id, created_at, applied_at)
-  SELECT slug, $1, $3, 0, position, name, entry, options, variants, 'staged', NULL, $5::timestamptz, NULL FROM inc
+  INSERT INTO import_items (slug, import_id, source, batch, position, name, entry, options, variants, state, product_id, created_at, queued_at, applied_at)
+  SELECT slug, $1, $3, 0, position, name, entry, options, variants, 'staged', NULL, $5::timestamptz, NULL, NULL FROM inc
   WHERE (SELECT ok FROM room)
   ON CONFLICT (slug) DO UPDATE SET import_id = EXCLUDED.import_id, source = EXCLUDED.source, batch = 0,
     position = EXCLUDED.position, name = EXCLUDED.name, entry = EXCLUDED.entry, options = EXCLUDED.options,
-    variants = EXCLUDED.variants, state = 'staged', product_id = NULL, created_at = EXCLUDED.created_at, applied_at = NULL
+    variants = EXCLUDED.variants, state = 'staged', product_id = NULL, created_at = EXCLUDED.created_at, queued_at = NULL, applied_at = NULL
   RETURNING 1
 )
 SELECT jsonb_build_object('ok', (SELECT ok FROM room), 'staged', (SELECT count(*) FROM ins), 'purged', (SELECT count(*) FROM purge))`
@@ -255,7 +255,7 @@ func skippedOrEmpty(s []importSkip) []importSkip {
 const sqlImportState = `WITH cur AS (
   SELECT import_id FROM import_items ORDER BY created_at DESC, position LIMIT 1
 ), per AS (
-  SELECT batch, count(*) AS items, count(*) FILTER (WHERE state = 'applied') AS applied
+  SELECT batch, count(*) AS items, count(*) FILTER (WHERE state IN ('applied', 'dropped')) AS applied
   FROM import_items WHERE import_id = (SELECT import_id FROM cur) GROUP BY batch
 )
 SELECT jsonb_build_object(
@@ -267,12 +267,11 @@ SELECT jsonb_build_object(
 
 // sqlImportBatchEntries is the payload entries of the staged items of a batch.
 const sqlImportBatchEntries = `SELECT COALESCE(jsonb_agg(jsonb_build_object('s', slug, 'n', name, 'a', entry) ORDER BY position), '[]'::jsonb)
-FROM import_items WHERE import_id = $1 AND batch = $2::int AND state = 'staged'`
+FROM import_items WHERE import_id = $1 AND batch = $2::int AND state IN ('staged', 'queued')`
 
 // serveImportGet answers GET /admin/products/import (owner): the progress of
 // the newest import and the inputs of the next batch of the run.
 func serveImportGet(r sdk.HTTPRequest) sdk.HTTPResponse {
-	sweepFor("import sweep")
 	var st struct {
 		Import    *string `json:"import"`
 		Total     int     `json:"total"`
@@ -311,13 +310,25 @@ func serveImportGet(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if next == 0 {
 		return jsonReply(200, out)
 	}
+	existing, err := listProductSlugs()
+	if err != nil {
+		logStep("import list", err)
+		return unavailable()
+	}
+	if err := queueBatch(*st.Import, next, existing); err != nil {
+		logStep("import queue", err)
+		return unavailable()
+	}
 	var entries []payloadEntry
 	if err := dbJSON(sqlImportBatchEntries, &entries, *st.Import, next); err != nil {
 		logStep("import batch", err)
 		return unavailable()
 	}
 	inputs, ok := encodePayloadParts(importPayload{I: *st.Import, B: next, N: len(st.Batches), E: entries})
-	if !ok || len(entries) == 0 {
+	if len(entries) == 0 {
+		return jsonReply(200, out) // every item of the batch named an existing product: the next read offers the next batch
+	}
+	if !ok {
 		return failReply(500, "This batch is too large for one run. Split the file and import it again.")
 	}
 	inputs["status"] = "published"

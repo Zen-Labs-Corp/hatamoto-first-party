@@ -17,8 +17,18 @@ func scalar(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
-// stageFixture stages the Shopify fixture as an import; drop lists CSV lines to leave out.
+// stageFixture stages the Shopify fixture and queues every item, as a run of
+// the import does; drop lists CSV lines to leave out.
 func stageFixture(t *testing.T, id string, drop ...int) {
+	t.Helper()
+	stageOnly(t, id, drop...)
+	if _, err := dbExecN(`UPDATE import_items SET state = 'queued', queued_at = $2::timestamptz WHERE import_id = $1`, id, stamp(now())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stageOnly stages the Shopify fixture and leaves the items staged.
+func stageOnly(t *testing.T, id string, drop ...int) {
 	t.Helper()
 	p := fixturePart(t, "import_shopify.csv", sourceShopify)
 	p.Import = id
@@ -83,7 +93,7 @@ func TestImportApplyOptionsVariantsAndStock(t *testing.T) {
 func applyOne(t *testing.T, slug, id string) (bool, error) {
 	t.Helper()
 	var it *stagedItem
-	if err := dbJSON(sqlImportItem, &it, slug); err != nil || it == nil {
+	if err := dbJSON(sqlImportItem, &it, slug, queueCutoff()); err != nil || it == nil {
 		return false, err
 	}
 	return applyItem(id, *it, oversellDeny, now())
@@ -130,7 +140,7 @@ func TestImportApplyKeepsReservedUnits(t *testing.T) {
 	if _, err := e.pool.Exec(context.Background(), "UPDATE "+e.schema+".stock SET on_hand = 20, reserved = 15 WHERE product_id = 'e1' AND variant_key = 'small-natural'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(context.Background(), "UPDATE "+e.schema+".import_items SET state = 'staged' WHERE slug = 'canvas-tote'"); err != nil {
+	if _, err := e.pool.Exec(context.Background(), "UPDATE "+e.schema+".import_items SET state = 'queued', queued_at = $1 WHERE slug = 'canvas-tote'", now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := applyOne(t, "canvas-tote", "e1"); err != nil {
@@ -192,14 +202,14 @@ func TestImportApplySweepMatchesBySlug(t *testing.T) {
 	e := openApply(t)
 	e.listSlugs("canvas-tote", "beeswax-candle", "unrelated")
 	stageFixture(t, testImportID)
-	staged := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'staged'`)
+	staged := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'queued'`)
 	if err := applySweep(func() bool { return false }); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'applied'`); n != 2 {
 		t.Errorf("%d applied, want the 2 whose slug names an entry", n)
 	}
-	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'staged'`); n != staged-2 {
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'queued'`); n != staged-2 {
 		t.Errorf("%d still staged, want %d", n, staged-2)
 	}
 	// product ids come from the listing: e1 is canvas-tote, e2 the candle
@@ -219,29 +229,15 @@ func TestImportApplySweepMatchesBySlug(t *testing.T) {
 	}
 }
 
-func TestImportApplyOnPublishedEntity(t *testing.T) {
-	openApply(t)
+func TestImportApplyNotOnProductPublish(t *testing.T) {
+	e := openApply(t)
+	e.listSlugs("wool-socks")
 	stageFixture(t, testImportID)
-	for _, ev := range []sdk.EntityEvent{
-		{ID: "e5", SchemaSlug: "page", Slug: "wool-socks", Status: "published"},
-		{ID: "e5", SchemaSlug: "product", Slug: "wool-socks", Status: "draft"},
-		{ID: "e5", SchemaSlug: "product", Slug: "nothing-staged", Status: "published"},
-	} {
-		if err := onProductChange(ev); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'applied'`); n != 0 {
-		t.Fatalf("%d applied by events that must not apply", n)
-	}
 	if err := onProductChange(sdk.EntityEvent{ID: "e5", SchemaSlug: "product", Slug: "wool-socks", Status: "published"}); err != nil {
 		t.Fatal(err)
 	}
-	if n := scalar(t, `SELECT count(*) FROM variants WHERE product_id = 'e5'`); n != 6 {
-		t.Errorf("socks variants = %d, want 6", n)
-	}
-	if n := scalar(t, `SELECT count(*) FROM product_options WHERE product_id = 'e5'`); n != 3 {
-		t.Errorf("socks options = %d, want 3", n)
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'applied'`) + scalar(t, `SELECT count(*) FROM variants`); n != 0 {
+		t.Fatalf("a product publish applied an import: %d", n)
 	}
 }
 
@@ -281,12 +277,101 @@ func TestImportApplyRetentionDeletesOldRows(t *testing.T) {
 	}
 }
 
-func TestImportGetSweepsBeforeAnswering(t *testing.T) {
+// Reading the page offers the batch to a run: it writes no product, drops the
+// item of a slug that already names one and queues the rest.
+func TestImportGetQueuesWithoutWritingProducts(t *testing.T) {
+	e := openApply(t)
+	e.listSlugs("canvas-tote")
+	stageOnly(t, testImportID)
+	m := importGet(t)
+	if m["applied"] != float64(0) || m["total"] != float64(6) || m["state"] != "running" || m["next"] == nil {
+		t.Fatalf("%v", m)
+	}
+	if n := scalar(t, `SELECT count(*) FROM variants`) + scalar(t, `SELECT count(*) FROM stock`); n != 0 {
+		t.Fatalf("a page read wrote %d product rows", n)
+	}
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'dropped' AND slug = 'canvas-tote'`); n != 1 {
+		t.Error("the existing product's item is not dropped")
+	}
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'queued'`); n != 5 {
+		t.Errorf("%d queued, want 5", n)
+	}
+	if m := importGet(t); m["applied"] != float64(1) {
+		t.Errorf("a dropped item counts as done: %v", m)
+	}
+}
+
+// A staged import never touches a product: not on a page read, not on a
+// changeset publish, not on a product publish.
+func TestImportApplyNeedsAQueuedItem(t *testing.T) {
+	e := openApply(t)
+	e.listSlugs("canvas-tote", "beeswax-candle")
+	stageOnly(t, testImportID)
+	for _, step := range []func(){
+		func() { sweepFor("import sweep") },
+		func() {
+			_ = onProductChange(sdk.EntityEvent{ID: "e1", SchemaSlug: "product", Slug: "canvas-tote", Status: "published"})
+		},
+		func() { _ = onImportCompleted(sdk.ImportEvent{Source: "changeset"}) },
+	} {
+		step()
+		if n := scalar(t, `SELECT count(*) FROM import_items WHERE state <> 'staged'`); n != 0 {
+			t.Fatalf("%d items left the staged state", n)
+		}
+		if n := scalar(t, `SELECT count(*) FROM variants`) + scalar(t, `SELECT count(*) FROM stock`); n != 0 {
+			t.Fatalf("a product was written: %d rows", n)
+		}
+	}
+}
+
+// Offering a batch to a run queues the slugs that name no product and drops the
+// ones that do: an existing product is never overwritten, before or after the publish.
+func TestImportApplyNeverOverwritesAnExistingProduct(t *testing.T) {
+	e := openApply(t)
+	stageOnly(t, testImportID)
+	// canvas-tote existed before the run; the candle did not.
+	e.listSlugs("canvas-tote")
+	existing, err := listProductSlugs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, batch := range []int{1} {
+		if err := queueBatch(testImportID, batch, existing); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE slug = 'canvas-tote' AND state = 'dropped'`); n != 1 {
+		t.Fatal("the existing product's item is not dropped")
+	}
+	// The run publishes: the candle now names an entry too.
+	e.listSlugs("canvas-tote", "beeswax-candle")
+	if err := onImportCompleted(sdk.ImportEvent{Source: "changeset", Created: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar(t, `SELECT count(*) FROM variants WHERE product_id = 'e1'`) + scalar(t, `SELECT count(*) FROM stock WHERE product_id = 'e1'`); n != 0 {
+		t.Errorf("the product that existed before the run got %d rows", n)
+	}
+	if n := scalar(t, `SELECT count(*) FROM stock WHERE product_id = 'e2' AND variant_key = ''`); n != 1 {
+		t.Error("the product the run made did not get its stock")
+	}
+	if n := scalar(t, `SELECT count(*) FROM import_items WHERE state = 'applied'`); n != 1 {
+		t.Errorf("%d applied, want only the candle", n)
+	}
+}
+
+// A changeset that is never published expires: a product made by hand later
+// with the same slug is left alone.
+func TestImportApplyQueuedItemExpires(t *testing.T) {
 	e := openApply(t)
 	e.listSlugs("canvas-tote")
 	stageFixture(t, testImportID)
-	m := importGet(t)
-	if m["applied"] != float64(1) || m["total"] != float64(6) || m["state"] != "running" {
-		t.Fatalf("%v", m)
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return orig().Add(queueWindow + time.Hour) }
+	if err := onImportCompleted(sdk.ImportEvent{Source: "changeset", Created: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar(t, `SELECT count(*) FROM variants WHERE product_id = 'e1'`); n != 0 {
+		t.Errorf("an expired import wrote %d variants to a later product", n)
 	}
 }

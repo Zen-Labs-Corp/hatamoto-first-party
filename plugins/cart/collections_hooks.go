@@ -17,8 +17,8 @@ func init() {
 }
 
 // onImportCompleted marks the caches stale. A changeset publish (the product
-// import of this plugin ends in one) also applies the staged variants and
-// stock of the products it made. It never fails.
+// import of this plugin ends in one) also applies the queued variants and
+// stock of the products it made: nothing else applies them. It never fails.
 func onImportCompleted(ev sdk.ImportEvent) error {
 	markStale("import")
 	if ev.Source == "changeset" {
@@ -28,17 +28,11 @@ func onImportCompleted(ev sdk.ImportEvent) error {
 }
 
 // onProductChange returns before any host call for an entity that is not a
-// product. A published product also gets the staged variants and stock of an
-// import that waits for its slug (one indexed read when none does). It never fails: a lost stale mark is caught by the 60 minute age
+// product. It never fails: a lost stale mark is caught by the 60 minute age
 // of a cache row.
 func onProductChange(e sdk.EntityEvent) error {
 	if e.SchemaSlug == schemaProduct {
 		markStale("entity")
-		if e.Status == "published" && e.Slug != "" && validProductID(e.ID) {
-			if err := applyBySlug(e.Slug, e.ID); err != nil {
-				logStep("import apply", err)
-			}
-		}
 	}
 	return nil
 }

@@ -35,8 +35,8 @@ func TestMaintainPrunes(t *testing.T) {
 		return `{"rows_affected":200}`, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 24 {
-		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 coupon read, 2 retention statements, 1 limits prune, 1 gift fails prune, 1 recovery prune, 1 import read, 1 import prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
+	if len(h.calls) != 23 {
+		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 coupon read, 2 retention statements, 1 limits prune, 1 gift fails prune, 1 recovery prune, 1 import prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
 	}
 	for _, c := range h.calls[:13] {
 		if c.sql != sqlPruneCarts || len(c.args) != 1 || c.args[0] != stamp(now().Add(-720*time.Hour)) {
@@ -72,8 +72,8 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		return r, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 13 { // two prune batches, one expiry, one coupon read, two retention statements, one limits prune, one gift fails prune, one recovery prune, one import read, one import prune, two collections statements
-		t.Errorf("%d calls, want 13", len(h.calls))
+	if len(h.calls) != 12 { // two prune batches, one expiry, one coupon read, two retention statements, one limits prune, one gift fails prune, one recovery prune, one import prune, two collections statements
+		t.Errorf("%d calls, want 12", len(h.calls))
 	}
 }
 
@@ -93,16 +93,16 @@ func TestMaintainFailOpen(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
 	}
 	maintain(maintainBudget) // must not panic or fail
-	if len(h.calls) != 10 {
-		t.Errorf("%d calls after an error, want prune, expiry, coupons, retention, limits, gift fails, recovery, import apply, import prune, collections", len(h.calls))
+	if len(h.calls) != 9 {
+		t.Errorf("%d calls after an error, want prune, expiry, coupons, retention, limits, gift fails, recovery, import prune, collections", len(h.calls))
 	}
-	if len(h.logs) != 10 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
+	if len(h.logs) != 9 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
 		t.Errorf("logs = %v", h.logs)
 	}
 	h.answer = func(c call) (string, error) { return "", errors.New("plain") }
 	h.logs = nil
 	maintain(maintainBudget)
-	if len(h.logs) != 10 || !strings.HasSuffix(h.logs[0], ": error") {
+	if len(h.logs) != 9 || !strings.HasSuffix(h.logs[0], ": error") {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
@@ -120,9 +120,6 @@ func expiryHost(t *testing.T, batches []string, refuse map[string]bool) *fakeHos
 			return `{"count":0}`, nil
 		}
 		if c.sql == sqlCouponsDue {
-			return `[]`, nil
-		}
-		if c.sql == sqlImportStagedSlugs {
 			return `[]`, nil
 		}
 		if c.sql == sqlPruneLimits || c.sql == sqlPruneGiftFails || c.sql == sqlPruneRecovery || c.sql == sqlImportPrune {

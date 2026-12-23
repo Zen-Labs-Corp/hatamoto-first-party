@@ -201,7 +201,7 @@ const ProductImport = (() => {
     }
     const out = [head];
     if (sum.images) out.push(`${sum.images} image links not imported`);
-    if (sum.exists) out.push(`${sum.exists} products already exist: their variants and stock will be replaced`);
+    if (sum.exists) out.push(`${sum.exists} products already exist: they are left as they are`);
     return out;
   }
 
@@ -287,7 +287,7 @@ const ProductImport = (() => {
     function list(sum) {
       const body = el("tbody");
       for (const x of sum.products) {
-        body.append(el("tr", {}, cell(x.name), cell(String(x.variants)), cell(String(x.stock)), cell(x.price), cell(x.exists ? "exists, will be replaced" : "new")));
+        body.append(el("tr", {}, cell(x.name), cell(String(x.variants)), cell(String(x.stock)), cell(x.price), cell(x.exists ? "exists, left as it is" : "new")));
       }
       const out = [];
       if (sum.products.length) out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, th("Product"), th("Variants"), th("Stock"), th("Price"), th("State"))), body)));

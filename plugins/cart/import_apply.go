@@ -9,6 +9,7 @@ import (
 const (
 	importRetention = 30 * 24 * time.Hour // import_items rows go this long after they were staged
 	sweepBudget     = 7 * time.Second     // one hook or request may run 10 s
+	queueWindow     = 7 * 24 * time.Hour  // a queued item waits this long for the owner to publish its changeset
 )
 
 // stagedItem is one import_items row waiting for its product entry.
@@ -18,16 +19,49 @@ type stagedItem struct {
 	Variants []importVariant `json:"variants"`
 }
 
-// sqlImportStagedSlugs lists the slugs still waiting, in import order.
-const sqlImportStagedSlugs = `SELECT COALESCE(jsonb_agg(slug ORDER BY created_at, position), '[]'::jsonb)
-FROM import_items WHERE state = 'staged'`
+// An item is applied only when its batch was offered to a run for a slug that
+// named no entry then (queued), only after the owner published a changeset,
+// and not after queueWindow. A staged item never touches a product, and
+// neither does an entry that existed before the run.
 
-// sqlImportItem reads one staged item.
+// sqlImportQueue queues the staged items of batch $2 of import $1 whose slug
+// is not in $3 (the slugs that name an entry now), and drops the staged
+// items whose slug is. A queued item stays queued; its window restarts at $4.
+const sqlImportQueue = `WITH ex AS (SELECT jsonb_array_elements_text($3::jsonb) AS slug), drop_ AS (
+  UPDATE import_items SET state = 'dropped' WHERE import_id = $1 AND batch = $2::int AND state = 'staged'
+    AND slug IN (SELECT slug FROM ex) RETURNING 1
+)
+UPDATE import_items SET state = 'queued', queued_at = $4::timestamptz
+WHERE import_id = $1 AND batch = $2::int AND state IN ('staged', 'queued') AND slug NOT IN (SELECT slug FROM ex)`
+
+// sqlImportQueuedSlugs lists the slugs queued since $1, in import order.
+const sqlImportQueuedSlugs = `SELECT COALESCE(jsonb_agg(slug ORDER BY created_at, position), '[]'::jsonb)
+FROM import_items WHERE state = 'queued' AND queued_at >= $1::timestamptz`
+
+// sqlImportItem reads the item of slug $1 if it was queued since $2.
 const sqlImportItem = `SELECT COALESCE((SELECT jsonb_build_object('slug', slug, 'options', options, 'variants', variants)
-FROM import_items WHERE slug = $1 AND state = 'staged'), 'null'::jsonb)`
+FROM import_items WHERE slug = $1 AND state = 'queued' AND queued_at >= $2::timestamptz), 'null'::jsonb)`
+
+// queueBatch queues the items of a batch that are about to be run, except
+// the ones that name a product that already exists.
+func queueBatch(importID string, batch int, existing map[string]string) error {
+	slugs := make([]string, 0, len(existing))
+	for slug := range existing {
+		slugs = append(slugs, slug)
+	}
+	b, err := json.Marshal(slugs)
+	if err != nil {
+		return err
+	}
+	_, err = dbExecN(sqlImportQueue, importID, batch, string(b), stamp(now()))
+	return err
+}
+
+// queueCutoff is the oldest queued_at an item may have to be applied.
+func queueCutoff() string { return stamp(now().Add(-queueWindow)) }
 
 // sqlImportApply writes one staged item in one statement, and only while it
-// is still staged, so a second apply changes nothing. $1 product id, $2 slug,
+// is still queued, so a second apply changes nothing. $1 product id, $2 slug,
 // $3 how many options, $4 the option rows, $5 the variant rows (key, options,
 // prices, sku, weight, position), $6 the stock rows (key, tracked, qty), $7 now,
 // $8 the oversell default of new rows. The variants that left the list are
@@ -36,7 +70,7 @@ FROM import_items WHERE slug = $1 AND state = 'staged'), 'null'::jsonb)`
 // a tracked row never drops below the units held in open checkouts, and a
 // change of on_hand writes an import move.
 const sqlImportApply = `WITH it AS (
-  SELECT slug FROM import_items WHERE slug = $2 AND state = 'staged' FOR UPDATE
+  SELECT slug FROM import_items WHERE slug = $2 AND state = 'queued' FOR UPDATE
 ), go AS (SELECT EXISTS (SELECT 1 FROM it) AS ok),
 old AS (SELECT variant_key, on_hand FROM stock WHERE product_id = $1),
 odel AS (
@@ -78,7 +112,7 @@ odel AS (
   RETURNING 1
 ), mk AS (
   UPDATE import_items SET state = 'applied', product_id = $1, applied_at = $7::timestamptz
-  WHERE slug = $2 AND state = 'staged' AND (SELECT ok FROM go) RETURNING 1
+  WHERE slug = $2 AND state = 'queued' AND (SELECT ok FROM go) RETURNING 1
 )
 SELECT jsonb_build_object('applied', (SELECT count(*) FROM mk), 'variants', (SELECT count(*) FROM vup),
   'archived', (SELECT count(*) FROM varc), 'moves', (SELECT count(*) FROM mv))`
@@ -198,29 +232,14 @@ func rowsOrEmpty(r []applyVariantRow) []applyVariantRow {
 	return r
 }
 
-// applyBySlug applies the staged item of slug to the entry id, doing nothing
-// when no item waits for that slug.
-func applyBySlug(slug, productID string) error {
-	var it *stagedItem
-	if err := dbJSON(sqlImportItem, &it, slug); err != nil || it == nil {
-		return err
-	}
-	s, err := readSettings()
-	if err != nil {
-		return err
-	}
-	_, err = applyItem(productID, *it, s.OversellDefault, now())
-	return err
-}
-
-// applySweep applies the staged items whose slug now names a product entry,
-// until over(). One entities.list pass per call (it lists every status).
+// applySweep applies the queued items whose slug now names a product entry,
+// until over(). Only a changeset publish runs it. One entities.list pass per call (it lists every status).
 func applySweep(over func() bool) error {
 	if over() {
 		return nil
 	}
 	var slugs []string
-	if err := dbJSON(sqlImportStagedSlugs, &slugs); err != nil || len(slugs) == 0 {
+	if err := dbJSON(sqlImportQueuedSlugs, &slugs, queueCutoff()); err != nil || len(slugs) == 0 {
 		return err
 	}
 	ids, err := listProductSlugs()
@@ -240,7 +259,7 @@ func applySweep(over func() bool) error {
 			return nil
 		}
 		var it *stagedItem
-		if err := dbJSON(sqlImportItem, &it, slug); err != nil {
+		if err := dbJSON(sqlImportItem, &it, slug, queueCutoff()); err != nil {
 			return err
 		}
 		if it == nil {
