@@ -54,6 +54,9 @@ func serveUnchanged(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case goSame:
 		return markUnchanged(f, tok, at)
 	case goChanged:
+		if err := copyPrior(f, prior, at); err != nil {
+			logLine(fmt.Sprintf("prefill failed response=%d code=%s", f.Response, hostCode(err)))
+		}
 		return see303(pathIntake, intakeQuery(tok, "", 1, ""))
 	}
 	return see303(pathIntake, intakeQuery(tok, "", 0, ""))
