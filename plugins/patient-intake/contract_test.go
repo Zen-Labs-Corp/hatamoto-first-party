@@ -109,7 +109,7 @@ func TestContractNames(t *testing.T) {
 // TestContractRoutes: every manifest route is a row of section 7 or 22 with the
 // same access, every scaffold row and the nine builder rows are in the manifest,
 // the public routes are section 6 rows declared public without roles, and
-// POST /unchanged stays out of the manifest while section 23 defers it.
+// POST /unchanged is declared.
 func TestContractRoutes(t *testing.T) {
 	access := map[string]string{}
 	scaffold := map[string]bool{}
@@ -167,20 +167,17 @@ func TestContractRoutes(t *testing.T) {
 			t.Errorf("plugin.json lacks %s", key)
 		}
 	}
-	deferred := false
+	listed := false
 	for _, r := range contractRows(contractSection(t, "23")) {
-		deferred = deferred || strings.HasPrefix(unquote(r[0]), "POST /unchanged")
+		listed = listed || strings.HasPrefix(unquote(r[0]), "POST /unchanged")
 	}
-	if !deferred {
+	if !listed {
 		t.Error("section 23 has no POST /unchanged row")
 	}
-	for _, key := range []string{"GET /start", "POST /step", "POST /sign"} {
+	for _, key := range []string{"GET /start", "POST /step", "POST /sign", "POST /unchanged"} {
 		if !got[key] || got[key] && public[key] {
 			t.Errorf("section 6 row %s is not declared public in plugin.json", key)
 		}
-	}
-	if got["POST /unchanged"] {
-		t.Error("plugin.json declares POST /unchanged, which section 23 defers")
 	}
 }
 

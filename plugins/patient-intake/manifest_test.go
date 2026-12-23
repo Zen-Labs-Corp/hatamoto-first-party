@@ -99,7 +99,7 @@ func TestManifest(t *testing.T) {
 			t.Errorf("route %s %s is neither public nor under /admin/", r.Method, r.Path)
 		}
 	}
-	if want := []string{"GET /start", "POST /step", "POST /sign"}; !slices.Equal(public, want) {
+	if want := []string{"GET /start", "POST /step", "POST /sign", "POST /unchanged"}; !slices.Equal(public, want) {
 		t.Errorf("public routes = %v, want %v", public, want)
 	}
 }

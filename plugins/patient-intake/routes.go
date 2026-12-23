@@ -24,6 +24,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveStep(r), nil
 	case post && r.Pattern == routeSign:
 		return serveSign(r), nil
+	case post && r.Pattern == routeUnchanged:
+		return serveUnchanged(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }

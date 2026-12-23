@@ -30,7 +30,8 @@
     { "method": "POST", "path": "/admin/key/test" },
     { "method": "GET", "path": "/start", "public": true },
     { "method": "POST", "path": "/step", "public": true },
-    { "method": "POST", "path": "/sign", "public": true }
+    { "method": "POST", "path": "/sign", "public": true },
+    { "method": "POST", "path": "/unchanged", "public": true }
   ],
   "cron": [
     { "name": "upkeep", "every": "1h" }
