@@ -172,3 +172,19 @@ func TestSectionBuyAlertGolden(t *testing.T) {
 		t.Error("an alert form with everything in stock")
 	}
 }
+
+func TestAlertAtTheGlobalCapIsNotTheThanks(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.stock = `{"moss":0,"sand":5}`
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlAlertFull {
+			return "true", nil
+		}
+		return inner(c)
+	}
+	wantAlertAnswer(t, alertPost(t, "entry", "p1", "variant", "moss", "email", "sam@example.test"), towelPath, "error")
+	if len(h.execArgs(sqlAlertSignup)) != 0 {
+		t.Error("an alert was stored at the cap")
+	}
+}

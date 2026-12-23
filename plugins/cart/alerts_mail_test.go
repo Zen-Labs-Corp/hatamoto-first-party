@@ -69,7 +69,7 @@ func TestConfirmMailHasTheLinkAndNoUnsubscribeHeader(t *testing.T) {
 		t.Error("claim time")
 	}
 	assertGuardWords(t, sqlClaimConfirm)
-	for _, want := range []string{"ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE SKIP LOCKED", "confirm_sent_at = $1::timestamptz", "token_hash = $2"} {
+	for _, want := range []string{"ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED", "confirm_sent_at = $1::timestamptz", "token_hash = $2"} {
 		if !strings.Contains(sqlClaimConfirm, want) {
 			t.Errorf("claim lacks %q", want)
 		}

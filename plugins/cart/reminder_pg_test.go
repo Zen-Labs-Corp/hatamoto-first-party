@@ -367,7 +367,7 @@ func TestPGAlertSignupRules(t *testing.T) {
 	}
 }
 
-func TestPGConfirmClaimsNewestFirstAndConfirmOnlyOnPost(t *testing.T) {
+func TestPGConfirmClaimsOldestFirstAndConfirmOnlyOnPost(t *testing.T) {
 	e := reminderSetup(t)
 	for i, at := range []string{"3 hours", "2 hours", "1 hour"} {
 		seed(t, e, `INSERT INTO stock_alerts (product_id, variant_key, email, email_hash, created_at) VALUES ('pp', 'v', $1, $2, $3::timestamptz - $4::interval)`,
@@ -375,8 +375,8 @@ func TestPGConfirmClaimsNewestFirstAndConfirmOnlyOnPost(t *testing.T) {
 	}
 	seed(t, e, `INSERT INTO stock_alerts (product_id, variant_key, email, email_hash, created_at) VALUES ('pp', 'v', 'old@example.test', $1, $2::timestamptz - interval '2 days')`, tokenHash("old"), stamp(now()))
 	var a *claimedAlert
-	if err := dbJSON(sqlClaimConfirm, &a, stamp(now()), tokenHash("tok1")); err != nil || a == nil || a.Email != "c@example.test" {
-		t.Fatalf("first claim = %+v %v, want the newest (c)", a, err)
+	if err := dbJSON(sqlClaimConfirm, &a, stamp(now()), tokenHash("tok1")); err != nil || a == nil || a.Email != "a@example.test" {
+		t.Fatalf("first claim = %+v %v, want the oldest (a)", a, err)
 	}
 	if err := dbJSON(sqlClaimConfirm, &a, stamp(now()), tokenHash("tok2")); err != nil || a == nil || a.Email != "b@example.test" {
 		t.Fatalf("second claim = %+v %v, want b", a, err)
@@ -386,20 +386,20 @@ func TestPGConfirmClaimsNewestFirstAndConfirmOnlyOnPost(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE consent_at IS NOT NULL`); n != 0 || len(out.Blocks) != 1 {
 		t.Error("the page confirmed")
 	}
-	// The token is the hash of the mail's token: the POST confirms c once.
+	// The token is the hash of the mail's token: the POST confirms a once.
 	tok := "11111111111111111111111111111111"
-	seed(t, e, `UPDATE stock_alerts SET token_hash = $1 WHERE email = 'c@example.test'`, tokenHash(tok))
+	seed(t, e, `UPDATE stock_alerts SET token_hash = $1 WHERE email = 'a@example.test'`, tokenHash(tok))
 	for range 2 {
 		res := alertConfirm(map[string][]string{"t": {tok}})
 		if res.Status != 303 {
 			t.Fatal(res)
 		}
 	}
-	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE consent_at IS NOT NULL AND email = 'c@example.test'`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE consent_at IS NOT NULL AND email = 'a@example.test'`); n != 1 {
 		t.Errorf("confirmed rows = %d", n)
 	}
 	// A row whose confirm mail never went out cannot be confirmed.
-	seed(t, e, `UPDATE stock_alerts SET confirm_sent_at = NULL, consent_at = NULL WHERE email = 'c@example.test'`)
+	seed(t, e, `UPDATE stock_alerts SET confirm_sent_at = NULL, consent_at = NULL WHERE email = 'a@example.test'`)
 	alertConfirm(map[string][]string{"t": {tok}})
 	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE consent_at IS NOT NULL`); n != 0 {
 		t.Error("an unmailed alert was confirmed")

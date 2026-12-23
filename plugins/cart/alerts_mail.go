@@ -5,12 +5,12 @@ package main
 // claims its row before it mails (see recovery.go).
 
 const (
-	// sqlClaimConfirm marks the newest pending alert as confirm-mailed and stores
+	// sqlClaimConfirm marks the oldest pending alert as confirm-mailed and stores
 	// the hash of its token before anything is sent. A row older than a day waits
 	// no longer (maintain deletes it unsent). $1 now, $2 token hash.
 	sqlClaimConfirm = `WITH c AS (SELECT id FROM stock_alerts
   WHERE confirm_sent_at IS NULL AND consent_at IS NULL AND unsubscribed_at IS NULL AND created_at > $1::timestamptz - interval '1 day'
-  ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE SKIP LOCKED),
+  ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
 u AS (UPDATE stock_alerts a SET confirm_sent_at = $1::timestamptz, token_hash = $2 FROM c WHERE a.id = c.id
   RETURNING a.id, a.product_id, a.variant_key, a.email)
 SELECT coalesce((SELECT to_jsonb(u) FROM u), 'null'::jsonb)`
@@ -67,7 +67,7 @@ func alertItem(pr product, key string) string {
 	return name
 }
 
-// sendConfirms mails the pending confirms, newest first, within the hour's
+// sendConfirms mails the pending confirms, oldest first, within the hour's
 // confirm budget. It follows the rules of sendReminders.
 func sendConfirms(f flow, b *recoveryBudget, over func() bool) {
 	origin := ""

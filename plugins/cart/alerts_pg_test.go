@@ -96,3 +96,23 @@ func TestPGUnsubscribeStopsEveryAlertOfTheAddress(t *testing.T) {
 		t.Errorf("claimed %+v for an address that unsubscribed", a)
 	}
 }
+
+func TestPGAlertSignupOnePendingPerAddress(t *testing.T) {
+	e := reminderSetup(t)
+	seed(t, e, `INSERT INTO variants (product_id, key, option1) VALUES ('pp', 'w', 'w')`)
+	for _, v := range []string{"v", "w"} {
+		if err := dbExec(sqlAlertSignup, "pp", v, "sam@example.test", emailHash("sam@example.test"), stamp(now()), 500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts`); n != 1 {
+		t.Errorf("rows for one unconfirmed address = %d, want 1", n)
+	}
+	seed(t, e, `UPDATE stock_alerts SET consent_at = now()`)
+	if err := dbExec(sqlAlertSignup, "pp", "w", "sam@example.test", emailHash("sam@example.test"), stamp(now()), 500); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts`); n != 2 {
+		t.Errorf("rows after the first was confirmed = %d, want 2", n)
+	}
+}

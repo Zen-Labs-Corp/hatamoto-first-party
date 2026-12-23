@@ -16,14 +16,19 @@ const (
 
 	// sqlAlertSignup stores one pending row. It stores nothing for a repeat
 	// (one row per address, product and variant), for an address that has
-	// unsubscribed from an alert, or while maxAlertPending rows wait for their
-	// confirm mail. $1 product id, $2 variant key, $3 email, $4 email hash,
-	// $5 now, $6 the pending limit.
+	// unsubscribed from an alert, for an address that already has an unconfirmed
+	// alert, or while maxAlertPending rows wait for their confirm mail. $1 product
+	// id, $2 variant key, $3 email, $4 email hash, $5 now, $6 the pending limit.
 	sqlAlertSignup = `INSERT INTO stock_alerts (product_id, variant_key, email, email_hash, created_at)
 SELECT $1::text, $2::text, $3::text, $4::text, $5::timestamptz
 WHERE (SELECT count(*) FROM stock_alerts WHERE confirm_sent_at IS NULL) < $6::int
   AND NOT EXISTS (SELECT 1 FROM stock_alerts u WHERE u.email_hash = $4::text AND u.unsubscribed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM stock_alerts p WHERE p.email_hash = $4::text AND p.consent_at IS NULL)
 ON CONFLICT (email_hash, product_id, variant_key) DO NOTHING`
+
+	// sqlAlertFull answers true while maxAlertPending rows wait for their confirm
+	// mail. $1 the pending limit.
+	sqlAlertFull = `SELECT to_jsonb((SELECT count(*) FROM stock_alerts WHERE confirm_sent_at IS NULL) >= $1::int)`
 )
 
 // soldOut reports a variant a buyer cannot add now: counted stock at zero and
@@ -85,6 +90,10 @@ func alertSignup(form url.Values) sdk.HTTPResponse {
 		return refuse(back, "error", 0)
 	}
 	if soldOut(pr, stock, s, key) {
+		var full bool
+		if err := dbJSON(sqlAlertFull, &full, maxAlertPending); err != nil || full {
+			return refuse(back, "error", 0)
+		}
 		if err := dbExec(sqlAlertSignup, pr.ID, key, email, emailHash(email), stamp(now()), maxAlertPending); err != nil {
 			return refuse(back, "error", 0)
 		}
