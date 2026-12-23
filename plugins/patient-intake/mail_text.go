@@ -74,3 +74,17 @@ func staffNotice(name string, when *time.Time, loc *time.Location) (subject, bod
 	}
 	return subject, body + ".\n\nOpen Forms in your site admin to read it.\n"
 }
+
+// accessRequestMail is the mail to notify_email when an editor asks to read
+// forms. It names the team member by user id (the host gives no name) and
+// holds no answers.
+func accessRequestMail(site, userID string) (subject, body string) {
+	where := "the site"
+	if site = oneLine(site, 80); site != "" {
+		where = site
+	}
+	subject = "Request to read forms"
+	body = "A team member asked to read filled-in forms on " + where + ".\n\nUser id: " + oneLine(userID, 64) +
+		"\n\nAdd them or dismiss the request in the site admin: Plugins > Forms > Readers.\n\nThis email holds no answers.\n"
+	return subject, body
+}

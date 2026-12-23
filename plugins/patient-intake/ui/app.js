@@ -1,6 +1,7 @@
 "use strict";
-// Forms admin page: Inbox, Forms, Send a form, Readers and Settings. Only the Forms tab
-// does anything yet. It runs in a sandboxed iframe and reaches the plugin only through
+// Forms admin page. Inbox (inbox.js) lists the forms of a day and opens them; Forms
+// builds and publishes forms; Send a form mails a link; Readers (readers.js) lists who may
+// open answers; Settings shows the settings, the link key and the news opt-ins. It runs in a sandboxed iframe and reaches the plugin only through
 // the hatamoto bridge. Text is set with textContent or value, never as markup.
 const $ = (sel) => document.querySelector(sel);
 
@@ -32,7 +33,6 @@ const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
   unavailable: "Unavailable right now.",
   loading: "Loading...",
-  inboxLater: "Filled-in forms will appear here once forms can be sent and filled in.",
   keyHead: "Link key", keyHelp: "Paste this key once into Bookings > Settings > Form link key.",
   makeKey: "Make a key", newKey: "Make a new key", newKeyArmed: "Make a new key: the old one keeps working for 24 hours",
   newKeyHint: "Click again to make a new key. The old one keeps working for 24 hours.", keyOverlap: "A new key keeps the old one working for 24 hours.",
@@ -41,7 +41,6 @@ const STRINGS = {
   pairing: "Pairing", testLink: "Test the link",
   sendHead: "Send a form", noLiveForms: "Publish a form first.", sendForm: "Form", sendEmail: "Email", sendName: "Name", send: "Send",
   sendNote: "The link works for 14 days. The email says only that the team sent a form.", sent: "Sent.",
-  readersLater: "The people who may open answers will be listed here.",
   settingsHint: "Change these on the plugin's Settings page.",
   settingGuardian: "A guardian signs under age", settingBanner: "Demo banner", settingNotify: "Staff notice address",
   settingPhone: "Contact phone", set: "set", notSet: "not set", on: "on", off: "off",
@@ -162,6 +161,7 @@ async function call(method, path, body, query) {
   if (res.status >= 400) {
     const err = new Error(Array.isArray(data.errors) ? data.errors.join(" ") : data.error || `HTTP ${res.status}`);
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;
@@ -213,13 +213,10 @@ function showTab(name) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
+  closePrint();
   say("");
   if (typeof location !== "undefined") location.hash = name;
   return OPENERS[name]();
-}
-
-function openPlaceholder(name, msg) {
-  $(`#panel-${name}`).replaceChildren(text(msg, "muted"));
 }
 
 // ---- Settings
@@ -240,7 +237,10 @@ async function openSettings() {
   const dl = el("dl", { className: "fields" });
   for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   panel.replaceChildren(dl, text(STRINGS.settingsHint, "muted"));
-  if (canWrite(status)) await renderKeyBlock(panel);
+  if (canWrite(status)) {
+    await renderKeyBlock(panel);
+    await renderNewsBlock(panel);
+  }
 }
 
 // renderKeyBlock adds the owner's link key block to the Settings panel. A new
@@ -710,10 +710,10 @@ async function openSend() {
 // ---- Startup
 
 const OPENERS = {
-  inbox: () => openPlaceholder("inbox", STRINGS.inboxLater),
+  inbox: () => openInbox(),
   forms: openForms,
   send: openSend,
-  readers: () => openPlaceholder("readers", STRINGS.readersLater),
+  readers: () => openReaders(),
   settings: openSettings,
 };
 

@@ -26,6 +26,28 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	switch {
 	case get && r.Pattern == "/admin/status":
 		return serveStatus(r.User), true
+	case get && r.Pattern == "/admin/inbox":
+		return serveInbox(r), true
+	case get && r.Pattern == "/admin/responses/{id}":
+		return serveResponseOpen(r), true
+	case get && r.Pattern == "/admin/responses/{id}/print":
+		return servePrint(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/responses/{id}/reviewed":
+		return serveResponseReviewed(r), true
+	case get && r.Pattern == "/admin/people/{id}/export":
+		return serveExport(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/people/{id}/erase":
+		return serveErase(r), true
+	case get && r.Pattern == "/admin/readers":
+		return serveReaders(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/readers":
+		return serveReaderAdd(r), true
+	case r.Method == http.MethodDelete && r.Pattern == "/admin/readers/{user}":
+		return serveReaderRemove(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/access-request":
+		return serveAccessRequest(r), true
+	case get && r.Pattern == "/admin/news-optins":
+		return serveNewsOptins(r), true
 	case get && r.Pattern == "/admin/forms":
 		return serveFormList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/forms":

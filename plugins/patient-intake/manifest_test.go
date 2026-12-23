@@ -68,7 +68,7 @@ func readFile(t *testing.T, name string) string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "patient-intake" || m.Version != "0.2.0" {
+	if m.Name != "patient-intake" || m.Version != "0.3.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+)\.\d+`).FindStringSubmatch(readFile(t, "go.mod"))
@@ -160,6 +160,17 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/key/rotate", "owner"},
 	{"POST", "/admin/key/test", "owner"},
 	{"POST", "/admin/send", "owner,editor"},
+	{"GET", "/admin/inbox", "owner,editor"},
+	{"GET", "/admin/responses/{id}", "owner,editor"},
+	{"POST", "/admin/responses/{id}/reviewed", "owner,editor"},
+	{"GET", "/admin/responses/{id}/print", "owner,editor"},
+	{"GET", "/admin/people/{id}/export", "owner"},
+	{"POST", "/admin/people/{id}/erase", "owner"},
+	{"GET", "/admin/readers", "owner"},
+	{"POST", "/admin/readers", "owner"},
+	{"DELETE", "/admin/readers/{user}", "owner"},
+	{"POST", "/admin/access-request", "owner,editor"},
+	{"GET", "/admin/news-optins", "owner"},
 }
 
 // TestManifestRoles pins the admin page and every admin route's access to the

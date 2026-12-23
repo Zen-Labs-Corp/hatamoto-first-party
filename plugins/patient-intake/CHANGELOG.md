@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Inbox by appointment day: name, form and status for owner and editors; the flag count only for readers. Forms without an appointment are listed under the day they were sent in, marked "no appointment".
+- Readers: the owner always reads; editors read only after the owner adds them. An editor can ask for access; the request is on the Readers tab and, when a staff notice address is set, sent there by email (no answers).
+- Open, mark reviewed and a print layout (print from the browser menu). Every open, print, review, export and erase is logged with who, when and which form, never the answers; the log is kept 2 years.
+- Export a person (owner): everything kept about them as readable text and JSON in a box to copy.
+- Erase a person (owner), after ticking that you have checked your own duty to keep records.
+- News opt-ins (owner, Settings): names and emails of people who ticked the news box.
+- Hourly upkeep now also deletes answers past the form's retention period and access log entries older than 2 years.
+
 ## 0.2.0
 
 - Booking links: a link from Bookings opens the right form, prefilled and tied to the booking.

@@ -346,6 +346,27 @@ What the link part (0.2.0) settles on top of sections 6, 8, 10 and 17.
 | one token per open | a `pti_links` row per open of a booking link | link | only token hashes are stored; upkeep purges them with the other links |
 | `003_link.sql` | not needed | link | the scaffold tables suffice; the number stays unused |
 
+## 25. Inbox additions
+
+What the inbox part (0.3.0) settles on top of sections 7, 8, 11 and 14.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `GET inbox?day=YYYY-MM-DD` | owner, editor | inbox | day in the site time zone, default today; rows keyed by `coalesce(appointment_at, submitted_at)`: a response without an appointment is listed under its submit day with `no_appointment`; a draft without an appointment is not listed; `flags` only for a reader; at most 500 rows |
+| `GET responses/{id}` | owner, editor | inbox | reader only; a non-reader gets 403 `{"ok":false,"error":"You are not on the readers list for forms.","ask":true}`; `done` or `reviewed` only; the `open` row is written in the same statement before any answer is opened |
+| `POST responses/{id}/reviewed` | owner, editor | inbox | reader only; writes `review`; the first reviewer is kept |
+| `GET responses/{id}/print` | owner, editor | inbox | reader only; `text/html` page with a `<main>` and no admin markup; the admin page shows it as a print view (its frame cannot open a window); writes `print` |
+| `POST access-request` | owner, editor | inbox | for an editor who is not a reader; an owner or reader gets `reader: true` and nothing is stored; one pending request per user |
+| `GET news-optins` | owner | inbox | name and email of people whose latest `news` consent has `marketing`; no answers; not logged (the `action` set is closed) |
+| dismiss | `DELETE readers/{user}` | inbox | also deletes a pending request; the Readers tab's Dismiss |
+| reader identity | `user.id` | inbox | the host gives no user name or owner email: readers, requests, `reviewed_by` and the log hold ids; the page says "you" for the signed-in user |
+| `access_request` recipient | `notify_email` | inbox | none when empty; the Readers tab lists the request either way (section 14 "to the owner") |
+| export reply | `export` JSON and `text` | inbox | owner; every kept field: the person (name, email, dates; no keys), every response with its opened answers, consents, links (kind and expiry; no token hash), queued mail (kind, subject, date; no body) to the email unless another person shares it, access log rows about the person; each form definition is read once |
+| erase body | `{"duty_checked": true}` | inbox | owner; 400 without; one statement deletes consents, responses (steps and links cascade), queued `receipt` and `form_link` mail to the email (not when another person shares the email: the queue has no person column) and the person; `pti_access_log` rows stay |
+| cron `upkeep` | all seven jobs of section 11 | inbox | adds responses past `keep_until` and `pti_access_log` rows older than 2 years |
+| `receipt`, `staff_notice` | shipped by the fill part | inbox | section 14 names phase inbox; nothing changes |
+| `004_inbox.sql` | not needed | inbox | the scaffold tables suffice; the number stays unused |
+
 ## Appendix: intake-page schema
 
 ```json

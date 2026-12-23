@@ -59,3 +59,19 @@ func TestFormLinkMail(t *testing.T) {
 		t.Errorf("subject has a line break: %q", subject)
 	}
 }
+
+func TestAccessRequestMail(t *testing.T) {
+	subject, body := accessRequestMail("Test site", "u-editor")
+	if subject != "Request to read forms" || strings.Contains(subject, "u-editor") {
+		t.Errorf("subject = %q", subject)
+	}
+	if !strings.Contains(body, "User id: u-editor") || !strings.Contains(body, "Test site") || strings.Contains(body, "@") {
+		t.Errorf("body = %q", body)
+	}
+	if len(subject) < 1 || len(subject) > 200 || len(body) > 20000 {
+		t.Errorf("lengths %d %d outside the queue checks", len(subject), len(body))
+	}
+	if _, body = accessRequestMail("", "u-editor"); !strings.Contains(body, "on the site.") {
+		t.Errorf("body without a site title = %q", body)
+	}
+}

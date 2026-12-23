@@ -106,7 +106,7 @@ func TestContractNames(t *testing.T) {
 	}
 }
 
-// TestContractRoutes: every manifest route is a row of section 7 or 22 with the
+// TestContractRoutes: every manifest route is a row of section 7, 22 or 25 (a later row wins) with the
 // same access, every scaffold row and the nine builder rows are in the manifest,
 // the public routes are section 6 rows declared public without roles, and
 // POST /unchanged is declared.
@@ -114,7 +114,7 @@ func TestContractRoutes(t *testing.T) {
 	access := map[string]string{}
 	scaffold := map[string]bool{}
 	builder := 0
-	for _, sec := range []string{"7", "22"} {
+	for _, sec := range []string{"7", "22", "25"} {
 		for _, r := range contractRows(contractSection(t, sec)) {
 			key, ok := routeKey(r[0])
 			if !ok {
@@ -153,13 +153,19 @@ func TestContractRoutes(t *testing.T) {
 		}
 		switch a, ok := access[key]; {
 		case !ok || !strings.HasPrefix(r.Path, "/admin/"):
-			t.Errorf("plugin.json declares %s, which CONTRACT.md sections 7 and 22 do not list", key)
+			t.Errorf("plugin.json declares %s, which CONTRACT.md sections 7, 22 and 25 do not list", key)
 		case a == "owner" && len(r.Roles) != 0:
 			t.Errorf("%s is owner only: no roles key, got %v", key, r.Roles)
 		case a == "owner, editor" && !reflect.DeepEqual(r.Roles, []string{"owner", "editor"}):
 			t.Errorf("%s roles = %v, want [owner editor]", key, r.Roles)
 		case a != "owner" && a != "owner, editor":
 			t.Errorf("%s has access %q, which the scaffold does not serve", key, a)
+		}
+	}
+	for _, r := range contractRows(contractSection(t, "25")) {
+		key, ok := routeKey(r[0])
+		if ok && (r[1] == "owner" || r[1] == "owner, editor") && !got[key] {
+			t.Errorf("plugin.json lacks %s (section 25)", key)
 		}
 	}
 	for key := range scaffold {

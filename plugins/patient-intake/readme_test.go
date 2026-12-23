@@ -87,7 +87,7 @@ func TestChangelogVersion(t *testing.T) {
 // The repository is public: no planning or machine-specific text in what ships.
 func TestPublicTextNeutral(t *testing.T) {
 	banned := []string{".p" + "i/", "Goland" + "Projects", "/ho" + "me/", "brief", "prompt.md"}
-	for _, f := range []string{"README.md", "CHANGELOG.md", "ui/index.html", "ui/app.css", "ui/app.js"} {
+	for _, f := range []string{"README.md", "CHANGELOG.md", "ui/index.html", "ui/app.css", "ui/app.js", "ui/readers.js", "ui/inbox.js"} {
 		src := strings.ToLower(readFile(t, f))
 		for _, b := range banned {
 			if strings.Contains(src, strings.ToLower(b)) {
