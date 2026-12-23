@@ -293,7 +293,7 @@ func count(t *testing.T, e *pgEnvT, sql string, args ...any) int64 {
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
 	for _, tbl := range []string{"customers", "requests", "request_events", "quotes", "quote_versions", "quote_lines",
-		"acceptances", "payments", "webhook_events", "followups"} {
+		"acceptances", "payments", "webhook_events", "followups", "review_requests"} {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
