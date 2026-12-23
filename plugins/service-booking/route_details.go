@@ -176,8 +176,10 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if g.BirthDate, step = birthFrom(p.V, set.AskBirthDate, now().UTC()); step != "" {
 		return p.backToDetails(step)
 	}
-	if step, err := ensureTest(p, hold, set, g.Email); err != nil {
+	if step, first, err := ensureTest(p, hold, set, g.Email); err != nil {
 		return formError(http.StatusServiceUnavailable)
+	} else if step == stepFirst {
+		return see303(pathSlots, holdQuery([]string{first}, "", "", stepFirst))
 	} else if step != "" {
 		return p.backToDetails(step)
 	}
@@ -232,27 +234,29 @@ func lineServiceIDs(items []holdItem) []string {
 // ensureTest applies the test visit rule (contract section 10) to the hold
 // before the booking is written. step is "" when the hold is fine as it is,
 // or the step to send the client back to. A valid pass record for the email
-// skips the test even when a time was picked.
-func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step string, err error) {
+// skips the test even when a time was picked. For a follow-up that is
+// only_after there is no test time to pick: without a record the step is
+// stepFirst and first the prerequisite service to book.
+func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step, first string, err error) {
 	var ids []string
 	for _, it := range hold.Items {
 		if it.Kind == itemKindTest {
-			return "", nil // the test is in the hold already (a repeated post)
+			return "", "", nil // the test is in the hold already (a repeated post)
 		}
 		ids = append(ids, it.ServiceID)
 	}
 	if len(ids) == 0 {
-		return stepGone, nil
+		return stepGone, "", nil
 	}
-	first, perr := time.Parse(time.RFC3339, hold.Items[0].StartsAt)
+	startAt, perr := time.Parse(time.RFC3339, hold.Items[0].StartsAt)
 	if perr != nil {
-		return stepGone, nil
+		return stepGone, "", nil
 	}
-	l := first.In(set.Loc)
+	l := startAt.In(set.Loc)
 	from := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, set.Loc)
 	a, err := readAvailability(ids, 0, from, from.AddDate(0, 0, 2), 0)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	svc := map[string]availService{}
 	for _, s := range a.Services {
@@ -260,33 +264,40 @@ func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step
 	}
 	n := needsTest(hold.Items, svc, set)
 	if n == nil {
-		return "", nil
+		return "", "", nil
+	}
+	if n.OnlyAfter {
+		ok, err := hasRecord(email, n.ServiceID, n.Day(set.Loc), n.ValidDays)
+		if err != nil || ok {
+			return "", "", err
+		}
+		return stepFirst, n.ServiceID, nil
 	}
 	valid, err := hasValidTest(email, n.ServiceID, n.Day(set.Loc), n.ValidDays)
 	if err != nil || valid {
-		return "", err
+		return "", "", err
 	}
 	start, terr := time.Parse(time.RFC3339, formValue(p.V, "test_start"))
 	if terr != nil {
-		return stepTest, nil // no record found and no time picked: pick one
+		return stepTest, "", nil // no record found and no time picked: pick one
 	}
 	slot, ok, err := testSlotAt(*n, set, start.UTC())
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !ok {
-		return stepTest, nil
+		return stepTest, "", nil
 	}
 	added, err := addTestToHold(hold.ID, slot)
 	switch {
 	case isLostRace(err):
-		return stepTest, nil // the time was taken meanwhile
+		return stepTest, "", nil // the time was taken meanwhile
 	case err != nil:
-		return "", err
+		return "", "", err
 	case !added:
-		return stepGone, nil
+		return stepGone, "", nil
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // serveConfirm is POST /book/confirm: confirm the held booking of a hold

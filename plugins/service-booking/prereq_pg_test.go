@@ -233,3 +233,62 @@ func TestPGAddTestRace(t *testing.T) {
 		t.Error("the test is not on exactly one hold")
 	}
 }
+
+// followUpSalon is prereqSalon with colour as a follow-up of the patch
+// service under the given rule (offer or only_after).
+func followUpSalon(t *testing.T, rule string) *pgEnvT {
+	t.Helper()
+	e := prereqSalon(t)
+	seed(t, e, `UPDATE sbk_services SET requires_mode = $1 WHERE service_id = 'colour'`, rule)
+	return e
+}
+
+// attended seeds an attended booking of the patch service for Ana, days before
+// the follow-up day (2027-01-15).
+func attended(t *testing.T, e *pgEnvT, status string, daysBefore int) {
+	t.Helper()
+	seed(t, e, `INSERT INTO sbk_clients (name, email) VALUES ('Ana', 'ana@example.test')`)
+	seed(t, e, `INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source)
+  VALUES (900, 'SB-ATTEND1', (SELECT max(id) FROM sbk_clients), 1, $1,
+    '2027-01-15T10:00:00Z'::timestamptz - make_interval(days => $2::int), '2027-01-15T10:30:00Z'::timestamptz - make_interval(days => $2::int), 'desk')`, status, daysBefore)
+	seed(t, e, `INSERT INTO sbk_booking_items (booking_id, position, kind, service_id, staff_id, starts_at, ends_at, duration_minutes)
+  SELECT id, 1, 'service', 'patch', 1, starts_at, ends_at, 30 FROM sbk_bookings WHERE id = 900`)
+}
+
+func TestPGOnlyAfterNeedsRecord(t *testing.T) {
+	e := followUpSalon(t, requiresOnlyAfter)
+	tok := postHold(t, holdForm([]string{"colour"}, "1", "2027-01-15", holdSlot, raceFormToken(t))).Query().Get("t")
+	u := postDetails(t, detailsForm(tok, nil))
+	if u.Path != pathSlots || u.Query().Get("step") != stepFirst || u.Query().Get("service") != "patch" {
+		t.Fatalf("no record = %s", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings`); n != 0 {
+		t.Error("a refused follow-up wrote a booking")
+	}
+	attended(t, e, "arrived", 30)
+	if u = postDetails(t, detailsForm(tok, nil)); u.Path != pathConfirmed {
+		t.Fatalf("with an arrived booking 30 days before = %s", u)
+	}
+}
+
+func TestPGOnlyAfterRecordAge(t *testing.T) {
+	e := followUpSalon(t, requiresOnlyAfter)
+	attended(t, e, "done", 400)
+	tok := postHold(t, holdForm([]string{"colour"}, "1", "2027-01-15", holdSlot, raceFormToken(t))).Query().Get("t")
+	if u := postDetails(t, detailsForm(tok, nil)); u.Query().Get("step") != stepFirst {
+		t.Fatalf("a 400 day old record (valid 183) = %s", u)
+	}
+	seed(t, e, `UPDATE sbk_services SET requires_valid_days = 500 WHERE service_id = 'colour'`)
+	if u := postDetails(t, detailsForm(tok, nil)); u.Path != pathConfirmed {
+		t.Fatalf("valid 500 days = %s", u)
+	}
+}
+
+func TestPGOfferIgnoresAttendedBookings(t *testing.T) {
+	e := followUpSalon(t, requiresOffer)
+	attended(t, e, "arrived", 30)
+	tok := postHold(t, holdForm([]string{"colour"}, "1", "2027-01-15", holdSlot, raceFormToken(t))).Query().Get("t")
+	if u := postDetails(t, detailsForm(tok, nil)); u.Path != pathDetails || u.Query().Get("step") != stepTest {
+		t.Fatalf("an offer service counted an attended booking: %s", u)
+	}
+}

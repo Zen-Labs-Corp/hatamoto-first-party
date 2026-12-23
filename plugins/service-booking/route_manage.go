@@ -153,6 +153,11 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if start.Before(b.testFloor(avail.Services, set)) {
 		return g.back(stepTest, date)
 	}
+	if lapsed, err := recordLapsed(b.ID, avail.Services, set, slot.Start); err != nil {
+		return g.back(stepGone, "")
+	} else if lapsed {
+		return g.back(stepFirst, date)
+	}
 	if slot.Start.Equal(b.start()) {
 		return g.back(stepMoved, "") // already there: a repeated post
 	}

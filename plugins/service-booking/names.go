@@ -53,6 +53,7 @@ const (
 	stepOutside = "outside" // the postcode is outside the published areas
 	stepAddress = "address" // the address of a visit is missing or too long
 	stepTest    = "test"
+	stepFirst   = "first"   // a follow-up with no record of its prerequisite
 	stepBirth   = "birth"   // the birth date is required and missing
 	stepBadDate = "baddate" // the birth date is not a real date in range
 

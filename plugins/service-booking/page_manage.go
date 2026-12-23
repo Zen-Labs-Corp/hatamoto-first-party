@@ -19,6 +19,7 @@ var manageMessages = map[string]struct {
 	stepPast:      {"This visit has already started, so it can no longer be changed online. Please call us.", true},
 	stepGone:      {"That change could not be made: this booking is no longer on.", true},
 	stepTaken:     {"That time is no longer free. Please pick another.", true},
+	stepFirst:     {"Follow-ups are for people who have had an assessment with us. That day is too long after yours; please pick an earlier one.", true},
 	stepTest:      {"That time is too soon after your test visit. Please pick a later one.", true},
 }
 
@@ -203,7 +204,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 			c["deposit_note"] = b.depositIfCancelled(window)
 		}
 		c["back_href"] = manageHrefTo(tok, "", "")
-	case !window && (step == stepMove || step == stepTaken || step == stepTest):
+	case !window && (step == stepMove || step == stepTaken || step == stepTest || step == stepFirst):
 		g, err := moveGrid(b, set, date, tok)
 		if err != nil {
 			return notice(p, set, "error", "", "")

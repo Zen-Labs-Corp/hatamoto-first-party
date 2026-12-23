@@ -91,6 +91,11 @@ func serveDeskMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if start.Before(b.testFloor(avail.Services, set)) {
 		return failReply(http.StatusConflict, "too close to the test visit")
 	}
+	if lapsed, err := recordLapsed(b.ID, avail.Services, set, slot.Start); err != nil {
+		return unavailable()
+	} else if lapsed {
+		return failReply(http.StatusConflict, "the client has no valid record of the first appointment on that day")
+	}
 	if slot.Start.Equal(b.start()) {
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "moved": false})
 	}

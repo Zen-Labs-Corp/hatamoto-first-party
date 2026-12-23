@@ -22,6 +22,7 @@ var slotProblems = map[string]string{
 	stepGone:    "Something changed with those services. Please choose again.",
 	stepExpired: "The page was open too long. Please pick a time again.",
 	stepUsed:    "This time was already chosen from this page. Pick a time again.",
+	stepFirst:   "Follow-ups are for people who have had an assessment with us. Book an assessment first.",
 	stepAddress: "Please enter the address of the visit (5 to 300 characters) and keep the access notes under 500.",
 }
 
@@ -346,7 +347,9 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 			remove = slotsHref(rest, staffValue, grid.Date, "")
 		}
 		lines = append(lines, map[string]any{"name": s.Name, "minutes_text": minutesText(serviceMinutes(s, staffID)), "remove_href": remove})
-		if s.RequiresServiceID != "" {
+		if s.RequiresServiceID != "" && s.RequiresMode == requiresOnlyAfter {
+			c["rule_note"] = "Follow-ups show once you have had " + catalogName(avail.Catalog, s.RequiresServiceID) + "."
+		} else if s.RequiresServiceID != "" {
 			lead := set.TestLeadHours
 			if s.RequiresLeadHours != nil {
 				lead = *s.RequiresLeadHours
@@ -497,4 +500,15 @@ func placeChoose(p sdk.PageContext, set settings, catalog []catalogEntry, proble
 		c["problem"] = problem
 	}
 	return placeBlock(p, "sbk_slots", c)
+}
+
+// catalogName is the name of the service in the catalogue, else "the first
+// appointment".
+func catalogName(catalog []catalogEntry, id string) string {
+	for _, e := range catalog {
+		if e.ID == id {
+			return e.Name
+		}
+	}
+	return "the first appointment"
 }

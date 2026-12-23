@@ -22,6 +22,9 @@ type testNeed struct {
 	ServiceID string
 	LeadHours int64
 	ValidDays int64
+	// OnlyAfter is set for a follow-up that only books for a client with a
+	// record of the prerequisite service: no test time is offered.
+	OnlyAfter bool
 	BStart    time.Time // the start of the treatment that asks for the test
 	Deadline  time.Time
 }
@@ -45,7 +48,7 @@ func needsTest(items []holdItem, svc map[string]availService, set settings) *tes
 		if err != nil {
 			continue
 		}
-		n := &testNeed{ServiceID: s.RequiresServiceID, LeadHours: set.TestLeadHours, ValidDays: set.TestValidDays, BStart: start}
+		n := &testNeed{ServiceID: s.RequiresServiceID, OnlyAfter: s.RequiresMode == requiresOnlyAfter, LeadHours: set.TestLeadHours, ValidDays: set.TestValidDays, BStart: start}
 		if s.RequiresLeadHours != nil {
 			n.LeadHours = *s.RequiresLeadHours
 		}
@@ -75,6 +78,67 @@ func hasValidTest(email, serviceID string, bDay time.Time, validDays int64) (boo
 	}
 	err := dbJSON(hasValidTestSQL, &out, email, serviceID, bDay.Format(dateLayout), validDays)
 	return out.OK, err
+}
+
+// hasRecordSQL is hasValidTestSQL plus the attended bookings: $1 the email,
+// $2 the prerequisite service, $3 the day of the follow-up (local date), $4
+// the validity in days. A pass record, or an arrived or done booking of the
+// service, counts when it is dated within validity days before that day.
+const hasRecordSQL = `SELECT jsonb_build_object('ok', $1::text <> '' AND (EXISTS (
+  SELECT 1 FROM sbk_test_records r JOIN sbk_clients c ON c.id = r.client_id
+  WHERE lower(c.email) = lower($1::text) AND r.service_id = $2::text AND r.result = 'pass'
+    AND r.tested_on <= $3::date AND r.tested_on >= ($3::date - $4::int))
+  OR EXISTS (
+  SELECT 1 FROM sbk_bookings b JOIN sbk_clients c ON c.id = b.client_id
+  JOIN sbk_booking_items i ON i.booking_id = b.id AND i.kind = 'service' AND i.service_id = $2::text
+  WHERE lower(c.email) = lower($1::text) AND b.status IN ('arrived', 'done')
+    AND b.starts_at::date <= $3::date AND b.starts_at::date >= ($3::date - $4::int))))`
+
+// hasRecord reports whether the client with this email has a record of the
+// prerequisite service that is still valid on the follow-up's day: a pass
+// record or an attended booking. Only a follow-up that is only_after asks it.
+func hasRecord(email, serviceID string, day time.Time, validDays int64) (bool, error) {
+	var out struct {
+		OK bool `json:"ok"`
+	}
+	err := dbJSON(hasRecordSQL, &out, email, serviceID, day.Format(dateLayout), validDays)
+	return out.OK, err
+}
+
+// bookingEmailSQL: $1 the booking id; the email of its client, "" when none.
+const bookingEmailSQL = `SELECT jsonb_build_object('email', COALESCE((SELECT c.email FROM sbk_bookings b
+  JOIN sbk_clients c ON c.id = b.client_id WHERE b.id = $1::bigint), ''))`
+
+// recordLapsed reports whether moving the booking to start would leave one of
+// its only_after services without a valid record of the prerequisite on that
+// day. The email is read for the check only and never leaves this function.
+func recordLapsed(bookingID int64, services []availService, set settings, start time.Time) (bool, error) {
+	var email string
+	for _, s := range services {
+		if s.RequiresMode != requiresOnlyAfter || s.RequiresServiceID == "" {
+			continue
+		}
+		if email == "" {
+			var out struct {
+				Email string `json:"email"`
+			}
+			if err := dbJSON(bookingEmailSQL, &out, bookingID); err != nil {
+				return false, err
+			}
+			email = out.Email
+		}
+		valid := set.TestValidDays
+		if s.RequiresValidDays != nil {
+			valid = *s.RequiresValidDays
+		}
+		l := start.In(set.Loc)
+		day := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, time.UTC)
+		ok, err := hasRecord(email, s.RequiresServiceID, day, valid)
+		if err != nil || !ok {
+			return err == nil, err
+		}
+	}
+	return false, nil
 }
 
 // testTimes lists the starts of the test service, earliest first, each taken
