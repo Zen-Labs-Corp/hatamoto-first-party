@@ -81,6 +81,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "GET" && (r.Pattern == routeDL || (r.Pattern == "" && strings.HasPrefix(r.Path, dlPathPrefix))) {
 		return downloadRoute(r), nil
 	}
+	// The one-click unsubscribe comes from a mail provider: no cookie, a token in the query.
+	if r.Method == "POST" && (r.Pattern == routeUnsubscribe || (r.Pattern == "" && r.Path == routeUnsubscribe)) {
+		return unsubscribeRoute(r), nil
+	}
 	if isAdmin(r) {
 		return serveAdmin(r), nil
 	}

@@ -3,6 +3,9 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // These tests need a real Postgres (CART_TEST_DATABASE_URL, see pghost_test.go)
@@ -242,5 +245,39 @@ func TestPGRecoverMailSendsOneReminder(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM order_events WHERE kind = 'mail' AND text = 'checkout_reminder'`); n != 1 {
 		t.Errorf("timeline events = %d", n)
+	}
+}
+
+// The route stamps a reminder or an alert by token, once, and no other row.
+func TestPGUnsubscribeStampsOnlyTheTokenRow(t *testing.T) {
+	e := reminderSetup(t)
+	expiredOrder(t, e, "sam@example.test")
+	queued(t, e, 60)
+	seed(t, e, `UPDATE reminders SET sent_at = now(), token_hash = $1`, tokenHash(unsubToken))
+	seed(t, e, `INSERT INTO stock_alerts (product_id, variant_key, email, email_hash, token_hash, created_at) VALUES ('pp', 'v', 'a@example.test', $1, $2, now()), ('pp', 'w', 'b@example.test', $3, $4, now())`,
+		tokenHash("a"), tokenHash("alert-token"), tokenHash("b"), tokenHash("other"))
+
+	unsubRequest(t, sdk.HTTPRequest{Query: map[string][]string{"t": {unsubToken}}})
+	if n := count(t, e, `SELECT count(*) FROM reminders WHERE unsubscribed_at IS NOT NULL`); n != 1 {
+		t.Errorf("reminders stamped = %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE unsubscribed_at IS NOT NULL`); n != 0 {
+		t.Errorf("alerts stamped by a reminder token = %d", n)
+	}
+	orig := now
+	now = func() time.Time { return orig().Add(time.Hour) }
+	t.Cleanup(func() { now = orig })
+	unsubRequest(t, sdk.HTTPRequest{Query: map[string][]string{"t": {unsubToken}}}) // idempotent
+	if n := count(t, e, `SELECT count(*) FROM reminders WHERE unsubscribed_at = $1::timestamptz`, stamp(orig())); n != 1 {
+		t.Error("a second unsubscribe moved the stamp")
+	}
+	if err := dbExec(sqlUnsubscribe, tokenHash("alert-token"), stamp(now())); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE unsubscribed_at IS NOT NULL AND product_id = 'pp' AND variant_key = 'v'`); n != 1 {
+		t.Errorf("alert stamped = %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE unsubscribed_at IS NULL`); n != 1 {
+		t.Errorf("other alerts = %d", n)
 	}
 }
