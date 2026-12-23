@@ -103,7 +103,9 @@ func compose(kind, ref, to string, env mailEnv) (outMail, bool, error) {
 		return outMail{}, false, nil
 	}
 	doc.To = to
-	return doc.out()
+	m, ok, err := doc.out()
+	m.Private = privateKind(kind) && (b.IntakeForm != "" || (b.ServiceMode != "" && b.ServiceMode != modeInPerson))
+	return m, ok, err
 }
 
 // splitMailRef cuts "<id>" or "<id>:<rest>" into the booking id and the rest.
@@ -126,20 +128,20 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 		doc := clientDoc("Your appointment on "+b.whenText(set.Loc), "Your appointment is booked.", b, env)
 		doc.After = []string{reminderText(set.ReminderHours), "You can move it online until " + whenText(freeUntil(b.policyStart(), set), set.Loc) +
 			". You can cancel at any time."}
-		return withVideo(withLinks(doc, b, env), b), true
+		return withVideo(withForm(withLinks(doc, b, env), b, env), b), true
 	case mailChanged:
 		if b.Status != "confirmed" {
 			return mailDoc{}, false
 		}
 		doc := clientDoc("Your appointment moved to "+b.whenText(set.Loc), "Your appointment is moved to a new time.", b, env)
-		return withLinks(doc, b, env), true
+		return withForm(withLinks(doc, b, env), b, env), true
 	case mailReminder:
 		at, err := strconv.ParseInt(rest, 10, 64)
 		if b.Status != "confirmed" || err != nil || at != start.Unix() || !start.After(now()) {
 			return mailDoc{}, false
 		}
 		doc := clientDoc("Reminder: your appointment on "+b.whenText(set.Loc), "This is a reminder of your appointment.", b, env)
-		return withVideo(withLinks(doc, b, env), b), true
+		return withVideo(withForm(withLinks(doc, b, env), b, env), b), true
 	case mailCancelled:
 		if b.Status != "cancelled" {
 			return mailDoc{}, false
@@ -320,6 +322,22 @@ func withLinks(doc mailDoc, b *flowBooking, env mailEnv) mailDoc {
 	doc.Links = [][2]string{
 		{"Move or cancel your appointment", env.origin + manageHref(env.key, b.Secret)},
 		{"Add to your calendar", env.origin + icsHref(env.key, b.Secret)},
+	}
+	return doc
+}
+
+// privateKind reports whether a mail of this kind is sent as private when its
+// service has a form or is not in person: the ones that carry a link.
+func privateKind(kind string) bool {
+	return kind == mailConfirmation || kind == mailChanged || kind == mailReminder
+}
+
+// withForm adds the form link of the booking: a paragraph and the link. The
+// calendar file and the owner notice never call it.
+func withForm(doc mailDoc, b *flowBooking, env mailEnv) mailDoc {
+	if link := formLinkOf(env.set, env.origin, b); link != "" {
+		doc.After = append(doc.After, "One more step: your form. It takes a few minutes. Your answers are encrypted and only our team reads them. Skip this if you have done it.")
+		doc.Links = append(doc.Links, [2]string{"Fill in your form", link})
 	}
 	return doc
 }

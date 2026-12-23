@@ -148,8 +148,13 @@ func claimMail() (*queuedMail, error) {
 	return q, err
 }
 
-// outMail is one message, ready for mail.send.
-type outMail struct{ To, Subject, Text, HTML string }
+// outMail is one message, ready for mail.send. Private sets the mail.send
+// flag of the same name, for a message that carries a personal form link or
+// belongs to a video appointment.
+type outMail struct {
+	To, Subject, Text, HTML string
+	Private                 bool
+}
 
 // mailText trims s and turns control characters into spaces.
 func mailText(s string) string {
@@ -163,12 +168,16 @@ func mailText(s string) string {
 
 // sendMail sends one message to one recipient. The subject is one line.
 func sendMail(m outMail) error {
-	return callHost(sdk.FnMailSend, map[string]any{
+	args := map[string]any{
 		"to":      []string{m.To},
 		"subject": capRunes(mailText(m.Subject), maxSubject),
 		"text":    m.Text,
 		"html":    m.HTML,
-	}, nil)
+	}
+	if m.Private {
+		args["private"] = true
+	}
+	return callHost(sdk.FnMailSend, args, nil)
 }
 
 // mailEnv is what composing needs besides the booking, read once per drain.

@@ -12,6 +12,7 @@
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
 {{with $c.where}}<p>Where {{.}}</p>
 {{end}}{{with $c.video_link}}<p class="sbk-video">Join by video: <a href="{{.}}" rel="noopener">{{.}}</a></p>
+{{end}}{{with $c.form_link}}<p class="sbk-form">One more step: your form. About a few minutes. Your answers are encrypted and only our team reads them.{{if $c.form_skip}} Skip this if you have done it.{{end}} <a href="{{.}}" rel="noopener">Fill in my form</a></p>
 {{end}}{{with $c.price}}<p>Price {{.}}</p>
 {{end}}</div>
 <p><a href="{{$c.ics_href}}">Add to calendar</a></p>

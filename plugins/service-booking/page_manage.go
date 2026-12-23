@@ -170,6 +170,9 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	if link := videoLinkOf(b); link != "" {
 		c["video_link"] = link
 	}
+	if link := pageFormLink(set, b); link != "" {
+		c["form_link"], c["form_skip"] = link, true
+	}
 	window := inWindow(start, set)
 	hours := strconv.FormatInt(set.CancelWindowHours, 10)
 	switch {

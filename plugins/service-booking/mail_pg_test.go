@@ -17,6 +17,8 @@ type sentMail struct {
 	mu   sync.Mutex
 	msgs []outMail
 	fail error
+	// privateKeys counts the messages sent with a "private" key at all.
+	privateKeys int
 }
 
 func (m *sentMail) all() []outMail {
@@ -53,8 +55,12 @@ func withMail(t *testing.T) *sentMail {
 		if rec.fail != nil {
 			return rec.fail
 		}
+		private, has := a["private"].(bool)
+		if has {
+			rec.privateKeys++
+		}
 		rec.msgs = append(rec.msgs, outMail{To: a["to"].([]string)[0], Subject: a["subject"].(string),
-			Text: a["text"].(string), HTML: a["html"].(string)})
+			Text: a["text"].(string), HTML: a["html"].(string), Private: private})
 		return nil
 	}
 	return rec
@@ -498,5 +504,88 @@ func TestPGVideoLinkPlaces(t *testing.T) {
 		if page := renderPath(t, path, map[string]string{"t": tok2}); strings.Contains(contentJSON(page), "meet.example") {
 			t.Errorf("an in-person booking's %s carries the link", path)
 		}
+	}
+}
+
+// formKey is a well-formed link key for the tests.
+const formKey = "pik1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+
+// A service with a form puts the form link in the confirmation, the move and
+// the reminder, all private; the cancelled mail has neither; the owner notice
+// and the calendar file never carry the link.
+func TestPGMailFormLinkAndPrivate(t *testing.T) {
+	e, rec := mailSalon(t)
+	e.settings = `{"contact_email":"` + ownerMail + `","timezone":"Europe/Paris","intake_link_key":"` + formKey + `"}`
+	seed(t, e, `UPDATE sbk_services SET intake_form = 'first-visit' WHERE service_id = 'cut'`)
+	const ana = "ana@example.test"
+	tok, id := bookOnline(t, e, []string{"cut"}, "1", holdSlot, ana, nil)
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	conf := rec.to(ana, "Your appointment on")
+	if len(conf) != 1 || !conf[0].Private || !strings.Contains(conf[0].Text, "Fill in your form: "+testOrigin+"/p/patient-intake/start?v=1&d=") ||
+		!strings.Contains(conf[0].Text, "Skip this if you have done it.") {
+		t.Fatalf("confirmation:\n%+v", conf)
+	}
+	if strings.Contains(conf[0].Subject, "Ana") || strings.Contains(conf[0].Text, "ana@example.test") {
+		t.Errorf("name or email in the clear:\n%s\n%s", conf[0].Subject, conf[0].Text)
+	}
+	if o := rec.to(ownerMail, "New booking: "); len(o) != 1 || o[0].Private || strings.Contains(o[0].Text, "start?v=1") {
+		t.Errorf("owner notice: %+v", o)
+	}
+	for _, path := range []string{pathConfirmed, pathManage} {
+		page := contentJSON(renderPath(t, path, map[string]string{"t": tok}))
+		if !strings.Contains(page, "start?v=1") || strings.Contains(page, "ana@example.test") {
+			t.Errorf("%s: form link missing or email shown", path)
+		}
+	}
+	b := &flowBooking{}
+	if err := dbJSON(bookingByIDSQL, &b, id); err != nil || b.IntakeForm != "first-visit" {
+		t.Fatalf("loader: %+v %v", b, err)
+	}
+	b.Secret = "s"
+	if strings.Contains(writeICS(b, defaultSettings(), "h", time.Now()), "start?v=1") {
+		t.Error("the calendar file carries the form link")
+	}
+	at(t, "2027-01-14T10:01:00Z")
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	if r := rec.to(ana, "Reminder: "); len(r) != 1 || !r[0].Private || !strings.Contains(r[0].Text, "Fill in your form") {
+		t.Errorf("reminder: %+v", r)
+	}
+	if u := postManage(t, routeCancel, url.Values{"t": {tok}}); u.Query().Get("step") != stepCancelled {
+		t.Fatalf("cancel = %s", u)
+	}
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	all := rec.to(ana, "Your appointment on")
+	last := all[len(all)-1]
+	if !strings.HasSuffix(last.Subject, "is cancelled") || last.Private || strings.Contains(last.Text, "Fill in your form") {
+		t.Errorf("cancelled mail: private %v\n%s", last.Private, last.Text)
+	}
+}
+
+// A plain booking has no link and no private key; a form service without a
+// link key has no link either, but is still private.
+func TestPGMailPlainBookingAndNoKey(t *testing.T) {
+	e, rec := mailSalon(t)
+	const ana = "ana@example.test"
+	bookOnline(t, e, []string{"cut"}, "1", holdSlot, ana, nil)
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	if c := rec.to(ana, "Your appointment on"); len(c) != 1 || c[0].Private || rec.privateKeys != 0 || strings.Contains(c[0].Text, "Fill in your form") {
+		t.Errorf("plain booking: %+v, %d private keys", c, rec.privateKeys)
+	}
+}
+
+// A form service without a link key has no link, but is still private.
+func TestPGMailFormWithoutKey(t *testing.T) {
+	e, rec := mailSalon(t)
+	const ana = "ana@example.test"
+	seed(t, e, `UPDATE sbk_services SET intake_form = 'first-visit' WHERE service_id = 'cut'`)
+	bookOnline(t, e, []string{"cut"}, "1", holdSlot, ana, nil)
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	if c := rec.to(ana, "Your appointment on"); len(c) != 1 || !c[0].Private || strings.Contains(c[0].Text, "Fill in your form") {
+		t.Errorf("no key: %+v", c)
 	}
 }

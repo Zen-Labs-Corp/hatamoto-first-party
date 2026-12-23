@@ -74,6 +74,10 @@ type flowBooking struct {
 	WindowEnd   string `json:"window_ends_at"`
 	// Mode is in_person or video ("" counts as in person).
 	Mode string `json:"mode"`
+	// IntakeForm and ServiceMode are the form slug and the mode of the first
+	// service line ("" = no form; ServiceMode "" counts as in person).
+	IntakeForm  string `json:"intake_form"`
+	ServiceMode string `json:"service_mode"`
 }
 
 // atCustomer reports whether the booking is a visit at the customer's address.
@@ -124,7 +128,7 @@ func (b *flowBooking) where() string {
 const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'secret', COALESCE(b.secret, ''), 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
-   'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
+   'client_name', b.guest_name, 'intake_form', COALESCE(fs.intake_form, ''), 'service_mode', COALESCE(fs.mode, 'in_person'), 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
    'location', b.location, 'address', b.address, 'postcode', b.postcode, 'mode', b.mode,
    'window_starts_at', b.window_starts_at, 'window_ends_at', b.window_ends_at,
    'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
@@ -145,7 +149,10 @@ const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b
      FROM sbk_bookings t JOIN sbk_booking_items i ON i.booking_id = t.id AND i.kind = 'test'
        JOIN sbk_services sv ON sv.service_id = i.service_id
      WHERE t.parent_booking_id = b.id AND t.status IN ('held', 'confirmed')), '[]'::jsonb))
-  FROM sbk_bookings b WHERE `
+  FROM sbk_bookings b
+  LEFT JOIN LATERAL (SELECT sv.intake_form, sv.mode FROM sbk_booking_items i JOIN sbk_services sv ON sv.service_id = i.service_id
+    WHERE i.booking_id = b.id AND i.kind = 'service' ORDER BY i.position LIMIT 1) fs ON true
+  WHERE `
 
 // bookingBySecretSQL finds the visit by the secret of a token ($1).
 const bookingBySecretSQL = bookingSelectSQL + `b.secret = $1::text AND b.parent_booking_id IS NULL)`
@@ -159,7 +166,7 @@ const bookingByIDSQL = bookingSelectSQL + `b.id = $1::bigint AND b.parent_bookin
 // manage or calendar link (those are the treatment's).
 const testVisitByIDSQL = `SELECT (SELECT jsonb_build_object('id', t.id, 'ref', t.ref, 'secret', '', 'status', t.status, 'starts_at', t.starts_at,
    'ends_at', t.ends_at, 'moves', 0, 'staff_id', COALESCE(t.staff_id, 0),
-   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.staff_id), ''), 'client_name', b.guest_name, 'mode', 'in_person',
+   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.staff_id), ''), 'client_name', b.guest_name, 'mode', 'in_person', 'intake_form', '', 'service_mode', 'in_person',
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
        'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
@@ -226,6 +233,37 @@ func testLabel(set settings, b *flowBooking, t flowTest) string {
 	return t.Name
 }
 
+// formLinkOf is the address of the client's form for a booking, built now and
+// never stored. It is "" for a booking without a form, without a link key, a
+// site address, or a client email. The name and email are read here and go
+// into the sealed link only; they are never put on a page.
+func formLinkOf(set settings, origin string, b *flowBooking) string {
+	if b == nil || b.IntakeForm == "" || set.IntakeLinkKey == "" || origin == "" || b.ID < 1 {
+		return ""
+	}
+	var c struct {
+		Name  string `json:"n"`
+		Email string `json:"e"`
+	}
+	if err := dbJSON(formClientSQL, &c, b.ID); err != nil || c.Email == "" {
+		return ""
+	}
+	return intakeLink(origin, set.IntakeLinkKey, b.IntakeForm, b.Ref, b.start(), c.Name, c.Email, b.StaffName, "")
+}
+
+// pageFormLink is formLinkOf with the site address read only when the booking
+// has a form and the key is set.
+func pageFormLink(set settings, b *flowBooking) string {
+	if b == nil || b.IntakeForm == "" || set.IntakeLinkKey == "" {
+		return ""
+	}
+	return formLinkOf(set, siteOrigin(), b)
+}
+
+// formClientSQL reads the client of a booking ($1) for the form link.
+const formClientSQL = `SELECT jsonb_build_object('n', c.name, 'e', c.email)
+ FROM sbk_bookings b JOIN sbk_clients c ON c.id = b.client_id WHERE b.id = $1::bigint`
+
 // firstName is the first word of the client's name, capped.
 func firstName(name string) string {
 	first, _, _ := strings.Cut(strings.TrimSpace(name), " ")
@@ -289,6 +327,9 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 	}
 	if link := videoLinkOf(b); link != "" && b.Status == "confirmed" {
 		c["video_link"] = link
+	}
+	if link := pageFormLink(set, b); link != "" && b.Status == "confirmed" {
+		c["form_link"] = link
 	}
 	cur := b.Currency
 	if cur == "" {
