@@ -2,7 +2,7 @@
   "name": "tours",
   "version": "0.1.1",
   "kit": 1,
-  "sdk": "^0.32",
+  "sdk": "^0.33",
   "title": "Tour operator",
   "description": "Tour pages, booking by date and time with card payments, online cancel and change, and a week board for your departures.",
   "requires": [

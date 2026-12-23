@@ -4,7 +4,7 @@ Sets a site up for a tour operator or experience host: booking by date and time 
 online cancel and change, and a week board for your departures with the `event-tickets` plugin, plus
 `reviews`, `form-alerts` and `share-buttons`, the `yuugen` theme, the Tours and Guides content
 types, 10 pages, plus the Tours and Guides lists, a private tour enquiry form and a header and a footer
-menu. It needs Hatamoto with `sdk ^0.32`. Plugin details:
+menu. It needs Hatamoto with `sdk ^0.33`. Plugin details:
 [event-tickets](../../plugins/event-tickets/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -38,8 +38,9 @@ from what you enter in `event-tickets`.
 - Use **Home** as the homepage.
 - Make `yuugen` the active theme (a fresh site does this by itself).
 - `event-tickets` declares `builder.island`, which the review screen marks "Handle with care": it is
-  your own tick. The camera permission for check-in is asked on the plugin's own tab. Leave it unticked and the Book a time widget shows only "Turn on
-  JavaScript to book a time" (see step 3).
+  your own tick. The camera permission for check-in is asked on the plugin's own tab. Leave
+  `builder.island` unticked and the Book a time widget shows only "Turn on JavaScript to book a
+  time". You can tick it later (see step 3).
 - Comments stay off: the kit does not use them.
 
 ## Permissions
@@ -70,10 +71,12 @@ stays a separate tick.
    price categories, the private price and the questions you want to ask (phone, pick-up, diet). Open
    the tour in the page builder and drop the **Book a time** widget on it (and **Weekly times** if you
    want it). The widget needs `builder.island` for `event-tickets`. If you left it unticked on the review
-   screen, grant it with `hatamoto kit apply tours --grant event-tickets:builder.island`. Until then the
-   tour page shows "Turn on JavaScript to book a time". Check-in by QR code also needs the camera, asked
-   on the plugin's own tab.
-4. The Private tours page already holds the enquiry form. Route it to your team chat with `form-alerts`,
+   screen, tick `builder.island` under Settings > Plugins > Event tickets > Permissions (a later
+   `hatamoto kit apply` does not grant it; `--grant event-tickets:builder.island` works only on the
+   first apply). Until then the tour page shows "Turn on JavaScript to book a time". Check-in by QR
+   code also needs the camera, asked on the plugin's own tab.
+4. On a site set up with 0.1.1 or later, the Private tours page already holds the enquiry form (if you
+   unticked the form on the review screen, it shows nothing). Route it to your team chat with `form-alerts`,
    and check its fields and reply text under Forms.
 5. In `reviews`, enter your Google place ID and API key, or your Trustpilot business unit.
 6. Replace the starter Booking terms, Cancellation policy (use the window from step 2) and Privacy with
@@ -84,13 +87,16 @@ stays a separate tick.
 
 ## Data kept
 
-All of it by `event-tickets`, in the plugin's own database:
+Bookings are kept by `event-tickets`, in the plugin's own database:
 
 - Orders and bookings of a time (name, email, answers): cleared the number of months set in **Keep
   attendee details for** after the tour (24 by default).
 - Checkouts that were started but never paid: deleted after 7 days.
 - A record of each guest cancel or move: 90 days.
 - Card data: only at Stripe or PayPal. The site never receives, stores or logs it.
+
+Private tour enquiries (name, email, phone, preferred date, group size, message) are kept by Forms for
+365 days, with no IP address. You can change this under Forms.
 
 `reviews`, `form-alerts` and `share-buttons` keep what their own READMEs list. If a number here differs
 from the event-tickets README, the plugin README wins.
@@ -100,6 +106,9 @@ from the event-tickets README, the plugin README wins.
 Update the plugins and `yuugen` first, then apply the kit again. It only adds: pages, menus and content
 types that already exist (including a `tour` or `guide` type you changed) are kept as they are, new pages
 are created, and new menu items go in by hand. Applying again changes nothing.
+
+From 0.1.0: applying creates the form Private tour enquiry, but your Private tours page is kept as it is.
+Put `[form slug="private-tour"]` on that page in place of the placeholder text.
 
 ## Apply
 

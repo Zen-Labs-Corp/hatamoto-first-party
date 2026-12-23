@@ -25,6 +25,8 @@ p=$(jq -r '
   (if .themes == [{"name":"yuugen","range":">=0.3.0 <1.0.0","activate":true}] then empty else "theme" end),
   (if .pages | map(.slug) == ["home","private-tours","reviews","about","faq","meeting-points","contact","booking-terms","cancellation-policy","privacy"] then empty else "page slugs" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
+  (if .sdk == "^0.33" then empty else "sdk must be ^0.33" end),
+  (if .forms[0].settings | .retention_days == 365 and .no_ip == true and .store_submissions == true then empty else "private-tour settings" end),
   (if .requires == ["kit.forms"] then empty else "requires must be [kit.forms]" end),
   (if [.forms[]? | .slug] == ["private-tour"] then empty else "forms must be [private-tour]" end),
   (if [.forms[0].fields[]? | .name] == ["name","email","phone","date","group_size","message"] and [.forms[0].fields[]? | .type] == ["text","email","phone","date","number","textarea"] then empty else "private-tour fields" end),
