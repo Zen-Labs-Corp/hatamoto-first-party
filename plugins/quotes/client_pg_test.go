@@ -362,19 +362,42 @@ func TestPGWebhookSameEventTwice(t *testing.T) {
 	}
 }
 
-func TestPGWebhookAmountMismatchAndExpiry(t *testing.T) {
+func TestPGWebhookUnmatchedPaidEvent(t *testing.T) {
 	e := openPG(t)
 	pgPendingPayment(t, e, 171360)
 
-	if resp := pgEvent("evt_1", "checkout.session.completed", "cs_test_1", 100); !strings.Contains(resp.Body, `"ignored"`) {
-		t.Fatalf("mismatch: %q", resp.Body)
+	if resp := pgEvent("evt_1", "checkout.session.completed", "cs_test_1", 100); resp.Status != 200 || !strings.Contains(resp.Body, `"unmatched"`) {
+		t.Fatalf("mismatch: %d %q", resp.Status, resp.Body)
 	}
 	if n := count(t, e, `SELECT count(*) FROM payments WHERE status = 'pending'`); n != 1 {
 		t.Errorf("a payment of the wrong amount left pending = %d, want 1", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'quoted'`); n != 1 || len(e.mails) != 0 {
-		t.Errorf("the request moved or a mail went out on a mismatch")
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE status = 'quoted'`); n != 1 {
+		t.Errorf("the request moved on a mismatch")
 	}
+	// The owner is told, and the event is not recorded.
+	if len(e.mails) != 1 || e.mails[0]["subject"] != "A Stripe payment needs your attention" {
+		t.Errorf("mails = %v", e.mails)
+	}
+	if n := count(t, e, `SELECT count(*) FROM webhook_events`); n != 0 {
+		t.Errorf("webhook events = %d, want 0", n)
+	}
+	// An unknown session is the same.
+	if resp := pgEvent("evt_9", "checkout.session.completed", "cs_unknown", 171360); !strings.Contains(resp.Body, `"unmatched"`) || len(e.mails) != 2 {
+		t.Errorf("unknown session: %q, %d mails", resp.Body, len(e.mails))
+	}
+	// The same event id sent again once the cause is gone is processed.
+	if resp := pgEvent("evt_1", "checkout.session.completed", "cs_test_1", 171360); !strings.Contains(resp.Body, `"paid"`) {
+		t.Fatalf("redelivery: %q", resp.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE status = 'paid'`); n != 1 {
+		t.Errorf("paid payments = %d, want 1", n)
+	}
+}
+
+func TestPGWebhookExpiry(t *testing.T) {
+	e := openPG(t)
+	pgPendingPayment(t, e, 171360)
 
 	// An expired session closes once; a later payment event may still pay it.
 	if resp := pgEvent("evt_2", "checkout.session.expired", "cs_test_1", 171360); !strings.Contains(resp.Body, `"expired"`) {

@@ -60,7 +60,7 @@ func expiredMail(ref, customerName, validUntil, business string) (subject, text,
 	return subject, text, htmlBody
 }
 
-// ownerNote is what an owner mail tells. Kind is accepted, declined, asked or paid.
+// ownerNote is what an owner mail tells. Kind is accepted, declined, asked, paid or unmatched.
 type ownerNote struct {
 	Kind, Ref, Customer, Email string
 	Version                    int
@@ -94,6 +94,14 @@ func ownerMail(n ownerNote) (subject, text, htmlBody string) {
 	case "asked":
 		subject = "Question about quote " + n.Ref
 		lines = append(lines, who+" asked about quote "+n.Ref+":", strings.TrimSpace(n.Text))
+	case "unmatched":
+		subject = "A Stripe payment needs your attention"
+		lines = append(lines, "Stripe reports a paid Checkout session ("+oneLine(n.Text)+") of "+n.Deposit+
+			" that does not match the deposit stored for it: the session is unknown, or the amount or currency differs.")
+		if n.Ref != "" {
+			lines = append(lines, "It belongs to quote "+n.Ref+".")
+		}
+		lines = append(lines, "Nothing was marked paid. Check the payment in your Stripe dashboard, then refund it or fix the cause and resend the event from Stripe.")
 	default:
 		subject = "Deposit paid for quote " + n.Ref
 		lines = append(lines, who+" paid the deposit for quote "+n.Ref+".", "Deposit: "+n.Deposit)

@@ -85,6 +85,12 @@ func TestWebhookNotConfigured(t *testing.T) {
 func TestWebhookDuplicateAndPaid(t *testing.T) {
 	h := webhookHost(t)
 	h.affected = func(call) int64 { return 0 }
+	h.answer = func(c call) (string, error) {
+		if c.sql == webhookOutcomeSQL {
+			return `"paid"`, nil
+		}
+		return "null", nil
+	}
 	resp, _ := serve(signed(completedBody))
 	if resp.Status != 200 || !strings.Contains(resp.Body, `"duplicate"`) || len(h.mails) != 0 {
 		t.Fatalf("duplicate: %d %q, %d mails", resp.Status, resp.Body, len(h.mails))
@@ -186,5 +192,21 @@ func TestWebhookDelayedPaymentEvents(t *testing.T) {
 	resp, _ = serve(signed(asyncBody("session.async_payment_failed", "paid")))
 	if !strings.Contains(resp.Body, `"expired"`) || h.dbCalls()[0].sql != webhookExpiredSQL || len(h.mails) != 0 {
 		t.Errorf("async failed: %q %+v", resp.Body, h.dbCalls())
+	}
+}
+
+func TestWebhookUnmatchedPaidEventIsLoggedAndMailed(t *testing.T) {
+	h := webhookHost(t)
+	h.affected = func(call) int64 { return 0 }
+	h.answer = func(c call) (string, error) { return "null", nil } // not recorded, no quote known
+	resp, _ := serve(signed(completedBody))
+	if resp.Status != 200 || !strings.Contains(resp.Body, `"unmatched"`) {
+		t.Fatalf("unmatched: %d %q", resp.Status, resp.Body)
+	}
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "A Stripe payment needs your attention" {
+		t.Fatalf("mails = %v", h.mails)
+	}
+	if !strings.Contains(strings.Join(h.logs, " "), "matched no deposit (session cs_test_1)") || strings.Contains(strings.Join(h.logs, " "), "evt_1") {
+		t.Errorf("logs = %v", h.logs)
 	}
 }

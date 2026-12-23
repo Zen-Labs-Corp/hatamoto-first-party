@@ -40,7 +40,10 @@ const (
 	// request and records the event, all in one statement. The payment changes
 	// only when the amount and currency are the ones stored and the event was
 	// not seen. The event row is the one row the statement inserts, so
-	// rows_affected 0 means a repeated event id.
+	// rows_affected 0 means a repeated event id, or an event that matched
+	// nothing: that one is left unrecorded, so Stripe may send it again once
+	// the owner fixed the cause. A session that is already paid is the one
+	// harmless repeat and is recorded as ignored.
 	webhookPaidSQL = `WITH p AS (
   UPDATE payments SET status = 'paid', paid_at = $5::timestamptz, payment_intent = NULLIF($4::text, ''), updated_at = $5::timestamptz
   WHERE session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $6::bigint AND currency = upper($7::text)
@@ -57,6 +60,7 @@ e AS (
   SELECT id, 'quoted', 'accepted', 'webhook', $5::timestamptz FROM m)
 INSERT INTO webhook_events (event_id, type, session_id, outcome, received_at)
 SELECT $1::text, $3::text, $2::text, CASE WHEN EXISTS (SELECT 1 FROM p) THEN 'paid' ELSE 'ignored' END, $5::timestamptz
+WHERE EXISTS (SELECT 1 FROM p) OR EXISTS (SELECT 1 FROM payments WHERE session_id = $2::text AND status = 'paid')
 ON CONFLICT (event_id) DO NOTHING`
 
 	// webhookExpiredSQL closes a pending session and records the event.
@@ -70,7 +74,8 @@ SELECT $1::text, $3::text, $2::text, CASE WHEN EXISTS (SELECT 1 FROM p) THEN 'ex
 ON CONFLICT (event_id) DO NOTHING`
 
 	// webhookOutcomeSQL reads what a recorded event did.
-	webhookOutcomeSQL = `SELECT to_jsonb(outcome) FROM webhook_events WHERE event_id = $1::text`
+	// It gives null for an event that was not recorded.
+	webhookOutcomeSQL = `SELECT COALESCE((SELECT to_jsonb(outcome) FROM webhook_events WHERE event_id = $1::text), 'null'::jsonb)`
 
 	// paidInfoSQL is what the owner mail about a paid session names.
 	paidInfoSQL = `SELECT COALESCE((SELECT jsonb_build_object('ref', q.prefix || q.number, 'version', a.version,
@@ -150,14 +155,20 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logf("warn", "quotes: webhook event not stored")
 		return webhookReply(http.StatusServiceUnavailable, "unavailable")
 	}
-	if n == 0 {
-		return webhookReply(http.StatusOK, "duplicate")
-	}
-	var outcome string
-	if err := dbJSON(webhookOutcomeSQL, &outcome, ev.ID); err != nil {
+	var recorded *string
+	if err := dbJSON(webhookOutcomeSQL, &recorded, ev.ID); err != nil {
 		logf("warn", "quotes: webhook outcome unreadable")
 		return webhookReply(http.StatusServiceUnavailable, "unavailable")
 	}
+	if recorded == nil { // a paid event that matched no deposit
+		logf("warn", "quotes: a paid Stripe session matched no deposit (session %s)", obj.ID)
+		notifyUnmatched(s, obj.ID, obj.AmountTotal, obj.Currency)
+		return webhookReply(http.StatusOK, "unmatched")
+	}
+	if n == 0 {
+		return webhookReply(http.StatusOK, "duplicate")
+	}
+	outcome := *recorded
 	if outcome == "paid" {
 		notifyPaid(s, obj.ID)
 	}
@@ -181,4 +192,22 @@ func notifyPaid(s settings, sessionID string) {
 	}
 	notifyOwner(s, ownerNote{Kind: "paid", Ref: info.Ref, Customer: info.CustomerName, Email: info.CustomerEmail,
 		Version: info.Version, Deposit: formatMoney(info.AmountMinor, info.Currency)})
+}
+
+// notifyUnmatched mails the owner that Stripe took money that the plugin could
+// not match to a deposit (an unknown session, or another amount or currency
+// than the stored one), so they can refund or reconcile it. The event is not
+// recorded, so a redelivery from the Stripe dashboard is processed again.
+func notifyUnmatched(s settings, sessionID string, amount int64, currency string) {
+	var info *struct {
+		Ref string `json:"ref"`
+	}
+	if err := dbJSON(paidInfoSQL, &info, sessionID); err != nil {
+		info = nil
+	}
+	n := ownerNote{Kind: "unmatched", Text: sessionID, Deposit: formatMoney(amount, strings.ToUpper(currency))}
+	if info != nil {
+		n.Ref = info.Ref
+	}
+	notifyOwner(s, n)
 }
