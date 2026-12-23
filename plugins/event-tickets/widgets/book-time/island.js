@@ -7,6 +7,7 @@
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LATER = "Could not load the times. Try again later.";
+const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
 const NONE = "No times to book right now.";
 const FULL_NOW = "This time is full now. Pick another time.";
 const CLOSED_NOW = "This time is no longer open.";
@@ -571,6 +572,8 @@ function mount(box, env) {
             refused(err === "slot_closed" ? CLOSED_NOW : err === "party" ? "Choose between " + time.min_party + " and " + time.max_party + " tickets." : err === "slot_required" ? "Pick a time first." : FULL_NOW);
           } else if (r.status === 404) {
             live.textContent = CLOSED;
+          } else if (r.status === 429 && err === "holds") {
+            live.textContent = HOLDS;
           } else {
             live.textContent = r.status === 400 || r.status === 422 ? CHECK : LATER;
           }
@@ -633,4 +636,4 @@ if (typeof document !== "undefined") {
   for (const box of document.querySelectorAll(".hm-event-tickets_book-time")) mount(box, env);
 }
 
-if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
+if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };

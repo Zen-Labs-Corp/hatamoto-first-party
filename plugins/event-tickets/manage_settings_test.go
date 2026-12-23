@@ -11,16 +11,23 @@ func TestCancelHoursSetting(t *testing.T) {
 		on    bool
 		hours int
 	}{
-		"unset":       {`{"currency":"EUR"}`, false, 0},
-		"0":           {`{"currency":"EUR","cancel_hours":"0"}`, true, 0},
-		"48":          {`{"currency":"EUR","cancel_hours":"48"}`, true, 48},
-		"999":         {`{"currency":"EUR","cancel_hours":"999"}`, true, 999},
-		"1000":        {`{"currency":"EUR","cancel_hours":"1000"}`, false, 0},
-		"empty":       {`{"currency":"EUR","cancel_hours":""}`, false, 0},
-		"negative":    {`{"currency":"EUR","cancel_hours":"-1"}`, false, 0},
-		"number":      {`{"currency":"EUR","cancel_hours":48}`, false, 0},
-		"fraction":    {`{"currency":"EUR","cancel_hours":"1.5"}`, false, 0},
-		"inner space": {`{"currency":"EUR","cancel_hours":"4 8"}`, false, 0},
+		"unset":        {`{"currency":"EUR"}`, false, 0},
+		"0":            {`{"currency":"EUR","cancel_hours":"0"}`, true, 0},
+		"48":           {`{"currency":"EUR","cancel_hours":"48"}`, true, 48},
+		"999":          {`{"currency":"EUR","cancel_hours":"999"}`, true, 999},
+		"1000":         {`{"currency":"EUR","cancel_hours":"1000"}`, false, 0},
+		"empty":        {`{"currency":"EUR","cancel_hours":""}`, false, 0},
+		"negative":     {`{"currency":"EUR","cancel_hours":"-1"}`, false, 0},
+		"number":       {`{"currency":"EUR","cancel_hours":48}`, true, 48},
+		"number 0":     {`{"currency":"EUR","cancel_hours":0}`, true, 0},
+		"number 1000":  {`{"currency":"EUR","cancel_hours":1000}`, false, 0},
+		"num fraction": {`{"currency":"EUR","cancel_hours":1.5}`, false, 0},
+		"num float":    {`{"currency":"EUR","cancel_hours":24.0}`, false, 0},
+		"exponent":     {`{"currency":"EUR","cancel_hours":1e2}`, false, 0},
+		"neg number":   {`{"currency":"EUR","cancel_hours":-1}`, false, 0},
+		"null":         {`{"currency":"EUR","cancel_hours":null}`, false, 0},
+		"fraction":     {`{"currency":"EUR","cancel_hours":"1.5"}`, false, 0},
+		"inner space":  {`{"currency":"EUR","cancel_hours":"4 8"}`, false, 0},
 	} {
 		fakeSettings(t, c.raw, nil)
 		got := loadSettings()

@@ -20,6 +20,15 @@ const (
 	titleRunes      = 100
 )
 
+// holdsText is what a guest with maxPendingHolds unpaid orders for the same
+// address is told; the islands show it for error "holds".
+const holdsText = "Too many open bookings for this email. Finish or wait a few minutes."
+
+// tooManyHolds refuses a checkout over maxPendingHolds open holds.
+func tooManyHolds() sdk.HTTPResponse {
+	return jsonReply(http.StatusTooManyRequests, map[string]any{"ok": false, "error": "holds", "message": holdsText})
+}
+
 // checkoutBody is the JSON the island posts to pay.
 type checkoutBody struct {
 	Event    string            `json:"event"`
@@ -197,7 +206,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
 	}
 	if env.Counts.PendingByEmail >= maxPendingHolds {
-		return failReply(http.StatusTooManyRequests, tooManyError)
+		return tooManyHolds()
 	}
 	answers, bad := buyerAnswers(b.Event, b.Answers)
 	if bad != nil {

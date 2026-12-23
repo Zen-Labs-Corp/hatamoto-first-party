@@ -7,6 +7,8 @@ import (
 	"errors"
 	"html"
 	"image/png"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -177,6 +179,34 @@ func TestTicketNotFoundIsUniform(t *testing.T) {
 	}
 	if len(h.lookups) != 1 {
 		t.Errorf("a forged token must not reach the database: %v", h.lookups)
+	}
+}
+
+// TestTicketQRFirstCallFreshProcess serves qr.png as the first and only plugin
+// call of a new process: the native stand-in for a cold plugin instance, whose
+// first call also pays for every package init and a cold heap. It does not run
+// the wasm module.
+func TestTicketQRFirstCallFreshProcess(t *testing.T) {
+	if os.Getenv("ET_QR_CHILD") == "1" {
+		h := newTicketHost(t)
+		tok := h.token(t, kindTicket)
+		r := publicGet(t, "/ticket/{token}/qr.png", map[string]string{"token": tok}, nil)
+		if r.Status != 200 || r.Headers["Content-Type"] != "image/png" {
+			t.Fatalf("%d %v", r.Status, r.Headers)
+		}
+		raw, err := base64.StdEncoding.DecodeString(r.BodyB64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := png.Decode(bytes.NewReader(raw)); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestTicketQRFirstCallFreshProcess$", "-test.count=1")
+	cmd.Env = append(os.Environ(), "ET_QR_CHILD=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }
 

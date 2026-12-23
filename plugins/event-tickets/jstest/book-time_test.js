@@ -309,6 +309,16 @@ async function main() {
     assert.equal(b.redirectOK("https://www.paypal.com:444/x"), false);
   }
 
+  // too many open bookings for the email says so; any other 429 stays generic
+  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false }, b.LATER]]) {
+    const { p } = await toDetails({ post: () => answer(429, body) });
+    fill(p, "Ana Example", "ana@example.com");
+    p.details.byClass("pay")[0].click();
+    await flush();
+    await flush();
+    assert.equal(p.live.textContent, text);
+  }
+
   // a full time goes back to the times, reloaded
   {
     const { h, p } = await toDetails({ post: () => answer(409, { ok: false, error: "slot_full" }) });

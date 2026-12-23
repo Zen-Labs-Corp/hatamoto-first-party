@@ -68,13 +68,12 @@ type settings struct {
 	FeePerTicket        bool  // fee_per = ticket
 	FeeAbsorbed         bool  // fee_payer = organizer
 
-	// Timed slots. Read in Go only; the settings_schema declaration ships with
-	// the version bump of the release that adds the slot screens.
+	// Timed slots. Declared in settings_schema.
 	SlotWindowDays int    // 0 = default (180); how far ahead times are made and sold
 	AlertEmail     string // empty = no min_guests mail
 	ReviewURL      string // review link of the thank-you mail; empty = none
 
-	// Guest manage link. Read in Go only, like the slot settings above.
+	// Guest manage link. Declared in settings_schema.
 	CancelOn     bool   // cancel_hours is set: guests may cancel or move online
 	CancelHours  int    // 0 to 999; the window closes this many hours before the start
 	CancelRefund string // "full" (default) or "none"
@@ -209,9 +208,7 @@ func loadSettingsErr() (settings, error) {
 	if u := strings.TrimSpace(raw.ReviewURL); validReviewURL(u) {
 		s.ReviewURL = u
 	}
-	var ch string
-	if json.Unmarshal(raw.CancelHours, &ch) == nil && cancelHoursRe.MatchString(ch) {
-		n, _ := strconv.Atoi(ch)
+	if n, ok := cancelHours(raw.CancelHours); ok {
 		s.CancelOn, s.CancelHours = true, n
 	}
 	if raw.CancelRefund == "none" {
@@ -225,6 +222,20 @@ func loadSettingsErr() (settings, error) {
 
 // validReviewURL accepts an https address of at most 300 bytes with a host and
 // no space or control character.
+// cancelHours reads cancel_hours stored as a JSON string ("24") or a JSON
+// number (24): a whole number 0 to 999. ok is false for anything else.
+func cancelHours(raw json.RawMessage) (int, bool) {
+	s := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(s, "\"") && json.Unmarshal(raw, &s) != nil {
+		return 0, false
+	}
+	if !cancelHoursRe.MatchString(s) { // rejects 1.5, 24.0, 1e2, -1, null, ""
+		return 0, false
+	}
+	n, _ := strconv.Atoi(s)
+	return n, true
+}
+
 func validReviewURL(v string) bool {
 	if !strings.HasPrefix(v, "https://") || len(v) > 300 || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return false

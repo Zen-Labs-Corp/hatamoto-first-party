@@ -347,12 +347,12 @@ func TestCheckoutNeedsAReadyProvider(t *testing.T) {
 func TestCheckoutCaps(t *testing.T) {
 	h := newPayHost(t)
 	h.counts = `{"by_email":0,"hour":0,"waiting":0,"pending_by_email":2}`
-	if code, _ := h.checkout(t, nil); code != 429 {
-		t.Errorf("two open holds: %d", code)
+	if code, m := h.checkout(t, nil); code != 429 || m["error"] != "holds" || m["message"] != holdsText {
+		t.Errorf("two open holds: %d %v", code, m)
 	}
 	h.counts = `{"by_email":0,"hour":200,"waiting":0,"pending_by_email":0}`
-	if code, _ := h.checkout(t, nil); code != 429 {
-		t.Errorf("orders per hour: %d", code)
+	if code, m := h.checkout(t, nil); code != 429 || m["error"] != tooManyError {
+		t.Errorf("orders per hour: %d %v", code, m)
 	}
 	if len(h.with("INSERT INTO orders")) != 0 {
 		t.Fatal("a capped post held seats")

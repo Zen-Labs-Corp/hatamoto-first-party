@@ -33,7 +33,12 @@ Tickets are free or paid. Paid tickets are taken with Stripe and PayPal, with co
 - **Currency**: three-letter code such as `USD` or `EUR`, default `USD`. One currency per site. Currencies with three decimals (BHD, JOD, KWD, OMR, TND) cannot be used for payments.
 - **Sender name**: signs the emails sent to attendees. Empty uses the site name.
 - **Confirmation message**: extra text added to every confirmation email, for example how to find the entrance. Empty adds nothing.
-- The minimum alert address (`alert_email`) and the number of days ahead times are made (`slot_window_days`) are set from the release that declares them in the settings form; the Times tab has no field for them.
+- **Days ahead times are made** (`slot_window_days`): how far ahead schedules make bookable times and sell them, 1 to 366, default 180. The Times tab has no field for it.
+- **Below-minimum alert address** (`alert_email`): gets one mail per time when fewer places than the schedule's minimum are taken at its decision time. Empty sends none.
+- **Review link** (`review_url`): an `https` address added to the thank-you mail of a booked time as a **Leave a review** link. Empty adds none.
+- **Online change window** (`cancel_hours`): a whole number of hours, 0 to 999. Empty means guests cannot change a booking online. Set it with `hatamoto plugin settings set event-tickets cancel_hours=24` or in the form.
+- **Refund when a guest cancels** (`cancel_refund`): `full` (default) or `none`.
+- **Contact line** (`contact_line`): one line, up to 200 characters, on the guest's booking page.
 - **Default number of tickets**: pre-filled when you add a ticket type, default 50.
 - **Keep attendee details for (months)**: names and email addresses are erased this many months after the event ended, default 24 (1 to 120). Ticket counts stay.
 - **Site address**: address of the site (`https://example.com`), used for QR images in emails when the event's own address is a path only. Empty is fine when the event address is absolute.
@@ -99,7 +104,7 @@ Orders are anonymised the number of months set in **Keep attendee details for** 
 
 For entries with schedules, the reminder and the thank-you go once per booked time, not once per entry: a guest with two booked times gets two mails. They are timed from that time and show it in the zone of the schedule, with the city (for example "All times are in Lisbon time."). The owner gets one "below minimum" mail per time, at the address in the `alert_email` setting, when fewer places than the schedule's minimum are taken at its decide time. It names no guest, it is not sent when the setting is empty, and the plugin never cancels a time by itself.
 
-For a booked time, the confirmation, the ticket page, the reminder and the return page after paying show the time in the schedule's zone and the entry's meeting point, with an **Open in maps** link and an **Add to calendar** link (the ticket's `.ics` file). The thank-you mail carries a **Leave a review** link when the `review_url` setting is set; that setting arrives with the release that declares it, and until then it is not offered in the form.
+For a booked time, the confirmation, the ticket page, the reminder and the return page after paying show the time in the schedule's zone and the entry's meeting point, with an **Open in maps** link and an **Add to calendar** link (the ticket's `.ics` file). The thank-you mail carries a **Leave a review** link when the `review_url` setting is set.
 
 The cancellation mail names the reason you gave and a link to the entry so the guest can pick another time. It says any payment is refunded in full. It has no unsubscribe link, because it is about a booking the guest made, and it is sent even to an address that unsubscribed from other mails.
 
@@ -113,12 +118,12 @@ A guest can cancel or move a booking from the link in the confirmation mail.
 - **Change date**: only for times with room and the same entry. A private (whole time) booking can cancel only.
 - Each change is mailed to the guest, and an audit row is kept for 90 days.
 
-These settings arrive in the form with the release that declares them, like `review_url`; until then they are not offered.
+These are normal settings (see Settings above), offered in the form and to `hatamoto plugin settings set`.
 
 ## Routes
 
 - Public, guests: `GET /manage/{token}` (the booking from the confirmation link; cancel and change date are confirm links on the page, because plugin pages cannot hold forms; core limits public routes per address).
-- Public, times: `GET /slots/{entry}` (open days and times of one entry with the places left; never names, emails or order ids; shared for 30 seconds; at most 62 days per request, `day` picks the day whose times are listed) and `GET /ticket/{token}/event.ics` (the calendar file of a booked time, opened with the ticket's own token). `POST /quote`, `POST /checkout` and `POST /rsvp` take one more member, `slot` (the time's id), required for an entry with times. They answer 409 with `slot_required` (no time given), `slot_full` (not enough places left), `slot_closed` (the time is closed, cancelled or past its booking notice) or `party` (the party is smaller or larger than the schedule allows).
+- Public, times: `GET /slots/{entry}` (open days and times of one entry with the places left; never names, emails or order ids; shared for 30 seconds; at most 62 days per request, `day` picks the day whose times are listed) and `GET /ticket/{token}/event.ics` (the calendar file of a booked time, opened with the ticket's own token). `POST /quote`, `POST /checkout` and `POST /rsvp` take one more member, `slot` (the time's id), required for an entry with times. `POST /checkout` also answers 429 with `error` `holds` and a message when one email address has too many unpaid bookings open. They answer 409 with `slot_required` (no time given), `slot_full` (not enough places left), `slot_closed` (the time is closed, cancelled or past its booking notice) or `party` (the party is smaller or larger than the schedule allows).
 - Public: `GET /seats/{event}` (the seat map of an event, shared for 5 seconds, no buyer data), `POST /seats/hold` (hold one seat) and `DELETE /seats/hold/{token}` (let seats go).
 - Admin (owner and editor): `GET /admin/maps`, `GET /admin/maps/{id}`, `POST /admin/maps`, `POST /admin/maps/{id}/delete`, `POST /admin/maps/{id}/sections`, `POST /admin/sections/{id}/delete` and `POST /admin/sections/{id}/seats`.
 
@@ -133,6 +138,7 @@ The other routes are listed in the plugin manifest.
 - The counts on a cached page can be up to 5 minutes old. They are checked again when someone books, so a page is never oversold.
 - There is one ticket pool per event: the dates of a recurring event share it.
 - An entry with schedules sells places per time, and all its ticket types share the capacity of that time.
+- The plugin asks for 512 memory pages, so the first ticket QR image of a fresh instance has room.
 - The board shows up to 50 entries and seven days at a time.
 - Saving a schedule makes its unbooked times again; times with bookings stay as they are.
 - Check-in scans are checked per entry, not per time: a ticket for another time of the same entry is accepted. The list and the counts can be filtered by time.

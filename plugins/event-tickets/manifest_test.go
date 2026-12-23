@@ -44,6 +44,7 @@ type manifestFile struct {
 		Roles  []string `json:"roles"`
 	} `json:"routes"`
 	Limits struct {
+		MemoryPages  int            `json:"memory_pages"`
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
 	} `json:"limits"`
 	Settings struct {
@@ -57,6 +58,7 @@ type manifestFile struct {
 			Enum      []string `json:"enum"`
 			Min       *int     `json:"minimum"`
 			Max       *int     `json:"maximum"`
+			Format    string   `json:"format"`
 		} `json:"properties"`
 	} `json:"settings_schema"`
 }
@@ -83,7 +85,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "event-tickets" || m.Version != "0.7.0" {
+	if m.Name != "event-tickets" || m.Version != "0.7.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 
@@ -200,9 +202,40 @@ func TestManifest(t *testing.T) {
 		}
 	}
 
+	if m.Limits.MemoryPages != 512 {
+		t.Errorf("memory_pages = %d, want 512 (a cold instance serving its first QR image)", m.Limits.MemoryPages)
+	}
+
 	p := m.Settings.Properties
-	if len(p) != 17 {
-		t.Errorf("%d settings, want 17", len(p))
+	if len(p) != 23 {
+		t.Errorf("%d settings, want 23", len(p))
+	}
+	// a pattern its own default fails would block saving any other setting
+	for k, c := range p {
+		if c.Format != "" {
+			t.Errorf("%s has format %q", k, c.Format)
+		}
+		if d, ok := c.Default.(string); ok && c.Pattern != "" && !regexp.MustCompile(c.Pattern).MatchString(d) {
+			t.Errorf("%s: pattern %q rejects its default %q", k, c.Pattern, d)
+		}
+		if d, ok := c.Default.(string); ok && len(c.Enum) > 0 && !slices.Contains(c.Enum, d) {
+			t.Errorf("%s: enum %v lacks its default %q", k, c.Enum, d)
+		}
+	}
+	if c := p["cancel_hours"]; c.Type != "integer" || c.Default != nil || c.Min == nil || *c.Min != 0 || c.Max == nil || *c.Max != 999 {
+		t.Errorf("cancel_hours = %+v (no default: unset keeps online cancel off)", c)
+	}
+	if c := p["cancel_refund"]; c.Default != "full" || !slices.Equal(c.Enum, []string{"full", "none"}) {
+		t.Errorf("cancel_refund = %+v", c)
+	}
+	if c := p["review_url"]; c.Default != "" || c.MaxLen != 300 || !regexp.MustCompile(c.Pattern).MatchString("") || !regexp.MustCompile(c.Pattern).MatchString("https://reviews.example.org/x") || regexp.MustCompile(c.Pattern).MatchString("http://x") {
+		t.Errorf("review_url = %+v", c)
+	}
+	if c := p["slot_window_days"]; c.Default != float64(180) || *c.Min != 1 || *c.Max != 366 {
+		t.Errorf("slot_window_days = %+v", c)
+	}
+	if p["alert_email"].Default != "" || p["alert_email"].MaxLen != 254 || p["contact_line"].Default != "" || p["contact_line"].MaxLen != 200 {
+		t.Errorf("alert_email = %+v, contact_line = %+v", p["alert_email"], p["contact_line"])
 	}
 	if c := p["currency"]; c.Default != "USD" || !regexp.MustCompile(c.Pattern).MatchString("EUR") || regexp.MustCompile(c.Pattern).MatchString("eur") {
 		t.Errorf("currency = %+v", c)

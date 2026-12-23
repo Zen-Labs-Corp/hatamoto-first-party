@@ -57,6 +57,19 @@ func TestConfirmMailWithoutWindowHasNoManageLink(t *testing.T) {
 	}
 }
 
+func TestConfirmMailIssuesTheManageLinkForANumberSetting(t *testing.T) {
+	newManageHost(t, `{"cancel_hours":24}`)
+	m, ok, err := composeConfirm(7)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	for _, body := range []string{html.UnescapeString(m.HTML), m.Text} {
+		if got := manageLinkRe.FindAllStringSubmatch(body, -1); len(got) != 1 {
+			t.Fatalf("%d manage links: %s", len(got), body)
+		}
+	}
+}
+
 func TestConfirmMailIssuesTheManageLink(t *testing.T) {
 	h := newManageHost(t, `{"cancel_hours":"24"}`)
 	m, ok, err := composeConfirm(7)

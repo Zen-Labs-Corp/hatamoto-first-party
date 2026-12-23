@@ -1,6 +1,6 @@
 {
   "name": "event-tickets",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "sdk": "^0.22.2",
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island"],
@@ -15,7 +15,7 @@
       "params": [{ "name": "type", "label": "Content type (slug)", "type": "text" }] }
   ],
   "limits": {
-    "memory_pages": 256,
+    "memory_pages": 512,
     "max_instances": 4,
     "max_output_bytes": 2097152,
     "hook_timeouts_ms": {
@@ -228,7 +228,13 @@
         "description": "The buyer pays it on top of the ticket prices, or you absorb it and the buyer pays the ticket prices only.",
         "enum": ["buyer", "organizer"],
         "default": "buyer"
-      }
+      },
+      "slot_window_days": {"type": "integer", "title": "Days ahead times are made", "description": "How far ahead schedules make bookable times and sell them.", "default": 180, "minimum": 1, "maximum": 366},
+      "alert_email": {"type": "string", "title": "Below-minimum alert address", "description": "Gets one mail per time when fewer places than the schedule's minimum are taken at its decision time. Empty sends none.", "default": "", "maxLength": 254},
+      "review_url": {"type": "string", "title": "Review link", "description": "An https address added as a Leave a review link to the thank-you mail of a booked time. Empty adds none.", "default": "", "maxLength": 300, "pattern": "^$|^https://[^\\s]+$"},
+      "cancel_hours": {"type": "integer", "title": "Online change window (hours)", "description": "Guests can cancel or move a booking from the link in the confirmation until this many hours before the start. Empty means they cannot change a booking online.", "minimum": 0, "maximum": 999},
+      "cancel_refund": {"type": "string", "title": "Refund when a guest cancels", "description": "Full refunds the whole order through Stripe or PayPal; none frees the places without a refund.", "enum": ["full", "none"], "default": "full"},
+      "contact_line": {"type": "string", "title": "Contact line", "description": "One line on the guest's booking page, for guests who are too late to change online. Empty shows none.", "default": "", "maxLength": 200}
     }
   }
 }
