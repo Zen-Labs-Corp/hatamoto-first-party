@@ -103,13 +103,19 @@ func lastDay(t time.Time, n int) *time.Time {
 // sqlWithdraw records one withdrawal. $1 order id, $2 now (the one
 // requested_at and mail time), $3 lines JSON. The order CTE refuses a status
 // that cannot withdraw and an order that already has a withdrawal (sequential
-// repeats). The owner mail row comes next: a concurrent repeat waits on its
+// repeats), and one whose lines have a download that started (the downloads
+// of the lines are locked first, so a click that counts at the same time is
+// seen). The withdrawal also closes those downloads. The owner mail row comes next: a concurrent repeat waits on its
 // unique dedupe and then inserts nothing, so only one request reaches the
 // withdrawals insert. The customer mail row follows the withdrawal.
-const sqlWithdraw = `WITH o AS (
+const sqlWithdraw = `WITH lk AS (
+  SELECT d.id, d.used FROM downloads d
+  WHERE d.order_id = $1 AND d.pos IN (SELECT (x->>'pos')::int FROM jsonb_array_elements($3::jsonb) x) FOR UPDATE
+), o AS (
   SELECT id FROM orders WHERE id = $1 AND anonymised_at IS NULL
     AND status IN ('paid','paid_short','partly_shipped','shipped','ready','collected')
     AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM lk WHERE lk.used > 0)
 ), g AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT '` + mailOwnerWithdrawal + `', o.id, '` + mailOwnerWithdrawal + `:' || o.id, $2::timestamptz, $2::timestamptz FROM o
@@ -117,12 +123,14 @@ const sqlWithdraw = `WITH o AS (
 ), w AS (
   INSERT INTO withdrawals (order_id, requested_at, status, lines)
   SELECT order_id, $2::timestamptz, 'received', $3::jsonb FROM g RETURNING id
+), cl AS (
+  UPDATE downloads SET until = LEAST(until, $2::timestamptz) WHERE id IN (SELECT id FROM lk) AND EXISTS (SELECT 1 FROM w) RETURNING 1
 ), c AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT '` + mailWithdrawalReceived + `', $1, '` + mailWithdrawalReceived + `:' || $1, $2::timestamptz, $2::timestamptz FROM w
   ON CONFLICT (dedupe) DO NOTHING RETURNING 1
 )
-SELECT jsonb_build_object('id', (SELECT id FROM w))`
+SELECT jsonb_build_object('id', (SELECT id FROM w), 'closed', (SELECT count(*) FROM cl))`
 
 // orderURL is the order page at one withdrawal step. The token is validated
 // hex, so the path is safe to build.
