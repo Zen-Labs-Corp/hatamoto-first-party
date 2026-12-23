@@ -138,7 +138,8 @@ func TestCheckoutTables(t *testing.T) {
 	}
 }
 
-// Only holds.go changes stock: one statement per reserve, release and sale.
+// Only holds.go changes stock: one statement per reserve, release and sale. The product import
+// (import_apply.go) is the one other writer: it sets a count once per imported variant.
 func TestStockIsNeverWritten(t *testing.T) {
 	write := regexp.MustCompile(`(?i)(insert\s+into|update|delete\s+from)\s+stock\b`)
 	files, err := filepath.Glob("*.go")
@@ -146,7 +147,7 @@ func TestStockIsNeverWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || f == "holds.go" {
+		if strings.HasSuffix(f, "_test.go") || f == "holds.go" || f == "import_apply.go" {
 			continue
 		}
 		raw, err := os.ReadFile(f)
@@ -160,7 +161,7 @@ func TestStockIsNeverWritten(t *testing.T) {
 			}
 		}
 		if write.MatchString(strings.Join(code, "\n")) {
-			t.Errorf("%s writes to stock; only holds.go may", f)
+			t.Errorf("%s writes to stock; only holds.go and import_apply.go may", f)
 		}
 	}
 }

@@ -260,16 +260,16 @@ func (m *importMapper) finish(d draft, slugBase string, valueOrder [][]string) {
 		seen[k] = true
 	}
 
-	p := importProduct{Name: d.name, Line: d.line, Options: opts, Images: d.images}
-	p.Variants = make([]importVariant, len(d.variants))
+	vs := make([]importVariant, len(d.variants))
 	low := 0
 	for i, dv := range d.variants {
-		p.Variants[i] = dv.v
+		vs[i] = dv.v
 		if *dv.v.Price < *d.variants[low].v.Price {
 			low = i
 		}
 	}
-	best := p.Variants[low]
+	p := importProduct{Name: d.name, Line: d.line, Options: opts, Variants: vs, Images: d.images}
+	best := vs[low]
 	entry := map[string]any{"price": m.decimal(*best.Price)}
 	if best.CompareAt != nil {
 		entry["compare_at_price"] = m.decimal(*best.CompareAt)
@@ -280,7 +280,7 @@ func (m *importMapper) finish(d draft, slugBase string, valueOrder [][]string) {
 	if d.summary != "" {
 		entry["summary"] = d.summary
 	}
-	if len(p.Variants) == 1 {
+	if len(vs) == 1 {
 		if best.SKU != "" && utf8.RuneCountInString(best.SKU) <= 64 {
 			entry["sku"] = best.SKU
 		}
