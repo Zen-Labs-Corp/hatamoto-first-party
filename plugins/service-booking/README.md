@@ -91,6 +91,19 @@ A service can be done at the customer's address instead of at your place. On the
 - **What the customer sees.** The window and the address on the confirmed page, the manage page, the emails and the calendar file (the window is the event's time). Moving a visit offers windows again.
 - **Survey visits.** Make the survey an ordinary free at-customer service and link to it with `/appointments?service=survey`.
 
+### Video appointments, discreet messages and forms
+
+All of this is off by default; a service or a setting you do not touch behaves as before.
+
+- **Where.** A service has a `mode`: `in_person`, `video` or `either`. A video appointment takes no room. With "Either" the client picks on the times page. A service at the customer's address stays in person.
+- **Video link.** On the Team tab each person can have a video link (`video_link`). It is write-only and stored sealed; the admin pages only show whether one is set. A person is offered for video when a link is set and their team page has "Offers video appointments" ticked. The link shows on the confirmed page, in the confirmation and reminder emails and on that booking's manage page, and nowhere else: never in the calendar file, the owner notice, a list or an export.
+- **Discreet messages.** With `discreet_messages` on, the pages, every email and the calendar file say "Appointment with {person}" and never the service name.
+- **Form link.** Give a service a form slug (`intake_form`, typed; there is no list of forms) and set `intake_link_key` from the forms plugin: the confirmed page, the manage page and the confirmation, changed and reminder emails then carry a link to that form. The link works until 7 days after the start. After the key is rotated in the forms plugin, paste the new one within 7 days; links sent earlier with the old key stop opening, and the reminder always uses the current key. Emails for a service with a form or a video mode are sent as private mail, and their subject holds no client name.
+- **Date of birth.** `ask_birth_date` adds a field to the details step. The value is stored sealed with the client, set once, carried only inside the form link and never printed in an email or calendar file.
+- **Follow-ups.** A service that needs a first service can set `requires_mode` to `only_after`: the client can book it only when they have a record of the first one, either a record from the Clients tab or an arrived or done booking of it within the valid days. Otherwise they are offered the first service instead. With `offer` (the default) the first service is added as a test visit as before, and attended bookings do not count.
+- **Team credentials.** Team pages gain profession, regulator, registration number, register link, languages and "Offers video appointments". On the team member's page they become search data: `jobTitle`, `knowsLanguage` and a `hasCredential` (when regulator and number are both set); keys your theme already prints are left alone.
+- **Accepting new clients.** `accepting_new` adds `isAcceptingNewPatients` to the home page's search data, only when the business type set in Settings > Business is a schema.org medical business type (`Dentist`, `MedicalBusiness`, `MedicalClinic`, `Optician`, `Physician`, `Physiotherapy`, `VeterinaryCare`). The type itself is never changed.
+
 ### After-visit email
 
 Off by default. Turn on `after_visit_email` and set `review_url`; both are needed. Two hours after a visit ends the client gets one thank-you email with a link to that page, only for visits that ended in the last 3 days (so switching it on does not mail old clients) and only for confirmed, arrived or done visits. It applies to every service.
@@ -157,6 +170,7 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | Test records (`sbk_test_records`) | read by online booking to skip a test visit; the Clients tab writes them | `retention_test_months` (24) after they were recorded, whether or not the client is still active; also deleted with the client |
 | Notes (`sbk_client_notes`) and the notes of test records | sealed with `data.seal`; shown only on the client record, which is audited | with the client |
 | Visit address, postcode and access notes | to reach the customer at the visit; the access notes are shown only in the booking detail on the admin page | same as the client name: cleared with the client, the booking row stays without them |
+| Video link (`sbk_staff.video_link`) and date of birth (`sbk_clients.birth_date`) | to show the link to the client and to carry the date in the form link; both sealed with `data.seal`, never logged, mailed (the date) or listed | the link until it is cleared or the person is removed; the date with the client |
 | Mail queue | the address, the kind of mail and the booking it is about; the text is made when it is sent | 30 days after it is sent |
 | Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
@@ -199,6 +213,8 @@ The postcode is part of the `/appointments` address while a visit at the custome
 - The menu and the grid read your published pages and are refreshed at most every 15 seconds, then kept with the page (5 minutes by default). A page you just saved shows its Book link after the plugin has copied it (within a minute, or when the admin page opens). Changes made only in Appointments (per-person prices, who does what, online booking on or off) reach a cached page after the page cache time.
 - Pages of every language are listed, so a site with translated service pages shows each service once per language.
 - The menu shows no next free time.
+- One video link per person, and the form is named by a typed slug. Video appointments and the form link need a host that reports SDK 0.36 or later.
+- A follow-up that is `only_after` is checked by email on the details step and when it is moved; the times page only shows a note.
 
 ## Build
 

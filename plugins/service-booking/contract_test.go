@@ -405,3 +405,54 @@ func TestContractDesk(t *testing.T) {
 		}
 	}
 }
+
+// TestContractClinic: every name of section 28 exists where it is promised:
+// the settings, the migration columns, the query key, the seal contexts and
+// the team member fields.
+func TestContractClinic(t *testing.T) {
+	var m struct {
+		Settings struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"settings_schema"`
+		PageQuery []string `json:"page_query"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"discreet_messages", "ask_birth_date", "intake_link_key", "accepting_new"} {
+		if _, ok := m.Settings.Properties[k]; !ok {
+			t.Errorf("plugin.json has no setting %q", k)
+		}
+	}
+	if !strings.Contains(strings.Join(m.PageQuery, ","), "mode") {
+		t.Error("page_query has no mode")
+	}
+	for _, col := range []string{"ADD COLUMN mode ", "ADD COLUMN intake_form ", "ADD COLUMN requires_mode ", "ADD COLUMN video_link ", "ADD COLUMN birth_date "} {
+		if !strings.Contains(readFile(t, "migrations/008_mode.sql"), col) {
+			t.Errorf("008_mode.sql has no %q", col)
+		}
+	}
+	if n := strings.Count(readFile(t, "migrations/008_mode.sql"), "ADD COLUMN"); n != 6 {
+		t.Errorf("008_mode.sql adds %d columns, want the six of section 28", n)
+	}
+	seal := readFile(t, "seal.go")
+	for _, want := range []string{`"video_link"`, `"birth_date"`, "staff:", "client:"} {
+		if !strings.Contains(seal, want) {
+			t.Errorf("seal.go has no %s", want)
+		}
+	}
+	var schema struct {
+		Properties map[string]any `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "kit-schemas/team-member.json")), &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"profession", "regulator", "registration_number", "register_url", "languages", "offers_video"} {
+		if _, ok := schema.Properties[p]; !ok {
+			t.Errorf("team-member schema has no %q", p)
+		}
+	}
+	if sec := contractSection(t, "28"); !strings.Contains(sec, "`mode`") {
+		t.Error("section 28 does not name mode")
+	}
+}

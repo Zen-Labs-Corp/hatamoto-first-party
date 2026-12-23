@@ -169,3 +169,13 @@ func TestReadmeVouchers(t *testing.T) {
 		t.Error("README still says gift vouchers are not shipped")
 	}
 }
+
+// The video, form and follow-up features are explained.
+func TestReadmeVideoAndForms(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"### Video appointments, discreet messages and forms", "`discreet_messages`", "`ask_birth_date`", "`intake_link_key`", "`accepting_new`", "`video_link`", "`only_after`"} {
+		if !strings.Contains(readme, want) && !strings.Contains(readme, strings.ToLower(want)) {
+			t.Errorf("README does not mention %s", want)
+		}
+	}
+}

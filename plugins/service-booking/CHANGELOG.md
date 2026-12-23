@@ -2,7 +2,13 @@
 
 ## 0.3.0
 
-- Video appointments, a form link, discreet messages, a sealed date of birth and team credentials: settings and tables are in place.
+- Video appointments: a service can be in person, video or either; each person can have a sealed video link, shown on the confirmed page, the manage page and the confirmation and reminder emails only. A video appointment takes no room.
+- `discreet_messages`: pages, emails and the calendar file say "Appointment with {person}" instead of the service name.
+- A form link (`intake_form` on a service, `intake_link_key` setting) on the confirmed and manage pages and in the confirmation, changed and reminder emails, which are sent as private mail.
+- `ask_birth_date`: an optional or required date of birth, stored sealed and never mailed.
+- Follow-up services (`only_after`): bookable only after an arrived or done booking, or a desk record, of the first service.
+- Team pages gain profession, regulator, registration number, register link, languages and offers-video fields, printed as search data; `accepting_new` adds `isAcceptingNewPatients` for medical business types.
+- Needs SDK 0.36 (a core release reporting SDK 0.36.0 or later). All of it is off by default.
 
 ## 0.2.0
 
