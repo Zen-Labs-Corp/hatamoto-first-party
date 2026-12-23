@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-24)
 
-- Needs a host with SDK 0.33 (the manifest asks for ^0.33); a host outside that range refuses the plugin.
+- Needs Hatamoto core v1.5.6 or later (SDK 0.33; the manifest asks for ^0.33); a host outside that range refuses the plugin.
 - New permissions `media.read` and `media.private`. Existing installs are asked to grant them when they update.
 - Digital variants: a variant can be set to Digital and given up to 5 files from a private media folder. Digital variants are not counted in stock.
 - The order page lists the downloads of a paid digital line. Each file can be fetched a number of times within a number of days after payment (new settings `download_limit`, default 5, and `download_days`, default 30). Every click makes a fresh link that works for 10 minutes; no file has a public address.

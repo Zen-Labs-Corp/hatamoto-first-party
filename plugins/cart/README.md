@@ -4,6 +4,8 @@ Sell products from your own site: buy box with variants and live stock, cart, St
 
 The buy box with variants and live stock on product pages, the cart page with its lines, subtotal and note, and the routes behind them (`/p/cart/add`, `/update`, `/remove`, `/note`). Prices, purchase rules and links always come from the product entry, never from a form. Checkout, payment, the order page and the order emails are described below. The shared names are in [CONTRACT.md](CONTRACT.md). `kit-schemas/product.json` is the reference product content type: kits create the type and must ship this file's schema unchanged (it is not packed with the plugin).
 
+Requires Hatamoto core v1.5.6 or later (SDK 0.33). An older host refuses the manifest.
+
 ## Permissions
 
 - `entities.read`: reads product entries (price, variants, purchase rules, path).
