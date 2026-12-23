@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"strings"
+	"time"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
 	"hatamoto.dev/sdk"
@@ -36,10 +38,16 @@ func feedItemID(productID, key string) string {
 	return productID + "-" + h
 }
 
+// feedBuildBudget is how long one request spends building the feed: the
+// http_handle hook has 10 s.
+const feedBuildBudget = 6 * time.Second
+
 // feedRoute answers GET /p/cart/feed.xml: the published products as an RSS 2.0
-// feed with Google's product attributes. It holds no personal data (it reads
-// the catalogue and stock only), sets no cookie, and answers 503 on any host
-// failure rather than a partial or wrong feed.
+// feed with Google's product attributes. It serves the stored copy (see
+// feed_store.go); a request walks the catalogue only when it wins the claim
+// on a copy that is missing, stale or built under other settings. It holds no
+// personal data (it reads the catalogue and stock only), sets no cookie, and
+// answers 503 on any host failure rather than a partial or wrong feed.
 func feedRoute() (resp sdk.HTTPResponse) {
 	defer func() {
 		if recover() != nil {
@@ -53,13 +61,119 @@ func feedRoute() (resp sdk.HTTPResponse) {
 	if !f.FeedEnabled {
 		return plain(404, "Not found")
 	}
+	key := feedSettingsKey(f)
+	c, err := readFeedCopy()
+	if err != nil {
+		return plain(503, "Unavailable")
+	}
+	usable := c.Build > 0 && c.Key == key
+	if usable && c.Fresh {
+		return serveFeed(c)
+	}
+	claimed, build, gen, err := claimFeed()
+	if err != nil || !claimed {
+		if usable {
+			return serveFeed(c)
+		}
+		return plain(503, "Unavailable")
+	}
+	deadline := now().Add(feedBuildBudget)
+	built, err := buildFeed(f, key, build, gen, func() bool { return !now().Before(deadline) })
+	if err != nil {
+		releaseFeed()
+		if usable {
+			return serveFeed(c)
+		}
+		return plain(503, "Unavailable")
+	}
+	return serveFeed(built)
+}
+
+// refreshFeed rebuilds the stored feed for the maintain cron when it is stale,
+// too old or built under other settings. It does nothing while the feed is off
+// or fresh, and builds only after winning the claim.
+func refreshFeed(over func() bool) error {
+	f, err := readFlow()
+	if err != nil || !f.FeedEnabled {
+		return err
+	}
+	key := feedSettingsKey(f)
+	c, err := readFeedCopy()
+	if err != nil || c.Build > 0 && c.Key == key && c.Fresh || over() {
+		return err
+	}
+	claimed, build, gen, err := claimFeed()
+	if err != nil || !claimed {
+		return err
+	}
+	if _, err := buildFeed(f, key, build, gen, over); err != nil {
+		releaseFeed()
+		return err
+	}
+	return nil
+}
+
+// serveFeed answers with the stored feed c. An empty head means the build
+// found no product with a site address.
+func serveFeed(c feedCopy) sdk.HTTPResponse {
+	if c.Head == "" {
+		logLine("cart feed: no site address")
+		return plain(404, "Not found")
+	}
+	body, err := readFeedBody(c)
+	if err != nil {
+		return plain(503, "Unavailable")
+	}
+	return sdk.HTTPResponse{Status: 200, Body: body, Headers: map[string]string{
+		"Content-Type":  "application/rss+xml; charset=utf-8",
+		"Cache-Control": "public, max-age=3600",
+	}}
+}
+
+// feedHead is the feed up to its first item.
+func feedHead(f flow, origin string) string {
+	title := f.ShopName
+	if title == "" {
+		title = "Products"
+	}
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
+	b.WriteString(`<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">` + "\n<channel>\n")
+	b.WriteString("<title>" + xmlText(title) + "</title>\n")
+	b.WriteString("<link>" + xmlText(origin+"/") + "</link>\n")
+	b.WriteString("<description>Product feed</description>\n")
+	return b.String()
+}
+
+// buildFeed walks the catalogue as claim build (begun at stale-mark generation
+// gen) and stores the feed in parts of at most feedPartBytes, cut between
+// items. It holds one part, one page of products and one stock chunk, never
+// the whole body. The copy goes live only when the walk is complete (or cut at
+// feedBodyBudget); over ends the walk early, which is an error and leaves the
+// live copy alone.
+func buildFeed(f flow, key string, build, gen int64, over func() bool) (feedCopy, error) {
+	if err := clearFeedParts(build); err != nil {
+		return feedCopy{}, err
+	}
 	var (
-		items     strings.Builder
+		part      strings.Builder
 		origin    string
 		batch     []product
+		total, n  int
 		truncated bool
 		failed    bool
 	)
+	store := func() {
+		if part.Len() == 0 {
+			return
+		}
+		if err := writeFeedPart(build, n, part.String()); err != nil {
+			failed = true
+			return
+		}
+		n++
+		part.Reset()
+	}
 	flush := func() {
 		if len(batch) == 0 {
 			return
@@ -75,16 +189,27 @@ func feedRoute() (resp sdk.HTTPResponse) {
 		}
 		for _, p := range batch {
 			for _, it := range feedItems(p, stock[p.ID], f, origin) {
-				if items.Len()+len(it) > feedBodyBudget {
+				if total+len(it) > feedBodyBudget {
 					truncated = true
 					return
 				}
-				items.WriteString(it)
+				if part.Len()+len(it) > feedPartBytes {
+					store()
+					if failed {
+						return
+					}
+				}
+				part.WriteString(it)
+				total += len(it)
 			}
 		}
 		batch = batch[:0]
 	}
-	err = listProducts(listQuery{}, f.Currency, func(p product) bool {
+	err := listProducts(listQuery{}, f.Currency, func(p product) bool {
+		if over() {
+			failed = true
+			return false
+		}
 		if p.URL == "" {
 			return true
 		}
@@ -100,31 +225,23 @@ func feedRoute() (resp sdk.HTTPResponse) {
 	if err == nil && !failed && !truncated {
 		flush()
 	}
-	switch {
-	case err != nil || failed:
-		return plain(503, "Unavailable")
-	case origin == "":
-		logLine("cart feed: no site address")
-		return plain(404, "Not found")
-	case truncated:
+	if err == nil && !failed {
+		store()
+	}
+	if err != nil || failed {
+		return feedCopy{}, errors.New("feed build failed")
+	}
+	if truncated {
 		logLine("cart feed truncated")
 	}
-	title := f.ShopName
-	if title == "" {
-		title = "Products"
+	head := ""
+	if origin != "" {
+		head = feedHead(f, origin)
 	}
-	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
-	b.WriteString(`<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">` + "\n<channel>\n")
-	b.WriteString("<title>" + xmlText(title) + "</title>\n")
-	b.WriteString("<link>" + xmlText(origin+"/") + "</link>\n")
-	b.WriteString("<description>Product feed</description>\n")
-	b.WriteString(items.String())
-	b.WriteString("</channel>\n</rss>\n")
-	return sdk.HTTPResponse{Status: 200, Body: b.String(), Headers: map[string]string{
-		"Content-Type":  "application/rss+xml; charset=utf-8",
-		"Cache-Control": "public, max-age=3600",
-	}}
+	if err := flipFeed(build, head, n, key, gen); err != nil {
+		return feedCopy{}, err
+	}
+	return feedCopy{Build: build, Head: head, Parts: n, Key: key, Gen: gen}, nil
 }
 
 // feedItems is the <item> of each variant of a product (one without variants).

@@ -294,8 +294,8 @@ func TestBuilderCollectionCallBudget(t *testing.T) {
 	if _, err := answerProducts(builderReq(productsQuery("a", 12, map[string]any{"collection": "summer"}))); err != nil {
 		t.Fatal(err)
 	}
-	// collection row, cache row, stock of the 12; one variant statement; 12 reads.
-	if len(h.calls) > 3 || len(h.variantCalls) > 1 || h.entityCalls > 12 || h.listCalls != 0 {
+	// collection row, row version, cache row, stock of the 12; one variant statement; 12 reads.
+	if len(h.calls) > 4 || len(h.variantCalls) > 1 || h.entityCalls > 12 || h.listCalls != 0 {
 		t.Errorf("statements %d, variant statements %d, entity reads %d, walks %d", len(h.calls), len(h.variantCalls), h.entityCalls, h.listCalls)
 	}
 }

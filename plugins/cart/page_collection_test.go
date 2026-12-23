@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
 )
 
 // collectionPageHost serves n product fixtures, the saved collections rows
@@ -18,6 +19,7 @@ type collectionPageHost struct {
 	stale  bool // cache rows are stale
 	taken  bool // another request holds the claim of every missing cache
 	fail   bool
+	ver    int // row version of the cached rows; bump it when they change
 }
 
 func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionPageHost {
@@ -73,11 +75,16 @@ func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionP
 			}
 			raw, _ := json.Marshal(counts)
 			return string(raw), nil
+		case sqlMembersVersion:
+			if !h.cached[c.args[0].(string)] {
+				return "null", nil
+			}
+			return fmt.Sprintf("%q", fmt.Sprint(h.ver)), nil
 		case sqlMembersRead:
 			if !h.cached[c.args[0].(string)] {
 				return "null", nil
 			}
-			raw, _ := json.Marshal(map[string]any{"items": members, "fresh": !h.stale})
+			raw, _ := json.Marshal(map[string]any{"items": members, "ver": fmt.Sprint(h.ver), "fresh": !h.stale})
 			return string(raw), nil
 		case sqlMembersClaim:
 			return fmt.Sprintf(`{"claimed":%v}`, !h.cached[c.args[0].(string)] && !h.taken), nil
@@ -189,13 +196,16 @@ func TestCollectionsPageStaleCacheIsServedNotWalked(t *testing.T) {
 	}
 }
 
-func TestCollectionsPageMissingCacheOtherWalkerFallsBack(t *testing.T) {
+func TestCollectionsPageMissingCacheOtherWalkerShowsNotice(t *testing.T) {
 	h := newCollectionPageHost(t, 4, summer(true))
 	h.taken = true
 	in := collectionsPageIn("/collections", map[string]string{"c": "summer"})
 	out := runFilter(t, in)
-	if len(out.Blocks) != len(in.Blocks) {
-		t.Errorf("a page without a cache placed a block: %+v", out.Blocks)
+	if len(out.Blocks) != len(in.Blocks)+1 {
+		t.Fatalf("a page without a cache placed no notice: %+v", out.Blocks)
+	}
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "cannot be shown right now") {
+		t.Errorf("notice missing:\n%s", html)
 	}
 	if h.listCalls != 0 {
 		t.Errorf("a request without the claim walked: %d", h.listCalls)
@@ -248,6 +258,7 @@ func TestCollectionPrefixUnknownAddsNothing(t *testing.T) {
 func TestCollectionsPageHostErrorFailsOpen(t *testing.T) {
 	h := newCollectionPageHost(t, 3, summer(true))
 	h.fail = true
+	// The list page and a collection that cannot be read (no title known) stay as they were.
 	for _, p := range []sdk.PageContext{
 		collectionsPageIn("/collections", nil),
 		collectionsPageIn("/collections", map[string]string{"c": "summer"}),
@@ -257,12 +268,49 @@ func TestCollectionsPageHostErrorFailsOpen(t *testing.T) {
 			t.Errorf("%s: blocks = %+v", p.Path, out.Blocks)
 		}
 	}
-	// A failing product read leaves the page as it was too.
-	h.fail = false
-	h.cached["summer"] = true
-	h.entities = nil
-	if out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"})); len(out.Blocks) != 1 {
-		t.Errorf("product read failed: blocks = %+v", out.Blocks)
+}
+
+func TestCollectionsPageHostErrorShowsNotice(t *testing.T) {
+	break_ := map[string]func(h *collectionPageHost){
+		"members": func(h *collectionPageHost) {
+			inner := h.answer
+			h.answer = func(c call) (string, error) {
+				if c.sql == sqlMembersVersion || c.sql == sqlMembersRead {
+					return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
+				}
+				return inner(c)
+			}
+		},
+		"stock": func(h *collectionPageHost) {
+			inner := h.answer
+			h.answer = func(c call) (string, error) {
+				if c.sql == sqlStockMany {
+					return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
+				}
+				return inner(c)
+			}
+		},
+		"product": func(h *collectionPageHost) { h.entities = nil },
+	}
+	for name, breakIt := range break_ {
+		h := newCollectionPageHost(t, 3, summer(true))
+		h.cached["summer"] = true
+		breakIt(h)
+		for _, path := range []string{"/collections", "/collections/summer"} {
+			q := map[string]string{"c": "summer"}
+			if path != "/collections" {
+				q = nil
+			}
+			out := runFilter(t, collectionsPageIn(path, q))
+			if len(out.Blocks) != 2 {
+				t.Fatalf("%s %s: blocks = %+v", name, path, out.Blocks)
+			}
+			html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+			if strings.Contains(html, "secret") {
+				t.Errorf("%s: host error text leaked:\n%s", name, html)
+			}
+			goldenFile(t, "cart_collection_unavailable.html", html)
+		}
 	}
 }
 
@@ -279,11 +327,49 @@ func TestCollectionsPageFilters(t *testing.T) {
 	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "0 products") || !strings.Contains(html, "No products match.") {
 		t.Errorf("min 15:\n%s", html)
 	}
-	// avail reads the stock of every member in one statement.
+	// avail reads the stock of the members that pass the other filters in one statement.
 	h.calls = nil
 	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1"}))
 	if n := h.statements(sqlStockMany); n != 1 {
 		t.Errorf("stock statements = %d", n)
+	}
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1", "max": "14"}))
+	if ids := stockIDs(t, h); len(ids) != 10 {
+		t.Errorf("max 14 passes all 10 members, stock read for %d", len(ids))
+	}
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1", "min": "15"}))
+	if ids := stockIDs(t, h); len(ids) != 0 {
+		t.Errorf("min 15 passes none, stock read for %v", ids)
+	}
+}
+
+// stockIDs are the product ids of the sqlStockMany arguments of the calls so far.
+func stockIDs(t *testing.T, h *collectionPageHost) []string {
+	t.Helper()
+	var all []string
+	for _, c := range h.calls {
+		if c.sql != sqlStockMany {
+			continue
+		}
+		var ids []string
+		if err := jsonInto(c.args[0].(string), &ids); err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, ids...)
+	}
+	return all
+}
+
+func TestPreFilterKeepsPriceAndOptionMatches(t *testing.T) {
+	items := []memberSummary{{ID: "a", Price: 10}, {ID: "b", Price: 20}, {ID: "c", Price: 30}}
+	got := preFilter(items, collectionView{Min: 15, Max: 25, Avail: true})
+	if len(got) != 1 || got[0].ID != "b" {
+		t.Errorf("preFilter = %+v", got)
+	}
+	if len(items) != 3 {
+		t.Error("input changed")
 	}
 }
 
@@ -294,11 +380,54 @@ func TestCollectionsPageCallBudget(t *testing.T) {
 	if h.entityCalls > collectionPageSize {
 		t.Errorf("entities.get = %d", h.entityCalls)
 	}
-	if n := len(h.calls) + len(h.variantCalls); n > 6 {
+	if n := len(h.calls) + len(h.variantCalls); n > 7 {
 		t.Errorf("statements = %d", n)
 	}
 	if h.listCalls != 0 {
 		t.Errorf("walks = %d", h.listCalls)
+	}
+	// A second view of the unchanged row reads the version, not the items.
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	if n := h.statements(sqlMembersRead); n != 0 {
+		t.Errorf("second view read the items %d times", n)
+	}
+	if n := h.statements(sqlMembersVersion); n != 1 {
+		t.Errorf("second view version reads = %d", n)
+	}
+}
+
+func TestCollectionsPageRereadsOnNewVersion(t *testing.T) {
+	h := newCollectionPageHost(t, 10, summer(true))
+	h.cached["summer"] = true
+	q := map[string]string{"c": "summer"}
+	runFilter(t, collectionsPageIn("/collections", q))
+	h.ver++
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", q))
+	if n := h.statements(sqlMembersRead); n != 1 {
+		t.Errorf("items reads after a version change = %d, want 1", n)
+	}
+}
+
+func TestMembersServeStaleCopyOnReadError(t *testing.T) {
+	h := newCollectionPageHost(t, 10, summer(true))
+	h.cached["summer"] = true
+	if items, ok, err := readMembers("summer"); err != nil || !ok || len(items) != 10 {
+		t.Fatalf("first read: %d %v %v", len(items), ok, err)
+	}
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"} }
+	h.logs = nil
+	items, ok, err := readMembers("summer")
+	if err != nil || !ok || len(items) != 10 {
+		t.Errorf("stale copy: %d %v %v", len(items), ok, err)
+	}
+	if len(h.logs) != 1 {
+		t.Errorf("logs = %v", h.logs)
+	}
+	resetMembersCache()
+	if _, _, err := readMembers("summer"); err == nil {
+		t.Error("no copy and a failing read must fail")
 	}
 }
 
@@ -311,5 +440,106 @@ func TestCollectionsPageListNoCountWithStockRule(t *testing.T) {
 	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
 	if n := strings.Count(html, "5 products"); n != 1 {
 		t.Errorf("%d counts shown, want only the collection without a stock rule:\n%s", n, html)
+	}
+}
+
+// cardsIn counts the product cards of the collection block in out.
+func cardsIn(t *testing.T, out sdk.PageContext) int {
+	t.Helper()
+	if len(out.Blocks) != 2 {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	return strings.Count(renderSection(t, "cart_collection", out.Blocks[1].Content), `href="/products/`)
+}
+
+// A view of a 1005-member collection moves the member list once per instance,
+// reads stock only for the members that can be shown, and never answers a page
+// without the collection block.
+func TestCollectionView1005Members(t *testing.T) {
+	h := newCollectionPageHost(t, 1005, summer(true))
+	h.cached["summer"] = true
+	view := func(q map[string]string) sdk.PageContext {
+		q["c"] = "summer"
+		return runFilter(t, collectionsPageIn("/collections", q))
+	}
+	if n := cardsIn(t, view(map[string]string{})); n != collectionPageSize {
+		t.Fatalf("first view shows %d cards", n)
+	}
+	for _, q := range []map[string]string{{"page": "2"}, {"page": "42", "sort": "title"}, {"max": "100"}, {"sort": "price"}} {
+		view(q)
+	}
+	if n := h.statements(sqlMembersRead); n != 1 {
+		t.Errorf("5 views read the member list %d times, want 1", n)
+	}
+	if n := h.statements(sqlMembersVersion); n != 5 {
+		t.Errorf("version reads = %d, want 5", n)
+	}
+	if h.entityCalls > 5*collectionPageSize || h.listCalls != 0 {
+		t.Errorf("entities.get %d, walks %d", h.entityCalls, h.listCalls)
+	}
+
+	h.ver++
+	view(map[string]string{})
+	if n := h.statements(sqlMembersRead); n != 2 {
+		t.Errorf("after a row change the list was read %d times, want 2", n)
+	}
+
+	// Stock is read for the members that pass min/max/opt, not for all 1005.
+	h.calls = nil
+	view(map[string]string{"avail": "1", "max": "100"})
+	if n := len(stockIDs(t, h)); n != 1005 {
+		t.Errorf("stock ids with every member passing = %d, want 1005", n)
+	}
+	h.calls = nil
+	view(map[string]string{"avail": "1", "max": "10"})
+	if n := len(stockIDs(t, h)); n != 0 {
+		t.Errorf("stock ids with no member passing = %d, want 0", n)
+	}
+
+	// A failing list read serves the instance's last list.
+	h.ver++
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlMembersRead {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(c)
+	}
+	if n := cardsIn(t, view(map[string]string{})); n != collectionPageSize {
+		t.Errorf("stale copy shows %d cards", n)
+	}
+
+	// A fresh instance has no copy: the block carries the notice.
+	resetMembersCache()
+	out := view(map[string]string{})
+	if len(out.Blocks) != 2 || !strings.Contains(renderSection(t, "cart_collection", out.Blocks[1].Content), "cannot be shown right now") {
+		t.Errorf("no copy and a failing read: blocks = %+v", out.Blocks)
+	}
+}
+
+// BenchmarkCollectionView1005 times a view of a 1005-member collection with a
+// cold instance (the list is decoded each time) and a warm one. It measures
+// native Go, so it gives a ratio, not a request rate for the wasm guest.
+func BenchmarkCollectionView1005(b *testing.B) {
+	t := &testing.T{}
+	h := newCollectionPageHost(t, 1005, summer(true))
+	h.cached["summer"] = true
+	in, _ := json.Marshal(collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	for _, cold := range []bool{true, false} {
+		name := "warm"
+		if cold {
+			name = "cold"
+		}
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for range b.N {
+				if cold {
+					resetMembersCache()
+				}
+				if _, err := guest.Handle(sdk.RenderPage.Export(), in); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

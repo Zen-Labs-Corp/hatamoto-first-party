@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,7 +31,11 @@ type call struct {
 // fakeHost fakes the host API. answer returns the single jsonb cell a db call
 // yields (for db.exec rows_affected is 1). settings is the settings.get answer.
 type fakeHost struct {
-	t        *testing.T
+	t *testing.T
+	// serial makes every host call hold mu, so parallel requests can share the
+	// fake. It stays off otherwise: some answers call back into the host.
+	serial   bool
+	mu       sync.Mutex
 	calls    []call // db calls
 	answer   func(c call) (string, error)
 	settings string
@@ -59,8 +64,13 @@ type fakeHost struct {
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	resetMembersCache()
+	t.Cleanup(func() { callHost = orig; resetMembersCache() })
 	callHost = func(fn string, args, out any) error {
+		if h.serial {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+		}
 		a, _ := args.(map[string]any)
 		sql, _ := a["sql"].(string)
 		ar, _ := a["args"].([]any)
@@ -111,6 +121,10 @@ func newFakeHost(t *testing.T) *fakeHost {
 			h.mails = append(h.mails, a)
 			return nil
 		case sdk.FnDBQuery, sdk.FnDBExec:
+			// The host refuses a db request over 1 MiB and a result over 2 MiB.
+			if raw, _ := json.Marshal(a); len(raw) > 1<<20 {
+				t.Errorf("db request of %d bytes, the host allows 1 MiB", len(raw))
+			}
 			if sql == sqlVariantsFor || sql == sqlVariantsMany {
 				c := call{fn, sql, ar}
 				h.variantCalls = append(h.variantCalls, c)
@@ -121,6 +135,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 						return err
 					}
 				}
+				if len(cell) > 2<<20 {
+					t.Errorf("db result of %d bytes, the host allows 2 MiB", len(cell))
+				}
 				return jsonInto(`{"rows":[[`+cell+`]]}`, out)
 			}
 			h.calls = append(h.calls, call{fn, sql, ar})
@@ -130,6 +147,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 				if cell, err = h.answer(call{fn, sql, ar}); err != nil {
 					return err
 				}
+			}
+			if len(cell) > 2<<20 {
+				t.Errorf("db result of %d bytes, the host allows 2 MiB", len(cell))
 			}
 			if out == nil {
 				return nil

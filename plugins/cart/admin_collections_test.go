@@ -356,10 +356,10 @@ func TestPGAdminCollectionsWrites(t *testing.T) {
 	if resp = body(c, got.Collections[1].UpdatedAt); resp.Status != 200 {
 		t.Fatalf("rename = %d %s", resp.Status, resp.Body)
 	}
-	if _, _, ok, _ := readMembers("gifts"); ok {
+	if _, ok, _ := readMembers("gifts"); ok {
 		t.Errorf("cache row of the old slug is still there")
 	}
-	if _, _, ok, _ := readMembers("presents"); !ok {
+	if _, ok, _ := readMembers("presents"); !ok {
 		t.Errorf("no cache row for the new slug")
 	}
 	// The old was is stale now.
@@ -371,7 +371,7 @@ func TestPGAdminCollectionsWrites(t *testing.T) {
 	if del.Status != 200 {
 		t.Fatalf("delete = %d %s", del.Status, del.Body)
 	}
-	if _, _, ok, _ := readMembers("presents"); ok {
+	if _, ok, _ := readMembers("presents"); ok {
 		t.Errorf("cache row survived the delete")
 	}
 	if del, _ = collectionsPostAs("owner", map[string]any{"op": "delete", "slug": "presents"}); del.Status != 409 {

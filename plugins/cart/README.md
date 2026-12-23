@@ -44,7 +44,7 @@ Requires Hatamoto core v1.5.6 or later (SDK 0.33). An older host refuses the man
 
 ## Free listings feed
 
-`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. The plugin sends `Cache-Control: public, max-age=3600`; whether and how long it is cached is up to the host. It sets no cookies and holds no personal data.
+`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. The feed is served from a stored copy, rebuilt after a product, variant or import change or a settings change and at least hourly, with one build at a time. The plugin still sends `Cache-Control: public, max-age=3600`, but core makes it private for this plugin's routes, so the stored copy is what keeps it cheap. It sets no cookies and holds no personal data.
 
 ## Withdrawal
 
@@ -156,7 +156,7 @@ Buyers see collections on the `collections` page. Without a choice it lists the 
 
 The `products` source of the page builder takes three more settings: `collection` (a slug), `related_to` (a product id: products that share a collection with it first, then products with the same category, newest first, at most 12, never the product itself) and `sort`. The older `category` and `ids` settings work as before.
 
-Which products a collection holds is worked out from the whole catalogue and kept. A product or variant change, or an import, marks every collection as out of date; the five-minute upkeep job then works it out again, and a kept result is also worked out again after an hour. Viewing a page never recomputes it, so collection pages and page builder grids can lag a product change by up to about five minutes, the shop's upkeep interval. A new collection shows right after you save it, or at the latest within that interval; until then a page builder grid for it is empty. Stock is never kept: "in stock only" and the stock notes always read the live counts.
+Which products a collection holds is worked out from the whole catalogue and kept. A product or variant change, or an import, marks every collection as out of date; the five-minute upkeep job then works it out again, and a kept result is also worked out again after an hour. Viewing a page never recomputes it, so collection pages and page builder grids can lag a product change by up to about five minutes, the shop's upkeep interval. A new collection shows right after you save it, or at the latest within that interval; until then a page builder grid for it is empty. Stock is never kept: "in stock only" and the stock notes always read the live counts. Each plugin instance keeps the decoded list of the collections it has shown and only checks that it is current, so a collection view does not move the whole list again.
 
 Search engine features for collections are not in this release: filtered views are not yet marked noindex, and there is no collection structured data (JSON-LD) yet. They need a change in the host and will follow.
 

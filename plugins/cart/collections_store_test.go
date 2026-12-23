@@ -83,6 +83,11 @@ func membersHost(t *testing.T, row string, claimed bool) *fakeHost {
 		switch c.sql {
 		case sqlMembersRead:
 			return row, nil
+		case sqlMembersVersion:
+			if row == "null" {
+				return "null", nil
+			}
+			return `"v1"`, nil
 		case sqlMembersClaim:
 			return fmt.Sprintf(`{"claimed":%v}`, claimed), nil
 		}
@@ -214,7 +219,7 @@ func TestCollectionBySlug(t *testing.T) {
 }
 
 func TestCollectionStatementsAreGuarded(t *testing.T) {
-	for _, s := range []string{sqlCollectionBySlug, sqlCollectionsPublished, sqlCollectionsAll, sqlMembersRead, sqlMembersUpsert, sqlMembersStaleAll, sqlMembersBegin, sqlMembersFreshList, sqlMembersClaim} {
+	for _, s := range []string{sqlCollectionBySlug, sqlCollectionsPublished, sqlCollectionsAll, sqlMembersRead, sqlMembersVersion, sqlMembersUpsert, sqlMembersStaleAll, sqlMembersBegin, sqlMembersFreshList, sqlMembersClaim} {
 		assertGuardWords(t, s)
 	}
 }

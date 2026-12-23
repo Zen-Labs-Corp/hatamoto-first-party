@@ -134,6 +134,8 @@ func TestMaintainSeedsMissingAndStaleRows(t *testing.T) {
 	h.list = pagedList(productFixtures(5), 100)
 	h.answer = func(c call) (string, error) {
 		switch c.sql {
+		case sqlFeedState:
+			return freshFeedCell(), nil
 		case sqlMembersBegin:
 			return `{}`, nil
 		case sqlMembersFreshList:

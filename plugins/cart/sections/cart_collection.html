@@ -4,6 +4,9 @@
 <li><a href="{{.href}}">{{.title}}</a>{{if .count_text}} <span>{{.count_text}}</span>{{end}}{{if .description}}
 <p>{{.description}}</p>{{end}}</li>{{end}}
 </ul>
+</div>{{else if $c.unavailable}}<div class="cart">
+<h2>{{$c.title}}</h2>
+<p>{{$c.unavailable}}</p>
 </div>{{else if $c.slug}}<div class="cart cart-filter">
 <h2>{{$c.title}}</h2>{{if $c.description}}
 <p>{{$c.description}}</p>{{end}}

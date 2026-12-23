@@ -125,6 +125,21 @@ func optMatches(s memberSummary, opts []optPair) bool {
 	return true
 }
 
+// preFilter returns the members that pass the price and option filters of v
+// (not avail) in a new slice: the candidates whose stock is worth reading.
+func preFilter(items []memberSummary, v collectionView) []memberSummary {
+	kept := make([]memberSummary, 0, len(items))
+	for _, s := range items {
+		switch {
+		case v.Min > 0 && s.Price < v.Min, v.Max > 0 && s.Price > v.Max:
+		case len(v.Opts) > 0 && !optMatches(s, v.Opts):
+		default:
+			kept = append(kept, s)
+		}
+	}
+	return kept
+}
+
 // applyView filters, sorts and pages members (in manual order). stock holds
 // the sellable units per product and variant key, for avail. It returns the
 // shown page, the number of products that passed the filters and the number
