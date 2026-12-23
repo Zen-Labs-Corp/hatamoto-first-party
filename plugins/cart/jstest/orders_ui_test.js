@@ -274,23 +274,25 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.match(box.value, /^number,created/);
   assert.match(textOf(panel(ctx)), /Copy it \(Ctrl\+C\) into a spreadsheet/);
 
-  // the Code filter is not offered yet: a disabled control with a hint, never sent
+  // the Discount code filter is an ordinary input of the All tab
   ctx = await boot("owner");
   await buttons(panel(ctx), /^All/)[0].handlers.click();
   const labelOf = (c, text) => find(panel(c), (n) => n.tag === "label" && textOf(n).startsWith(text))[0];
-  assert.equal(find(labelOf(ctx, "Code"), (n) => n.tag === "input")[0].disabled, true);
-  assert.match(textOf(panel(ctx)), /discount code arrives with discounts/);
+  assert.equal(find(labelOf(ctx, "Discount code"), (n) => n.tag === "input")[0].disabled, false);
+  assert.ok(!/arrives with discounts/.test(textOf(panel(ctx))));
 
   // search sends the filters, every control has a label
   const ctl = (c, text) => find(labelOf(c, text), (n) => n.tag === "input" || n.tag === "select")[0];
-  for (const t of ["Search: number, name, email", "From", "To", "Status", "Tag"]) assert.ok(labelOf(ctx, t), `label ${t}`);
+  for (const t of ["Search: number, name, email", "From", "To", "Status", "Tag", "Discount code"]) assert.ok(labelOf(ctx, t), `label ${t}`);
   ctl(ctx, "Search").value = " 1042 ";
   ctl(ctx, "From").value = "2027-03-01";
   ctl(ctx, "Status").value = "paid";
   ctl(ctx, "Tag").value = "wholesale";
+  ctl(ctx, "Discount code").value = " SPRING10 ";
   await buttons(panel(ctx), "Search")[0].handlers.click();
-  same(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query, { tab: "all", q: "1042", from: "2027-03-01", status: "paid", tag: "wholesale" });
+  same(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query, { tab: "all", q: "1042", from: "2027-03-01", status: "paid", tag: "wholesale", code: "SPRING10" });
   assert.equal(ctl(ctx, "Search").value, "1042", "the search stays in the box");
+  assert.equal(ctl(ctx, "Discount code").value, "SPRING10", "the code stays in the box");
   await buttons(panel(ctx), /^Shipped/)[0].handlers.click();
   assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query.q, undefined);
 

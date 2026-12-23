@@ -14,7 +14,6 @@ const OrdersTab = (() => {
   const MAX_SELECT = 50;
   const SLIP_PARALLEL = 4;
   const NOT_PAID_TEXT = "Unpaid checkouts appear here from 0.3.";
-  const CODE_HINT = "Filtering by discount code arrives with discounts.";
   const FILTER_STATUSES = ["paid", "paid_short", "partly_shipped", "shipped", "ready", "collected", "refunded", "cancelled", "pending"];
   const CAN_SHIP = ["paid", "paid_short", "partly_shipped"];
   const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. The page cannot download a file.";
@@ -23,7 +22,7 @@ const OrdersTab = (() => {
   const panel = () => $("#panel-orders");
   let current = "to_pack";
   let extraBox = el("div"); // refund, cancel and CSV forms open here
-  let filters = {}; // the search of the All tab: q, from, to, status, tag
+  let filters = {}; // the search of the All tab: q, from, to, status, tag, code
   let counts = {};
   let selected = new Map(); // order id -> ref, for the bulk bar
 
@@ -86,16 +85,15 @@ const OrdersTab = (() => {
     const to = el("input", { type: "date", value: filters.to || "" });
     const status = select([["", "Any status"], ...FILTER_STATUSES.map((s) => [s, statusText(s)])], filters.status || "");
     const tag = el("input", { type: "text", maxLength: 30, value: filters.tag || "" });
-    const code = el("input", { type: "text", disabled: true });
+    const code = el("input", { type: "text", maxLength: 32, value: filters.code || "" });
     const go = () => {
-      const f = { q: q.value.trim(), from: from.value, to: to.value, status: status.value, tag: tag.value.trim() };
+      const f = { q: q.value.trim(), from: from.value, to: to.value, status: status.value, tag: tag.value.trim(), code: code.value.trim() };
       return open("all", Object.fromEntries(Object.entries(f).filter(([, v]) => v)));
     };
     return el("div", { className: "panel-box search" },
       el("div", { className: "row" }, labelled("Search: number, name, email", q), labelled("From", from), labelled("To", to),
-        labelled("Status", status), labelled("Tag", tag), labelled("Code", code), button("Search", go, { className: "primary" }),
-        button("Clear", () => open("all"))),
-      p(CODE_HINT, "muted small"));
+        labelled("Status", status), labelled("Tag", tag), labelled("Discount code", code), button("Search", go, { className: "primary" }),
+        button("Clear", () => open("all"))));
   }
 
   // ---- Bulk bar: ship and print slips for the ticked orders

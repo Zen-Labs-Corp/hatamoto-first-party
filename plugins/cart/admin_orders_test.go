@@ -626,11 +626,42 @@ func TestSearchBadFiltersAre400(t *testing.T) {
 	}
 }
 
-func TestSearchCodeDeferred400(t *testing.T) {
-	for _, tab := range []string{"all", "to_pack"} {
-		code, m, _ := adminCall(t, "GET", "/admin/orders", "owner", 0, map[string]string{"tab": tab, "code": "SAVE10"}, "")
-		if code != 400 || !strings.Contains(m["error"].(string), "discounts") {
-			t.Errorf("code on %s = %d %v", tab, code, m)
+func TestSearchCodeFilterBad400(t *testing.T) {
+	// The request is refused before any query: a code outside its alphabet, too long, or off the All tab.
+	h := newFakeHost(t)
+	for _, q := range []map[string]string{
+		{"tab": "all", "code": "SAVE 10"}, {"tab": "all", "code": "SAVE%"}, {"tab": "all", "code": strings.Repeat("A", 33)},
+		{"tab": "to_pack", "code": "SAVE10"},
+	} {
+		if code, _, _ := adminCall(t, "GET", "/admin/orders", "owner", 0, q, ""); code != 400 {
+			t.Errorf("%v = %d, want 400", q, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused search ran %d queries", len(h.calls))
+	}
+}
+
+func TestPGFilterDiscountCode(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	spring, _ := seedOrder(t, e, seedOrd{})
+	other, _ := seedOrder(t, e, seedOrd{})
+	plain, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `UPDATE orders SET discount_code = 'SPRING10', discount_total = 100 WHERE id = $1`, spring)
+	seed(t, e, `UPDATE orders SET discount_code = 'SPRING100' WHERE id = $1`, other)
+	cases := []struct {
+		q    map[string]string
+		want []int64
+	}{
+		{map[string]string{"code": "spring10"}, []int64{spring}}, // case-folded, exact
+		{map[string]string{"code": "SPRING10"}, []int64{spring}},
+		{map[string]string{"code": "SPRING"}, nil},
+		{map[string]string{"code": "spring10", "status": "paid"}, []int64{spring}},
+		{map[string]string{"status": "paid"}, []int64{plain, other, spring}},
+	}
+	for _, c := range cases {
+		if got := search(t, c.q); !sameIDs(got, c.want...) {
+			t.Errorf("%v = %v, want %v", c.q, got, c.want)
 		}
 	}
 }

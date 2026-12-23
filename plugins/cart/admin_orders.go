@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ const (
 	// by id. The filters are nullable (NULL = no filter): $2 an order number,
 	// $3 a lower-case name or email prefix with LIKE characters escaped,
 	// $4 the first and $5 the end (exclusive) of the created_at range,
-	// $6 a status, $7 a tag.
+	// $6 a status, $7 a tag, $8 a discount code (case-folded).
 	sqlTabAll = `SELECT jsonb_build_object('counts', ` + adminCountsSQL + `, 'rows', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id DESC)
   FROM (` + adminRowSQL + ` FROM orders o WHERE (o.number IS NOT NULL OR (o.status = 'pending' AND o.hold_state = 'held'))
     AND ($1::bigint = 0 OR o.id < $1::bigint)
@@ -76,6 +77,7 @@ const (
     AND ($5::timestamptz IS NULL OR o.created_at < $5::timestamptz)
     AND ($6::text IS NULL OR o.status = $6::text)
     AND ($7::text IS NULL OR o.tags @> jsonb_build_array($7::text))
+    AND ($8::text IS NULL OR lower(o.discount_code) = lower($8::text))
     ORDER BY o.id DESC LIMIT 51) t), '[]'::jsonb))`
 
 	// adminWithdrawnSQL is the withdrawn lines of withdrawals alias w: the stored
@@ -256,15 +258,18 @@ const (
 )
 
 // orderFilter is the search of the All tab, as the statement's nullable
-// parameters $2..$7 (nil = no filter).
+// parameters $2..$8 (nil = no filter).
 type orderFilter struct {
-	number, prefix, from, to, status, tag any
+	number, prefix, from, to, status, tag, code any
 }
+
+// orderCodeRe is what a discount code filter may hold: the characters of a code.
+var orderCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // likeEscaper escapes the LIKE characters of a search text (ESCAPE '\').
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// parseOrderFilter reads q, from, to, status and tag; ok is false for a value
+// parseOrderFilter reads q, from, to, status, tag and code; ok is false for a value
 // that is not one. Setting any filter at all is reported in used.
 func parseOrderFilter(r sdk.HTTPRequest, orderPrefix string) (fl orderFilter, used, ok bool) {
 	if q := strings.TrimSpace(firstQuery(r, "q")); q != "" {
@@ -312,11 +317,18 @@ func parseOrderFilter(r sdk.HTTPRequest, orderPrefix string) (fl orderFilter, us
 		}
 		fl.tag = v
 	}
+	if v := strings.TrimSpace(firstQuery(r, "code")); v != "" {
+		used = true
+		if len(v) > 32 || !orderCodeRe.MatchString(v) {
+			return fl, true, false
+		}
+		fl.code = v
+	}
 	return fl, used, true
 }
 
 // serveOrders answers GET /admin/orders?tab=&before= and, on the All tab,
-// the filters q, from, to, status and tag.
+// the filters q, from, to, status, tag and code.
 func serveOrders(r sdk.HTTPRequest) sdk.HTTPResponse {
 	tab := firstQuery(r, "tab")
 	if tab == "" {
@@ -329,9 +341,6 @@ func serveOrders(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return failReply(400, "bad request")
 		}
 		before = n
-	}
-	if _, has := r.Query["code"]; has {
-		return failReply(400, "Filtering by discount code arrives with discounts.")
 	}
 	f, err := readFlow()
 	if err != nil {
@@ -355,7 +364,7 @@ func serveOrders(r sdk.HTTPRequest) sdk.HTTPResponse {
 		sql = sqlTabShipped
 	case tabAll:
 		sql, paged = sqlTabAll, true
-		args = []any{before, fl.number, fl.prefix, fl.from, fl.to, fl.status, fl.tag}
+		args = []any{before, fl.number, fl.prefix, fl.from, fl.to, fl.status, fl.tag, fl.code}
 	case tabWithdrawals:
 		sql, args, paged = sqlTabWithdrawals, []any{before}, true
 	default:
