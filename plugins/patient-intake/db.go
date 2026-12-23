@@ -55,5 +55,11 @@ func isUniqueViolation(err error, constraint string) bool {
 		strings.Contains(he.Message, "duplicate key") && strings.Contains(he.Message, constraint)
 }
 
+// isForeignKeyViolation reports whether err is a foreign key conflict.
+func isForeignKeyViolation(err error) bool {
+	var he *sdk.HostError
+	return errors.As(err, &he) && he.Code == sdk.ErrInvalidArgument && strings.Contains(he.Message, "foreign key")
+}
+
 // now is the clock; tests swap it.
 var now = time.Now
