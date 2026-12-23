@@ -132,3 +132,158 @@ The scaffold ships `001_scaffold.sql` with every table. `002_fill.sql`, `003_lin
 | `pti_access_requests` | `user_id`, `requested_at` | scaffold | |
 | `pti_access_log` | id, `user_id`, `response_id`, `action` (`open`, `print`, `review`, `export`, `erase`), `at` | scaffold | |
 | `pti_mail_queue` | `kind`, `to`, `subject`, `body` (no answers), `attempts`, `next_at` | scaffold | |
+
+## 10. Tokens and seal contexts
+
+Never a value in a log line or mail.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| response token `t` | random, URL-safe; `pti_links.token_hash` holds its sha256 | fill | the only handle in the page URL; no cookie |
+| `response:<response_id>:<step>` | seal context | fill | one per saved answer step |
+| `meta:link-key` | seal context | link | the current link key |
+| `meta:link-key-prev` | seal context | link | the previous link key, accepted for 24 h after a rotate |
+| `meta:person-key` | seal context | scaffold | the person key, generated on first use |
+| `email_key`, `birth_key` | HMAC-SHA256 under the person key | fill | stored in `pti_people`; the plain email is stored, the birth date only as its key |
+| person matching | email key plus birth key when both are known, else email key plus the normalised name | fill | two family members sharing one email are never merged |
+
+## 11. Cron
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `upkeep` | every 1 h, `on_cron_upkeep` | inbox | six jobs, batches of 500: send `pti_mail_queue`; delete drafts past `draft_until` (last save + 7 days); delete responses past `keep_until`; delete links past `expires_at`; delete `pti_access_log` rows older than 2 years; delete people with nothing left |
+
+## 12. Hooks
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `render.page` | on `/intake` and `/intake/done` | fill | replaces the placeholder block with the flow section |
+| entity hooks | none | scaffold | |
+
+A hook never fails a render because of its own settings or host errors: it leaves the page as core built it.
+
+## 13. Sections
+
+Themes reach plugin output through `section-dispatch` only. There is no partial: a theme that calls a plugin partial fails the page when the plugin is absent.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `intake_cta` | Content `form` (form slug), `label`, `note` | fill | a link button to `/p/patient-intake/start?f=<slug>`, only for a live form with `site_start` on, else nothing |
+| `pti_step` | flow | fill | one step of the form on `/intake` |
+| `pti_unchanged` | flow | fill | the short form's "No changes" choice on `/intake` |
+| `pti_done` | flow | fill | `/intake/done` |
+| `pti_notice` | flow | fill | one friendly notice (expired link, closed form) on `/intake` |
+
+## 14. Mail kinds
+
+Answers are never in a mail.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `receipt` | to the person: "Your form is with {site}" | inbox | no answers |
+| `staff_notice` | to `notify_email`: "New form from J. Smith for Tue 14 Jan 10:00" and an admin link | inbox | no answers, no form name, no flags |
+| `form_link` | to the person, from `POST send` | link | carries a `site` or `sent` link |
+| `access_request` | to the owner, from `POST access-request` | inbox | names the editor, no answers |
+
+## 15. CSS hooks
+
+The theme styles only these. States use attributes (`aria-current`, `aria-invalid`, `disabled`), no extra classes.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `.pti` | root | fill | root of every plugin output |
+| `.pti-steps` | block | fill | step list |
+| `.pti-step` | element | fill | one step |
+| `.pti-progress` | element | fill | progress line |
+| `.pti-field` | element | fill | one field with label and help |
+| `.pti-yesno` | element | fill | yes or no field |
+| `.pti-more` | element | fill | the follow-up text of a yes or no field |
+| `.pti-scale` | element | fill | labelled scale |
+| `.pti-consent` | block | fill | one consent text and tick |
+| `.pti-sign` | block | fill | typed signature |
+| `.pti-saved` | element | fill | "Saved" line |
+| `.pti-guardian` | block | fill | guardian name and signer choice |
+| `.pti-done` | block | fill | done page |
+| `.pti-notice` | block | fill | notices |
+| `.pti-cta` | block | fill | `intake_cta` button |
+
+## 16. Form definition
+
+`pti_form_versions.definition` is JSON, `version` 1. The starter forms are listed in section 19.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| field types | `text`, `textarea`, `choice`, `multi`, `yesno`, `date`, `number`, `phone`, `email`, `address`, `scale`, `consent`, `signature` | fill | `yesno` has `more_on` (`yes`, `no`, `none`); `scale` has labelled buckets; `consent` names a text key; `signature` is a typed name |
+| field props | `key`, `label`, `help`, `required`, `flag_if`, `options` | fill | `flag_if` is a value, or `yes` for a yes or no field; a match adds 1 to `pti_responses.flags` |
+| step props | `title`, `fields`, `guardian_only` | fill | `guardian_only` steps show only when a guardian signs |
+| live rule | a form cannot go `live` without `retention_months` | fill | `keep_until` = `submitted_at` + `retention_months` |
+| starter forms | `starter` true, never `live`, clone to use | fill | slugs in section 19 |
+
+## 17. Booking link
+
+A link built by service-booking, opened at `GET /p/patient-intake/start`. Nothing readable is in the URL. The full format and a test vector are in the appendix "Link format"; `linkvector_test.go` decrypts the vector.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `v` | `1` | link | format version |
+| `d` | base64url (no padding) of nonce (12 bytes) and AES-256-GCM ciphertext with tag | link | at most 2048 characters |
+| key derivation | HKDF-SHA256 of the link key bytes, empty salt, info `intake-link v1`, 32 bytes | link | |
+| plaintext keys | `f`, `b`, `at`, `n`, `e`, `p` (optional), `bd` (optional), `x` | link | compact JSON, appendix |
+| expiry `x` | unix time, appointment start + 7 days | link | refused when now is past `x` |
+| link key | `pik1_` + base64url of 32 random bytes | link | shared by copy with service-booking setting `intake_link_key` |
+| rotation | the current key, and for 24 h after a rotate the previous one | link | |
+| resume rule | one response per booking ref and form; opening the link again resumes it | link | never a second response |
+| failed open | one friendly page: "This link has expired or is not valid. Call {phone}." | link | no reason is given |
+
+## 18. Entry schemas
+
+The files `kit-schemas/<slug>.json` are bare schemas and `kit-schemas/<slug>.settings.json` the settings each kit entry must carry, as in service-booking section 18. They are not packed: a packed `schemas/` directory would make core install the type itself without its `url_pattern`. The manifest declares no `entity_schema`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `intake-page` | `kit-schemas/intake-page.json` and `kit-schemas/intake-page.settings.json` (`url_pattern` `/{path}`) | scaffold | this plugin; appendix |
+| `service`, `team-member`, `service-booking-page` | service-booking's `kit-schemas/` | clinic-ready | the team-member credential fields are named in service-booking section 28 |
+| `condition` | kit-owned, reference copy in `kits/clinic/schemas/condition.json` | kit | appendix; no plugin ships it |
+| comments | off on every type | kit | |
+
+## 19. Kit `clinic`
+
+Vertical words are allowed here only. The kit is the first to use patient-intake with service-booking.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| starter form `health-history` | `starter` true, `valid_months` 12 | kit | general health history |
+| starter form `dental-history` | `starter` true, `valid_months` 12 | kit | |
+| starter form `muscles-and-joints` | `starter` true, `valid_months` 12 | kit | |
+| starter form `talking-therapy` | `starter` true, `valid_months` 6 | kit | |
+| starter form `child-and-guardian` | `starter` true, `valid_months` 12 | kit | a guardian signs |
+| starter form `referral` | `starter` true, `valid_months` 12 | kit | |
+| starter rule | status is never `live`; the owner clones one, sets `retention_months` and publishes | kit | |
+| `demo_banner` copy | "Demo site: do not enter real health details" | kit | shown on every form page while `demo_banner` is on |
+| `condition` | url `/conditions/{slug}` | kit | schema in the appendix |
+| `service` | url `/treatments/{slug}`, archive `/treatments`, label Treatments | kit | |
+| `team-member` | url `/practitioners/{slug}`, label Practitioners | kit | |
+| `service-booking-page`, `intake-page` | url `/{path}` | kit | |
+| kit form `contact` | fields `name` (required), `email` (required), `phone` (optional), `message` (required, help "Please do not send health details here."); retention 365 days, no IP, success message only | kit | `kit.forms` format of core |
+| validity | a starter form's `valid_months` is how long a completed form counts for a returning person ("No changes") | kit | 12, and 6 for `talking-therapy` |
+
+The directory `kits/clinic/` holds only `schemas/condition.json` until the kit part adds `kits/clinic/kit.json`. `scripts/check-kit.sh` step 1 ("only kit.json and docs") then fails on that file unless the kit part adds a `clinic)` allow case, as `tours)` allows `contract/tour.json`, together with its own contract check; or it moves the file.
+
+## 20. Renamed
+
+Names that earlier programme text used and this contract replaced.
+
+| Was | Now |
+|---|---|
+| partial `plugin/patient_intake/button` | section `intake_cta` (no partial, section 13) |
+| link params `f b at n e x s` with an HMAC | params `v` and `d`, encrypted (section 17) |
+| permission `entities.read` | not requested (section 3) |
+| `schemas/intake-page.json` | `kit-schemas/intake-page.json` and `kit-schemas/intake-page.settings.json` |
+| `{"type":"object"}` | `{"type":"object","properties":{}}` |
+| description of 173 characters | 156 characters (registry rule 20 to 160) |
+
+## 21. Schema notes
+
+- `intake-page` carries `"properties": {}`: core refuses an object schema without `properties`.
+- The `intake-page` files live in `kit-schemas/` with a settings file; `check-kit.sh` step 4 diffs the schemas a kit pastes for a plugin against that plugin's `kit-schemas/`.
+- `condition` is kit-owned: no plugin has a `kit-schemas/condition.json`, so no parity step covers it until the kit part adds its own check.
