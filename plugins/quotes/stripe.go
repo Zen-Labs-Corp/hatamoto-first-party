@@ -194,10 +194,13 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 	return res.ID, res.URL, nil
 }
 
-// stripeSessionDone reports whether Checkout session id was completed by the
-// customer. It only blocks a second charge; a payment is still confirmed by the
+// stripeSessionDone reports whether Checkout session id holds the customer's
+// money: paid, or complete but still unpaid (a delayed method in flight) while
+// the local row, localStatus, is pending. A complete/unpaid session whose row
+// the failure event already marked otherwise is a failed payment and may be
+// retried. It only blocks a second charge; a payment is still confirmed by the
 // signed webhook alone.
-func stripeSessionDone(key, id string, dl deadline) (bool, error) {
+func stripeSessionDone(key, id, localStatus string, dl deadline) (bool, error) {
 	if !idRe.MatchString(id) || !strings.HasPrefix(id, "cs_") {
 		return false, errProviderRefused
 	}
@@ -205,7 +208,10 @@ func stripeSessionDone(key, id string, dl deadline) (bool, error) {
 	if err := stripeCall(key, "GET", "/v1/checkout/sessions/"+id, nil, "", dl, &res); err != nil {
 		return false, err
 	}
-	return res.Status == "complete", nil
+	if res.Status != "complete" {
+		return false, nil
+	}
+	return res.PaymentStatus == "paid" || (res.PaymentStatus == "unpaid" && localStatus == "pending"), nil
 }
 
 // verifyStripeSignature checks a Stripe-Signature header against the raw body:

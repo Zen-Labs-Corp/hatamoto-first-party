@@ -232,7 +232,7 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 	// second session for a deposit whose last session the customer completed.
 	dl := newDeadline(checkoutBudget)
 	if p := cq.Payment; p != nil {
-		done, err := stripeSessionDone(c.s.StripeKey, p.SessionID, dl)
+		done, err := stripeSessionDone(c.s.StripeKey, p.SessionID, p.Status, dl)
 		if err != nil {
 			logf("warn", "quotes: last checkout session not readable")
 			return backToQuote(c.token, "nopay")

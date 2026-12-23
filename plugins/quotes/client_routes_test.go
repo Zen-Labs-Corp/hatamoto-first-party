@@ -307,23 +307,34 @@ func TestCheckoutReusesOpenSession(t *testing.T) {
 // A wrong webhook secret means the payment never shows in the database: the
 // last session is asked of Stripe, and a completed one blocks a second charge.
 func TestCheckoutRefusesASecondSessionAfterAPaidOne(t *testing.T) {
-	for status, want := range map[string]string{"complete": "/quote?s=paid&t=", "open": "/quote?s=pay&t="} {
+	type try struct{ status, pay, local, want string }
+	for _, tc := range []try{
+		{"complete", "paid", "pending", "/quote?s=paid&t="},
+		{"complete", "paid", "expired", "/quote?s=paid&t="},
+		{"complete", "unpaid", "pending", "/quote?s=paid&t="},
+		{"complete", "unpaid", "expired", "/quote?s=pay&t="}, // a failed delayed payment is retried
+		{"open", "unpaid", "pending", "/quote?s=pay&t="},
+	} {
 		e := newClientEnv(t, pendingAcceptance)
-		e.payment = `{"id":1,"attempt":0,"session_id":"cs_test_0","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_0","status":"pending","expires_at":"` +
+		e.payment = `{"id":1,"attempt":0,"session_id":"cs_test_0","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_0","status":"` + tc.local + `","expires_at":"` +
 			now().Add(time.Minute).UTC().Format(time.RFC3339) + `"}`
 		e.attempts = "1"
 		create := e.fetch
 		e.fetch = func(a map[string]any) (string, error) {
 			if a["method"] == "GET" {
-				return `{"status":200,"body":"{\"id\":\"cs_test_0\",\"status\":\"` + status + `\"}"}`, nil
+				return `{"status":200,"body":"{\"id\":\"cs_test_0\",\"status\":\"` + tc.status + `\",\"payment_status\":\"` + tc.pay + `\"}"}`, nil
 			}
 			return create(a)
 		}
-		if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != want+e.token {
-			t.Errorf("%s: location = %q", status, loc)
+		if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != tc.want+e.token {
+			t.Errorf("%+v: location = %q", tc, loc)
 		}
-		if status == "complete" && (len(e.fetches) != 1 || len(e.writes()) != 0) {
-			t.Errorf("a second session was created: fetches %d, writes %v", len(e.fetches), e.writes())
+		blocked := tc.want == "/quote?s=paid&t="
+		if blocked && (len(e.fetches) != 1 || len(e.writes()) != 0) {
+			t.Errorf("%+v: a second session was created: fetches %d, writes %v", tc, len(e.fetches), e.writes())
+		}
+		if !blocked && (len(e.fetches) != 2 || len(e.writes()) != 1) {
+			t.Errorf("%+v: no new session: fetches %d, writes %v", tc, len(e.fetches), e.writes())
 		}
 	}
 	// Stripe cannot be asked: nothing is created.
