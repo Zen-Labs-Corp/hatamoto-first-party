@@ -432,6 +432,18 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	pr := priceOrder(f, b, c, table, taxCountry, region)
 	o.Shipping, o.TaxIncl, o.Total = pr.Shipping, pr.Tax, pr.Total
 	o.CheckoutEmail = email
+	// An earlier pending order of this cart gives its units and its card part back first, so the card is priced on its full balance.
+	old, err := releaseCartPending(id)
+	if err != nil {
+		return refuse(pathCheckout, "error", 0)
+	}
+	dl := newDeadline(sessionBudget)
+	defer func() {
+		for _, s := range old {
+			_ = stripeExpireSessionBy(f, s, dl)
+		}
+	}()
+
 	card, applied, err := loadCartCard(id, f.Currency)
 	if err != nil {
 		return refuse(pathCheckout, "error", 0)
@@ -479,18 +491,6 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 			g.Gift, g.GiftTo, g.GiftMsg, g.GiftSendAt = true, l.Line.GiftTo, l.Line.GiftMsg, giftSendAt(l.Line.GiftOn, now())
 		}
 	}
-
-	// An earlier pending order of this cart gives its units back first.
-	old, err := releaseCartPending(id)
-	if err != nil {
-		return refuse(pathCheckout, "error", 0)
-	}
-	dl := newDeadline(sessionBudget)
-	defer func() {
-		for _, s := range old {
-			_ = stripeExpireSessionBy(f, s, dl)
-		}
-	}()
 
 	orderID, err := reserveOrder(o)
 	if errors.Is(err, errShort) || errors.Is(err, errCartHeld) {

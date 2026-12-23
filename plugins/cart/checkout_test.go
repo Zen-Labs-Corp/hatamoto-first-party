@@ -1325,3 +1325,22 @@ func TestCheckoutGiftCardUsedUpAtHold(t *testing.T) {
 		t.Error("the card was not cleared or Stripe was called")
 	}
 }
+
+// The cart's earlier pending order gives its card part back before the card
+// is read, so the new order is priced on the full balance.
+func TestCheckoutReleasesPendingOrderBeforeReadingTheCard(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 5000, cl("p2", "", 2))
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), stripePage, "")
+	release, card := -1, -1
+	for i, c := range h.calls {
+		switch c.sql {
+		case releaseCartStmt:
+			release = i
+		case sqlCartCard:
+			card = i
+		}
+	}
+	if release < 0 || card < 0 || release > card {
+		t.Errorf("release at %d, card read at %d: the release must come first", release, card)
+	}
+}
