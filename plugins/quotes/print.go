@@ -70,6 +70,12 @@ func shortDate(s, layout string) string {
 // buildPrintView lays out one version. A draft is priced from the settings, a
 // sent version from the figures frozen in it.
 func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error) {
+	return buildPrintViewAs(q, v, s, formatMoney, "Tax")
+}
+
+// buildPrintViewAs is buildPrintView with the money writer and the name of the
+// tax row chosen by the caller: the customer copy reads like the quote page.
+func buildPrintViewAs(q *quoteRow, v *quoteVersion, s settings, money func(int64, string) string, taxName string) (printView, error) {
 	draft := v.SentAt == ""
 	cur, taxBP, inclusive := v.Currency, v.TaxRateBP, v.PricesIncludeTax
 	var t totals
@@ -86,9 +92,9 @@ func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error)
 	pv := printView{
 		Ref: q.Ref, Customer: q.CustomerName, Draft: draft, Version: v.Version,
 		ValidUntil: longDate(v.ValidUntil), Terms: v.Terms, Notice: v.Notice,
-		Subtotal: formatMoney(t.SubtotalMinor, cur), Tax: formatMoney(t.TaxMinor, cur), Total: formatMoney(t.TotalMinor, cur),
-		Deposit: formatMoney(t.DepositMinor, cur), IncludesTax: inclusive, ShowTax: taxBP > 0, ShowDeposit: t.DepositMinor > 0,
-		TaxLabel: "Tax " + formatBP(taxBP),
+		Subtotal: money(t.SubtotalMinor, cur), Tax: money(t.TaxMinor, cur), Total: money(t.TotalMinor, cur),
+		Deposit: money(t.DepositMinor, cur), IncludesTax: inclusive, ShowTax: taxBP > 0, ShowDeposit: t.DepositMinor > 0,
+		TaxLabel: taxName + " " + formatBP(taxBP),
 	}
 	if draft {
 		pv.Terms, pv.Notice = s.QuoteTerms, s.CancellationNotice
@@ -100,7 +106,7 @@ func buildPrintView(q *quoteRow, v *quoteVersion, s settings) (printView, error)
 		if err != nil {
 			return printView{}, err
 		}
-		row := printLine{Description: l.Description, Qty: formatQty(l.QtyH), Unit: l.Unit, Price: formatMoney(l.UnitPriceMinor, cur), Total: formatMoney(lt, cur)}
+		row := printLine{Description: l.Description, Qty: formatQty(l.QtyH), Unit: l.Unit, Price: money(l.UnitPriceMinor, cur), Total: money(lt, cur)}
 		switch {
 		case l.Optional && !l.Ticked:
 			pv.Extras = append(pv.Extras, row)

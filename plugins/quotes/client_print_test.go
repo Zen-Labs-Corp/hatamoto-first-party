@@ -23,7 +23,7 @@ func TestClientPrintShowsTheAcceptedQuote(t *testing.T) {
 	if resp.Status != http.StatusOK || !strings.HasPrefix(resp.Headers["Content-Type"], "text/html") || resp.Headers["Cache-Control"] != "no-store" {
 		t.Fatalf("status %d, headers %v", resp.Status, resp.Headers)
 	}
-	for _, want := range []string{"Quote Q-1042", "GBP 8568.00", "GBP 1713.60", "optional, included"} {
+	for _, want := range []string{"Quote Q-1042", "£8,568", "£1,713.60", "VAT 20%", "optional, included"} {
 		if !strings.Contains(resp.Body, want) {
 			t.Errorf("print lacks %q", want)
 		}
@@ -75,5 +75,14 @@ func TestClientPrintShowsTheAcceptanceRecord(t *testing.T) {
 	e.status = "accepted"
 	if body := e.printReq(e.token).Body; strings.Contains(body, "Early start") {
 		t.Error("early start shown when not ticked")
+	}
+}
+
+func TestClientPrintMoneyReadsLikeThePage(t *testing.T) {
+	e := newClientEnv(t, `{"id":3,"version":2,"state":"accepted","ticked":[4],"typed_name":"Priya Shah"}`)
+	e.status = "accepted"
+	body := e.printReq(e.token).Body
+	if strings.Contains(body, "GBP") || strings.Contains(body, "Tax 20%") {
+		t.Error("print copy uses the plain money or tax label")
 	}
 }

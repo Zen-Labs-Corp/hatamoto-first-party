@@ -133,7 +133,7 @@ func livePayment() *paymentRow {
 func TestSectionQuoteFormPostsVersionAndTicks(t *testing.T) {
 	out := renderSection(t, "quotes_quote", sectionContent(t, "", nil))
 	for _, want := range []string{`name="t"`, `name="v" value="2"`, `name="tick" value="4" checked`, `name="tick" value="5">`,
-		`name="op" value="update"`, `name="op" value="review"`, "Tax 20%", "£8,568", "&#43;£340", "Valid to 14 Jan", "Deposit to book: 20%, £1,713.60. Price held until 14 January."} {
+		`name="op" value="update"`, `name="op" value="review"`, "VAT 20%", "£8,568", "&#43;£340", "Valid to 14 Jan", "Deposit to book: 20%, £1,713.60. Price held until 14 January."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("quote output lacks %q", want)
 		}

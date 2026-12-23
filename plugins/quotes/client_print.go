@@ -46,13 +46,13 @@ func serveClientPrint(r sdk.HTTPRequest) sdk.HTTPResponse {
 	for i, l := range v.Lines {
 		v.Lines[i].Ticked = l.Optional && slices.Contains(ticks, l.Position)
 	}
-	pv, err := buildPrintView(&quoteRow{Ref: cq.Ref, CustomerName: cq.CustomerName}, &v, s)
+	pv, err := buildPrintViewAs(&quoteRow{Ref: cq.Ref, CustomerName: cq.CustomerName}, &v, s, clientMoney, taxName)
 	if err != nil {
 		return failReply(http.StatusConflict, msgTooLarge)
 	}
 	cur := v.Currency
-	pv.Subtotal, pv.Tax, pv.Total = formatMoney(t.SubtotalMinor, cur), formatMoney(t.TaxMinor, cur), formatMoney(t.TotalMinor, cur)
-	pv.Deposit, pv.ShowDeposit = formatMoney(t.DepositMinor, cur), t.DepositMinor > 0
+	pv.Subtotal, pv.Tax, pv.Total = clientMoney(t.SubtotalMinor, cur), clientMoney(t.TaxMinor, cur), clientMoney(t.TotalMinor, cur)
+	pv.Deposit, pv.ShowDeposit = clientMoney(t.DepositMinor, cur), t.DepositMinor > 0
 	pv.Business = siteTitle()
 	if a := cq.Acceptance; a != nil {
 		pv.Accepted, pv.AcceptedBy, pv.AcceptedAt = true, a.TypedName, acceptedAtText(a.AcceptedAt, siteZone())

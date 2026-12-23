@@ -76,6 +76,10 @@ func clientMoney(c int64, cur string) string {
 	return sign + "£" + whole + "." + pence
 }
 
+// taxName is the label of the tax row on the customer page and copy; the
+// rate is the only tax setting, and the default is VAT.
+const taxName = "VAT"
+
 // Bounds that make int64 overflow impossible: qty_h * price <= 1e17 and
 // every line and the subtotal stay within +-1e12, so sub*10000 <= 1e16.
 const (

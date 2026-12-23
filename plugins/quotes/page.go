@@ -180,7 +180,7 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 		"valid_until": longDate(view.ValidUntil), "valid_short": shortDate(view.ValidUntil, "2 Jan"), "customer": cq.CustomerName, "postcode": cq.Postcode, "service": cq.Service,
 		"lines": lines, "has_optional": hasOptional,
 		"show_tax": view.TaxRateBP > 0, "subtotal": clientMoney(t.SubtotalMinor, cur), "tax": clientMoney(t.TaxMinor, cur),
-		"tax_label": "Tax " + formatBP(view.TaxRateBP), "total": clientMoney(t.TotalMinor, cur),
+		"tax_label": taxName + " " + formatBP(view.TaxRateBP), "total": clientMoney(t.TotalMinor, cur),
 		"has_deposit": hasDeposit, "deposit_paid": acc != nil && acc.State == "accepted" && acc.PaidAt != "", "deposit": clientMoney(t.DepositMinor, cur), "balance": clientMoney(t.TotalMinor-t.DepositMinor, cur),
 		"token": token, "form_version": strconv.Itoa(view.Version),
 		"show_quote_form": state == "quote", "show_accept": state == "accept",
@@ -193,7 +193,7 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 		"show_quote": state != "declined" && state != "expired" && state != "closed",
 	}
 	if view.PricesIncludeTax {
-		c["tax_label"] = "Includes tax " + formatBP(view.TaxRateBP)
+		c["tax_label"] = "Includes " + taxName + " " + formatBP(view.TaxRateBP)
 	}
 	if hasDeposit {
 		c["accept_label"] = "Accept and pay " + clientMoney(t.DepositMinor, cur) + " deposit"
