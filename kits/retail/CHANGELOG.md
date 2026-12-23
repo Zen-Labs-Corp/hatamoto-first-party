@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Adds the two pages the cart plugin needs for checkout reminders and back in stock emails: `/unsubscribe` and `/alert`. Each carries the cart anchor block. The kit has 17 pages.
+
 ## 0.2.0
 
 Needs cart 0.2 and ratings 0.2. Adds the `ratings` plugin and a Collections item in the header menu after Shop, and documents the Find your orders page (`/orders`) and the Collections page (`/collections`) that the kit already carried. The cart plugin fills both pages through its anchor block: it shows the order lookup form, lists the collections and shows one for `?c=<slug>`. The kit has 7 plugins and 15 pages. The Products type is unchanged.
