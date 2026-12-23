@@ -3,14 +3,20 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/service-booking/slots"
 	"hatamoto.dev/sdk"
 )
 
-const holdTries = 3 // candidates tried when a race is lost
+const (
+	holdTries       = 3 // candidates tried when a race is lost
+	maxAddressRunes = 300
+	maxNotesRunes   = 500
+)
 
 // holdQuery is the query a redirect back to the slots page carries: the chosen
 // services, person and day, and the step that says what happened.
@@ -63,8 +69,13 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	services, servicesOK := formServices(v)
 	staffText, date := formValue(v, qStaff), formValue(v, qDate)
+	postcode := "" // set for a visit at the customer's address: kept on the way back
 	back := func(step string) sdk.HTTPResponse {
-		return see303(pathSlots, holdQuery(services, staffText, date, step))
+		q := holdQuery(services, staffText, date, step)
+		if postcode != "" {
+			q.Set(qPostcode, postcode)
+		}
+		return see303(pathSlots, q)
 	}
 	if !servicesOK {
 		return see303(pathSlots, holdQuery(nil, staffText, date, ""))
@@ -83,11 +94,24 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return formError(http.StatusServiceUnavailable)
 	}
-	start, err := time.Parse(time.RFC3339, formValue(v, "start"))
-	if err != nil || start.Unix()%300 != 0 {
-		return back(stepTaken)
+	windowText := formValue(v, "window") // set by a visit at the customer's address
+	var start time.Time
+	var visitDay time.Time // the date of that visit, a UTC midnight
+	if windowText != "" {
+		d, ok := parseDate(formValue(v, qDate))
+		if !ok {
+			return back(stepTaken)
+		}
+		visitDay = d
+		start = localMidnight(d, set.Loc).UTC()
+	} else {
+		var err error
+		start, err = time.Parse(time.RFC3339, formValue(v, "start"))
+		if err != nil || start.Unix()%300 != 0 {
+			return back(stepTaken)
+		}
+		start = start.UTC()
 	}
-	start = start.UTC()
 	var staffID int64
 	if staffText != "" {
 		var found bool
@@ -113,19 +137,39 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !onlineBookable(avail.Services) {
 		return back(stepCall)
 	}
-	candidates := slots.At(avail.input(set, staffID), start)
+	customer := false
+	for _, s := range avail.Services {
+		customer = customer || s.Location == locCustomer
+	}
+	if customer != (windowText != "") || customer && len(services) > 1 {
+		return back(stepGone) // a start for a visit at the address, or a window for one at the business
+	}
+	in := avail.input(set, staffID)
+	var candidates []slots.Slot
+	var visit *holdVisitData
+	tries := holdTries
+	if customer {
+		var step string
+		if candidates, visit, step = windowVisit(v, set, in, avail.Services[0], windowText, visitDay); step != "" {
+			return back(step)
+		}
+		postcode = visit.Postcode
+		tries = holdTries + len(avail.People)
+	} else {
+		candidates = slots.At(in, start)
+	}
 	if len(candidates) == 0 {
 		return back(stepTaken)
 	}
 	for i, slot := range candidates {
-		if i == holdTries {
+		if i == tries {
 			break
 		}
 		secret, err := newCode()
 		if err != nil {
 			return formError(http.StatusServiceUnavailable)
 		}
-		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes)
+		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes, visit)
 		switch {
 		case isFormTokenUsed(err):
 			return back(stepUsed) // one hold per page view
@@ -141,4 +185,27 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see303(pathDetails, url.Values{qToken: {signCode(key, kindHold, secret)}})
 	}
 	return back(stepTaken)
+}
+
+// windowVisit reads the visit of a post for a visit at the customer's
+// address: the window index, the postcode (checked against the areas again,
+// the page is not trusted) and the address. It returns the candidates of the
+// window and the data the hold carries, or the step to go back to.
+func windowVisit(v url.Values, set settings, in slots.Input, svc availService, windowText string, day time.Time) ([]slots.Slot, *holdVisitData, string) {
+	ws := engineWindows(windowsOrDefault(svc.Windows))
+	idx, err := strconv.Atoi(windowText)
+	if err != nil || idx < 0 || idx >= len(ws) {
+		return nil, nil, stepGone
+	}
+	cov := checkCoverage(set, v.Get(qPostcode))
+	if cov.Clean == "" || !cov.OK {
+		return nil, nil, stepOutside
+	}
+	address, notes := oneLine(v.Get("address")), oneLine(v.Get("access_notes"))
+	if n := utf8.RuneCountInString(address); n < 5 || n > maxAddressRunes || utf8.RuneCountInString(notes) > maxNotesRunes {
+		return nil, nil, stepAddress
+	}
+	ws0, we := ws[idx].Bounds(day, set.Loc)
+	visit := &holdVisitData{Postcode: cov.Clean, Address: address, AccessNotes: notes, WindowStart: utcText(ws0), WindowEnd: utcText(we)}
+	return windowCandidates(in, ws[idx], day), visit, ""
 }

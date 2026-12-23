@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDayValidationAndDefaultDate(t *testing.T) {
@@ -128,5 +129,40 @@ func TestDayPassesInactiveFlag(t *testing.T) {
 	s := body["staff"].([]any)
 	if s[0].(map[string]any)["inactive"] != true || s[1].(map[string]any)["inactive"] != nil {
 		t.Errorf("staff = %v", s)
+	}
+}
+
+func TestDayItemsShowVisitWindowPostcodeTravel(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"timezone":"Europe/Rome"}`
+	h.answer = func(call) (string, error) {
+		return `{"staff":[{"id":1,"name":"Priya","items":[
+  {"kind":"booking","id":7,"starts_at":"2027-01-15T07:00:00Z","ends_at":"2027-01-15T08:00:00Z","label":"Ana","detail":"Survey","status":"confirmed",
+   "postcode":"KF1 4RD","window_starts_at":"2027-01-15T07:00:00Z","window_ends_at":"2027-01-15T11:00:00Z","travel_minutes":30},
+  {"kind":"booking","id":8,"starts_at":"2027-01-15T12:00:00Z","ends_at":"2027-01-15T13:00:00Z","label":"Bo","detail":"Cut","status":"confirmed",
+   "postcode":"","window_starts_at":"","window_ends_at":"","travel_minutes":0}]}],"resources":[]}`, nil
+	}
+	code, body := adminGet(t, "/admin/day", asOwner, map[string][]string{"date": {"2027-01-15"}})
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	items := body["staff"].([]any)[0].(map[string]any)["items"].([]any)
+	v, b := items[0].(map[string]any), items[1].(map[string]any)
+	if v["window"] != "8-12" || v["postcode"] != "KF1 4RD" || v["travel_minutes"] != 30.0 {
+		t.Errorf("visit item = %v", v)
+	}
+	for _, k := range []string{"window", "postcode", "travel_minutes", "address", "access_notes"} {
+		if _, has := b[k]; has {
+			t.Errorf("at-business item has %q: %v", k, b)
+		}
+	}
+	if _, has := v["address"]; has {
+		t.Error("the day list must not carry the address")
+	}
+	if got := shortWindow("2027-01-15T07:30:00Z", "2027-01-15T11:00:00Z", time.UTC); got != "7:30-11" {
+		t.Errorf("shortWindow = %q", got)
+	}
+	if shortWindow("", "", time.UTC) != "" {
+		t.Error("an empty window must stay empty")
 	}
 }

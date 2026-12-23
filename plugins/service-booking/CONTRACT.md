@@ -58,7 +58,7 @@ All six pages use kit schema `service-booking-page`, url_pattern `/{path}`. The 
 | `/voucher` | kit slug `voucher` (root) | vouchers | printable voucher by token (`sbk_voucher_view`) |
 | placeholder block | content block with `props.anchor` `service-booking` | book | the page hook replaces it; without one it appends |
 
-## 5. `page_query` (5 keys)
+## 5. `page_query` (6 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -67,8 +67,9 @@ All six pages use kit schema `service-booking-page`, url_pattern `/{path}`. The 
 | `date` | /appointments, /my-appointment (`step=move`) | book | `YYYY-MM-DD`, site timezone (setting `timezone`) |
 | `t` | /appointments/details, /appointments/confirmed, /my-appointment, /gift-vouchers, /voucher | book, vouchers | signed token (section 15); on /gift-vouchers the return from Stripe |
 | `step` | /appointments/details, /my-appointment | book, pay | `pay` on details; `move` or `cancel` on my-appointment |
+| `postcode` | /appointments | book | the customer's postcode for a service at the customer's address (cleaned, at most 10 bytes); checked against the published areas before windows are shown; never logged |
 
-5 of 16 (`MaxPageQueryKeys`); first value only; values over 256 bytes dropped.
+6 of 16 (`MaxPageQueryKeys`); first value only; values over 256 bytes dropped.
 
 ## 6. Public routes
 
@@ -161,6 +162,10 @@ All declared by the scaffold. Value is the default; WO = write-only. Notes give 
 | `retention_voucher_years` | 6 | scaffold | after expiry; read by vouchers (its `maintain` addition) |
 | `stripe_secret_key` | WO | scaffold | read by pay |
 | `stripe_webhook_secret` | WO | scaffold | read by pay |
+| `area_type` | "service-area" | visits | page type slug of the areas, `^[a-z][a-z0-9-]{0,62}$`; read by book |
+| `travel_minutes` | 30 | visits | 0-240, multiple of 5; kept free before and after a visit at the customer's address; read by book |
+| `after_visit_email` | false | visits | off by default; read by mail |
+| `review_url` | "" | visits | https only, max 500; printed in the after-visit email, so not write-only; read by mail |
 
 No business-type setting: core prints the business type, `hasOfferCatalog` and `ReserveAction` from Settings > Business; the plugin fills gaps only (section 12).
 
@@ -178,6 +183,7 @@ Per plugin, goose Up only, plugin role, no functions or triggers; append, never 
 | `004_pay.sql` | `sbk_payments`, `sbk_webhook_events`; columns `sbk_bookings.stripe_customer_id`, `stripe_payment_method_id` | pay | |
 | `005_vouchers.sql` | `sbk_vouchers`, `sbk_voucher_ledger` | vouchers | |
 | `006_desk.sql` | `sbk_client_notes` | desk | |
+| `007_visits.sql` | columns only: `sbk_services.location`, `arrival_windows`; `sbk_booking_items.travel_minutes`; `sbk_holds.visit`; `sbk_bookings.location`, `address`, `postcode`, `access_notes`, `window_starts_at`, `window_ends_at`, `after_visit_queued_at` | visits | see section 27 |
 | `sbk_meta` | `key`, `value`; keys `token_key`, `entries_synced_at` | scaffold | |
 | `sbk_staff` | `id` (integer), `entry_id` (team-member entry or NULL), `name`, `email`, `active`, `sort` | scaffold | |
 | `sbk_hours` | `staff_id`, `weekday` (ISO 1-7), `start_minute`, `end_minute` | scaffold | several rows a day, gaps are breaks |
@@ -292,6 +298,7 @@ Plugin `sections/`. The menu sections read plugin data through the funcs of sect
 | `no_show_fee` | fee charged | pay | |
 | `voucher_receipt` | to the buyer | vouchers | |
 | `voucher_gift` | to the recipient | vouchers | on `send_on` |
+| `after_visit` | thank-you and review link | visits | 2 hours after the visit ends, once; only when `after_visit_email` is on and `review_url` is set |
 
 ## 17. CSS hooks
 
@@ -502,7 +509,28 @@ What the front desk added. Names above are unchanged; this section records the s
 | `POST /admin/clients/{id}/notes` | body `{body}`, 1 to 2000 characters | desk | sealed with `client:<id>:note` before the insert (503 when sealing fails, nothing stored); writes `note_add` |
 | `POST /admin/clients/{id}/tests` | body `{service_id, tested_on, product_line, result, by_staff_id, notes}` | desk | `tested_on` from two years back up to today, `result` `pass` or `fail` and plain (the booking rule reads it), `notes` 0 to 2000 characters sealed with `client:<id>:test`; an empty value is stored as an empty string with no host call; unknown service or person: 400; writes `test_add` |
 | exports | `GET /admin/exports/clients.csv`, `GET /admin/exports/bookings.csv?from=&to=` | desk | owner only; written to `sbk_audit` (`export_clients`, `export_bookings`) before the file is built, and a failed audit answers 503; no sealed field; text cells start with a quote when they begin with `=`, `+`, `-`, `@`, a tab or a line break; money has the currency's decimals; keyset batches of 500; more than 10000 rows or 700 KB answers 413 and never a cut file |
-| retention | `maintain` after its other steps: clients, test records, audit rows | desk | a failed settings read skips the step; the cut-offs come from the plugin clock; a client whose last visit (else creation) is older than `retention_client_months`, with no booking starting on or after the cut (whatever its status: a past visit never marked done does not keep the client), is deleted with its notes and test records, and its bookings are kept with no client, name, manage secret or Stripe customer and card, so times, status and money stay (payment rows keep their Stripe payment ids); test records older than `retention_test_months` (by `created_at`) and audit rows older than `retention_client_months` are deleted; each statement works in batches of 200, five at most per run, and a second run changes nothing; voucher retention is not here |
+| retention | `maintain` after its other steps: clients, test records, audit rows | desk | a failed settings read skips the step; the cut-offs come from the plugin clock; a client whose last visit (else creation) is older than `retention_client_months`, with no booking starting on or after the cut (whatever its status: a past visit never marked done does not keep the client), is deleted with its notes and test records, and its bookings are kept with no client, name, manage secret, Stripe customer or card, visit address, postcode or access notes, so times, status, window and money stay (payment rows keep their Stripe payment ids); test records older than `retention_test_months` (by `created_at`) and audit rows older than `retention_client_months` are deleted; each statement works in batches of 200, five at most per run, and a second run changes nothing; voucher retention is not here |
+
+## 27. Visits additions
+
+Visits at the customer's address: arrival windows, coverage by postcode, travel time and an after-visit mail. The names follow the quotes plugin's contract, section 16, which says what a service area and a visit address are called; this part implements the booking side. Names above are unchanged except as listed here.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| service rule `location` | `at_business` (default) or `at_customer`, in `sbk_services.location`, set by `POST /admin/services` (owner) | visits | one at-customer service per visit (a basket with another service is refused); a room list is refused on an at-customer service |
+| service rule `arrival_windows` | `sbk_services.arrival_windows` jsonb, 1 to 6 `{label, start, end}` (label 1 to 40 characters, times on 5 minutes, in order, no overlap); NULL = the defaults 08:00-12:00 "8am to 12pm" and 12:00-16:00 "12pm to 4pm" | visits | the defaults live in code, so changing them needs no migration; a stored list that does not validate reads as the defaults |
+| settings | `area_type`, `travel_minutes`, `after_visit_email`, `review_url` | visits | section 8; 29 settings in all |
+| page_query `postcode` | `/appointments` | visits | section 5 |
+| hold form fields | `window` (index into the service's windows), `postcode` (checked against the areas again on the server), `address` (required, 5 to 300 characters, one line), `access_notes` (optional, at most 500) | visits | posted with `POST /book/hold`; an invalid value sends the client back to the step with a notice; none of them is put in a redirect URL |
+| `007_visits.sql` columns | `sbk_services.location`, `arrival_windows`; `sbk_booking_items.travel_minutes`; `sbk_holds.visit` jsonb `{postcode, address, access_notes, window_start, window_end}`; `sbk_bookings.location`, `address`, `postcode`, `access_notes`, `window_starts_at`, `window_ends_at`, `after_visit_queued_at` | visits | alters only; the window is stored as instants on the booking, so a later edit of the service never changes what the client was promised; a hold's `visit` goes with the hold |
+| window rule | a window offers room when the slot engine has a start inside it; the hold takes the earliest free start (and person) in the window and tries the next pair when another client wins the race | visits | the client sees the window label, never the assigned start; the owner sees both |
+| travel rule | the person's cells are kept free from `starts_at - travel` to `ends_at + buffer + travel`; rooms are not widened; travel may lie outside working hours | visits | one rule in Go (`slots.Owners`) and in every SQL that re-derives cells from the booking items (`bi.travel_minutes`); two visits in a row are twice `travel_minutes` apart |
+| coverage rule | the postcode must match a `postcode_prefixes` entry of a published page of type `area_type`, by the prefix rule of the quotes plugin; needs `entities.read` (already granted) | visits | no pages, an unknown type or a host error means no check (fail open, the failure is not cached) and Status shows a warning; an out-of-area postcode gets a notice with phone and email instead of windows |
+| shown to the client | the window and the address on the confirmed page, the manage page, the mails and the calendar file | visits | the calendar file has the window as start and end and the booking address as `LOCATION` |
+| shown to the owner | `GET /admin/day` items carry `window`, `postcode`, `travel_minutes`; `GET /admin/bookings/{id}` adds `location`, `address`, `postcode`, `access_notes`, `window` | visits | the address and access notes are in the detail only, never in the day list or a CSV export |
+| mail kind `after_visit` | ref = booking id; queued by the cron `mail` for a `confirmed`, `arrived` or `done` booking of a client with an email that ended between 2 and 72 hours ago, once (`after_visit_queued_at`) | visits | only when `after_visit_email` is on and `review_url` is set; composed at send time and dropped when the status or either setting changed; a test visit is never mailed; one link, `review_url` |
+| retention | the statement that anonymises a deleted client's bookings also sets `address`, `postcode` and `access_notes` to `''` | visits | times, status, window and money stay; a lapsed hold is deleted with its `visit` |
+| logs | no postcode, address, access note, email or name is logged | visits | codes only |
 
 ## Appendix: service schema
 

@@ -82,11 +82,18 @@ var noticeText = map[string][2]string{
 	"gifts_call":        {"Gift vouchers", "We cannot take gift voucher orders online right now. Please call or email us to buy one."},
 	"voucher_not_found": {"Voucher not found", "We could not find that voucher. Please use the link in your email."},
 	"no_services":       {"No services to book online", "There is nothing to book online right now. Please contact us."},
+	"outside_area":      {"Outside the areas we cover", "Sorry, that postcode is outside the areas we cover. Ask us to call you back."},
 }
 
 // notice shows a fixed message with the salon's contact and a link ("" keeps
 // the way back to /appointments). The link text "" keeps "Book an appointment".
 func notice(p sdk.PageContext, set settings, kind, back, label string) sdk.PageContext {
+	return noticeWith(p, set, kind, back, label, "")
+}
+
+// noticeWith is notice with its own text in place of the fixed one ("" keeps
+// the fixed text).
+func noticeWith(p sdk.PageContext, set settings, kind, back, label, text string) sdk.PageContext {
 	t, ok := noticeText[kind]
 	if !ok {
 		t = noticeText["error"]
@@ -97,12 +104,18 @@ func notice(p sdk.PageContext, set settings, kind, back, label string) sdk.PageC
 	if label == "" {
 		label = "Book an appointment"
 	}
+	if text != "" {
+		t[1] = text
+	}
 	c := map[string]any{"title": t[0], "text": t[1], "back": back, "back_label": label}
 	if set.ContactEmail != "" {
 		c["mailto"] = set.ContactEmail
 	}
 	if tel := telDigits(set.Phone); tel != "" {
 		c["tel"], c["phone"] = tel, set.Phone
+	}
+	if kind == "outside_area" {
+		c["callback"] = c["tel"] != nil || c["mailto"] != nil // the button uses the phone, else the email
 	}
 	return placeBlock(p, "sbk_notice", c)
 }

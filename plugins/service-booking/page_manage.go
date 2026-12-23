@@ -130,13 +130,16 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	step, date := p.Query[qStep], p.Query[qDate]
 	start := b.start()
-	c := map[string]any{"services": b.serviceNames(), "when": whenText(start, set.Loc), "token": tok}
+	c := map[string]any{"services": b.serviceNames(), "when": b.whenText(set.Loc), "token": tok}
 	c["heading"] = "My booking"
 	if name := firstName(b.ClientName); name != "" {
 		c["heading"] = "My booking, " + name
 	}
 	if b.StaffName != "" {
 		c["with"] = b.StaffName
+	}
+	if where := b.where(); where != "" {
+		c["where"] = where
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {
@@ -172,9 +175,9 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	case window:
 		c["window_note"] = "It's less than " + hours + " hours to go, so our cancellation policy applies."
 	default:
-		c["free_until"] = "Free until " + whenText(freeUntil(start, set), set.Loc) + "."
+		c["free_until"] = "Free until " + whenText(freeUntil(b.policyStart(), set), set.Loc) + "."
 		if b.paidDeposit() {
-			c["free_until"] = "You can move or cancel free until " + whenText(freeUntil(start, set), set.Loc) + ". After that the deposit is kept."
+			c["free_until"] = "You can move or cancel free until " + whenText(freeUntil(b.policyStart(), set), set.Loc) + ". After that the deposit is kept."
 		}
 	}
 	if !window {
@@ -200,14 +203,19 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 			return notice(p, set, "error", "", "")
 		}
 		c["move"], c["action"] = true, routePrefix+routeMove
-		c["days"], c["times"], c["date"] = g.Days, g.Times, g.Date
+		c["days"], c["date"] = g.Days, g.Date
+		if b.atCustomer() {
+			c["windows"] = g.Windows
+		} else {
+			c["times"] = g.Times
+		}
 		if g.Earlier != "" {
 			c["earlier"] = g.Earlier
 		}
 		if g.Later != "" {
 			c["later"] = g.Later
 		}
-		if len(g.Times) == 0 {
+		if len(g.Times) == 0 && len(g.Windows) == 0 {
 			c["no_times"] = "No times this day. Pick another day."
 		}
 		c["back_href"] = manageHrefTo(tok, "", "")
@@ -228,7 +236,14 @@ func moveGrid(b *flowBooking, set settings, date, tok string) (slotGrid, error) 
 	if !avail.complete(len(b.Items)) {
 		return slotGrid{Date: start.Format(dateLayout)}, nil
 	}
-	return buildGrid(avail.input(set, b.StaffID), set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
+	in := avail.input(set, b.StaffID)
+	g := buildGrid(in, set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
 		return manageHrefTo(tok, stepMove, day)
-	}), nil
+	})
+	if b.atCustomer() && len(g.Times) > 0 { // windows, never start times
+		d, _ := parseDate(g.Date)
+		g.Windows = windowRows(in, d, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
+		g.Times = nil
+	}
+	return g, nil
 }

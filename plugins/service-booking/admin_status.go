@@ -25,6 +25,7 @@ func serveStatus(u *sdk.HTTPUser) sdk.HTTPResponse {
      'duration_minutes', duration_minutes, 'active', active, 'bookable_online', bookable_online)
      ORDER BY sort, name, service_id)
    FROM (SELECT * FROM sbk_services ORDER BY sort, name, service_id LIMIT 200) v), '[]'::jsonb),
+ 'visit_services', (SELECT count(*) FROM sbk_services WHERE active AND location = 'at_customer'),
  'resources', (SELECT count(*) FROM sbk_resources WHERE active),
  'upcoming_bookings', (SELECT count(*) FROM sbk_bookings WHERE starts_at >= now() AND status IN ('confirmed', 'arrived')),
  'live_holds', (SELECT count(*) FROM sbk_holds WHERE expires_at > now()),
@@ -37,6 +38,7 @@ func serveStatus(u *sdk.HTTPUser) sdk.HTTPResponse {
 		return unavailable()
 	}
 	statusPayments(out)
+	statusAreas(out)
 	statusSite(out)
 	return jsonReply(http.StatusOK, out)
 }
@@ -84,4 +86,27 @@ func statusSite(out map[string]any) {
 	}
 	warnings, _ := out["warnings"].([]string)
 	out["warnings"] = append([]string{siteAddressWarning}, warnings...)
+}
+
+// noAreasWarning is the Status line while a visit at the customer's address
+// is offered but no postcode check can run.
+const noAreasWarning = "No published areas: visits at the customer's address are booked without a postcode check."
+
+// statusAreas adds what the Status tab shows about coverage: the area type,
+// how many published areas it holds and a warning when an at-customer service
+// exists but the postcode check is off. The areas are read only when such a
+// service exists.
+func statusAreas(out map[string]any) {
+	visits, _ := out["visit_services"].(float64)
+	delete(out, "visit_services")
+	set := loadSettings()
+	areas := map[string]any{"type": set.AreaType, "count": 0, "warning": ""}
+	if visits > 0 {
+		list, ok := currentAreas(set)
+		areas["count"] = len(list)
+		if !ok || !anyPrefix(list) {
+			areas["warning"] = noAreasWarning
+		}
+	}
+	out["areas"] = areas
 }

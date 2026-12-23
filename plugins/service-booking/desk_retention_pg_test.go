@@ -172,3 +172,27 @@ func TestMaintainRunsDeskRetention(t *testing.T) {
 		t.Error("maintain did not prune the audit rows")
 	}
 }
+
+// Retention clears the address, the postcode and the access notes of a visit
+// with the client's name, and keeps the row with its times and window. A lapsed
+// hold takes its visit data with it.
+func TestRetentionClearsVisitAddress(t *testing.T) {
+	e := openPG(t)
+	seedSalon(t, e)
+	_, booking := retainClient(t, e, "visit", "2024-06-01T10:00:00Z", "2024-06-01T10:00:00Z", "done")
+	seed(t, e, `UPDATE sbk_bookings SET location = 'at_customer', address = '12 Elm Road, Kelford', postcode = 'KF1 4RD', access_notes = 'Side gate',
+      window_starts_at = '2024-06-01T08:00:00Z', window_ends_at = '2024-06-01T12:00:00Z' WHERE id = $1`, booking)
+	seed(t, e, `INSERT INTO sbk_holds (token_hash, starts_at, expires_at, visit)
+      VALUES ('lapsed', '2024-06-01T10:00:00Z', now() - interval '1 hour', '{"postcode":"KF1 4RD","address":"12 Elm Road"}')`)
+	retain(t)
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND client_id IS NULL AND address = '' AND postcode = '' AND access_notes = ''
+      AND location = 'at_customer' AND window_starts_at = '2024-06-01T08:00:00Z' AND window_ends_at = '2024-06-01T12:00:00Z'`, booking); n != 1 {
+		t.Error("the visit address is not cleared with its window kept")
+	}
+	if _, err := releaseLapsed(100); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE visit IS NOT NULL`); n != 0 {
+		t.Error("a lapsed hold kept its visit data")
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -14,7 +15,7 @@ const maxBusyRows = 20000
 // catalogExpr is the services a client can pick from, in menu order: active
 // and bookable online. A service that takes a payment is listed with its mode;
 // the pages leave it out while the Stripe keys are not set. At most 30.
-const catalogExpr = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.service_id, 'name', c.name, 'minutes', c.duration_minutes, 'payment_mode', c.payment_mode)
+const catalogExpr = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.service_id, 'name', c.name, 'minutes', c.duration_minutes, 'payment_mode', c.payment_mode, 'location', c.location, 'price_cents', c.price_from_cents)
    ORDER BY c.sort, c.name, c.service_id) FROM (SELECT * FROM sbk_services WHERE active AND bookable_online
    ORDER BY sort, name, service_id LIMIT 30) c), '[]'::jsonb)`
 
@@ -50,6 +51,7 @@ SELECT jsonb_build_object(
  'services', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.service_id, 'name', s.name, 'minutes', s.duration_minutes,
      'buffer', s.buffer_after_minutes, 'price_cents', COALESCE(s.price_from_cents, 0), 'payment_mode', s.payment_mode,
      'bookable_online', s.bookable_online, 'active', s.active,
+     'location', s.location, 'arrival_windows', s.arrival_windows,
      'requires_service_id', COALESCE(s.requires_service_id, ''), 'requires_lead_hours', s.requires_lead_hours,
      'requires_valid_days', s.requires_valid_days,
      'staff', COALESCE((SELECT jsonb_agg(x.staff_id ORDER BY x.staff_id) FROM sbk_staff_services x WHERE x.service_id = s.service_id), '[]'::jsonb),
@@ -89,6 +91,10 @@ type availService struct {
 	Overrides         []availOverride `json:"overrides"`
 	RoomsTotal        int             `json:"rooms_total"`
 	Resources         []int64         `json:"resources"`
+	// Location and Windows are the visit rules: at_business or at_customer,
+	// and the stored arrival windows (null = the defaults, see windowsOrDefault).
+	Location string          `json:"location"`
+	Windows  json.RawMessage `json:"arrival_windows"`
 }
 
 type availSpan struct {
@@ -118,6 +124,10 @@ type catalogEntry struct {
 	Minutes int    `json:"minutes"`
 	// PaymentMode is none, deposit or card.
 	PaymentMode string `json:"payment_mode"`
+	// Location is at_business or at_customer.
+	Location string `json:"location"`
+	// PriceCents is the service's own price, nil when it has none.
+	PriceCents *int64 `json:"price_cents"`
 }
 
 // takesPayment reports whether the service asks for a deposit or a card.
@@ -181,6 +191,9 @@ func (a availability) input(set settings, staffID int64) slots.Input {
 				ov.PriceCents, ov.Has = *o.Price, true
 			}
 			sv.Overrides[o.Staff] = ov
+		}
+		if s.Location == locCustomer {
+			sv.TravelMin = int(set.TravelMinutes)
 		}
 		if s.RoomsTotal > 0 && len(s.Resources) == 0 {
 			blocked = true

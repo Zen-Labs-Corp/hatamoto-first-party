@@ -246,3 +246,105 @@ func TestVisitBreak(t *testing.T) {
 		t.Error("13:00 missing")
 	}
 }
+
+// visitor is one person on 08:00-17:00 doing a 60 minute visit at the
+// customer's address with the given travel.
+func visitor(travel int) Input {
+	in := salon(Service{ID: "fit", Name: "Fitting", Minutes: 60, TravelMin: travel})
+	in.People = []Person{{ID: 1, Hours: everyDay(span(8*60, 17*60))}}
+	return in
+}
+
+func TestVisitTravelKeepsGaps(t *testing.T) {
+	in := visitor(30)
+	// A visit 09:00-11:00 with travel 30 holds 08:30-11:30.
+	busyRange(in, Owner{KindStaff, 1}, at(8, 30), at(11, 30))
+	got := starting(Day(in, day))
+	for _, c := range []struct {
+		start string
+		want  bool
+	}{
+		{"11:00", false}, // its travel before overlaps the old visit
+		{"11:30", false}, // before-travel 11:00-11:30 overlaps the old after-travel
+		{"12:00", true},  // 11:30 is the first free cell
+	} {
+		if _, ok := got[c.start]; ok != c.want {
+			t.Errorf("%s offered = %v, want %v", c.start, ok, c.want)
+		}
+	}
+	if am := InWindow(Day(in, day), morning, utc); len(am) != 0 && hhmm(am[len(am)-1].Start) >= "11:00" {
+		t.Errorf("morning still offers %s", hhmm(am[len(am)-1].Start))
+	}
+	pm := InWindow(Day(in, day), afternoon, utc)
+	if len(pm) == 0 || hhmm(pm[0].Start) != "12:00" {
+		t.Errorf("afternoon first start = %+v", pm)
+	}
+}
+
+func TestVisitTravelMayLieOutsideHours(t *testing.T) {
+	got := starting(Day(visitor(30), day))
+	if _, ok := got["08:00"]; !ok {
+		t.Error("08:00 should be offered: the travel before it lies outside the hours")
+	}
+	if _, ok := got["16:00"]; !ok {
+		t.Error("16:00 ends at 17:00 and is offered")
+	}
+	if _, ok := got["16:15"]; ok {
+		t.Error("16:15 ends after the working span")
+	}
+}
+
+func TestVisitTravelZeroIsToday(t *testing.T) {
+	with, without := visitor(0), salon(Service{ID: "fit", Name: "Fitting", Minutes: 60})
+	without.People = with.People
+	busyRange(with, Owner{KindStaff, 1}, at(9, 0), at(11, 0))
+	busyRange(without, Owner{KindStaff, 1}, at(9, 0), at(11, 0))
+	a, b := Day(with, day), Day(without, day)
+	if len(a) != len(b) {
+		t.Fatalf("%d slots, want %d", len(a), len(b))
+	}
+	for i := range a {
+		if !a[i].Start.Equal(b[i].Start) {
+			t.Errorf("slot %d: %s vs %s", i, hhmm(a[i].Start), hhmm(b[i].Start))
+		}
+	}
+	if _, ok := starting(a)["11:00"]; !ok {
+		t.Error("without travel 11:00 is offered")
+	}
+}
+
+func TestVisitNegativeTravelRefused(t *testing.T) {
+	if got := Day(visitor(-5), day); len(got) != 0 {
+		t.Errorf("negative travel gave %d slots", len(got))
+	}
+}
+
+func TestOwnersTravel(t *testing.T) {
+	in := visitor(30)
+	in.Services[0].Resources = nil
+	s, ok := Visit(in, in.People[0], at(10, 0), at(17, 0))
+	if !ok {
+		t.Fatal("no slot")
+	}
+	r := s.Owners()
+	if len(r) != 1 || hhmm(r[0].Start) != "09:30" || hhmm(r[0].End) != "11:30" {
+		t.Errorf("staff range = %+v, want 09:30-11:30", r)
+	}
+	in.Services[0].Resources = []int64{7}
+	s, ok = Visit(in, in.People[0], at(10, 0), at(17, 0))
+	if !ok {
+		t.Fatal("no slot with room")
+	}
+	for _, r := range s.Owners() {
+		switch r.Owner.Kind {
+		case KindStaff:
+			if hhmm(r.Start) != "09:30" || hhmm(r.End) != "11:30" {
+				t.Errorf("staff range = %+v", r)
+			}
+		case KindResource:
+			if hhmm(r.Start) != "10:00" || hhmm(r.End) != "11:00" {
+				t.Errorf("room range = %+v, travel must not widen it", r)
+			}
+		}
+	}
+}

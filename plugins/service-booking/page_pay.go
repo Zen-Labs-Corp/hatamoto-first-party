@@ -53,14 +53,18 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 	}
 	c := map[string]any{
 		"steps": flowSteps(3, true), "title": "Secure your booking", "token": p.Query[qToken],
-		"summary":     summaryText(lines, h.StaffName, set.Loc, v.Currency),
+		"summary":     holdSummary(h, lines, set.Loc, v.Currency),
 		"action":      routePrefix + routePay,
 		"agree_label": "I agree to the cancellation policy",
 	}
 	if until := parseUTC(h.ExpiresAt); !until.IsZero() {
 		c["held_until"] = "We hold this time until " + until.In(set.Loc).Format("15:04 MST") + "."
 	}
-	freeBy := freeUntil(parseUTC(lines[0].StartsAt), set)
+	policyStart := parseUTC(lines[0].StartsAt)
+	if h.Visit != nil { // a visit at the customer's address counts from its window
+		policyStart = parseUTC(h.Visit.WindowStart)
+	}
+	freeBy := freeUntil(policyStart, set)
 	switch b.PaymentMode {
 	case "deposit":
 		label := "Deposit"

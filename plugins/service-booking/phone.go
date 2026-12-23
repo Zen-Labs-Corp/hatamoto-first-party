@@ -22,10 +22,13 @@ type phoneRow struct {
 // phoneBookSQL takes the time of the person (and the room) and writes the
 // booking, its item and the client in one statement: nothing is written when
 // a cell is taken. $1 staff, $2 room or NULL, $3 start, $4 service id, $5 ref,
-// $6 name, $7 email, $8 phone, $9 created by, $10 currency. The cells cover the
-// duration and the service's buffer after it.
+// $6 name, $7 email, $8 phone, $9 created by, $10 currency, $11 the travel
+// minutes setting. The cells cover the duration and the service's buffer after
+// it; a service at the customer's address also takes the person's travel
+// minutes before and after (no room: a room is refused for such a service).
 var phoneBookSQL = `WITH p AS (SELECT s.service_id, s.buffer_after_minutes AS buf,
-    COALESCE(ss.duration_minutes, s.duration_minutes) AS dur, COALESCE(ss.price_cents, s.price_from_cents, 0) AS price
+    COALESCE(ss.duration_minutes, s.duration_minutes) AS dur, COALESCE(ss.price_cents, s.price_from_cents, 0) AS price,
+    CASE WHEN s.location = 'at_customer' THEN $11::int ELSE 0 END AS tr, s.location AS loc
   FROM sbk_services s LEFT JOIN sbk_staff_services ss ON ss.service_id = s.service_id AND ss.staff_id = $1::bigint
   WHERE s.service_id = $4::text AND s.active),
  target AS (SELECT CASE
@@ -33,12 +36,14 @@ var phoneBookSQL = `WITH p AS (SELECT s.service_id, s.buffer_after_minutes AS bu
    WHEN NOT EXISTS (SELECT 1 FROM p) THEN 'service'
    WHEN EXISTS (SELECT 1 FROM sbk_staff_services WHERE service_id = $4::text)
      AND NOT EXISTS (SELECT 1 FROM sbk_staff_services WHERE service_id = $4::text AND staff_id = $1::bigint) THEN 'staff_service'
+   WHEN $2::bigint IS NOT NULL AND (SELECT loc FROM p) = 'at_customer' THEN 'resource_service'
    WHEN $2::bigint IS NULL AND EXISTS (SELECT 1 FROM sbk_service_resources WHERE service_id = $4::text) THEN 'resource_needed'
    WHEN $2::bigint IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sbk_resources WHERE id = $2::bigint AND active) THEN 'resource'
    WHEN $2::bigint IS NOT NULL AND EXISTS (SELECT 1 FROM sbk_service_resources WHERE service_id = $4::text)
      AND NOT EXISTS (SELECT 1 FROM sbk_service_resources WHERE service_id = $4::text AND resource_id = $2::bigint) THEN 'resource_service'
    ELSE '' END AS reason),
- w AS (SELECT $3::timestamptz AS s, $3::timestamptz + make_interval(mins => p.dur + p.buf) AS e, p.* FROM p),
+ w AS (SELECT $3::timestamptz - make_interval(mins => p.tr) AS s,
+   $3::timestamptz + make_interval(mins => p.dur + p.buf + p.tr) AS e, $3::timestamptz AS vs, p.* FROM p),
  own AS (SELECT 'staff'::text AS kind, $1::bigint AS id UNION ALL SELECT 'resource', $2::bigint WHERE $2::bigint IS NOT NULL),
  ` + liveHitsCTE + `,
  ok AS (SELECT 1 AS one FROM target WHERE reason = '' AND NOT EXISTS (SELECT 1 FROM hit)),
@@ -53,13 +58,13 @@ var phoneBookSQL = `WITH p AS (SELECT s.service_id, s.buffer_after_minutes AS bu
    RETURNING 1),
  b AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, source, status, starts_at, ends_at, payment_mode, deposit_cents,
      paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by)
-   SELECT bid.id, $5::text, COALESCE((SELECT id FROM ex), (SELECT id FROM cl)), $1::bigint, 'phone', 'confirmed', w.s,
-     w.s + make_interval(mins => w.dur), 'none', 0, 0, (SELECT count(*) FROM own) * ((w.dur + w.buf) / 5),
+   SELECT bid.id, $5::text, COALESCE((SELECT id FROM ex), (SELECT id FROM cl)), $1::bigint, 'phone', 'confirmed', w.vs,
+     w.vs + make_interval(mins => w.dur), 'none', 0, 0, (SELECT count(*) FROM own) * ((w.dur + w.buf + 2 * w.tr) / 5),
      (SELECT count(*) FROM c), w.price, $10::text, $9::text
    FROM bid, w RETURNING id, ref, starts_at, ends_at),
  i AS (INSERT INTO sbk_booking_items (booking_id, position, kind, service_id, staff_id, resource_id, starts_at, ends_at,
-     duration_minutes, buffer_after_minutes, price_cents)
-   SELECT b.id, 1, 'service', w.service_id, $1::bigint, $2::bigint, w.s, w.s + make_interval(mins => w.dur), w.dur, w.buf, w.price
+     duration_minutes, buffer_after_minutes, price_cents, travel_minutes)
+   SELECT b.id, 1, 'service', w.service_id, $1::bigint, $2::bigint, w.vs, w.vs + make_interval(mins => w.dur), w.dur, w.buf, w.price, w.tr
    FROM b, w RETURNING 1)
 SELECT jsonb_build_object('reason', (SELECT reason FROM target), 'id', (SELECT id FROM b), 'ref', (SELECT ref FROM b),
   'starts_at', (SELECT starts_at FROM b), 'ends_at', (SELECT ends_at FROM b),
@@ -138,7 +143,7 @@ func servePhoneBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		out = phoneOut{}
 		err = dbJSON(phoneBookSQL, &out, in.StaffID, room, start.Format("2006-01-02T15:04:05Z"), in.ServiceID, ref,
-			strings.TrimSpace(in.Name), strings.TrimSpace(in.Email), in.Phone, r.User.ID, set.Currency)
+			strings.TrimSpace(in.Name), strings.TrimSpace(in.Email), in.Phone, r.User.ID, set.Currency, set.TravelMinutes)
 		if !hostMessageHas(err, "sbk_bookings_ref_key") {
 			break
 		}

@@ -81,6 +81,20 @@ A service that can be booked online has a Book link to `/appointments?service=<i
 
 Search engines: a service page gets `Service` structured data with an offer, and the home page gets your list of services and a Book action, each only when the site does not print one already. The plugin never sets what kind of business you are.
 
+### Visits at the customer's address
+
+A service can be done at the customer's address instead of at your place. On the Services tab set **Where** to "At the customer's address" and edit its **Arrival windows** (up to 6; the defaults are 8am to 12pm and 12pm to 4pm).
+
+- **Areas.** Publish your areas as pages of the type named by `area_type` (`service-area`), each listing the postcode prefixes it covers. The booking page asks for the postcode first. Inside an area it shows "We cover KF1 (Kelford)." and the day's windows; outside, it says so and offers your phone and email. With no area pages, or when they cannot be read, the postcode is not checked and the Status tab says so.
+- **Windows.** The customer picks a window, never a start time. The plugin books the earliest free start inside it, so mornings fill from the front, and the owner sees the start, the window and the postcode on the Day tab. The customer types the address (required) and, if they like, access notes; the owner sees both in the booking detail only.
+- **Travel.** `travel_minutes` is kept free for the person before and after each visit. Two visits in a row are therefore twice that apart: set it to about half the drive to get a single gap. Travel may fall outside working hours; the visit itself may not.
+- **What the customer sees.** The window and the address on the confirmed page, the manage page, the emails and the calendar file (the window is the event's time). Moving a visit offers windows again.
+- **Survey visits.** Make the survey an ordinary free at-customer service and link to it with `/appointments?service=survey`.
+
+### After-visit email
+
+Off by default. Turn on `after_visit_email` and set `review_url`; both are needed. Two hours after a visit ends the client gets one thank-you email with a link to that page, only for visits that ended in the last 3 days (so switching it on does not mail old clients) and only for confirmed, arrived or done visits. It applies to every service.
+
 ## Settings
 
 - `stripe_secret_key`: write-only; the Stripe secret or restricted key, used to open Checkout sessions, charge a no-show fee and refund.
@@ -107,6 +121,10 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `retention_client_months`: a client with no visit for this many months is deleted with its notes and test records; its bookings stay without the client. Audit rows older than this are deleted too. 6 to 120, default 24.
 - `retention_test_months`: test records older than this are deleted. 6 to 120, default 24.
 - `retention_voucher_years`: how long a voucher is kept after its last day (6).
+- `area_type`: the page type whose pages list the postcode prefixes of the areas you visit (`service-area`).
+- `travel_minutes`: minutes kept free before and after each visit at a customer's address. 0 to 240, a multiple of 5, default 30.
+- `after_visit_email`: send the client an email two hours after a visit ends, with a link to leave a review. Off by default; needs `review_url`.
+- `review_url`: the https page where clients leave a review, printed in the after-visit email.
 
 ## Permissions
 
@@ -134,6 +152,7 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | No-show count | to tell the desk about repeated no-shows | same as the client name |
 | Test records (`sbk_test_records`) | read by online booking to skip a test visit; the Clients tab writes them | `retention_test_months` (24) after they were recorded, whether or not the client is still active; also deleted with the client |
 | Notes (`sbk_client_notes`) and the notes of test records | sealed with `data.seal`; shown only on the client record, which is audited | with the client |
+| Visit address, postcode and access notes | to reach the customer at the visit; the access notes are shown only in the booking detail on the admin page | same as the client name: cleared with the client, the booking row stays without them |
 | Mail queue | the address, the kind of mail and the booking it is about; the text is made when it is sent | 30 days after it is sent |
 | Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
@@ -143,6 +162,8 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | Webhook events (`sbk_webhook_events`) | to ignore a message Stripe sends twice; the event id, its type and what was done | 30 days |
 
 The retention job runs hourly with the other upkeep: clients whose last visit is older than `retention_client_months` and who have no booking starting within that time or later are deleted (a past visit never marked done does not keep a client), their bookings kept without client, name, manage secret or Stripe customer and card (so times, status and money stay; the payment rows keep their Stripe payment ids), test records recorded more than `retention_test_months` ago are deleted, and so are audit rows written more than `retention_client_months` ago. Vouchers are deleted `retention_voucher_years` after they expire, with their history. CSV exports leave the site through the owner's browser: they hold names and contact details, so keep them as carefully as the clients. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
+
+The postcode is part of the `/appointments` address while a visit at the customer's address is booked, since the page works without JavaScript; the plugin never logs it, but your host's access log may.
 
 ## Limits
 
@@ -154,6 +175,7 @@ The retention job runs hourly with the other upkeep: clients whose last visit is
 - Paid entries are notes of what the desk took. The plugin does not charge cash, card terminals or vouchers, and a voucher entry does not reduce a voucher balance.
 - A client search shows up to 50 matches; refine it to find others. A record shows the last 50 visits, notes and test records. An export is refused above 10000 rows.
 - "Anyone" picks the first free person in team order (`anyone_rule` `first_free`).
+- A visit at the customer's address holds that one service only (no other service in the same basket), takes up to 6 arrival windows, and cannot use a room.
 - One person does a whole online visit, with at most 4 services. A visit is not split between people, and it never crosses a break in the hours.
 - When the clocks change, a start time that does not exist is not offered and the repeated hour in autumn is offered once. Lengths count elapsed minutes.
 - A test record is matched by email. Someone who knows a client's email can skip the test step, so the desk still checks at the visit.

@@ -22,7 +22,12 @@ var slotProblems = map[string]string{
 	stepGone:    "Something changed with those services. Please choose again.",
 	stepExpired: "The page was open too long. Please pick a time again.",
 	stepUsed:    "This time was already chosen from this page. Pick a time again.",
+	stepAddress: "Please enter the address of the visit (5 to 300 characters) and keep the access notes under 500.",
 }
+
+// onTheirOwn is the problem shown when a visit at the customer's address is
+// chosen together with another service.
+const onTheirOwn = "A visit at your address is booked on its own."
 
 // queryServices reads the service query value: 1 to 4 distinct ids or slugs,
 // comma separated.
@@ -48,8 +53,9 @@ func queryServices(v string) (ids []string, ok bool) {
 type slotGrid struct {
 	Days    []map[string]any
 	Times   []map[string]any
-	Date    string // the selected day, YYYY-MM-DD
-	Minutes int    // length of every visit of the day, 0 with none or when they differ
+	Windows []map[string]any // the arrival windows of the selected day, set for a visit at the customer's address
+	Date    string           // the selected day, YYYY-MM-DD
+	Minutes int              // length of every visit of the day, 0 with none or when they differ
 	Earlier string
 	Later   string
 }
@@ -140,9 +146,31 @@ func buildGrid(in slots.Input, set settings, start, today time.Time, date string
 	return g
 }
 
+// windowRows are the arrival windows of the selected day: the label and the
+// index the form posts, and whether no start of the day lies in the window
+// (a full window is shown disabled).
+func windowRows(in slots.Input, day time.Time, ws []slots.Window) []map[string]any {
+	daySlots := slots.Day(in, day)
+	rows := make([]map[string]any, 0, len(ws))
+	for i, w := range ws {
+		rows = append(rows, map[string]any{"value": strconv.Itoa(i), "label": w.Label,
+			"full": len(slots.InWindow(daySlots, w, in.Loc)) == 0})
+	}
+	return rows
+}
+
 // slotsHref is a link to the slots page.
 func slotsHref(services []string, staff, date, step string) string {
+	return slotsHrefIn(services, staff, date, step, "")
+}
+
+// slotsHrefIn is slotsHref that keeps the postcode of a visit at the
+// customer's address.
+func slotsHrefIn(services []string, staff, date, step, postcode string) string {
 	q := holdQuery(services, staff, date, step)
+	if postcode != "" {
+		q.Set(qPostcode, postcode)
+	}
 	if len(q) == 0 {
 		return pathSlots
 	}
@@ -208,6 +236,13 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	if !onlineBookable(avail.Services) {
 		return notice(p, set, "call", "", "")
 	}
+	customer := false
+	for _, s := range avail.Services {
+		customer = customer || s.Location == locCustomer
+	}
+	if customer && len(avail.Services) > 1 {
+		return placeChoose(p, set, avail.Catalog, onTheirOwn)
+	}
 	key, err := hmacSecret()
 	if err != nil {
 		return notice(p, set, "error", "", "")
@@ -217,14 +252,43 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	if staffID != 0 {
 		staffValue = strconv.FormatInt(staffID, 10)
 	}
+	postcode, coverLine := "", ""
+	if customer {
+		raw := capRunes(p.Query[qPostcode], 20)
+		cov := checkCoverage(set, raw)
+		switch {
+		case p.Query[qStep] == stepOutside || cov.Clean != "" && !cov.OK:
+			return outsideNotice(p, set, cov.Clean, slotsHref(canon, staffValue, "", ""))
+		case cov.Clean == "":
+			return placeBlock(p, "sbk_slots", postcodeStep(canon, avail.Services[0].Name, staffValue, problem))
+		}
+		postcode = cov.Clean
+		if cov.Active {
+			coverLine = "We cover " + cov.Prefix + " (" + cov.Area + ")."
+		}
+	}
 	grid := buildGrid(avail.input(set, staffID), set, start, today, date, time.Time{}, func(day string) string {
-		return slotsHref(canon, staffValue, day, "")
+		return slotsHrefIn(canon, staffValue, day, "", postcode)
 	})
 
 	c := map[string]any{
 		"steps": flowSteps(1, false), "action": routePrefix + routeHold, "service_ids": canon,
 		"ft": formToken(key), "date": grid.Date, "days": grid.Days, "times": grid.Times,
-		"people": peopleLinks(avail.People, staffID, canon, grid.Date),
+		"people": peopleLinks(avail.People, staffID, canon, grid.Date, postcode),
+	}
+	if customer {
+		delete(c, "times") // the customer sees windows, never start times
+		if len(grid.Times) > 0 {
+			day, _ := parseDate(grid.Date)
+			c["windows"] = windowRows(avail.input(set, staffID), day, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
+		}
+		c["postcode"], c["reminder"] = postcode, reminderText(set.ReminderHours)
+		if d, ok := parseDate(grid.Date); ok {
+			c["day_label"] = d.Format("Mon 2")
+		}
+		if coverLine != "" {
+			c["coverage"] = coverLine
+		}
 	}
 	if staffValue != "" {
 		c["staff"] = staffValue
@@ -269,7 +333,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 		}
 	}
 	c["services"] = lines
-	if len(canon) < maxServices {
+	if len(canon) < maxServices && !customer {
 		var add []map[string]any
 		for _, e := range offeredEntries(avail.Catalog) {
 			if !chosen[e.ID] {
@@ -285,13 +349,40 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 
 // peopleLinks is Anyone and the people who do every chosen service, each a
 // link that keeps the services and the day.
-func peopleLinks(people []availPerson, chosen int64, services []string, date string) []map[string]any {
-	out := []map[string]any{{"name": "Anyone", "href": slotsHref(services, "", date, ""), "current": chosen == 0}}
+func peopleLinks(people []availPerson, chosen int64, services []string, date, postcode string) []map[string]any {
+	out := []map[string]any{{"name": "Anyone", "href": slotsHrefIn(services, "", date, "", postcode), "current": chosen == 0}}
 	for _, pe := range people {
-		out = append(out, map[string]any{"name": pe.Name, "href": slotsHref(services, strconv.FormatInt(pe.ID, 10), date, ""),
+		out = append(out, map[string]any{"name": pe.Name, "href": slotsHrefIn(services, strconv.FormatInt(pe.ID, 10), date, "", postcode),
 			"current": chosen == pe.ID})
 	}
 	return out
+}
+
+// postcodeStep is the content of the step that asks for the postcode of a
+// visit at the customer's address.
+func postcodeStep(services []string, name, staff, problem string) map[string]any {
+	form := map[string]any{"action": pathSlots, "service": strings.Join(services, ","), "service_name": name}
+	if staff != "" {
+		form["staff"] = staff
+	}
+	c := map[string]any{"steps": flowSteps(1, false), "postcode_form": form}
+	if problem != "" {
+		c["problem"] = problem
+	}
+	return c
+}
+
+// outsideNotice tells a customer outside every published area to ask for a
+// call back. Only the outward half of the postcode is shown.
+func outsideNotice(p sdk.PageContext, set settings, clean, back string) sdk.PageContext {
+	text := ""
+	if o := outward(clean); o != "" {
+		text = "Sorry, " + o + " is outside the areas we cover."
+		if set.ContactEmail == "" && telDigits(set.Phone) == "" {
+			text += " Ask us to call you back."
+		}
+	}
+	return noticeWith(p, set, "outside_area", back, "Try another postcode", text)
 }
 
 // chooseServices is the page with no service chosen yet: the menu as links.
@@ -301,6 +392,22 @@ func chooseServices(p sdk.PageContext, set settings, problem string) sdk.PageCon
 		return notice(p, set, "error", "", "")
 	}
 	return placeChoose(p, set, out.Catalog, problem)
+}
+
+// serviceSummaries are the one-line descriptions of the service entries by
+// id. A failed read gives none: the list is shown without them.
+func serviceSummaries() map[string]string {
+	out := map[string]string{}
+	entries, err := listEntries(serviceSchema)
+	if err != nil {
+		return out
+	}
+	for _, e := range entries {
+		if s, _ := e.Attributes["summary"].(string); strings.TrimSpace(s) != "" {
+			out[e.ID] = clip(strings.TrimSpace(s), 160)
+		}
+	}
+	return out
 }
 
 // offeredEntries drops the services that take a payment while the Stripe keys
@@ -350,12 +457,19 @@ func placeChoose(p sdk.PageContext, set settings, catalog []catalogEntry, proble
 	if len(catalog) == 0 {
 		return notice(p, set, "no_services", "", "")
 	}
+	summaries := serviceSummaries()
 	list := make([]map[string]any, 0, len(catalog))
+	visits := false
 	for _, e := range catalog {
-		list = append(list, map[string]any{"name": e.Name, "minutes_text": minutesText(e.Minutes),
-			"href": slotsHref([]string{e.ID}, "", "", "")})
+		visits = visits || e.Location == locCustomer
+		meta := minutesText(e.Minutes)
+		if e.PriceCents != nil && *e.PriceCents > 0 {
+			meta += " · " + moneyLabel(*e.PriceCents, set.Currency)
+		}
+		list = append(list, map[string]any{"id": e.ID, "name": e.Name, "minutes_text": minutesText(e.Minutes),
+			"description": summaries[e.ID], "meta": meta, "href": slotsHref([]string{e.ID}, "", "", "")})
 	}
-	c := map[string]any{"steps": flowSteps(1, false), "choose": list}
+	c := map[string]any{"steps": flowSteps(1, false), "choose": list, "choose_action": pathSlots, "ask_postcode": visits}
 	if problem != "" {
 		c["problem"] = problem
 	}

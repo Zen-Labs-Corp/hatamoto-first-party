@@ -110,7 +110,7 @@ func TestScaffoldTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
 	for _, f := range files {
 		switch f {
-		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql":
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql", "migrations/007_visits.sql":
 		default:
 			t.Errorf("unexpected migration %s (002 belongs to other parts)", f)
 		}
@@ -231,6 +231,30 @@ func TestDeskTables(t *testing.T) {
 	}
 	if strings.Contains(text, "DROP ") || strings.Contains(text, "ALTER TABLE") {
 		t.Error("006 must only add")
+	}
+}
+
+// TestVisitTables: 007 only alters and indexes; every visit column exists.
+func TestVisitTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/007_visits.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, bad := range []string{"CREATE TABLE", "CREATE FUNCTION", "CREATE TRIGGER", "DROP "} {
+		if strings.Contains(text, bad) {
+			t.Errorf("007 must only alter and index, found %q", bad)
+		}
+	}
+	for _, col := range []string{
+		"ADD COLUMN location text", "ADD COLUMN arrival_windows jsonb", "ADD COLUMN travel_minutes int",
+		"ADD COLUMN visit jsonb", "ADD COLUMN address text", "ADD COLUMN postcode text", "ADD COLUMN access_notes text",
+		"ADD COLUMN window_starts_at timestamptz", "ADD COLUMN window_ends_at timestamptz",
+		"ADD COLUMN after_visit_queued_at timestamptz", "CREATE INDEX sbk_bookings_after_visit_idx ",
+	} {
+		if !strings.Contains(text, col) {
+			t.Errorf("007 lacks %q", col)
+		}
 	}
 }
 

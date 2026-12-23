@@ -48,6 +48,20 @@ func decimalAmount(cents int64, cur string) string {
 	return s
 }
 
+// moneyLabel is a price for a client page: "£245" with a known symbol, else
+// "245 CHF".
+func moneyLabel(cents int64, cur string) string {
+	switch cur {
+	case "GBP":
+		return "£" + plainAmount(cents, cur)
+	case "EUR":
+		return "€" + plainAmount(cents, cur)
+	case "USD":
+		return "$" + plainAmount(cents, cur)
+	}
+	return plainAmount(cents, cur) + " " + cur
+}
+
 // plainAmount is a price as the menu shows it: "68" when whole, "38.50"
 // otherwise, no currency code.
 func plainAmount(cents int64, cur string) string {

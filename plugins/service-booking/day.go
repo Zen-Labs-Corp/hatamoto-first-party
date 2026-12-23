@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -14,25 +16,27 @@ const maxDayItems = 300
 // blocks, time off (people only) and live holds. Instants are returned as
 // they are; Go converts them to local times.
 func dayItemsSQL(kind, id string) string {
-	itemFilter, detail := "bi.staff_id = "+id, `sv.name || COALESCE(' · ' || r.name, '')`
-	timeOff := `UNION ALL SELECT 'time_off', o.id, o.starts_at, o.ends_at, 0, '', '', ''
+	itemFilter, detail, travel := "bi.staff_id = "+id, `sv.name || COALESCE(' · ' || r.name, '')`, "bi.travel_minutes"
+	timeOff := `UNION ALL SELECT 'time_off', o.id, o.starts_at, o.ends_at, 0, '', '', '', '', NULL, NULL, 0
      FROM sbk_time_off o WHERE o.staff_id = ` + id + ` AND o.starts_at < $2::timestamptz AND o.ends_at > $1::timestamptz`
 	if kind == "resource" {
-		itemFilter, detail, timeOff = "bi.resource_id = "+id, `sv.name || ' · ' || p.name`, ""
+		itemFilter, detail, timeOff, travel = "bi.resource_id = "+id, `sv.name || ' · ' || p.name`, "", "0"
 	}
 	return `COALESCE((SELECT jsonb_agg(to_jsonb(u) ORDER BY u.starts_at, u.kind, u.id) FROM (
    SELECT * FROM (
     SELECT 'booking' AS kind, b.id, bi.starts_at, bi.ends_at, bi.buffer_after_minutes, COALESCE(c.name, '') AS label,
-        ` + detail + ` AS detail, b.status
+        ` + detail + ` AS detail, b.status,
+        b.postcode, b.window_starts_at, b.window_ends_at, ` + travel + ` AS travel_minutes
       FROM sbk_booking_items bi JOIN sbk_bookings b ON b.id = bi.booking_id
         JOIN sbk_services sv ON sv.service_id = bi.service_id JOIN sbk_staff p ON p.id = bi.staff_id
         LEFT JOIN sbk_resources r ON r.id = bi.resource_id LEFT JOIN sbk_clients c ON c.id = b.client_id
       WHERE ` + itemFilter + ` AND b.status NOT IN ('cancelled', 'expired')
-        AND bi.starts_at < $2::timestamptz AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes) > $1::timestamptz
-    UNION ALL SELECT 'block', k.id, k.starts_at, k.ends_at, 0, k.note, '', ''
+        AND bi.starts_at - make_interval(mins => ` + travel + `) < $2::timestamptz
+          AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes + ` + travel + `) > $1::timestamptz
+    UNION ALL SELECT 'block', k.id, k.starts_at, k.ends_at, 0, k.note, '', '', '', NULL, NULL, 0
       FROM sbk_blocks k WHERE k.owner_kind = '` + kind + `' AND k.owner_id = ` + id + ` AND k.starts_at < $2::timestamptz AND k.ends_at > $1::timestamptz
     ` + timeOff + `
-    UNION ALL SELECT 'hold', x.hold_id, x.s, x.e, 0, '', '', ''
+    UNION ALL SELECT 'hold', x.hold_id, x.s, x.e, 0, '', '', '', '', NULL, NULL, 0
       FROM (SELECT hold_id, min(cell_start) AS s, max(cell_start) + interval '5 minutes' AS e FROM sbk_cells
         WHERE owner_kind = '` + kind + `' AND owner_id = ` + id + ` AND hold_id IS NOT NULL AND booking_id IS NULL AND block_id IS NULL
           AND expires_at > now() AND cell_start >= $1::timestamptz AND cell_start < $2::timestamptz GROUP BY hold_id) x
@@ -43,14 +47,15 @@ func dayItemsSQL(kind, id string) string {
 // block or time off in [$1, $2). Such an owner keeps its column even when it
 // is no longer active or bookable, so its appointments stay reachable.
 func dayBusySQL(kind, id string) string {
-	itemFilter, timeOff := "bi.staff_id = "+id, ` OR EXISTS (SELECT 1 FROM sbk_time_off o WHERE o.staff_id = `+id+
+	itemFilter, travel, timeOff := "bi.staff_id = "+id, "bi.travel_minutes", ` OR EXISTS (SELECT 1 FROM sbk_time_off o WHERE o.staff_id = `+id+
 		` AND o.starts_at < $2::timestamptz AND o.ends_at > $1::timestamptz)`
 	if kind == "resource" {
-		itemFilter, timeOff = "bi.resource_id = "+id, ""
+		itemFilter, travel, timeOff = "bi.resource_id = "+id, "0", ""
 	}
 	return `(EXISTS (SELECT 1 FROM sbk_booking_items bi JOIN sbk_bookings b ON b.id = bi.booking_id
       WHERE ` + itemFilter + ` AND b.status NOT IN ('cancelled', 'expired')
-        AND bi.starts_at < $2::timestamptz AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes) > $1::timestamptz)
+        AND bi.starts_at - make_interval(mins => ` + travel + `) < $2::timestamptz
+          AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes + ` + travel + `) > $1::timestamptz)
     OR EXISTS (SELECT 1 FROM sbk_blocks k WHERE k.owner_kind = '` + kind + `' AND k.owner_id = ` + id + `
       AND k.starts_at < $2::timestamptz AND k.ends_at > $1::timestamptz)` + timeOff + `)`
 }
@@ -74,6 +79,12 @@ type dayItemIn struct {
 	Label    string `json:"label"`
 	Detail   string `json:"detail"`
 	Status   string `json:"status"`
+	Postcode string `json:"postcode"`
+	// WindowStartsAt and WindowEndsAt are the arrival window promised to the
+	// customer, empty when the booking has none.
+	WindowStartsAt string `json:"window_starts_at"`
+	WindowEndsAt   string `json:"window_ends_at"`
+	Travel         int    `json:"travel_minutes"`
 }
 
 type dayOwnerIn struct {
@@ -95,14 +106,20 @@ type dayHourOut struct {
 }
 
 type dayItem struct {
-	Kind      string `json:"kind"`
-	ID        int64  `json:"id"`
-	Start     string `json:"start"`
-	End       string `json:"end"`
-	Buffer    int    `json:"buffer_after_minutes"`
-	Label     string `json:"label"`
-	Detail    string `json:"detail"`
-	Status    string `json:"status,omitempty"`
+	Kind   string `json:"kind"`
+	ID     int64  `json:"id"`
+	Start  string `json:"start"`
+	End    string `json:"end"`
+	Buffer int    `json:"buffer_after_minutes"`
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
+	Status string `json:"status,omitempty"`
+	// Window is the short local arrival window ("8-12"), Postcode the visit's
+	// and Travel the minutes kept free before and after it; all empty for a
+	// visit at the business.
+	Window    string `json:"window,omitempty"`
+	Postcode  string `json:"postcode,omitempty"`
+	Travel    int    `json:"travel_minutes,omitempty"`
 	BookingID *int64 `json:"booking_id,omitempty"`
 	BlockID   *int64 `json:"block_id,omitempty"`
 	TimeOffID *int64 `json:"time_off_id,omitempty"`
@@ -146,6 +163,8 @@ func dayItems(in []dayItemIn, from, to time.Time, loc *time.Location) []dayItem 
 		switch it.Kind {
 		case "booking":
 			d.BookingID = &id
+			d.Postcode, d.Travel = it.Postcode, it.Travel
+			d.Window = shortWindow(it.WindowStartsAt, it.WindowEndsAt, loc)
 		case "block":
 			d.BlockID = &id
 			if d.Label == "" {
@@ -160,6 +179,24 @@ func dayItems(in []dayItemIn, from, to time.Time, loc *time.Location) []dayItem 
 		out = append(out, d)
 	}
 	return out
+}
+
+// shortWindow is the local arrival window as "8-12" or "8:30-12"; "" when
+// either instant is missing or unreadable.
+func shortWindow(from, to string, loc *time.Location) string {
+	s, err1 := time.Parse(time.RFC3339, from)
+	e, err2 := time.Parse(time.RFC3339, to)
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	clock := func(t time.Time) string {
+		l := t.In(loc)
+		if l.Minute() == 0 {
+			return strconv.Itoa(l.Hour())
+		}
+		return fmt.Sprintf("%d:%02d", l.Hour(), l.Minute())
+	}
+	return clock(s) + "-" + clock(e)
 }
 
 func dayOwners(in []dayOwnerIn, from, to time.Time, loc *time.Location) []dayOwner {

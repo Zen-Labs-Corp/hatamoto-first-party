@@ -163,7 +163,13 @@ func TestContractScaffoldRoutes(t *testing.T) {
 func TestContractScaffoldSettings(t *testing.T) {
 	props := loadManifest(t).Settings.Properties
 	want := map[string]bool{}
-	for _, r := range scaffoldRows(contractSection(t, "8")) {
+	var rows [][]string
+	for _, r := range contractRows(contractSection(t, "8")) {
+		if r[2] == "scaffold" || r[2] == "visits" {
+			rows = append(rows, r)
+		}
+	}
+	for _, r := range rows {
 		key := unquote(r[0])
 		want[key] = true
 		p, ok := props[key]
@@ -179,6 +185,10 @@ func TestContractScaffoldSettings(t *testing.T) {
 		case strings.HasPrefix(v, `"`):
 			if p.Default != strings.Trim(v, `"`) {
 				t.Errorf("%s default = %v, want %s", key, p.Default, v)
+			}
+		case v == "false":
+			if p.Default != false {
+				t.Errorf("%s default = %v, want false", key, p.Default)
 			}
 		default:
 			var n float64
@@ -293,7 +303,7 @@ func TestContractScaffoldColumns(t *testing.T) {
 	}
 	files, _ := os.ReadDir("migrations")
 	for _, f := range files {
-		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" && n != "005_vouchers.sql" && n != "006_desk.sql" {
+		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" && n != "005_vouchers.sql" && n != "006_desk.sql" && n != "007_visits.sql" {
 			t.Errorf("unexpected migration %s (002 belongs to other parts)", n)
 		}
 	}

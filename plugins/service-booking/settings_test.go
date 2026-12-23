@@ -143,6 +143,50 @@ func TestSettingsBookingClamps(t *testing.T) {
 	}
 }
 
+func TestSettingsVisitDefaults(t *testing.T) {
+	newFakeHost(t)
+	s := loadSettings()
+	if s.AreaType != "service-area" || s.TravelMinutes != 30 || s.AfterVisitEmail || s.ReviewURL != "" {
+		t.Errorf("defaults = %+v", s)
+	}
+}
+
+func TestSettingsVisitClamps(t *testing.T) {
+	cases := []struct {
+		name, json string
+		ok         func(settings) bool
+	}{
+		{"area ok", `{"area_type":"coverage-zone"}`, func(s settings) bool { return s.AreaType == "coverage-zone" }},
+		{"area upper", `{"area_type":"Area"}`, func(s settings) bool { return s.AreaType == "service-area" }},
+		{"area digit first", `{"area_type":"1area"}`, func(s settings) bool { return s.AreaType == "service-area" }},
+		{"area empty", `{"area_type":""}`, func(s settings) bool { return s.AreaType == "service-area" }},
+		{"area long", `{"area_type":"a` + strings.Repeat("b", 63) + `"}`, func(s settings) bool { return s.AreaType == "service-area" }},
+		{"travel zero", `{"travel_minutes":0}`, func(s settings) bool { return s.TravelMinutes == 0 }},
+		{"travel 45", `{"travel_minutes":45}`, func(s settings) bool { return s.TravelMinutes == 45 }},
+		{"travel rounds down", `{"travel_minutes":47}`, func(s settings) bool { return s.TravelMinutes == 45 }},
+		{"travel max", `{"travel_minutes":240}`, func(s settings) bool { return s.TravelMinutes == 240 }},
+		{"travel over", `{"travel_minutes":241}`, func(s settings) bool { return s.TravelMinutes == 30 }},
+		{"travel negative", `{"travel_minutes":-5}`, func(s settings) bool { return s.TravelMinutes == 30 }},
+		{"email on", `{"after_visit_email":true}`, func(s settings) bool { return s.AfterVisitEmail }},
+		{"review https", `{"review_url":"https://reviews.example/kelford"}`, func(s settings) bool { return s.ReviewURL == "https://reviews.example/kelford" }},
+		{"review http", `{"review_url":"http://reviews.example/kelford"}`, func(s settings) bool { return s.ReviewURL == "" }},
+		{"review relative", `{"review_url":"/reviews"}`, func(s settings) bool { return s.ReviewURL == "" }},
+		{"review no host", `{"review_url":"https://"}`, func(s settings) bool { return s.ReviewURL == "" }},
+		{"review script", `{"review_url":"javascript:alert(1)"}`, func(s settings) bool { return s.ReviewURL == "" }},
+		{"review long", `{"review_url":"https://reviews.example/` + strings.Repeat("a", 500) + `"}`, func(s settings) bool { return s.ReviewURL == "" }},
+		{"review space", `{"review_url":"https://reviews.example/a b"}`, func(s settings) bool { return s.ReviewURL == "" }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFakeHost(t)
+			h.settings = c.json
+			if s := loadSettings(); !c.ok(s) {
+				t.Errorf("%s -> %+v", c.json, s)
+			}
+		})
+	}
+}
+
 func TestVoucherSettings(t *testing.T) {
 	h := newFakeHost(t)
 	s := loadSettings()

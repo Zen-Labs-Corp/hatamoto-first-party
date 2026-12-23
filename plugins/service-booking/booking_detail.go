@@ -10,6 +10,8 @@ import (
 const bookingDetailSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'status', b.status, 'source', b.source,
    'starts_at', b.starts_at, 'ends_at', b.ends_at, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
    'paid_cents', b.paid_cents, 'total_cents', b.total_cents, 'currency', b.currency,
+   'location', b.location, 'address', b.address, 'postcode', b.postcode, 'access_notes', b.access_notes,
+   'window_starts_at', b.window_starts_at, 'window_ends_at', b.window_ends_at,
    'staff', (SELECT jsonb_build_object('id', p.id, 'name', p.name) FROM sbk_staff p WHERE p.id = b.staff_id),
    'client', (SELECT jsonb_build_object('id', c.id, 'name', c.name, 'email', c.email, 'phone', c.phone,
        'no_show_count', c.no_show_count) FROM sbk_clients c WHERE c.id = b.client_id),
@@ -52,7 +54,16 @@ type bookingView struct {
 	Paid        int64  `json:"paid_cents"`
 	Total       int64  `json:"total_cents"`
 	Currency    string `json:"currency"`
-	Staff       *struct {
+	// The visit: Location is at_business or at_customer; Window is "8am to 12pm"
+	// when the booking has an arrival window.
+	Location       string  `json:"location"`
+	Address        string  `json:"address"`
+	Postcode       string  `json:"postcode"`
+	AccessNotes    string  `json:"access_notes"`
+	WindowStartsAt *string `json:"window_starts_at"`
+	WindowEndsAt   *string `json:"window_ends_at"`
+	Window         string  `json:"window,omitempty"`
+	Staff          *struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"staff"`
@@ -95,6 +106,13 @@ func serveBookingGet(r sdk.HTTPRequest) sdk.HTTPResponse {
 	loc := loadSettings().Loc
 	if s, err := time.Parse(time.RFC3339, b.StartsAt); err == nil {
 		b.Date = s.In(loc).Format(dateLayout)
+	}
+	if b.WindowStartsAt != nil && b.WindowEndsAt != nil {
+		ws, err1 := time.Parse(time.RFC3339, *b.WindowStartsAt)
+		we, err2 := time.Parse(time.RFC3339, *b.WindowEndsAt)
+		if err1 == nil && err2 == nil {
+			b.Window = windowText(ws, we, loc)
+		}
 	}
 	b.Start, b.End = localClock(b.StartsAt, loc), localClock(b.EndsAt, loc)
 	if b.Items == nil {

@@ -70,7 +70,7 @@ func TestPageSlotsBadServiceShowsTheList(t *testing.T) {
 	pageHost(t, `{}`, true, func(c call) (string, error) {
 		if strings.Contains(c.sql, "'catalog'") {
 			sawCatalog = true
-			return `{"catalog":[{"id":"cut","name":"Cut","minutes":60},{"id":"colour","name":"Root colour","minutes":90}]}`, nil
+			return `{"catalog":[{"id":"cut","name":"Cut","minutes":60},{"id":"colour","name":"Root colour","minutes":90,"price_cents":4500}]}`, nil
 		}
 		return `null`, nil
 	})
@@ -83,7 +83,7 @@ func TestPageSlotsBadServiceShowsTheList(t *testing.T) {
 			continue
 		}
 		list, _ := b.Content["choose"].([]map[string]any)
-		if len(list) != 2 || list[1]["href"] != "/appointments?service=colour" || list[1]["minutes_text"] != "1 h 30" || b.Content["problem"] == nil {
+		if len(list) != 2 || list[1]["href"] != "/appointments?service=colour" || list[1]["minutes_text"] != "1 h 30" || list[1]["meta"] != "1 h 30 · €45" || list[1]["id"] != "colour" || b.Content["ask_postcode"] != false || b.Content["problem"] == nil {
 			t.Errorf("%q: content = %+v", bad, b.Content)
 		}
 	}

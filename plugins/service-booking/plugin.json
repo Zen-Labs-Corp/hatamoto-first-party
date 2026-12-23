@@ -1,6 +1,6 @@
 {
   "name": "service-booking",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "sdk": "^0.30",
   "description": "Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.",
   "permissions": [
@@ -15,7 +15,7 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature"],
   "page_paths": ["/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"],
-  "page_query": ["service", "staff", "date", "t", "step"],
+  "page_query": ["service", "staff", "date", "t", "step", "postcode"],
   "funcs": ["price_line", "bookable", "staff_line", "menu", "team"],
   "ui": { "title": "Appointments", "roles": ["owner", "editor"] },
   "routes": [
@@ -286,6 +286,35 @@
         "default": 6,
         "minimum": 1,
         "maximum": 10
+      },
+      "area_type": {
+        "type": "string",
+        "title": "Service area page type",
+        "description": "The page type whose pages list the postcode prefixes of the areas you visit. Used by visits at the customer's address.",
+        "default": "service-area",
+        "maxLength": 63
+      },
+      "travel_minutes": {
+        "type": "integer",
+        "title": "Travel (minutes)",
+        "description": "Minutes kept free before and after each visit at a customer's address.",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 240,
+        "multipleOf": 5
+      },
+      "after_visit_email": {
+        "type": "boolean",
+        "title": "Send an after-visit email",
+        "description": "Email the client two hours after a visit ends, with a link to leave a review. Needs a review link.",
+        "default": false
+      },
+      "review_url": {
+        "type": "string",
+        "title": "Review link",
+        "description": "The https page where clients can leave a review. Printed in the after-visit email.",
+        "default": "",
+        "maxLength": 500
       }
     }
   }

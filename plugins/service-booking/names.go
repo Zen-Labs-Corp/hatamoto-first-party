@@ -21,11 +21,12 @@ const (
 
 // Query keys of the pages.
 const (
-	qService = "service"
-	qStaff   = "staff"
-	qDate    = "date"
-	qToken   = "t"
-	qStep    = "step"
+	qService  = "service"
+	qStaff    = "staff"
+	qDate     = "date"
+	qToken    = "t"
+	qStep     = "step"
+	qPostcode = "postcode"
 )
 
 // Steps: the notice a redirect asks the page to show.
@@ -38,6 +39,8 @@ const (
 	stepBusy    = "busy"
 	stepGone    = "gone"
 	stepFix     = "fix"
+	stepOutside = "outside" // the postcode is outside the published areas
+	stepAddress = "address" // the address of a visit is missing or too long
 	stepTest    = "test"
 
 	stepMoved     = "moved"     // the manage page confirms a move
@@ -61,6 +64,7 @@ const (
 	mailChanged      = "changed"
 	mailCancelled    = "cancelled"
 	mailOwner        = "owner_notice"
+	mailAfterVisit   = "after_visit"
 )
 
 const (

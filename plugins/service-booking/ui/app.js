@@ -21,6 +21,7 @@ const STRINGS = {
   saved: "Saved.", booked: "Booked.", blocked: "Time blocked.", removed: "Removed.", added: "Added.",
   service: "Service", person: "Person", room: "Room", noRoom: "No room", date: "Date", start: "Start", from: "From", to: "To",
   note: "Note", name: "Name", email: "Email", phone: "Phone", firstDay: "First day", lastDay: "Last day",
+  window: "Arrival window", address: "Address", postcode: "Postcode", accessNotes: "Access notes",
   ref: "Reference", client: "Client", times: "Time", status: "Status",
   noStaff: "No people yet. Add a team-member page, or add a person on the Team tab.",
   noServices: "No services yet. Add a service page and it appears here.",
@@ -37,6 +38,8 @@ const STRINGS = {
   depositPercent: "Deposit percent", depositAmount: "Or fixed deposit", noShowFee: "No-show fee", bookableOnline: "Bookable online",
   needsTest: "Needs a test visit", noTest: "No test visit", leadHours: "Test at least (hours) before", validDays: "Test valid (days)",
   minutes: "Minutes", price: "Price", sameAsPage: "as page",
+  where: "Where", atBusiness: "At your place", atCustomer: "At the customer's address",
+  arrivalWindows: "Arrival windows", windowLabel: "Label", windowFrom: "From", windowTo: "To", addWindow: "Add window", removeWindow: "Remove",
   statusHint: "Team and services come from your Team and Services pages.",
   payOnline: "Online payment: ", payTest: "Stripe test mode", payLive: "Stripe live mode", payOff: "not set up",
   upcoming: "Upcoming bookings", liveHolds: "Held slots", roomCount: "Rooms", linked: "has a page", unlinked: "no page",
@@ -166,11 +169,24 @@ function dateLabel(iso) {
 
 function itemLabel(item) {
   switch (item.kind) {
-    case "booking": return item.detail ? `${item.label}${DOT}${item.detail}` : item.label;
+    case "booking": return [item.label, item.window, item.postcode, item.detail].filter(Boolean).join(DOT);
     case "block": return !item.label || item.label === "Blocked" ? "Blocked" : `Blocked: ${item.label}`;
     case "time_off": return "Off";
     default: return "Held";
   }
+}
+
+// travelBars is the stretches of travel kept free before and after a visit, as
+// clock spans clipped to the day range; the one after starts behind the buffer.
+function travelBars(it, range) {
+  const travel = it.travel_minutes || 0;
+  if (travel <= 0) return [];
+  const lo = clockToMin(range.start);
+  const hi = clockToMin(range.end);
+  const start = clockToMin(it.start);
+  const afterFrom = clockToMin(it.end) + (it.buffer_after_minutes || 0);
+  const spans = [[Math.max(lo, start - travel), start], [afterFrom, Math.min(hi, afterFrom + travel)]];
+  return spans.filter(([a, b]) => b > a).map(([a, b]) => ({ start: minToClock(a), end: minToClock(b) }));
 }
 
 // durationText is "45 min", "1 h" or "1 h 30".
@@ -791,6 +807,7 @@ function dayGrid(columns, detail, reload) {
       b.append(node);
       const bufferEnd = Math.min(1440, clockToMin(it.end) + (it.buffer_after_minutes || 0));
       if (bufferEnd > clockToMin(it.end) && bufferEnd <= clockToMin(range.end)) b.append(place(el("div", { className: "buffer" }, ""), it.end, minToClock(bufferEnd)));
+      for (const t of travelBars(it, range)) b.append(place(el("div", { className: "travel" }, ""), t.start, t.end));
     }
     cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: columnHead(c) }), b));
   }
@@ -828,6 +845,12 @@ async function showBooking(id, detail) {
   field(STRINGS.ref, b.ref);
   field(STRINGS.times, `${b.date} ${b.start}-${b.end}`);
   field(STRINGS.status, `${b.status} (${b.source})`);
+  if (b.window) field(STRINGS.window, b.window);
+  if (b.location === "at_customer") {
+    field(STRINGS.address, b.address);
+    field(STRINGS.postcode, b.postcode);
+    if (b.access_notes) field(STRINGS.accessNotes, b.access_notes);
+  }
   for (const it of b.items) {
     field(STRINGS.service, `${it.service_name}, ${it.staff_name}${it.resource_name ? `${DOT}${it.resource_name}` : ""}`);
   }
@@ -1060,6 +1083,41 @@ async function openServices() {
   $("#panel-services").replaceChildren(...out);
 }
 
+const MAX_WINDOWS = 6;
+
+// visitRules is the where-part of a service save: the location, and for a
+// visit at the customer's address its arrival windows (blank rows dropped).
+function visitRules(location, windows) {
+  if (location !== "at_customer") return { location: "at_business", arrival_windows: [] };
+  const rows = windows.map((w) => ({ label: w.label.trim(), start: w.start.trim(), end: w.end.trim() }));
+  return { location, arrival_windows: rows };
+}
+
+// windowEditor lists the windows of a service with add and remove; rows()
+// reads them back.
+function windowEditor(initial, dis) {
+  const box = el("div", { className: "windows" });
+  const rows = [];
+  const add = (w) => {
+    const row = {
+      label: el("input", { type: "text", maxLength: 40, value: w.label, placeholder: STRINGS.windowLabel, disabled: dis }),
+      start: el("input", { type: "text", value: w.start, size: 5, placeholder: "08:00", disabled: dis }),
+      end: el("input", { type: "text", value: w.end, size: 5, placeholder: "12:00", disabled: dis }),
+    };
+    row.node = el("div", { className: "row" }, row.label, labelled(STRINGS.windowFrom, row.start), labelled(STRINGS.windowTo, row.end),
+      dis ? "" : button(STRINGS.removeWindow, () => { rows.splice(rows.indexOf(row), 1); box.replaceChildren(...rows.map((r) => r.node), more); }));
+    rows.push(row);
+  };
+  const more = dis ? "" : button(STRINGS.addWindow, () => {
+    if (rows.length >= MAX_WINDOWS) return;
+    add({ label: "", start: "", end: "" });
+    box.replaceChildren(...rows.map((r) => r.node), more);
+  });
+  for (const w of initial) add(w);
+  box.replaceChildren(...rows.map((r) => r.node), more);
+  return { node: box, rows: () => rows.map((r) => ({ label: r.label.value, start: r.start.value, end: r.end.value })) };
+}
+
 function serviceCard(s, all, rooms, staff, defaults) {
   const dis = !isOwner();
   const roomBoxes = rooms.map((r) => ({ r, box: el("input", { type: "checkbox", checked: s.resource_ids.includes(r.id), disabled: dis }) }));
@@ -1084,6 +1142,13 @@ function serviceCard(s, all, rooms, staff, defaults) {
   const lead = el("input", { type: "number", min: 0, max: 720, value: s.requires_lead_hours === null ? "" : String(s.requires_lead_hours), placeholder: `${defaults.test_lead_hours}`, disabled: dis });
   const valid = el("input", { type: "number", min: 1, max: 730, value: s.requires_valid_days === null ? "" : String(s.requires_valid_days), placeholder: `${defaults.test_valid_days}`, disabled: dis });
 
+  const where = select([["at_business", STRINGS.atBusiness], ["at_customer", STRINGS.atCustomer]], s.location || "at_business");
+  where.disabled = dis;
+  const windows = windowEditor(s.arrival_windows || [], dis);
+  const syncWhere = () => { windows.node.hidden = where.value !== "at_customer"; };
+  where.addEventListener("change", syncWhere);
+  syncWhere();
+
   const line = (label, ...controls) => el("div", { className: "row" }, el("strong", { textContent: label }), ...controls);
   const submit = () => run(async () => {
     const fixedCents = parseMoney(fixed.value, moneyExp());
@@ -1107,12 +1172,15 @@ function serviceCard(s, all, rooms, staff, defaults) {
       requires_service_id: needs.value, requires_lead_hours: needs.value ? parseCount(lead.value) : null,
       requires_valid_days: needs.value ? parseCount(valid.value) : null,
       resource_ids: roomBoxes.filter((x) => x.box.checked).map((x) => x.r.id), staff: staffOut,
+      ...visitRules(where.value, windows.rows()),
     });
     say(STRINGS.saved);
   });
   return el("div", { className: "box" },
     el("h2", { textContent: s.name }),
     text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents, moneyExp())}`}${s.active ? "" : " (page removed)"}`, "muted"),
+    line(STRINGS.where, where),
+    windows.node,
     line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
     line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
     line(STRINGS.buffer, buffer),
@@ -1139,6 +1207,7 @@ async function openStatus() {
   $("#panel-status").replaceChildren(
     text(STRINGS.statusHint, "muted"),
     ...(data.warnings || []).map((w) => el("p", { className: "notice error", role: "status", textContent: w })),
+    ...(data.areas && data.areas.warning ? [el("p", { className: "notice error", role: "status", textContent: data.areas.warning })] : []),
     text(paymentLine(data.payments), "muted"),
     el("p", { className: "kpi" },
       el("b", { textContent: String(data.upcoming_bookings) }), ` ${STRINGS.upcoming}  `,
@@ -1281,9 +1350,9 @@ const OPENERS = { desk: openDesk, clients: openClients, day: openDay, team: open
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-    itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
+    itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
     paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
+    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
   };
 }
 

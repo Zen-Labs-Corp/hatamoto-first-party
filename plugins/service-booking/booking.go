@@ -9,6 +9,9 @@ type heldVisit struct {
 	ExpiresAt string     `json:"expires_at"`
 	Live      bool       `json:"live"`
 	StaffName string     `json:"staff_name"`
+	// Visit is the address data of a visit at the customer's address, nil
+	// otherwise.
+	Visit *holdVisitData `json:"visit"`
 }
 
 // bookingRef is the booking found by the secret of a token.
@@ -33,7 +36,7 @@ type holdLookup struct {
 const lookupHoldSQL = `SELECT jsonb_build_object(
  'hold', (SELECT jsonb_build_object('id', h.id, 'items', h.items, 'staff_id', h.staff_id, 'starts_at', h.starts_at,
     'expires_at', h.expires_at, 'live', h.expires_at > now(),
-    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = h.staff_id), '')) FROM sbk_holds h WHERE h.token_hash = $1::text),
+    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = h.staff_id), ''), 'visit', h.visit) FROM sbk_holds h WHERE h.token_hash = $1::text),
  'booking', (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'payment_mode', b.payment_mode,
     'deposit_cents', b.deposit_cents, 'voucher_cents', b.voucher_cents, 'paid_cents', b.paid_cents) FROM sbk_bookings b WHERE b.secret = $2::text))`
 
@@ -61,12 +64,14 @@ type guestIn struct {
 // the opt-in only counts for a client created by this statement. $10 the
 // payment mode, $11 the deposit and $12 the no-show fee of the server's plan
 // (planPayment); a paid plan leaves policy_accepted_at (and fee_agreed_at) to
-// the pay step, which carries the tick.
-const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bigint AND expires_at > now() FOR UPDATE),
+// the pay step, which carries the tick. The hold's visit data (a visit at the
+// customer's address) is copied to the booking: location, address, postcode,
+// access notes and the arrival window.
+const detailsSQL = `WITH h AS (SELECT id, items, visit FROM sbk_holds WHERE id = $1::bigint AND expires_at > now() FOR UPDATE),
  old AS (SELECT id FROM sbk_bookings WHERE hold_id = $1::bigint),
- fresh AS (SELECT h.id, h.items FROM h WHERE NOT EXISTS (SELECT 1 FROM old)),
+ fresh AS (SELECT h.id, h.items, h.visit FROM h WHERE NOT EXISTS (SELECT 1 FROM old)),
  li AS (SELECT x.* FROM fresh, jsonb_to_recordset(fresh.items) AS x(kind text, service_id text, name text, staff_id bigint,
-   resource_id bigint, starts_at timestamptz, ends_at timestamptz, minutes int, buffer int, price_cents bigint)),
+   resource_id bigint, starts_at timestamptz, ends_at timestamptz, minutes int, buffer int, price_cents bigint, travel int)),
  svc AS (SELECT * FROM li WHERE kind = 'service'),
  tst AS (SELECT * FROM li WHERE kind = 'test'),
  ex AS (SELECT id FROM sbk_clients WHERE $6::text <> '' AND lower(email) = lower($6::text) ORDER BY id LIMIT 1),
@@ -75,11 +80,16 @@ const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bi
  bid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM fresh WHERE EXISTS (SELECT 1 FROM svc)),
  tid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM bid WHERE EXISTS (SELECT 1 FROM tst)),
  b AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
-     paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at, guest_name, noshow_fee_cents)
+     paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at, guest_name, noshow_fee_cents,
+     location, address, postcode, access_notes, window_starts_at, window_ends_at)
    SELECT bid.id, $2::text, COALESCE((SELECT id FROM ex), (SELECT id FROM cl)), (SELECT min(staff_id) FROM svc), 'held',
      (SELECT min(starts_at) FROM svc), (SELECT max(ends_at) FROM svc), 'online', $10::text, $11::bigint, 0, 0, 0,
      (SELECT COALESCE(sum(price_cents), 0) FROM svc), $9::text, 'online', $3::text, $1::bigint,
-     CASE WHEN $10::text = 'none' THEN now() END, $5::text, $12::bigint
+     CASE WHEN $10::text = 'none' THEN now() END, $5::text, $12::bigint,
+     CASE WHEN (SELECT visit FROM fresh) IS NULL THEN 'at_business' ELSE 'at_customer' END,
+     COALESCE((SELECT visit->>'address' FROM fresh), ''), COALESCE((SELECT visit->>'postcode' FROM fresh), ''),
+     COALESCE((SELECT visit->>'access_notes' FROM fresh), ''),
+     (SELECT (visit->>'window_start')::timestamptz FROM fresh), (SELECT (visit->>'window_end')::timestamptz FROM fresh)
    FROM bid RETURNING id),
  t AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
      paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, parent_booking_id)
@@ -87,11 +97,11 @@ const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bi
      'online', 'none', 0, 0, 0, 0, tst.price_cents, $9::text, 'online', (SELECT id FROM b)
    FROM tid, tst RETURNING id),
  i AS (INSERT INTO sbk_booking_items (booking_id, position, kind, service_id, staff_id, resource_id, starts_at, ends_at,
-     duration_minutes, buffer_after_minutes, price_cents)
+     duration_minutes, buffer_after_minutes, price_cents, travel_minutes)
    SELECT (SELECT id FROM b), (row_number() OVER (ORDER BY s.starts_at, s.service_id))::smallint, 'service', s.service_id, s.staff_id,
-     NULLIF(s.resource_id, 0), s.starts_at, s.ends_at, s.minutes, s.buffer, s.price_cents FROM svc s
+     NULLIF(s.resource_id, 0), s.starts_at, s.ends_at, s.minutes, s.buffer, s.price_cents, COALESCE(s.travel, 0) FROM svc s
    UNION ALL SELECT (SELECT id FROM t), 1, 'test', s.service_id, s.staff_id, NULLIF(s.resource_id, 0), s.starts_at, s.ends_at,
-     s.minutes, s.buffer, s.price_cents FROM tst s
+     s.minutes, s.buffer, s.price_cents, COALESCE(s.travel, 0) FROM tst s
    RETURNING 1)
 SELECT jsonb_build_object('id', COALESCE((SELECT id FROM b), (SELECT id FROM old)), 'repeat', EXISTS (SELECT 1 FROM old),
   'items', (SELECT count(*) FROM i))`
@@ -157,8 +167,10 @@ const confirmSQL = `WITH fam AS (SELECT id, voucher_id, voucher_cents, deposit_c
  b AS (SELECT status, hold_id, client_id FROM sbk_bookings WHERE id = $1::bigint FOR UPDATE),
  w AS (SELECT DISTINCT bi.booking_id, o.k, o.id, g AS c
    FROM sbk_booking_items bi JOIN fam ON fam.id = bi.booking_id,
-   LATERAL (SELECT 'staff'::text AS k, bi.staff_id AS id UNION ALL SELECT 'resource', bi.resource_id WHERE bi.resource_id IS NOT NULL) o,
-   generate_series(bi.starts_at, bi.ends_at + make_interval(mins => bi.buffer_after_minutes) - interval '5 minutes', interval '5 minutes') g
+   LATERAL (SELECT 'staff'::text AS k, bi.staff_id AS id, bi.travel_minutes AS tr
+            UNION ALL SELECT 'resource', bi.resource_id, 0 WHERE bi.resource_id IS NOT NULL) o,
+   generate_series(bi.starts_at - make_interval(mins => o.tr),
+     bi.ends_at + make_interval(mins => bi.buffer_after_minutes + o.tr) - interval '5 minutes', interval '5 minutes') g
    WHERE NOT EXISTS (SELECT 1 FROM bv) OR EXISTS (SELECT 1 FROM vs)),
  c AS (INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, booking_id)
    SELECT w.k, w.id, w.c, w.booking_id FROM w ORDER BY w.k, w.id, w.c

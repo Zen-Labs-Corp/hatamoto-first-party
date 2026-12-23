@@ -119,9 +119,19 @@ func TestSlotsSectionEscapesValues(t *testing.T) {
 
 func TestSlotsSectionChooseAndEmpty(t *testing.T) {
 	out := renderFlow(t, "sbk_slots", map[string]any{"steps": flowSteps(1, false),
-		"choose": []map[string]any{{"name": "Cut", "minutes_text": "1 h", "href": "/appointments?service=cut"}}})
-	if !strings.Contains(out, `<a href="/appointments?service=cut">Cut</a>`) || strings.Contains(out, "<form") {
-		t.Errorf("choose view:\n%s", out)
+		"choose_action": "/appointments", "ask_postcode": true,
+		"choose": []map[string]any{
+			{"id": "clean", "name": "Clean", "description": "Team of 2", "meta": "5 h · £245"},
+			{"id": "cut", "name": "Cut", "meta": "1 h"}}})
+	for _, want := range []string{`<form method="get" action="/appointments">`, `<input type="radio" name="service" value="clean" required>`,
+		`<span class="sbk-desc">Team of 2</span>`, `<small class="sbk-meta">5 h · £245</small>`, `name="postcode"`, `<button type="submit">Next</button>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("choose view lacks %q:\n%s", want, out)
+		}
+	}
+	if out := renderFlow(t, "sbk_slots", map[string]any{"steps": flowSteps(1, false), "choose_action": "/appointments",
+		"choose": []map[string]any{{"id": "cut", "name": "Cut", "meta": "1 h"}}}); strings.Contains(out, "postcode") {
+		t.Errorf("a salon list asks for a postcode:\n%s", out)
 	}
 	c := slotsContent()
 	c["times"], c["no_times"] = nil, "No times this day. Pick another day."
@@ -175,5 +185,13 @@ func TestDetailsFieldsAreStacked(t *testing.T) {
 		if !regexp.MustCompile(`<p><label>[^<]*<input [^>]*` + f + `[^>]*></label></p>`).MatchString(out) {
 			t.Errorf("details field %s is not in its own block:\n%s", f, out)
 		}
+	}
+}
+
+func TestNoticeCallbackButtonFallsBackToEmail(t *testing.T) {
+	out := renderFlow(t, "sbk_notice", map[string]any{"title": "Outside", "text": "x", "back": "/appointments", "back_label": "Back",
+		"mailto": "hi@example.test", "callback": true})
+	if !strings.Contains(out, `<a class="sbk-button" href="mailto:hi@example.test">Ask us to call you back</a>`) {
+		t.Errorf("notice:\n%s", out)
 	}
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- Visits at the customer's address: a service can be set to "At the customer's address" with up to 6 arrival windows. The customer gives a postcode, sees whether you cover it, picks a window and types the address and access notes.
+- Areas come from your `service-area` pages (postcode prefixes); an out-of-area postcode gets a notice with your phone and email. The new `area_type` setting names the page type.
+- The new `travel_minutes` setting keeps time free for the person before and after each visit at an address.
+- The window and the address show on the confirmed and manage pages, in the emails and in the calendar file; moving a visit offers windows.
+- The Day tab shows the window, postcode and travel of each visit, and the booking detail shows the address and access notes.
+- The first step lists services as radios with their summary, length and price, and asks for the postcode beside them when a service is at the customer's address. The arrival legend uses the day label, the outside-area notice has a call-back button, and the booked page shows the price and, for visits, the free-cancel line.
+- After-visit email (off by default): `after_visit_email` and `review_url` send one thank-you with a review link two hours after a visit ends.
+- The address, postcode and access notes are cleared with the client by the retention job.
+
 ## 0.1.1
 
 - Status warns when the site address is not set: the booking pages say "Online booking is not open" until it is.

@@ -72,7 +72,7 @@ func writeICS(b *flowBooking, set settings, host string, stamp time.Time) string
 	if b.Status == "cancelled" {
 		status = "CANCELLED"
 	}
-	event := func(uid, summary, desc string, start, end time.Time) {
+	event := func(uid, summary, desc, where string, start, end time.Time) {
 		line("BEGIN:VEVENT")
 		line("UID:" + uid + "@" + host)
 		line("SEQUENCE:" + strconv.Itoa(b.Moves))
@@ -80,7 +80,9 @@ func writeICS(b *flowBooking, set settings, host string, stamp time.Time) string
 		line("DTSTART:" + start.UTC().Format(icsDateTime))
 		line("DTEND:" + end.UTC().Format(icsDateTime))
 		line("SUMMARY:" + escapeText(summary))
-		if set.Address != "" {
+		if where != "" {
+			line("LOCATION:" + escapeText(mailText(where)))
+		} else if set.Address != "" {
 			line("LOCATION:" + escapeText(mailText(set.Address)))
 		}
 		line("DESCRIPTION:" + escapeText(desc))
@@ -96,13 +98,17 @@ func writeICS(b *flowBooking, set settings, host string, stamp time.Time) string
 	if b.StaffName != "" {
 		desc = append(desc, "With "+mailText(b.StaffName))
 	}
-	event(b.Ref+"-"+strconv.FormatInt(b.ID, 10), mailText(b.serviceNames()), strings.Join(desc, "\n"), b.start(), b.end())
+	start, end := b.start(), b.end()
+	if b.hasWindow() { // the customer is promised the window, not the start
+		start, end = parseUTC(b.WindowStart), parseUTC(b.WindowEnd)
+	}
+	event(b.Ref+"-"+strconv.FormatInt(b.ID, 10), mailText(b.serviceNames()), strings.Join(desc, "\n"), b.where(), start, end)
 	for _, t := range b.Tests {
 		if t.Status != "confirmed" {
 			continue
 		}
 		event(b.Ref+"-"+strconv.FormatInt(b.ID, 10)+"-test-"+strconv.FormatInt(t.ID, 10), "Test visit: "+mailText(t.Name),
-			"Booking "+mailText(b.Ref), parseUTC(t.StartsAt), parseUTC(t.EndsAt))
+			"Booking "+mailText(b.Ref), "", parseUTC(t.StartsAt), parseUTC(t.EndsAt))
 	}
 	line("END:VCALENDAR")
 	return out.String()

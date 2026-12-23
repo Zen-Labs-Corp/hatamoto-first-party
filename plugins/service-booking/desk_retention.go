@@ -9,8 +9,9 @@ const (
 
 // retainClientsSQL deletes a batch of clients nobody has seen since the cut
 // ($1) and anonymises their bookings in the same statement: no client, no name,
-// no manage link and no Stripe customer or card, while the times, the status
-// and the money stay for the accounts. Their notes go by ON DELETE CASCADE and
+// no manage link, no Stripe customer or card and no visit address, postcode or
+// access notes, while the times, the status, the arrival window and the money
+// stay for the accounts. Their notes go by ON DELETE CASCADE and
 // their test records with them. A client with a booking starting on or after
 // the cut is kept, whatever its status; one whose bookings all started before
 // it is not, even when a past visit was never marked done. $2 the batch size. Rows
@@ -21,7 +22,8 @@ const retainClientsSQL = `WITH c AS (SELECT cl.id FROM sbk_clients cl
        AND b.starts_at >= $1::timestamptz)
    ORDER BY cl.id LIMIT $2::int FOR UPDATE SKIP LOCKED),
  b AS (UPDATE sbk_bookings SET client_id = NULL, guest_name = '', secret = NULL,
-     stripe_customer_id = NULL, stripe_payment_method_id = NULL, updated_at = now()
+     stripe_customer_id = NULL, stripe_payment_method_id = NULL,
+     address = '', postcode = '', access_notes = '', updated_at = now()
    WHERE client_id IN (SELECT id FROM c) RETURNING 1),
  t AS (DELETE FROM sbk_test_records WHERE client_id IN (SELECT id FROM c) RETURNING 1),
  d AS (DELETE FROM sbk_clients WHERE id IN (SELECT id FROM c) RETURNING 1)
