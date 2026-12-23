@@ -1,10 +1,10 @@
 # retail kit
 
 Sets a site up for a small independent shop (up to a few hundred products): a catalogue, a cart and
-Stripe checkout with the `cart` plugin, plus `reviews`, `social-feeds`, `subscriber-sync`, `popups`
-and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 13 pages and a header and a
-footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin details:
-[cart](../../plugins/cart/README.md), [reviews](../../plugins/reviews/README.md),
+Stripe checkout with the `cart` plugin, plus `reviews`, `ratings`, `social-feeds`, `subscriber-sync`,
+`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 15 pages and a header
+and a footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin details:
+[cart](../../plugins/cart/README.md), [reviews](../../plugins/reviews/README.md), [ratings](../../plugins/ratings/README.md),
 [social-feeds](../../plugins/social-feeds/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [popups](../../plugins/popups/README.md),
@@ -15,19 +15,23 @@ footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin details:
 - Content type **Products** (`product`), addressed as `/products/<slug>`, with the list of published
   products at `/shop`. Its fields (price, photos, stock, categories and more) are the `cart`
   plugin's own.
-- 13 pages:
+- 15 pages:
   - **Home**: a welcome text, a "New in" grid of your newest products, category tiles, your
     reviews and a visit-us text. The grid, the tiles and the reviews show nothing until you have
     products, categories and a reviews place.
   - **Cart**, **Checkout** and **Order**: the pages the `cart` plugin fills. Until it does they say
     that online ordering is not available and ask the customer to contact you.
+  - **Find your orders** (`/orders`): the page where a customer looks up an order with their email
+    and order number. **Collections** (`/collections`): the list of your collections, and one
+    collection for `?c=<slug>`. Both are filled by the `cart` plugin and say that the page is not
+    available until it does.
   - **Delivery and returns**, **Terms of sale**, **Privacy** and **Withdrawal**: templates for you
     to replace; they are not legal advice.
   - **Visit us**, **About**, **Contact**, **Trade** and **FAQ**, with placeholder text you replace.
-- Header menu: Shop, New in (the new-in grid on Home), Visit us, About, Cart. Footer menu: Delivery
+- Header menu: Shop, Collections, New in (the new-in grid on Home), Visit us, About, Cart. Footer menu: Delivery
   and returns, FAQ, Contact, Trade, Terms of sale, Privacy, Withdrawal. A location that already
   holds a menu is kept: add the items by hand.
-- The six plugins and the `ichi-go-ichi-e` theme, from the registry.
+- The seven plugins and the `ichi-go-ichi-e` theme, from the registry.
 
 Not included: sample products, stock, photos, prices, or contact, trade and newsletter forms (you
 build the forms yourself in the form builder). The legal text depends on who runs the shop: write it
@@ -41,7 +45,7 @@ yourself or have it checked.
 
 ## Permissions
 
-`grant: "all"` covers all six plugins. Every permission the review screen marks "Handle with care"
+`grant: "all"` covers all seven plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick.
 
 - `cart`: `entities.read`, `terms.read`, `db`, `settings`, `http.fetch`, `mail.send`,
@@ -49,6 +53,7 @@ stays a separate tick.
   plugin's README says what each one is for.
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
   `places.googleapis.com` and `api.trustpilot.com`.
+- `ratings`: `db` and `settings`. It makes no outbound requests.
 - `social-feeds`: `settings`, `http.fetch`, `db`, `kv`, `builder.data` and `log`, and the web
   addresses `api.instagram.com`, `graph.instagram.com` and `www.googleapis.com`.
 - `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses
@@ -86,7 +91,19 @@ community package there, and ticking it stops the apply.
 10. Choose the mail sender under Settings > Mail, so order emails come from your own address.
 11. Replace the placeholder text of every page and the opening hours and address on Home and
     Visit us.
-12. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
+12. Products with variants: open a product in Shop / Products, add up to three options (size, colour) and
+    set the price, stock and SKU of each variant. The product page shows the choices.
+13. Collections: create them in Shop / Collections, by a rule or by picking products. The Collections page lists them and the header menu links to it.
+14. Discounts: add discount codes or automatic offers in Shop / Discounts.
+15. Tax: fill the tax table in Shop / Tax if you charge different rates by country or product.
+16. Emails: read and edit the order emails in Shop / Emails, and send yourself a test.
+17. Order lookup: the Find your orders page needs no setup. Add it to the footer menu or to your
+    delivery page so customers can find it.
+18. Star ratings: open Settings > Plugins > Star ratings and add `product` to the entity types. A
+    product with at least the set number of votes then carries its average in its structured data
+    for search engines. The ratings form shows on a page only when the theme's template places it;
+    the kit's theme does not do that yet.
+19. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
     its address has `new=1` (the first view after payment), so later visits to the order link do
     not count again.
 
@@ -108,7 +125,9 @@ number here differs from the cart README, the plugin README wins.
 ## Updating an existing site
 
 Update the plugins first, then apply the kit again. Pages and menus that already exist are kept as
-they are: new pages are created, and new menu items go in by hand.
+they are: new pages (Find your orders, Collections) are created, and new menu items go in by hand.
+A site that applied 0.1 gets the Collections page on apply but not its header menu item: add
+`Collections` linking to `/collections` yourself.
 
 ## Apply
 
