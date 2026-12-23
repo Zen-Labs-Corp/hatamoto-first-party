@@ -64,6 +64,7 @@ const (
 	mailChanged      = "changed"
 	mailCancelled    = "cancelled"
 	mailOwner        = "owner_notice"
+	mailAfterVisit   = "after_visit"
 )
 
 const (

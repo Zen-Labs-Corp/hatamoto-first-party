@@ -152,8 +152,27 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 		return doc, true
 	case mailOwner:
 		return ownerDoc(rest, b, env)
+	case mailAfterVisit:
+		return afterVisitDoc(b, env)
 	}
 	return mailDoc{}, false
+}
+
+// afterVisitDoc is the thank-you mail with one link to the review page. It is
+// dropped when the visit did not happen as booked or the owner has switched
+// the mail off, or removed the review address, since it was queued.
+func afterVisitDoc(b *flowBooking, env mailEnv) (mailDoc, bool) {
+	switch b.Status {
+	case "confirmed", "arrived", "done":
+	default:
+		return mailDoc{}, false
+	}
+	if !env.set.AfterVisitEmail || env.set.ReviewURL == "" {
+		return mailDoc{}, false
+	}
+	return mailDoc{Subject: "Thank you for your visit", Foot: salonFoot(env.set),
+		Lead:  []string{greeting(b), "Thank you for choosing us. If you have a minute, a short review helps others find us."},
+		Links: [][2]string{{"Leave a review", env.set.ReviewURL}}}, true
 }
 
 // feeRowSQL reads the no-show fee row a mail is about. $1 the row, $2 the

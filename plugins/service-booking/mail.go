@@ -47,6 +47,11 @@ func mailCron(budget time.Duration) {
 			logMailStep("reminders", err)
 		}
 	}
+	if set := loadSettings(); !over() && set.AfterVisitEmail && set.ReviewURL != "" {
+		if err := queueAfterVisit(now()); err != nil {
+			logMailStep("after_visit", err)
+		}
+	}
 	if !over() {
 		if err := drainMail(over, mailBatch); err != nil {
 			logMailStep("drain", err)
@@ -93,6 +98,30 @@ func queueReminders(at time.Time, hours int64) error {
 		Due int64 `json:"due"`
 	}
 	return dbJSON(queueRemindersSQL, &out, utcText(at), hours, reminderBatch)
+}
+
+// queueAfterVisitSQL claims the visits that ended between two hours and three
+// days ago and queues one thank-you mail each, in ONE statement, so two
+// overlapping runs never queue a booking twice. A test visit (it has a parent
+// booking) and a booking without a client are never claimed; the look-back
+// keeps a first switch-on from mailing old clients. $1 is the time now by the
+// Go clock, $2 the batch size.
+const queueAfterVisitSQL = `WITH due AS (UPDATE sbk_bookings SET after_visit_queued_at = $1::timestamptz WHERE id IN (
+   SELECT id FROM sbk_bookings WHERE status IN ('confirmed', 'arrived', 'done') AND parent_booking_id IS NULL
+     AND after_visit_queued_at IS NULL AND client_id IS NOT NULL
+     AND ends_at <= $1::timestamptz - interval '2 hours' AND ends_at > $1::timestamptz - interval '72 hours'
+   ORDER BY ends_at LIMIT $2::int FOR UPDATE SKIP LOCKED) RETURNING id, client_id),
+ q AS (INSERT INTO sbk_mail_queue (kind, ref, to_email)
+   SELECT '` + mailAfterVisit + `', due.id::text, c.email FROM due JOIN sbk_clients c ON c.id = due.client_id WHERE c.email <> ''
+   ON CONFLICT ON CONSTRAINT sbk_mail_queue_kind_ref_key DO NOTHING RETURNING 1)
+SELECT jsonb_build_object('due', (SELECT count(*) FROM due), 'queued', (SELECT count(*) FROM q))`
+
+// queueAfterVisit queues the after-visit mails due at the given time.
+func queueAfterVisit(at time.Time) error {
+	var out struct {
+		Due int64 `json:"due"`
+	}
+	return dbJSON(queueAfterVisitSQL, &out, utcText(at), reminderBatch)
 }
 
 // claimMailSQL takes the oldest due row in one statement: the lease moves its

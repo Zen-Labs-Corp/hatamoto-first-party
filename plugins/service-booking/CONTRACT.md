@@ -298,6 +298,7 @@ Plugin `sections/`. The menu sections read plugin data through the funcs of sect
 | `no_show_fee` | fee charged | pay | |
 | `voucher_receipt` | to the buyer | vouchers | |
 | `voucher_gift` | to the recipient | vouchers | on `send_on` |
+| `after_visit` | thank-you and review link | visits | 2 hours after the visit ends, once; only when `after_visit_email` is on and `review_url` is set |
 
 ## 17. CSS hooks
 

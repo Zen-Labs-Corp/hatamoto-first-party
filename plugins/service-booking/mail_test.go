@@ -300,3 +300,36 @@ func TestComposeVisitRows(t *testing.T) {
 		t.Errorf("the owner mail carries the address:\n%s", body)
 	}
 }
+
+func TestComposeAfterVisit(t *testing.T) {
+	on := sampleEnv()
+	on.set.AfterVisitEmail, on.set.ReviewURL = true, "https://reviews.example/kelford"
+	doc, ok := composeDoc(mailAfterVisit, "", sampleBooking(), on)
+	if !ok || doc.Subject != "Thank you for your visit" || len(doc.Links) != 1 || doc.Links[0] != [2]string{"Leave a review", "https://reviews.example/kelford"} {
+		t.Fatalf("after-visit doc = %+v, %v", doc, ok)
+	}
+	for _, status := range []string{"arrived", "done"} {
+		b := sampleBooking()
+		b.Status = status
+		if _, ok := composeDoc(mailAfterVisit, "", b, on); !ok {
+			t.Errorf("status %s is dropped", status)
+		}
+	}
+	for _, status := range []string{"cancelled", "no_show", "held", "expired"} {
+		b := sampleBooking()
+		b.Status = status
+		if _, ok := composeDoc(mailAfterVisit, "", b, on); ok {
+			t.Errorf("status %s is mailed", status)
+		}
+	}
+	off := on
+	off.set.AfterVisitEmail = false
+	if _, ok := composeDoc(mailAfterVisit, "", sampleBooking(), off); ok {
+		t.Error("mailed with the setting off")
+	}
+	noURL := on
+	noURL.set.ReviewURL = ""
+	if _, ok := composeDoc(mailAfterVisit, "", sampleBooking(), noURL); ok {
+		t.Error("mailed without a review address")
+	}
+}
