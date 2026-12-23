@@ -194,7 +194,7 @@ Owner mail needs `notify_email`.
 | events | `checkout.session.completed`, `checkout.session.expired` | client | |
 | idempotency | `event.id`, stored in `webhook_events` | client | a repeated event is acknowledged and ignored |
 | foreign event | metadata `hm_plugin` is not `quotes` (another plugin's session on the same Stripe account, such as service-booking) | client | answered 200, ignored, not stored in `webhook_events` |
-| outgoing idempotency | `Idempotency-Key: quotes-<acceptance_id>-<attempt>`, attempt = the count of earlier `payments` rows of that acceptance | client | `POST /q/checkout` inserts a `pending` row with the session id when it creates each session; an open session with more than 5 minutes left is reused, so a double click opens one session |
+| outgoing idempotency | `Idempotency-Key: quotes-<acceptance_id>-<attempt>-<hash>`, hash = the first 8 bytes of SHA-256 of the encoded request form (so a retry whose parameters changed, such as `expires_at`, is not refused by Stripe), attempt = the count of earlier `payments` rows of that acceptance | client | `POST /q/checkout` inserts a `pending` row with the session id when it creates each session; an open session with more than 5 minutes left is reused, so a double click opens one session |
 | amount | recomputed from the stored version and the stored ticks | client | never from the request |
 
 ## 14. Forms

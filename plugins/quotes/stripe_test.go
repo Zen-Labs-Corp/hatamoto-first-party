@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -67,7 +68,7 @@ func TestStripeCreateSession(t *testing.T) {
 	a := h.fetches[0]
 	headers, _ := a["headers"].(map[string]string)
 	if a["url"] != "https://api.stripe.com/v1/checkout/sessions" || a["method"] != "POST" ||
-		headers["Authorization"] != "Bearer "+testStripeKey || headers["Idempotency-Key"] != "quotes-12-0" {
+		headers["Authorization"] != "Bearer "+testStripeKey || !regexp.MustCompile(`^quotes-12-0-[0-9a-f]{16}$`).MatchString(headers["Idempotency-Key"]) {
 		t.Fatalf("call = %v", a)
 	}
 	form, err := url.ParseQuery(a["body"].(string))
@@ -147,5 +148,23 @@ func TestFetchJSONRefusesBeforeTheHost(t *testing.T) {
 	}
 	if checkoutURLOK("https://checkout.stripe.com:8443/x") || !checkoutURLOK("https://checkout.stripe.com/c/pay/cs_test_1") {
 		t.Error("checkoutURLOK is wrong")
+	}
+}
+
+func TestStripeIdempotencyKeyFollowsTheParameters(t *testing.T) {
+	h := newFakeHost(t)
+	h.fetch = func(map[string]any) (string, error) {
+		return `{"status":200,"body":"{\"id\":\"cs_test_abc\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_abc\"}"}`, nil
+	}
+	later := checkoutArgs()
+	later.ExpiresAt = later.ExpiresAt.Add(time.Second)
+	for _, o := range []checkoutIn{checkoutArgs(), checkoutArgs(), later} {
+		if _, _, err := stripeCreateSession(testStripeKey, o, deadline{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := func(i int) string { return h.fetches[i]["headers"].(map[string]string)["Idempotency-Key"] }
+	if key(0) != key(1) || key(0) == key(2) {
+		t.Errorf("keys = %q %q %q", key(0), key(1), key(2))
 	}
 }

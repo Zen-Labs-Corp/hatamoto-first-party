@@ -157,8 +157,10 @@ type checkoutIn struct {
 
 // stripeCreateSession opens a payment-mode Checkout session for one deposit and
 // returns its id and the page to send the customer to. The idempotency key is
-// fixed per acceptance and attempt, so a retry of the same attempt gives the
-// same session.
+// names the acceptance, the attempt and a hash of the exact parameters: a retry
+// with equal parameters gives the same session, and changed parameters (the
+// expiry moves with the clock, the origin differs per site) never meet
+// Stripe's "same key, other parameters" refusal.
 func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL string, err error) {
 	if o.Amount <= 0 || o.Amount > maxTotalCents {
 		return "", "", errProviderRefused
@@ -180,7 +182,7 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 	if o.Email != "" {
 		form.Set("customer_email", o.Email)
 	}
-	idem := fmt.Sprintf("quotes-%d-%d", o.AcceptanceID, o.Attempt)
+	idem := fmt.Sprintf("quotes-%d-%d-%s", o.AcceptanceID, o.Attempt, attemptHash(form))
 	var res stripeSession
 	if err := stripeCall(key, "POST", "/v1/checkout/sessions", form, idem, dl, &res); err != nil {
 		return "", "", err
@@ -240,4 +242,11 @@ func verifyStripeSignature(secret, header, body string, at time.Time) bool {
 		}
 	}
 	return match
+}
+
+// attemptHash names the parameters of one Stripe call: equal forms give equal
+// hashes.
+func attemptHash(form url.Values) string {
+	sum := sha256.Sum256([]byte(form.Encode()))
+	return hex.EncodeToString(sum[:8])
 }

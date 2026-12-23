@@ -285,7 +285,7 @@ func TestCheckoutReusesOpenSession(t *testing.T) {
 	if len(e.fetches) != 1 {
 		t.Fatalf("fetches = %d, want 1", len(e.fetches))
 	}
-	if h, _ := e.fetches[0]["headers"].(map[string]string); h["Idempotency-Key"] != "quotes-3-1" {
+	if h, _ := e.fetches[0]["headers"].(map[string]string); !strings.HasPrefix(h["Idempotency-Key"], "quotes-3-1-") {
 		t.Errorf("headers = %v", h)
 	}
 	w := e.writes()
