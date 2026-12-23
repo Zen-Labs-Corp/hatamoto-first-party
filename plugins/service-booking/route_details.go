@@ -65,15 +65,21 @@ func (p publicPost) confirmedAt() sdk.HTTPResponse {
 // keeping the services of its lines.
 func (p publicPost) goneAt(step string) sdk.HTTPResponse {
 	var services []string
+	video := false
 	if h := p.Lookup.Hold; h != nil {
 		for _, it := range h.Items {
 			if it.Kind == itemKindTest {
 				continue
 			}
 			services = append(services, it.ServiceID)
+			video = video || it.Mode == modeVideo
 		}
 	}
-	return see303(pathSlots, holdQuery(services, "", "", step))
+	q := holdQuery(services, "", "", step)
+	if video {
+		q.Set(qMode, modeVideo)
+	}
+	return see303(pathSlots, q)
 }
 
 func (p publicPost) backToDetails(step string) sdk.HTTPResponse {

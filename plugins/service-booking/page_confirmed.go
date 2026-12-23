@@ -72,6 +72,8 @@ type flowBooking struct {
 	Postcode    string `json:"postcode"`
 	WindowStart string `json:"window_starts_at"`
 	WindowEnd   string `json:"window_ends_at"`
+	// Mode is in_person or video ("" counts as in person).
+	Mode string `json:"mode"`
 }
 
 // atCustomer reports whether the booking is a visit at the customer's address.
@@ -123,7 +125,7 @@ const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
    'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
-   'location', b.location, 'address', b.address, 'postcode', b.postcode,
+   'location', b.location, 'address', b.address, 'postcode', b.postcode, 'mode', b.mode,
    'window_starts_at', b.window_starts_at, 'window_ends_at', b.window_ends_at,
    'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
    'voucher_cents', b.voucher_cents,
@@ -157,7 +159,7 @@ const bookingByIDSQL = bookingSelectSQL + `b.id = $1::bigint AND b.parent_bookin
 // manage or calendar link (those are the treatment's).
 const testVisitByIDSQL = `SELECT (SELECT jsonb_build_object('id', t.id, 'ref', t.ref, 'secret', '', 'status', t.status, 'starts_at', t.starts_at,
    'ends_at', t.ends_at, 'moves', 0, 'staff_id', COALESCE(t.staff_id, 0),
-   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.staff_id), ''), 'client_name', b.guest_name,
+   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.staff_id), ''), 'client_name', b.guest_name, 'mode', 'in_person',
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
        'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,

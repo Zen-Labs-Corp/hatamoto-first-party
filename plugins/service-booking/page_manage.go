@@ -236,7 +236,7 @@ func moveGrid(b *flowBooking, set settings, date, tok string) (slotGrid, error) 
 	if !avail.complete(len(b.Items)) {
 		return slotGrid{Date: start.Format(dateLayout)}, nil
 	}
-	in := avail.input(set, b.StaffID, modeInPerson)
+	in := avail.input(set, b.StaffID, bookingMode(b.Mode))
 	g := buildGrid(in, set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
 		return manageHrefTo(tok, stepMove, day)
 	})

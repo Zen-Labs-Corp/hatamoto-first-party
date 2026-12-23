@@ -22,6 +22,8 @@ type holdItem struct {
 	Buffer     int    `json:"buffer"`
 	PriceCents int64  `json:"price_cents"`
 	Travel     int    `json:"travel"` // minutes kept free before and after, the person only
+	// Mode is video for a video appointment; empty (in person) is left out.
+	Mode string `json:"mode,omitempty"`
 }
 
 // holdVisitData is sbk_holds.visit: what a visit at the customer's address
@@ -99,9 +101,15 @@ type holdOut struct {
 
 // holdVisit runs holdSQL for one slot. A lost race is the error for which
 // isLostRace is true.
-func holdVisit(s slots.Slot, secret, formToken string, minutes int64, visit *holdVisitData) (holdOut, error) {
+func holdVisit(s slots.Slot, secret, formToken string, minutes int64, visit *holdVisitData, mode string) (holdOut, error) {
 	ranges, _ := json.Marshal(rangesOf(s))
-	items, _ := json.Marshal(itemsOf(s))
+	lines := itemsOf(s)
+	if mode == modeVideo {
+		for i := range lines {
+			lines[i].Mode = modeVideo
+		}
+	}
+	items, _ := json.Marshal(lines)
 	var visitArg any
 	if visit != nil {
 		raw, _ := json.Marshal(visit)

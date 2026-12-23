@@ -110,7 +110,7 @@ func TestScaffoldTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
 	for _, f := range files {
 		switch f {
-		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql", "migrations/007_visits.sql":
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql", "migrations/007_visits.sql", "migrations/008_mode.sql":
 		default:
 			t.Errorf("unexpected migration %s (002 belongs to other parts)", f)
 		}

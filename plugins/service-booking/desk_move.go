@@ -83,7 +83,7 @@ func serveDeskMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !avail.complete(len(b.Items)) {
 		return failReply(http.StatusConflict, "a service or person of this visit is no longer bookable")
 	}
-	candidates := slots.At(avail.input(set, b.StaffID, modeInPerson), start)
+	candidates := slots.At(avail.input(set, b.StaffID, bookingMode(b.Mode)), start)
 	if len(candidates) == 0 {
 		return failReply(http.StatusConflict, "that time is taken")
 	}

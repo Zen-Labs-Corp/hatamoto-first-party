@@ -167,9 +167,18 @@ func slotsHref(services []string, staff, date, step string) string {
 // slotsHrefIn is slotsHref that keeps the postcode of a visit at the
 // customer's address.
 func slotsHrefIn(services []string, staff, date, step, postcode string) string {
+	return slotsHrefMode(services, staff, date, step, postcode, "")
+}
+
+// slotsHrefMode is slotsHrefIn that also keeps a video choice (in person is
+// the default and is left out).
+func slotsHrefMode(services []string, staff, date, step, postcode, mode string) string {
 	q := holdQuery(services, staff, date, step)
 	if postcode != "" {
 		q.Set(qPostcode, postcode)
+	}
+	if mode == modeVideo {
+		q.Set(qMode, modeVideo)
 	}
 	if len(q) == 0 {
 		return pathSlots
@@ -243,6 +252,10 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	if customer && len(avail.Services) > 1 {
 		return placeChoose(p, set, avail.Catalog, onTheirOwn)
 	}
+	mode, modeChoice, modeOK := pageMode(avail.Services, askedMode(p.Query[qMode]))
+	if !modeOK {
+		return placeChoose(p, set, avail.Catalog, slotProblems[stepGone])
+	}
 	key, err := hmacSecret()
 	if err != nil {
 		return notice(p, set, "error", "", "")
@@ -267,20 +280,30 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 			coverLine = "We cover " + cov.Prefix + " (" + cov.Area + ")."
 		}
 	}
-	grid := buildGrid(avail.input(set, staffID, modeInPerson), set, start, today, date, time.Time{}, func(day string) string {
-		return slotsHrefIn(canon, staffValue, day, "", postcode)
+	grid := buildGrid(avail.input(set, staffID, mode), set, start, today, date, time.Time{}, func(day string) string {
+		return slotsHrefMode(canon, staffValue, day, "", postcode, mode)
 	})
 
 	c := map[string]any{
 		"steps": flowSteps(1, false), "action": routePrefix + routeHold, "service_ids": canon,
 		"ft": formToken(key), "date": grid.Date, "days": grid.Days, "times": grid.Times,
-		"people": peopleLinks(avail.People, staffID, canon, grid.Date, postcode),
+		"people": peopleLinks(avail.People, staffID, canon, grid.Date, postcode, mode),
+	}
+	if mode == modeVideo {
+		c["mode"] = modeVideo
+		c["video_note"] = "Your video link comes in the confirmation and the reminder, not in the calendar file."
+	}
+	if modeChoice {
+		c["modes"] = []map[string]any{
+			{"name": "In person", "href": slotsHrefMode(canon, staffValue, grid.Date, "", postcode, modeInPerson), "current": mode == modeInPerson},
+			{"name": "Video", "href": slotsHrefMode(canon, staffValue, grid.Date, "", postcode, modeVideo), "current": mode == modeVideo},
+		}
 	}
 	if customer {
 		delete(c, "times") // the customer sees windows, never start times
 		if len(grid.Times) > 0 {
 			day, _ := parseDate(grid.Date)
-			c["windows"] = windowRows(avail.input(set, staffID, modeInPerson), day, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
+			c["windows"] = windowRows(avail.input(set, staffID, mode), day, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
 		}
 		c["postcode"], c["reminder"] = postcode, reminderText(set.ReminderHours)
 		if d, ok := parseDate(grid.Date); ok {
@@ -349,10 +372,10 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 
 // peopleLinks is Anyone and the people who do every chosen service, each a
 // link that keeps the services and the day.
-func peopleLinks(people []availPerson, chosen int64, services []string, date, postcode string) []map[string]any {
-	out := []map[string]any{{"name": "Anyone", "href": slotsHrefIn(services, "", date, "", postcode), "current": chosen == 0}}
+func peopleLinks(people []availPerson, chosen int64, services []string, date, postcode, mode string) []map[string]any {
+	out := []map[string]any{{"name": "Anyone", "href": slotsHrefMode(services, "", date, "", postcode, mode), "current": chosen == 0}}
 	for _, pe := range people {
-		out = append(out, map[string]any{"name": pe.Name, "href": slotsHrefIn(services, strconv.FormatInt(pe.ID, 10), date, "", postcode),
+		out = append(out, map[string]any{"name": pe.Name, "href": slotsHrefMode(services, strconv.FormatInt(pe.ID, 10), date, "", postcode, mode),
 			"current": chosen == pe.ID})
 	}
 	return out

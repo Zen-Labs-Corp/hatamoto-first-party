@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -333,4 +334,75 @@ func TestPGPaymentServiceNeedsKeys(t *testing.T) {
 	if b := renderPath(t, pathSlots, nil); !strings.Contains(contentJSON(b), "Colour") {
 		t.Errorf("chooser with keys misses the payment service: %s", contentJSON(b))
 	}
+}
+
+// slotsContent renders the slots page and returns its content as decoded JSON.
+func modeSlotsContent(t *testing.T, q map[string]string) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal([]byte(contentJSON(renderPath(t, pathSlots, q))), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// An either service shows In person and Video; the video choice round-trips in
+// every link, carries a hidden mode field and the note; in person leaves the
+// links as before; an in-person-only service shows no choice.
+func TestPGSlotsModeChoice(t *testing.T) {
+	e := videoSalon(t, "either")
+	q := map[string]string{"service": "cut", "date": "2027-01-15"}
+	page := modeSlotsContent(t, q)
+	modes, _ := page["modes"].([]any)
+	if len(modes) != 2 || modes[0].(map[string]any)["current"] != true || modes[1].(map[string]any)["current"] != false {
+		t.Fatalf("modes = %v", page["modes"])
+	}
+	if strings.Contains(fmt.Sprint(page), "mode=") && !strings.Contains(modes[1].(map[string]any)["href"].(string), "mode=video") {
+		t.Error("the video link lacks mode=video")
+	}
+	if page["mode"] != nil || page["video_note"] != nil {
+		t.Error("in person must not carry the video field or note")
+	}
+	if href := modes[0].(map[string]any)["href"].(string); strings.Contains(href, "mode") {
+		t.Errorf("the in-person link names a mode: %s", href)
+	}
+
+	q["mode"] = "video"
+	page = modeSlotsContent(t, q)
+	if page["mode"] != "video" || page["video_note"] == nil {
+		t.Errorf("video page lacks its field or note: %s", fmt.Sprint(page))
+	}
+	for _, p := range page["people"].([]any) {
+		if !strings.Contains(p.(map[string]any)["href"].(string), "mode=video") {
+			t.Errorf("a person link dropped the mode: %v", p)
+		}
+	}
+	for _, d := range page["days"].([]any) {
+		if h, _ := d.(map[string]any)["href"].(string); h != "" && !strings.Contains(h, "mode=video") {
+			t.Errorf("a day link dropped the mode: %s", h)
+		}
+	}
+	// Only Priya has a video link: the times come from her alone, and with no room.
+	seed(t, e, `UPDATE sbk_resources SET active = false`)
+	if page = modeSlotsContent(t, q); len(timesOf(page)) == 0 {
+		t.Error("video times need no room")
+	}
+	q["mode"] = "in_person"
+	if page = modeSlotsContent(t, q); len(timesOf(page)) != 0 {
+		t.Error("in person times need the room")
+	}
+
+	seed(t, e, `UPDATE sbk_services SET mode = 'in_person' WHERE service_id = 'cut'`)
+	seed(t, e, `UPDATE sbk_resources SET active = true`)
+	q["mode"] = "video"
+	page = modeSlotsContent(t, q)
+	if page["modes"] != nil || page["mode"] != nil {
+		t.Errorf("an in-person service must ignore mode=video: %s", fmt.Sprint(page))
+	}
+}
+
+// timesOf is the start times a decoded slots page lists.
+func timesOf(page map[string]any) []any {
+	times, _ := page["times"].([]any)
+	return times
 }
