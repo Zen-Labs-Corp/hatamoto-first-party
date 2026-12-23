@@ -7,6 +7,7 @@
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
 {{with $c.where}}<p>Where {{.}}</p>
+{{end}}{{with $c.video_link}}<p class="sbk-video">Join by video: <a href="{{.}}" rel="noopener">{{.}}</a></p>
 {{end}}</div>
 {{if $c.cancelled}}<p><a href="{{$c.book_href}}">Book another visit</a></p>
 {{else if $c.move}}<h3>Move to another time</h3>

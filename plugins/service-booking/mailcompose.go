@@ -126,7 +126,7 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 		doc := clientDoc("Your appointment on "+b.whenText(set.Loc), "Your appointment is booked.", b, env)
 		doc.After = []string{reminderText(set.ReminderHours), "You can move it online until " + whenText(freeUntil(b.policyStart(), set), set.Loc) +
 			". You can cancel at any time."}
-		return withLinks(doc, b, env), true
+		return withVideo(withLinks(doc, b, env), b), true
 	case mailChanged:
 		if b.Status != "confirmed" {
 			return mailDoc{}, false
@@ -139,7 +139,7 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 			return mailDoc{}, false
 		}
 		doc := clientDoc("Reminder: your appointment on "+b.whenText(set.Loc), "This is a reminder of your appointment.", b, env)
-		return withLinks(doc, b, env), true
+		return withVideo(withLinks(doc, b, env), b), true
 	case mailCancelled:
 		if b.Status != "cancelled" {
 			return mailDoc{}, false
@@ -317,6 +317,15 @@ func withLinks(doc mailDoc, b *flowBooking, env mailEnv) mailDoc {
 	doc.Links = [][2]string{
 		{"Move or cancel your appointment", env.origin + manageHref(env.key, b.Secret)},
 		{"Add to your calendar", env.origin + icsHref(env.key, b.Secret)},
+	}
+	return doc
+}
+
+// withVideo puts the video link of a video booking first among the links. Only
+// the confirmation and the reminder call it.
+func withVideo(doc mailDoc, b *flowBooking) mailDoc {
+	if link := videoLinkOf(b); link != "" {
+		doc.Links = append([][2]string{{"Join by video", link}}, doc.Links...)
 	}
 	return doc
 }

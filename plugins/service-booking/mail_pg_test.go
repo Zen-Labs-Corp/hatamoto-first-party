@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -413,5 +414,89 @@ func TestNoShowFeeMailNotSentUnlessPaid(t *testing.T) {
 	mailCron(time.Minute)
 	if got := rec.to(feeClient, "No-show fee"); len(got) != 0 {
 		t.Errorf("sent: %+v", got)
+	}
+}
+
+// The video link of a video booking is on the confirmed page, the manage
+// page and the confirmation and reminder mails only. It is not in the changed
+// mail, the owner notice, the calendar file, the admin replies or the pages of
+// an in-person booking.
+func TestPGVideoLinkPlaces(t *testing.T) {
+	const link = "https://meet.example/room-priya"
+	const ana = "ana@example.test"
+	e := videoSalon(t, "video")
+	e.settings = mailSettings
+	rec := withMail(t)
+	sealed, err := sealStaff(1, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE sbk_staff SET video_link = $1 WHERE id = 1`, sealed)
+	seed(t, e, `UPDATE sbk_services SET mode = 'in_person' WHERE service_id = 'colour'`)
+	tok, id := bookOnline(t, e, []string{"cut"}, "1", holdSlot, ana, nil)
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND mode = 'video'`, id); n != 1 {
+		t.Fatal("not a video booking")
+	}
+
+	mailCron(time.Minute)
+	conf := rec.to(ana, "Your appointment on")
+	if len(conf) != 1 || !strings.Contains(conf[0].Text, "Join by video: "+link) || !strings.Contains(conf[0].HTML, `href="`+link+`"`) {
+		t.Fatalf("the confirmation lacks the link: %v", conf)
+	}
+	if n := len(rec.to(ownerMail, "New booking: ")); n != 1 || strings.Contains(rec.to(ownerMail, "New booking: ")[0].Text+rec.to(ownerMail, "New booking: ")[0].HTML, "meet.example") {
+		t.Error("the owner notice is missing or carries the link")
+	}
+
+	at(t, "2027-01-14T10:01:00Z")
+	mailCron(time.Minute)
+	if rem := rec.to(ana, "Reminder: "); len(rem) != 1 || !strings.Contains(rem[0].Text, link) {
+		t.Errorf("the reminder lacks the link: %v", rem)
+	}
+
+	at(t, "2027-01-10T09:00:00Z")
+	if u := postManage(t, routeMove, moveForm(tok, "2027-01-15T12:00:00Z")); u.Query().Get("step") != stepMoved {
+		t.Fatalf("move = %s", u)
+	}
+	mailCron(time.Minute)
+	if ch := rec.to(ana, "Your appointment moved to"); len(ch) != 1 || strings.Contains(ch[0].Text+ch[0].HTML, "meet.example") {
+		t.Errorf("the changed mail is missing or carries the link: %v", ch)
+	}
+
+	// Pages: the confirmed and manage pages of this booking carry it.
+	for _, path := range []string{pathConfirmed, pathManage} {
+		if page := renderPath(t, path, map[string]string{"t": tok}); !strings.Contains(contentJSON(page), link) {
+			t.Errorf("%s lacks the link", path)
+		}
+	}
+
+	// Nowhere else: the calendar file and the admin replies.
+	key := mustKey(t)
+	secret, _ := verifyToken(key, kindBooking, tok)
+	idText := itoa(id)
+	for name, r := range map[string]sdk.HTTPRequest{
+		"ics":      icsReq(signCode(key, kindICS, secret)),
+		"staff":    {Method: http.MethodGet, Path: "/admin/staff", Pattern: "/admin/staff", User: asOwner},
+		"detail":   {Method: http.MethodGet, Path: "/admin/bookings/" + idText, Pattern: "/admin/bookings/{id}", PathValues: map[string]string{"id": idText}, User: asOwner},
+		"bookings": {Method: http.MethodGet, Path: "/admin/exports/bookings.csv", Pattern: "/admin/exports/bookings.csv", User: asOwner},
+		"clients":  {Method: http.MethodGet, Path: "/admin/exports/clients.csv", Pattern: "/admin/exports/clients.csv", User: asOwner},
+	} {
+		res, err := serve(r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(res.Body, "meet.example") {
+			t.Errorf("%s carries the video link", name)
+		}
+		if name == "ics" && res.Status != http.StatusOK {
+			t.Errorf("ics = %d", res.Status)
+		}
+	}
+
+	// Another booking of the same person, in person, has no link on its pages.
+	tok2, _ := bookOnline(t, e, []string{"colour"}, "1", "2027-01-15T14:00:00Z", "bo@example.test", nil)
+	for _, path := range []string{pathConfirmed, pathManage} {
+		if page := renderPath(t, path, map[string]string{"t": tok2}); strings.Contains(contentJSON(page), "meet.example") {
+			t.Errorf("an in-person booking's %s carries the link", path)
+		}
 	}
 }

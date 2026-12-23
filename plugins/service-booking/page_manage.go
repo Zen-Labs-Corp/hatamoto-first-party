@@ -167,6 +167,9 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 		c["message"], c["failed"] = manageMessages[stepPast].Text, true
 		return placeBlock(p, "sbk_manage", c)
 	}
+	if link := videoLinkOf(b); link != "" {
+		c["video_link"] = link
+	}
 	window := inWindow(start, set)
 	hours := strconv.FormatInt(set.CancelWindowHours, 10)
 	switch {

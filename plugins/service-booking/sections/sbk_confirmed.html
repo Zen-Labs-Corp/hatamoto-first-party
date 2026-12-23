@@ -11,6 +11,7 @@
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
 {{with $c.where}}<p>Where {{.}}</p>
+{{end}}{{with $c.video_link}}<p class="sbk-video">Join by video: <a href="{{.}}" rel="noopener">{{.}}</a></p>
 {{end}}{{with $c.price}}<p>Price {{.}}</p>
 {{end}}</div>
 <p><a href="{{$c.ics_href}}">Add to calendar</a></p>

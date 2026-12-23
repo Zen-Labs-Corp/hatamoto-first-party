@@ -261,6 +261,9 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 	if where := b.where(); where != "" {
 		c["where"] = where
 	}
+	if link := videoLinkOf(b); link != "" && b.Status == "confirmed" {
+		c["video_link"] = link
+	}
 	cur := b.Currency
 	if cur == "" {
 		cur = set.Currency
