@@ -49,3 +49,6 @@ pre.note { white-space: pre-wrap; margin: 6px 0 0; font: inherit; }
   input[type="text"], input[type="email"] { width: 100%; max-width: 12rem; box-sizing: border-box; }
 }
 .copybox { width: 100%; min-height: 8em; font-family: monospace; }
+.flag { font-weight: 600; }
+table.table { width: 100%; border-collapse: collapse; }
+table.table th, table.table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--color-kinu, #e2e0da); }

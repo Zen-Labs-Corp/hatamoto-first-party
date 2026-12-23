@@ -33,7 +33,6 @@ const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
   unavailable: "Unavailable right now.",
   loading: "Loading...",
-  inboxLater: "Filled-in forms will appear here once forms can be sent and filled in.",
   keyHead: "Link key", keyHelp: "Paste this key once into Bookings > Settings > Form link key.",
   makeKey: "Make a key", newKey: "Make a new key", newKeyArmed: "Make a new key: the old one keeps working for 24 hours",
   newKeyHint: "Click again to make a new key. The old one keeps working for 24 hours.", keyOverlap: "A new key keeps the old one working for 24 hours.",
@@ -217,10 +216,6 @@ function showTab(name) {
   say("");
   if (typeof location !== "undefined") location.hash = name;
   return OPENERS[name]();
-}
-
-function openPlaceholder(name, msg) {
-  $(`#panel-${name}`).replaceChildren(text(msg, "muted"));
 }
 
 // ---- Settings
@@ -714,7 +709,7 @@ async function openSend() {
 // ---- Startup
 
 const OPENERS = {
-  inbox: () => openPlaceholder("inbox", STRINGS.inboxLater),
+  inbox: () => openInbox(),
   forms: openForms,
   send: openSend,
   readers: () => openReaders(),
