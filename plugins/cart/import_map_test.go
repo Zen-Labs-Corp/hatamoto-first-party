@@ -275,3 +275,23 @@ func TestImportMapCurrencyDecimals(t *testing.T) {
 		t.Fatalf("%v", ps[0].Entry["price"])
 	}
 }
+
+// A long title, a huge weight or a huge quantity must not reach a column it
+// does not fit: the title is cut, the weight is left out and the quantity is capped.
+func TestImportMapBoundsValues(t *testing.T) {
+	h := []string{"Handle", "Title", "Variant Price", "Variant Grams", "Variant Inventory Qty", "Variant Inventory Tracker"}
+	rows := [][]string{{"big", strings.Repeat("é", 250), "1.00", "100000001", "99999999999", "shopify"}}
+	ps, skips := mapImport(sourceShopify, h, rows, []int{2}, "EUR")
+	if len(ps) != 1 || len(skips) != 0 {
+		t.Fatalf("products %d skips %+v", len(ps), skips)
+	}
+	if n := len([]rune(ps[0].Name)); n != 200 {
+		t.Errorf("name has %d characters, want 200", n)
+	}
+	if v := ps[0].Variants[0]; v.WeightG != nil || v.Qty != 2147483647 {
+		t.Errorf("weight %v qty %d", v.WeightG, v.Qty)
+	}
+	if _, ok := ps[0].Entry["weight_g"]; ok {
+		t.Error("an out-of-range weight reached the entry")
+	}
+}

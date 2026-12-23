@@ -228,7 +228,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `terms_path` | `/terms-of-sale` | cart-checkout | |
 | `hold_minutes` | 30 | cart-checkout | 30-60 |
 | `low_stock_threshold` | 3 | cart-admin | |
-| `low_stock_hour` | `08:00` | cart-admin | UTC until the host exposes the site time zone |
+| `low_stock_hour` | `08:00` | cart-admin | site time zone from 0.3 (section 28), UTC when the host refuses `site.info` |
 | `withdrawal` | `auto` | cart-discovery | `auto`, `on`, `off`; auto = on when `shop_country` is in the EU |
 | `withdrawal_days` | 14 | cart-discovery | |
 | `withdrawal_grace_days` | 7 | cart-discovery | |
@@ -541,7 +541,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds no table (`014` is next if it ever needs one); cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), so `015` is the next free number; cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|

@@ -25,7 +25,10 @@ func daily() {
 		logStep("daily settings", err)
 		return
 	}
-	tz, _ := siteZone()
+	tz, why := siteZoneWhy()
+	if why != nil {
+		logStep("daily site zone (using UTC)", why)
+	}
 	t := now()
 	var local struct{ Hour, Day string }
 	if _, err := zoneJSON(localNowSQL, &local, tz, stamp(t)); err != nil {

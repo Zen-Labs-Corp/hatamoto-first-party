@@ -267,7 +267,7 @@ func applySweep(over func() bool) error {
 			continue
 		}
 		if _, err := applyItem(id, *it, s.OversellDefault, now()); err != nil {
-			return err
+			logStep("import apply item", err) // one bad item must not stop the rest
 		}
 	}
 	return nil

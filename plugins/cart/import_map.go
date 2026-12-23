@@ -176,12 +176,21 @@ func (m *importMapper) money(text string) (*int64, bool) {
 	return &n, true
 }
 
+// Bounds that keep a staged value inside its column: import_items.name is 200
+// characters, variants.weight_g tops out at 1e8 and the stock cast is an integer.
+const (
+	maxImportName    = 200
+	maxImportWeightG = 100000000
+	maxImportQty     = math.MaxInt32
+)
+
+// atoiOr0 reads a quantity: not a number or negative is 0, above maxImportQty is cut to it.
 func atoiOr0(s string) int {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
 		return 0
 	}
-	return n
+	return min(n, maxImportQty)
 }
 
 // decimal writes minor units as the decimal number of an entry attribute.
@@ -215,6 +224,9 @@ func (m *importMapper) finish(d draft, slugBase string, valueOrder [][]string) {
 	if d.name == "" {
 		m.skip(d.line, d.ref, "no title")
 		return
+	}
+	if r := []rune(d.name); len(r) > maxImportName {
+		d.name = strings.TrimSpace(string(r[:maxImportName])) // import_items.name allows 200 characters
 	}
 	if len(d.variants) > variantsCap {
 		m.skip(d.line, d.ref, "more than "+strconv.Itoa(variantsCap)+" variants")
@@ -408,7 +420,7 @@ func (m *importMapper) shopifyProduct(g *shopifyGroup) {
 			dv.v.Values = append(dv.v.Values, r.get("Option"+strconv.Itoa(n+1)+" Value"))
 		}
 		dv.v.SKU = r.get("Variant SKU")
-		if g, err := strconv.Atoi(r.get("Variant Grams")); err == nil && g >= 0 {
+		if g, err := strconv.Atoi(r.get("Variant Grams")); err == nil && g >= 0 && g <= maxImportWeightG {
 			dv.v.WeightG = &g
 		}
 		dv.v.Tracked = strings.EqualFold(r.get("Variant Inventory Tracker"), "shopify")
@@ -504,7 +516,7 @@ func (m *importMapper) wooVariant(r csvRow, values []string) draftVariant {
 		kg = r.get("Weight")
 	}
 	if kg != "" {
-		if f, err := strconv.ParseFloat(kg, 64); err == nil && f >= 0 && f < 1e6 {
+		if f, err := strconv.ParseFloat(kg, 64); err == nil && f >= 0 && f <= maxImportWeightG/1000 {
 			g := int(math.Round(f * 1000))
 			dv.v.WeightG = &g
 		}

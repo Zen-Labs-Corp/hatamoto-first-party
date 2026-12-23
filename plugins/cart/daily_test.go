@@ -178,7 +178,8 @@ func TestDailyCronNeverFails(t *testing.T) {
 	}
 	atTime(t, "2027-01-01", "23:00")
 	daily() // must not panic; the failure is logged
-	if len(h.logs) == 0 || !strings.Contains(h.logs[0], "daily zone failed") {
+	logs := strings.Join(h.logs, "\n")
+	if !strings.Contains(logs, "daily zone failed") || !strings.Contains(logs, "daily site zone (using UTC) failed") {
 		t.Errorf("logs = %v", h.logs)
 	}
 }

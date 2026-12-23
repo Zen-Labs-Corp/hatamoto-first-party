@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -37,5 +38,22 @@ func TestSiteZone(t *testing.T) {
 				t.Errorf("siteZone = %q %v, want %q %v", tz, fb, c.tz, c.fb)
 			}
 		})
+	}
+}
+
+// Only the database refusing the zone name falls back to UTC; a timeout or an
+// unavailable database is not a zone error.
+func TestZoneRefusedOnlyForAZoneName(t *testing.T) {
+	zone := &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: `database: time zone "Mars/Base" not recognized`}
+	for err, want := range map[error]bool{
+		zone: true,
+		&sdk.HostError{Code: sdk.ErrTimeout, Message: "database: canceling statement"}:    false,
+		&sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "database: syntax error"}:   false,
+		&sdk.HostError{Code: sdk.ErrUnavailable, Message: "time zone lookup unavailable"}: false,
+		errors.New("time zone"): false,
+	} {
+		if got := zoneRefused(err); got != want {
+			t.Errorf("%v: %v, want %v", err, got, want)
+		}
 	}
 }

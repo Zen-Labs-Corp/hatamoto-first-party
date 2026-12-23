@@ -2,7 +2,7 @@
 
 ## 0.3.0 (unreleased)
 
-- Needs a host with SDK 0.33; an older host refuses the manifest.
+- Needs a host with SDK 0.33 (the manifest asks for ^0.33); a host outside that range refuses the plugin.
 - New permissions `media.read` and `media.private`. Existing installs are asked to grant them when they update.
 - Digital variants: a variant can be set to Digital and given up to 5 files from a private media folder. Digital variants are not counted in stock.
 - The order page lists the downloads of a paid digital line. Each file can be fetched a number of times within a number of days after payment (new settings `download_limit`, default 5, and `download_days`, default 30). Every click makes a fresh link that works for 10 minutes; no file has a public address.
@@ -26,7 +26,7 @@
 - Reminder and alert rows are deleted 12 months after they were sent or unsubscribed, unconfirmed alerts after 7 days, and with the cart or the customer erase.
 - The shop now has 21 editable emails: the checkout reminder and the two back in stock mails are new.
 - New Shop / Reports tab (owner): sales, orders, average order, refunds, discount codes used, top products, gift card balance owed and stock value at cost, by day or month in the site time zone, with a CSV.
-- CSV buttons now save a real file on a Hatamoto with the download bridge; without it the copy box stays.
+- CSV buttons now save a real file; if the host's download bridge is missing or refuses, the copy box stays.
 - New stock CSV: every variant with on hand, reserved, available, cost and value.
 - The CSV size limit is now about 4 MiB.
 - The low-stock hour is read in site time. Existing values are kept and now mean site time; on the day of the update one email may be skipped or sent twice.
