@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 const routePrefix = "/p/patient-intake"
 
 // Public page paths and the query keys the page filter may read.
@@ -44,11 +46,24 @@ const (
 	personKeyContext = "meta:person-key"
 )
 
+// The link keys live sealed in pti_meta; the pairing mark is plain: the slug
+// of the form a link with the current key last opened (CONTRACT sections 9, 10).
+const (
+	metaLinkKey        = "link-key"
+	metaLinkKeyPrev    = "link-key-prev"
+	metaLinkOpened     = "link-opened"
+	linkKeyContext     = "meta:link-key"
+	linkKeyPrevContext = "meta:link-key-prev"
+	linkOverlap        = 24 * time.Hour
+)
+
 // Public route paths (under routePrefix) of the form pages.
 const (
 	routeStart = "/start"
 	routeStep  = "/step"
 	routeSign  = "/sign"
+
+	routeUnchanged = "/unchanged"
 )
 
 // placeholderAnchor marks the placeholder block of the intake page (CONTRACT
@@ -57,10 +72,11 @@ const placeholderAnchor = "patient-intake"
 
 // Section types the plugin renders.
 const (
-	secStep   = "pti_step"
-	secDone   = "pti_done"
-	secNotice = "pti_notice"
-	secCTA    = "intake_cta"
+	secStep      = "pti_step"
+	secDone      = "pti_done"
+	secNotice    = "pti_notice"
+	secUnchanged = "pti_unchanged"
+	secCTA       = "intake_cta"
 )
 
 // Post field names of the step form.
@@ -78,6 +94,10 @@ const (
 	goNext = "next"
 	goBack = "back"
 	goSave = "save"
+
+	// Values of the pGo field of the "anything changed?" form.
+	goSame    = "same"
+	goChanged = "changed"
 )
 
 // draftDays is how long a draft and its link stay valid after the last save.

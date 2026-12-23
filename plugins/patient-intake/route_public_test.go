@@ -249,7 +249,7 @@ func TestStartRoute(t *testing.T) {
 	if got := location(t, get(url.Values{qForm: {"unknown"}})); got != "/intake?f=unknown" {
 		t.Errorf("unknown form = %q", got)
 	}
-	for _, q := range []url.Values{{"v": {"1"}, "d": {"x"}}, nil, {qForm: {"Not A Slug"}}} {
+	for _, q := range []url.Values{nil, {qForm: {"Not A Slug"}}} {
 		res := get(q)
 		if res.Status != 404 || !strings.Contains(res.Body, "not valid") || res.Headers["Cache-Control"] != "no-store" {
 			t.Errorf("query %v = %d %q", q, res.Status, res.Body)

@@ -29,6 +29,7 @@ form.stack label { display: block; margin: 4px 0; }
 input[type="text"], input[type="email"] { width: 150px; }
 textarea { width: 18em; max-width: 100%; }
 input.wide { width: 24em; max-width: 100%; }
+input[readonly].wide { font-family: monospace; width: 32em; }
 textarea.wide { width: 32em; max-width: 100%; }
 .steps { display: grid; grid-template-columns: minmax(10rem, 14rem) 1fr; gap: 16px; }
 .list { list-style: none; margin: 0; padding: 0; }

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -135,8 +137,18 @@ func stepContent(f *flow, step int, state string, a answers, errs map[string]str
 	}
 
 	fields := make([]map[string]any, 0, len(st.Fields))
+	seenEmail := false
 	for _, fd := range st.Fields {
-		m := fieldContent(fd, a, errs[fd.Key], signLabel, texts)
+		fa := a
+		if fd.Type == typeEmail && !seenEmail {
+			seenEmail = true
+			if len(a[fd.Key]) == 0 && f.PersonEmail != "" {
+				// Display only: the first email field starts with the address
+				// the person is known by; saving goes through POST /step.
+				fa = answers{fd.Key: {f.PersonEmail}}
+			}
+		}
+		m := fieldContent(fd, fa, errs[fd.Key], signLabel, texts)
 		if msg := errs[fd.Key]; msg != "" {
 			addErr(m["id"].(string), msg)
 		}
@@ -274,6 +286,41 @@ func noticeContent(kind string, s settings, back string) map[string]any {
 		}
 	}
 	if line := callLine(s); line != "" && kind != "sent" && kind != "unfinished" {
+		c["phone"] = line
+	}
+	return c
+}
+
+// unchangedContent is the content of section pti_unchanged (client view J5):
+// the question asked of a returning person instead of the full form. It
+// carries no answer. texts holds the consent texts of the pins.
+func unchangedContent(f *flow, prior *priorFull, texts map[string]consentText, pins []map[string]any, tok string, s settings, loc *time.Location) map[string]any {
+	c := map[string]any{
+		"title":  f.Title,
+		"text":   "Your answers from " + prior.SubmittedAt.In(loc).Format("2 Jan") + " are still up to date. Has anything changed since?",
+		"action": routePrefix + routeUnchanged,
+		"token":  tok,
+		"choices": []map[string]any{
+			{"value": goSame, "label": "No changes", "id": "pti-go-same"},
+			{"value": goChanged, "label": "Something changed", "id": "pti-go-changed"},
+		},
+		"button": "Confirm",
+		"note":   fmt.Sprintf("These questions are asked again after %d months.", prior.ValidMonths),
+	}
+	if first, _, _ := strings.Cut(strings.TrimSpace(f.PersonName), " "); first != "" {
+		c["welcome"] = "Welcome back, " + first
+	}
+	consents := []string{}
+	for _, p := range pins {
+		key, _ := p["key"].(string)
+		if t, ok := texts[key]; ok {
+			consents = append(consents, fmt.Sprintf("%s v%v still applies", t.Title, p["version"]))
+		}
+	}
+	if len(consents) > 0 {
+		c["consents"] = consents
+	}
+	if line := callLine(s); line != "" {
 		c["phone"] = line
 	}
 	return c

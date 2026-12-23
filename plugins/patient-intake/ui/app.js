@@ -33,7 +33,14 @@ const STRINGS = {
   unavailable: "Unavailable right now.",
   loading: "Loading...",
   inboxLater: "Filled-in forms will appear here once forms can be sent and filled in.",
-  sendLater: "Sending a form by email will be added here.",
+  keyHead: "Link key", keyHelp: "Paste this key once into Bookings > Settings > Form link key.",
+  makeKey: "Make a key", newKey: "Make a new key", newKeyArmed: "Make a new key: the old one keeps working for 24 hours",
+  newKeyHint: "Click again to make a new key. The old one keeps working for 24 hours.", keyOverlap: "A new key keeps the old one working for 24 hours.",
+  keyNone: "No key yet.", keyUnreadable: "The key cannot be read any more. Make a new key and paste it into Bookings again.",
+  keyShownOnce: "shown once", copy: "Copy", copyFailed: "Select the key and copy it.", keyCopied: "Copied.",
+  pairing: "Pairing", testLink: "Test the link",
+  sendHead: "Send a form", noLiveForms: "Publish a form first.", sendForm: "Form", sendEmail: "Email", sendName: "Name", send: "Send",
+  sendNote: "The link works for 14 days. The email says only that the team sent a form.", sent: "Sent.",
   readersLater: "The people who may open answers will be listed here.",
   settingsHint: "Change these on the plugin's Settings page.",
   settingGuardian: "A guardian signs under age", settingBanner: "Demo banner", settingNotify: "Staff notice address",
@@ -55,6 +62,7 @@ const STRINGS = {
   publish: "Publish version", saved: "Draft saved.", published: "Published version", archived: "Archived.", deleted: "Deleted.",
   copied: "Copied. Adapt it, set how long answers are kept, then publish.", created: "Form created.",
   needLabel: "Give the question some text.", needTitle: "Give the form a title.", badNumber: "Enter a whole number.",
+  shortForm: "Ask returning people \"anything changed?\"", shortFormHint: "\"Valid for\" applies to it.",
   consentHead: "Consent texts",
   consentNote: "Starter texts are blanks to fill in, not legal advice. Have yours checked by your indemnity provider or lawyer.",
   textVersion: "version", history: "History", saveVersion: "Save as a new version", textTitle: "Title", textBody: "Text",
@@ -107,6 +115,18 @@ function linesToList(s) {
 
 function canWrite(status) {
   return Boolean(status) && status.role === "owner";
+}
+
+// keyLine is the text line under "Link key" for a key state and its prefix.
+function keyLine(state, prefix) {
+  if (state === "ok") return `${prefix} (${STRINGS.keyShownOnce})`;
+  if (state === "unreadable") return STRINGS.keyUnreadable;
+  return STRINGS.keyNone;
+}
+
+// sendable keeps the live forms, the only ones that can be sent.
+function sendable(forms) {
+  return (forms || []).filter((f) => f.status === "live");
 }
 
 // keyFromLabel makes a field key (lower-case letters, digits, underscore) that
@@ -220,6 +240,43 @@ async function openSettings() {
   const dl = el("dl", { className: "fields" });
   for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   panel.replaceChildren(dl, text(STRINGS.settingsHint, "muted"));
+  if (canWrite(status)) await renderKeyBlock(panel);
+}
+
+// renderKeyBlock adds the owner's link key block to the Settings panel. A new
+// key lives only in this block's DOM; leaving the tab drops it.
+async function renderKeyBlock(panel) {
+  const info = await run(() => call("GET", "/admin/key"));
+  if (!info) return;
+  const box = el("div", { className: "box stack" }, el("h3", { textContent: STRINGS.keyHead }), text(STRINGS.keyHelp));
+  const shown = el("div", { className: "stack" });
+  const line = text(keyLine(info.state, info.prefix), "muted");
+  const rotate = async () => {
+    const out = await call("POST", "/admin/key/rotate");
+    const field = el("input", { type: "text", className: "wide", readOnly: true, value: out.key });
+    const hint = text(STRINGS.keyOverlap, "muted");
+    const copy = button(STRINGS.copy, async () => {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        say(STRINGS.keyCopied);
+      } catch {
+        field.select();
+        say(STRINGS.copyFailed);
+      }
+    });
+    shown.replaceChildren(field, el("div", { className: "row" }, copy), hint);
+    line.textContent = keyLine("ok", out.prefix);
+    field.select();
+  };
+  const row = el("div", { className: "row" });
+  if (info.state === "none") row.append(button(STRINGS.makeKey, () => run(rotate), { className: "primary" }));
+  else row.append(confirmButton(STRINGS.newKey, STRINGS.newKeyArmed, STRINGS.newKeyHint, () => run(rotate)));
+  const pairing = el("div", { className: "row" }, `${STRINGS.pairing}: `, button(STRINGS.testLink, () => run(async () => {
+    const out = await call("POST", "/admin/key/test");
+    say(out.message || "", out.paired === false);
+  })));
+  box.append(line, row, shown, pairing);
+  panel.append(box);
 }
 
 // ---- Forms: list
@@ -531,8 +588,11 @@ function footer(readOnly) {
   unit.addEventListener("change", () => { m.keepUnit = unit.value; });
   const valid = el("input", { type: "number", min: "1", value: m.valid });
   valid.addEventListener("input", () => { m.valid = valid.value; });
+  const short = el("input", { type: "checkbox", checked: Boolean(f.short_form), disabled: readOnly });
+  short.addEventListener("change", () => { f.short_form = short.checked; });
   const version = f.current_version > 0 ? `${STRINGS.versionLive} ${f.current_version}${f.status === "live" ? ` (${STRINGS.live})` : ""}` : STRINGS.notPublished;
   const row = el("div", { className: "row" }, `${STRINGS.keep} `, keepN, unit, ` ${STRINGS.after}${DOT}${STRINGS.valid} `, valid, ` ${STRINGS.months}${DOT}${version}`);
+  const shortRow = el("div", { className: "row" }, labelled(STRINGS.shortForm, short), text(STRINGS.shortFormHint, "muted"));
   const buttons = el("div", { className: "row" });
   if (!readOnly) {
     buttons.append(
@@ -543,7 +603,7 @@ function footer(readOnly) {
     buttons.append(button(state.preview ? STRINGS.closePreview : STRINGS.preview, () => { state.preview = !state.preview; renderBuilder(); }));
     if (f.starter) buttons.append(text(`${STRINGS.starterHint}`, "muted"));
   }
-  return el("div", { className: "box" }, readOnly ? el("div") : row, buttons);
+  return el("div", { className: "box" }, readOnly ? el("div") : row, readOnly ? el("div") : shortRow, buttons);
 }
 
 async function publish() {
@@ -621,18 +681,44 @@ function historyBox() {
   return box;
 }
 
+// ---- Send a form
+
+async function openSend() {
+  const panel = $("#panel-send");
+  const data = await run(() => call("GET", "/admin/forms"));
+  if (!data) return;
+  const forms = sendable(data.forms);
+  if (forms.length === 0) {
+    panel.replaceChildren(el("h2", { textContent: STRINGS.sendHead }), text(STRINGS.noLiveForms, "muted"));
+    return;
+  }
+  const pick = select(forms.map((f) => [f.slug, f.title]));
+  const email = el("input", { type: "email" });
+  const name = el("input", { type: "text" });
+  const send = button(STRINGS.send, () => run(async () => {
+    await call("POST", "/admin/send", { form: pick.value, email: email.value, name: name.value });
+    email.value = "";
+    name.value = "";
+    say(STRINGS.sent);
+  }), { className: "primary" });
+  panel.replaceChildren(el("h2", { textContent: STRINGS.sendHead }),
+    el("form", { className: "box stack", onsubmit: (ev) => ev.preventDefault() },
+      labelled(STRINGS.sendForm, pick), labelled(STRINGS.sendEmail, email), labelled(STRINGS.sendName, name),
+      text(STRINGS.sendNote, "muted"), el("div", { className: "row" }, send)));
+}
+
 // ---- Startup
 
 const OPENERS = {
   inbox: () => openPlaceholder("inbox", STRINGS.inboxLater),
   forms: openForms,
-  send: () => openPlaceholder("send", STRINGS.sendLater),
+  send: openSend,
   readers: () => openPlaceholder("readers", STRINGS.readersLater),
   settings: openSettings,
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel, stripPins };
+  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, sendable, keyFromLabel, stripPins };
 }
 
 if (typeof hatamoto !== "undefined") {

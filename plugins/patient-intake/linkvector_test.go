@@ -1,13 +1,9 @@
 package main
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
-	"crypto/sha256"
 	"encoding/base64"
-	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -16,36 +12,32 @@ const (
 	vecPlain = `{"f":"first-visit","b":"K7M2QX","at":"2027-01-12T10:00:00Z","n":"Alex Example","e":"alex@example.com","p":"Sam","bd":"1990-05-17","x":1800352800}`
 )
 
+// vecAt is a moment inside the vector's validity.
+var vecAt = time.Unix(1800352800-1, 0)
+
+// TestLinkVector reads the contract vector through the production reader.
 func TestLinkVector(t *testing.T) {
-	ikm, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(vecKey, "pik1_"))
-	if err != nil || len(ikm) != 32 {
-		t.Fatalf("link key: %v, %d bytes", err, len(ikm))
+	p, slot, res := readLink("1", vecD, []string{vecKey}, vecAt)
+	if res != linkOK || slot != 0 {
+		t.Fatalf("readLink = %v, slot %d", res, slot)
 	}
-	key, err := hkdf.Key(sha256.New, ikm, nil, "intake-link v1", 32)
-	if err != nil {
-		t.Fatal(err)
+	want := linkPayload{Form: "first-visit", Ref: "K7M2QX", Name: "Alex Example", Email: "alex@example.com",
+		Staff: "Sam", Birth: "1990-05-17",
+		At:      time.Date(2027, 1, 12, 10, 0, 0, 0, time.UTC),
+		Expires: time.Unix(1800352800, 0).UTC()}
+	if !p.At.Equal(want.At) || !p.Expires.Equal(want.Expires) {
+		t.Fatalf("times = %v %v", p.At, p.Expires)
+	}
+	p.At, want.At = time.Time{}, time.Time{}
+	if p != want {
+		t.Fatalf("payload = %+v", p)
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(vecD)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := gcm.Open(nil, raw[:12], raw[12:], nil)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	if string(got) != vecPlain {
-		t.Fatalf("plaintext = %s", got)
-	}
 	raw[len(raw)-1] ^= 1
-	if _, err := gcm.Open(nil, raw[:12], raw[12:], nil); err == nil {
+	if _, _, res := readLink("1", base64.RawURLEncoding.EncodeToString(raw), []string{vecKey}, vecAt); res != linkBad {
 		t.Fatal("tampered link opened")
 	}
 }

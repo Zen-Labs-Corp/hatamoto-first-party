@@ -144,3 +144,23 @@ func TestPGSetPersonKeys(t *testing.T) {
 		t.Error("keys not as expected: empty values must keep what is there")
 	}
 }
+
+// TestPGSaveStepKeepsLongerExpiry: a link that lives 14 days is not shortened
+// by a saved step or a cleared one.
+func TestPGSaveStepKeepsLongerExpiry(t *testing.T) {
+	e := openPG(t)
+	formID := seedLiveForm(t, e, "new-visit", true)
+	tok, resp, _ := newTokenDraft(t, formID, storeNow)
+	long := storeNow.Add(14 * 24 * time.Hour).Format(time.RFC3339)
+	seed(t, e, `UPDATE pti_links SET expires_at = $2::timestamptz WHERE response = $1`, resp, long)
+	seed(t, e, `UPDATE pti_responses SET draft_until = $2::timestamptz WHERE id = $1`, resp, long)
+	for _, sealed := range []string{"sealed", ""} {
+		if ok, err := saveStep(resp, 1, sealed, storeNow.Add(time.Hour)); err != nil || !ok {
+			t.Fatalf("saveStep = %v, %v", ok, err)
+		}
+		if n := count(t, e, `SELECT count(*) FROM pti_links l JOIN pti_responses r ON r.id = l.response
+ WHERE l.token_hash = $1 AND l.expires_at = $2::timestamptz AND r.draft_until = $2::timestamptz`, tokenHash(tok), long); n != 1 {
+			t.Fatalf("expiry shortened (sealed %q)", sealed)
+		}
+	}
+}

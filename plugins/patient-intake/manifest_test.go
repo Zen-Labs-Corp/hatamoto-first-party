@@ -68,14 +68,14 @@ func readFile(t *testing.T, name string) string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "patient-intake" || m.Version != "0.1.0" {
+	if m.Name != "patient-intake" || m.Version != "0.2.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+)\.\d+`).FindStringSubmatch(readFile(t, "go.mod"))
 	if got == nil || m.SDK != "^"+got[1] || m.SDK != "^0.36" {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"data.seal", "db", "log", "mail.send", "settings"}
+	want := []string{"data.seal", "db", "entities.read", "log", "mail.send", "settings"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want exactly %v in this order", m.Permissions, want)
 	}
@@ -99,7 +99,7 @@ func TestManifest(t *testing.T) {
 			t.Errorf("route %s %s is neither public nor under /admin/", r.Method, r.Path)
 		}
 	}
-	if want := []string{"GET /start", "POST /step", "POST /sign"}; !slices.Equal(public, want) {
+	if want := []string{"GET /start", "POST /step", "POST /sign", "POST /unchanged"}; !slices.Equal(public, want) {
 		t.Errorf("public routes = %v, want %v", public, want)
 	}
 }
@@ -156,6 +156,10 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/forms/{id}/archive", "owner"},
 	{"GET", "/admin/consent-texts", "owner"},
 	{"POST", "/admin/consent-texts", "owner"},
+	{"GET", "/admin/key", "owner"},
+	{"POST", "/admin/key/rotate", "owner"},
+	{"POST", "/admin/key/test", "owner"},
+	{"POST", "/admin/send", "owner,editor"},
 }
 
 // TestManifestRoles pins the admin page and every admin route's access to the

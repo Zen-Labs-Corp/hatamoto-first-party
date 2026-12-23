@@ -34,7 +34,7 @@ func renderSection(t *testing.T, name string, content map[string]any) string {
 // so every section is checked against the same banned list here.
 func TestSectionsAvoidBannedMarkup(t *testing.T) {
 	files, err := filepath.Glob("sections/*.html")
-	if err != nil || len(files) != 4 {
+	if err != nil || len(files) != 5 {
 		t.Fatalf("sections found: %d, %v", len(files), err)
 	}
 	for _, file := range files {
@@ -202,5 +202,30 @@ func TestDoneAndNoticeSections(t *testing.T) {
 	out = renderSection(t, "pti_notice", map[string]any{"title": "This form is not open", "link": "/", "link_label": "Home", "phone": "Call 555-0100."})
 	if !strings.Contains(out, "pti-notice") || !strings.Contains(out, `<a href="/">Home</a>`) {
 		t.Errorf("notice: %s", out)
+	}
+}
+
+func TestUnchangedSection(t *testing.T) {
+	out := renderSection(t, "pti_unchanged", map[string]any{
+		"title": "<b>Visit</b>", "welcome": "Welcome back, Jane", "text": "Still up to date?",
+		"action": "/p/patient-intake/unchanged", "token": "tok123",
+		"choices": []map[string]any{
+			{"value": "same", "label": "No changes", "id": "pti-go-same"},
+			{"value": "changed", "label": "Something changed", "id": "pti-go-changed"},
+		},
+		"consents": []string{"Privacy v1 still applies"}, "button": "Confirm", "note": "Asked again later.", "phone": "Call 123.",
+	})
+	for _, want := range []string{
+		`action="/p/patient-intake/unchanged"`, `name="t" value="tok123"`,
+		`name="go" value="same"`, `name="go" value="changed"`, `required`,
+		"Welcome back, Jane", "Privacy v1 still applies", "Confirm", "Call 123.",
+		"&lt;b&gt;Visit&lt;/b&gt;",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<b>") {
+		t.Error("title not escaped")
 	}
 }

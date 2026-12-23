@@ -1,0 +1,16 @@
+{{define "section-pti_unchanged"}}{{$c := .Content}}<section class="pti pti-unchanged">
+<h2>{{$c.title}}</h2>
+{{with $c.welcome}}<p>{{.}}</p>{{end}}
+<p>{{$c.text}}</p>
+<form method="post" action="{{$c.action}}">
+<input type="hidden" name="t" value="{{$c.token}}">
+<fieldset class="pti-field">
+<legend>Has anything changed?</legend>
+{{range $o := $c.choices}}<div><input type="radio" id="{{$o.id}}" name="go" value="{{$o.value}}" required> <label for="{{$o.id}}">{{$o.label}}</label></div>{{end}}
+</fieldset>
+{{if $c.consents}}<ul class="pti-consents">{{range $c.consents}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<p><button type="submit">{{$c.button}}</button></p>
+</form>
+{{with $c.note}}<p>{{.}}</p>{{end}}
+{{with $c.phone}}<p>{{.}}</p>{{end}}
+</section>{{end}}

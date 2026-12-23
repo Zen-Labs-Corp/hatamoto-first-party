@@ -21,6 +21,7 @@ type starterForm struct {
 	Slug        string     `json:"slug"`
 	Title       string     `json:"title"`
 	ValidMonths int        `json:"valid_months"`
+	ShortForm   bool       `json:"short_form"`
 	Definition  definition `json:"definition"`
 }
 
@@ -78,7 +79,7 @@ const starterCountSQL = `SELECT jsonb_build_object(
  'texts', (SELECT count(DISTINCT key) FROM pti_consent_texts WHERE key IN (SELECT jsonb_array_elements_text($1::jsonb))))`
 
 const starterFormSQL = `WITH f AS (
- INSERT INTO pti_forms (slug, title, starter, valid_months) VALUES ($1, $2, true, $3) ON CONFLICT (slug) DO NOTHING RETURNING id)
+ INSERT INTO pti_forms (slug, title, starter, valid_months, short_form) VALUES ($1, $2, true, $3, $5) ON CONFLICT (slug) DO NOTHING RETURNING id)
 INSERT INTO pti_form_versions (form, version, definition, "by") SELECT id, 1, $4::jsonb, '' FROM f`
 
 const starterTextSQL = `INSERT INTO pti_consent_texts (key, version, title, body, "by") VALUES ($1, 1, $2, $3, '') ON CONFLICT DO NOTHING`
@@ -109,7 +110,7 @@ func ensureStarters() error {
 		if err != nil {
 			return err
 		}
-		if err := dbExec(starterFormSQL, f.Slug, f.Title, f.ValidMonths, string(def)); err != nil {
+		if err := dbExec(starterFormSQL, f.Slug, f.Title, f.ValidMonths, string(def), f.ShortForm); err != nil {
 			return err
 		}
 	}

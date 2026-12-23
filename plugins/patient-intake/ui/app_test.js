@@ -12,7 +12,7 @@ class FakeNode {
 }
 globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector: () => new FakeNode("div") };
 
-const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel, stripPins } = require("./app.js");
+const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, sendable, keyFromLabel, stripPins } = require("./app.js");
 
 assert.deepEqual(TABS, ["inbox", "forms", "send", "readers", "settings"]);
 
@@ -74,3 +74,20 @@ console.log("ui tests ok");
   assert.equal(out.steps[0].fields[0].text, "privacy");
   assert.deepEqual(stripPins({ version: 1 }), { version: 1 });
 }
+
+// keyLine shows only the prefix, never a full key
+assert.equal(keyLine("ok", "ab12cd"), "ab12cd (shown once)");
+assert.equal(keyLine("none", ""), "No key yet.");
+assert.match(keyLine("unreadable", ""), /cannot be read any more/);
+
+// sendable keeps live forms only
+assert.deepEqual(sendable([{ slug: "a", status: "live" }, { slug: "b", status: "draft" }, { slug: "c", status: "archived" }]), [{ slug: "a", status: "live" }]);
+assert.deepEqual(sendable(undefined), []);
+
+// formBody carries short_form as the builder holds it
+state.meta = { title: " T ", slug: "t", keepN: "", keepUnit: "years", valid: "12" };
+state.def = { steps: [] };
+state.form = { short_form: true, site_start: false };
+assert.deepEqual(formBody(), { title: "T", slug: "t", retention_months: null, valid_months: 12, short_form: true, site_start: false, definition: { steps: [] } });
+state.form.short_form = false;
+assert.equal(formBody().short_form, false);

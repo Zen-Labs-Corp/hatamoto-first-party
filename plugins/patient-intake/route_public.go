@@ -104,8 +104,14 @@ func intakeQuery(tok, slug string, step int, state string) url.Values {
 }
 
 // serveStart is GET /start?f=<slug>: it opens a site start. It writes
-// nothing; the response is created by the first step posted.
+// nothing; the response is created by the first step posted. A query with v
+// or d is a booking link (serveLinkStart).
 func serveStart(r sdk.HTTPRequest) sdk.HTTPResponse {
+	_, hasD := r.Query["d"]
+	_, hasV := r.Query["v"]
+	if hasD || hasV {
+		return serveLinkStart(r)
+	}
 	slug := ""
 	if v := r.Query[qForm]; len(v) > 0 {
 		slug = strings.TrimSpace(v[0])

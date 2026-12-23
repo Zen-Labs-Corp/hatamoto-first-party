@@ -18,6 +18,7 @@ type flow struct {
 	Form            int64          `json:"form"`
 	FormVersion     int            `json:"form_version"`
 	Status          string         `json:"status"`
+	Source          string         `json:"source"`
 	Slug            string         `json:"slug"`
 	Def             definition     `json:"definition"`
 	Title           string         `json:"title"`
@@ -28,6 +29,8 @@ type flow struct {
 	DraftUntil      *time.Time     `json:"draft_until"`
 	LinkExpires     *time.Time     `json:"link_expires"`
 	RetentionMonths int            `json:"retention_months"`
+	ShortForm       bool           `json:"short_form"`
+	ValidMonths     int            `json:"valid_months"`
 	Saved           map[int]string `json:"saved"` // step -> sealed answers
 }
 
@@ -48,7 +51,7 @@ func hostCode(err error) string {
 
 // $1 token hash. One jsonb cell: the response behind the link, or null.
 const sqlFlowByToken = `SELECT coalesce((SELECT jsonb_build_object(
-  'response', r.id, 'person', r.person, 'form', r.form, 'form_version', r.form_version, 'status', r.status,
+  'response', r.id, 'person', r.person, 'form', r.form, 'form_version', r.form_version, 'status', r.status, 'source', r.source,
   'slug', f.slug, 'definition', v.definition, 'title', f.title,
   'person_name', p.name, 'person_email', p.email, 'staff_name', r.staff_name,
   'appointment_at', r.appointment_at, 'draft_until', r.draft_until, 'link_expires', l.expires_at,
@@ -137,27 +140,28 @@ func createSiteDraft(formID int64, version int, name, tokHash string, at time.Ti
 // $1 response, $2 step, $3 new expiry, $4 sealed, $5 saved at. The response
 // must still be started; then the step is upserted and the link moved.
 const sqlSaveStep = `WITH r AS (
-  UPDATE pti_responses SET draft_until = $3::timestamptz WHERE id = $1::bigint AND status = 'started' RETURNING id),
+  UPDATE pti_responses SET draft_until = greatest(draft_until, $3::timestamptz) WHERE id = $1::bigint AND status = 'started' RETURNING id),
  s AS (
   INSERT INTO pti_response_steps (response, step, sealed, saved_at)
   SELECT r.id, $2::int, $4::text, $5::timestamptz FROM r
   ON CONFLICT (response, step) DO UPDATE SET sealed = EXCLUDED.sealed, saved_at = EXCLUDED.saved_at RETURNING response),
  l AS (
-  UPDATE pti_links SET expires_at = $3::timestamptz WHERE response IN (SELECT id FROM r) RETURNING id)
+  UPDATE pti_links SET expires_at = greatest(expires_at, $3::timestamptz) WHERE response IN (SELECT id FROM r) RETURNING id)
 SELECT jsonb_build_object('ok', EXISTS (SELECT 1 FROM r), 'steps', (SELECT count(*) FROM s), 'links', (SELECT count(*) FROM l))`
 
 // $1 response, $2 step, $3 new expiry. A step without an answer is not kept,
 // so its row goes (an empty value is not sealed).
 const sqlClearStep = `WITH r AS (
-  UPDATE pti_responses SET draft_until = $3::timestamptz WHERE id = $1::bigint AND status = 'started' RETURNING id),
+  UPDATE pti_responses SET draft_until = greatest(draft_until, $3::timestamptz) WHERE id = $1::bigint AND status = 'started' RETURNING id),
  s AS (
   DELETE FROM pti_response_steps WHERE response IN (SELECT id FROM r) AND step = $2::int RETURNING response),
  l AS (
-  UPDATE pti_links SET expires_at = $3::timestamptz WHERE response IN (SELECT id FROM r) RETURNING id)
+  UPDATE pti_links SET expires_at = greatest(expires_at, $3::timestamptz) WHERE response IN (SELECT id FROM r) RETURNING id)
 SELECT jsonb_build_object('ok', EXISTS (SELECT 1 FROM r), 'steps', (SELECT count(*) FROM s), 'links', (SELECT count(*) FROM l))`
 
 // saveStep stores one sealed step of a started response and moves the draft
-// and link expiry to seven days after at. It returns false, and writes
+// and link expiry to seven days after at, never earlier than they already are
+// (a sent link keeps its 14 days). It returns false, and writes
 // nothing, when the response is not started. An empty sealed value deletes
 // the step row.
 func saveStep(respID int64, step int, sealed string, at time.Time) (bool, error) {

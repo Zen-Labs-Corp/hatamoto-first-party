@@ -1,11 +1,12 @@
 {
   "name": "patient-intake",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "sdk": "^0.36",
   "description": "Pre-visit forms with consent and a typed signature: form builder, answers encrypted at rest, named readers, retention per form and a link in booking emails.",
   "permissions": [
     "data.seal",
     "db",
+    "entities.read",
     "log",
     "mail.send",
     "settings"
@@ -25,9 +26,14 @@
     { "method": "POST", "path": "/admin/forms/{id}/archive" },
     { "method": "GET", "path": "/admin/consent-texts" },
     { "method": "POST", "path": "/admin/consent-texts" },
+    { "method": "GET", "path": "/admin/key" },
+    { "method": "POST", "path": "/admin/key/rotate" },
+    { "method": "POST", "path": "/admin/key/test" },
+    { "method": "POST", "path": "/admin/send", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/start", "public": true },
     { "method": "POST", "path": "/step", "public": true },
-    { "method": "POST", "path": "/sign", "public": true }
+    { "method": "POST", "path": "/sign", "public": true },
+    { "method": "POST", "path": "/unchanged", "public": true }
   ],
   "cron": [
     { "name": "upkeep", "every": "1h" }

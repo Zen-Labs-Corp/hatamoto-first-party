@@ -46,6 +46,14 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveConsentList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/consent-texts":
 		return serveConsentAdd(r), true
+	case get && r.Pattern == "/admin/key":
+		return serveKeyGet(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/key/rotate":
+		return serveKeyRotate(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/key/test":
+		return serveKeyTest(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/send":
+		return serveSend(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
