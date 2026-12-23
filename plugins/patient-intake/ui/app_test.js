@@ -12,7 +12,7 @@ class FakeNode {
 }
 globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector: () => new FakeNode("div") };
 
-const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel, stripPins } = require("./app.js");
+const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyLine, sendable, keyFromLabel, stripPins } = require("./app.js");
 
 assert.deepEqual(TABS, ["inbox", "forms", "send", "readers", "settings"]);
 
@@ -74,3 +74,8 @@ console.log("ui tests ok");
   assert.equal(out.steps[0].fields[0].text, "privacy");
   assert.deepEqual(stripPins({ version: 1 }), { version: 1 });
 }
+
+// keyLine shows only the prefix, never a full key
+assert.equal(keyLine("ok", "ab12cd"), "ab12cd (shown once)");
+assert.equal(keyLine("none", ""), "No key yet.");
+assert.match(keyLine("unreadable", ""), /cannot be read any more/);

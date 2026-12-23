@@ -33,7 +33,14 @@ const STRINGS = {
   unavailable: "Unavailable right now.",
   loading: "Loading...",
   inboxLater: "Filled-in forms will appear here once forms can be sent and filled in.",
-  sendLater: "Sending a form by email will be added here.",
+  keyHead: "Link key", keyHelp: "Paste this key once into Bookings > Settings > Form link key.",
+  makeKey: "Make a key", newKey: "Make a new key", newKeyArmed: "Make a new key: the old one keeps working for 24 hours",
+  newKeyHint: "Click again to make a new key. The old one keeps working for 24 hours.", keyOverlap: "A new key keeps the old one working for 24 hours.",
+  keyNone: "No key yet.", keyUnreadable: "The key cannot be read any more. Make a new key and paste it into Bookings again.",
+  keyShownOnce: "shown once", copy: "Copy", copyFailed: "Select the key and copy it.", keyCopied: "Copied.",
+  pairing: "Pairing", testLink: "Test the link",
+  sendHead: "Send a form", noLiveForms: "Publish a form first.", sendForm: "Form", sendEmail: "Email", sendName: "Name", send: "Send",
+  sendNote: "The link works for 14 days. The email says only that the team sent a form.", sent: "Sent.",
   readersLater: "The people who may open answers will be listed here.",
   settingsHint: "Change these on the plugin's Settings page.",
   settingGuardian: "A guardian signs under age", settingBanner: "Demo banner", settingNotify: "Staff notice address",
@@ -107,6 +114,18 @@ function linesToList(s) {
 
 function canWrite(status) {
   return Boolean(status) && status.role === "owner";
+}
+
+// keyLine is the text line under "Link key" for a key state and its prefix.
+function keyLine(state, prefix) {
+  if (state === "ok") return `${prefix} (${STRINGS.keyShownOnce})`;
+  if (state === "unreadable") return STRINGS.keyUnreadable;
+  return STRINGS.keyNone;
+}
+
+// sendable keeps the live forms, the only ones that can be sent.
+function sendable(forms) {
+  return (forms || []).filter((f) => f.status === "live");
 }
 
 // keyFromLabel makes a field key (lower-case letters, digits, underscore) that
@@ -220,6 +239,43 @@ async function openSettings() {
   const dl = el("dl", { className: "fields" });
   for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
   panel.replaceChildren(dl, text(STRINGS.settingsHint, "muted"));
+  if (canWrite(status)) await renderKeyBlock(panel);
+}
+
+// renderKeyBlock adds the owner's link key block to the Settings panel. A new
+// key lives only in this block's DOM; leaving the tab drops it.
+async function renderKeyBlock(panel) {
+  const info = await run(() => call("GET", "/admin/key"));
+  if (!info) return;
+  const box = el("div", { className: "box stack" }, el("h3", { textContent: STRINGS.keyHead }), text(STRINGS.keyHelp));
+  const shown = el("div", { className: "stack" });
+  const line = text(keyLine(info.state, info.prefix), "muted");
+  const rotate = async () => {
+    const out = await call("POST", "/admin/key/rotate");
+    const field = el("input", { type: "text", className: "wide", readOnly: true, value: out.key });
+    const hint = text(STRINGS.keyOverlap, "muted");
+    const copy = button(STRINGS.copy, async () => {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        say(STRINGS.keyCopied);
+      } catch {
+        field.select();
+        say(STRINGS.copyFailed);
+      }
+    });
+    shown.replaceChildren(field, el("div", { className: "row" }, copy), hint);
+    line.textContent = keyLine("ok", out.prefix);
+    field.select();
+  };
+  const row = el("div", { className: "row" });
+  if (info.state === "none") row.append(button(STRINGS.makeKey, () => run(rotate), { className: "primary" }));
+  else row.append(confirmButton(STRINGS.newKey, STRINGS.newKeyArmed, STRINGS.newKeyHint, () => run(rotate)));
+  const pairing = el("div", { className: "row" }, `${STRINGS.pairing}: `, button(STRINGS.testLink, () => run(async () => {
+    const out = await call("POST", "/admin/key/test");
+    say(out.message || "", out.paired === false);
+  })));
+  box.append(line, row, shown, pairing);
+  panel.append(box);
 }
 
 // ---- Forms: list
@@ -632,7 +688,7 @@ const OPENERS = {
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyFromLabel, stripPins };
+  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, keyLine, sendable, keyFromLabel, stripPins };
 }
 
 if (typeof hatamoto !== "undefined") {
