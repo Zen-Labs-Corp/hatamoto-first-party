@@ -44,6 +44,7 @@ type manifestFile struct {
 		Roles  []string `json:"roles"`
 	} `json:"routes"`
 	Limits struct {
+		MemoryPages  int            `json:"memory_pages"`
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
 	} `json:"limits"`
 	Settings struct {
@@ -199,6 +200,10 @@ func TestManifest(t *testing.T) {
 		if !slices.Contains(known, k) {
 			t.Errorf("hook timeout for unknown %q", k)
 		}
+	}
+
+	if m.Limits.MemoryPages != 512 {
+		t.Errorf("memory_pages = %d, want 512 (a cold instance serving its first QR image)", m.Limits.MemoryPages)
 	}
 
 	p := m.Settings.Properties

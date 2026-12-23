@@ -15,7 +15,7 @@
       "params": [{ "name": "type", "label": "Content type (slug)", "type": "text" }] }
   ],
   "limits": {
-    "memory_pages": 256,
+    "memory_pages": 512,
     "max_instances": 4,
     "max_output_bytes": 2097152,
     "hook_timeouts_ms": {
