@@ -1,6 +1,6 @@
 {
   "name": "patient-intake",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "sdk": "^0.36",
   "description": "Pre-visit forms with consent and a typed signature: form builder, answers encrypted at rest, named readers, retention per form and a link in booking emails.",
   "permissions": [

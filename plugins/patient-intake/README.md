@@ -36,11 +36,27 @@ A link from Bookings does not prove who opens it, so it is trusted only when the
 2. Turn on site start for the form. Until then the button leads to a "This form is not open" page.
 3. Create the pages `/intake` and `/intake/done` (kit schema intake-page). A block with the anchor `patient-intake` marks where the form goes; without one the form is added at the end of the page.
 
-The owner can edit forms and consent texts; editors can look at the forms. A form nobody has filled in can be deleted; any other form is archived instead. The Inbox and Readers tabs are placeholders for later versions.
+The owner can edit forms and consent texts; editors can look at the forms. A form nobody has filled in can be deleted; any other form is archived instead.
+
+### Read forms
+
+The **Inbox** tab lists the forms of one day, by appointment day, with the arrows to move between days. A form without an appointment is listed under the day it was sent in and marked "no appointment". Owner and editors see name, form and status; the flag count and the answers are for readers only.
+
+The owner always reads. An editor reads only after the owner adds them on the **Readers** tab. An editor who is not a reader can choose **Ask the owner for access**; the owner sees the request on the Readers tab and can add the person or dismiss it. The plugin cannot see user names, so readers and the access log show user ids.
+
+**Open** shows the answers; **Mark reviewed** records who reviewed the form first. **Print layout** shows a clean page; print it from the browser menu. Every open, print, review, export and erase is logged with who, when and which form, never the answers.
+
+### Export or erase a person
+
+Only the owner can do this, from an opened form. **Export person** shows everything kept about the person as readable text and as JSON in boxes to copy; nothing is downloaded or sent. **Erase person** needs a tick that you have checked your own duty to keep records for this person; the plugin cannot judge it. The access log keeps that it happened, not what was kept.
+
+### News opt-ins
+
+In **Settings** the owner sees the names and emails of people who ticked the news box on their latest form, in a box to copy. Answers are never in it.
 
 ## Settings
 
-- `notify_email`: where the staff notice goes. Empty means no staff notice.
+- `notify_email`: where the staff notice and access requests go. Empty means no mail for either.
 - `guardian_age`: under this age a guardian signs (12 to 21, default 16).
 - `contact_phone`: shown to people who need to reach you.
 - `demo_banner`: shows a "demo" banner on every form page.
@@ -49,7 +65,7 @@ The owner can edit forms and consent texts; editors can look at the forms. A for
 
 - `db`: keeps forms, versions, consent texts and, later, people and responses in the plugin's own tables.
 - `settings`: reads its own settings.
-- `mail.send`: receipts, staff notices and sent form links, always as private mail; never the answers themselves.
+- `mail.send`: receipts, staff notices, access requests and sent form links, always as private mail; never the answers themselves.
 - `data.seal`: keeps every answer and the person key encrypted at rest.
 - `log`: writes errors to the host log, with ids only, never a value.
 - `entities.read`: reads the address of the /intake page, so a sent form link in an email points at the site. Nothing else is read.
@@ -74,15 +90,16 @@ This is everything the plugin stores, with the retention below. Answers are seal
 | Mail queue: the sent-form email, with its link, until it goes out | send the email | until sent; a failed one is dropped after 3 days |
 | Link key (sealed), previous key (24 hours), pairing mark (form name, last open time) | open links from Bookings | the key until replaced; the previous key 24 hours |
 | Readers, access requests | who may read answers | until removed |
-| Access log: who, when, which response, action | accountability | 2 years |
+| Access log: who (user id), when, which response or person, action (open, print, review, export, erase); never the answers | accountability | 2 years, also after the response or person is erased |
 | Mail queue: recipient, subject, body without answers | retries | until sent or 3 days |
 
 ## Limits
 
 - There is no SMS: links go by email only.
 - Pairing is per site, not at host level.
-- There is no inbox yet: answers cannot be read in this version, only stored and kept for the retention period.
-- The hourly upkeep sends the mail queue and clears expired drafts, expired links and people with nothing left. It does not delete finished forms yet.
+- The hourly upkeep sends the mail queue and deletes expired drafts, links, answers past retention, access log entries over 2 years and people with nothing left, 500 rows at a time per job.
+- The plugin cannot see user names: readers and the access log show user ids.
+- Export is a box to copy, not a file.
 - A signature is a typed name; there is no drawn signature and no file upload.
 - A request body over 1 MiB gets the host's own error page.
 - The plugin does not style its markup: your theme does.
