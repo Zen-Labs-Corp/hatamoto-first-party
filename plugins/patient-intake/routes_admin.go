@@ -26,6 +26,14 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	switch {
 	case get && r.Pattern == "/admin/status":
 		return serveStatus(r.User), true
+	case get && r.Pattern == "/admin/forms":
+		return serveFormList(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/forms":
+		return serveFormCreate(r), true
+	case get && r.Pattern == "/admin/forms/{id}":
+		return serveFormGet(r), true
+	case r.Method == http.MethodPut && r.Pattern == "/admin/forms/{id}":
+		return serveFormPut(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
