@@ -18,20 +18,27 @@ const (
 func itemsBasis(b basket) int64 { return b.Items - b.Discount }
 
 // basketBasis is what a rate is priced on for a live basket: the items value
-// and the weight of every line (a missing weight counts 0).
+// and the weight of every line (a missing weight counts 0). A gift card line
+// counts for neither.
 func basketBasis(b basket) cartmath.Basis {
 	var w int64
 	for _, l := range b.Lines {
+		if l.V.giftCard() {
+			continue
+		}
 		_, g := l.P.lineFacts(l.Line.VariantKey)
 		w += int64(g) * int64(l.Line.Qty)
 	}
-	return cartmath.Basis{Items: itemsBasis(b), WeightG: w}
+	return cartmath.Basis{Items: itemsBasis(b) - b.giftValue(), WeightG: w}
 }
 
 // orderBasis is the same for a stored order, from its stored lines.
 func orderBasis(o *orderView) cartmath.Basis {
 	b := cartmath.Basis{Items: o.ItemsTotal - o.DiscountTotal}
 	for _, l := range o.Lines {
+		if o.giftLine(l.Pos) {
+			continue
+		}
 		b.WeightG += int64(l.WeightG) * int64(l.Qty)
 	}
 	return b
@@ -52,7 +59,7 @@ func postcodeRefused(c choice, b basket, postcode string) bool {
 type priced struct{ Shipping, Tax, Total int64 }
 
 // priceOrder prices a basket for a choice, after the discount in b.Applied
-// (free shipping zeroes the delivery rate, table tax is taken on the net lines). Tax by mode: flat is the one rate
+// (free shipping zeroes the delivery rate, table tax is taken on the net lines; a gift card line carries no tax). Tax by mode: flat is the one rate
 // of 0.1; table looks every line up (the class of its variant) at the place
 // and adds the tax to the total only when prices exclude tax; stripe is 0,
 // Stripe computes it. country and region are the place of delivery (the shop
@@ -66,11 +73,14 @@ func priceOrder(f flow, b basket, c choice, t cartmath.TaxTable, country, region
 	p := priced{Shipping: ship, Total: items + ship}
 	switch f.taxMode() {
 	case taxFlat:
-		p.Tax = taxIncluded(f, p.Total)
+		p.Tax = taxIncluded(f, p.Total-b.giftValue())
 	case taxTable:
 		lines := make([]cartmath.TaxLine, 0, len(b.Lines)+1)
 		for i, l := range b.Lines {
-			bp, _ := t.Lookup(country, region, l.P.taxClass(l.Line.VariantKey))
+			var bp int64
+			if !l.V.giftCard() {
+				bp, _ = t.Lookup(country, region, l.P.taxClass(l.Line.VariantKey))
+			}
 			amount := l.V.Price * int64(l.Line.Qty)
 			if len(b.Applied.Alloc) == len(b.Lines) {
 				amount -= b.Applied.Alloc[i]

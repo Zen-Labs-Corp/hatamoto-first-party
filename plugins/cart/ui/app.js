@@ -1,7 +1,7 @@
-// Shop admin page: Orders, Customers, Stock, Products, Collections, Discounts, Delivery, Tax and Emails. The tab modules
-// (orders.js, customers.js, stock.js, products.js, collections.js, discounts.js, delivery.js, tax.js, emails.js) and the helpers
+// Shop admin page: Orders, Customers, Stock, Products, Collections, Discounts, Gift cards, Delivery, Tax and Emails. The tab modules
+// (orders.js, customers.js, stock.js, products.js, collections.js, discounts.js, giftcards.js, delivery.js, tax.js, emails.js) and the helpers
 // (common.js) are plain scripts that share this page's globals.
-const TABS = ["orders", "customers", "stock", "products", "collections", "discounts", "delivery", "tax", "emails"];
+const TABS = ["orders", "customers", "stock", "products", "collections", "discounts", "giftcards", "delivery", "tax", "emails"];
 
 const OPENERS = {
   orders: () => (typeof OrdersTab !== "undefined" ? OrdersTab.open() : soon("orders")),
@@ -10,6 +10,7 @@ const OPENERS = {
   products: () => (typeof ProductsTab !== "undefined" ? ProductsTab.open() : soon("products")),
   collections: () => (typeof CollectionsTab !== "undefined" ? CollectionsTab.open() : soon("collections")),
   discounts: () => (typeof DiscountsTab !== "undefined" ? DiscountsTab.open() : soon("discounts")),
+  giftcards: () => (typeof GiftCardsTab !== "undefined" ? GiftCardsTab.open() : soon("giftcards")),
   delivery: () => (typeof DeliveryTab !== "undefined" ? DeliveryTab.open() : soon("delivery")),
   tax: () => (typeof TaxTab !== "undefined" ? TaxTab.open() : soon("tax")),
   emails: () => (typeof EmailsTab !== "undefined" ? EmailsTab.open() : soon("emails")),
@@ -19,6 +20,7 @@ function soon(tab) { $(`#panel-${tab}`).replaceChildren(p("Coming soon.", "muted
 
 function showTab(name) {
   if (!TABS.includes(name)) name = "orders";
+  if (name !== "giftcards" && typeof GiftCardsTab !== "undefined") GiftCardsTab.close();
   for (const t of TABS) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
@@ -40,6 +42,7 @@ const started = hatamoto.ready.then(async () => {
   }
   $("#mode").hidden = !state.status.test_mode;
   $("#tab-discounts").hidden = !isOwner();
+  $("#tab-giftcards").hidden = !isOwner();
   $("#tab-tax").hidden = !isOwner();
   $("#tab-emails").hidden = !isOwner();
   if (!isOwner()) $("#owner-warning").textContent = "No owner email is set, so the shop gets no new-order or low-stock emails. Ask the shop owner to set one in Settings.";

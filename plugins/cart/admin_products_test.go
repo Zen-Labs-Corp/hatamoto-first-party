@@ -751,14 +751,29 @@ func TestAdminVariantsPostPrivateFileSaves(t *testing.T) {
 		row["set_pwyw_suggested"] != true || row["pwyw_suggested"] != float64(500) || len(files) != 2 || files[0] != pfA {
 		t.Errorf("row = %v", row)
 	}
-	if !strings.Contains(saveVariantsSQL, "INSERT INTO stock") || !strings.Contains(saveVariantsSQL, "r.kind = 'digital'") {
-		t.Error("a digital variant must get its untracked stock row")
+	if !strings.Contains(saveVariantsSQL, "INSERT INTO stock") || !strings.Contains(saveVariantsSQL, "r.kind IN ('digital', 'gift_card')") {
+		t.Error("a digital or gift card variant must get its untracked stock row")
 	}
 	// A row that leaves the new fields out keeps them.
 	resp, _ = variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","price":100}]}`)
 	_ = json.Unmarshal([]byte(saveArg(t, h)), &sent)
 	if resp.Status != 200 || sent[0]["kind"] != nil || sent[0]["files"] != nil || sent[0]["set_pwyw_min"] != false {
 		t.Errorf("untouched row = %d %v", resp.Status, sent[0])
+	}
+}
+
+func TestAdminVariantsPostGiftCardKind(t *testing.T) {
+	h, _ := filesShop(t)
+	resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","kind":"gift_card","pwyw_min":500,"pwyw_suggested":2500}]}`)
+	if resp.Status != 200 {
+		t.Fatalf("save = %d %s", resp.Status, resp.Body)
+	}
+	var sent []map[string]any
+	if err := json.Unmarshal([]byte(saveArg(t, h)), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent[0]["kind"] != "gift_card" || sent[0]["pwyw_min"] != float64(500) {
+		t.Errorf("row = %v", sent[0])
 	}
 }
 
@@ -772,8 +787,8 @@ func TestAdminVariantsPostFileRefusals(t *testing.T) {
 		"not a uuid": {`{"rows":[{"key":"s","files":["guide.pdf"]}]}`, "each once"},
 		"sixth": {`{"rows":[{"key":"s","files":["` + pfA + `","` + pfB + `","` + pfC + `","` + pfD + `","` + pfE + `","` + pfF + `"]}]}`,
 			"at most 5 files"},
-		"gift card":   {`{"rows":[{"key":"s","kind":"gift_card"}]}`, "Gift cards come later"},
-		"bad kind":    {`{"rows":[{"key":"s","kind":"service"}]}`, "physical or digital"},
+		"gift files":  {`{"rows":[{"key":"s","kind":"gift_card","files":["` + pfA + `"]}]}`, "A gift card has no files"},
+		"bad kind":    {`{"rows":[{"key":"s","kind":"service"}]}`, "physical, digital or gift card"},
 		"pwyw range":  {`{"rows":[{"key":"s","pwyw_min":-1}]}`, "whole amount"},
 		"suggest low": {`{"rows":[{"key":"s","pwyw_min":500,"pwyw_suggested":100}]}`, "suggested"},
 	} {

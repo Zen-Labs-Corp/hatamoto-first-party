@@ -13,6 +13,11 @@ import (
 // document so a read is one statement.
 const (
 	orderDoc = `SELECT COALESCE((SELECT to_jsonb(o) || jsonb_build_object('discount_once', COALESCE((SELECT once_per_email FROM discounts WHERE id = o.discount_id), false), 'lines', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.pos) FROM order_lines l WHERE l.order_id = o.id), '[]'::jsonb),
+  'gift_last4', COALESCE((SELECT last4 FROM gift_cards WHERE id = o.giftcard_id), ''),
+  'sold_cards', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', g.id, 'pos', g.pos, 'initial', g.initial, 'balance', g.balance, 'recipient_email', g.recipient_email,
+    'send_at', g.send_at, 'sent_at', g.sent_at, 'disabled_at', g.disabled_at,
+    'untouched', g.balance = g.initial AND NOT EXISTS (SELECT 1 FROM gift_card_moves m WHERE m.card_id = g.id AND m.reason IN ('spend', 'refund'))) ORDER BY g.pos, g.id)
+    FROM gift_cards g WHERE g.order_id = o.id), '[]'::jsonb),
   'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'started', d.started_at IS NOT NULL, 'max_uses', d.max_uses, 'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE `
 
@@ -71,6 +76,10 @@ type orderView struct {
 	DiscountCode  string      `json:"discount_code"`
 	DiscountTotal int64       `json:"discount_total"`
 	DiscountOnce  bool        `json:"discount_once"` // the discount allows one use per email
+	GiftcardID    *int64      `json:"giftcard_id"`
+	GiftcardTotal int64       `json:"giftcard_total"` // the card's part of the total
+	GiftLast4     string      `json:"gift_last4"`     // the last four characters of that card
+	SoldCards     []soldCard  `json:"sold_cards"`     // the gift cards this order sold
 	CheckoutEmail string      `json:"checkout_email"`
 	CouponState   string      `json:"coupon_state"`
 	PaidAmount    *int64      `json:"paid_amount"`
@@ -100,6 +109,33 @@ type orderView struct {
 	Lines            []orderLine `json:"lines"`
 	Downloads        []download  `json:"downloads"`
 }
+
+// soldCard is a gift card an order sold, one per unit of a gift card line.
+// untouched is true while nothing was spent from it or given back.
+type soldCard struct {
+	ID             int64      `json:"id"`
+	Pos            int        `json:"pos"`
+	Initial        int64      `json:"initial"`
+	Balance        int64      `json:"balance"`
+	RecipientEmail string     `json:"recipient_email"`
+	SendAt         time.Time  `json:"send_at"`
+	SentAt         *time.Time `json:"sent_at"`
+	DisabledAt     *time.Time `json:"disabled_at"`
+	Untouched      bool       `json:"untouched"`
+}
+
+// giftLine reports that the line at pos sold gift cards.
+func (o *orderView) giftLine(pos int) bool {
+	for _, c := range o.SoldCards {
+		if c.Pos == pos {
+			return true
+		}
+	}
+	return false
+}
+
+// toPay is what Stripe is asked for: the total less the gift card's part.
+func (o *orderView) toPay() int64 { return o.Total - o.GiftcardTotal }
 
 // orderPickup is the collection point copied onto the order.
 type orderPickup struct {

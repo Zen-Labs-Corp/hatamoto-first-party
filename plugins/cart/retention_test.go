@@ -45,7 +45,14 @@ func TestRetainCutoff(t *testing.T) {
 func TestRetainBatches(t *testing.T) {
 	h := newFakeHost(t)
 	counts := []string{`{"count":200}`, `{"count":200}`, `{"count":7}`}
-	h.answer = func(call) (string, error) { c := counts[0]; counts = counts[1:]; return c, nil }
+	h.answer = func(c call) (string, error) {
+		if c.sql != sqlRetainOrders {
+			return `{"count":0}`, nil
+		}
+		n := counts[0]
+		counts = counts[1:]
+		return n, nil
+	}
 	if err := retainOrders(never); err != nil || len(retainCalls(h)) != 3 {
 		t.Errorf("200,200,7: %d calls, err %v", len(retainCalls(h)), err)
 	}
@@ -100,7 +107,7 @@ func TestRetainStatementGuardWords(t *testing.T) {
 			t.Errorf("statement lacks %q", want)
 		}
 	}
-	for _, want := range []string{"checkout_email = ''", "UPDATE discount_uses SET email_hash = NULL"} {
+	for _, want := range []string{"checkout_email = ''", "UPDATE discount_uses SET email_hash = NULL", "UPDATE gift_cards SET recipient_email = '', message = ''"} {
 		if !strings.Contains(sqlRetainOrders, want) || !strings.Contains(sqlEraseOrders, want) {
 			t.Errorf("a statement lacks %q", want)
 		}
@@ -116,4 +123,24 @@ func TestRetainStatementGuardWords(t *testing.T) {
 			t.Errorf("statement touches %q, which stays for the books", kept)
 		}
 	}
+}
+
+func TestRetainClearsStaffCardsOnce(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"retention_years":6}`
+	answerWith(h, `{"count":0}`)
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	var cards []call
+	for _, c := range h.calls {
+		if c.sql == sqlRetainStaffCards {
+			cards = append(cards, c)
+		}
+	}
+	if len(cards) != 1 || cards[0].args[0] != "2021-01-01T12:00:00Z" {
+		t.Errorf("staff card calls = %+v", cards)
+	}
+	assertGuardWords(t, sqlRetainStaffCards)
+	assertGuardWords(t, sqlEraseCards)
 }

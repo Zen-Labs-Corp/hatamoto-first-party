@@ -8,7 +8,7 @@
   "redirect_hosts": ["checkout.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections"],
+  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card"],
   "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"],
   "page_path_prefixes": ["/products/", "/collections/"],
   "funcs": ["availability"],
@@ -89,7 +89,11 @@
     { "method": "POST", "path": "/admin/discounts" },
     { "method": "GET", "path": "/dl/{id}", "public": true },
     { "method": "POST", "path": "/admin/orders/{id}/downloads/reset" },
-    { "method": "GET", "path": "/admin/media" }
+    { "method": "GET", "path": "/admin/media" },
+    { "method": "POST", "path": "/gift-card", "public": true },
+    { "method": "POST", "path": "/gift-card/apply", "public": true },
+    { "method": "GET", "path": "/admin/gift-cards" },
+    { "method": "POST", "path": "/admin/gift-cards" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
@@ -160,7 +164,8 @@
       "low_stock_threshold": { "type": "integer", "title": "Low-stock alert at", "description": "A tracked variant with this many or fewer left shows \"Only N left\" and goes into the daily low-stock email.", "default": 3, "minimum": 0, "maximum": 999 },
       "low_stock_hour": { "type": "string", "title": "Daily low-stock email at", "description": "24-hour time, HH:MM, in UTC (the plugin cannot read the site time zone). The check runs hourly, so the minutes are rounded down to the hour. The email goes to the owner email, only when the list changed since the previous day.", "default": "08:00", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
       "download_limit": { "type": "integer", "title": "Downloads per file", "description": "How many times a buyer can download each file.", "default": 5, "minimum": 1, "maximum": 100 },
-      "download_days": { "type": "integer", "title": "Download days", "description": "Days after payment the downloads stay open.", "default": 30, "minimum": 1, "maximum": 3650 }
+      "download_days": { "type": "integer", "title": "Download days", "description": "Days after payment the downloads stay open.", "default": 30, "minimum": 1, "maximum": 3650 },
+      "gift_card_expiry_months": { "type": "integer", "title": "Gift card validity (months)", "description": "0 means gift cards never expire.", "default": 0, "minimum": 0, "maximum": 120 }
     }
   }
 }

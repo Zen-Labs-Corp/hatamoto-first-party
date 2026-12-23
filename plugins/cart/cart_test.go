@@ -92,7 +92,7 @@ func TestCartStore(t *testing.T) {
 		t.Errorf("malformed cookie: %d, %d calls", n, len(h.calls))
 	}
 
-	if err := saveLine(liveID, "p1", "moss", 2, 1400, nil); err != nil {
+	if err := saveLine(liveID, "p1", "moss", 2, 1400, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.calls) != 2 || h.calls[0].sql != sqlTouchCart || h.calls[1].sql != sqlUpsertLine {
@@ -103,12 +103,31 @@ func TestCartStore(t *testing.T) {
 		t.Errorf("upsert args = %v", up)
 	}
 	h.calls = nil
+	if err := saveLine(liveID, "p1", "moss", 1, 5000, nil, &giftLineInput{To: "a@example.com", Msg: "hi", On: "2027-02-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if up := h.calls[1].args; up[7] != true || up[8] != "a@example.com" || up[9] != "hi" || up[10] != "2027-02-01" {
+		t.Errorf("gift upsert args = %v", up)
+	}
+	h.calls = nil
 	if err := deleteLine(liveID, "p1", "moss"); err != nil || len(h.calls) != 2 || h.calls[1].sql != sqlRemoveLine {
 		t.Errorf("delete calls = %+v, %v", h.calls, err)
 	}
 	h.calls = nil
 	if err := saveNote(liveID, "hi"); err != nil || len(h.calls) != 2 || h.calls[1].sql != sqlSetNote || h.calls[1].args[1] != "hi" {
 		t.Errorf("note calls = %+v, %v", h.calls, err)
+	}
+}
+
+func TestLoadLinesGiftFields(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		return `[{"product_id":"p1","variant_key":"moss","qty":1,"price_seen":5000,"pwyw":null,"gift_to":"a@example.com","gift_msg":"hi","gift_on":"2027-02-01"}]`, nil
+	}
+	lines, err := loadLines(liveID)
+	want := cartLine{ProductID: "p1", VariantKey: "moss", Qty: 1, PriceSeen: 5000, GiftTo: "a@example.com", GiftMsg: "hi", GiftOn: "2027-02-01"}
+	if err != nil || len(lines) != 1 || lines[0] != want {
+		t.Errorf("lines = %+v, %v", lines, err)
 	}
 }
 
@@ -156,6 +175,35 @@ func TestMsgParse(t *testing.T) {
 	}
 	if messageFor("nope", 1) != "" {
 		t.Error("unknown code has text")
+	}
+}
+
+func TestMsgGiftCardCodes(t *testing.T) {
+	if c, n, ok := parseMsg("gcbal999999999"); !ok || c != "gcbal" || n != 999999999 {
+		t.Errorf("gcbal999999999 = %q,%d,%v", c, n, ok)
+	}
+	for _, in := range []string{"qty12345", "gcbal1234567890", "gcnone12345"} {
+		if _, _, ok := parseMsg(in); ok {
+			t.Errorf("parseMsg(%q) is a message", in)
+		}
+	}
+	for code, want := range map[string]string{
+		"gcnone": "We could not find a card with that code.",
+		"gctax":  "With automatic tax, a gift card must pay the whole order.",
+		"gcdate": "Choose a send date within the next 365 days.",
+	} {
+		if c, n, ok := parseMsg(code); !ok || c != code || n != 0 || messageFor(code, 0) != want {
+			t.Errorf("%s = %q,%d,%v %q", code, c, n, ok, messageFor(code, 0))
+		}
+	}
+	if got := messageForCur("gcbal", 2550, "EUR"); got != "Balance: "+cartmath.Full(2550, "EUR")+"." {
+		t.Errorf("gcbal text %q", got)
+	}
+	if got := messageFor("gcbal", 2550); got != "Balance: 25.50." {
+		t.Errorf("gcbal plain text %q", got)
+	}
+	if v := msgCookie(cartmath.Refusal{Code: "gcbal", N: 999999999}).Value; v != "gcbal999999999" {
+		t.Errorf("cookie %q", v)
 	}
 }
 

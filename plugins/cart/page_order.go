@@ -149,6 +149,9 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		if l.Backordered {
 			name += " (" + backorderLabel(texts, l.ProductID, l.VariantKey) + ")"
 		}
+		if card, ok := o.soldCardAt(l.Pos); ok {
+			name = giftLineText(card, l.Qty)
+		}
 		rows = append(rows, map[string]any{"name": name, "amount_text": cartmath.Full(l.Unit*int64(l.Qty), cur)})
 	}
 	if name, amount, ok := o.discountRow(); ok {
@@ -163,6 +166,13 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	}
 	if t := o.exclusiveTax(); t > 0 {
 		rows = append(rows, map[string]any{"name": "Tax", "amount_text": cartmath.Full(t, cur)})
+	}
+	paidRows := o.GiftcardTotal > 0 && (o.Status != "pending" && o.Status != "expired")
+	if paidRows {
+		rows = append(rows, map[string]any{"name": "Paid by gift card", "amount_text": cartmath.Full(o.GiftcardTotal, cur)})
+		if o.PaidAmount != nil && *o.PaidAmount > 0 {
+			rows = append(rows, map[string]any{"name": "Paid by card (Stripe)", "amount_text": cartmath.Full(*o.PaidAmount, cur)})
+		}
 	}
 	c["rows"] = rows
 
@@ -191,6 +201,9 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		paid = *o.PaidAmount
 	}
 	c["total_text"] = "Paid " + cartmath.Full(paid, cur)
+	if paidRows {
+		c["total_text"] = "Total " + cartmath.Full(o.Total, cur)
+	}
 	if idx := stepIndex(o.Method, o.Status); idx >= 0 {
 		var steps []map[string]any
 		for i, name := range orderSteps[o.Method] {
@@ -226,6 +239,34 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		c["keep_text"] = "Keep the email we sent: its link brings you back here."
 	}
 	return withdrawStep(p, o, f, c)
+}
+
+// soldCardAt is the first gift card sold by the line at pos; the units of a
+// line share their recipient and send date.
+func (o *orderView) soldCardAt(pos int) (soldCard, bool) {
+	for _, c := range o.SoldCards {
+		if c.Pos == pos {
+			return c, true
+		}
+	}
+	return soldCard{}, false
+}
+
+// giftLineText is how the order page names a gift card line: who gets it and
+// when. It never shows the code or any part of it.
+func giftLineText(c soldCard, qty int) string {
+	to := "you"
+	if c.RecipientEmail != "" {
+		to = c.RecipientEmail
+	}
+	text := "Gift card for " + to + ", sends " + c.SendAt.UTC().Format("2 Jan 2006")
+	if c.SentAt != nil {
+		text = "Gift card for " + to + ", sent " + c.SentAt.UTC().Format("2 Jan 2006")
+	}
+	if qty > 1 {
+		text += " × " + strconv.Itoa(qty)
+	}
+	return text
 }
 
 // thanksText is the line after payment, with the buyer's first name when

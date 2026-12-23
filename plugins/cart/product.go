@@ -47,6 +47,9 @@ type variant struct {
 // digital reports a variant whose product is a download.
 func (v variant) digital() bool { return v.Kind == kindDigital }
 
+// giftCard reports a variant that sells a gift card.
+func (v variant) giftCard() bool { return v.Kind == kindGiftCard }
+
 // pwyw reports a pay what you want variant: the buyer picks the price.
 func (v variant) pwyw() bool { return v.PWYWMin != nil }
 
@@ -597,8 +600,8 @@ func applyVariantRows(p *product, r variantRows) {
 		if row.Price != nil {
 			v.Price = *row.Price
 		}
-		if row.Kind == kindDigital {
-			v.Kind = kindDigital
+		if row.Kind == kindDigital || row.Kind == kindGiftCard {
+			v.Kind = row.Kind
 		}
 		if row.PWYWMin != nil {
 			v.PWYWMin = row.PWYWMin

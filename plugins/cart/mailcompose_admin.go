@@ -42,6 +42,8 @@ func customerDoc(kind string, o *orderView, f flow, ref, detail string, p *parce
 		return cancelledDoc(o, f, ref)
 	case mailDownloadReady:
 		return downloadDoc(o, ref)
+	case mailGiftCardReceipt:
+		return giftReceiptDoc(o, ref)
 	}
 	return confirmedDoc(o, f, ref)
 }
@@ -222,6 +224,46 @@ func lowStockMail() (outMail, bool, error) {
 		return outMail{}, false, err
 	}
 	return t.apply(d, mailVars{Shop: shopLabel(f)}).out()
+}
+
+// giftReceiptDoc is the mail that tells a buyer what their gift cards are and
+// when each goes out. It carries no code and no part of one.
+func giftReceiptDoc(o *orderView, ref string) mailDoc {
+	d := mailDoc{Subject: "Your gift cards"}
+	d.Lead = []string{"Your gift cards from order " + ref + " are paid."}
+	for _, c := range o.SoldCards {
+		d.Rows = append(d.Rows, [2]string{plainText(giftLineText(c, 1), false), cartmath.Full(c.Initial, o.Currency)})
+	}
+	d.After = []string{"Each card goes to its recipient by email, with its code, on the day shown."}
+	d.Links = orderLink(o)
+	return d
+}
+
+// giftAlarmMail is the owner's alarm for a flood of wrong gift card codes. It
+// is not tied to an order and never names a code.
+func giftAlarmMail() (outMail, bool, error) {
+	f, err := readFlow()
+	if err != nil {
+		return outMail{}, false, err
+	}
+	if f.OwnerEmail == "" {
+		logLine("cart mail " + mailOwnerGiftAlarm + " skipped: no owner email")
+		return outMail{}, false, nil
+	}
+	d := giftAlarmDoc()
+	d.To = f.OwnerEmail
+	t, err := loadMailText(mailOwnerGiftAlarm)
+	if err != nil {
+		return outMail{}, false, err
+	}
+	return t.apply(d, mailVars{Shop: shopLabel(f)}).out()
+}
+
+// giftAlarmDoc is the built-in gift card alarm. It makes no host call.
+func giftAlarmDoc() mailDoc {
+	return mailDoc{Subject: "Many wrong gift card codes were tried",
+		Lead:  []string{"Many wrong gift card codes were tried in the last hour."},
+		After: []string{"No buyer is blocked by this message."}}
 }
 
 // lowRow is one tracked variant at or under the threshold.

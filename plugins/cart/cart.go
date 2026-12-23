@@ -20,7 +20,7 @@ const cartTTL = 30 * 24 * time.Hour
 const (
 	sqlCartLive = `SELECT to_jsonb(EXISTS (SELECT 1 FROM carts WHERE id = $1 AND updated_at > $2::timestamptz))`
 
-	sqlCartLines = `SELECT COALESCE(jsonb_agg(jsonb_build_object('product_id', l.product_id, 'variant_key', l.variant_key, 'qty', l.qty, 'price_seen', l.price_seen, 'pwyw', l.pwyw) ORDER BY l.added_at, l.product_id, l.variant_key), '[]'::jsonb)
+	sqlCartLines = `SELECT COALESCE(jsonb_agg(jsonb_build_object('product_id', l.product_id, 'variant_key', l.variant_key, 'qty', l.qty, 'price_seen', l.price_seen, 'pwyw', l.pwyw, 'gift_to', l.gc_email, 'gift_msg', l.gc_message, 'gift_on', to_char(l.gc_send_on, 'YYYY-MM-DD')) ORDER BY l.added_at, l.product_id, l.variant_key), '[]'::jsonb)
 FROM cart_lines l JOIN carts c ON c.id = l.cart_id WHERE c.id = $1 AND c.updated_at > $2::timestamptz`
 
 	sqlCartNote = `SELECT to_jsonb(COALESCE((SELECT note FROM carts WHERE id = $1 AND updated_at > $2::timestamptz), ''))`
@@ -30,8 +30,14 @@ FROM cart_lines l JOIN carts c ON c.id = l.cart_id WHERE c.id = $1 AND c.updated
 	sqlTouchCart = `INSERT INTO carts (id, created_at, updated_at) VALUES ($1, $2::timestamptz, $2::timestamptz)
 ON CONFLICT (id) DO UPDATE SET updated_at = $2::timestamptz`
 
-	sqlUpsertLine = `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at, pwyw) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7)
-ON CONFLICT (cart_id, product_id, variant_key) DO UPDATE SET qty = $4, price_seen = $5, pwyw = $7`
+	// $8 says whether the gift card fields ($9 recipient, $10 message, $11 send
+	// date, empty for none) are written; false keeps the stored ones.
+	sqlUpsertLine = `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at, pwyw, gc_email, gc_message, gc_send_on)
+VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $9, $10, NULLIF($11::text, '')::date)
+ON CONFLICT (cart_id, product_id, variant_key) DO UPDATE SET qty = $4, price_seen = $5, pwyw = $7,
+  gc_email = CASE WHEN $8::boolean THEN $9 ELSE cart_lines.gc_email END,
+  gc_message = CASE WHEN $8::boolean THEN $10 ELSE cart_lines.gc_message END,
+  gc_send_on = CASE WHEN $8::boolean THEN NULLIF($11::text, '')::date ELSE cart_lines.gc_send_on END`
 
 	sqlRemoveLine = `DELETE FROM cart_lines WHERE cart_id = $1 AND product_id = $2 AND variant_key = $3`
 
@@ -40,13 +46,23 @@ ON CONFLICT (cart_id, product_id, variant_key) DO UPDATE SET qty = $4, price_see
 
 // cartLine is one stored line. PriceSeen is minor units at the last add or
 // update. PWYW is the amount the buyer chose on a pay what you want variant,
-// nil for a fixed price.
+// nil for a fixed price. GiftTo, GiftMsg and GiftOn are the recipient, the
+// message and the send date ("YYYY-MM-DD", "" for payment time) of a gift card
+// line.
 type cartLine struct {
 	ProductID  string `json:"product_id"`
 	VariantKey string `json:"variant_key"`
 	Qty        int    `json:"qty"`
 	PriceSeen  int64  `json:"price_seen"`
 	PWYW       *int64 `json:"pwyw"`
+	GiftTo     string `json:"gift_to"`
+	GiftMsg    string `json:"gift_msg"`
+	GiftOn     string `json:"gift_on"`
+}
+
+// giftLineInput is the recipient data of a gift card line as the buyer sent it.
+type giftLineInput struct {
+	To, Msg, On string
 }
 
 var cartIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -122,12 +138,17 @@ func inCartQty(cookie, productID string) int {
 
 // saveLine sets the quantity of a line (adding it when new) and touches the
 // cart. pwyw is the buyer's amount of a pay what you want line, nil otherwise.
-func saveLine(id, productID, variantKey string, qty int, priceSeen int64, pwyw *int64) error {
+// gift is the recipient data of a gift card line; nil keeps the stored fields.
+func saveLine(id, productID, variantKey string, qty int, priceSeen int64, pwyw *int64, gift *giftLineInput) error {
 	t := stamp(now())
 	if err := dbExec(sqlTouchCart, id, t); err != nil {
 		return err
 	}
-	return dbExec(sqlUpsertLine, id, productID, variantKey, qty, priceSeen, t, pwyw)
+	g := giftLineInput{}
+	if gift != nil {
+		g = *gift
+	}
+	return dbExec(sqlUpsertLine, id, productID, variantKey, qty, priceSeen, t, pwyw, gift != nil, g.To, g.Msg, g.On)
 }
 
 // deleteLine removes a line and touches the cart.
@@ -189,13 +210,18 @@ var msgText = map[string]string{
 	"pwyw":     "Please enter an amount within the allowed range.",
 	"consent":  "Please tick the box to start your download.",
 	"dl":       "This download is used up or has expired. Please contact the shop.",
+	"gcbal":    "Balance: %s.", // the number is minor units, formatted by messageForCur
+	"gcnone":   "We could not find a card with that code.",
+	"gctax":    "With automatic tax, a gift card must pay the whole order.",
+	"gcdate":   "Choose a send date within the next 365 days.",
 	"error":    "Something went wrong. Please try again.",
 }
 
-var msgRe = regexp.MustCompile(`^([a-z]+)([0-9]{0,4})$`)
+var msgRe = regexp.MustCompile(`^([a-z]+)([0-9]{0,9})$`)
 
 // parseMsg reads a message cookie value: a known code and an optional number
-// of up to 4 digits (max_per_order goes to 9999). Anything else is not a message.
+// of up to 4 digits (max_per_order goes to 9999), or up to 9 for gcbal, a gift
+// card balance in minor units. Anything else is not a message.
 func parseMsg(v string) (code string, n int, ok bool) {
 	m := msgRe.FindStringSubmatch(v)
 	if m == nil {
@@ -204,14 +230,27 @@ func parseMsg(v string) (code string, n int, ok bool) {
 	if _, known := msgText[m[1]]; !known {
 		return "", 0, false
 	}
+	if len(m[2]) > 4 && m[1] != "gcbal" {
+		return "", 0, false
+	}
 	n, _ = strconv.Atoi(m[2])
 	return m[1], n, true
 }
 
 // messageFor is the text shown for a code and number; "" for an unknown code.
-func messageFor(code string, n int) string {
+func messageFor(code string, n int) string { return messageForCur(code, n, "") }
+
+// messageForCur is messageFor with the currency that formats a gcbal balance;
+// without one the balance has two decimals and no symbol.
+func messageForCur(code string, n int, cur string) string {
 	text := msgText[code]
-	if strings.Contains(text, "%d") {
+	switch {
+	case code == "gcbal":
+		if cur == "" {
+			return fmt.Sprintf(text, cartmath.Decimal(int64(n), cur))
+		}
+		return fmt.Sprintf(text, cartmath.Full(int64(n), cur))
+	case strings.Contains(text, "%d"):
 		return fmt.Sprintf(text, n)
 	}
 	return text

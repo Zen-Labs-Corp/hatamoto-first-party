@@ -287,7 +287,7 @@ func TestRouteNote(t *testing.T) {
 // § 8: a cross-site post is a 403 with no cookie and no host call; other
 // values of the header, or none, are handled normally.
 func TestRouteCrossSite(t *testing.T) {
-	for _, pattern := range []string{"/add", "/update", "/remove", "/note", "/orders"} {
+	for _, pattern := range []string{"/add", "/update", "/remove", "/note", "/orders", "/gift-card", "/gift-card/apply"} {
 		h := newRouteHost(t, routeProduct)
 		h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":900}]`
 		body := form("entry", "p1", "variant", "moss", "qty", "1", "note", "x")
@@ -632,5 +632,76 @@ func TestSeeStripe(t *testing.T) {
 	// see303 stays same-site only.
 	if got := see303("https://checkout.stripe.com/x").Headers["Location"]; got != pathCart {
 		t.Errorf("see303 let an absolute address through: %q", got)
+	}
+}
+
+// giftVariants makes the product's moss variant a gift card beside a physical one.
+func giftVariants(h *routeHost) {
+	h.variants = func(call) (string, error) {
+		return `{"variants":[{"key":"moss","option1":"Moss","kind":"gift_card","price":5000,"position":1},
+ {"key":"sand","option1":"Sand","price":2000,"position":2}]}`, nil
+	}
+}
+
+func TestRouteGiftAdd(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	giftVariants(h)
+	long := strings.Repeat("é", 600)
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1",
+		"gc_to", " friend@example.com ", "gc_msg", long, "gc_on", "2027-01-11")}), "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].sql != sqlUpsertLine {
+		t.Fatalf("execs = %+v", ex)
+	}
+	a := ex[1].args
+	if a[7] != true || a[8] != "friend@example.com" || a[9] != strings.Repeat("é", 500) || a[10] != "2027-01-11" {
+		t.Errorf("gift args = %#v", a[7:])
+	}
+}
+
+func TestRouteGiftAddRefused(t *testing.T) {
+	for name, c := range map[string]struct{ field, value, code string }{
+		"too far":     {"gc_on", "2028-01-07", "gcdate"},
+		"past":        {"gc_on", "2026-12-31", "gcdate"},
+		"not a date":  {"gc_on", "soon", "gcdate"},
+		"bad address": {"gc_to", "not an address", "email"},
+	} {
+		h := newRouteHost(t, routeProduct)
+		giftVariants(h)
+		wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1", c.field, c.value)}), "/products/waffle-tea-towel", c.code)
+		if len(h.execs()) != 0 {
+			t.Errorf("%s wrote %+v", name, h.execs())
+		}
+	}
+}
+
+func TestRouteGiftDateEdges(t *testing.T) {
+	for _, on := range []string{"2027-01-01", "2028-01-01"} {
+		h := newRouteHost(t, routeProduct)
+		giftVariants(h)
+		wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1", "gc_on", on)}), "/products/waffle-tea-towel", "")
+		if ex := h.execs(); len(ex) != 2 || ex[1].args[10] != on {
+			t.Errorf("%s: execs = %+v", on, ex)
+		}
+	}
+}
+
+func TestRouteGiftFieldsIgnoredForOtherVariants(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	giftVariants(h)
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "sand", "qty", "1", "gc_to", "bad", "gc_on", "soon", "gc_msg", "hi")}), "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[7] != false || ex[1].args[8] != "" || ex[1].args[10] != "" {
+		t.Errorf("execs = %+v", ex)
+	}
+}
+
+func TestRouteGiftUpdateKeepsRecipient(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	giftVariants(h)
+	h.lines = `[{"product_id":"p1","variant_key":"moss","qty":1,"price_seen":5000,"gift_to":"a@example.com"}]`
+	wantSee(t, send(t, post{pattern: "/update", body: form("entry", "p1", "variant", "moss", "qty", "2", "gc_to", "b@example.com")}), "/cart", "")
+	if ex := h.execs(); len(ex) != 2 || ex[1].args[7] != false {
+		t.Errorf("execs = %+v", ex)
 	}
 }

@@ -46,6 +46,19 @@ func pwywVariant(pr product) (variant, bool) {
 	return variant{}, false
 }
 
+// giftCardProduct reports a product whose every variant sells a gift card.
+func giftCardProduct(pr product) bool {
+	if len(pr.Variants) == 0 {
+		return pr.Base.giftCard()
+	}
+	for _, v := range pr.Variants {
+		if !v.giftCard() {
+			return false
+		}
+	}
+	return true
+}
+
 // buyContent is the content of the cart_buy section.
 func buyContent(pr product, stock map[string]int, s settings, inCart int, msg string) map[string]any {
 	return buyContentFor(pr, stock, s, inCart, msg, 0)
@@ -128,6 +141,16 @@ func buyContentFor(pr product, stock map[string]int, s settings, inCart int, msg
 			"label": "Name your price (minimum " + cartmath.Decimal(lo, s.Currency) + ")",
 			"value": cartmath.Decimal(cmp.Or(pv.PWYWSuggested, lo), s.Currency),
 			"name":  fieldPWYW,
+		}
+	}
+	if giftCardProduct(pr) {
+		today := now().UTC()
+		c["gift"] = map[string]any{
+			"to_label":  "Recipient email",
+			"msg_label": "Message",
+			"on_label":  "Send on",
+			"min_date":  today.Format("2006-01-02"),
+			"max_date":  today.AddDate(0, 0, giftMaxDays).Format("2006-01-02"),
 		}
 	}
 	c["stock_text"] = strings.Join(low, "; ")

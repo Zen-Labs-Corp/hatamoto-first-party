@@ -81,13 +81,19 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid,
 		mailWithdrawalReceived, mailOwnerWithdrawal,
 		mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled,
-		mailOwnerLowStock, mailDownloadReady:
+		mailOwnerLowStock, mailDownloadReady, mailGiftCardSent, mailGiftCardReceipt, mailOwnerGiftAlarm:
 	default:
 		logLine("cart mail skipped: mail_kind")
 		return outMail{}, false, nil
 	}
 	if kind == mailOwnerLowStock {
 		return lowStockMail()
+	}
+	if kind == mailOwnerGiftAlarm {
+		return giftAlarmMail()
+	}
+	if kind == mailGiftCardSent {
+		return giftSentMail(orderID, detail)
 	}
 	o, err := loadOrder(orderID)
 	if err != nil || o == nil || o.Number == 0 {
@@ -114,8 +120,8 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 			return outMail{}, false, nil
 		}
 		to = o.Email
-	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled, mailDownloadReady:
-		if o.AnonymisedAt != nil || !validEmail(o.Email) || kind == mailDownloadReady && len(o.Downloads) == 0 {
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled, mailDownloadReady, mailGiftCardReceipt:
+		if o.AnonymisedAt != nil || !validEmail(o.Email) || kind == mailDownloadReady && len(o.Downloads) == 0 || kind == mailGiftCardReceipt && len(o.SoldCards) == 0 {
 			return outMail{}, false, nil
 		}
 		// A shipped mail names its parcel in the dedupe key. A key without one
@@ -151,7 +157,7 @@ func buildDoc(kind string, o *orderView, f flow, ref, detail string, w *withdraw
 		return withdrawalDoc(o, f, ref, w)
 	case mailOwnerWithdrawal:
 		return ownerWithdrawalDoc(o, ref, w)
-	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled, mailDownloadReady:
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled, mailDownloadReady, mailGiftCardReceipt:
 		return customerDoc(kind, o, f, ref, detail, p)
 	}
 	return ownerDoc(kind, o, ref, detail)
@@ -187,6 +193,18 @@ func orderRows(o *orderView) [][2]string {
 	paid := o.Total
 	if o.PaidAmount != nil {
 		paid = *o.PaidAmount
+	}
+	if o.GiftcardTotal > 0 {
+		// The card's part and the Stripe part together are the total.
+		label := "Gift card"
+		if o.GiftLast4 != "" {
+			label += " \u2022\u2022\u2022\u2022" + plainText(o.GiftLast4, false)
+		}
+		rows = append(rows, [2]string{label, "-" + cartmath.Full(o.GiftcardTotal, o.Currency)})
+		if paid > 0 {
+			rows = append(rows, [2]string{"Paid by card (Stripe)", cartmath.Full(paid, o.Currency)})
+		}
+		return rows
 	}
 	return append(rows, [2]string{"Paid", cartmath.Full(paid, o.Currency)})
 }

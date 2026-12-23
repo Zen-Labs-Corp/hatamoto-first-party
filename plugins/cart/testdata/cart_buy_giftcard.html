@@ -1,0 +1,11 @@
+<div class="cart cart-buy">
+<p class="cart-buy__price">£25</p>
+<form action="/p/cart/add" method="post"><input type="hidden" name="entry" value="p1">
+<fieldset class="cart-opt"><div class="cart-opt__group"><span>Amount</span><label class="cart-opt__value"><input type="radio" name="o1" value="25" checked> 25</label><label class="cart-opt__value"><input type="radio" name="o1" value="50"> 50</label><label class="cart-opt__value"><input type="radio" name="o1" value="100"> 100</label></div></fieldset>
+<table class="cart-pairs"><tr><th scope="row">25</th><td>£25</td><td></td></tr><tr><th scope="row">50</th><td>£50</td><td></td></tr><tr><th scope="row">100</th><td>£100</td><td></td></tr></table>
+<label>Recipient email <input type="email" name="gc_to" maxlength="254"></label>
+<label>Message <input type="text" name="gc_msg" maxlength="500"></label>
+<label>Send on <input type="date" name="gc_on" min="2027-01-01" max="2028-01-01"></label>
+<label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="1" max="99" step="1" value="1"></label>
+<button class="cart-button cart-buy__add" type="submit">Add to cart</button></form>
+</div>

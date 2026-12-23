@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestHoldReserveIsOneStatement(t *testing.T) {
 		t.Fatalf("%d db calls, want exactly one", len(h.calls))
 	}
 	c := h.calls[0]
-	if c.sql != reserveSQL || len(c.args) != 26 {
+	if c.sql != reserveSQL || len(c.args) != 28 {
 		t.Fatalf("sql ok=%v args=%d", c.sql == reserveSQL, len(c.args))
 	}
 	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock", "no_withdrawal"} {
@@ -336,7 +337,65 @@ func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
 
 func TestPaidInArgsCarryTheEmailHash(t *testing.T) {
 	args := paidIn{OrderID: 3, EmailHash: "ab"}.args("[]")
-	if len(args) != 19 || args[16] != "ab" {
+	if len(args) != 20 || args[16] != "ab" {
 		t.Errorf("args = %v", args)
+	}
+}
+
+func TestHoldGiftLineJSON(t *testing.T) {
+	h := newFakeHost(t)
+	answerWith(h, `{"id":42,"lines":1}`)
+	o := sampleOrder()
+	o.Lines = []holdLine{{ProductID: "p1", VariantKey: "moss", Name: "Gift card", Unit: 5000, Qty: 2,
+		Gift: true, GiftTo: "friend@example.org", GiftMsg: "Enjoy", GiftSendAt: "2027-01-11T08:00:00Z"}}
+	if _, err := reserveOrder(o); err != nil {
+		t.Fatal(err)
+	}
+	lines, _ := h.calls[0].args[19].(string)
+	for _, want := range []string{`"gift":true`, `"gift_to":"friend@example.org"`, `"gift_msg":"Enjoy"`, `"gift_send_at":"2027-01-11T08:00:00Z"`} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("lines %s lack %s", lines, want)
+		}
+	}
+	for _, want := range []string{"INSERT INTO gift_cards", "generate_series(1, v.qty)", "gift_send_at text"} {
+		if !strings.Contains(reserveSQL, want) {
+			t.Errorf("reserveSQL lacks %q", want)
+		}
+	}
+}
+
+func TestGiftSendAt(t *testing.T) {
+	at := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	for day, want := range map[string]string{
+		"":           "",
+		"junk":       "",
+		"2027-01-01": "", // 08:00 has passed
+		"2027-01-02": "2027-01-02T08:00:00Z",
+	} {
+		if got := giftSendAt(day, at); got != want {
+			t.Errorf("giftSendAt(%q) = %q, want %q", day, got, want)
+		}
+	}
+}
+
+func TestGiftRefusedMatchesOnlyTheGiftCardCheck(t *testing.T) {
+	if !giftRefused(hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)) {
+		t.Error("the gift_cards CHECK is not recognised")
+	}
+	if giftRefused(hostErrText(stockCheckMsg)) || giftRefused(nil) {
+		t.Error("another error is taken for a gift card refusal")
+	}
+	if stockRefused(hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)) {
+		t.Error("a gift card CHECK is taken for a short line")
+	}
+}
+
+func TestReserveMapsAGiftCardRefusal(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)
+	}
+	if _, err := reserveOrder(sampleOrder()); !errors.Is(err, errGiftUsed) {
+		t.Errorf("err = %v, want errGiftUsed", err)
 	}
 }

@@ -145,3 +145,14 @@ func TestFlowReadsDiscountCodesSetting(t *testing.T) {
 		t.Error("discount_codes false must read off")
 	}
 }
+
+func TestDiscountForSkipsGiftCardLines(t *testing.T) {
+	discountHost(t, tenOff)
+	b := giftBasket()
+	b.Lines[0].Line.ProductID = "p1"
+	b.Lines[1].Line.ProductID = "p2"
+	a, _, err := discountFor(flow{DiscountCodes: true}, b, "", now())
+	if err != nil || a.Off != 600 || len(a.Alloc) != 2 || a.Alloc[0] != 0 || a.Alloc[1] != 600 {
+		t.Errorf("gift basket: %+v %v", a, err)
+	}
+}

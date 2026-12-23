@@ -151,7 +151,7 @@ func TestPGDownloadsRevokedByRefundAndCancel(t *testing.T) {
 
 	// A partial refund keeps the downloads open.
 	partial := openDownloads(t, e)
-	if res, err := settle(partial, 0, 300, nil, false, mailOrderRefunded, "", "u1"); err != nil || !res.Done {
+	if res, err := settle(partial, 0, 300, nil, false, mailOrderRefunded, "", "u1", 0, 0, nil, false); err != nil || !res.Done {
 		t.Fatalf("partial refund = %+v %v", res, err)
 	}
 	if n := closed(t, e, partial); n != 0 {
@@ -159,7 +159,7 @@ func TestPGDownloadsRevokedByRefundAndCancel(t *testing.T) {
 	}
 
 	// The refund that makes up the full amount closes them.
-	if res, err := settle(partial, 300, 700, nil, false, mailOrderRefunded, "", "u1"); err != nil || !res.Done {
+	if res, err := settle(partial, 300, 700, nil, false, mailOrderRefunded, "", "u1", 0, 0, nil, false); err != nil || !res.Done {
 		t.Fatalf("full refund = %+v %v", res, err)
 	}
 	if n := closed(t, e, partial); n != 1 {
@@ -168,7 +168,7 @@ func TestPGDownloadsRevokedByRefundAndCancel(t *testing.T) {
 
 	// A cancel closes them too.
 	cancelled := paidDigital(t, e)
-	if res, err := settle(cancelled, 0, 1000, nil, true, mailOrderCancelled, "", "u1"); err != nil || !res.Done {
+	if res, err := settle(cancelled, 0, 1000, nil, true, mailOrderCancelled, "", "u1", 0, 0, nil, false); err != nil || !res.Done {
 		t.Fatalf("cancel = %+v %v", res, err)
 	}
 	if n := closed(t, e, cancelled); n != 1 {

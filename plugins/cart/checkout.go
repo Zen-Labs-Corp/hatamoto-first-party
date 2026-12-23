@@ -39,10 +39,11 @@ WHERE id = $1 AND status = 'pending' AND hold_state = 'held'`
 
 var errNoOrigin = errors.New("site address unknown")
 
-// digitalOnly reports a cart of downloads alone: nothing to deliver or collect.
+// digitalOnly reports a cart with nothing to deliver or collect: every line
+// is a download or a gift card.
 func (b basket) digitalOnly() bool {
 	for _, l := range b.Lines {
-		if !l.V.digital() {
+		if !l.V.digital() && !l.V.giftCard() {
 			return false
 		}
 	}
@@ -57,6 +58,42 @@ func (b basket) hasDigital() bool {
 		}
 	}
 	return false
+}
+
+// giftSendAt is the send time of a gift card dated on the given day: giftSendHour
+// UTC that day. A day that is not set, or whose time has passed, is "": the
+// card goes out at payment.
+func giftSendAt(day string, at time.Time) string {
+	d, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return ""
+	}
+	t := d.Add(giftSendHour * time.Hour)
+	if !t.After(at) {
+		return ""
+	}
+	return stamp(t)
+}
+
+// hasGiftCards reports a cart with at least one gift card line.
+func (b basket) hasGiftCards() bool {
+	for _, l := range b.Lines {
+		if l.V.giftCard() {
+			return true
+		}
+	}
+	return false
+}
+
+// giftValue is the value of the gift card lines: unit price times quantity.
+func (b basket) giftValue() int64 {
+	var sum int64
+	for _, l := range b.Lines {
+		if l.V.giftCard() {
+			sum += l.V.Price * int64(l.Line.Qty)
+		}
+	}
+	return sum
 }
 
 // basketLine is a cart line priced from its entry.
@@ -395,6 +432,38 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	pr := priceOrder(f, b, c, table, taxCountry, region)
 	o.Shipping, o.TaxIncl, o.Total = pr.Shipping, pr.Tax, pr.Total
 	o.CheckoutEmail = email
+	// An earlier pending order of this cart gives its units and its card part back first, so the card is priced on its full balance.
+	old, err := releaseCartPending(id)
+	if err != nil {
+		return refuse(pathCheckout, "error", 0)
+	}
+	dl := newDeadline(sessionBudget)
+	defer func() {
+		for _, s := range old {
+			_ = stripeExpireSessionBy(f, s, dl)
+		}
+	}()
+
+	card, applied, err := loadCartCard(id, f.Currency)
+	if err != nil {
+		return refuse(pathCheckout, "error", 0)
+	}
+	if applied && card == nil {
+		// The applied card is no longer live: the cart page shows the total without it.
+		if err := clearCartCard(id); err != nil {
+			return refuse(pathCheckout, "error", 0)
+		}
+		return refuse(pathCart, "gcnone", 0)
+	}
+	if card != nil {
+		part, rf := cartmath.GiftPart(o.Total, card.Balance, stripeMinCharge, f.taxMode() == taxStripe)
+		if rf.Code != "" {
+			return refuse(pathCart, rf.Code, 0)
+		}
+		if part > 0 {
+			o.GiftcardID, o.GiftcardTotal = &card.ID, part
+		}
+	}
 	if ap := b.Applied; !ap.None() {
 		o.DiscountID, o.DiscountCode, o.DiscountTotal = &ap.Discount.ID, ap.Discount.Code, ap.Off
 		if ap.Discount.OncePerEmail {
@@ -410,22 +479,18 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		if len(b.Applied.Alloc) == len(b.Lines) {
 			share = b.Applied.Alloc[i]
 		}
-		o.Lines = append(o.Lines, holdLine{Discount: share, ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
-			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
-			Oversell: oversellOf(l.P, l.Line.VariantKey)})
-	}
-
-	// An earlier pending order of this cart gives its units back first.
-	old, err := releaseCartPending(id)
-	if err != nil {
-		return refuse(pathCheckout, "error", 0)
-	}
-	dl := newDeadline(sessionBudget)
-	defer func() {
-		for _, s := range old {
-			_ = stripeExpireSessionBy(f, s, dl)
+		taxCode := l.P.TaxCode
+		if l.V.giftCard() {
+			weight, taxCode = 0, taxCodeNontaxable
 		}
-	}()
+		o.Lines = append(o.Lines, holdLine{Discount: share, ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
+			SKU: sku, TaxCode: taxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
+			Oversell: oversellOf(l.P, l.Line.VariantKey)})
+		if l.V.giftCard() {
+			g := &o.Lines[len(o.Lines)-1]
+			g.Gift, g.GiftTo, g.GiftMsg, g.GiftSendAt = true, l.Line.GiftTo, l.Line.GiftMsg, giftSendAt(l.Line.GiftOn, now())
+		}
+	}
 
 	orderID, err := reserveOrder(o)
 	if errors.Is(err, errShort) || errors.Is(err, errCartHeld) {
@@ -443,6 +508,10 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if errors.Is(err, errDiscountUsed) {
 		return discountUsedAnswer(o.DiscountCode)
 	}
+	if errors.Is(err, errGiftUsed) {
+		_ = clearCartCard(id)
+		return refuse(pathCart, "gcnone", 0)
+	}
 	if err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
@@ -450,6 +519,9 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if err != nil || order == nil {
 		releaseHold(orderID, "")
 		return refuse(pathCheckout, "error", 0)
+	}
+	if paidWhole(order) {
+		return bookGiftOnly(f, order, id)
 	}
 	sessionURL, err := openSession(f, order, c.Rate, 1, dl)
 	if err != nil {
@@ -525,7 +597,7 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 		return "", errNoOrigin
 	}
 	var coupon string
-	if o.DiscountTotal > 0 {
+	if o.DiscountTotal+o.GiftcardTotal > 0 {
 		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
 		if err := dbExec(sqlCouponOpen, o.ID, stamp(now()), attempt); err != nil {
 			return "", err
@@ -608,6 +680,16 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if o.DiscountOnce {
 		onceHash = emailHash(o.CheckoutEmail)
 	}
+	if o.GiftcardID != nil && o.GiftcardTotal > 0 {
+		// A card that was disabled or expired meanwhile is not taken again.
+		card, cerr := findCardByID(*o.GiftcardID, o.Currency)
+		if cerr != nil {
+			return refuse(pathCheckout, "error", 0)
+		}
+		if card == nil {
+			return refuse(pathCart, "gcnone", 0)
+		}
+	}
 	err = reHold(o.ID, until, onceHash)
 	if errors.Is(err, errCartHeld) {
 		if tok, terr := cartHoldToken(o.CartID); terr == nil && tok != "" {
@@ -624,6 +706,8 @@ func pay(form url.Values) sdk.HTTPResponse {
 			return refuse(pathCart, "soldout", 0)
 		case errors.Is(err, errDiscountUsed):
 			return discountUsedAnswer(o.DiscountCode)
+		case errors.Is(err, errGiftUsed):
+			return refuse(pathCart, "gcnone", 0)
 		case errors.Is(err, errState):
 			return see303(pathCheckout)
 		}
@@ -633,6 +717,9 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if err != nil || fresh == nil {
 		_, _ = releaseHold(o.ID, "")
 		return refuse(pathCheckout, "error", 0)
+	}
+	if paidWhole(fresh) {
+		return bookGiftOnly(f, fresh, o.CartID)
 	}
 	dl := newDeadline(sessionBudget)
 	sessionURL, err := openSession(f, fresh, rate, o.Attempt+1, dl)

@@ -413,3 +413,41 @@ func TestSectionPWYWField(t *testing.T) {
 		t.Errorf("fixed price product shows the field:\n%s", html)
 	}
 }
+
+// A product that sells gift cards shows the recipient fields beside the amount
+// choice; any other product does not.
+func TestSectionGiftCardFields(t *testing.T) {
+	var e entry
+	if err := jsonInto(`{"id":"p1","schema_slug":"product","name":"Gift card","status":"published","path":"/products/gift-card","attributes":{"price":25}}`, &e); err != nil {
+		t.Fatal(err)
+	}
+	pr, ok := parseProduct(e, "GBP")
+	if !ok {
+		t.Fatal("fixture is not a product")
+	}
+	row := func(key, label string, price int64, kind string) variantRow {
+		return variantRow{Key: key, Option1: label, Price: ptr(price), Kind: kind, Position: len(key)}
+	}
+	rows := variantRows{
+		Options:  []option{{Name: "Amount", Values: []string{"25", "50", "100"}}},
+		Variants: []variantRow{row("a", "25", 2500, "gift_card"), row("bb", "50", 5000, "gift_card"), row("ccc", "100", 10000, "gift_card")},
+	}
+	applyVariantRows(&pr, rows)
+	set := settings{Currency: "GBP", NewStock: "untracked", LowStock: 3}
+	html := renderSection(t, "cart_buy", buyContent(pr, map[string]int{}, set, 0, ""))
+	golden(t, "cart_buy_giftcard", html)
+	for _, want := range []string{`name="gc_to"`, `type="email"`, `name="gc_msg" maxlength="500"`, `name="gc_on" min="2027-01-01" max="2028-01-01"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q:\n%s", want, html)
+		}
+	}
+	// One physical variant among them hides the fields.
+	rows.Variants[2].Kind = ""
+	applyVariantRows(&pr, rows)
+	if html := renderSection(t, "cart_buy", buyContent(pr, map[string]int{}, set, 0, "")); strings.Contains(html, "gc_to") {
+		t.Errorf("mixed product shows the fields:\n%s", html)
+	}
+	if html := renderSection(t, "cart_buy", buyFixture(t, `{"price":20}`, map[string]int{"": 4}, 0)); strings.Contains(html, "gc_") {
+		t.Errorf("plain product shows the fields:\n%s", html)
+	}
+}

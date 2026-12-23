@@ -83,16 +83,24 @@ func couponKey(token string, attempt int) string {
 }
 
 // stripeCreateCoupon creates the single-use coupon that takes the order's
-// discount off the session: amount_off in the order's currency, once, one
-// redemption. It returns the coupon's id.
+// discount and the gift card part off the session: amount_off in the order's
+// currency, once, one redemption. It returns the coupon's id. The name never
+// carries the card's code.
 func stripeCreateCoupon(f flow, o *orderView, attempt int, dl deadline) (string, error) {
 	name := o.DiscountCode
-	if name == "" {
+	switch {
+	case o.GiftcardTotal > 0 && o.DiscountTotal > 0 && name != "":
+		name += " and gift card"
+	case o.GiftcardTotal > 0 && o.DiscountTotal > 0:
+		name = "Discount and gift card"
+	case o.GiftcardTotal > 0:
+		name = "Gift card"
+	case name == "":
 		name = "Discount"
 	}
 	v := url.Values{}
 	v.Set("id", couponID(o.Token, attempt))
-	v.Set("amount_off", strconv.FormatInt(o.DiscountTotal, 10))
+	v.Set("amount_off", strconv.FormatInt(o.DiscountTotal+o.GiftcardTotal, 10))
 	v.Set("currency", strings.ToLower(o.Currency))
 	v.Set("duration", "once")
 	v.Set("max_redemptions", "1")
@@ -240,7 +248,9 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon 
 		}
 		v.Set(p+"[price_data][tax_behavior]", taxBehavior(f))
 	}
+	nLines := len(o.Lines)
 	if t := o.exclusiveTax(); t > 0 {
+		nLines++
 		// the tax of table mode with prices that exclude it: one line, from the stored order
 		p := "line_items[" + strconv.Itoa(len(o.Lines)) + "]"
 		v.Set(p+"[quantity]", "1")
@@ -251,18 +261,34 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon 
 	}
 	if o.Method == "delivery" {
 		v.Set("shipping_address_collection[allowed_countries][0]", o.Country)
-		s := "shipping_options[0][shipping_rate_data]"
-		v.Set(s+"[type]", "fixed_amount")
-		v.Set(s+"[fixed_amount][amount]", strconv.FormatInt(o.ShippingTotal, 10))
-		v.Set(s+"[fixed_amount][currency]", cur)
-		v.Set(s+"[display_name]", capRunes(o.RateName, maxProductName))
-		if rate.DaysMin > 0 && rate.DaysMax >= rate.DaysMin {
-			v.Set(s+"[delivery_estimate][minimum][unit]", "business_day")
-			v.Set(s+"[delivery_estimate][minimum][value]", strconv.Itoa(rate.DaysMin))
-			v.Set(s+"[delivery_estimate][maximum][unit]", "business_day")
-			v.Set(s+"[delivery_estimate][maximum][value]", strconv.Itoa(rate.DaysMax))
+		if o.GiftcardTotal > 0 {
+			// A coupon that takes the gift card off cannot take it off a shipping
+			// option, so the delivery is a line the coupon covers like the rest.
+			if o.ShippingTotal > 0 {
+				p := "line_items[" + strconv.Itoa(nLines) + "]"
+				v.Set(p+"[quantity]", "1")
+				v.Set(p+"[price_data][currency]", cur)
+				v.Set(p+"[price_data][unit_amount]", strconv.FormatInt(o.ShippingTotal, 10))
+				v.Set(p+"[price_data][product_data][name]", capRunes("Delivery: "+o.RateName, maxProductName))
+				if f.taxMode() == taxStripe {
+					v.Set(p+"[price_data][product_data][tax_code]", taxCodeShipping)
+				}
+				v.Set(p+"[price_data][tax_behavior]", taxBehavior(f))
+			}
+		} else {
+			s := "shipping_options[0][shipping_rate_data]"
+			v.Set(s+"[type]", "fixed_amount")
+			v.Set(s+"[fixed_amount][amount]", strconv.FormatInt(o.ShippingTotal, 10))
+			v.Set(s+"[fixed_amount][currency]", cur)
+			v.Set(s+"[display_name]", capRunes(o.RateName, maxProductName))
+			if rate.DaysMin > 0 && rate.DaysMax >= rate.DaysMin {
+				v.Set(s+"[delivery_estimate][minimum][unit]", "business_day")
+				v.Set(s+"[delivery_estimate][minimum][value]", strconv.Itoa(rate.DaysMin))
+				v.Set(s+"[delivery_estimate][maximum][unit]", "business_day")
+				v.Set(s+"[delivery_estimate][maximum][value]", strconv.Itoa(rate.DaysMax))
+			}
+			v.Set(s+"[tax_behavior]", taxBehavior(f))
 		}
-		v.Set(s+"[tax_behavior]", taxBehavior(f))
 	}
 	if f.Phone {
 		v.Set("phone_number_collection[enabled]", "true")

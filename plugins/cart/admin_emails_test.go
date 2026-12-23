@@ -67,8 +67,8 @@ func TestAdminEmailsList(t *testing.T) {
 		t.Fatalf("GET: %d %v", code, m)
 	}
 	list, _ := m["emails"].([]any)
-	if len(list) != 15 {
-		t.Fatalf("%d emails, want 15", len(list))
+	if len(list) != 18 {
+		t.Fatalf("%d emails, want 18", len(list))
 	}
 	for i, in := range mailInfos {
 		e := list[i].(map[string]any)
@@ -225,7 +225,7 @@ func TestAdminEmailPreviewEveryEmail(t *testing.T) {
 			t.Errorf("%s: %d %v", in.Name, code, m)
 			continue
 		}
-		if in.Name != mailOwnerLowStock && in.Name != mailOrdersLookup && !strings.Contains(subject+text, "HL-1001") {
+		if in.Name != mailOwnerLowStock && in.Name != mailOrdersLookup && in.Name != mailGiftCardSent && in.Name != mailOwnerGiftAlarm && !strings.Contains(subject+text, "HL-1001") {
 			t.Errorf("%s: the sample order number is missing:\n%s\n%s", in.Name, subject, text)
 		}
 		if in.Name == mailOrdersLookup && !strings.Contains(text, "HL-1001") {
@@ -417,5 +417,23 @@ func TestPGMailTextsRoundTrip(t *testing.T) {
 	call("POST", `{"name":"order_shipped","subject":"","intro":"","footer":""}`)
 	if s := shipped(); s["edited_at"] != nil || s["subject"] != "" {
 		t.Errorf("after reset: %v", s)
+	}
+}
+
+func TestAdminEmailPreviewOfTheGiftCardMails(t *testing.T) {
+	previewHost(t, "null", 1)
+	for name, want := range map[string][]string{
+		mailGiftCardSent:    {"A gift card from Alex Sample", "K7QM-2XRP-9WDA-4HTE", "No expiry."},
+		mailGiftCardReceipt: {"Your gift cards", "Gift card for friend@example.com, sends", "Gift card for you, sends", "£50.00", "£25.00"},
+		mailOwnerGiftAlarm:  {"Many wrong gift card codes were tried in the last hour."},
+	} {
+		_, m := emailCall(t, "GET", "/admin/emails/{name}/preview", "owner", name, "")
+		text, _ := m["subject"].(string)
+		text += "\n" + m["text"].(string)
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s preview lacks %q:\n%s", name, w, text)
+			}
+		}
 	}
 }

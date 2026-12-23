@@ -117,3 +117,43 @@ func TestPostcodesText(t *testing.T) {
 		t.Error("a rate without postcodes has no text")
 	}
 }
+
+// giftBasket is a 50.00 gift card and a 60.00 shirt of 300 g.
+func giftBasket() basket {
+	card := bl("card", 5000, 1, product{})
+	card.V.Kind = kindGiftCard
+	card.P.VarExtra = map[string]varExtra{"card": {WeightG: 50}}
+	shirt := bl("shirt", 6000, 1, product{VarExtra: map[string]varExtra{"shirt": {WeightG: 300}}})
+	return testBasket(card, shirt)
+}
+
+func TestPriceOrderGiftCardCarriesNoTax(t *testing.T) {
+	b := giftBasket()
+	f := flow{InclTax: true, TaxRate: 20, TaxMode: taxFlat}
+	// 20 percent included in 60.00, not in the 110.00 total.
+	if got := priceOrder(f, b, choice{Method: methodCollection}, nil, "GB", ""); got != (priced{Tax: 1000, Total: 11000}) {
+		t.Errorf("flat = %+v", got)
+	}
+	f = flow{InclTax: true, TaxMode: taxTable}
+	if got := priceOrder(f, b, choice{Method: methodCollection}, shipTable, "GB", ""); got != (priced{Tax: 1000, Total: 11000}) {
+		t.Errorf("table inclusive = %+v", got)
+	}
+	f.InclTax = false
+	if got := priceOrder(f, b, choice{Method: methodCollection}, shipTable, "GB", ""); got != (priced{Tax: 1200, Total: 12200}) {
+		t.Errorf("table exclusive = %+v", got)
+	}
+}
+
+func TestBasketBasisSkipsGiftCards(t *testing.T) {
+	b := giftBasket()
+	if got := basketBasis(b); got != (cartmath.Basis{Items: 6000, WeightG: 300}) {
+		t.Errorf("basis = %+v", got)
+	}
+	if b.Items != 11000 {
+		t.Errorf("the order total keeps the gift card: %d", b.Items)
+	}
+	b.Discount = 600
+	if got := basketBasis(b).Items; got != 5400 {
+		t.Errorf("items after discount = %d", got)
+	}
+}

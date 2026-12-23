@@ -793,3 +793,95 @@ func TestPGReHoldContinue(t *testing.T) {
 	}
 	stockIntact(t, e)
 }
+
+// cardOrder is an order of one unit of product whose card part is part of the
+// card cardID.
+func cardOrder(t *testing.T, product string, cardID, part int64) newOrder {
+	t.Helper()
+	o := orderFor(t, line(product, "", 1))
+	o.GiftcardID, o.GiftcardTotal = &cardID, part
+	return o
+}
+
+// cardID is the id of the card with the given code.
+func cardID(t *testing.T, e *pgEnvT, code string) int64 {
+	t.Helper()
+	return count(t, e, `SELECT id FROM gift_cards WHERE code_hash = $1`, giftHash(code))
+}
+
+// ISC-3: 10 parallel holds that each need the whole balance of one card make
+// exactly one order; the balance is never negative and one spend move exists.
+func TestRaceGiftCardOneWinner(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 50)
+	seedStaffCard(t, e, "0000000000000001", 5000, "GBP", "")
+	id := cardID(t, e, "0000000000000001")
+	orders := make([]newOrder, 10)
+	for i := range orders {
+		orders[i] = cardOrder(t, "p1", id, 5000)
+	}
+	errs := make([]error, len(orders))
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range orders {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, errs[i] = reserveOrder(orders[i])
+		}()
+	}
+	close(start)
+	wg.Wait()
+	held, used := 0, 0
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			held++
+		case errors.Is(err, errGiftUsed):
+			used++
+		default:
+			t.Errorf("reserve %d: %v", i, err)
+		}
+	}
+	if held != 1 || used != 9 {
+		t.Errorf("held = %d, refused = %d, want 1 and 9", held, used)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 0 {
+		t.Errorf("balance = %d, want 0", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE giftcard_id = $1 AND giftcard_total = 5000`, id); n != 1 {
+		t.Errorf("orders on the card = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves m JOIN orders o ON o.id = m.order_id WHERE m.card_id = $1 AND m.reason = 'spend' AND m.delta = -5000`, id); n != 1 {
+		t.Errorf("spend moves = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != 1 {
+		t.Errorf("moves = %d, want 1", n)
+	}
+	if r := reservedOf(t, e, "p1", ""); r != 1 {
+		t.Errorf("reserved = %d, want 1: a refused card holds no stock", r)
+	}
+	stockIntact(t, e)
+
+	// The hold lapses: the part goes back once, a second run changes nothing.
+	seed(t, e, `UPDATE orders SET hold_until = $1::timestamptz WHERE giftcard_id = $2`, stamp(now().Add(-time.Minute)), id)
+	if res, err := expireHolds(10); err != nil || res.Count != 1 {
+		t.Fatalf("expire = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 5000 {
+		t.Errorf("balance after expiry = %d, want 5000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE reason = 'release' AND delta = 5000`); n != 1 {
+		t.Errorf("release moves = %d, want 1", n)
+	}
+	if res, err := expireHolds(10); err != nil || res.Count != 0 {
+		t.Fatalf("second expire = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT balance FROM gift_cards WHERE id = $1`, id); n != 5000 {
+		t.Errorf("balance after the second run = %d, want 5000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != 2 {
+		t.Errorf("moves = %d, want spend and release", n)
+	}
+}

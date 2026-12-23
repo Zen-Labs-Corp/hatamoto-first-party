@@ -77,6 +77,9 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 	for k, v := range cart {
 		c[k] = v
 	}
+	for k, v := range giftCardView(id, subtotal-off, s.Currency) {
+		c[k] = v
+	}
 	if threshold, zone, ok := homeZoneFreeOver(); ok {
 		if gap, open := cartmath.Gap(subtotal-off, threshold, true); open {
 			c["gap_text"] = gapText(gap, zone, s.Currency)
@@ -138,6 +141,31 @@ func discountView(id string, b basket, cur string) (map[string]any, int64) {
 		out["total_text"] = cartmath.Full(b.Items-ap.Off, cur)
 	}
 	return out, ap.Off
+}
+
+// giftCardView prices the card applied to the cart on the total the page shows:
+// the card row, what is left to pay and the balance after the order. A card
+// that stopped being live, or one that pays nothing on this total, shows no
+// row and the page offers the form again. The page only reads, and fails open.
+func giftCardView(id string, total int64, cur string) map[string]any {
+	out := map[string]any{}
+	f, err := readFlow()
+	if err != nil {
+		return out
+	}
+	card, _, err := loadCartCard(id, cur)
+	if err != nil || card == nil {
+		return out
+	}
+	part, _ := cartmath.GiftPart(total, card.Balance, stripeMinCharge, f.taxMode() == taxStripe)
+	if part <= 0 {
+		return out
+	}
+	out["gc_label"] = "Gift card \u2022\u2022\u2022\u2022" + card.Last4
+	out["gc_text"] = "-" + cartmath.Full(part, cur)
+	out["gc_topay"] = cartmath.Full(total-part, cur)
+	out["gc_after"] = "Card balance after this order: " + cartmath.Full(card.Balance-part, cur)
+	return out
 }
 
 func emptyCart(p sdk.PageContext, msg string) sdk.PageContext {

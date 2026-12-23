@@ -267,6 +267,14 @@ func TestAdminOrderDetail(t *testing.T) {
 			t.Errorf("detail holds %q", secret)
 		}
 	}
+	for _, key := range []string{"giftcard_total", "giftcard_last4", "card_refundable", "stripe_refundable", "sold_cards"} {
+		if _, ok := m[key]; !ok {
+			t.Errorf("detail lacks %q", key)
+		}
+	}
+	if m["giftcard_total"] != 0.0 || m["stripe_refundable"] != 1995.0 || m["card_refundable"] != 0.0 || len(m["sold_cards"].([]any)) != 0 {
+		t.Errorf("gift card keys of an order without a card = %v", m)
+	}
 	// An editor sees the order but cannot refund or cancel.
 	_, m, _ = adminCall(t, "GET", "/admin/orders/{id}", "editor", id, nil, "")
 	if m["can_refund"] != false || m["can_cancel"] != false {
@@ -1098,5 +1106,26 @@ func TestPGAdminDownloadsReset(t *testing.T) {
 		if ds, _ := m["downloads"].([]any); code != 200 || len(ds) != 2 {
 			t.Errorf("%s detail downloads = %d %s", role, code, body)
 		}
+	}
+}
+
+// An order paid partly by a gift card shows its card part and what each side
+// can still give back; a card the order sold is listed with its state.
+func TestAdminOrderDetailGiftCard(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Paid: 1000})
+	card := seedCardOrder(t, e, id, 3000)
+	seed(t, e, `UPDATE gift_cards SET last4 = '4HTE', code_hash = repeat('a', 64) WHERE id = $1`, card)
+	seed(t, e, `INSERT INTO gift_cards (initial, balance, currency, order_id, pos, last4, send_at, created_at) VALUES (5000, 5000, 'GBP', $1, 1, '9WDA', now(), now())`, id)
+	_, m, body := adminCall(t, "GET", "/admin/orders/{id}", "owner", id, nil, "")
+	if m["giftcard_total"] != 3000.0 || m["giftcard_last4"] != "4HTE" || m["card_refundable"] != 3000.0 || m["stripe_refundable"] != 1000.0 || m["can_refund"] != true {
+		t.Errorf("detail = %v", m)
+	}
+	sold := m["sold_cards"].([]any)
+	if len(sold) != 1 || sold[0].(map[string]any)["last4"] != "9WDA" || sold[0].(map[string]any)["untouched"] != true || sold[0].(map[string]any)["disabled"] != false {
+		t.Errorf("sold cards = %v", sold)
+	}
+	if strings.Contains(body, "code_hash") || strings.Contains(body, strings.Repeat("a", 64)) {
+		t.Error("detail holds a code hash")
 	}
 }

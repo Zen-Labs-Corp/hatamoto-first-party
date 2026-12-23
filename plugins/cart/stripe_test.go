@@ -575,3 +575,71 @@ func TestSessionFormDigitalGolden(t *testing.T) {
 	}
 	formGolden(t, "stripe_session_digital", form)
 }
+
+func giftcardOrder(method string, card int64) orderView {
+	o := sessionOrder(method)
+	o.CheckoutEmail = "buyer@example.com"
+	o.GiftcardTotal = card
+	return o
+}
+
+func TestSessionFormGiftCardGolden(t *testing.T) {
+	o := giftcardOrder("digital", 1000)
+	form := sessionForm(o, testFlow(), "https://shop.example", cartmath.Rate{}, couponID(testToken, 1), false)
+	checkSessionKeys(t, form)
+	formGolden(t, "stripe_session_giftcard", form)
+}
+
+func TestSessionFormGiftCardDeliveryIsALine(t *testing.T) {
+	o := giftcardOrder("delivery", 3295)
+	o.Total = 3295
+	f := testFlow()
+	form := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false)
+	checkSessionKeys(t, form)
+	for k := range form {
+		if strings.Contains(k, "shipping_options") {
+			t.Errorf("form has %q", k)
+		}
+	}
+	if form.Get("shipping_address_collection[allowed_countries][0]") != "GB" || form.Get("line_items[2][price_data][unit_amount]") != "495" ||
+		form.Get("line_items[2][price_data][product_data][name]") != "Delivery: Standard" || form.Has("line_items[2][price_data][product_data][tax_code]") {
+		t.Errorf("form = %v", form)
+	}
+	formGolden(t, "stripe_session_giftcard_delivery", form)
+	f.AutoTax = true
+	if got := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false).Get("line_items[2][price_data][product_data][tax_code]"); got != "txcd_92010001" {
+		t.Errorf("shipping tax code = %q", got)
+	}
+	// Free delivery adds no line.
+	o.ShippingTotal = 0
+	if sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false).Has("line_items[2][quantity]") {
+		t.Error("a free delivery made a line")
+	}
+}
+
+func TestStripeCreateCouponCoversTheGiftCard(t *testing.T) {
+	cases := []struct {
+		discount, card  int64
+		code, off, name string
+	}{
+		{0, 5000, "", "5000", "Gift card"},
+		{600, 5000, "SPRING10", "5600", "SPRING10 and gift card"},
+		{600, 5000, "", "5600", "Discount and gift card"},
+		{325, 0, "SPRING10", "325", "SPRING10"},
+	}
+	for _, c := range cases {
+		h := newFakeHost(t)
+		h.fetch = func(map[string]any) (string, error) {
+			return `{"status":200,"body":"{\"id\":\"cart-` + testToken + `-1\"}"}`, nil
+		}
+		o := sessionOrder("digital")
+		o.DiscountTotal, o.DiscountCode, o.GiftcardTotal = c.discount, c.code, c.card
+		if _, err := stripeCreateCoupon(testFlow(), &o, 1, deadline{}); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := url.ParseQuery(h.fetches[0]["body"].(string))
+		if body.Get("amount_off") != c.off || body.Get("name") != c.name {
+			t.Errorf("%+v: coupon = %v", c, body)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -101,6 +102,11 @@ func newCoHost(t *testing.T, lines ...string) *coHostT {
 		}
 		if h.stripeStatus != 200 {
 			return fmt.Sprintf(`{"status":%d,"body":"{}"}`, h.stripeStatus), nil
+		}
+		if strings.HasSuffix(fmt.Sprint(a["url"]), "/v1/coupons") {
+			// The coupon answers with the id it was asked for.
+			q, _ := url.ParseQuery(fmt.Sprint(a["body"]))
+			return `{"status":200,"body":"{\"id\":\"` + q.Get("id") + `\"}"}`, nil
 		}
 		return `{"status":200,"body":"{\"id\":\"cs_test_new\",\"url\":\"` + h.stripeURL + `\"}"}`, nil
 	}
@@ -1116,5 +1122,225 @@ func TestPayRestartsADigitalOrder(t *testing.T) {
 	}
 	if h.called(sqlZones) || h.called(sqlPickups) {
 		t.Error("a digital order looked up a zone or a pickup point")
+	}
+}
+
+func TestBasketGiftCardLines(t *testing.T) {
+	gift := basketLine{Line: cartLine{Qty: 2}, V: variant{Kind: kindGiftCard, Price: 2500}}
+	dl := basketLine{Line: cartLine{Qty: 1}, V: variant{Kind: kindDigital, Price: 900}}
+	tee := basketLine{Line: cartLine{Qty: 1}, V: variant{Price: 1200}}
+	only := basket{Lines: []basketLine{gift}}
+	if !only.digitalOnly() || only.hasDigital() || !only.hasGiftCards() || only.giftValue() != 5000 {
+		t.Errorf("gift card only: digitalOnly %v hasDigital %v hasGiftCards %v value %d", only.digitalOnly(), only.hasDigital(), only.hasGiftCards(), only.giftValue())
+	}
+	if mixed := (basket{Lines: []basketLine{gift, dl}}); !mixed.digitalOnly() || !mixed.hasDigital() || mixed.giftValue() != 5000 {
+		t.Error("gift card and download must need nothing shipped and keep the consent")
+	}
+	if phys := (basket{Lines: []basketLine{gift, tee}}); phys.digitalOnly() || phys.giftValue() != 5000 {
+		t.Error("gift card and physical line must ship")
+	}
+	if none := (basket{Lines: []basketLine{tee}}); none.hasGiftCards() || none.giftValue() != 0 {
+		t.Error("physical line has no gift card")
+	}
+}
+
+// payGiftHost serves a lapsed order that spent part of a gift card; card is
+// the answer of the by-id card read ("null" for a card that cannot be spent).
+func payGiftHost(t *testing.T, card string) *coHostT {
+	h := newCoHost(t)
+	var o map[string]any
+	if err := json.Unmarshal([]byte(coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)), &o); err != nil {
+		t.Fatal(err)
+	}
+	o["giftcard_id"], o["giftcard_total"] = 9, 500
+	b, _ := json.Marshal(o)
+	h.order = string(b)
+	h.lines = "[]"
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCardByID {
+			return card, nil
+		}
+		return inner(c)
+	}
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	return h
+}
+
+func TestPayRestartChecksTheGiftCard(t *testing.T) {
+	h := payGiftHost(t, `{"id":9,"balance":500,"last4":"CDEF","expires_at":null}`)
+	wantSee(t, payPost(t, testToken), stripePage, "")
+	if !h.called(reHoldSQL) {
+		t.Error("a spendable card stopped the restart")
+	}
+	for _, c := range h.calls {
+		if c.sql == sqlCardByID && (c.args[0] != float64(9) && c.args[0] != int64(9)) && c.args[0] != 9 {
+			t.Errorf("card read args = %v", c.args)
+		}
+	}
+
+	h = payGiftHost(t, `null`)
+	wantSee(t, payPost(t, testToken), "/cart", "gcnone")
+	if h.called(reHoldSQL) || len(h.fetches) != 0 {
+		t.Error("a disabled or expired card was taken again")
+	}
+}
+
+func TestPayRestartGiftCardSpentMeanwhile(t *testing.T) {
+	h := payGiftHost(t, `{"id":9,"balance":0,"last4":"CDEF","expires_at":null}`)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == reHoldSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: `new row for relation "gift_cards" violates check constraint "gift_cards_check"`}
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/cart", "gcnone")
+	if len(h.fetches) != 0 {
+		t.Error("Stripe called without a hold")
+	}
+}
+
+func TestSellMapsAGiftCardRefusalToShort(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", hostErrText(`database: new row for relation "gift_cards" violates check constraint "gift_cards_check"`)
+	}
+	if _, err := sellOrder(paidIn{OrderID: 1}); !errors.Is(err, errShort) {
+		t.Errorf("err = %v, want errShort", err)
+	}
+}
+
+// giftCoHost serves a cart with a live gift card of the given balance.
+func giftCoHost(t *testing.T, settings string, balance int, lines ...string) *coHostT {
+	h := digitalHost(t, settings, lines...)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartCard {
+			return fmt.Sprintf(`{"applied":true,"card":{"id":9,"balance":%d,"last4":"CDEF","expires_at":null}}`, balance), nil
+		}
+		if c.sql == sellSQL {
+			return `{"outcome":"sold"}`, nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func giftOrder(method string, total, part int) string {
+	var o map[string]any
+	_ = json.Unmarshal([]byte(coOrder("pending", "held", "2027-01-01T12:31:00Z", 0)), &o)
+	o["method"], o["total"], o["giftcard_id"], o["giftcard_total"], o["checkout_email"] = method, total, 9, part, "buyer@example.com"
+	b, _ := json.Marshal(o)
+	return string(b)
+}
+
+func TestCheckoutGiftCardPaysWholeWithoutStripe(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off","owner_email":"owner@example.com",`, 5000, cl("p2", "", 2))
+	h.order = giftOrder("digital", 1500, 1500)
+	res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1"))
+	wantSee(t, res, "/order?t="+testToken, "")
+	a := reserveArgs(h)
+	if id, ok := a[26].(*int64); !ok || id == nil || *id != 9 || a[27] != int64(1500) {
+		t.Errorf("reserve card args = %v %v", a[26], a[27])
+	}
+	if len(h.fetches) != 0 {
+		t.Errorf("Stripe called: %v", h.fetches)
+	}
+	var sell []any
+	for _, c := range h.calls {
+		if c.sql == sellSQL {
+			sell = c.args
+		}
+	}
+	if sell == nil {
+		t.Fatal("the order was not booked")
+	}
+	// $3 intent, $4 amount, $5 email, $16 mail kinds.
+	if sell[2] != "" || sell[3] != int64(0) || sell[4] != "buyer@example.com" {
+		t.Errorf("sell args = %v", sell[:5])
+	}
+	if kinds := fmt.Sprint(sell[15]); !strings.Contains(kinds, mailOrderConfirmed) || !strings.Contains(kinds, mailOwnerNewOrder) {
+		t.Errorf("mail kinds = %v", kinds)
+	}
+	if h.called(releaseStmt) {
+		t.Error("the hold was released")
+	}
+}
+
+func TestCheckoutGiftCardPartCoverOpensASession(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 500, cl("p2", "", 2))
+	h.order = giftOrder("digital", 1500, 500)
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), stripePage, "")
+	if h.called(sellSQL) || len(h.fetches) != 2 {
+		t.Error("a part cover must go to Stripe: a coupon and a session")
+	}
+	if body, _ := url.ParseQuery(h.fetches[0]["body"].(string)); body.Get("amount_off") != "500" {
+		t.Errorf("coupon = %v", body)
+	}
+	if a := reserveArgs(h); a[27] != int64(500) {
+		t.Errorf("card part = %v", a[27])
+	}
+}
+
+func TestCheckoutGiftCardPartCoverRefusedWithStripeTax(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off","stripe_automatic_tax":true,`, 500, cl("p2", "", 2))
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/cart", "gctax")
+	if reserveArgs(h) != nil {
+		t.Error("a part cover was held under Stripe Tax")
+	}
+}
+
+func TestCheckoutAppliedGiftCardNoLongerLive(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 5000, cl("p2", "", 2))
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartCard {
+			return `{"applied":true,"card":null}`, nil
+		}
+		return inner(c)
+	}
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/cart", "gcnone")
+	if !h.called(sqlSetCartCard) || reserveArgs(h) != nil {
+		t.Error("the dead card was kept or the order held")
+	}
+}
+
+func TestCheckoutGiftCardUsedUpAtHold(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 5000, cl("p2", "", 2))
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == reserveSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: `new row for relation "gift_cards" violates check constraint "gift_cards_check"`}
+		}
+		return inner(c)
+	}
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/cart", "gcnone")
+	if !h.called(sqlSetCartCard) || len(h.fetches) != 0 {
+		t.Error("the card was not cleared or Stripe was called")
+	}
+}
+
+// The cart's earlier pending order gives its card part back before the card
+// is read, so the new order is priced on the full balance.
+func TestCheckoutReleasesPendingOrderBeforeReadingTheCard(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 5000, cl("p2", "", 2))
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), stripePage, "")
+	release, card := -1, -1
+	for i, c := range h.calls {
+		switch c.sql {
+		case releaseCartStmt:
+			release = i
+		case sqlCartCard:
+			card = i
+		}
+	}
+	if release < 0 || card < 0 || release > card {
+		t.Errorf("release at %d, card read at %d: the release must come first", release, card)
 	}
 }

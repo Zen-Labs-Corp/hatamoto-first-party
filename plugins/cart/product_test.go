@@ -325,6 +325,19 @@ func TestVariantKindAndPWYW(t *testing.T) {
 	}
 }
 
+func TestVariantKindGiftCard(t *testing.T) {
+	base := product{ID: "p1", Price: 2500}
+	applyVariantRows(&base, variantRows{Variants: []variantRow{{Key: "", Kind: "gift_card"}}})
+	if !base.Base.giftCard() || base.Base.digital() {
+		t.Errorf("base = %+v", base.Base)
+	}
+	other := product{ID: "p1", Price: 2500}
+	applyVariantRows(&other, variantRows{Variants: []variantRow{{Key: "x", Kind: "nope"}}})
+	if other.Base.giftCard() || other.Base.digital() {
+		t.Errorf("unknown kind must read physical: %+v", other.Base)
+	}
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func TestVariantReadFailsClosed(t *testing.T) {

@@ -13,6 +13,12 @@
 - Pay what you want: a variant can set a minimum and a suggested amount. The buyer types an amount of at least the minimum and at most 100 times the suggested amount.
 - A cart of downloads only skips delivery and does not ask Stripe for an address.
 - Checkout and the pay restart now send the buyer straight to Stripe's payment page. The pay step page stays as a fallback and as the page shown after a cancelled payment.
+- Gift cards: a variant can be a gift card with a fixed or free amount, a recipient, a message and a send date. The recipient gets the code by email on that date, and it is shown nowhere else.
+- A buyer can pay part or all of an order with a gift card, one card per order. With Stripe Tax a card pays whole orders only, and such orders show no tax at Stripe.
+- A refund goes to Stripe first and the rest goes back to the gift card. The owner can take back a sold card that is still untouched.
+- New page `/gift-card` checks a balance, with a limit on wrong codes for each cart and a site-wide alarm email to the owner.
+- New Shop / Gift cards tab: issue a card, disable one and read its ledger. New setting `gift_card_expiry_months`, default 0 for no expiry.
+- The shop now has 18 editable emails: gift card sent, gift card receipt and the owner's gift card alarm are new.
 - Not in this release: clean `/collections/<slug>` addresses, which need SDK 0.34.
 
 ## 0.2.0

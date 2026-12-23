@@ -31,6 +31,7 @@ The buy box with variants and live stock on product pages, the cart page with it
 - **Keep order contact data (years)** (`retention_years`, 1 to 12, default 6): see Data kept.
 - **New variants at zero stock** (`oversell_default`, `deny` or `continue`): the rule a variant gets when the Products tab adds it. Each variant can be changed afterwards.
 - **Download limit** (`download_limit`, default 5) and **Download days** (`download_days`, default 30): how many times each file of a digital line can be downloaded and for how many days after payment. See Digital downloads.
+- **Gift card expiry (months)** (`gift_card_expiry_months`, default 0): how long a new gift card is valid. 0 means it never expires. See Gift cards.
 - **Product feed** (`feed_enabled`): serves `/p/cart/feed.xml`.
 
 ## Product data for search and cards
@@ -63,10 +64,11 @@ The buyer's page is `/order?t=<token>`: the token is a random 128-bit secret in 
 
 ## Admin
 
-The **Shop** page in the admin has nine tabs (Discounts, Tax and Emails only for the owner). Owners and editors can see and work orders (pack, print slips, mark shipped in parcels with a tracking link, bulk ship, add notes and tags, mark ready and collected), see the Customers list, correct stock and look at products, their variants and the collections. Only the owner can refund, cancel, export the CSV, export or erase a customer and change collections, zones, pickup places and tax rates.
+The **Shop** page in the admin has ten tabs (Discounts, Gift cards, Tax and Emails only for the owner). Owners and editors can see and work orders (pack, print slips, mark shipped in parcels with a tracking link, bulk ship, add notes and tags, mark ready and collected), see the Customers list, correct stock and look at products, their variants and the collections. Only the owner can refund, cancel, export the CSV, export or erase a customer and change collections, zones, pickup places and tax rates.
 
 - **Orders**: To pack, Partly shipped, To collect, Shipped, Not paid, Withdrawals and All, with counts. Not paid is empty for now: unpaid checkouts are listed there from 0.3. An order paid for an address outside its zone's regions is flagged "paid, check address" and comes first in To pack. The detail shows the customer, address or pickup place, lines, note and region. The packing slip (order number, date, address or pickup place, lines with SKU and quantity, note) has a "Hide prices" tick for gift orders; print it from the browser, the page cannot open a print dialog. The All tab searches by order number (with or without the prefix), the start of a name or email, a date range, a status and a tag, 50 orders at a time. A discount code filter (the whole code, any case) narrows the All tab to the orders that used it.
 - **Discounts** (owner): codes and automatic offers. A discount is a percentage, a fixed amount or free delivery, for the whole order, up to 100 chosen products or up to 20 collections, with an optional minimum spend or quantity, start and end dates (entered and shown in UTC), a total number of uses and a once per email tick. A discount with no code is an automatic offer and needs a title; once per email needs a code. At most 200 discounts. The list shows each one's uses, those still in checkout and the amount taken off. A discount that an order used cannot be deleted: turn it off instead. The cart applies the best automatic offer, and a typed code replaces it only when it takes more off; one code per order, never below zero. A use is counted when checkout starts and given back when the hold lapses or is cancelled, so a limited code cannot be over-used by buyers checking out at the same time. Once per email compares the address lower-cased only: `a+tag@example.org` is a different address. Only a hash of the address is kept for it. A discount that takes the whole total, with free delivery, still goes through Stripe with nothing to pay. Refunds of part of an order refund the discounted line amounts.
+- **Gift cards** (owner): every card with its last four characters, balance, recipient, send and expiry dates, and its ledger of sales, spends, releases and refunds. The owner can issue a card by hand with an amount and an optional recipient, and disable a card. The code of a hand-issued card is shown once, in the reply to the issue. See Gift cards below.
 - **Refunds** (owner): full or part, through Stripe, with an optional "put items back in stock" that returns the chosen quantities of counted lines in the same step as the refund is recorded. A failed Stripe call changes nothing. Cancelling a paid order can refund what is left and restock in one step. A refund made in the Stripe dashboard is recorded from the `charge.refunded` event: it raises the refunded amount, marks the order refunded when nothing is left, writes a timeline entry and emails the buyer, once per refund. It does not put stock back.
 - **CSV** (owner): shown in a box to copy, as the page cannot download. Columns: `number`, `created_utc`, `status`, `method`, `name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `state`, `postal_code`, `country`, `items`, `subtotal`, `discount`, `delivery`, `tax`, `total`, `refunded`, `currency`, `note`, `region`, `address_check`. Cells that start with `=`, `+`, `-` or `@` are prefixed with `'`. It holds personal data: handle it as such.
 - Shipping in parcels: in the order detail choose how many of each line go in this parcel and add an optional tracking link, which must be an `https` address without a user name. An order with items left is "Partly shipped" and stays open for refunds and withdrawals; the buyer gets one email per parcel listing that parcel's items. The order counts as shipped, and its withdrawal window starts, when the last item has gone. A quantity above what is left, after earlier parcels and restocked refunds, is refused. If the rest will never go out, for example a back-ordered item that was refunded, "Nothing more to send" on a partly shipped order marks it shipped as of its last parcel, with no email.
@@ -82,7 +84,7 @@ The Customers tab lists one row per email address, from the orders that are not 
 
 ## Emails
 
-The owner edits the text of the 15 shop emails in **Shop / Emails**: 9 sent to buyers (order confirmed, downloads ready, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, and the order lookup mail) and 6 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
+The owner edits the text of the 18 shop emails in **Shop / Emails**: 11 sent to buyers (order confirmed, downloads ready, gift card sent to the recipient, gift card receipt for the buyer, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, and the order lookup mail) and 7 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock, gift card alarm). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
 
 - Placeholders: `{order}` (the order number), `{name}` (the buyer's name) and `{shop}` (the shop name). Any other text in braces stays as typed.
 - Rules: the subject is one line of at most 150 characters; the intro and footer are at most 2000 characters each. Text is plain. Text with `://`, `www.` or `mailto:` is refused in every field. Each line break starts a new paragraph.
@@ -120,6 +122,20 @@ Right of withdrawal: when `withdrawal` is on and the cart holds a download, chec
 Pay what you want: a variant can have a minimum and a suggested amount. The buyer types an amount in the buy box, at least the minimum and at most 100 times the suggested amount. Cart, Stripe and the order use that amount.
 
 A cart of downloads only skips delivery and collection, and Stripe is not asked for an address. Tax follows the tax mode: with the flat rate or the tax table, a digital-only order is taxed at the shop country, since no delivery country is known; turn on Stripe Tax to tax by the buyer's location.
+
+## Gift cards
+
+To sell a gift card, add a product and set the kind of a variant to Gift card in the Products tab. Make one variant for each fixed amount. For a free amount, add a variant that also uses pay what you want, with a minimum and a suggested amount. A gift card variant is not counted in stock and is never delivered, so it needs no weight or address. The buy box asks for the recipient's email, an optional message of up to 500 characters and an optional send date, from today to 365 days ahead (UTC). With no recipient the card goes to the buyer, and with no date it is sent when the order is paid.
+
+When the order is paid the buyer gets a receipt. On the send date the recipient gets an email with the code. The code is made at that moment from the host's random source: 16 characters in groups of four. It appears in that email and nowhere else. The plugin keeps only a hash of it and the last four characters, so nobody can read a code back, not even the owner. If a mail never arrives, disable the card in Shop / Gift cards and issue a new one. A card cannot be spent before its send date.
+
+A buyer pays with a card in the cart. One card applies to one order. The card pays the part of the order it can cover, and Stripe takes the rest. When the card covers everything, the order still goes through Stripe with nothing to pay, so that Stripe collects the delivery address. A gift card line is not taxed, gets no discount and does not count towards free delivery.
+
+The page `/gift-card` lets anyone check a balance. Wrong codes are counted for each cart cookie and each hour. After 5 wrong codes the lookups of that cart stop answering until the next hour, and an unknown, expired or disabled code always gets the same answer. If wrong codes for the whole site pass 200 in an hour, the owner gets one alarm email at most once an hour. A shop kit needs a page with the path `/gift-card` and the cart block; the retail kit has one.
+
+If the shop uses Stripe Tax, a card must cover a whole order. Stripe sees such an order as nothing to pay and records no tax on it, so account for the VAT of orders paid with a card yourself. Gift cards are sold as untaxed vouchers.
+
+A refund goes to Stripe first, up to what the buyer paid by card, and the rest goes back to the gift card. In the refund dialog the owner can also take back gift cards sold on that order. A card is taken back only while it is untouched, and it is disabled. The setting Gift card expiry (months) sets the end date of cards sold or issued after the change.
 
 ## Collections
 
@@ -169,6 +185,8 @@ Orders, their lines, the delivery zones and pickup points, the product options a
 A paid digital line has one `downloads` row per file, holding the media id, the use count, the end date and a hash of the link token. It holds no personal data and goes with its order.
 
 Email texts you save are kept in `mail_texts` (the texts, the id of the person who saved them and the time). `mail_limits` holds the hourly counters that cap lookups and test sends: the key is a hash of the address, never the address, and rows are deleted after 2 hours.
+
+A gift card has one `gift_cards` row with the hash of its code, the last four characters, the balance, the recipient's email and message and the dates, and a ledger row in `gift_card_moves` for every change. The recipient's email is cleared by the retention job. Failed code counters in `gift_card_fails` are deleted after 2 hours.
 
 A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
 

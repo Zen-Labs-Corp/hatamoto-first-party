@@ -93,11 +93,15 @@ func anyLiveDiscount(at time.Time) (bool, error) {
 
 // basketDLines is the basket as the engine sees it: per line the amount and
 // the keys a scope matches (the product id, "c:<id>" per collection holding
-// it). A manual collection holds its entries, a rule collection what
+// it). A gift card line is empty. A manual collection holds its entries, a rule collection what
 // matchStatic says; the built-in "all" has no id and is no scope.
 func basketDLines(b basket, cs []collection, at time.Time) []cartmath.DLine {
 	out := make([]cartmath.DLine, len(b.Lines))
 	for i, l := range b.Lines {
+		if l.V.giftCard() {
+			// A gift card is never discounted: no amount, no keys, no share.
+			continue
+		}
 		keys := []string{l.Line.ProductID}
 		for _, c := range cs {
 			if c.ID == 0 {

@@ -629,10 +629,10 @@ func checkRow(in variantInput) string {
 		return "Unknown variant."
 	case !checkMoney(in.Price) || !checkMoney(in.CompareAt) || !checkMoney(in.Cost) || !checkMoney(in.PWYWMin) || !checkMoney(in.PWYWSuggest):
 		return label + ": a price takes a whole amount from 0 to " + strconv.Itoa(maxMoney) + "."
-	case in.Kind != nil && *in.Kind == "gift_card":
-		return label + ": Gift cards come later."
-	case in.Kind != nil && *in.Kind != kindPhysical && *in.Kind != kindDigital:
-		return label + ": the kind is physical or digital."
+	case in.Kind != nil && *in.Kind != kindPhysical && *in.Kind != kindDigital && *in.Kind != kindGiftCard:
+		return label + ": the kind is physical, digital or gift card."
+	case in.Kind != nil && *in.Kind == kindGiftCard && in.Files != nil && len(*in.Files) > 0:
+		return label + ": A gift card has no files."
 	case in.PWYWMin.Val != nil && in.PWYWSuggest.Val != nil && *in.PWYWSuggest.Val < *in.PWYWMin.Val:
 		return label + ": the suggested amount is not below the minimum."
 	case in.Files != nil && len(*in.Files) > maxFilesPerVariant:
@@ -663,8 +663,8 @@ func checkRow(in variantInput) string {
 // when the rows would archive every variant (the product would fall back to
 // its entry) or restore one whose option values are no longer in the options
 // or whose combination a live row has. A row sets a column only when it carries the field.
-// A variant saved as digital gets an untracked stock row when it has none, so
-// a download is never sold out. $3 is now.
+// A variant saved as digital or gift card gets an untracked stock row when it
+// has none, so a download or a gift card is never sold out. $3 is now.
 const saveVariantsSQL = `WITH r AS (
   SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(key text, set_price boolean, price bigint, set_compare_at boolean,
     compare_at bigint, set_cost boolean, cost bigint, set_weight boolean, weight_g integer, sku text, barcode text,

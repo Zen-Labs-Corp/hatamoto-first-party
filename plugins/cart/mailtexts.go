@@ -19,12 +19,15 @@ var mailInfos = []mailInfo{
 	{mailOrderCancelled, "Order cancelled", "customer"},
 	{mailWithdrawalReceived, "Withdrawal received", "customer"},
 	{mailOrdersLookup, "Your orders (lookup)", "customer"},
+	{mailGiftCardSent, "Gift card", "customer"},
+	{mailGiftCardReceipt, "Gift card receipt", "customer"},
 	{mailOwnerNewOrder, "New order", "owner"},
 	{mailOwnerPaidShort, "Paid, stock ran out", "owner"},
 	{mailOwnerAddressCheck, "Check the address", "owner"},
 	{mailOwnerDoublePaid, "Paid twice", "owner"},
 	{mailOwnerWithdrawal, "Withdrawal received (owner)", "owner"},
 	{mailOwnerLowStock, "Low stock", "owner"},
+	{mailOwnerGiftAlarm, "Gift card alarm", "owner"},
 }
 
 func mailInfoOf(name string) (mailInfo, bool) {
