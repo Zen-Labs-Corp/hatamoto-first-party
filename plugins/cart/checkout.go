@@ -22,6 +22,7 @@ const sessionBudget = 7 * time.Second
 const (
 	methodDelivery   = "delivery"
 	methodCollection = "collection"
+	methodDigital    = "digital"
 
 	// Form fields of /checkout and /pay (CONTRACT.md § 19).
 	fieldDo      = "do"
@@ -38,6 +39,26 @@ WHERE id = $1 AND status = 'pending' AND hold_state = 'held'`
 
 var errNoOrigin = errors.New("site address unknown")
 
+// digitalOnly reports a cart of downloads alone: nothing to deliver or collect.
+func (b basket) digitalOnly() bool {
+	for _, l := range b.Lines {
+		if !l.V.digital() {
+			return false
+		}
+	}
+	return len(b.Lines) > 0
+}
+
+// hasDigital reports a cart with at least one download.
+func (b basket) hasDigital() bool {
+	for _, l := range b.Lines {
+		if l.V.digital() {
+			return true
+		}
+	}
+	return false
+}
+
 // basketLine is a cart line priced from its entry.
 type basketLine struct {
 	Line cartLine
@@ -46,7 +67,9 @@ type basketLine struct {
 }
 
 // basket is a live cart read from the entries: the price and the rules never
-// come from the cart row or a form.
+// come from the cart row or a form. The one exception is the amount of a pay
+// what you want line, which is re-checked against the variant's bounds on
+// every read (see linePrice).
 type basket struct {
 	Lines      []basketLine
 	Items      int64
@@ -78,6 +101,24 @@ func ruleRefusal(ls []ruleLine) cartmath.Refusal {
 	return cartmath.Refusal{}
 }
 
+// pwywBounds is the range of a pay what you want variant in minor units.
+func pwywBounds(v variant) (lo, hi int64) {
+	return cartmath.PWYWRange(*v.PWYWMin, v.PWYWSuggested, maxMoney)
+}
+
+// linePrice is the unit price of a line: the variant's price, or for a pay
+// what you want variant the buyer's amount while it is inside the bounds.
+func linePrice(v variant, l cartLine) (int64, bool) {
+	if !v.pwyw() {
+		return v.Price, true
+	}
+	if l.PWYW == nil {
+		return 0, false
+	}
+	lo, hi := pwywBounds(v)
+	return *l.PWYW, *l.PWYW >= lo && *l.PWYW <= hi
+}
+
 // loadBasket prices the lines of a cart from their entries and re-checks the
 // purchase rules. A non-empty refusal says why the cart cannot be bought.
 func loadBasket(lines []cartLine, cur string) (basket, cartmath.Refusal) {
@@ -101,6 +142,11 @@ func loadBasket(lines []cartLine, cur string) (basket, cartmath.Refusal) {
 		if code != "" {
 			return b, cartmath.Refusal{Code: "gone"}
 		}
+		price, ok := linePrice(v, l)
+		if !ok {
+			return b, cartmath.Refusal{Code: "pwyw"}
+		}
+		v.Price = price
 		b.Lines = append(b.Lines, basketLine{l, p, v})
 		b.Items += v.Price * int64(l.Qty)
 		b.PickupOnly = b.PickupOnly || p.PickupOnly
@@ -295,33 +341,44 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if err := cartDiscount(f, &b, id); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
-	postcode := capRunes(form.Get(fieldPostcode), maxPostcodeInput)
-	c, ok := resolveMethod(form.Get(fieldMethod), b, zs, pickups, country, postcode)
-	if !ok {
-		if postcodeRefused(c, b, postcode) {
-			return refuse(pathCheckout, "postcode", 0)
-		}
-		return refuse(pathCheckout, "method", 0)
-	}
+	var c choice
 	region := ""
-	if opts := regionOptions(c, country); len(opts) > 0 {
-		region = form.Get(fieldRegion)
-		if !hasOption(opts, region) {
-			return refuse(pathCheckout, "region", 0)
+	if b.digitalOnly() {
+		c = choice{Method: methodDigital}
+	} else {
+		postcode := capRunes(form.Get(fieldPostcode), maxPostcodeInput)
+		var ok bool
+		c, ok = resolveMethod(form.Get(fieldMethod), b, zs, pickups, country, postcode)
+		if !ok {
+			if postcodeRefused(c, b, postcode) {
+				return refuse(pathCheckout, "postcode", 0)
+			}
+			return refuse(pathCheckout, "method", 0)
+		}
+		if opts := regionOptions(c, country); len(opts) > 0 {
+			region = form.Get(fieldRegion)
+			if !hasOption(opts, region) {
+				return refuse(pathCheckout, "region", 0)
+			}
 		}
 	}
 	if !ticked(form, b) {
 		return refuse(pathCheckout, "ticks", 0)
 	}
+	consent := b.hasDigital() && f.withdrawalOn()
+	if consent && form.Get(fieldConsentDigital) != "1" {
+		return refuse(pathCheckout, "consent", 0)
+	}
 
 	o := newOrder{CartID: id, Method: c.Method, Country: country, Region: region, Currency: f.Currency,
-		Items: b.Items, Untracked: f.NewStock == "untracked", HoldUntil: now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)}
+		Items: b.Items, DigitalConsent: consent, Untracked: f.NewStock == "untracked", HoldUntil: now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)}
 	if o.Token, err = newToken(); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
-	if c.Method == methodDelivery {
+	switch c.Method {
+	case methodDelivery:
 		o.ZoneID, o.RateKey, o.RateName = &c.Zone.ID, c.Rate.Key, c.Rate.Name
-	} else {
+	case methodCollection:
 		o.PickupID = &c.Pickup.ID
 		o.Pickup = orderPickup{Name: c.Pickup.Name, Address: c.Pickup.Address, Hours: c.Pickup.Hours, Instructions: c.Pickup.Instructions, ReadyText: c.Pickup.ReadyText}
 	}
@@ -332,7 +389,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		}
 	}
 	taxCountry := country
-	if c.Method == methodCollection {
+	if c.Method != methodDelivery {
 		taxCountry = f.Country
 	}
 	pr := priceOrder(f, b, c, table, taxCountry, region)
@@ -394,12 +451,13 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		releaseHold(orderID, "")
 		return refuse(pathCheckout, "error", 0)
 	}
-	if err := openSession(f, order, c.Rate, 1, dl); err != nil {
+	sessionURL, err := openSession(f, order, c.Rate, 1, dl)
+	if err != nil {
 		warnCode("session", err)
 		_, _ = releaseHold(orderID, "")
 		return refuse(pathCheckout, "payment", 0)
 	}
-	return see303(payStepPath(o.Token), cartCookie(id))
+	return seeStripe(sessionURL, payStepPath(o.Token), cartCookie(id))
 }
 
 // discountUsedAnswer is the answer to a discount the hold refused: a code goes
@@ -459,21 +517,22 @@ func shortRefusal(b basket, newStock string) (string, int) {
 const sqlCouponOpen = `UPDATE orders SET coupon_state = 'open', session_attempt = GREATEST(session_attempt, $3), updated_at = $2::timestamptz WHERE id = $1`
 
 // openSession creates the Stripe session of an order's attempt from the stored
-// order and records it. A session that cannot be recorded is closed again.
-func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadline) error {
+// order and records it, and returns the address of its payment page. A session
+// that cannot be recorded is closed again.
+func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadline) (string, error) {
 	origin := siteOrigin()
 	if origin == "" {
-		return errNoOrigin
+		return "", errNoOrigin
 	}
 	var coupon string
 	if o.DiscountTotal > 0 {
 		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
 		if err := dbExec(sqlCouponOpen, o.ID, stamp(now()), attempt); err != nil {
-			return err
+			return "", err
 		}
 		var err error
 		if coupon, err = stripeCreateCoupon(f, o, attempt, dl); err != nil {
-			return err
+			return "", err
 		}
 	}
 	promo := f.Promo
@@ -486,11 +545,11 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 	}
 	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate, coupon, promo), sessionKey(o.Token, attempt), dl)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !checkoutURLOK(pageURL) {
 		_ = stripeExpireSessionBy(f, sid, dl)
-		return errProviderBadAnswer
+		return "", errProviderBadAnswer
 	}
 	n, err := dbExecN(sqlStoreSession, o.ID, sid, pageURL, attempt, stamp(now()))
 	if err != nil || n != 1 {
@@ -498,9 +557,9 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 		if err == nil {
 			err = errState
 		}
-		return err
+		return "", err
 	}
-	return nil
+	return pageURL, nil
 }
 
 // pay answers POST /pay: the restart of a payment whose hold ended. The order
@@ -576,7 +635,8 @@ func pay(form url.Values) sdk.HTTPResponse {
 		return refuse(pathCheckout, "error", 0)
 	}
 	dl := newDeadline(sessionBudget)
-	if err := openSession(f, fresh, rate, o.Attempt+1, dl); err != nil {
+	sessionURL, err := openSession(f, fresh, rate, o.Attempt+1, dl)
+	if err != nil {
 		warnCode("session", err)
 		_, _ = releaseHold(o.ID, "")
 		return refuse(pathCheckout, "payment", 0)
@@ -584,7 +644,7 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if o.SessionID != "" {
 		_ = stripeExpireSessionBy(f, o.SessionID, dl)
 	}
-	return see303(payStepPath(o.Token))
+	return seeStripe(sessionURL, payStepPath(o.Token))
 }
 
 // orderPath is the order page of a token.
@@ -614,7 +674,15 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 			products[l.ProductID] = p
 		}
 		v, code := resolveVariant(p, l.VariantKey)
-		if code != "" || v.Price != l.Unit {
+		if code != "" {
+			return rate, rf, false
+		}
+		if v.pwyw() {
+			if lo, hi := pwywBounds(v); l.Unit < lo || l.Unit > hi {
+				return rate, rf, false
+			}
+			v.Price = l.Unit
+		} else if v.Price != l.Unit {
 			return rate, rf, false
 		}
 		rules = append(rules, ruleLine{l.ProductID, l.Qty, p.Rules})
@@ -626,6 +694,9 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 	free, same := discountHolds(o, f, held)
 	if !same {
 		return rate, rf, false
+	}
+	if o.Method == methodDigital {
+		return rate, rf, o.ShippingTotal == 0
 	}
 	if o.Method == methodCollection {
 		pickups, err := loadPickups()

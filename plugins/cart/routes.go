@@ -76,6 +76,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "GET" && (r.Pattern == routeSummary || (r.Pattern == "" && r.Path == routeSummary)) {
 		return summaryRoute(r), nil
 	}
+	// A download link comes from pages and mail, so it has no cross-site rule.
+	if r.Method == "GET" && (r.Pattern == routeDL || (r.Pattern == "" && strings.HasPrefix(r.Path, dlPathPrefix))) {
+		return downloadRoute(r), nil
+	}
 	if isAdmin(r) {
 		return serveAdmin(r), nil
 	}
@@ -164,6 +168,32 @@ func see303(path string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
 	return sdk.HTTPResponse{Status: 303, Headers: map[string]string{"Location": path, "Cache-Control": "no-store"}, SetCookies: cookies}
 }
 
+// stripeHost is the one off-site host a redirect may name (plugin.json redirect_hosts).
+const stripeHost = "checkout.stripe.com"
+
+// seeStripe answers 303 to Stripe's hosted payment page. Any other address, or
+// one with odd bytes, falls back to the same-site path. It is the only
+// redirect that leaves the site; see303 stays same-site.
+func seeStripe(raw, fallback string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
+	if !stripeLocationOK(raw) {
+		return see303(fallback, cookies...)
+	}
+	return sdk.HTTPResponse{Status: 303, Headers: map[string]string{"Location": raw, "Cache-Control": "no-store"}, SetCookies: cookies}
+}
+
+// stripeLocationOK reports an https address on the Stripe checkout host with no
+// user info, port, control byte, space or backslash.
+func stripeLocationOK(raw string) bool {
+	if strings.ContainsFunc(raw, func(r rune) bool { return r <= 0x20 || r == 0x7f || r == '\\' }) {
+		return false
+	}
+	if !strings.HasPrefix(raw, "https://"+stripeHost+"/") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host == stripeHost && u.User == nil && u.Port() == "" && u.Opaque == ""
+}
+
 // refuse answers a refused change: 303 with the message code, no cookie for a
 // cart, nothing written.
 func refuse(path, code string, n int) sdk.HTTPResponse {
@@ -183,6 +213,7 @@ type request struct {
 	lines  []cartLine
 	line   *cartLine // the line of this product and variant, nil when new
 	others int       // quantity of this product's other variants
+	pwyw   *int64    // the buyer's amount of a pay what you want line
 }
 
 // prepare validates a quantity change. A non-nil response is the refusal; it
@@ -267,7 +298,11 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 		}
 		return refuse(path, rf.Code, rf.N)
 	}
-	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, rq.v.Price); err != nil {
+	price := rq.v.Price
+	if rq.pwyw != nil {
+		price = *rq.pwyw
+	}
+	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, price, rq.pwyw); err != nil {
 		return refuse(path, "error", 0)
 	}
 	return see303(path, cartCookie(rq.cartID))
@@ -279,6 +314,13 @@ func add(form url.Values, cookie string) sdk.HTTPResponse {
 	rq, res := prepare(form, cookie, false)
 	if res != nil {
 		return *res
+	}
+	if rq.v.pwyw() {
+		a, ok := cartmath.PWYWAmount(form.Get(fieldPWYW), rq.set.Currency, *rq.v.PWYWMin, rq.v.PWYWSuggested, maxMoney)
+		if !ok {
+			return refuse(rq.p.Path, "pwyw", 0)
+		}
+		rq.pwyw = &a
 	}
 	newQty := rq.qty
 	if rq.line != nil {
@@ -295,6 +337,9 @@ func update(form url.Values, cookie string) sdk.HTTPResponse {
 	}
 	if rq.line == nil {
 		return refuse(pathCart, "gone", 0)
+	}
+	if rq.v.pwyw() {
+		rq.pwyw = rq.line.PWYW
 	}
 	return rq.commit(rq.qty, pathCart)
 }

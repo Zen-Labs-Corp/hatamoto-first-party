@@ -320,3 +320,19 @@ func TestCartPageDiscountGolden(t *testing.T) {
 	}
 	golden(t, "cart_lines_discount", html)
 }
+
+func TestCartPagePWYWLine(t *testing.T) {
+	h := cartHost(t, `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":1200,"pwyw":1200}]`, "")
+	h.variants = func(call) (string, error) {
+		return `{"variants":[{"key":"moss","option1":"Moss","pwyw_min":500,"pwyw_suggested":1200,"position":1}]}`, nil
+	}
+	html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
+	if !strings.Contains(html, "£12.00") || !strings.Contains(html, "Subtotal</dt><dd>£24.00") {
+		t.Errorf("html = %s", html)
+	}
+	h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":400,"pwyw":400}]`
+	html = renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
+	if !strings.Contains(html, "Please enter an amount within the allowed range.") || !strings.Contains(html, "Subtotal</dt><dd>£0.00") {
+		t.Errorf("out of range html = %s", html)
+	}
+}

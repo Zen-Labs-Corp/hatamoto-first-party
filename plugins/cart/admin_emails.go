@@ -147,6 +147,11 @@ func mailSampleDoc(name string, f flow) (mailDoc, error) {
 		if name == mailOrderReady || name == mailOrderCollected {
 			o.Method = "pickup"
 		}
+		if name == mailDownloadReady {
+			at := now().UTC()
+			o.Method, o.DigitalConsentAt = methodDigital, &at
+			o.Downloads = []download{{Pos: 1, MediaID: "sample", MaxUses: f.DownloadLimit, Until: at.Add(time.Duration(f.DownloadDays) * 24 * time.Hour)}}
+		}
 		w := &withdrawal{RequestedAt: now(), Lines: []withdrawnLine{{Pos: 1, Qty: 2}}}
 		detail := ""
 		switch name {

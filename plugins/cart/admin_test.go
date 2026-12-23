@@ -43,8 +43,8 @@ func TestAdminRouteTableMatchesManifest(t *testing.T) {
 			t.Errorf("%s: owner = %v, manifest roles = %v", key, found.owner, mr.Roles)
 		}
 	}
-	if n != 36 || len(adminRoutes) != 36 {
-		t.Errorf("manifest has %d admin routes, table %d, want 36 both", n, len(adminRoutes))
+	if n != 38 || len(adminRoutes) != 38 {
+		t.Errorf("manifest has %d admin routes, table %d, want 38 both", n, len(adminRoutes))
 	}
 	for _, rt := range adminRoutes {
 		if !seen[rt.method+" "+rt.pattern] {
@@ -92,6 +92,7 @@ func TestAdminAccess(t *testing.T) {
 func TestAdminEveryRouteHasAHandler(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = "{}"
+	callHost = (&fakeMedia{}).wrap(callHost) // the file picker reads the media library
 	for _, rt := range adminRoutes {
 		r := adminRequest(rt.method, rt.pattern, "owner")
 		r.PathValues = map[string]string{"id": "1"}

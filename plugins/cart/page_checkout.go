@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -69,11 +70,24 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		"ticks_invalid": code == "ticks",
 		"test_mode":     f.testMode(),
 		"terms_path":    f.TermsPath,
-		"countries":     countryOptions(zs, country),
+	}
+	digital := b.digitalOnly()
+	if !digital {
+		c["countries"] = countryOptions(zs, country)
+	}
+	if b.hasDigital() && f.withdrawalOn() {
+		c["consent_digital"] = map[string]any{
+			"name":    fieldConsentDigital,
+			"text":    fmt.Sprintf("Start my download now. I understand I lose my %d-day right to withdraw once the download starts.", f.WithdrawalDays),
+			"invalid": code == "consent",
+		}
 	}
 	var methods []map[string]any
 	var first *choice
-	if z, ok := zoneFor(zs, country); ok && !b.PickupOnly {
+	if digital {
+		c["digital_only"] = "Nothing to deliver: download after payment."
+		first = &choice{Method: methodDigital}
+	} else if z, ok := zoneFor(zs, country); ok && !b.PickupOnly {
 		var hidden int64
 		lastLocal := -1
 		for _, r := range z.Rates {
@@ -118,6 +132,9 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		c["delivery_note"] = "We do not deliver to this country yet."
 	}
 	for _, pk := range pickups {
+		if digital {
+			break
+		}
 		detail := strings.Join(nonEmpty(pk.Address, pk.ReadyText), ", ")
 		methods = append(methods, map[string]any{"value": "pickup:" + strconv.FormatInt(pk.ID, 10), "name": "Collect from " + pk.Name, "price_text": "free", "detail": detail})
 		if first == nil {
@@ -166,7 +183,7 @@ func pageRegion(c *choice, table cartmath.TaxTable, country string) (region stri
 // delivery, tax when it is added on top, total, and the tax part of the total
 // or a note that Stripe works it out.
 func totalText(b basket, c *choice, f flow, table cartmath.TaxTable, country, region string, regionOpen bool, cur string) string {
-	if c.Method == methodCollection {
+	if c.Method != methodDelivery {
 		country = f.Country
 	}
 	pr := priceOrder(f, b, *c, table, country, region)

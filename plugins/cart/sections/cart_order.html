@@ -1,7 +1,8 @@
 {{define "section-cart_order"}}{{$c := .Content}}<div class="cart cart-order">
 {{if $c.test_mode}}<p class="cart-testmode">Test mode: no real payments.</p>
 {{end}}<h2>{{$c.heading}}</h2>
-{{if $c.thanks}}<p>{{$c.thanks}}</p>
+{{if $c.message}}<p class="cart-notice" role="alert">{{$c.message}}</p>
+{{end}}{{if $c.thanks}}<p>{{$c.thanks}}</p>
 {{end}}{{if $c.pending_text}}<p class="cart-notice">{{$c.pending_text}}</p>
 {{end}}{{if $c.steps}}<ol class="cart-steps">{{range $c.steps}}{{if .done}}<li class="cart-step is-done">{{.name}}</li>{{else if .current}}<li class="cart-step is-current">{{.name}}</li>{{else}}<li class="cart-step">{{.name}}</li>{{end}}{{end}}</ol>
 {{end}}{{if $c.flag}}<p class="cart-flag is-address-check">Paid, check address</p>
@@ -9,6 +10,10 @@
 <p class="cart-total">{{$c.total_text}}</p>
 {{if $c.address_text}}<p>{{$c.address_text}}</p>
 {{end}}{{if $c.tracking_url}}<p><a href="{{$c.tracking_url}}" rel="noopener">Track your parcel</a></p>
-{{end}}{{if $c.pickup}}<div class="cart-pickup"><h3>Collect from</h3>{{range $c.pickup}}<p>{{.}}</p>{{end}}</div>
+{{end}}{{if $c.downloads}}<h3>Your downloads</h3>
+<ul class="cart cart-dl">{{range $c.downloads}}<li>{{if .href}}<a class="cart-button" href="{{.href}}" rel="nofollow">Download {{.name}}</a>{{else}}{{.name}}{{end}} {{.left_text}}</li>{{end}}</ul>
+<p>{{$c.downloads_note}}</p>
+{{if $c.consent_text}}<p>{{$c.consent_text}}</p>
+{{end}}{{end}}{{if $c.pickup}}<div class="cart-pickup"><h3>Collect from</h3>{{range $c.pickup}}<p>{{.}}</p>{{end}}</div>
 {{end}}{{if $c.keep_text}}<p>{{$c.keep_text}}</p>
 {{end}}</div>{{end}}

@@ -126,7 +126,7 @@ func TestFlowNeverFormatsSecrets(t *testing.T) {
 func TestFlowDiscoveryDefaults(t *testing.T) {
 	f := readFlowFrom(t, `{}`)
 	if f.WithdrawalMode != "auto" || f.WithdrawalDays != 14 || f.GraceDays != 7 || f.ReturnAddress != "" ||
-		f.ReturnDays != 14 || f.RetentionYears != 6 || !f.FeedEnabled {
+		f.ReturnDays != 14 || f.RetentionYears != 6 || !f.FeedEnabled || f.DownloadLimit != 5 || f.DownloadDays != 30 {
 		t.Errorf("got %+v", f)
 	}
 }
@@ -142,6 +142,14 @@ func TestFlowDiscoveryClamps(t *testing.T) {
 		{`{"withdrawal_days":3}`, func(f flow) any { return f.WithdrawalDays }, 14},
 		{`{"withdrawal_grace_days":99}`, func(f flow) any { return f.GraceDays }, 60},
 		{`{"return_days":0}`, func(f flow) any { return f.ReturnDays }, 0},
+		{`{"download_limit":0}`, func(f flow) any { return f.DownloadLimit }, 1},
+		{`{"download_limit":500}`, func(f flow) any { return f.DownloadLimit }, 100},
+		{`{"download_limit":"x"}`, func(f flow) any { return f.DownloadLimit }, 5},
+		{`{"download_limit":7}`, func(f flow) any { return f.DownloadLimit }, 7},
+		{`{"download_days":0}`, func(f flow) any { return f.DownloadDays }, 1},
+		{`{"download_days":9999}`, func(f flow) any { return f.DownloadDays }, 3650},
+		{`{"download_days":1.5}`, func(f flow) any { return f.DownloadDays }, 30},
+		{`{"download_days":90}`, func(f flow) any { return f.DownloadDays }, 90},
 		{`{"withdrawal":"x"}`, func(f flow) any { return f.WithdrawalMode }, "auto"},
 		{`{"withdrawal":"off"}`, func(f flow) any { return f.WithdrawalMode }, "off"},
 		{`{"feed_enabled":false}`, func(f flow) any { return f.FeedEnabled }, false},

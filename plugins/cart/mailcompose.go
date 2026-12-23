@@ -81,7 +81,7 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid,
 		mailWithdrawalReceived, mailOwnerWithdrawal,
 		mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled,
-		mailOwnerLowStock:
+		mailOwnerLowStock, mailDownloadReady:
 	default:
 		logLine("cart mail skipped: mail_kind")
 		return outMail{}, false, nil
@@ -114,8 +114,8 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 			return outMail{}, false, nil
 		}
 		to = o.Email
-	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
-		if o.AnonymisedAt != nil || !validEmail(o.Email) {
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled, mailDownloadReady:
+		if o.AnonymisedAt != nil || !validEmail(o.Email) || kind == mailDownloadReady && len(o.Downloads) == 0 {
 			return outMail{}, false, nil
 		}
 		// A shipped mail names its parcel in the dedupe key. A key without one
@@ -151,7 +151,7 @@ func buildDoc(kind string, o *orderView, f flow, ref, detail string, w *withdraw
 		return withdrawalDoc(o, f, ref, w)
 	case mailOwnerWithdrawal:
 		return ownerWithdrawalDoc(o, ref, w)
-	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled, mailDownloadReady:
 		return customerDoc(kind, o, f, ref, detail, p)
 	}
 	return ownerDoc(kind, o, ref, detail)
@@ -174,11 +174,13 @@ func orderRows(o *orderView) [][2]string {
 	if name, amount, ok := o.discountRow(); ok {
 		rows = append(rows, [2]string{plainText(name, false), amount})
 	}
-	label := plainText(o.RateName, false)
-	if o.Method == methodCollection {
-		label = "Collect from " + plainText(o.Pickup.Name, false)
+	if o.Method != methodDigital {
+		label := plainText(o.RateName, false)
+		if o.Method == methodCollection {
+			label = "Collect from " + plainText(o.Pickup.Name, false)
+		}
+		rows = append(rows, [2]string{label, priceText(o.ShippingTotal, o.Currency)})
 	}
-	rows = append(rows, [2]string{label, priceText(o.ShippingTotal, o.Currency)})
 	if t := o.exclusiveTax(); t > 0 {
 		rows = append(rows, [2]string{"Tax", cartmath.Full(t, o.Currency)})
 	}
@@ -197,7 +199,7 @@ func confirmedDoc(o *orderView, f flow, ref string) mailDoc {
 		d.After = append(d.After, "Collect from: "+strings.Join(nonEmpty(
 			plainText(o.Pickup.Name, false), plainText(o.Pickup.Address, false),
 			plainText(o.Pickup.Hours, false), plainText(o.Pickup.Instructions, false)), ", ")+".")
-	} else if where := strings.Join(nonEmpty(plainText(o.ShipLine1, false), plainText(o.ShipCity, false)), ", "); where != "" {
+	} else if where := strings.Join(nonEmpty(plainText(o.ShipLine1, false), plainText(o.ShipCity, false)), ", "); where != "" && o.Method != methodDigital {
 		d.After = append(d.After, "Going to "+where+". We'll email the tracking link when it leaves the shop.")
 	}
 	if f.Confirmation != "" {

@@ -39,7 +39,16 @@ type variant struct {
 	CompareAt              int64     // 0 is none
 	Oversell, OversellText string    // "" is deny
 	Position               int
+	Kind                   string // "" is physical
+	PWYWMin                *int64 // nil: fixed price
+	PWYWSuggested          int64  // 0 is none
 }
+
+// digital reports a variant whose product is a download.
+func (v variant) digital() bool { return v.Kind == kindDigital }
+
+// pwyw reports a pay what you want variant: the buyer picks the price.
+func (v variant) pwyw() bool { return v.PWYWMin != nil }
 
 // option is one product option (Size, Colour) with its values.
 type option struct {
@@ -343,7 +352,9 @@ func resolveVariant(p product, key string) (variant, string) {
 		if key != "" {
 			return variant{}, "unknown"
 		}
-		return variant{Price: p.Price}, ""
+		v := p.Base
+		v.Price = p.Price
+		return v, ""
 	}
 	if !variantKeyRe.MatchString(key) {
 		return variant{}, "unknown"
@@ -497,6 +508,10 @@ type variantRow struct {
 	OversellText string `json:"oversell_text"`
 	WeightG      *int   `json:"weight_g"`
 	Position     int    `json:"position"`
+
+	Kind          string `json:"kind"`
+	PWYWMin       *int64 `json:"pwyw_min"`
+	PWYWSuggested *int64 `json:"pwyw_suggested"`
 }
 
 // variantRows is the options and live variants of one product.
@@ -508,7 +523,7 @@ type variantRows struct {
 const variantColumns = `jsonb_build_object('key', v.key, 'option1', v.option1, 'option2', v.option2, 'option3', v.option3,
   'price', v.price, 'compare_at', v.compare_at, 'sku', v.sku, 'barcode', v.barcode, 'weight_g', v.weight_g,
   'image_id', v.image_id, 'tax_class', v.tax_class, 'oversell', v.oversell, 'oversell_text', v.oversell_text,
-  'position', v.position)`
+  'position', v.position, 'kind', v.kind, 'pwyw_min', v.pwyw_min, 'pwyw_suggested', v.pwyw_suggested)`
 
 // sqlVariantsFor reads the options and live variants of product $1 as one cell.
 const sqlVariantsFor = `SELECT jsonb_build_object(
@@ -581,6 +596,15 @@ func applyVariantRows(p *product, r variantRows) {
 		}
 		if row.Price != nil {
 			v.Price = *row.Price
+		}
+		if row.Kind == kindDigital {
+			v.Kind = kindDigital
+		}
+		if row.PWYWMin != nil {
+			v.PWYWMin = row.PWYWMin
+			if row.PWYWSuggested != nil {
+				v.PWYWSuggested = *row.PWYWSuggested
+			}
 		}
 		if row.CompareAt != nil {
 			v.CompareAt = *row.CompareAt

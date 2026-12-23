@@ -294,6 +294,37 @@ func TestVariantTableBaseRow(t *testing.T) {
 	}
 }
 
+func TestVariantKindAndPWYW(t *testing.T) {
+	h := hostWithProduct(t, productJSON)
+	// Entry variants stay physical and fixed price.
+	p, _ := getProduct("p1", "GBP")
+	for _, v := range p.Variants {
+		if v.digital() || v.pwyw() {
+			t.Errorf("entry variant %+v must be physical and fixed", v)
+		}
+	}
+	h.variants = func(call) (string, error) {
+		return `{"variants":[{"key":"pdf","option1":"PDF","kind":"digital","pwyw_min":500,"pwyw_suggested":1200,"position":1},
+ {"key":"print","option1":"Print","kind":"physical","pwyw_min":null,"pwyw_suggested":null,"position":2}]}`, nil
+	}
+	p, code := getProduct("p1", "GBP")
+	if code != "" || len(p.Variants) != 2 {
+		t.Fatalf("table = %+v, %q", p, code)
+	}
+	d, f := p.Variants[0], p.Variants[1]
+	if !d.digital() || !d.pwyw() || *d.PWYWMin != 500 || d.PWYWSuggested != 1200 {
+		t.Errorf("digital variant = %+v", d)
+	}
+	if f.digital() || f.pwyw() || f.PWYWSuggested != 0 {
+		t.Errorf("physical variant = %+v", f)
+	}
+	base := product{ID: "p1", Price: 500}
+	applyVariantRows(&base, variantRows{Variants: []variantRow{{Key: "", Kind: "digital", PWYWMin: ptr(int64(0))}}})
+	if !base.Base.digital() || !base.Base.pwyw() {
+		t.Errorf("base = %+v", base.Base)
+	}
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func TestVariantReadFailsClosed(t *testing.T) {

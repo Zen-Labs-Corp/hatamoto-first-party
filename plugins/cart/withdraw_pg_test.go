@@ -99,3 +99,66 @@ func TestPGWithdrawRefusedStatus(t *testing.T) {
 		t.Errorf("rows written for a refunded order: %d", n)
 	}
 }
+
+// A withdrawn digital line has its downloads closed by the same statement, so
+// a click after it gets no link.
+func TestPGWithdrawClosesDownloads(t *testing.T) {
+	e := openPG(t)
+	e.media = &fakeMedia{items: map[string]fakeItem{fileA: {Filename: "guide.pdf"}}}
+	e.settings = `{"shop_country":"DE"}`
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id, tok := paidDigitalToken(t)
+	path := dlPathPrefix + dlToken(tok, 1, fileA)
+	withdraw(withdrawForm(tok))
+	if n := count(t, e, `SELECT count(*) FROM withdrawals WHERE order_id = $1`, id); n != 1 {
+		t.Fatalf("withdrawals = %d, want 1", n)
+	}
+	if r := clickAll(1, path)[0]; r.Status != 410 || e.media.signs != 0 {
+		t.Errorf("click after the withdrawal = %d, %d signs", r.Status, e.media.signs)
+	}
+	if n := usedOf(t, e, id); n != 0 {
+		t.Errorf("used = %d, want 0", n)
+	}
+}
+
+// The statement re-checks the downloads itself: a line whose download started
+// since the page was read is not withdrawn.
+func TestPGWithdrawRefusesStartedDownload(t *testing.T) {
+	e := openPG(t)
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id := paidDigital(t, e)
+	dlRow(t, e, id, 1, "1 minute")
+	if err := dbJSON(sqlWithdraw, &struct{}{}, id, stamp(now()), `[{"pos":1,"qty":1}]`); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM withdrawals`) + count(t, e, `SELECT count(*) FROM mail_queue WHERE kind LIKE '%withdrawal%'`); n != 0 {
+		t.Errorf("rows written for a started download: %d", n)
+	}
+}
+
+// A download that started ends the right of withdrawal for good: the owner's
+// reset gives the uses back, and the line is still refused.
+func TestPGWithdrawRefusedAfterDownloadAndReset(t *testing.T) {
+	e := openPG(t)
+	e.media = &fakeMedia{items: map[string]fakeItem{fileA: {Filename: "guide.pdf"}}}
+	e.settings = `{"shop_country":"DE"}`
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id, tok := paidDigitalToken(t)
+	if r := clickAll(1, dlPathPrefix+dlToken(tok, 1, fileA))[0]; r.Status != 303 {
+		t.Fatalf("click = %d", r.Status)
+	}
+	seed(t, e, `UPDATE downloads SET used = 0, counted_at = NULL WHERE order_id = $1`, id) // what sqlDownloadsReset does
+	o, err := loadOrderByToken(tok)
+	if err != nil || o == nil {
+		t.Fatal(err)
+	}
+	if len(withdrawableLines(o)) != 0 {
+		t.Error("the line is withdrawable after a reset")
+	}
+	if err := dbJSON(sqlWithdraw, &struct{}{}, id, stamp(now()), `[{"pos":1,"qty":1}]`); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM withdrawals`); n != 0 {
+		t.Errorf("withdrawals = %d, want 0", n)
+	}
+}

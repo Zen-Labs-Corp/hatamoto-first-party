@@ -64,7 +64,8 @@ func confirmContent(o *orderView, step string) map[string]any {
 		if l.Qty > 1 {
 			label += " × " + strconv.Itoa(l.Qty)
 		}
-		lines = append(lines, map[string]any{"pos": l.Pos, "label": label, "checked": !l.NoWithdrawal, "disabled": l.NoWithdrawal})
+		ok := lineWithdrawable(o, l)
+		lines = append(lines, map[string]any{"pos": l.Pos, "label": label, "checked": ok, "disabled": !ok})
 	}
 	c := map[string]any{
 		"heading": "Confirm withdrawal", "form": true, "lines": lines, "token": o.Token,
@@ -91,6 +92,9 @@ func receiptContent(o *orderView, f flow, w *withdrawal) map[string]any {
 // returnText says how the items come back and when the refund follows; the
 // page receipt and the email print the same words.
 func returnText(f flow, o *orderView) []string {
+	if o.Method == methodDigital {
+		return []string{"We refund within 14 days, to your card."}
+	}
 	back := "Please send the items back within 14 days. We will email you the return address."
 	if f.ReturnAddress != "" {
 		back = "Please send the items back within 14 days to " + f.ReturnAddress + "."

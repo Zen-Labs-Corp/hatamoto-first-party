@@ -350,3 +350,40 @@ func TestPageCheckoutDiscountGolden(t *testing.T) {
 		t.Errorf("free shipping html = %s", html)
 	}
 }
+
+// A cart of downloads alone has no delivery choice, only the consent tick
+// when the right of withdrawal applies.
+func TestPageCheckoutDigitalOnly(t *testing.T) {
+	h := digitalHost(t, `"shop_country":"DE","withdrawal":"auto",`, cl("p2", "", 1))
+	noStripe(t, h)
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	for _, want := range []string{
+		"Nothing to deliver: download after payment.", `name="consent_digital" value="1"> Start my download now. I understand I lose my 14-day right to withdraw once the download starts.`,
+		"Items £7.50 · Total £7.50", `name="do" value="pay"`, `type="email" name="email"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	for _, not := range []string{`name="method"`, `name="country"`, "Delivery £"} {
+		if strings.Contains(html, not) {
+			t.Errorf("html holds %q", not)
+		}
+	}
+	golden(t, "cart_checkout_digital", html)
+}
+
+func TestPageCheckoutConsentOnlyWhereWithdrawalApplies(t *testing.T) {
+	h := digitalHost(t, `"shop_country":"US","withdrawal":"auto",`, cl("p2", "", 1))
+	noStripe(t, h)
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if strings.Contains(html, "consent_digital") || !strings.Contains(html, "Nothing to deliver") {
+		t.Errorf("html = %s", html)
+	}
+	h = digitalHost(t, `"shop_country":"DE","withdrawal":"auto",`, cl("p1", "moss", 1), cl("p2", "", 1))
+	noStripe(t, h)
+	html = renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if !strings.Contains(html, "consent_digital") || !strings.Contains(html, `name="method"`) || strings.Contains(html, "Nothing to deliver") {
+		t.Errorf("mixed html = %s", html)
+	}
+}

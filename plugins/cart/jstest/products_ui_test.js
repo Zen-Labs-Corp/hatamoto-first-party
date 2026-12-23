@@ -2,7 +2,7 @@
 // Runs ui/products.js against a minimal DOM stub; no dependencies.
 "use strict";
 const assert = require("node:assert/strict");
-const { load, reply, textOf, find, buttons } = require("./dom.js");
+const { load, reply, textOf, find, buttons, settle } = require("./dom.js");
 
 const same = (got, want) => assert.equal(JSON.stringify(got), JSON.stringify(want));
 
@@ -28,9 +28,10 @@ const DETAIL = {
   moves: {}, cap: 250, oversell_default: "deny",
 };
 
-async function boot(role, { detail = DETAIL, post, openAdmin } = {}) {
+async function boot(role, { detail = DETAIL, post, openAdmin, media } = {}) {
   const posts = [];
-  const respond = (method, p, body) => {
+  const respond = (method, p, body, query) => {
+    if (p === "/admin/media") return media ? media(query) : reply(404, { error: "not found" });
     if (method === "POST") { posts.push({ p, body }); return post ? post(p, body) : reply(200, { ok: true }); }
     if (p === "/admin/products") return reply(200, { ok: true, products: LIST });
     if (p === "/admin/products/jumper") return reply(200, detail);
@@ -43,8 +44,8 @@ async function boot(role, { detail = DETAIL, post, openAdmin } = {}) {
   return ctx;
 }
 
-const OWNER_HEADS = ["Select", "Variant", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
-const EDITOR_HEADS = ["Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
+const OWNER_HEADS = ["Select", "Variant", "Kind", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
+const EDITOR_HEADS = ["Variant", "Kind", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
 
 const panel = (ctx) => ctx.els["#panel-products"];
 const rowOf = (ctx, text) => find(panel(ctx), (n) => n.tag === "tr").find((r) => textOf(r).includes(text));
@@ -202,7 +203,7 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
       assert.match(d, /Ink \u00d7 Moss \u00d7/);
     }
     assert.match(d, /2 variants \u00b7 cap 250/);
-    const rows = find(panel(ctx), (n) => n.tag === "tbody").pop().children;
+    const rows = find(panel(ctx), (n) => n.tag === "tbody").pop().children.filter((r) => r.className !== "digital");
     assert.equal(rows.length, 2);
     for (const r of rows) {
       same(find(r, (n) => n.tag === "td").map((td) => td.attrs["data-label"]), role === "owner" ? OWNER_HEADS : EDITOR_HEADS);
@@ -261,6 +262,79 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
     assert.match(textOf(panel(ctx)), /Tax class Standard/);
     await buttons(panel(ctx), "Save changes")[0].handlers.click();
     assert.equal(ctx.posts.length, 0);
+  }
+
+  // digital variants: the kind select, name-your-price boxes and the file picker
+  {
+    const mediaCalls = [];
+    const item = (n) => ({ id: `0000000${n}-0000-4000-8000-000000000000`, filename: `guide-${n}.pdf`, mime_type: "application/pdf", file_size: 10 });
+    const media = (q) => {
+      mediaCalls.push(q);
+      return reply(200, { ok: true, items: [1, 2, 3, 4, 5, 6].map(item), next: q.offset === "0" ? 50 : 0 });
+    };
+    const dig = { ...DETAIL, variants: [
+      variant("ink-s", "Ink", "S", { kind: "digital", pwyw_min: 300, pwyw_suggested: 500, files: [item(9).id] }),
+      variant("moss-s", "Moss", "S"),
+    ] };
+    const ctx = await boot("owner", { detail: dig, media });
+    await ctx.get("ProductsTab.openProduct('jumper')");
+    const ariaOf = (n) => n.attrs && n.attrs["aria-label"];
+    const ctl = (label) => find(panel(ctx), (n) => ariaOf(n) === label)[0];
+    assert.equal(ctl("Kind: Fisherman jumper, Ink / S").value, "digital");
+    assert.equal(ctl("Kind: Fisherman jumper, Moss / S").value, "physical");
+    const subs = find(panel(ctx), (n) => n.tag === "tr" && n.className === "digital");
+    same(subs.map((r) => r.hidden), [false, true]);
+    assert.equal(ctl("Name your price, minimum: Fisherman jumper, Ink / S").value, "3.00");
+    assert.equal(ctl("Name your price, suggested: Fisherman jumper, Ink / S").value, "5.00");
+    assert.match(textOf(panel(ctx)), /Kind Per variant/);
+
+    // switching a variant to Digital shows its boxes
+    const moss = ctl("Kind: Fisherman jumper, Moss / S");
+    moss.value = "digital";
+    moss.handlers.change();
+    assert.equal(subs[1].hidden, false);
+
+    // the picker lists the page; Add puts a file in the variant, a sixth is refused
+    await ctl("Pick files: Fisherman jumper, Ink / S").handlers.click();
+    await settle();
+    same(mediaCalls[0], { offset: "0" });
+    for (const n of [1, 2, 3, 4]) await ctl(`Add file guide-${n}.pdf: Fisherman jumper, Ink / S`).handlers.click();
+    await ctl("Add file guide-5.pdf: Fisherman jumper, Ink / S").handlers.click();
+    assert.match(ctx.notice().textContent, /at most 5 files/);
+    assert.ok(ctx.notice().classes.has("error"));
+    assert.match(textOf(panel(ctx)), /guide-4\.pdf Remove/);
+    await ctl("Next page of files: Fisherman jumper, Ink / S").handlers.click();
+    await settle();
+    assert.equal(mediaCalls[1].offset, "50");
+    const folder = ctl("Folder: Fisherman jumper, Ink / S");
+    folder.value = " /Downloads ";
+    await ctl("List files: Fisherman jumper, Ink / S").handlers.click();
+    await settle();
+    same(mediaCalls[2], { offset: "0", folder: "/Downloads" });
+
+    // Remove drops a file; Save sends the kind, bounds and files of the changed rows only
+    await ctl("Remove file guide-4.pdf: Fisherman jumper, Ink / S").handlers.click();
+    ctl("Name your price, suggested: Fisherman jumper, Ink / S").value = "9.50";
+    ctx.posts.length = 0;
+    await buttons(panel(ctx), "Save changes")[0].handlers.click();
+    same(ctx.posts.map((x) => x.p), ["/admin/products/jumper/variants"]);
+    same(ctx.posts[0].body.rows, [
+      { key: "ink-s", pwyw_suggested: 950, files: [item(9).id, item(1).id, item(2).id, item(3).id] },
+      { key: "moss-s", kind: "digital" },
+    ]);
+
+    // a bad amount stops the save before any post
+    ctl("Name your price, minimum: Fisherman jumper, Ink / S").value = "abc";
+    ctx.posts.length = 0;
+    await buttons(panel(ctx), "Save changes")[0].handlers.click();
+    assert.equal(ctx.posts.length, 0);
+    assert.match(ctx.notice().textContent, /the minimum needs an amount/);
+
+    // an editor sees the kind as text only: no picker, no kind select
+    const ed = await boot("editor", { detail: dig, media });
+    await ed.get("ProductsTab.openProduct('jumper')");
+    assert.match(textOf(panel(ed)), /Digital/);
+    assert.equal(find(panel(ed), (n) => n.attrs && /^(Kind|Pick files)/.test(n.attrs["aria-label"] || "")).length, 0);
   }
 
   // an empty shop says so

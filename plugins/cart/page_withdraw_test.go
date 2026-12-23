@@ -168,3 +168,23 @@ func TestPageWithdrawHostErrorFailsOpen(t *testing.T) {
 	orderHTML(t, orderIn(testToken))
 	orderHTML(t, orderIn(testToken, "w", "confirm"))
 }
+
+func TestPageWithdrawConfirmStartedDownloadDisabled(t *testing.T) {
+	withdrawHost(t, map[string]any{
+		"method": "delivery",
+		"lines": []any{
+			map[string]any{"pos": 1, "name": "Tea towel", "unit_amount": 1400, "qty": 1},
+			map[string]any{"pos": 2, "name": "Sample pack", "unit_amount": 500, "qty": 1},
+		},
+		"downloads": []any{map[string]any{"pos": 2, "media_id": "m", "used": 1, "started": true, "max_uses": 5, "until": "2027-02-01T00:00:00Z"}},
+	}, "")
+	html := withdrawHTML(t, orderIn(testToken, "w", "confirm"))
+	wantAll(t, html, `name="line" value="1" checked> Tea towel`, `name="line" value="2" disabled> Sample pack`)
+}
+
+func TestReturnTextDigital(t *testing.T) {
+	got := returnText(flow{ReturnAddress: "Dock Road"}, &orderView{Method: methodDigital})
+	if len(got) != 1 || got[0] != "We refund within 14 days, to your card." {
+		t.Errorf("text = %q", got)
+	}
+}

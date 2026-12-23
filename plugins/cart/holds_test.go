@@ -64,7 +64,7 @@ func TestHoldReserveIsOneStatement(t *testing.T) {
 		t.Fatalf("%d db calls, want exactly one", len(h.calls))
 	}
 	c := h.calls[0]
-	if c.sql != reserveSQL || len(c.args) != 25 {
+	if c.sql != reserveSQL || len(c.args) != 26 {
 		t.Fatalf("sql ok=%v args=%d", c.sql == reserveSQL, len(c.args))
 	}
 	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock", "no_withdrawal"} {
@@ -328,7 +328,7 @@ func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
 		}
 	}
 	for name, sql := range map[string]string{"sell": sellSQL, "paidShort": paidShortSQL} {
-		if !strings.Contains(sql, "INSERT INTO discount_uses") || !strings.Contains(sql, "ON CONFLICT DO NOTHING") || strings.Contains(sql, "max_uses") {
+		if !strings.Contains(sql, "INSERT INTO discount_uses") || !strings.Contains(sql, "ON CONFLICT DO NOTHING") || strings.Contains(sql, "d.uses < d.max_uses") {
 			t.Errorf("%s must book the use without the cap", name)
 		}
 	}
@@ -336,7 +336,7 @@ func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
 
 func TestPaidInArgsCarryTheEmailHash(t *testing.T) {
 	args := paidIn{OrderID: 3, EmailHash: "ab"}.args("[]")
-	if len(args) != 17 || args[16] != "ab" {
+	if len(args) != 19 || args[16] != "ab" {
 		t.Errorf("args = %v", args)
 	}
 }

@@ -382,3 +382,34 @@ func TestSectionCollectionManual(t *testing.T) {
 		t.Error("manual order is not the selected sort")
 	}
 }
+
+// A pay what you want variant shows the minimum and a name your price field
+// with the suggested amount as decimal text.
+func TestSectionPWYWField(t *testing.T) {
+	var e entry
+	if err := jsonInto(`{"id":"p1","schema_slug":"product","name":"Zine","status":"published","path":"/products/zine","attributes":{"price":12}}`, &e); err != nil {
+		t.Fatal(err)
+	}
+	pr, ok := parseProduct(e, "GBP")
+	if !ok {
+		t.Fatal("fixture is not a product")
+	}
+	applyVariantRows(&pr, variantRows{Variants: []variantRow{{Key: "", Kind: "digital", PWYWMin: ptr(int64(500)), PWYWSuggested: ptr(int64(1200))}}})
+	set := settings{Currency: "GBP", NewStock: "untracked", LowStock: 3}
+	html := renderSection(t, "cart_buy", buyContent(pr, map[string]int{}, set, 0, ""))
+	golden(t, "cart_buy_pwyw", html)
+	for _, want := range []string{`From £5.00`, `Name your price (minimum 5.00)`, `name="pwyw" value="12.00"`, `inputmode="decimal"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q:\n%s", want, html)
+		}
+	}
+	// No suggestion: the field starts at the minimum.
+	pr.Base.PWYWSuggested = 0
+	if html := renderSection(t, "cart_buy", buyContent(pr, map[string]int{}, set, 0, "")); !strings.Contains(html, `value="5.00"`) {
+		t.Errorf("html = %s", html)
+	}
+	// A fixed price product has no field.
+	if html := renderSection(t, "cart_buy", buyFixture(t, `{"price":20}`, map[string]int{"": 4}, 0)); strings.Contains(html, "pwyw") {
+		t.Errorf("fixed price product shows the field:\n%s", html)
+	}
+}

@@ -606,8 +606,9 @@ func TestAdminVariantsPostSendsSetFlags(t *testing.T) {
 		t.Errorf("archive all = %d", resp.Status)
 	}
 	assertGuardWords(t, saveVariantsSQL)
-	if strings.Contains(saveVariantsSQL, ";") || strings.Contains(strings.ToUpper(saveVariantsSQL), "STOCK") {
-		t.Error("saveVariantsSQL must be one statement and never touch stock")
+	up := strings.ToUpper(saveVariantsSQL)
+	if strings.Contains(saveVariantsSQL, ";") || strings.Contains(up, "UPDATE STOCK") || strings.Contains(up, "DELETE FROM STOCK") {
+		t.Error("saveVariantsSQL must be one statement and only ever insert a missing stock row")
 	}
 }
 
@@ -690,5 +691,175 @@ func TestPGOptionsSaveRefusedWhenEntryTooBig(t *testing.T) {
 	}
 	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper'`); c != 0 {
 		t.Errorf("rows written: %d", c)
+	}
+}
+
+const (
+	pfA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	pfB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	pfC = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	pfD = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	pfE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+	pfF = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+)
+
+// saveArg is the rows JSON of the last variants save the host saw.
+func saveArg(t *testing.T, h *fakeHost) string {
+	t.Helper()
+	for i := len(h.calls) - 1; i >= 0; i-- {
+		if h.calls[i].sql == saveVariantsSQL {
+			return h.calls[i].args[1].(string)
+		}
+	}
+	t.Fatal("no variants save was run")
+	return ""
+}
+
+// filesShop is a product host whose save answers ok, plus a media library with
+// a private file, a public one, a gated one and a private one more.
+func filesShop(t *testing.T) (*fakeHost, *fakeMedia) {
+	t.Helper()
+	h := productHost(t, productRowsOwner)
+	h.answer = func(c call) (string, error) {
+		return `{"known":true,"keeps":true,"restorable":true,"saved":["s"]}`, nil
+	}
+	m := &fakeMedia{items: map[string]fakeItem{
+		pfA: {Filename: "guide.pdf"},
+		pfB: {Filename: "poster.png", PublicURL: "/media/poster.png"},
+		pfC: {Filename: "members.pdf", Access: map[string]any{"level": "members"}},
+		pfD: {Filename: "extra.pdf"},
+		pfE: {Filename: "e.pdf"},
+		pfF: {Filename: "f.pdf"},
+	}}
+	callHost = m.wrap(callHost)
+	return h, m
+}
+
+func TestAdminVariantsPostPrivateFileSaves(t *testing.T) {
+	h, _ := filesShop(t)
+	resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","kind":"digital","pwyw_min":300,"pwyw_suggested":500,"files":["`+pfA+`","`+pfD+`"]}]}`)
+	if resp.Status != 200 {
+		t.Fatalf("save = %d %s", resp.Status, resp.Body)
+	}
+	var sent []map[string]any
+	if err := json.Unmarshal([]byte(saveArg(t, h)), &sent); err != nil {
+		t.Fatal(err)
+	}
+	row := sent[0]
+	files, _ := row["files"].([]any)
+	if row["kind"] != "digital" || row["set_pwyw_min"] != true || row["pwyw_min"] != float64(300) ||
+		row["set_pwyw_suggested"] != true || row["pwyw_suggested"] != float64(500) || len(files) != 2 || files[0] != pfA {
+		t.Errorf("row = %v", row)
+	}
+	if !strings.Contains(saveVariantsSQL, "INSERT INTO stock") || !strings.Contains(saveVariantsSQL, "r.kind = 'digital'") {
+		t.Error("a digital variant must get its untracked stock row")
+	}
+	// A row that leaves the new fields out keeps them.
+	resp, _ = variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","price":100}]}`)
+	_ = json.Unmarshal([]byte(saveArg(t, h)), &sent)
+	if resp.Status != 200 || sent[0]["kind"] != nil || sent[0]["files"] != nil || sent[0]["set_pwyw_min"] != false {
+		t.Errorf("untouched row = %d %v", resp.Status, sent[0])
+	}
+}
+
+func TestAdminVariantsPostFileRefusals(t *testing.T) {
+	h, m := filesShop(t)
+	for name, c := range map[string]struct{ body, want string }{
+		"public":     {`{"rows":[{"key":"s","files":["` + pfB + `"]}]}`, "poster.png is not in a private folder"},
+		"gated":      {`{"rows":[{"key":"s","files":["` + pfC + `"]}]}`, "members.pdf is not in a private folder"},
+		"unknown":    {`{"rows":[{"key":"s","files":["99999999-9999-4999-8999-999999999999"]}]}`, "was not found"},
+		"duplicate":  {`{"rows":[{"key":"s","files":["` + pfA + `","` + pfA + `"]}]}`, "each once"},
+		"not a uuid": {`{"rows":[{"key":"s","files":["guide.pdf"]}]}`, "each once"},
+		"sixth": {`{"rows":[{"key":"s","files":["` + pfA + `","` + pfB + `","` + pfC + `","` + pfD + `","` + pfE + `","` + pfF + `"]}]}`,
+			"at most 5 files"},
+		"gift card":   {`{"rows":[{"key":"s","kind":"gift_card"}]}`, "Gift cards come later"},
+		"bad kind":    {`{"rows":[{"key":"s","kind":"service"}]}`, "physical or digital"},
+		"pwyw range":  {`{"rows":[{"key":"s","pwyw_min":-1}]}`, "whole amount"},
+		"suggest low": {`{"rows":[{"key":"s","pwyw_min":500,"pwyw_suggested":100}]}`, "suggested"},
+	} {
+		resp, _ := variantsPost("owner", "p-jumper", c.body)
+		if resp.Status != 400 || !strings.Contains(resp.Body, c.want) {
+			t.Errorf("%s = %d %s", name, resp.Status, resp.Body)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refusal reached the database: %v", h.calls)
+	}
+	_ = m
+}
+
+func TestAdminVariantsPostEditorNoMediaCall(t *testing.T) {
+	h, m := filesShop(t)
+	calls := 0
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnMediaGet {
+			calls++
+		}
+		return inner(fn, args, out)
+	}
+	resp, _ := variantsPost("editor", "p-jumper", `{"rows":[{"key":"s","files":["`+pfA+`"]}]}`)
+	if resp.Status != 403 || calls != 0 || len(h.calls) != 0 {
+		t.Errorf("editor = %d, media calls %d, db calls %d", resp.Status, calls, len(h.calls))
+	}
+	_ = m
+}
+
+func TestAdminVariantsPostMediaHostError(t *testing.T) {
+	h, m := filesShop(t)
+	m.signErr = nil
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnMediaGet {
+			return hostErrorf(sdk.ErrUnavailable, "down")
+		}
+		return inner(fn, args, out)
+	}
+	resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","files":["`+pfA+`"]}]}`)
+	if resp.Status != 503 || len(h.calls) != 0 {
+		t.Errorf("host error = %d, db calls %d", resp.Status, len(h.calls))
+	}
+}
+
+func TestAdminProductGetShowsKindPwywFiles(t *testing.T) {
+	rows := strings.Replace(productRowsOwner, `"tracked":true}`, `"tracked":true,"kind":"digital","pwyw_min":300,"pwyw_suggested":500,"files":["`+pfA+`"]}`, 1)
+	productHost(t, rows)
+	for _, role := range []string{"owner", "editor"} {
+		resp, err := productGet(role, "p-jumper")
+		if err != nil || resp.Status != 200 {
+			t.Fatalf("%s get = %d %v", role, resp.Status, err)
+		}
+		for _, want := range []string{`"kind":"digital"`, `"pwyw_min":300`, `"pwyw_suggested":500`, `"files":["` + pfA + `"]`} {
+			if !strings.Contains(resp.Body, want) {
+				t.Errorf("%s body lacks %s: %s", role, want, resp.Body)
+			}
+		}
+	}
+}
+
+func TestPGVariantsPostDigital(t *testing.T) {
+	e := openPG(t)
+	e.entities = func(map[string]any) (string, error) { return productEntry, nil }
+	e.media = &fakeMedia{items: map[string]fakeItem{pfA: {Filename: "guide.pdf"}}}
+	if resp, _ := productGet("owner", "p-jumper"); resp.Status != 200 {
+		t.Fatalf("get = %d %s", resp.Status, resp.Body)
+	}
+	resp, err := variantsPost("owner", "p-jumper", `{"rows":[{"key":"m","kind":"digital","pwyw_min":300,"pwyw_suggested":500,"files":["`+pfA+`"]}]}`)
+	if err != nil || resp.Status != 200 {
+		t.Fatalf("save = %d %s %v", resp.Status, resp.Body, err)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND kind = 'digital'
+	  AND pwyw_min = 300 AND pwyw_suggested = 500 AND files = '["`+pfA+`"]'::jsonb`); c != 1 {
+		t.Error("digital fields not saved")
+	}
+	if c := count(t, e, `SELECT count(*) FROM stock WHERE product_id = 'p-jumper' AND variant_key = 'm' AND tracked = false`); c != 1 {
+		t.Error("no untracked stock row for the digital variant")
+	}
+	// A second save keeps the stock row and clears pay what you want.
+	if resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"m","pwyw_min":null,"files":[]}]}`); resp.Status != 200 {
+		t.Fatalf("clear = %d %s", resp.Status, resp.Body)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND kind = 'digital' AND pwyw_min IS NULL AND pwyw_suggested = 500 AND files = '[]'::jsonb`); c != 1 {
+		t.Error("clear touched the wrong fields")
 	}
 }

@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.3.0 (unreleased)
+
+- Needs a host with SDK 0.33; an older host refuses the manifest.
+- New permissions `media.read` and `media.private`. Existing installs are asked to grant them when they update.
+- Digital variants: a variant can be set to Digital and given up to 5 files from a private media folder. Digital variants are not counted in stock.
+- The order page lists the downloads of a paid digital line. Each file can be fetched a number of times within a number of days after payment (new settings `download_limit`, default 5, and `download_days`, default 30). Every click makes a fresh link that works for 10 minutes; no file has a public address.
+- A new `download_ready` email tells the buyer the downloads are ready. The shop now has 15 editable emails.
+- The owner can reset the downloads of one order line from the order detail.
+- A full refund or a cancel closes the order's downloads; a part refund leaves them open.
+- Digital content consent: when the right of withdrawal is on and the cart holds a download, checkout asks for the EU consent tick. It is saved with the order and repeated in the email and on the order page. Once a download has started, the line can no longer be withdrawn.
+- Pay what you want: a variant can set a minimum and a suggested amount. The buyer types an amount of at least the minimum and at most 100 times the suggested amount.
+- A cart of downloads only skips delivery and does not ask Stripe for an address.
+- Checkout and the pay restart now send the buyer straight to Stripe's payment page. The pay step page stays as a fallback and as the page shown after a cancelled payment.
+- Not in this release: clean `/collections/<slug>` addresses, which need SDK 0.34.
+
+## 0.2.0
 
 - Orders can be searched by number, name or email and filtered by date, status and tag.
 - Discount codes and automatic offers (Shop / Discounts, owner only): percent, fixed amount or free delivery; the whole order, chosen products or collections; a minimum spend or quantity; start and end dates (UTC); a total number of uses and once per email. The cart shows a code box and the discount before payment; Stripe gets one single-use coupon per payment attempt, which is removed afterwards. New setting `discount_codes` turns codes and offers off. While a code or offer is active, Stripe's promotion code box is not shown, because Stripe takes one or the other.

@@ -11,6 +11,7 @@ type mailInfo struct{ Name, Label, To string }
 
 var mailInfos = []mailInfo{
 	{mailOrderConfirmed, "Order confirmed", "customer"},
+	{mailDownloadReady, "Downloads ready", "customer"},
 	{mailOrderShipped, "Order shipped", "customer"},
 	{mailOrderReady, "Ready to collect", "customer"},
 	{mailOrderCollected, "Order collected", "customer"},

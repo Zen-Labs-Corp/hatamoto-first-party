@@ -1,7 +1,7 @@
 {
   "name": "cart",
-  "version": "0.2.0",
-  "sdk": "^0.30",
+  "version": "0.3.0",
+  "sdk": "^0.33",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "limits": {
     "memory_pages": 256,
@@ -15,10 +15,16 @@
     "log",
     "http.fetch",
     "mail.send",
-    "builder.data"
+    "builder.data",
+    "media.read",
+    "media.private"
   ],
   "allowed_hosts": [
-    "api.stripe.com"
+    "api.stripe.com",
+    "checkout.stripe.com"
+  ],
+  "redirect_hosts": [
+    "checkout.stripe.com"
   ],
   "request_headers": [
     "stripe-signature",
@@ -447,6 +453,14 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/downloads/reset"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media"
     }
   ],
   "cron": [

@@ -11,6 +11,9 @@ The buy box with variants and live stock on product pages, the cart page with it
 - `db`: the plugin's own `plugin_cart` schema: carts, cart lines and the stock table (read only here).
 - `settings`: reads the plugin's own settings (currency, tax, Stripe keys, order texts).
 - `http.fetch`, host `api.stripe.com` only: opens and closes Stripe Checkout sessions, sends refunds and reads the refunds of a charge.
+- `media.read`: lists and checks files of private media folders for digital variants (the picker shows private files only).
+- `media.private`: mints 10-minute download links to private files after payment; no file of a private folder has a public address.
+- `redirect_hosts` `checkout.stripe.com`: checkout sends the buyer straight to Stripe's hosted payment page (also in `allowed_hosts`, as core requires; never fetched).
 - `mail.send`: the order confirmation and the notices to the owner.
 - `builder.data`: answers the page builder's `products` source (product cards).
 - `log`: one warning line when an upkeep or mail step fails (step and error code only, never a key or a body).
@@ -27,6 +30,7 @@ The buy box with variants and live stock on product pages, the cart page with it
 - **Return address**: printed on the withdrawal receipt and email. **Return window (days)**: shown in the structured data as the return policy (0 means no returns).
 - **Keep order contact data (years)** (`retention_years`, 1 to 12, default 6): see Data kept.
 - **New variants at zero stock** (`oversell_default`, `deny` or `continue`): the rule a variant gets when the Products tab adds it. Each variant can be changed afterwards.
+- **Download limit** (`download_limit`, default 5) and **Download days** (`download_days`, default 30): how many times each file of a digital line can be downloaded and for how many days after payment. See Digital downloads.
 - **Product feed** (`feed_enabled`): serves `/p/cart/feed.xml`.
 
 ## Product data for search and cards
@@ -78,7 +82,7 @@ The Customers tab lists one row per email address, from the orders that are not 
 
 ## Emails
 
-The owner edits the text of the 14 shop emails in **Shop / Emails**: 8 sent to buyers (order confirmed, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, and the order lookup mail) and 6 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
+The owner edits the text of the 15 shop emails in **Shop / Emails**: 9 sent to buyers (order confirmed, downloads ready, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, and the order lookup mail) and 6 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
 
 - Placeholders: `{order}` (the order number), `{name}` (the buyer's name) and `{shop}` (the shop name). Any other text in braces stays as typed.
 - Rules: the subject is one line of at most 150 characters; the intro and footer are at most 2000 characters each. Text is plain. Text with `://`, `www.` or `mailto:` is refused in every field. Each line break starts a new paragraph.
@@ -98,6 +102,24 @@ A variant's price, SKU, barcode, weight and image fall back to the product's whe
 Roles: the owner edits options, prices, the tax class (used when the tax mode is table) and archive; editors can open the grid and set stock counts, nothing else. Cost is only ever sent to the owner and never appears on the site, in structured data or in the feed.
 
 At zero stock a variant either stops selling (the default) or keeps selling. A keep-selling variant holds the units that are free; when the free units do not cover the quantity, the line is taken as back-ordered: it holds nothing, leaves the stock count unchanged and is marked on the order page and the packing slip with the variant's note (or "Back-ordered").
+
+## Digital downloads
+
+Needs a host with SDK 0.33 and private media storage.
+
+1. In the media library of the site, make a private folder and upload the files into it. Files in a private folder have no public address.
+2. In **Shop / Products**, set the variant's kind to Digital and pick up to 5 files. The picker lists private files only. A digital variant is not counted in stock, so it never sells out.
+3. Optionally let the buyer name the price (below).
+
+Buyers see the downloads on the order page once the order is paid, and the `download_ready` email links to it. Each click on a file makes a new link that works for 10 minutes and then redirects to the file; a repeat within those 10 minutes does not use up another download. A file can be downloaded `download_limit` times within `download_days` days. When a file is used up or has expired, the page says so. In the order detail the owner can reset the downloads of one line: the uses start again and the end date moves out by `download_days`. Signing the links needs the host's server secret; if signing fails, no download is counted.
+
+A full refund or a cancel closes all the downloads of the order. A part refund leaves them open.
+
+Right of withdrawal: when `withdrawal` is on and the cart holds a download, checkout asks the buyer to agree that the download starts now and that the right of withdrawal ends once it has. The tick is saved with the order, repeated in the confirmation email and on the order page. A line whose download has started cannot be withdrawn.
+
+Pay what you want: a variant can have a minimum and a suggested amount. The buyer types an amount in the buy box, at least the minimum and at most 100 times the suggested amount. Cart, Stripe and the order use that amount.
+
+A cart of downloads only skips delivery and collection, and Stripe is not asked for an address. Tax follows the tax mode: with the flat rate or the tax table, a digital-only order is taxed at the shop country, since no delivery country is known; turn on Stripe Tax to tax by the buyer's location.
 
 ## Collections
 
@@ -143,6 +165,8 @@ Both are strictly necessary and set only when the visitor changes the cart or a 
 Carts, cart lines and an optional order note, in `plugin_cart`. The catalogue stores no personal data (a note is free text the visitor writes). A cart is pruned 30 days after its last change.
 
 Orders, their lines, the delivery zones and pickup points, the product options and variants, the stock history (change, reason, order number and the staff member's id, or "system") and the mail queue are kept in the same schema. A paid order holds the name, email, phone and delivery address Stripe collected; card data never reaches the site. Queued mail is deleted once sent.
+
+A paid digital line has one `downloads` row per file, holding the media id, the use count, the end date and a hash of the link token. It holds no personal data and goes with its order.
 
 Email texts you save are kept in `mail_texts` (the texts, the id of the person who saved them and the time). `mail_limits` holds the hourly counters that cap lookups and test sends: the key is a hash of the address, never the address, and rows are deleted after 2 hours.
 

@@ -492,8 +492,9 @@ These names are the ones to use.
 
 ## 22. SDK surface
 
-- SDK `^0.30` (core v1.4.7+).
+- SDK `^0.33`.
 - Fields used and their SDK minimums: `cookies`, `page_paths` (0.24), `page_path_prefixes` and `page_query` (0.27), `builder_sources`, `request_headers`, `allowed_hosts`.
+- From 0.3: `redirect_hosts` and `media.private` (0.32), declared with `^0.33`, the first published SDK that has them. Nothing from 0.34 (`page_path_fallback`, `media.bundle`).
 - Nothing from 0.31 (`access_provider`).
 
 ## 23. Releases and SDK
@@ -503,8 +504,8 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
 | `0.2.0` | `sdk` `^0.30`; no new permission, host, header or cookie | 0.2 | contract | catalogue and selling rules; `plugin.json` says `0.2.0` while 0.2 is built |
-| `0.3.0` | `sdk` `^0.32`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.32 refuses the manifest; the `go.mod` bump waits for a published sdk v0.32.0 |
-| `0.4.0` | `sdk` `^0.32`, or the later SDK that adds plugin events (not in 0.32.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
+| `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.0` while 0.3 is built |
+| `0.4.0` | `sdk` `^0.33`, or the later SDK that adds plugin events (not in 0.33.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
 
 | Owner | Releases | Covers |
 |---|---|---|
@@ -576,9 +577,11 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `max_lookups_site` | 20 | 0.2 | cart-emails | a code limit: order lookups per site per hour |
 | `max_test_mails` | 5 | 0.2 | cart-emails | a code limit: email test sends per site per hour |
 | `max_lookup_orders` | 20 | 0.2 | cart-emails | a code limit: orders listed in one lookup mail (orders of the last 24 months) |
-| `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
-| `downloads` columns | `id`, `order_id`, `pos`, `media_id`, `token_hash`, `used`, `counted_at`, `max_uses`, `until` | 0.3 | cart-digital | one row per file of an order line (one token per file); `token_hash` is the sha-256 of the token in the link, as `reminders`; `max_uses` from `download_limit`, `until` from `download_days` |
+| `011_downloads.sql` | `downloads`, `orders.digital_consent_at`, `cart_lines.pwyw`, `orders.method` | 0.3 | cart-digital | |
+| `downloads` columns | `id`, `order_id`, `pos`, `media_id`, `token_hash`, `used`, `counted_at`, `max_uses`, `until` | 0.3 | cart-digital | one row per file of an order line (one token per file); `token_hash` is the sha-256 of the token in the link, as `reminders`; `max_uses` from `download_limit`, `until` from `download_days`; `counted_at` is the time the last use was counted; `max_uses` 1 to 1000; `(order_id, pos, media_id)` is unique; rows go with their order (cascade) |
 | `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
+| `cart_lines.pwyw` | bigint, minor units | 0.3 | cart-digital | the buyer's amount of a pay what you want line; NULL is the variant price; added by `011_downloads.sql` |
+| `orders.method` | adds `digital` | 0.3 | cart-digital | an order of digital lines only; 011 replaces the 002 CHECK |
 | `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `gift_card_fails`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
 | `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored; `order_id` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
 | `gift_card_moves` columns | `card_id`, `order_id`, `delta`, `at` | 0.3 | cart-giftcards | |
@@ -605,7 +608,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 
 ## 25. Public routes 0.2 to 0.4
 
-Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the code list of section 5 stays): `gcbal` (the gift card balance in minor units, up to 9 digits, shown once then cleared), `gcnone`, `alertok`, `email` (not a valid address), `option` (an option is missing), `pwyw` (amount outside the allowed range), `consent` (the digital content tick is missing). Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below except `POST /stripe/webhook`; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
+Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the code list of section 5 stays): `gcbal` (the gift card balance in minor units, up to 9 digits, shown once then cleared), `gcnone`, `alertok`, `email` (not a valid address), `option` (an option is missing), `pwyw` (amount outside the allowed range), `consent` (the digital content tick is missing), `dl` (a download link that is used up, expired or revoked). Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below except `POST /stripe/webhook`; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -614,7 +617,7 @@ Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the co
 | `POST /orders` | public | 0.2 | cart-emails | field `email`; sends `orders_lookup` directly (no queue row, the address is never stored); at most `max_lookups_email` mails per address and `max_lookups_site` lookups per site per hour (`mail_limits`); 303 to `/orders?sent=1` for every input: unknown, invalid or limited address, bad form, failure; no `msg` code |
 | `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check under the gift card guard: a code that is not 16 valid characters or not a live card counts one failure in `gift_card_fails` for `cart:<cart cookie id>` and for `all`; a request without a cart cookie is given one in its answer and counts only for `all`, so it is never blocked and never blocks another buyer; at `max_gift_fails_cart` for that cart in the current hour the lookup is skipped and the answer is the unknown code answer; `max_gift_fails_all` only raises the alarm and never skips a lookup; one rule for both routes, no client address needed; 303 to `/gift-card` with the answer in the `msg` cookie (`gcbal` or `gcnone`); an unknown, expired, disabled or blocked code gets the same `gcnone` answer |
 | `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart` (a refused code sets `msg` `gcnone`); same gift card guard as `POST /gift-card`; with Stripe Tax on, a card pays whole orders only |
-| `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is the unguessable download token of one file (looked up by `token_hash`), not a row number; a use is counted only when `counted_at` is older than the signed link window (10 minutes), so a repeat or a resumed download within the window does not burn a second use (a scanner that opens the link can still use one); then 303 to the path part of the `media.sign` url (strip scheme and host: core refuses an absolute `Location`) |
+| `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is the unguessable download token of one file (looked up by `token_hash`), not a row number; a use is counted only when `counted_at` is older than the signed link window (10 minutes), so a repeat or a resumed download within the window does not burn a second use (a scanner that opens the link can still use one); the token is the first 32 hex characters of the sha-256 of `cart-dl:<order token>:<pos>:<media id>`, so the order page can show it without storing it; the link is signed first (`media.sign`, 600 s, `download`) and the use is counted after, so a failed sign never burns a use; spent, expired, revoked or anonymised answers a plain `410` page, and a failed sign or count a plain `503`, never a redirect: the order token is a stronger credential than the download token and must not be reachable from it; an unknown token is a plain 404; `Cache-Control: no-store`; then 303 to the path part of the `media.sign` url (strip scheme and host: core refuses an absolute `Location`) |
 | `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>` as an absolute `https://` URL (core refuses http and paths) built from the site base URL the plugin last saw in `jsonld.enrich`, kept by the plugin; with none known the header is left out and the body link remains; same answer for every token; the route reads `t` from the query, else from the body; the email body link is the page `/unsubscribe` (section 26), never a route |
 | `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in; one row per (`email_hash`, product, variant), a repeat sends nothing; `stock_alert_confirm` goes from the `mail` cron within `max_alert_mails_hour` and `max_recovery_mails_hour`, newest pending row first, and the rest wait for the next hour; the pending queue is bounded by `max_alert_pending`; the answer is the same 303 to the product page for every case |
 | `POST /alert/confirm` | public | 0.3 | cart-recovery | field `t` (token) from the `/alert` page; sets `consent_at`; 303 to the product page; a GET never confirms |
@@ -683,6 +686,8 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `POST /admin/orders/{id}/note` | owner+editor | 0.2 | cart-orders-v2 | staff note into `order_events` |
 | `POST /admin/orders/{id}/tags` | owner+editor | 0.2 | cart-orders-v2 | |
 | `POST /admin/orders/ship` | owner+editor | 0.2 | cart-orders-v2 | mark up to 50 orders shipped, every remaining line, no tracking link |
+| `POST /admin/orders/{id}/downloads/reset` | owner | 0.3 | cart-digital | body `{"pos"}`; `used` 0, `until` extended by `download_days` from now or the old end, whichever is later; timeline row |
+| `GET /admin/media` | owner | 0.3 | cart-digital | the file picker: `media.list` filtered to private items (no `public_url`, no `access`); `folder`, `offset` query |
 | `GET /admin/gift-cards` | owner | 0.3 | cart-giftcards | |
 | `POST /admin/gift-cards` | owner | 0.3 | cart-giftcards | issue, disable |
 | `GET /admin/reports` | owner | 0.3 | cart-reports-import | |

@@ -20,7 +20,7 @@ const cartTTL = 30 * 24 * time.Hour
 const (
 	sqlCartLive = `SELECT to_jsonb(EXISTS (SELECT 1 FROM carts WHERE id = $1 AND updated_at > $2::timestamptz))`
 
-	sqlCartLines = `SELECT COALESCE(jsonb_agg(jsonb_build_object('product_id', l.product_id, 'variant_key', l.variant_key, 'qty', l.qty, 'price_seen', l.price_seen) ORDER BY l.added_at, l.product_id, l.variant_key), '[]'::jsonb)
+	sqlCartLines = `SELECT COALESCE(jsonb_agg(jsonb_build_object('product_id', l.product_id, 'variant_key', l.variant_key, 'qty', l.qty, 'price_seen', l.price_seen, 'pwyw', l.pwyw) ORDER BY l.added_at, l.product_id, l.variant_key), '[]'::jsonb)
 FROM cart_lines l JOIN carts c ON c.id = l.cart_id WHERE c.id = $1 AND c.updated_at > $2::timestamptz`
 
 	sqlCartNote = `SELECT to_jsonb(COALESCE((SELECT note FROM carts WHERE id = $1 AND updated_at > $2::timestamptz), ''))`
@@ -30,20 +30,23 @@ FROM cart_lines l JOIN carts c ON c.id = l.cart_id WHERE c.id = $1 AND c.updated
 	sqlTouchCart = `INSERT INTO carts (id, created_at, updated_at) VALUES ($1, $2::timestamptz, $2::timestamptz)
 ON CONFLICT (id) DO UPDATE SET updated_at = $2::timestamptz`
 
-	sqlUpsertLine = `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at) VALUES ($1, $2, $3, $4, $5, $6::timestamptz)
-ON CONFLICT (cart_id, product_id, variant_key) DO UPDATE SET qty = $4, price_seen = $5`
+	sqlUpsertLine = `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at, pwyw) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7)
+ON CONFLICT (cart_id, product_id, variant_key) DO UPDATE SET qty = $4, price_seen = $5, pwyw = $7`
 
 	sqlRemoveLine = `DELETE FROM cart_lines WHERE cart_id = $1 AND product_id = $2 AND variant_key = $3`
 
 	sqlSetNote = `UPDATE carts SET note = $2 WHERE id = $1`
 )
 
-// cartLine is one stored line. PriceSeen is minor units at the last add or update.
+// cartLine is one stored line. PriceSeen is minor units at the last add or
+// update. PWYW is the amount the buyer chose on a pay what you want variant,
+// nil for a fixed price.
 type cartLine struct {
 	ProductID  string `json:"product_id"`
 	VariantKey string `json:"variant_key"`
 	Qty        int    `json:"qty"`
 	PriceSeen  int64  `json:"price_seen"`
+	PWYW       *int64 `json:"pwyw"`
 }
 
 var cartIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -117,13 +120,14 @@ func inCartQty(cookie, productID string) int {
 	return n
 }
 
-// saveLine sets the quantity of a line (adding it when new) and touches the cart.
-func saveLine(id, productID, variantKey string, qty int, priceSeen int64) error {
+// saveLine sets the quantity of a line (adding it when new) and touches the
+// cart. pwyw is the buyer's amount of a pay what you want line, nil otherwise.
+func saveLine(id, productID, variantKey string, qty int, priceSeen int64, pwyw *int64) error {
 	t := stamp(now())
 	if err := dbExec(sqlTouchCart, id, t); err != nil {
 		return err
 	}
-	return dbExec(sqlUpsertLine, id, productID, variantKey, qty, priceSeen, t)
+	return dbExec(sqlUpsertLine, id, productID, variantKey, qty, priceSeen, t, pwyw)
 }
 
 // deleteLine removes a line and touches the cart.
@@ -182,6 +186,9 @@ var msgText = map[string]string{
 	"ticks":    "Please tick the boxes to continue.",
 	"payment":  "Payment is not available right now. Nothing was charged. Please try again.",
 	"email":    "Please enter a valid email address.",
+	"pwyw":     "Please enter an amount within the allowed range.",
+	"consent":  "Please tick the box to start your download.",
+	"dl":       "This download is used up or has expired. Please contact the shop.",
 	"error":    "Something went wrong. Please try again.",
 }
 

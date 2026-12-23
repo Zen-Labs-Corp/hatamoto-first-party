@@ -155,8 +155,8 @@ func TestShopLabel(t *testing.T) {
 }
 
 func TestMailInfos(t *testing.T) {
-	if len(mailInfos) != 14 {
-		t.Fatalf("%d emails, want 14", len(mailInfos))
+	if len(mailInfos) != 15 {
+		t.Fatalf("%d emails, want 15", len(mailInfos))
 	}
 	if i, ok := mailInfoOf(mailOwnerLowStock); !ok || i.To != "owner" {
 		t.Errorf("owner_low_stock = %v %v", i, ok)
@@ -323,5 +323,54 @@ func TestMailTextExpandedLinkKeepsBuiltIn(t *testing.T) {
 	got = mailText{Subject: "Thanks", Intro: "Hi {name}", Footer: "Bye {shop}"}.apply(d, v)
 	if got.Subject != "Thanks" || len(got.Intro) != 0 || !reflect.DeepEqual(got.Footer, []string{"Bye Shop"}) {
 		t.Errorf("fields = %#v", got)
+	}
+}
+
+func TestMailComposeDownloadReady(t *testing.T) {
+	order := orderJSON(map[string]any{
+		"email": "sam@example.com", "method": "digital", "shipping_total": 0, "total": 2900, "paid_amount": 2900,
+		"digital_consent_at": "2027-01-01T11:00:00Z",
+		"downloads":          []any{map[string]any{"pos": 1, "media_id": "m1", "used": 0, "max_uses": 5, "until": "2027-01-31T12:00:00Z"}},
+	})
+	h := newMailHost(t, order)
+	m := composeOne(t, h, mailDownloadReady)
+	if m.Subject != "Your downloads for order HL-1042" {
+		t.Errorf("subject = %q", m.Subject)
+	}
+	for _, want := range []string{
+		"https://shop.example/order?t=" + testToken,
+		"Each file can be downloaded 5 times until 31 January.",
+		"On 1 Jan 2027 at 11:00 UTC you asked for the download to start now",
+	} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("text lacks %q: %q", want, m.Text)
+		}
+	}
+	for _, banned := range []string{"/-/pm/", "/p/cart/dl/", "/dl/"} {
+		if strings.Contains(m.Text, banned) || strings.Contains(m.HTML, banned) {
+			t.Errorf("the mail holds %q", banned)
+		}
+	}
+	if strings.Contains(m.Text, "Delivery") || strings.Contains(m.Text, "Tracked 48") {
+		t.Errorf("a digital order has no delivery row: %q", m.Text)
+	}
+}
+
+// An order with no download rows has nothing to say.
+func TestMailComposeDownloadReadyNeedsDownloads(t *testing.T) {
+	newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	if _, ok, err := compose(mailDownloadReady, 7, ""); ok || err != nil {
+		t.Errorf("ok %v err %v, want nothing to send", ok, err)
+	}
+}
+
+func TestMailConfirmedDigitalHasNoDeliveryRow(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "method": "digital", "shipping_total": 0, "ship_line1": "", "ship_city": "", "rate_name": ""}))
+	m := composeOne(t, h, mailOrderConfirmed)
+	if strings.Contains(m.Text, "Tracked 48") || strings.Contains(m.Text, "Going to") || strings.Contains(m.Text, "Free") {
+		t.Errorf("text = %q", m.Text)
+	}
+	if !strings.Contains(m.Text, "Paid: ") {
+		t.Errorf("the paid row is gone: %q", m.Text)
 	}
 }

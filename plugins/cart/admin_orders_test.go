@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -997,5 +998,105 @@ func TestPGShippedMailWording(t *testing.T) {
 	}
 	if got := subject(two, 2); !strings.HasPrefix(got, "Your order ") {
 		t.Errorf("last parcel subject = %q", got)
+	}
+}
+
+func resetPost(role string, id int64, body string) (int, string) {
+	r := adminRequest("POST", routeAdminDLReset, role)
+	r.PathValues = map[string]string{"id": strconv.FormatInt(id, 10)}
+	r.Body = body
+	resp, err := serve(r)
+	if err != nil {
+		panic(err)
+	}
+	return resp.Status, resp.Body
+}
+
+func TestAdminDownloadsResetEditorNoDBCall(t *testing.T) {
+	h := newFakeHost(t)
+	if code, _ := resetPost("editor", 7, `{"pos":1}`); code != 403 || len(h.calls) != 0 {
+		t.Errorf("editor = %d, db calls %d", code, len(h.calls))
+	}
+}
+
+func TestAdminDownloadsResetArgs(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"download_days":45}`
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlDownloadsReset {
+			return `{"reset":2}`, nil
+		}
+		return "null", nil
+	}
+	code, body := resetPost("owner", 7, `{"pos":1}`)
+	if code != 200 || !strings.Contains(body, `"reset":2`) {
+		t.Fatalf("reset = %d %s", code, body)
+	}
+	var c *call
+	for i := range h.calls {
+		if h.calls[i].sql == sqlDownloadsReset {
+			c = &h.calls[i]
+		}
+	}
+	if c == nil || fmt.Sprintf("%v %v %v %v", c.args[0], c.args[1], c.args[3], c.args[4]) != "7 1 45 u1" {
+		t.Fatalf("args = %+v", c)
+	}
+	h.answer = func(c call) (string, error) { return `{"reset":0}`, nil }
+	if code, _ := resetPost("owner", 7, `{"pos":1}`); code != 409 {
+		t.Errorf("nothing to reset = %d", code)
+	}
+	for _, bad := range []string{`{}`, `{"pos":0}`, `{"pos":1,"x":1}`, `{"pos":"1"}`} {
+		if code, _ := resetPost("owner", 7, bad); code != 400 {
+			t.Errorf("%s = %d, want 400", bad, code)
+		}
+	}
+	assertGuardWords(t, sqlDownloadsReset)
+}
+
+func TestPGAdminDownloadsReset(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `INSERT INTO downloads (order_id, pos, media_id, token_hash, used, counted_at, max_uses, until)
+	  VALUES ($1, 1, $2, repeat('a', 64), 5, '2026-12-01T10:00:00Z', 5, '2026-12-10T00:00:00Z'),
+	         ($1, 2, $2, repeat('b', 64), 3, '2026-12-01T10:00:00Z', 5, '2026-12-10T00:00:00Z')`, id, fileA)
+
+	if code, _ := resetPost("editor", id, `{"pos":1}`); code != 403 {
+		t.Errorf("editor = %d", code)
+	}
+	if code, body := resetPost("owner", id, `{"pos":1}`); code != 200 {
+		t.Fatalf("reset = %d %s", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM downloads WHERE order_id = $1 AND pos = 1 AND used = 0 AND counted_at IS NULL
+	  AND until = '2027-01-31T12:00:00Z'::timestamptz`, id); n != 1 {
+		t.Error("line 1 was not reset to now + download_days")
+	}
+	if n := count(t, e, `SELECT count(*) FROM downloads WHERE order_id = $1 AND pos = 2 AND used = 3`, id); n != 1 {
+		t.Error("line 2 changed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'downloads reset, line 1' AND actor = 'u1'`, id); n != 1 {
+		t.Error("no event row")
+	}
+	// A later expiry is extended, not cut back.
+	seed(t, e, `UPDATE downloads SET until = '2027-03-01T00:00:00Z' WHERE order_id = $1 AND pos = 1`, id)
+	if code, _ := resetPost("owner", id, `{"pos":1}`); code != 200 {
+		t.Fatal("second reset failed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM downloads WHERE order_id = $1 AND pos = 1 AND until = '2027-03-31T00:00:00Z'::timestamptz`, id); n != 1 {
+		t.Error("until did not extend from the later expiry")
+	}
+	if code, _ := resetPost("owner", id, `{"pos":9}`); code != 409 {
+		t.Errorf("line without downloads = %d, want 409", code)
+	}
+	// A refunded order is refused.
+	seed(t, e, `UPDATE orders SET status = 'refunded' WHERE id = $1`, id)
+	if code, _ := resetPost("owner", id, `{"pos":1}`); code != 409 {
+		t.Errorf("refunded = %d, want 409", code)
+	}
+	// The order detail lists the downloads for both roles.
+	for _, role := range []string{"owner", "editor"} {
+		code, m, body := adminCall(t, "GET", "/admin/orders/{id}", role, id, nil, "")
+		if ds, _ := m["downloads"].([]any); code != 200 || len(ds) != 2 {
+			t.Errorf("%s detail downloads = %d %s", role, code, body)
+		}
 	}
 }

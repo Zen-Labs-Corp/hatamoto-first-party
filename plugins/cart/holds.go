@@ -71,6 +71,7 @@ type newOrder struct {
 	Confirms                                         []confirm
 	HoldUntil                                        time.Time
 	Untracked                                        bool
+	DigitalConsent                                   bool // the buyer ticked the digital content consent
 	Lines                                            []holdLine
 }
 
@@ -84,7 +85,8 @@ const (
 	// $11 currency, $12 items, $13 shipping, $14 total, $15 tax included,
 	// $16 confirms JSON, $17 hold until, $18 now, $19 untracked sales allowed,
 	// $20 lines JSON, $21 discount id (NULL without one), $22 discount code,
-	// $23 discount total, $24 checkout email, $25 email hash ('' is NULL).
+	// $23 discount total, $24 checkout email, $25 email hash ('' is NULL),
+	// $26 digital consent time ('' is NULL).
 	// A discount is taken by the guarded UPDATE du: it re-checks the latest
 	// version of the row after the lock, so 20 parallel holds on a one-use code
 	// give one winner (a count of discount_uses would not see a concurrent
@@ -121,10 +123,10 @@ const (
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at,
-    discount_id, discount_code, discount_total, checkout_email)
+    discount_id, discount_code, discount_total, checkout_email, digital_consent_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz,
-    $21::bigint, $22, $23::bigint, $24
+    $21::bigint, $22, $23::bigint, $24, NULLIF($26, '')::timestamptz
   WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
@@ -203,7 +205,10 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// $1 order id, $2 now, $3 payment intent, $4 amount_total, $5 email,
 	// $6 name, $7 phone, $8 ship name, $9 line1, $10 line2, $11 city,
 	// $12 state, $13 postal code, $14 country, $15 address_check,
-	// $16 JSON list of mail kinds, $17 email hash ('' is NULL). A paid order
+	// $16 JSON list of mail kinds, $17 email hash ('' is NULL), $18 download
+	// limit, $19 download days. A digital line mints one downloads row per file
+	// (at most 5) in the same statement and queues download_ready when it did;
+	// token_hash is the hash of dlToken, computed here the same way. A paid order
 	// keeps its discount use; when the hold had lapsed the use was given back
 	// and is taken again without the cap: the money is already taken (plan D3).
 	sellSQL = `WITH cur AS (
@@ -214,7 +219,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   FROM cur WHERE orders.id = cur.id
-  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, cur.was
+  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, orders.token, cur.was
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -241,9 +246,21 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   SELECT st.product_id, st.variant_key, -n.q, 'sale', (SELECT number FROM o)::text, 'system', $2::timestamptz
   FROM st JOIN n ON n.product_id = st.product_id AND n.variant_key = st.variant_key
   RETURNING 1
+), dl AS (
+  INSERT INTO downloads (order_id, pos, media_id, token_hash, max_uses, until)
+  SELECT o.id, l.pos, f.media_id,
+    encode(sha256(convert_to(left(encode(sha256(convert_to('cart-dl:' || o.token || ':' || l.pos || ':' || f.media_id, 'UTF8')), 'hex'), 32), 'UTF8')), 'hex'),
+    $18::int, $2::timestamptz + make_interval(days => $19::int)
+  FROM o JOIN order_lines l ON l.order_id = o.id
+  JOIN variants v ON v.product_id = l.product_id AND v.key = l.variant_key AND v.kind = 'digital'
+  CROSS JOIN LATERAL jsonb_array_elements_text(v.files) WITH ORDINALITY AS f(media_id, n)
+  WHERE f.n <= 5
+  ON CONFLICT (order_id, pos, media_id) DO NOTHING
+  RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
-  SELECT k, o.id, k || ':' || o.id, $2::timestamptz, $2::timestamptz FROM o, jsonb_array_elements_text($16::jsonb) AS k
+  SELECT k.k, o.id, k.k || ':' || o.id, $2::timestamptz, $2::timestamptz
+  FROM o, (SELECT jsonb_array_elements_text($16::jsonb) UNION ALL SELECT 'download_ready' WHERE EXISTS (SELECT 1 FROM dl)) AS k(k)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
@@ -258,13 +275,13 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
 	// paidShortSQL records a payment that arrived after the hold lapsed and
 	// the units were gone. $1 order id, $2 now, $3 payment intent, $4 amount,
 	// $5..$14 as sellSQL $5..$14, $15 address_check, $16 mail kinds, $17 email
-	// hash. The discount use is booked like a late sale.
+	// hash, $18 and $19 as sellSQL (downloads are minted the same way). The discount use is booked like a late sale.
 	paidShortSQL = `WITH o AS (
   UPDATE orders SET status = 'paid_short', hold_state = 'none', number = nextval('order_no'), paid_at = $2::timestamptz, updated_at = $2::timestamptz,
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   WHERE id = $1 AND hold_state = 'released' AND status = 'expired'
-  RETURNING id, discount_id
+  RETURNING id, token, discount_id
 ), du AS (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)
   SELECT o.id, o.discount_id, NULLIF($17, '') FROM o WHERE o.discount_id IS NOT NULL
@@ -275,9 +292,21 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
   WHERE d.id = c.discount_id
   RETURNING 1
+), dl AS (
+  INSERT INTO downloads (order_id, pos, media_id, token_hash, max_uses, until)
+  SELECT o.id, l.pos, f.media_id,
+    encode(sha256(convert_to(left(encode(sha256(convert_to('cart-dl:' || o.token || ':' || l.pos || ':' || f.media_id, 'UTF8')), 'hex'), 32), 'UTF8')), 'hex'),
+    $18::int, $2::timestamptz + make_interval(days => $19::int)
+  FROM o JOIN order_lines l ON l.order_id = o.id
+  JOIN variants v ON v.product_id = l.product_id AND v.key = l.variant_key AND v.kind = 'digital'
+  CROSS JOIN LATERAL jsonb_array_elements_text(v.files) WITH ORDINALITY AS f(media_id, n)
+  WHERE f.n <= 5
+  ON CONFLICT (order_id, pos, media_id) DO NOTHING
+  RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
-  SELECT k, o.id, k || ':' || o.id, $2::timestamptz, $2::timestamptz FROM o, jsonb_array_elements_text($16::jsonb) AS k
+  SELECT k.k, o.id, k.k || ':' || o.id, $2::timestamptz, $2::timestamptz
+  FROM o, (SELECT jsonb_array_elements_text($16::jsonb) UNION ALL SELECT 'download_ready' WHERE EXISTS (SELECT 1 FROM dl)) AS k(k)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
@@ -412,6 +441,10 @@ func reserveOrder(o newOrder) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	consentAt := ""
+	if o.DigitalConsent {
+		consentAt = stamp(now())
+	}
 	var res struct {
 		ID       *int64 `json:"id"`
 		Discount *bool  `json:"discount"`
@@ -421,7 +454,7 @@ func reserveOrder(o newOrder) (int64, error) {
 		return dbJSON(reserveSQL, &res, o.Token, o.CartID, o.Method, o.ZoneID, o.RateKey, o.RateName, o.PickupID, string(pickupJSON),
 			o.Country, o.Region, o.Currency, o.Items, o.Shipping, o.Total, o.TaxIncl, string(confirmsJSON),
 			stamp(o.HoldUntil), stamp(now()), o.Untracked, string(linesJSON),
-			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash)
+			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt)
 	})
 	switch {
 	case discountOnceRefused(err):
@@ -497,6 +530,7 @@ type paidIn struct {
 	ShipName, Line1, Line2, City, State, Postal, ShipCtry string
 	AddressCheck, OwnerMail                               bool
 	EmailHash                                             string // only for a once-per-email discount
+	DownloadLimit, DownloadDays                           int    // what a digital line mints
 }
 
 // mailKinds is the queue rows a payment makes. paidShort replaces the new
@@ -518,7 +552,7 @@ func (p paidIn) mailKinds(paidShort bool) string {
 }
 
 func (p paidIn) args(kinds string) []any {
-	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash}
+	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash, p.DownloadLimit, p.DownloadDays}
 }
 
 // Outcomes of sellOrder.
@@ -603,7 +637,9 @@ func reHold(orderID int64, until time.Time, emailHash string) error {
 // nothing was refunded), $9 actor (also written on the restock move of each
 // key that changed). A cancel needs everything paid to be refunded after this
 // statement. The refunds row and the timeline event are
-// written by the same statement, so a refused guard leaves neither.
+// written by the same statement, so a refused guard leaves neither. A refund
+// that makes the order refunded, and a cancel, close its downloads (until is
+// at most $4); a partial refund leaves them open.
 const settleSQL = `WITH want AS (
   SELECT pos, sum(qty)::int AS qty FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int) GROUP BY pos
 ), fin AS (
@@ -660,6 +696,10 @@ const settleSQL = `WITH want AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
   SELECT o.id, $4::timestamptz, $9::text, 'status', 'shipped' FROM o, fin WHERE fin.v AND o.status = 'shipped'
   RETURNING 1
+), rv AS (
+  UPDATE downloads d SET until = LEAST(d.until, $4::timestamptz)
+  FROM o WHERE d.order_id = o.id AND o.status IN ('refunded', 'cancelled')
+  RETURNING 1
 )
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o),
   'refunded_amount', (SELECT refunded_amount FROM o), 'restocked', (SELECT COALESCE(sum(qty), 0) FROM rl))`
@@ -698,6 +738,15 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, 
 	})
 	return res, err
 }
+
+// digitalStockCTE is the CTE of saveVariantsSQL that gives a variant saved as
+// digital an untracked stock row when it has none, so a download is never
+// sold out. It lives here because only this file writes stock. It reads the
+// CTEs up and r of the statement it joins: $1 product, $3 now.
+const digitalStockCTE = `st AS (
+  INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at)
+  SELECT $1, up.key, 0, 0, false, $3::timestamptz FROM up JOIN r ON r.key = up.key WHERE r.kind = 'digital'
+  ON CONFLICT (product_id, variant_key) DO NOTHING RETURNING 1)`
 
 // setStockSQL sets one variant's on-hand count or its tracking. $1 product,
 // $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now,
