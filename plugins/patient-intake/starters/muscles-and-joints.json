@@ -2,6 +2,7 @@
   "slug": "muscles-and-joints",
   "title": "Muscles and joints",
   "valid_months": 12,
+  "short_form": true,
   "definition": {
     "version": 1,
     "steps": [

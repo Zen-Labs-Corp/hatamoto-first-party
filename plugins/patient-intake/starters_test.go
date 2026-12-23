@@ -75,6 +75,9 @@ func TestLoadStarters(t *testing.T) {
 		if f.ValidMonths != months {
 			t.Errorf("%s: valid_months %d, contract %d", f.Slug, f.ValidMonths, months)
 		}
+		if f.ShortForm != (f.Slug != "referral") {
+			t.Errorf("%s: short_form %v, want on for every starter but referral", f.Slug, f.ShortForm)
+		}
 		if msgs := validateDefinition(f.Definition, true, false); len(msgs) != 0 {
 			t.Errorf("%s: %v", f.Slug, msgs)
 		}

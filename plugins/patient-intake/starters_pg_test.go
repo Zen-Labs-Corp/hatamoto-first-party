@@ -31,6 +31,12 @@ func TestPGEnsureStartersTwice(t *testing.T) {
 			t.Errorf("starter %s: %d rows with valid_months %d", f.Slug, n, f.ValidMonths)
 		}
 	}
+	if n := count(t, e, `SELECT count(*) FROM pti_forms WHERE starter AND short_form`); n != 5 {
+		t.Errorf("%d starters with short_form, want 5", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_forms WHERE slug = 'referral' AND short_form`); n != 0 {
+		t.Error("referral has short_form on")
+	}
 }
 
 func TestPGEnsureStartersKeepsUserForm(t *testing.T) {

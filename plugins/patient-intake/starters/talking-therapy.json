@@ -2,6 +2,7 @@
   "slug": "talking-therapy",
   "title": "Talking therapy",
   "valid_months": 6,
+  "short_form": true,
   "definition": {
     "version": 1,
     "steps": [
