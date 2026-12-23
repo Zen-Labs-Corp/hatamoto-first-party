@@ -143,6 +143,8 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 			state = "paid_wait"
 		case pay != "":
 			state = "pay"
+		case pastValidUntil(latest.ValidUntil, at, zone):
+			state = "expired"
 		default:
 			state = "nopay"
 		}

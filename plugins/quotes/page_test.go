@@ -155,6 +155,15 @@ func TestPagePayLinkNeedsTimeLeft(t *testing.T) {
 	}
 }
 
+func TestPagePendingPastValidUntilIsExpired(t *testing.T) {
+	e := newClientEnv(t, pendingAcceptance)
+	fixedNow(t, time.Date(2027, 1, 15, 0, 30, 0, 0, time.UTC))
+	out, _ := pageFilter(pageReq(e, nil))
+	if c := pageContent(t, out); c["state"] != "expired" || c["retry"] != false {
+		t.Errorf("pending past valid_until: %v", c)
+	}
+}
+
 // TestAcceptStoresTextShown (ISC-7): the notice and the early start text the
 // customer saw are the ones the acceptance stores.
 func TestAcceptStoresTextShown(t *testing.T) {
