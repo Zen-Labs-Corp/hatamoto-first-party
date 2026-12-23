@@ -131,7 +131,7 @@ func TestAdminStatus(t *testing.T) {
 	}
 	want := map[string]any{
 		"ok": true, "role": "editor", "user_id": "u1", "currency": "EUR", "order_prefix": "SH", "test_mode": true, "stripe_ready": true,
-		"owner_email_set": true, "low_stock_threshold": float64(4), "low_stock_hour": "08:00", "time_zone": "UTC",
+		"owner_email_set": true, "low_stock_threshold": float64(4), "low_stock_hour": "08:00", "time_zone": "UTC", "tz_fallback": true,
 	}
 	for k, v := range want {
 		if got[k] != v {
@@ -140,6 +140,12 @@ func TestAdminStatus(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("status keys = %v", got)
+	}
+
+	h.zone = "Europe/Berlin"
+	resp, _ = serve(adminRequest("GET", "/admin/status", "owner"))
+	if !strings.Contains(resp.Body, `"time_zone":"Europe/Berlin"`) || !strings.Contains(resp.Body, `"tz_fallback":false`) {
+		t.Errorf("status with a site zone = %s", resp.Body)
 	}
 
 	h.settings = `{}`

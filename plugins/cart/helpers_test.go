@@ -34,6 +34,8 @@ type fakeHost struct {
 	calls    []call // db calls
 	answer   func(c call) (string, error)
 	settings string
+	// zone is the site.info time zone; empty refuses the call as an older host does.
+	zone string
 	// entities answers entities.get; nil fails it as an unavailable host.
 	entities    func(args map[string]any) (string, error)
 	entityCalls int
@@ -65,6 +67,11 @@ func newFakeHost(t *testing.T) *fakeHost {
 		switch fn {
 		case sdk.FnSettingsGet:
 			return jsonInto(h.settings, out)
+		case sdk.FnSiteInfo:
+			if h.zone == "" {
+				return &sdk.HostError{Code: sdk.ErrPhaseDenied, Message: "not available"}
+			}
+			return jsonInto(`{"title":"Shop","time_zone":"`+h.zone+`"}`, out)
 		case sdk.FnLog:
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)
