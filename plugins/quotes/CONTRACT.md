@@ -141,3 +141,94 @@ All hooks fail open: a hook never fails a render or a request because of its own
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
 | `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | |
 | `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
+
+## 11. Sections and CSS hooks
+
+Themes call both sections only through `section-dispatch`, which renders nothing when quotes is absent. No `plugin/quotes/` partial exists for a theme to call.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| section `quotes_coverage` | Content props `heading`, `placeholder`, `button_label` | areas | postcode form posting to `POST /coverage` |
+| section `quotes_cta` | Content props `service` (a service slug), `label`; links to `/get-a-quote?service=<slug>` | scaffold | the link carries `?service=` whether or not the form prefills (section 14, Q1) |
+| `hm-quotes-coverage` | the coverage form | hearth | the class list is closed for the first release; additions append |
+| `hm-quotes-result--yes`, `hm-quotes-result--no` | the coverage result | hearth | |
+| `hm-quotes-quote` | the quote page | hearth | |
+| `hm-quotes-lines` | the line table | hearth | |
+| `hm-quotes-optional` | the optional-line tick | hearth | |
+| `hm-quotes-accept` | the accept panel | hearth | |
+| `hm-quotes-notice` | the notice box | hearth | |
+| `hm-quotes-status` | the status banner | hearth | |
+
+Hearth styles exactly these classes and no other quotes markup.
+
+## 12. Mail templates
+
+Plain text plus simple HTML. Subjects are not owner-editable in the first release.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `quote_sent` | to the customer, with the quote link | builder | |
+| `followup` | to the customer, at each day in `follow_up_days` | client | |
+| `expired` | to the customer, when the quote passes `valid_until` | client | |
+| `owner_accepted` | to `notify_email` | client | |
+| `owner_declined` | to `notify_email` | client | |
+| `owner_asked` | to `notify_email` | client | |
+| `owner_paid` | to `notify_email`, after the deposit is paid | client | |
+| `review_request` | to the customer after the request is done | aftercare | only when `review_request` is true and `review_link` is set |
+
+Owner mail needs `notify_email`.
+
+## 13. Stripe
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| Checkout mode | `payment` | client | card data never reaches the site |
+| metadata | `hm_plugin=quotes`, `quote_id`, `version`, `acceptance_id` | client | |
+| events | `checkout.session.completed`, `checkout.session.expired` | client | |
+| idempotency | `event.id`, stored in `webhook_events` | client | a repeated event is acknowledged and ignored |
+| amount | recomputed from the stored version and the stored ticks | client | never from the request |
+
+## 14. Forms
+
+Forms use the `kit.forms` shape `{slug, name, fields[{id, type, label, name, required, options, validation{accept, max_mb}, position}], settings{submit_button_text, success_message, store_submissions, retention_days, no_ip, confirmation_email}}`. Field `id` equals `name` equals the mapping role (section 7). A kit holds at most 12 forms and sets no `notify_email`. Consent fields use type `consent`; photo fields are type `file` with `accept` `jpg`, `jpeg`, `png`, `webp` and `max_mb` 10.
+
+### `quote-request`
+
+| Field id = name | Type | Required | Notes |
+|---|---|---|---|
+| `service` | `select` | no | options are the site's services plus "Other" |
+| `message` | `textarea` | yes | |
+| `urgency` | `select` | no | "As soon as possible", "In the next 2 weeks", "In the next 2 months", "Just planning" |
+| `photo_1`, `photo_2`, `photo_3` | `file` | no | role `photos` lists the three ids |
+| `name` | `text` | no | |
+| `phone` | `text` | yes | |
+| `email` | `email` | yes | |
+| `postcode` | `text` | yes | |
+| `consent` | `consent` | yes | |
+
+Settings: `confirmation_email` true, `retention_days` 365, `no_ip` true, `success_message` "Thanks, we have your request" with a link to `/appointments?service=survey`.
+
+### `callback`
+
+| Field id = name | Type | Required | Notes |
+|---|---|---|---|
+| `name` | `text` | yes | |
+| `phone` | `text` | yes | |
+| `postcode` | `text` | yes | |
+| `best_time` | `select` | no | label/value only, no role |
+| `consent` | `consent` | yes | |
+
+Settings: `retention_days` 365.
+
+### `contact`
+
+| Field id = name | Type | Required | Notes |
+|---|---|---|---|
+| `name` | `text` | yes | |
+| `email` | `email` | yes | |
+| `message` | `textarea` | yes | |
+| `consent` | `consent` | yes | |
+
+Settings: `retention_days` 365. `contact` is the kit's general form; it is not in the default `request_forms`.
+
+Open question Q1: how `?service=` prefills the `service` select. Default: a plain select with an "Other" option; `quotes_cta` passes `?service=` either way. Settled by the fleet core contract; the answer changes no name here.
