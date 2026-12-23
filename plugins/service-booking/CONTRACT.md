@@ -532,6 +532,67 @@ Visits at the customer's address: arrival windows, coverage by postcode, travel 
 | retention | the statement that anonymises a deleted client's bookings also sets `address`, `postcode` and `access_notes` to `''` | visits | times, status, window and money stay; a lapsed hold is deleted with its `visit` |
 | logs | no postcode, address, access note, email or name is logged | visits | codes only |
 
+## 28. Clinic additions
+
+Added by the clinic-ready part (Phase/owner clinic-ready). It adds video appointments, an intake form link, discreet messages, a birth date and credential fields for the team. Names above are unchanged except as listed here.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| settings | `discreet_messages` (boolean, default false), `ask_birth_date` (`off`, `optional` or `required`, default `off`), `intake_link_key` (string, `writeOnly`; the value starts `pik1_`), `accepting_new` (boolean, default true) | clinic-ready | section 8; 33 settings in all |
+| `008_clinic.sql` columns | `sbk_services.mode` (`in_person`, `video` or `either`, default `in_person`), `sbk_services.intake_form` (form slug, empty = none), `sbk_services.requires_mode` (`offer` or `only_after`, default `offer`), `sbk_staff.video_link` (sealed), `sbk_bookings.mode` (`in_person` or `video`), `sbk_clients.birth_date` (sealed) | clinic-ready | or the next free number at build time; `007_visits.sql` is the last file today |
+| seal contexts | `staff:<id>:video_link`, `client:<id>:birth_date` | clinic-ready | section 15 lists the others |
+| page_query `mode` | `/appointments` | clinic-ready | 7 of 16 with the six keys of section 5; `in_person` or `video`; first value only |
+| `mode` and `location` | a service with `location` `at_customer` cannot have `mode` `video` or `either`; `POST /admin/services` refuses it | clinic-ready | a `video` booking takes no room: the resource list is skipped |
+| prerequisite `requires_mode` | `only_after`: the dependent service is bookable only with a valid prerequisite; the flow offers the prerequisite service instead of combining both | clinic-ready | `offer` keeps the rule of section 10 |
+| prerequisite record | a booking of the prerequisite service with status `arrived` or `done` that started within `requires_valid_days` counts as a record | clinic-ready | next to the desk-entered `sbk_test_records` |
+| intake link | built as in `plugins/patient-intake/CONTRACT.md`, appendix "Link format", only for a service with `intake_form` set and only when `intake_link_key` is set; expiry is `starts_at` + 7 days | clinic-ready | shown on the confirmed page, in the mails `confirmation`, `changed` and `reminder` and on the manage page; never in the calendar file; the code is copied, not imported |
+| `discreet_messages` rule | with the setting on, the confirmed page, every mail, the calendar file and the manage page say "Appointment with {staff}" and never the service name | clinic-ready | |
+| video link places | the confirmed page, the mails `confirmation` and `reminder` and the manage page | clinic-ready | never the calendar file or `owner_notice` |
+| birth date | never in a mail or the calendar file | clinic-ready | asked in `sbk_details` as `ask_birth_date` says |
+| team-member fields | `profession`, `regulator`, `registration_number` (plaintext), `register_url` (`"format":"uri"`), `languages` (lines), `offers_video` (boolean), appended to `kit-schemas/team-member.json` | clinic-ready | `x-hm-order` lists them before `order` (it stays last); the JSON is below |
+| kits | the clinic-ready PR also updates `kits/salon/kit.json` and `kits/trades/kit.json` | clinic-ready | check-kit step 4 compares the pasted schema with the plugin's file byte for byte |
+| `jsonld.enrich` on `team-member` | `jobTitle` (profession), `knowsLanguage`, `hasCredential` (`EducationalOccupationalCredential` with `credentialCategory` "license", `recognizedBy`, `identifier`, `url`) | clinic-ready | an entry node; gap filling only |
+| `render.site_graph` | adds `isAcceptingNewPatients` from `accepting_new` | clinic-ready | only when the core business node's `@type` is one of the schema.org medical types core offers; never sets `@type` |
+
+The six property objects added to `kit-schemas/team-member.json`:
+
+```json
+{
+  "profession": {
+    "type": "string",
+    "title": "Profession",
+    "x-hm-field": "plaintext"
+  },
+  "regulator": {
+    "type": "string",
+    "title": "Regulator",
+    "x-hm-field": "plaintext"
+  },
+  "registration_number": {
+    "type": "string",
+    "title": "Registration number",
+    "x-hm-field": "plaintext"
+  },
+  "register_url": {
+    "type": "string",
+    "title": "Register link",
+    "format": "uri"
+  },
+  "languages": {
+    "type": "array",
+    "title": "Languages",
+    "items": {
+      "type": "string"
+    },
+    "x-hm-field": "lines"
+  },
+  "offers_video": {
+    "type": "boolean",
+    "title": "Offers video appointments"
+  }
+}
+```
+
 ## Appendix: service schema
 
 ```json
