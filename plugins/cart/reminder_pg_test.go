@@ -331,3 +331,38 @@ func TestPGRestoreCartConditions(t *testing.T) {
 		t.Error("a pruned cart restored")
 	}
 }
+
+func TestPGAlertSignupRules(t *testing.T) {
+	e := reminderSetup(t)
+	add := func(email string, limit int) {
+		t.Helper()
+		if err := dbExec(sqlAlertSignup, "pp", "v", email, emailHash(email), stamp(now()), limit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("a@example.test", 500)
+	add("A@Example.test", 500) // the same address: one row
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE consent_at IS NULL AND confirm_sent_at IS NULL AND sent_at IS NULL`); n != 1 {
+		t.Fatalf("rows = %d, want 1", n)
+	}
+	// The pending bound: two rows wait, so a limit of 2 stores nothing more.
+	add("b@example.test", 500)
+	add("c@example.test", 2)
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts`); n != 2 {
+		t.Errorf("rows past the limit = %d, want 2", n)
+	}
+	// A row whose confirm mail went out is not pending any more.
+	seed(t, e, `UPDATE stock_alerts SET confirm_sent_at = now() WHERE email = 'a@example.test'`)
+	add("c@example.test", 2)
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts`); n != 3 {
+		t.Errorf("rows after one left the pending queue = %d, want 3", n)
+	}
+	// An address that unsubscribed stores nothing, for any product.
+	seed(t, e, `UPDATE stock_alerts SET unsubscribed_at = now() WHERE email = 'b@example.test'`)
+	if err := dbExec(sqlAlertSignup, "other", "", "B@example.test", emailHash("b@example.test"), stamp(now()), 500); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_alerts WHERE product_id = 'other'`); n != 0 {
+		t.Error("an unsubscribed address was stored again")
+	}
+}

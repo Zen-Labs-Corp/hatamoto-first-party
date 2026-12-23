@@ -14,6 +14,10 @@
 <label>{{.on_label}} <input type="date" name="gc_on" min="{{.min_date}}" max="{{.max_date}}"></label>
 {{end}}<label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="{{$c.qty_min}}" max="{{$c.qty_max}}" step="{{$c.qty_step}}" value="{{$c.qty_min}}">{{if $c.qty_steps}} <span>(steps of {{$c.qty_step}})</span>{{end}}</label>
 {{if $c.sold_out}}<button class="cart-button cart-buy__add" type="submit" disabled>Add to cart</button>{{else}}<button class="cart-button cart-buy__add" type="submit">Add to cart</button>{{end}}</form>
-{{if $c.in_cart_text}}<p class="cart-buy__incart">{{$c.in_cart_text}} · <a href="/cart">View cart</a></p>
+{{with $c.alert}}<form class="cart-alert" method="post" action="/p/cart/alert"><input type="hidden" name="entry" value="{{$c.product_id}}">
+{{if .choices}}<label>Which one <select name="variant">{{range .choices}}<option value="{{.key}}">{{.label}}</option>{{end}}</select></label>{{else}}<input type="hidden" name="variant" value="{{.variant}}">{{end}}
+<label>Email me when it is back <input type="email" name="email" maxlength="254" required></label>
+<button class="cart-button" type="submit">Notify me</button></form>
+{{end}}{{if $c.in_cart_text}}<p class="cart-buy__incart">{{$c.in_cart_text}} · <a href="/cart">View cart</a></p>
 {{end}}{{if $c.message}}<p class="cart-notice" role="alert">{{$c.message}}</p>
 {{end}}</div>{{end}}

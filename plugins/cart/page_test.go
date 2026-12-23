@@ -200,7 +200,7 @@ func TestPageBuyBoxOptions(t *testing.T) {
 			t.Errorf("html lacks %q:\n%s", want, html)
 		}
 	}
-	if strings.Contains(html, `name="variant"`) || h.entityCalls != 1 || len(h.variantCalls) != 1 {
+	if strings.Contains(html, `type="radio" name="variant"`) || h.entityCalls != 1 || len(h.variantCalls) != 1 {
 		t.Errorf("variant radios or reads: %d entry reads, %d variant reads", h.entityCalls, len(h.variantCalls))
 	}
 

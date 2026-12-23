@@ -5,5 +5,9 @@
 <p class="cart-buy__stock">Only 2 left in Sand</p>
 <label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="1" max="99" step="1" value="1"></label>
 <button class="cart-button cart-buy__add" type="submit">Add to cart</button></form>
+<form class="cart-alert" method="post" action="/p/cart/alert"><input type="hidden" name="entry" value="p1">
+<input type="hidden" name="variant" value="ink">
+<label>Email me when it is back <input type="email" name="email" maxlength="254" required></label>
+<button class="cart-button" type="submit">Notify me</button></form>
 <p class="cart-buy__incart">2 items in your cart · <a href="/cart">View cart</a></p>
 </div>
