@@ -11,4 +11,5 @@ func init() {
 	guest.OnHTTP(serve)
 	guest.OnCron("maintain", onCronMaintain)
 	guest.OnFilter(sdk.RenderPage, pageFilter)
+	guest.OnFilter(sdk.JSONLDEnrich, jsonldFilter)
 }

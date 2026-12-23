@@ -294,7 +294,7 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("on_form_submitted") {
 		t.Error("no //go:wasmexport on_form_submitted")
 	}
-	if got := m.Limits.HookTimeouts; len(got) != 3 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 {
-		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000 and on_cron_maintain 10000", got)
+	if got := m.Limits.HookTimeouts; len(got) != 4 || got["jsonld.enrich"] != 1000 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 {
+		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000, jsonld.enrich 1000 and on_cron_maintain 10000", got)
 	}
 }

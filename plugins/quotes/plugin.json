@@ -176,6 +176,7 @@
     "hook_timeouts_ms": {
       "http_handle": 10000,
       "render.page": 5000,
+      "jsonld.enrich": 1000,
       "on_cron_maintain": 10000
     }
   },
