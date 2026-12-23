@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -106,5 +107,53 @@ func TestSiteOrigin(t *testing.T) {
 		if originOf(bad) != "" {
 			t.Errorf("originOf(%q) is not empty", bad)
 		}
+	}
+}
+
+// The birth date field follows the setting: ignored when off, optional or
+// required otherwise, a real date from 1900 up to today.
+func TestBirthFrom(t *testing.T) {
+	today := time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		mode, in, date, step string
+	}{
+		{"off", "1990-05-17", "", ""},
+		{"off", "", "", ""},
+		{"optional", "", "", ""},
+		{"optional", "1990-05-17", "1990-05-17", ""},
+		{"optional", "1990-02-30", "", stepBadDate},
+		{"optional", "17/05/1990", "", stepBadDate},
+		{"optional", "1899-12-31", "", stepBadDate},
+		{"optional", "1900-01-01", "1900-01-01", ""},
+		{"optional", "2027-01-11", "", stepBadDate},
+		{"optional", "2027-01-10", "2027-01-10", ""},
+		{"required", "", "", stepBirth},
+		{"required", "1990-05-17", "1990-05-17", ""},
+	} {
+		date, step := birthFrom(url.Values{"birth_date": {c.in}}, c.mode, today)
+		if date != c.date || step != c.step {
+			t.Errorf("%s %q = %q, %q; want %q, %q", c.mode, c.in, date, step, c.date, c.step)
+		}
+	}
+	if detailsProblems[stepBirth] != "Please enter your date of birth." {
+		t.Errorf("message = %q", detailsProblems[stepBirth])
+	}
+}
+
+// The details form shows the date field only when asked for, and the note on
+// personal details only for a service with a form.
+func TestDetailsFormBirthField(t *testing.T) {
+	off := renderFlow(t, "sbk_details", map[string]any{"token": "x", "steps": []any{}})
+	if strings.Contains(off, "birth_date") || strings.Contains(off, "personal details") {
+		t.Errorf("field or note shown by default:\n%s", off)
+	}
+	opt := renderFlow(t, "sbk_details", map[string]any{"token": "x", "steps": []any{}, "birth": true, "birth_required": false})
+	if !strings.Contains(opt, `<input id="sbk-birth" type="date" name="birth_date">`) || !strings.Contains(opt, "Date of birth (optional)") {
+		t.Errorf("optional field:\n%s", opt)
+	}
+	req := renderFlow(t, "sbk_details", map[string]any{"token": "x", "steps": []any{}, "birth": true, "birth_required": true,
+		"form_note": "Please keep personal details out of the notes."})
+	if !strings.Contains(req, `type="date" name="birth_date" required`) || strings.Contains(req, "Date of birth (optional)") || !strings.Contains(req, "personal details") {
+		t.Errorf("required field:\n%s", req)
 	}
 }

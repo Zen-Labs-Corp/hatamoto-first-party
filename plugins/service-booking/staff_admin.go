@@ -58,7 +58,7 @@ func validEmail(e string) bool {
 
 const staffListSQL = `SELECT jsonb_build_object('staff', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id', s.id, 'name', s.name, 'email', s.email, 'linked', s.entry_id IS NOT NULL, 'active', s.active,
-   'bookable', s.bookable, 'role', s.role, 'sort', s.sort,
+   'bookable', s.bookable, 'role', s.role, 'sort', s.sort, 'has_video_link', s.video_link IS NOT NULL,
    'hours', COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday', h.weekday, 'start_minute', h.start_minute,
        'end_minute', h.end_minute) ORDER BY h.weekday, h.start_minute)
      FROM sbk_hours h WHERE h.staff_id = s.id), '[]'::jsonb),
@@ -87,16 +87,18 @@ type staffService struct {
 }
 
 type staffView struct {
-	ID       int64          `json:"id"`
-	Name     string         `json:"name"`
-	Email    string         `json:"email"`
-	Role     string         `json:"role"`
-	Sort     int            `json:"sort"`
-	Linked   bool           `json:"linked"`
-	Active   bool           `json:"active"`
-	Bookable bool           `json:"bookable"`
-	Hours    []hoursSpan    `json:"hours"`
-	Services []staffService `json:"services"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Role     string `json:"role"`
+	Sort     int    `json:"sort"`
+	Linked   bool   `json:"linked"`
+	Active   bool   `json:"active"`
+	Bookable bool   `json:"bookable"`
+	// HasVideoLink says a link is stored; the link itself is never returned.
+	HasVideoLink bool           `json:"has_video_link"`
+	Hours        []hoursSpan    `json:"hours"`
+	Services     []staffService `json:"services"`
 }
 
 // serveStaffList is GET /admin/staff for owner and editor: every person with
@@ -138,6 +140,8 @@ type staffRowIn struct {
 	Name     *string `json:"name"`
 	Email    *string `json:"email"`
 	Bookable *bool   `json:"bookable"`
+	// VideoLink: absent = unchanged, "" = remove, else an https link.
+	VideoLink *string `json:"video_link"`
 }
 
 // serveStaffWrite is POST /admin/staff, owner only. Save creates a person
@@ -173,6 +177,13 @@ func serveStaffWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		email = e
 	}
+	var video string
+	if row.VideoLink != nil {
+		video = strings.TrimSpace(*row.VideoLink)
+		if video != "" && (!httpsURL(video)) {
+			return failReply(http.StatusBadRequest, "Enter an https video link (up to 500 characters).")
+		}
+	}
 	var bookable any
 	if row.Bookable != nil {
 		bookable = *row.Bookable
@@ -201,7 +212,36 @@ SELECT jsonb_build_object('id', (SELECT id FROM u))`, &out, row.ID, name, email,
 	if out.ID == nil {
 		return failReply(http.StatusNotFound, "not found")
 	}
+	if row.VideoLink != nil {
+		if res := storeVideoLink(*out.ID, video); res != nil {
+			return *res
+		}
+	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *out.ID})
+}
+
+// storeVideoLink seals a person's video link and stores it; an empty link
+// clears it. It returns a reply only on failure and never stores the plain
+// text.
+func storeVideoLink(id int64, link string) *sdk.HTTPResponse {
+	sealed, err := sealStaff(id, link)
+	if err != nil {
+		out := failReply(http.StatusServiceUnavailable, "Could not store the video link; try again.")
+		return &out
+	}
+	var arg any
+	if sealed != "" {
+		arg = sealed
+	}
+	var res struct {
+		ID *int64 `json:"id"`
+	}
+	if err := dbJSON(`WITH u AS (UPDATE sbk_staff SET video_link = $2::text, updated_at = now() WHERE id = $1::bigint RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM u))`, &res, id, arg); err != nil {
+		out := failReply(http.StatusServiceUnavailable, "Could not store the video link; try again.")
+		return &out
+	}
+	return nil
 }
 
 // retireStaff deactivates a person without a team page. Bookings point at

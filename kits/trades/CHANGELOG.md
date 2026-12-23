@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+service-booking 0.3.0: video appointments, discreet messages, a form link, date of birth and team credential fields (all off by default). Needs a host with SDK 0.36.
+
 ## 0.1.1
 
 The header button reads "Get a quote" and leads to the quote request page (hearth `header_cta_label` and

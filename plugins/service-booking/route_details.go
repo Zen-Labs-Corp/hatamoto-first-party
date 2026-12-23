@@ -65,15 +65,21 @@ func (p publicPost) confirmedAt() sdk.HTTPResponse {
 // keeping the services of its lines.
 func (p publicPost) goneAt(step string) sdk.HTTPResponse {
 	var services []string
+	video := false
 	if h := p.Lookup.Hold; h != nil {
 		for _, it := range h.Items {
 			if it.Kind == itemKindTest {
 				continue
 			}
 			services = append(services, it.ServiceID)
+			video = video || it.Mode == modeVideo
 		}
 	}
-	return see303(pathSlots, holdQuery(services, "", "", step))
+	q := holdQuery(services, "", "", step)
+	if video {
+		q.Set(qMode, modeVideo)
+	}
+	return see303(pathSlots, q)
 }
 
 func (p publicPost) backToDetails(step string) sdk.HTTPResponse {
@@ -113,6 +119,27 @@ func guestFrom(v url.Values, needPolicy bool) (guestIn, bool) {
 	return g, false
 }
 
+// birthFrom reads the birth date of the details form. mode is the
+// ask_birth_date setting: with "off" the field is ignored. step is "" when the
+// value is fine (it may be empty unless required), else the step to go back to.
+func birthFrom(v url.Values, mode string, today time.Time) (date, step string) {
+	if mode == "off" {
+		return "", ""
+	}
+	raw := formValue(v, "birth_date")
+	if raw == "" {
+		if mode == "required" {
+			return "", stepBirth
+		}
+		return "", ""
+	}
+	d, err := time.Parse("2006-01-02", raw)
+	if err != nil || d.Year() < 1900 || d.After(today) {
+		return "", stepBadDate
+	}
+	return raw, ""
+}
+
 // serveDetails is POST /book/details: the client's details on a live hold.
 // It adds the test visit when the rule needs one and writes the held booking
 // with the payment plan the server computed from the hold. A visit with no
@@ -145,8 +172,14 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return p.backToDetails(stepFix)
 	}
-	if step, err := ensureTest(p, hold, set, g.Email); err != nil {
+	var step string
+	if g.BirthDate, step = birthFrom(p.V, set.AskBirthDate, now().UTC()); step != "" {
+		return p.backToDetails(step)
+	}
+	if step, first, err := ensureTest(p, hold, set, g.Email); err != nil {
 		return formError(http.StatusServiceUnavailable)
+	} else if step == stepFirst {
+		return see303(pathSlots, holdQuery([]string{first}, "", "", stepFirst))
 	} else if step != "" {
 		return p.backToDetails(step)
 	}
@@ -175,6 +208,9 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if saved.ID == nil {
 		return p.goneAt(stepGone)
 	}
+	if !saved.Repeat && g.BirthDate != "" && saved.ClientID > 0 {
+		keepBirth(saved.ClientID, g.Name, g.BirthDate)
+	}
 	paid := plan.paid()
 	if saved.Repeat { // the booking written first decides, not a rule changed since
 		paid = p.Lookup.Booking != nil && p.Lookup.Booking.PaymentMode != "none"
@@ -198,27 +234,29 @@ func lineServiceIDs(items []holdItem) []string {
 // ensureTest applies the test visit rule (contract section 10) to the hold
 // before the booking is written. step is "" when the hold is fine as it is,
 // or the step to send the client back to. A valid pass record for the email
-// skips the test even when a time was picked.
-func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step string, err error) {
+// skips the test even when a time was picked. For a follow-up that is
+// only_after there is no test time to pick: without a record the step is
+// stepFirst and first the prerequisite service to book.
+func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step, first string, err error) {
 	var ids []string
 	for _, it := range hold.Items {
 		if it.Kind == itemKindTest {
-			return "", nil // the test is in the hold already (a repeated post)
+			return "", "", nil // the test is in the hold already (a repeated post)
 		}
 		ids = append(ids, it.ServiceID)
 	}
 	if len(ids) == 0 {
-		return stepGone, nil
+		return stepGone, "", nil
 	}
-	first, perr := time.Parse(time.RFC3339, hold.Items[0].StartsAt)
+	startAt, perr := time.Parse(time.RFC3339, hold.Items[0].StartsAt)
 	if perr != nil {
-		return stepGone, nil
+		return stepGone, "", nil
 	}
-	l := first.In(set.Loc)
+	l := startAt.In(set.Loc)
 	from := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, set.Loc)
 	a, err := readAvailability(ids, 0, from, from.AddDate(0, 0, 2), 0)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	svc := map[string]availService{}
 	for _, s := range a.Services {
@@ -226,33 +264,40 @@ func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step
 	}
 	n := needsTest(hold.Items, svc, set)
 	if n == nil {
-		return "", nil
+		return "", "", nil
+	}
+	if n.OnlyAfter {
+		ok, err := hasRecord(email, n.ServiceID, n.Day(set.Loc), n.ValidDays)
+		if err != nil || ok {
+			return "", "", err
+		}
+		return stepFirst, n.ServiceID, nil
 	}
 	valid, err := hasValidTest(email, n.ServiceID, n.Day(set.Loc), n.ValidDays)
 	if err != nil || valid {
-		return "", err
+		return "", "", err
 	}
 	start, terr := time.Parse(time.RFC3339, formValue(p.V, "test_start"))
 	if terr != nil {
-		return stepTest, nil // no record found and no time picked: pick one
+		return stepTest, "", nil // no record found and no time picked: pick one
 	}
 	slot, ok, err := testSlotAt(*n, set, start.UTC())
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !ok {
-		return stepTest, nil
+		return stepTest, "", nil
 	}
 	added, err := addTestToHold(hold.ID, slot)
 	switch {
 	case isLostRace(err):
-		return stepTest, nil // the time was taken meanwhile
+		return stepTest, "", nil // the time was taken meanwhile
 	case err != nil:
-		return "", err
+		return "", "", err
 	case !added:
-		return stepGone, nil
+		return stepGone, "", nil
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // serveConfirm is POST /book/confirm: confirm the held booking of a hold
@@ -307,4 +352,17 @@ func (p publicPost) confirmByVoucher(b *bookingRef) sdk.HTTPResponse {
 		return p.backToDetails(stepVoucherChanged)
 	}
 	return p.afterConfirm(out, err)
+}
+
+// keepBirth seals the birth date and stores it for a client that has none yet
+// and whose stored name is the typed one (case-insensitive): a client found by
+// email alone is never given a date typed for another person.
+// It fails open: a seal or database error leaves the booking as made, and
+// nothing is logged (the value is never in a log line).
+func keepBirth(clientID int64, name, birth string) {
+	sealed, err := sealClient(clientID, sealBirth, birth)
+	if err != nil || sealed == "" {
+		return
+	}
+	_ = dbExec(`UPDATE sbk_clients SET birth_date = $2::text WHERE id = $1::bigint AND birth_date IS NULL AND lower(btrim(name)) = lower(btrim($3::text))`, clientID, sealed, name)
 }

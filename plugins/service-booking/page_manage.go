@@ -19,6 +19,7 @@ var manageMessages = map[string]struct {
 	stepPast:      {"This visit has already started, so it can no longer be changed online. Please call us.", true},
 	stepGone:      {"That change could not be made: this booking is no longer on.", true},
 	stepTaken:     {"That time is no longer free. Please pick another.", true},
+	stepFirst:     {"Follow-ups are for people who have had an assessment with us. That day is too long after yours; please pick an earlier one.", true},
 	stepTest:      {"That time is too soon after your test visit. Please pick a later one.", true},
 }
 
@@ -130,7 +131,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	step, date := p.Query[qStep], p.Query[qDate]
 	start := b.start()
-	c := map[string]any{"services": b.serviceNames(), "when": b.whenText(set.Loc), "token": tok}
+	c := map[string]any{"services": serviceLabel(set, b), "when": b.whenText(set.Loc), "token": tok}
 	c["heading"] = "My booking"
 	if name := firstName(b.ClientName); name != "" {
 		c["heading"] = "My booking, " + name
@@ -143,7 +144,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {
-		tests = append(tests, map[string]any{"name": t.Name, "when": whenText(parseUTC(t.StartsAt), set.Loc)})
+		tests = append(tests, map[string]any{"name": testLabel(set, b, t), "when": whenText(parseUTC(t.StartsAt), set.Loc)})
 	}
 	if len(tests) > 0 {
 		c["tests"] = tests
@@ -166,6 +167,12 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	if !start.After(now()) {
 		c["message"], c["failed"] = manageMessages[stepPast].Text, true
 		return placeBlock(p, "sbk_manage", c)
+	}
+	if link := videoLinkOf(b); link != "" {
+		c["video_link"] = link
+	}
+	if link := pageFormLink(set, b); link != "" {
+		c["form_link"], c["form_skip"] = link, true
 	}
 	window := inWindow(start, set)
 	hours := strconv.FormatInt(set.CancelWindowHours, 10)
@@ -197,7 +204,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 			c["deposit_note"] = b.depositIfCancelled(window)
 		}
 		c["back_href"] = manageHrefTo(tok, "", "")
-	case !window && (step == stepMove || step == stepTaken || step == stepTest):
+	case !window && (step == stepMove || step == stepTaken || step == stepTest || step == stepFirst):
 		g, err := moveGrid(b, set, date, tok)
 		if err != nil {
 			return notice(p, set, "error", "", "")
@@ -236,7 +243,7 @@ func moveGrid(b *flowBooking, set settings, date, tok string) (slotGrid, error) 
 	if !avail.complete(len(b.Items)) {
 		return slotGrid{Date: start.Format(dateLayout)}, nil
 	}
-	in := avail.input(set, b.StaffID)
+	in := avail.input(set, b.StaffID, bookingMode(b.Mode))
 	g := buildGrid(in, set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
 		return manageHrefTo(tok, stepMove, day)
 	})

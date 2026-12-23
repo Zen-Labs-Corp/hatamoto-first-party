@@ -25,7 +25,7 @@ const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
+  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow, modeRules,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status", "vouchers"]);
@@ -77,6 +77,7 @@ assert.equal(dateLabel("2026-12-11"), "Fri 11 Dec");
 // item labels
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Blow-dry \u00b7 Room 1" }), "Ana \u00b7 Blow-dry \u00b7 Room 1");
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "" }), "Ana");
+assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Consult", mode: "video" }), "Ana \u00b7 Consult \u00b7 Video");
 assert.equal(itemLabel({ kind: "booking", label: "Ana", detail: "Survey", window: "8-12", postcode: "KF1 4RD" }),
   "Ana \u00b7 8-12 \u00b7 KF1 4RD \u00b7 Survey");
 const dayWin = { start: "08:00", end: "18:00" };
@@ -329,3 +330,12 @@ console.log("ui/app_test.js ok");
 assert.deepEqual(visitRules("at_business", [{ label: "x", start: "08:00", end: "12:00" }]), { location: "at_business", arrival_windows: [] });
 assert.deepEqual(visitRules("at_customer", [{ label: " Morning ", start: "08:00 ", end: "12:00" }]),
   { location: "at_customer", arrival_windows: [{ label: "Morning", start: "08:00", end: "12:00" }] });
+
+// The video link is write-only: sent when typed or removed, absent otherwise.
+assert.deepEqual(staffRow({ id: 3 }, "a@x.test", true, "", false), { id: 3, email: "a@x.test", bookable: true });
+assert.deepEqual(staffRow({ id: 3 }, "a@x.test", true, "https://meet.example/r", false), { id: 3, email: "a@x.test", bookable: true, video_link: "https://meet.example/r" });
+assert.deepEqual(staffRow({ id: 3 }, "", false, "https://meet.example/r", true), { id: 3, email: "", bookable: false, video_link: "" });
+
+// A service save carries how it is held, the form slug and the prerequisite rule.
+assert.deepEqual(modeRules("video", " first-visit ", "only_after"), { mode: "video", intake_form: "first-visit", requires_mode: "only_after" });
+assert.deepEqual(modeRules("in_person", "", "offer"), { mode: "in_person", intake_form: "", requires_mode: "offer" });

@@ -70,10 +70,14 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	services, servicesOK := formServices(v)
 	staffText, date := formValue(v, qStaff), formValue(v, qDate)
 	postcode := "" // set for a visit at the customer's address: kept on the way back
+	askedVideo := formValue(v, qMode) == modeVideo
 	back := func(step string) sdk.HTTPResponse {
 		q := holdQuery(services, staffText, date, step)
 		if postcode != "" {
 			q.Set(qPostcode, postcode)
+		}
+		if askedVideo {
+			q.Set(qMode, modeVideo)
 		}
 		return see303(pathSlots, q)
 	}
@@ -144,7 +148,11 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if customer != (windowText != "") || customer && len(services) > 1 {
 		return back(stepGone) // a start for a visit at the address, or a window for one at the business
 	}
-	in := avail.input(set, staffID)
+	mode, modeOK := holdMode(avail.Services, formValue(v, qMode))
+	if !modeOK {
+		return back(stepGone)
+	}
+	in := avail.input(set, staffID, mode)
 	var candidates []slots.Slot
 	var visit *holdVisitData
 	tries := holdTries
@@ -169,7 +177,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if err != nil {
 			return formError(http.StatusServiceUnavailable)
 		}
-		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes, visit)
+		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes, visit, mode)
 		switch {
 		case isFormTokenUsed(err):
 			return back(stepUsed) // one hold per page view

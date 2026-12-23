@@ -8,7 +8,16 @@ import (
 	"hatamoto.dev/sdk/guest"
 )
 
-func init() { guest.OnFilter(sdk.JSONLDEnrich, enrichService) }
+func init() { guest.OnFilter(sdk.JSONLDEnrich, enrichEntity) }
+
+// enrichEntity is the filter: a service entry goes to enrichService and a team
+// member entry to enrichTeam; every other entity returns before any host call.
+func enrichEntity(d sdk.JSONLDDoc) (sdk.JSONLDDoc, error) {
+	if d.Entity.SchemaSlug == staffSchema {
+		return enrichTeam(d)
+	}
+	return enrichService(d)
+}
 
 // genericTypes are the @types of a document that may become a Service.
 var genericTypes = map[string]bool{"": true, "Thing": true, "WebPage": true, "CreativeWork": true}
@@ -56,6 +65,69 @@ func enrichService(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	}
 	if offer := serviceOffer(f, to, hasTo, cur, base, d.Entity.ID); offer != nil {
 		add("offers", offer)
+	}
+	d.Doc = doc
+	return d, nil
+}
+
+// maxLanguages is how many languages of a team member are printed.
+const maxLanguages = 10
+
+// enrichTeam fills the gaps of a team member entry's document from its
+// attributes: jobTitle (profession), knowsLanguage (languages) and a
+// hasCredential (regulator, registration number and register link) when both
+// the regulator and the number are set. A key the document has is never
+// changed, nor are @type and @id; any problem returns the document as it came.
+func enrichTeam(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
+	defer func() {
+		if recover() != nil {
+			out, err = d, nil
+		}
+	}()
+	if !serviceIDPattern.MatchString(d.Entity.ID) {
+		return d, nil
+	}
+	var e entry
+	if callHost(sdk.FnEntitiesGet, map[string]any{"id": d.Entity.ID}, &e) != nil {
+		return d, nil
+	}
+	doc := make(map[string]any, len(d.Doc)+3)
+	for k, v := range d.Doc {
+		doc[k] = v
+	}
+	add := func(key string, v any) {
+		if _, exists := doc[key]; !exists {
+			doc[key] = v
+		}
+	}
+	text := func(key string) string {
+		v, _ := e.Attributes[key].(string)
+		return strings.TrimSpace(v)
+	}
+	if v := text("profession"); v != "" {
+		add("jobTitle", v)
+	}
+	var langs []string
+	raw, _ := e.Attributes["languages"].([]any)
+	for _, l := range raw {
+		if s, _ := l.(string); strings.TrimSpace(s) != "" && len(langs) < maxLanguages {
+			langs = append(langs, strings.TrimSpace(s))
+		}
+	}
+	if len(langs) > 0 {
+		add("knowsLanguage", langs)
+	}
+	if reg, num := text("regulator"), text("registration_number"); reg != "" && num != "" {
+		cred := map[string]any{
+			"@type":              "EducationalOccupationalCredential",
+			"credentialCategory": "license",
+			"recognizedBy":       map[string]any{"@type": "Organization", "name": reg},
+			"identifier":         num,
+		}
+		if u := text("register_url"); isAbsoluteURL(u) {
+			cred["url"] = u
+		}
+		add("hasCredential", cred)
 	}
 	d.Doc = doc
 	return d, nil

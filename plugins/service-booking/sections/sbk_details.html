@@ -11,7 +11,9 @@
 <p><label>Name <input type="text" name="name" maxlength="100" autocomplete="name" required></label></p>
 <p><label>Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label></p>
 <p><label>Mobile (optional) <input type="tel" name="phone" maxlength="40" autocomplete="tel"></label></p>
-{{with $c.test}}<fieldset>
+{{if $c.birth}}<p><label for="sbk-birth">Date of birth{{if not $c.birth_required}} (optional){{end}}</label>{{if $c.birth_required}}<input id="sbk-birth" type="date" name="birth_date" required>{{else}}<input id="sbk-birth" type="date" name="birth_date">{{end}}</p>
+{{end}}{{with $c.form_note}}<p>{{.}}</p>
+{{end}}{{with $c.test}}<fieldset>
 <legend>{{.rule}}</legend>
 {{range .times}}<div class="sbk-slot"><label><input type="radio" name="test_start" value="{{.value}}"> {{.label}}</label></div>
 {{end}}{{with .none}}<p>{{.}}</p>

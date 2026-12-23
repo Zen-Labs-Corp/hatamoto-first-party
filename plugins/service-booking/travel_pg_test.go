@@ -168,7 +168,7 @@ func TestAvailabilityInputTravel(t *testing.T) {
 	}}
 	set := defaultSettings()
 	set.TravelMinutes = 45
-	in := a.input(set, 0)
+	in := a.input(set, 0, modeInPerson)
 	for i, want := range []int{45, 0, 0} {
 		if got := in.Services[i].TravelMin; got != want {
 			t.Errorf("%s: TravelMin = %d, want %d", in.Services[i].ID, got, want)

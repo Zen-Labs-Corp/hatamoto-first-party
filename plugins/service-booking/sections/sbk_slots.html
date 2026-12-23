@@ -31,6 +31,11 @@
 {{end}}<button type="submit">Next</button>
 </form>
 {{end}}{{else}}{{with $c.coverage}}<p class="sbk-coverage">{{.}}</p>
+{{end}}{{with $c.modes}}<nav aria-label="How">
+<p>How
+{{range .}}{{if .current}}<strong><a href="{{.href}}" aria-current="true">{{.name}}</a></strong>{{else}}<a href="{{.href}}">{{.name}}</a>{{end}}
+{{end}}</p>
+</nav>
 {{end}}<nav aria-label="With">
 <p>With
 {{range $c.people}}{{if .current}}<strong><a href="{{.href}}" aria-current="true">{{.name}}</a></strong>{{else}}<a href="{{.href}}">{{.name}}</a>{{end}}
@@ -42,6 +47,7 @@
 {{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
 </nav>
 {{with $c.rule_note}}<p>{{.}}</p>{{end}}
+{{with $c.video_note}}<p>{{.}}</p>{{end}}
 {{if or $c.windows $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
 {{if $c.windows}}<legend>Arrival on {{with $c.day_label}}{{.}}{{else}}{{$c.date}}{{end}}</legend>
@@ -60,6 +66,7 @@
 {{end}}{{end}}
 {{range $c.service_ids}}<input type="hidden" name="service" value="{{.}}">
 {{end}}{{with $c.staff}}<input type="hidden" name="staff" value="{{.}}">
+{{end}}{{with $c.mode}}<input type="hidden" name="mode" value="{{.}}">
 {{end}}<input type="hidden" name="date" value="{{$c.date}}">
 <input type="hidden" name="ft" value="{{$c.ft}}">
 <div hidden><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>

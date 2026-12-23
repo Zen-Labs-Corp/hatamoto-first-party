@@ -83,13 +83,18 @@ func serveDeskMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !avail.complete(len(b.Items)) {
 		return failReply(http.StatusConflict, "a service or person of this visit is no longer bookable")
 	}
-	candidates := slots.At(avail.input(set, b.StaffID), start)
+	candidates := slots.At(avail.input(set, b.StaffID, bookingMode(b.Mode)), start)
 	if len(candidates) == 0 {
 		return failReply(http.StatusConflict, "that time is taken")
 	}
 	slot := candidates[0]
 	if start.Before(b.testFloor(avail.Services, set)) {
 		return failReply(http.StatusConflict, "too close to the test visit")
+	}
+	if lapsed, err := recordLapsed(b.ID, avail.Services, set, slot.Start); err != nil {
+		return unavailable()
+	} else if lapsed {
+		return failReply(http.StatusConflict, "the client has no valid record of the first appointment on that day")
 	}
 	if slot.Start.Equal(b.start()) {
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "moved": false})

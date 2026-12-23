@@ -23,7 +23,7 @@ func mustDay(t *testing.T, d string) time.Time {
 func firstSlotAt(t *testing.T, a availability, set settings, start string) slots.Slot {
 	t.Helper()
 	at, _ := time.Parse(time.RFC3339, start)
-	got := slots.At(a.input(set, 1), at)
+	got := slots.At(a.input(set, 1, modeInPerson), at)
 	if len(got) == 0 {
 		t.Fatalf("no slot at %s", start)
 	}

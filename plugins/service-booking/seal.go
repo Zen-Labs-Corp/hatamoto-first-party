@@ -16,6 +16,10 @@ import (
 const (
 	sealNote = "note"
 	sealTest = "test"
+	// sealBirth is the field half of a client's birth date context.
+	sealBirth = "birth_date"
+	// sealVideo is the field half of a person's video link context.
+	sealVideo = "video_link"
 )
 
 // clientSealContext is client:<id>:<field>. It is built from the row id only,
@@ -28,10 +32,40 @@ func clientSealContext(clientID int64, field string) string {
 // without a host call: the host refuses an empty plaintext, and there is
 // nothing to protect.
 func sealClient(clientID int64, field, plain string) (string, error) {
+	return sealWith(clientSealContext(clientID, field), plain)
+}
+
+// openClient opens a sealed value with the row's own context. Only the client
+// record route and the form link builder call it, never a list, an export or a
+// page. Any failure (no sealing on this host, a changed key, another row's
+// value) answers false.
+func openClient(clientID int64, field, sealed string) (string, bool) {
+	return openWith(clientSealContext(clientID, field), sealed)
+}
+
+// staffSealContext is staff:<id>:video_link.
+func staffSealContext(staffID int64) string {
+	return "staff:" + strconv.FormatInt(staffID, 10) + ":" + sealVideo
+}
+
+// sealStaff seals a person's video link; an empty value returns "" without a
+// host call.
+func sealStaff(staffID int64, plain string) (string, error) {
+	return sealWith(staffSealContext(staffID), plain)
+}
+
+// openStaff opens a person's video link. Only the confirmed page, the manage
+// page and the confirmation and reminder mails call it. Any failure answers
+// false and the caller leaves the link out.
+func openStaff(staffID int64, sealed string) (string, bool) {
+	return openWith(staffSealContext(staffID), sealed)
+}
+
+// sealWith seals plain under ctx.
+func sealWith(ctx, plain string) (string, error) {
 	if plain == "" {
 		return "", nil
 	}
-	ctx := clientSealContext(clientID, field)
 	if !sdk.ValidSealContext(ctx) {
 		return "", errors.New("seal context refused")
 	}
@@ -48,14 +82,12 @@ func sealClient(clientID int64, field, plain string) (string, error) {
 	return res.Sealed, nil
 }
 
-// openClient opens a sealed value with the row's own context. Only the client
-// record route calls it, never a list, an export or a page. Any failure (no
-// sealing on this host, a changed key, another row's value) answers false.
-func openClient(clientID int64, field, sealed string) (string, bool) {
+// openWith opens sealed under ctx; an empty value opens to "" without a host
+// call.
+func openWith(ctx, sealed string) (string, bool) {
 	if sealed == "" {
 		return "", true
 	}
-	ctx := clientSealContext(clientID, field)
 	if !sdk.ValidSealContext(ctx) {
 		return "", false
 	}

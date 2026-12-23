@@ -48,6 +48,11 @@ type settings struct {
 	AfterVisitEmail bool   `json:"after_visit_email"` // default off
 	ReviewURL       string `json:"review_url"`        // https only, up to 500; "" = none
 
+	DiscreetMessages bool   `json:"discreet_messages"` // default off
+	AskBirthDate     string `json:"ask_birth_date"`    // off, optional or required
+	IntakeLinkKey    string `json:"intake_link_key"`   // pik1_ key; never logged, never returned
+	AcceptingNew     bool   `json:"accepting_new"`     // default on
+
 	// Loc is Timezone loaded; UTC when the name is unknown.
 	Loc *time.Location `json:"-"`
 	// BadTimezone is the configured name that did not load ("" when fine).
@@ -64,6 +69,7 @@ func defaultSettings() settings {
 		VoucherValidityMonths: 60, VoucherAmounts: "25,50,100", VoucherMin: 10, VoucherMax: 500,
 		RetentionVoucherYears: 6,
 		AreaType:              "service-area", TravelMinutes: 30,
+		AskBirthDate: "off", AcceptingNew: true,
 	}
 }
 
@@ -141,6 +147,12 @@ func (s *settings) normalize() {
 	if !httpsURL(s.ReviewURL) {
 		s.ReviewURL = ""
 	}
+	if s.AskBirthDate != "off" && s.AskBirthDate != "optional" && s.AskBirthDate != "required" {
+		s.AskBirthDate = d.AskBirthDate
+	}
+	if !intakeKeyRe.MatchString(s.IntakeLinkKey) {
+		s.IntakeLinkKey = ""
+	}
 }
 
 // httpsURL reports an absolute https URL of up to 500 bytes with a host.
@@ -155,6 +167,7 @@ func httpsURL(v string) bool {
 var (
 	voucherPrefixRe  = regexp.MustCompile(`^[A-Z]{0,4}$`)
 	areaTypeRe       = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	intakeKeyRe      = regexp.MustCompile(`^$|^pik1_[A-Za-z0-9_-]{43}$`)
 	voucherAmountsRe = regexp.MustCompile(`^[0-9]{1,5}(,[0-9]{1,5}){0,7}$`)
 )
 

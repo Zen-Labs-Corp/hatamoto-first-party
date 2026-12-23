@@ -50,6 +50,7 @@ func lookupHold(secret string) (holdLookup, error) {
 type guestIn struct {
 	Name, Email, Phone string
 	OptIn              bool
+	BirthDate          string // YYYY-MM-DD or ""; sealed after the booking is written, never an SQL argument
 }
 
 // detailsSQL writes the client and the held booking (with the test as its own
@@ -66,12 +67,13 @@ type guestIn struct {
 // (planPayment); a paid plan leaves policy_accepted_at (and fee_agreed_at) to
 // the pay step, which carries the tick. The hold's visit data (a visit at the
 // customer's address) is copied to the booking: location, address, postcode,
-// access notes and the arrival window.
+// access notes and the arrival window. The booking's mode is video when a
+// line of the hold says so (the hold's items carry it, never the form).
 const detailsSQL = `WITH h AS (SELECT id, items, visit FROM sbk_holds WHERE id = $1::bigint AND expires_at > now() FOR UPDATE),
  old AS (SELECT id FROM sbk_bookings WHERE hold_id = $1::bigint),
  fresh AS (SELECT h.id, h.items, h.visit FROM h WHERE NOT EXISTS (SELECT 1 FROM old)),
  li AS (SELECT x.* FROM fresh, jsonb_to_recordset(fresh.items) AS x(kind text, service_id text, name text, staff_id bigint,
-   resource_id bigint, starts_at timestamptz, ends_at timestamptz, minutes int, buffer int, price_cents bigint, travel int)),
+   resource_id bigint, starts_at timestamptz, ends_at timestamptz, minutes int, buffer int, price_cents bigint, travel int, mode text)),
  svc AS (SELECT * FROM li WHERE kind = 'service'),
  tst AS (SELECT * FROM li WHERE kind = 'test'),
  ex AS (SELECT id FROM sbk_clients WHERE $6::text <> '' AND lower(email) = lower($6::text) ORDER BY id LIMIT 1),
@@ -81,7 +83,7 @@ const detailsSQL = `WITH h AS (SELECT id, items, visit FROM sbk_holds WHERE id =
  tid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM bid WHERE EXISTS (SELECT 1 FROM tst)),
  b AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
      paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at, guest_name, noshow_fee_cents,
-     location, address, postcode, access_notes, window_starts_at, window_ends_at)
+     location, address, postcode, access_notes, window_starts_at, window_ends_at, mode)
    SELECT bid.id, $2::text, COALESCE((SELECT id FROM ex), (SELECT id FROM cl)), (SELECT min(staff_id) FROM svc), 'held',
      (SELECT min(starts_at) FROM svc), (SELECT max(ends_at) FROM svc), 'online', $10::text, $11::bigint, 0, 0, 0,
      (SELECT COALESCE(sum(price_cents), 0) FROM svc), $9::text, 'online', $3::text, $1::bigint,
@@ -89,7 +91,8 @@ const detailsSQL = `WITH h AS (SELECT id, items, visit FROM sbk_holds WHERE id =
      CASE WHEN (SELECT visit FROM fresh) IS NULL THEN 'at_business' ELSE 'at_customer' END,
      COALESCE((SELECT visit->>'address' FROM fresh), ''), COALESCE((SELECT visit->>'postcode' FROM fresh), ''),
      COALESCE((SELECT visit->>'access_notes' FROM fresh), ''),
-     (SELECT (visit->>'window_start')::timestamptz FROM fresh), (SELECT (visit->>'window_end')::timestamptz FROM fresh)
+     (SELECT (visit->>'window_start')::timestamptz FROM fresh), (SELECT (visit->>'window_end')::timestamptz FROM fresh),
+     CASE WHEN EXISTS (SELECT 1 FROM svc WHERE mode = 'video') THEN 'video' ELSE 'in_person' END
    FROM bid RETURNING id),
  t AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
      paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, parent_booking_id)
@@ -104,11 +107,12 @@ const detailsSQL = `WITH h AS (SELECT id, items, visit FROM sbk_holds WHERE id =
      s.minutes, s.buffer, s.price_cents, COALESCE(s.travel, 0) FROM tst s
    RETURNING 1)
 SELECT jsonb_build_object('id', COALESCE((SELECT id FROM b), (SELECT id FROM old)), 'repeat', EXISTS (SELECT 1 FROM old),
-  'items', (SELECT count(*) FROM i))`
+  'items', (SELECT count(*) FROM i), 'client_id', COALESCE((SELECT id FROM ex), (SELECT id FROM cl), 0))`
 
 type detailsOut struct {
-	ID     *int64 `json:"id"`
-	Repeat bool   `json:"repeat"`
+	ID       *int64 `json:"id"`
+	Repeat   bool   `json:"repeat"`
+	ClientID int64  `json:"client_id"`
 }
 
 // saveDetails writes the held booking of a hold. The two constraint errors

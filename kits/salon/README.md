@@ -3,7 +3,7 @@
 Sets a site up for a hair salon, barbershop, beauty salon or day spa: a service menu, team pages,
 online booking with deposits and gift vouchers with the `service-booking` plugin, plus `reviews`,
 `social-feeds`, `popups`, `form-alerts` and `subscriber-sync`, the `ikigai` theme, 16 pages and a
-header and a footer menu. It needs Hatamoto v1.5.1 or newer (`sdk ^0.30`) and `ikigai` 0.2 or newer.
+header and a footer menu. It needs a Hatamoto release that reports SDK 0.36 or newer (`sdk ^0.36`) and `ikigai` 0.2 or newer.
 Plugin details: [service-booking](../../plugins/service-booking/README.md),
 [reviews](../../plugins/reviews/README.md), [social-feeds](../../plugins/social-feeds/README.md),
 [popups](../../plugins/popups/README.md), [form-alerts](../../plugins/form-alerts/README.md),

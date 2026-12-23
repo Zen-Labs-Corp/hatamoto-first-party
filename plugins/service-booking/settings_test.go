@@ -187,6 +187,40 @@ func TestSettingsVisitClamps(t *testing.T) {
 	}
 }
 
+func TestSettingsModeDefaults(t *testing.T) {
+	newFakeHost(t)
+	s := loadSettings()
+	if s.DiscreetMessages || s.AskBirthDate != "off" || s.IntakeLinkKey != "" || !s.AcceptingNew {
+		t.Errorf("defaults = %+v", s)
+	}
+}
+
+func TestSettingsModeNormalize(t *testing.T) {
+	key := "pik1_" + strings.Repeat("A", 43)
+	cases := []struct {
+		name, json string
+		ok         func(settings) bool
+	}{
+		{"discreet on", `{"discreet_messages":true}`, func(s settings) bool { return s.DiscreetMessages }},
+		{"birth optional", `{"ask_birth_date":"optional"}`, func(s settings) bool { return s.AskBirthDate == "optional" }},
+		{"birth required", `{"ask_birth_date":"required"}`, func(s settings) bool { return s.AskBirthDate == "required" }},
+		{"birth unknown", `{"ask_birth_date":"always"}`, func(s settings) bool { return s.AskBirthDate == "off" }},
+		{"key ok", `{"intake_link_key":"` + key + `"}`, func(s settings) bool { return s.IntakeLinkKey == key }},
+		{"key short", `{"intake_link_key":"pik1_abc"}`, func(s settings) bool { return s.IntakeLinkKey == "" }},
+		{"key wrong prefix", `{"intake_link_key":"sk_` + strings.Repeat("A", 45) + `"}`, func(s settings) bool { return s.IntakeLinkKey == "" }},
+		{"accepting off", `{"accepting_new":false}`, func(s settings) bool { return !s.AcceptingNew }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFakeHost(t)
+			h.settings = c.json
+			if s := loadSettings(); !c.ok(s) {
+				t.Errorf("%s -> %+v", c.json, s)
+			}
+		})
+	}
+}
+
 func TestVoucherSettings(t *testing.T) {
 	h := newFakeHost(t)
 	s := loadSettings()

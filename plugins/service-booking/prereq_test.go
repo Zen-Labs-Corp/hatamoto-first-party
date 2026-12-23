@@ -57,3 +57,22 @@ func TestPrereqSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, hasValidTestSQL)
 	assertGuardWords(t, holdAddTestSQL)
 }
+
+func TestNeedsTestOnlyAfter(t *testing.T) {
+	svc := map[string]availService{
+		"first":  {ID: "first", RequiresServiceID: "patch", RequiresMode: requiresOnlyAfter},
+		"offer":  {ID: "offer", RequiresServiceID: "patch", RequiresMode: requiresOffer},
+		"legacy": {ID: "legacy", RequiresServiceID: "patch"},
+	}
+	for id, want := range map[string]bool{"first": true, "offer": false, "legacy": false} {
+		items := []holdItem{{Kind: "service", ServiceID: id, StartsAt: "2027-01-15T10:00:00Z"}}
+		if n := needsTest(items, svc, defaultSettings()); n == nil || n.OnlyAfter != want {
+			t.Errorf("%s: %+v, want OnlyAfter %v", id, n, want)
+		}
+	}
+}
+
+func TestHasRecordSQLGuardWords(t *testing.T) {
+	assertGuardWords(t, hasRecordSQL)
+	assertGuardWords(t, bookingEmailSQL)
+}

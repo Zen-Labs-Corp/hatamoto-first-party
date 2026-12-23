@@ -11,9 +11,11 @@ import (
 // detailsProblems are the messages of the step a redirect back to the details
 // page asks for.
 var detailsProblems = map[string]string{
-	stepFix:   "Please check your name, a valid email address and the policy tick.",
-	stepTest:  "We could not find a test for that email. Please pick a time for the test.",
-	stepTaken: "That time was just taken. Please pick another.",
+	stepBirth:   "Please enter your date of birth.",
+	stepBadDate: "Please check the date of birth: use a real date that is not in the future.",
+	stepFix:     "Please check your name, a valid email address and the policy tick.",
+	stepTest:    "We could not find a test for that email. Please pick a time for the test.",
+	stepTaken:   "That time was just taken. Please pick another.",
 }
 
 // serviceLines are the service lines of a hold, in order.
@@ -129,6 +131,12 @@ func pageDetails(p sdk.PageContext, set settings) sdk.PageContext {
 		}
 		c["problem"] = msg
 	}
+	if set.AskBirthDate != "off" {
+		c["birth"], c["birth_required"] = true, set.AskBirthDate == "required"
+	}
+	if has, err := anyIntakeForm(lineServiceIDs(h.Items)); err == nil && has {
+		c["form_note"] = "Please keep personal details out of the notes. You will get a private form for that."
+	}
 	test, err := testBlock(h, lines, set)
 	if err != nil {
 		return notice(p, set, "error", "", "")
@@ -196,4 +204,21 @@ func validText(days int64) string {
 		return strconv.FormatInt(m, 10) + " months"
 	}
 	return strconv.FormatInt(days, 10) + " days"
+}
+
+// intakeFormSQL counts the services of a list ($1, a text array literal) that
+// have a form.
+const intakeFormSQL = `SELECT jsonb_build_object('n', count(*)) FROM sbk_services WHERE service_id = ANY($1::text[]) AND intake_form <> ''`
+
+// anyIntakeForm reports whether any of the services has a form.
+func anyIntakeForm(ids []string) (bool, error) {
+	lit, err := textArray(ids)
+	if err != nil {
+		return false, err
+	}
+	var out struct {
+		N int `json:"n"`
+	}
+	err = dbJSON(intakeFormSQL, &out, lit)
+	return out.N > 0, err
 }

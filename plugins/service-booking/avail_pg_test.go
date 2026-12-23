@@ -71,7 +71,7 @@ func TestPGAvailabilityBusy(t *testing.T) {
 			t.Errorf("busy %s %d %s = %v, want %v", c.kind, c.id, c.at, got, c.want)
 		}
 	}
-	in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90, MinNoticeMinutes: 120}, 0)
+	in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90, MinNoticeMinutes: 120}, 0, modeInPerson)
 	if len(in.People) != 2 || len(in.Services) != 1 || !in.Busy[slotsOwner("staff", 1)][cellOf("2027-01-15T10:00:00Z")] {
 		t.Errorf("input = %+v", in)
 	}
@@ -111,7 +111,7 @@ func TestPGAvailabilityStaffServices(t *testing.T) {
 	if a.Services[0].ID != "colour" || a.Services[1].ID != "cut" {
 		t.Errorf("services out of order: %+v", a.Services)
 	}
-	in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}, 0)
+	in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}, 0, modeInPerson)
 	if o := in.Services[0].Overrides[1]; o.Minutes != 90 || !o.Has || o.PriceCents != 0 {
 		t.Errorf("colour override = %+v", o)
 	}
@@ -143,9 +143,41 @@ func TestPGAvailabilityRooms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}, 0)
+	in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}, 0, modeInPerson)
 	if len(in.People) != 0 {
 		t.Errorf("a service whose rooms are all inactive still has %d people", len(in.People))
+	}
+}
+
+// TestPGAvailabilityVideo: a video input skips the rooms and keeps only the
+// people with a video link who offer video; in person is unchanged.
+func TestPGAvailabilityVideo(t *testing.T) {
+	e := openPG(t)
+	seedSalon(t, e)
+	seed(t, e, `INSERT INTO sbk_service_resources (service_id, resource_id) VALUES ('cut', 1)`)
+	seed(t, e, `UPDATE sbk_resources SET active = false`)
+	seed(t, e, `UPDATE sbk_services SET mode = 'either' WHERE service_id = 'cut'`)
+	seed(t, e, `UPDATE sbk_staff SET video_link = 'sealed' WHERE id = 1`)
+	a, err := readAvailability([]string{"cut"}, 0, availFrom, availTo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Services[0].Mode != "either" || a.Services[0].RequiresMode != "offer" || a.Services[0].IntakeForm != "" {
+		t.Errorf("service = %+v", a.Services[0])
+	}
+	set := settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}
+	in := a.input(set, 0, modeVideo)
+	if len(in.Services[0].Resources) != 0 || len(in.People) != 1 || in.People[0].ID != 1 {
+		t.Errorf("video input: resources %v, people %+v, want no rooms and only person 1", in.Services[0].Resources, in.People)
+	}
+	old := offersVideo
+	defer func() { offersVideo = old }()
+	offersVideo = func(string) bool { return false }
+	if in := a.input(set, 0, modeVideo); len(in.People) != 0 {
+		t.Errorf("people who do not offer video are kept: %+v", in.People)
+	}
+	if in := a.input(set, 0, modeInPerson); len(in.People) != 0 {
+		t.Errorf("in person with all rooms inactive still has %d people", len(in.People))
 	}
 }
 
@@ -161,7 +193,7 @@ func TestPGAvailabilityTooManyCells(t *testing.T) {
 	if len(a.Busy) <= maxBusyRows {
 		t.Fatalf("%d busy rows, want more than the cap", len(a.Busy))
 	}
-	if in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}, 0); len(in.People) != 0 {
+	if in := a.input(settings{Loc: time.UTC, SlotStepMinutes: 15, HorizonDays: 90}, 0, modeInPerson); len(in.People) != 0 {
 		t.Error("slots were offered from capped data")
 	}
 }

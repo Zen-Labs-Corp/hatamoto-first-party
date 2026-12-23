@@ -29,6 +29,7 @@ type menuItem struct {
 type teamItem struct {
 	ID, Slug, Path, Name, Role, Specs, Days, Photo string
 	Bookable                                       bool // the staff row is active and bookable
+	Video                                          bool // the entry says offers_video
 }
 
 type staffRef struct {
@@ -200,7 +201,7 @@ func buildTeam(es []entry, bookable map[string]bool) []teamItem {
 			ID: e.ID, Slug: e.Slug, Path: e.Path, Name: strings.TrimSpace(e.Name),
 			Role: clip(strings.TrimSpace(role), 80), Specs: strings.Join(specs, ", "),
 			Days: clip(strings.TrimSpace(days), 80), Photo: safePhoto(e.Attributes["photo"]),
-			Bookable: bookable[e.ID],
+			Bookable: bookable[e.ID], Video: e.Attributes["offers_video"] == true,
 		})
 	}
 	return out

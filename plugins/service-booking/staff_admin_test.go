@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -194,5 +196,85 @@ func TestHoursUnknownStaffIsNotFound(t *testing.T) {
 	h.answer = func(call) (string, error) { return `{"staff_ok":false}`, nil }
 	if code, _ := adminPost(t, "/admin/hours", nil, asOwner, `{"op":"save","row":{"staff_id":42,"hours":[]}}`); code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", code)
+	}
+}
+
+func TestStaffVideoLinkIsSealedAndNeverListed(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"id":7}`, nil }
+	code, body := adminPost(t, "/admin/staff", nil, asOwner, `{"op":"save","row":{"id":7,"video_link":" https://meet.example/room-7 "}}`)
+	if code != http.StatusOK || body["id"] != 7.0 {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	calls := h.dbCalls()
+	if len(calls) != 2 || !strings.Contains(calls[1].sql, "SET video_link = $2::text") {
+		t.Fatalf("calls = %+v", calls)
+	}
+	sealed, _ := calls[1].args[1].(string)
+	if sealed == "" || strings.Contains(sealed, "meet.example") {
+		t.Errorf("the update arg is not sealed text: %v", calls[1].args[1])
+	}
+	if got, ok := openStaff(7, sealed); !ok || got != "https://meet.example/room-7" {
+		t.Errorf("sealed with the wrong context: %q %v", got, ok)
+	}
+	assertGuardWords(t, calls[1].sql)
+
+	// Not sent: unchanged, no second statement.
+	h2 := newFakeHost(t)
+	h2.answer = func(call) (string, error) { return `{"id":7}`, nil }
+	adminPost(t, "/admin/staff", nil, asOwner, `{"op":"save","row":{"id":7,"bookable":true}}`)
+	if n := len(h2.dbCalls()); n != 1 {
+		t.Errorf("an absent video_link ran %d statements, want 1", n)
+	}
+
+	// "" clears to NULL without a seal call.
+	h3 := newFakeHost(t)
+	h3.answer = func(call) (string, error) { return `{"id":7}`, nil }
+	adminPost(t, "/admin/staff", nil, asOwner, `{"op":"save","row":{"id":7,"video_link":""}}`)
+	c := h3.dbCalls()
+	if len(c) != 2 || c[1].args[1] != nil || h3.seal.sealedN != 0 {
+		t.Errorf("clear: calls %+v, seals %d", c, h3.seal.sealedN)
+	}
+}
+
+func TestStaffVideoLinkRefusals(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"id":7}`, nil }
+	for _, v := range []string{"http://meet.example/a", "javascript:alert(1)", "not a url", "https://meet.example/" + strings.Repeat("a", 500)} {
+		if code, _ := adminPost(t, "/admin/staff", nil, asOwner, `{"op":"save","row":{"id":7,"video_link":"`+v+`"}}`); code != http.StatusBadRequest {
+			t.Errorf("%q = %d, want 400", v, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a bad link reached the host: %+v", h.calls)
+	}
+	// A seal failure stores nothing and says so.
+	h.seal.sealErr = errors.New("no sealing")
+	code, body := adminPost(t, "/admin/staff", nil, asOwner, `{"op":"save","row":{"id":7,"video_link":"https://meet.example/a"}}`)
+	if code != http.StatusServiceUnavailable || body["error"] != "Could not store the video link; try again." {
+		t.Errorf("seal failure: %d %v", code, body)
+	}
+	for _, c := range h.dbCalls() {
+		if strings.Contains(c.sql, "video_link") {
+			t.Error("a failed seal still updated video_link")
+		}
+	}
+}
+
+func TestStaffListHasVideoLinkFlagOnly(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return `{"staff":[{"id":1,"name":"Priya","email":"","role":"","sort":1,"linked":true,"active":true,"bookable":true,"has_video_link":true,"hours":[],"services":[]}]}`, nil
+	}
+	code, body := adminGet(t, "/admin/staff", asOwner, nil)
+	p := body["staff"].([]any)[0].(map[string]any)
+	if code != http.StatusOK || p["has_video_link"] != true {
+		t.Fatalf("%d %v", code, p)
+	}
+	if raw, _ := json.Marshal(body); strings.Contains(string(raw), "https://") || strings.Contains(string(raw), `"video_link"`) {
+		t.Errorf("the list carries a link: %s", raw)
+	}
+	if !strings.Contains(staffListSQL, "video_link IS NOT NULL") || strings.Contains(staffListSQL, "'video_link'") {
+		t.Error("staffListSQL must select only the flag")
 	}
 }

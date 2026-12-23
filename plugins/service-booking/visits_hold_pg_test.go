@@ -145,3 +145,116 @@ func TestPGVisitHoldRefusesMixedBasket(t *testing.T) {
 		t.Errorf("a refused post wrote %d rows", n)
 	}
 }
+
+// videoSalon is the salon with the cut service (in Room 1) open to video and
+// Priya holding a video link.
+func videoSalon(t *testing.T, mode string) *pgEnvT {
+	t.Helper()
+	e := manageSalon(t)
+	seed(t, e, `UPDATE sbk_services SET mode = $1 WHERE service_id = 'cut'`, mode)
+	seed(t, e, `UPDATE sbk_staff SET video_link = 'sealed' WHERE id = 1`)
+	old := offersVideo
+	offersVideo = func(string) bool { return true }
+	t.Cleanup(func() { offersVideo = old })
+	return e
+}
+
+// A video hold takes no room cell and its items carry the mode; the booking
+// is a video booking; an in-person hold of the same service takes the room.
+func TestPGVideoHoldTakesNoRoom(t *testing.T) {
+	e := videoSalon(t, "either")
+	v := holdForm([]string{"cut"}, "", "2027-01-15", holdSlot, raceFormToken(t))
+	v.Set("mode", "video")
+	hold := postHold(t, v)
+	if hold.Path != pathDetails {
+		t.Fatalf("video hold = %s", hold)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE owner_kind = 'resource'`); n != 0 {
+		t.Errorf("%d room cells for a video hold", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE owner_kind = 'staff' AND owner_id = 1`); n != 12 {
+		t.Errorf("%d person cells, want 12 (only the person with a video link)", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE items->0->>'mode' = 'video' AND (items->0->>'resource_id')::int = 0`); n != 1 {
+		t.Error("the hold line does not carry the mode")
+	}
+	done := postDetails(t, detailsForm(hold.Query().Get("t"), nil))
+	if done.Path != pathConfirmed {
+		t.Fatalf("details = %s", done)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE mode = 'video' AND status = 'confirmed'`); n != 1 {
+		t.Error("the booking is not a video booking")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_booking_items WHERE resource_id IS NOT NULL`); n != 0 {
+		t.Error("a video booking item has a room")
+	}
+
+	// The same service in person, at the same time, still takes the room.
+	inPerson := postHold(t, holdForm([]string{"cut"}, "2", "2027-01-15", holdSlot, raceFormToken(t)))
+	if inPerson.Path != pathDetails {
+		t.Fatalf("in-person hold = %s", inPerson)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE owner_kind = 'resource' AND owner_id = 1`); n != 12 {
+		t.Errorf("%d room cells for the in-person hold, want 12", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE items->0->>'mode' IS NULL`); n != 1 {
+		t.Error("an in-person line must not carry a mode")
+	}
+}
+
+// Video is refused for an in-person service, for a person without a link and
+// for an unknown mode; a video-only service is video without the field.
+func TestPGVideoHoldRefusals(t *testing.T) {
+	e := videoSalon(t, "in_person")
+	ask := func(mode, staff string) *url.URL {
+		v := holdForm([]string{"cut"}, staff, "2027-01-15", holdSlot, raceFormToken(t))
+		if mode != "" {
+			v.Set("mode", mode)
+		}
+		return postHold(t, v)
+	}
+	if u := ask("video", ""); u.Path != pathSlots || u.Query().Get("step") != stepGone || u.Query().Get("mode") != "video" {
+		t.Errorf("video for an in-person service = %s", u)
+	}
+	seed(t, e, `UPDATE sbk_services SET mode = 'either' WHERE service_id = 'cut'`)
+	if u := ask("video", "2"); u.Path != pathSlots || u.Query().Get("step") != stepTaken {
+		t.Errorf("video with a person who has no link = %s", u)
+	}
+	if u := ask("phone", ""); u.Query().Get("step") != stepGone {
+		t.Errorf("unknown mode = %s", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds`); n != 0 {
+		t.Errorf("%d holds written by refused posts", n)
+	}
+	seed(t, e, `UPDATE sbk_services SET mode = 'video' WHERE service_id = 'cut'`)
+	if u := ask("", ""); u.Path != pathDetails {
+		t.Fatalf("a video-only service holds without the field: %s", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE items->0->>'mode' = 'video'`); n != 1 {
+		t.Error("a video-only service did not become a video hold")
+	}
+}
+
+// A move keeps the booking's mode: a video booking moves without a room.
+func TestPGVideoMoveTakesNoRoom(t *testing.T) {
+	e := videoSalon(t, "either")
+	v := holdForm([]string{"cut"}, "1", "2027-01-15", holdSlot, raceFormToken(t))
+	v.Set("mode", "video")
+	hold := postHold(t, v)
+	done := postDetails(t, detailsForm(hold.Query().Get("t"), nil))
+	tok := done.Query().Get("t")
+	// Room 1 is busy at the new time with another booking: only a video move gets through.
+	seed(t, e, `INSERT INTO sbk_blocks (id, owner_kind, owner_id, starts_at, ends_at, note, cells_wanted, cells_taken)
+      VALUES (900, 'resource', 1, '2027-01-15T12:00:00Z', '2027-01-15T13:00:00Z', 'room', 12, 12)`)
+	seed(t, e, `INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, block_id)
+      SELECT 'resource', 1, g, 900 FROM generate_series('2027-01-15T12:00:00Z'::timestamptz, '2027-01-15T12:55:00Z'::timestamptz, interval '5 minutes') g`)
+	if u := postManage(t, routeMove, moveForm(tok, "2027-01-15T12:00:00Z")); u.Query().Get("step") != stepMoved {
+		t.Fatalf("move = %s", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE mode = 'video' AND starts_at = '2027-01-15T12:00:00Z'`); n != 1 {
+		t.Error("the move lost the booking's mode or time")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE owner_kind = 'resource' AND booking_id IS NOT NULL`); n != 0 {
+		t.Error("a moved video booking took a room cell")
+	}
+}

@@ -179,7 +179,7 @@ func TestEnrichServiceInputNotMutated(t *testing.T) {
 
 func TestEnrichServiceNoHostCalls(t *testing.T) {
 	h := serviceHost(t, singleFacts, 0)
-	other := sdk.JSONLDDoc{Entity: sdk.EntityRef{ID: "t1", SchemaSlug: staffSchema}, BaseURL: "https://salon.example", Doc: map[string]any{"@type": "Person"}}
+	other := sdk.JSONLDDoc{Entity: sdk.EntityRef{ID: "t1", SchemaSlug: "page"}, BaseURL: "https://salon.example", Doc: map[string]any{"@type": "WebPage"}}
 	enrich(t, other)
 	if len(h.calls) != 0 || len(h.entityCalls) != 0 {
 		t.Errorf("a non-service entity made host calls: %v %v", h.calls, h.entityCalls)
@@ -200,5 +200,78 @@ func TestEnrichServiceNoBusinessType(t *testing.T) {
 		case "LocalBusiness", "HairSalon", "BeautySalon", "DaySpa":
 			t.Errorf("@type %q became %s", typ, got)
 		}
+	}
+}
+
+func teamDoc() sdk.JSONLDDoc {
+	return sdk.JSONLDDoc{
+		Entity:  sdk.EntityRef{ID: "tm-ana", SchemaSlug: staffSchema},
+		BaseURL: "https://salon.example",
+		Doc:     map[string]any{"@context": "https://schema.org", "@type": "Person", "@id": "https://salon.example/team/ana#person", "name": "Ana"},
+	}
+}
+
+// teamHost answers the team entry with these attributes.
+func teamHost(t *testing.T, attrs map[string]any) *fakeHost {
+	h := newFakeHost(t)
+	h.entities = func(string, map[string]any) (string, error) {
+		b, _ := json.Marshal(map[string]any{"id": "tm-ana", "attributes": attrs})
+		return string(b), nil
+	}
+	return h
+}
+
+func TestEnrichTeamCredential(t *testing.T) {
+	teamHost(t, map[string]any{
+		"profession": " Physiotherapist ", "regulator": "Board of Examiners", "registration_number": "R-1042",
+		"register_url": "https://register.example/r/1042", "languages": []any{"English", "Spanish", ""},
+	})
+	got := enrich(t, teamDoc()).Doc
+	cred, _ := got["hasCredential"].(map[string]any)
+	by, _ := cred["recognizedBy"].(map[string]any)
+	if got["jobTitle"] != "Physiotherapist" || !reflect.DeepEqual(got["knowsLanguage"], []any{"English", "Spanish"}) ||
+		cred["@type"] != "EducationalOccupationalCredential" || cred["credentialCategory"] != "license" ||
+		cred["identifier"] != "R-1042" || cred["url"] != "https://register.example/r/1042" || by["name"] != "Board of Examiners" {
+		t.Errorf("team doc = %v", got)
+	}
+	if got["@type"] != "Person" || got["@id"] != "https://salon.example/team/ana#person" {
+		t.Errorf("@type or @id changed: %v", got)
+	}
+}
+
+func TestEnrichTeamGapFillingOnly(t *testing.T) {
+	teamHost(t, map[string]any{"profession": "Physiotherapist", "regulator": "Board", "languages": []any{"English"}})
+	d := teamDoc()
+	d.Doc["jobTitle"] = "Lead"
+	got := enrich(t, d).Doc
+	if got["jobTitle"] != "Lead" {
+		t.Errorf("jobTitle overwritten: %v", got["jobTitle"])
+	}
+	if got["hasCredential"] != nil {
+		t.Errorf("a credential without a registration number: %v", got["hasCredential"])
+	}
+	if got["knowsLanguage"] == nil {
+		t.Error("languages missing")
+	}
+}
+
+func TestEnrichTeamFailsOpen(t *testing.T) {
+	h := teamHost(t, nil)
+	if got := enrich(t, teamDoc()); !reflect.DeepEqual(got.Doc, teamDoc().Doc) {
+		t.Errorf("empty attributes changed the doc: %v", got.Doc)
+	}
+	h.entities = func(string, map[string]any) (string, error) { return "", errors.New("host down") }
+	if got := enrich(t, teamDoc()); !reflect.DeepEqual(got.Doc, teamDoc().Doc) {
+		t.Errorf("host error: %v", got.Doc)
+	}
+	h.entities = func(string, map[string]any) (string, error) { panic("boom") }
+	if got := enrich(t, teamDoc()); !reflect.DeepEqual(got.Doc, teamDoc().Doc) {
+		t.Errorf("panic: %v", got.Doc)
+	}
+	h.entities = func(string, map[string]any) (string, error) { return `{"attributes":{"profession":"x"}}`, nil }
+	bad := teamDoc()
+	bad.Entity.ID = "a b"
+	if got := enrich(t, bad); !reflect.DeepEqual(got.Doc, bad.Doc) {
+		t.Errorf("bad id: %v", got.Doc)
 	}
 }

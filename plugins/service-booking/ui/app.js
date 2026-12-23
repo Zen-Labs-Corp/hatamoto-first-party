@@ -21,7 +21,7 @@ const STRINGS = {
   saved: "Saved.", booked: "Booked.", blocked: "Time blocked.", removed: "Removed.", added: "Added.",
   service: "Service", person: "Person", room: "Room", noRoom: "No room", date: "Date", start: "Start", from: "From", to: "To",
   note: "Note", name: "Name", email: "Email", phone: "Phone", firstDay: "First day", lastDay: "Last day",
-  window: "Arrival window", address: "Address", postcode: "Postcode", accessNotes: "Access notes",
+  window: "Arrival window", mode: "Mode", video: "Video", inPerson: "In person", address: "Address", postcode: "Postcode", accessNotes: "Access notes",
   ref: "Reference", client: "Client", times: "Time", status: "Status",
   noStaff: "No people yet. Add a team-member page, or add a person on the Team tab.",
   noServices: "No services yet. Add a service page and it appears here.",
@@ -30,6 +30,7 @@ const STRINGS = {
   timeOffHead: "Time off", noTimeOff: "No time off planned.",
   does: "Does", doesNone: "Nobody has chosen what this person does yet. Set it on the Services tab.",
   seeServices: "Services tab", addPerson: "Add a person without a page", bookable: "Bookable",
+  videoLink: "Video link", videoSaved: "Saved", videoRemove: "Remove link",
   roomsHead: "Rooms and stations", roomsHint: "A service can need one of these rooms. Rooms are checked together with the person.",
   inactiveCol: "not bookable", kind: "Kind", order: "Order", active: "In use", noRooms: "No rooms yet.",
   servicesHint: "Name, length and price come from the service page.",
@@ -38,6 +39,9 @@ const STRINGS = {
   depositPercent: "Deposit percent", depositAmount: "Or fixed deposit", noShowFee: "No-show fee", bookableOnline: "Bookable online",
   needsTest: "Needs a test visit", noTest: "No test visit", leadHours: "Test at least (hours) before", validDays: "Test valid (days)",
   minutes: "Minutes", price: "Price", sameAsPage: "as page",
+  how: "Appointment", inPerson: "In person", byVideo: "Video", eitherWay: "Either, the client chooses",
+  formToSend: "Form to send", formHint: "The form's address name from the forms plugin. Empty = none.",
+  ifMissing: "If missing", offerIt: "Offer it with this booking", onlyAfter: "Only bookable after it",
   where: "Where", atBusiness: "At your place", atCustomer: "At the customer's address",
   arrivalWindows: "Arrival windows", windowLabel: "Label", windowFrom: "From", windowTo: "To", addWindow: "Add window", removeWindow: "Remove",
   statusHint: "Team and services come from your Team and Services pages.",
@@ -169,7 +173,7 @@ function dateLabel(iso) {
 
 function itemLabel(item) {
   switch (item.kind) {
-    case "booking": return [item.label, item.window, item.postcode, item.detail].filter(Boolean).join(DOT);
+    case "booking": return [item.label, item.window, item.postcode, item.detail, item.mode === "video" ? STRINGS.video : ""].filter(Boolean).join(DOT);
     case "block": return !item.label || item.label === "Blocked" ? "Blocked" : `Blocked: ${item.label}`;
     case "time_off": return "Off";
     default: return "Held";
@@ -845,6 +849,7 @@ async function showBooking(id, detail) {
   field(STRINGS.ref, b.ref);
   field(STRINGS.times, `${b.date} ${b.start}-${b.end}`);
   field(STRINGS.status, `${b.status} (${b.source})`);
+  field(STRINGS.mode, b.mode === "video" ? STRINGS.video : STRINGS.inPerson);
   if (b.window) field(STRINGS.window, b.window);
   if (b.location === "at_customer") {
     field(STRINGS.address, b.address);
@@ -952,6 +957,15 @@ async function openTeam() {
   panel.replaceChildren(...out);
 }
 
+// staffRow is the body row of a person save: the video link is sent only when
+// typed (a new value) or removed (""), never echoed back from the list.
+function staffRow(p, email, bookable, link, remove) {
+  const row = { id: p.id, email, bookable };
+  if (remove) row.video_link = "";
+  else if (link !== "") row.video_link = link;
+  return row;
+}
+
 function personCard(p, timeOff) {
   const head = el("h2", { textContent: p.name + (p.linked ? "" : ` (${STRINGS.unlinked})`) + (p.active ? "" : " - off") });
   const works = el("div", {}, el("h3", { textContent: STRINGS.hoursHead }), text(hoursSummary(p.hours)));
@@ -979,9 +993,14 @@ function personCard(p, timeOff) {
   const settings = ownerOnly(el("div", { className: "row" }));
   const email = el("input", { type: "email", value: p.email, placeholder: STRINGS.email });
   const bookable = el("input", { type: "checkbox", checked: p.bookable });
-  settings.append(email, labelled(STRINGS.bookable, bookable), button(STRINGS.save, () => run(async () => {
-    await save("staffSave", { id: p.id, email: email.value, bookable: bookable.checked });
+  const video = el("input", { type: "password", value: "", autocomplete: "off", placeholder: p.has_video_link ? STRINGS.videoSaved : "" });
+  const clear = el("input", { type: "checkbox", checked: false });
+  settings.append(email, labelled(STRINGS.bookable, bookable), labelled(STRINGS.videoLink, video));
+  if (p.has_video_link) settings.append(labelled(STRINGS.videoRemove, clear));
+  settings.append(button(STRINGS.save, () => run(async () => {
+    await save("staffSave", staffRow(p, email.value, bookable.checked, video.value.trim(), clear.checked));
     say(STRINGS.saved);
+    if (video.value !== "" || clear.checked) openTeam();
   })));
   if (!p.linked) {
     settings.append(confirmButton(STRINGS.retire, STRINGS.retireArmed, STRINGS.retireHint, () => run(async () => {
@@ -1118,6 +1137,12 @@ function windowEditor(initial, dis) {
   return { node: box, rows: () => rows.map((r) => ({ label: r.label.value, start: r.start.value, end: r.end.value })) };
 }
 
+// modeRules is the part of a service save that sets how it is held, the form
+// to send and what a missing prerequisite does.
+function modeRules(mode, form, ifMissing) {
+  return { mode, intake_form: form.trim(), requires_mode: ifMissing };
+}
+
 function serviceCard(s, all, rooms, staff, defaults) {
   const dis = !isOwner();
   const roomBoxes = rooms.map((r) => ({ r, box: el("input", { type: "checkbox", checked: s.resource_ids.includes(r.id), disabled: dis }) }));
@@ -1148,6 +1173,11 @@ function serviceCard(s, all, rooms, staff, defaults) {
   const syncWhere = () => { windows.node.hidden = where.value !== "at_customer"; };
   where.addEventListener("change", syncWhere);
   syncWhere();
+  const how = select([["in_person", STRINGS.inPerson], ["video", STRINGS.byVideo], ["either", STRINGS.eitherWay]], s.mode || "in_person");
+  how.disabled = dis;
+  const form = el("input", { type: "text", value: s.intake_form || "", maxlength: 63, placeholder: "first-visit", title: STRINGS.formHint, disabled: dis });
+  const ifMissing = select([["offer", STRINGS.offerIt], ["only_after", STRINGS.onlyAfter]], s.requires_mode || "offer");
+  ifMissing.disabled = dis;
 
   const line = (label, ...controls) => el("div", { className: "row" }, el("strong", { textContent: label }), ...controls);
   const submit = () => run(async () => {
@@ -1173,6 +1203,7 @@ function serviceCard(s, all, rooms, staff, defaults) {
       requires_valid_days: needs.value ? parseCount(valid.value) : null,
       resource_ids: roomBoxes.filter((x) => x.box.checked).map((x) => x.r.id), staff: staffOut,
       ...visitRules(where.value, windows.rows()),
+      ...modeRules(how.value, form.value, needs.value ? ifMissing.value : "offer"),
     });
     say(STRINGS.saved);
   });
@@ -1180,6 +1211,8 @@ function serviceCard(s, all, rooms, staff, defaults) {
     el("h2", { textContent: s.name }),
     text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents, moneyExp())}`}${s.active ? "" : " (page removed)"}`, "muted"),
     line(STRINGS.where, where),
+    line(STRINGS.how, how),
+    line(STRINGS.formToSend, form, text(STRINGS.formHint, "muted")),
     windows.node,
     line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
     line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
@@ -1187,7 +1220,7 @@ function serviceCard(s, all, rooms, staff, defaults) {
     line(STRINGS.payment, mode, labelled(STRINGS.depositPercent, pct), labelled(STRINGS.depositAmount, fixed)),
     line(STRINGS.noShowFee, noShow),
     line(STRINGS.bookableOnline, online),
-    line(STRINGS.needsTest, needs, labelled(STRINGS.leadHours, lead), labelled(STRINGS.validDays, valid)),
+    line(STRINGS.needsTest, needs, labelled(STRINGS.leadHours, lead), labelled(STRINGS.validDays, valid), labelled(STRINGS.ifMissing, ifMissing)),
     ownerOnly(button(STRINGS.save, submit, { className: "primary" })));
 }
 
@@ -1352,7 +1385,7 @@ if (typeof module !== "undefined") {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
     paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules,
+    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow, modeRules,
   };
 }
 

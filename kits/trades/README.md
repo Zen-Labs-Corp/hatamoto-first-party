@@ -4,7 +4,7 @@ Sets a site up for a plumber, electrician, builder or cleaner: service and area 
 request form that takes photos, online quotes with a deposit through the `quotes` plugin, and booking
 for survey visits with the `service-booking` plugin. It also installs `reviews`, `form-alerts` and
 `popups`, the `hearth` theme, 21 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `kit.theme-settings` features (`sdk ^0.33`) and `hearth` 2.0 or newer.
+`kit.forms` and `kit.theme-settings` features (`sdk ^0.36`) and `hearth` 2.0 or newer.
 Plugin details: [quotes](../../plugins/quotes/README.md),
 [service-booking](../../plugins/service-booking/README.md),
 [reviews](../../plugins/reviews/README.md),

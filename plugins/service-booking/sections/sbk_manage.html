@@ -7,6 +7,8 @@
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
 {{with $c.where}}<p>Where {{.}}</p>
+{{end}}{{with $c.video_link}}<p class="sbk-video">Join by video: <a href="{{.}}" rel="noopener">{{.}}</a></p>
+{{end}}{{with $c.form_link}}<p class="sbk-form">One more step: your form. About a few minutes. Your answers are encrypted and only our team reads them.{{if $c.form_skip}} Skip this if you have done it.{{end}} <a href="{{.}}" rel="noopener">Fill in my form</a></p>
 {{end}}</div>
 {{if $c.cancelled}}<p><a href="{{$c.book_href}}">Book another visit</a></p>
 {{else if $c.move}}<h3>Move to another time</h3>

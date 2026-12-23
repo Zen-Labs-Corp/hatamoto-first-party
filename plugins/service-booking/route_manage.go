@@ -141,7 +141,7 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !avail.complete(len(b.Items)) {
 		return g.back(stepGone, "")
 	}
-	in := avail.input(set, b.StaffID)
+	in := avail.input(set, b.StaffID, bookingMode(b.Mode))
 	if b.atCustomer() {
 		return moveToWindow(g, b, set, in, avail.Services[0], windowText, visitDay)
 	}
@@ -152,6 +152,11 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	slot := candidates[0]
 	if start.Before(b.testFloor(avail.Services, set)) {
 		return g.back(stepTest, date)
+	}
+	if lapsed, err := recordLapsed(b.ID, avail.Services, set, slot.Start); err != nil {
+		return g.back(stepGone, "")
+	} else if lapsed {
+		return g.back(stepFirst, date)
 	}
 	if slot.Start.Equal(b.start()) {
 		return g.back(stepMoved, "") // already there: a repeated post

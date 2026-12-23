@@ -33,9 +33,38 @@ func isHomePath(g sdk.SiteGraph) bool {
 	return g.Segment != "" && (g.Path == "/"+g.Segment || g.Path == "/"+g.Segment+"/")
 }
 
+// acceptingTypes are the schema.org medical business types core's business
+// profile offers (core's bizprofile type list); only these get
+// isAcceptingNewPatients.
+var acceptingTypes = map[string]bool{"Dentist": true, "MedicalBusiness": true, "MedicalClinic": true,
+	"Optician": true, "Physician": true, "Physiotherapy": true, "VeterinaryCare": true}
+
+// typeAccepts reports whether an @type (a string or a list of strings) holds
+// one of the acceptingTypes.
+func typeAccepts(t any) bool {
+	switch v := t.(type) {
+	case string:
+		return acceptingTypes[v]
+	case []any:
+		for _, x := range v {
+			if s, _ := x.(string); acceptingTypes[s] {
+				return true
+			}
+		}
+	case []string:
+		for _, s := range v {
+			if acceptingTypes[s] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // extendGraph fills the gaps of the home page's site graph: the Organization
 // node gets the list of services and a Book action when no core node prints
-// them. It checks that before any host call, never sets an @type, returns every
+// them, and isAcceptingNewPatients (from accepting_new) when its @type is a
+// medical business type. It checks that before any host call, never sets an @type, returns every
 // node (the hook is a chain) and never changes its input; any problem returns
 // the graph as it came.
 func extendGraph(g sdk.SiteGraph) (out sdk.SiteGraph, err error) {
@@ -65,26 +94,27 @@ func extendGraph(g sdk.SiteGraph) (out sdk.SiteGraph, err error) {
 			hasAction = true
 		}
 	}
-	if org < 0 || (hasCatalogue && hasAction) {
+	if org < 0 {
 		return g, nil
 	}
-	orgID, _ := g.Nodes[org]["@id"].(string)
-	base := strings.TrimSuffix(orgID, "#organization")
-	if !isAbsoluteURL(base) {
-		return g, nil
-	}
-	var rows []catalogueRow
-	if dbJSON(catalogueSQL, &rows) != nil || len(rows) == 0 {
-		return g, nil
-	}
-	rows = rows[:min(len(rows), maxCatalogue)]
 	add := map[string]any{}
-	if !hasCatalogue {
-		add["hasOfferCatalog"] = catalogue(rows, base, orgID, loadSettings().Currency)
+	if _, has := g.Nodes[org]["isAcceptingNewPatients"]; !has && typeAccepts(g.Nodes[org]["@type"]) {
+		add["isAcceptingNewPatients"] = loadSettings().AcceptingNew
 	}
-	if !hasAction && anyBookable(rows) {
-		add["potentialAction"] = map[string]any{"@type": "ReserveAction",
-			"target": map[string]any{"@type": "EntryPoint", "urlTemplate": base + "/appointments"}}
+	if !hasCatalogue || !hasAction {
+		orgID, _ := g.Nodes[org]["@id"].(string)
+		base := strings.TrimSuffix(orgID, "#organization")
+		var rows []catalogueRow
+		if isAbsoluteURL(base) && dbJSON(catalogueSQL, &rows) == nil && len(rows) > 0 {
+			rows = rows[:min(len(rows), maxCatalogue)]
+			if !hasCatalogue {
+				add["hasOfferCatalog"] = catalogue(rows, base, orgID, loadSettings().Currency)
+			}
+			if !hasAction && anyBookable(rows) {
+				add["potentialAction"] = map[string]any{"@type": "ReserveAction",
+					"target": map[string]any{"@type": "EntryPoint", "urlTemplate": base + "/appointments"}}
+			}
+		}
 	}
 	if len(add) == 0 {
 		return g, nil

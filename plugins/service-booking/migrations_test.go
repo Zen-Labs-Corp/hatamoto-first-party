@@ -110,7 +110,7 @@ func TestScaffoldTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
 	for _, f := range files {
 		switch f {
-		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql", "migrations/007_visits.sql":
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql", "migrations/007_visits.sql", "migrations/008_mode.sql":
 		default:
 			t.Errorf("unexpected migration %s (002 belongs to other parts)", f)
 		}
@@ -255,6 +255,34 @@ func TestVisitTables(t *testing.T) {
 		if !strings.Contains(text, col) {
 			t.Errorf("007 lacks %q", col)
 		}
+	}
+}
+
+// TestModeTables: 008 only alters; every mode column exists with its check
+// and nothing else is added.
+func TestModeTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/008_mode.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, bad := range []string{"CREATE ", "DROP ", "FUNCTION", "TRIGGER"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("008 must only alter, found %q", bad)
+		}
+	}
+	for _, col := range []string{
+		"ADD COLUMN mode text NOT NULL DEFAULT 'in_person'", "CHECK (mode IN ('in_person', 'video', 'either'))",
+		"ADD COLUMN intake_form text NOT NULL DEFAULT ''", "ADD COLUMN requires_mode text NOT NULL DEFAULT 'offer'",
+		"CHECK (requires_mode IN ('offer', 'only_after'))", "ALTER TABLE sbk_staff ADD COLUMN video_link text;",
+		"CHECK (mode IN ('in_person', 'video'))", "ALTER TABLE sbk_clients ADD COLUMN birth_date text;",
+	} {
+		if !strings.Contains(text, col) {
+			t.Errorf("008 lacks %q", col)
+		}
+	}
+	if n := strings.Count(text, "ADD COLUMN"); n != 6 {
+		t.Errorf("008 adds %d columns, want the 6 of section 28", n)
 	}
 }
 
