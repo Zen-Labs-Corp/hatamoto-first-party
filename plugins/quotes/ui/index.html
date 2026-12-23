@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Quotes</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Quotes</h1>
+    <nav class="tabs">
+      <button id="tab-inbox" type="button" class="tab">Inbox</button>
+      <button id="tab-customers" type="button" class="tab">Customers</button>
+      <button id="tab-help" type="button" class="tab">Settings help</button>
+    </nav>
+    <p id="notice" class="notice" hidden></p>
+    <section id="panel-inbox">
+      <p id="month" class="muted"></p>
+      <div id="status-tabs" class="status-tabs"></div>
+      <div id="inbox-list"></div>
+    </section>
+    <section id="panel-request" hidden></section>
+    <section id="panel-customers" hidden></section>
+    <section id="panel-help" hidden></section>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -129,7 +129,7 @@ func serveInbox(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 const requestSQL = `SELECT COALESCE((SELECT jsonb_build_object(
-  'id', r.id, 'form_slug', r.form_slug, 'service', r.service, 'message', r.message,
+  'id', r.id, 'form_slug', r.form_slug, 'submission_id', r.submission_id, 'service', r.service, 'message', r.message,
   'urgency', r.urgency, 'extras', r.extras, 'photo_count', r.photo_count,
   'consent', r.consent, 'source_path', r.source_path, 'status', r.status,
   'lost_reason', r.lost_reason, 'address', r.address, 'notes', r.notes,
