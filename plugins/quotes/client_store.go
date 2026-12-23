@@ -17,7 +17,7 @@ const (
 	// that version and the newest payment session of the acceptance.
 	clientQuoteSQL = `SELECT COALESCE((SELECT jsonb_build_object(
   'id', q.id, 'ref', q.prefix || q.number, 'request_status', r.status, 'lost_reason', r.lost_reason,
-  'customer_name', c.name, 'customer_email', c.email, 'postcode', r.postcode, 'service', r.service,
+  'customer_name', c.name, 'customer_email', c.email, 'postcode', c.postcode, 'service', r.service,
   'mailed_at', q.mailed_at,
   'latest', (SELECT ` + versionObjectSQL + ` FROM quote_versions v WHERE v.quote_id = q.id AND v.sent_at IS NOT NULL ORDER BY v.version DESC LIMIT 1),
   'acceptance', (SELECT to_jsonb(a) FROM acceptances a WHERE a.quote_id = q.id AND a.version =
