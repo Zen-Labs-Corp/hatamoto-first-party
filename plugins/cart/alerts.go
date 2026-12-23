@@ -91,3 +91,43 @@ func alertSignup(form url.Values) sdk.HTTPResponse {
 	}
 	return refuse(back, "alertok", 0)
 }
+
+// sqlConfirmAlert sets consent_at of the row that holds the token, once: the
+// confirm mail went out, the row is not unsubscribed or sent, and it is not
+// older than 7 days. It answers the product id, or null. $1 token hash, $2 now.
+const sqlConfirmAlert = `WITH u AS (UPDATE stock_alerts SET consent_at = COALESCE(consent_at, $2::timestamptz)
+  WHERE token_hash = $1 AND confirm_sent_at IS NOT NULL AND unsubscribed_at IS NULL AND sent_at IS NULL
+    AND created_at > $2::timestamptz - interval '7 days'
+  RETURNING product_id)
+SELECT coalesce((SELECT to_jsonb(product_id) FROM u LIMIT 1), 'null'::jsonb)`
+
+// alertConfirm answers POST /alert/confirm (field t, from the /alert page). A
+// confirmed alert goes to its product page with the thanks; any other token goes
+// to the shop with the neutral answer. A GET never confirms.
+func alertConfirm(form url.Values) sdk.HTTPResponse {
+	token := form.Get(qT)
+	if !validToken(token) {
+		return refuse(pathShop, "alertok", 0)
+	}
+	var product *string
+	if err := dbJSON(sqlConfirmAlert, &product, tokenHash(token), stamp(now())); err != nil {
+		logLine("cart alert confirm failed: " + hostCode(err))
+		return refuse(pathShop, "error", 0)
+	}
+	if product == nil {
+		return refuse(pathShop, "alertok", 0)
+	}
+	back := pathShop
+	if s, err := readSettings(); err == nil {
+		if pr, code := getProduct(*product, s.Currency); code == "" {
+			back = pr.Path
+		}
+	}
+	return refuse(back, "alertok", 1)
+}
+
+// alertPage is the page of the confirm mail's link: one button that posts the
+// token to /alert/confirm. It never confirms.
+func alertPage(p sdk.PageContext) sdk.PageContext {
+	return noticePage(p, "Email me once when this is back in stock?", routeAlertConfirm, "Yes, email me")
+}

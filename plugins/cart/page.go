@@ -31,6 +31,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		return lookupPage(p), nil
 	case p.Path == pathGiftCard:
 		return giftCardPage(p), nil
+	case p.Path == pathAlert:
+		return alertPage(p), nil
 	case p.Path == pathUnsubscribe:
 		return unsubscribePage(p), nil
 	case p.Path == pathOrder:

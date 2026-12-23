@@ -251,6 +251,8 @@ func messageForCur(code string, n int, cur string) string {
 			return fmt.Sprintf(text, cartmath.Decimal(int64(n), cur))
 		}
 		return fmt.Sprintf(text, cartmath.Full(int64(n), cur))
+	case code == "alertok" && n == 1:
+		return "Thank you. We will email you once when it is back in stock."
 	case strings.Contains(text, "%d"):
 		return fmt.Sprintf(text, n)
 	}
