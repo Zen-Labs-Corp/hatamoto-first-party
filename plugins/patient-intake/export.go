@@ -9,20 +9,23 @@ import (
 	"hatamoto.dev/sdk"
 )
 
+// The export holds no link token hash, no person key and no mail body: a
+// queued form link carries a live link.
+//
 // $1 person id, $2 user id, $3 now. Logs 'export' (person_id) and gathers every
 // kept row about the person; null when the person is unknown.
 const sqlExport = `WITH p AS (SELECT * FROM pti_people WHERE id = $1::bigint),
  rs AS (SELECT r.* FROM pti_responses r WHERE r.person IN (SELECT id FROM p)),
  l AS (INSERT INTO pti_access_log (user_id, person_id, action, at) SELECT $2, id, 'export', $3::timestamptz FROM p RETURNING 1)
 SELECT coalesce((SELECT jsonb_build_object(
-  'person', to_jsonb(p),
+  'person', jsonb_build_object('name', p.name, 'email', p.email, 'created_at', p.created_at, 'last_seen_at', p.last_seen_at),
   'responses', coalesce((SELECT jsonb_agg(jsonb_build_object('row', to_jsonb(rs), 'form', f.title, 'definition', v.definition,
       'saved', coalesce((SELECT jsonb_object_agg(s.step::text, s.sealed) FROM pti_response_steps s WHERE s.response = rs.id), '{}'::jsonb)) ORDER BY rs.id)
     FROM rs JOIN pti_forms f ON f.id = rs.form JOIN pti_form_versions v ON v.form = rs.form AND v.version = rs.form_version), '[]'::jsonb),
   'consents', coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.signed_at, c.text_key) FROM pti_consents c WHERE c.person = p.id OR c.response IN (SELECT id FROM rs)), '[]'::jsonb),
-  'links', coalesce((SELECT jsonb_agg(jsonb_build_object('response', k.response, 'kind', k.kind, 'token_hash', k.token_hash, 'expires_at', k.expires_at, 'created_at', k.created_at) ORDER BY k.id)
+  'links', coalesce((SELECT jsonb_agg(jsonb_build_object('response', k.response, 'kind', k.kind, 'expires_at', k.expires_at, 'created_at', k.created_at) ORDER BY k.id)
     FROM pti_links k WHERE k.response IN (SELECT id FROM rs)), '[]'::jsonb),
-  'mail', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', m.kind, 'subject', m.subject, 'body', m.body, 'created_at', m.created_at) ORDER BY m.id)
+  'mail', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', m.kind, 'subject', m.subject, 'created_at', m.created_at) ORDER BY m.id)
     FROM pti_mail_queue m WHERE p.email <> '' AND m."to" = p.email), '[]'::jsonb),
   'access_log', coalesce((SELECT jsonb_agg(jsonb_build_object('user_id', a.user_id, 'action', a.action, 'response_id', a.response_id, 'at', a.at) ORDER BY a.id)
     FROM pti_access_log a WHERE a.person_id = p.id OR a.response_id IN (SELECT id FROM rs)), '[]'::jsonb))
@@ -90,8 +93,6 @@ func exportText(d exportDoc) string {
 	line("Email: %s", cell(d.Person, "email"))
 	line("Kept since: %s", cell(d.Person, "created_at"))
 	line("Last seen: %s", cell(d.Person, "last_seen_at"))
-	line("Email key: %s", cell(d.Person, "email_key"))
-	line("Birth key: %s", cell(d.Person, "birth_key"))
 	for _, r := range d.Responses {
 		line("")
 		line("Form %s (response %s)", r.Form, cell(r.Row, "id"))
@@ -117,7 +118,7 @@ func exportText(d exportDoc) string {
 	line("")
 	line("Links")
 	for _, k := range d.Links {
-		line("%s link for response %s, hash %s, expires %s", cell(k, "kind"), cell(k, "response"), cell(k, "token_hash"), cell(k, "expires_at"))
+		line("%s link for response %s, expires %s", cell(k, "kind"), cell(k, "response"), cell(k, "expires_at"))
 	}
 	line("")
 	line("Queued mail")

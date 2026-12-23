@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -27,7 +28,7 @@ func TestPGExportIsComplete(t *testing.T) {
 	}
 	seed(t, e, `INSERT INTO pti_response_steps (response, step, sealed) VALUES ($1, 1, $2)`, resp2, sealed)
 	seed(t, e, `INSERT INTO pti_consents (response, person, text_key, version, typed_name, signer, guardian_name, marketing) VALUES ($1, $2, 'news', 1, 'Sam', 'guardian', 'Gail', false)`, resp2, person)
-	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body) VALUES ('receipt', 'ann.reader@example.test', 'Your form is with Site', 'Body'), ('receipt', 'bo.other@example.test', 'Other mail', 'Body')`)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body) VALUES ('receipt', 'ann.reader@example.test', 'Your form is with Site', 'Body'), ('receipt', 'bo.other@example.test', 'Other mail', 'Body'), ('form_link', 'ann.reader@example.test', 'Your form', 'https://x.test/intake?t=LIVE-TOKEN')`)
 	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at) VALUES ('u-editor', $1, 'open', '2027-01-13T00:00:00Z')`, resp1)
 	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at) VALUES ('u-editor', $1, 'open', '2027-01-13T00:00:00Z')`, other)
 
@@ -37,7 +38,7 @@ func TestPGExportIsComplete(t *testing.T) {
 	}
 	doc := body["export"].(map[string]any)
 	p := doc["person"].(map[string]any)
-	for k, want := range map[string]string{"name": "Ann Reader", "email": "ann.reader@example.test", "email_key": "ek-Ann Reader", "birth_key": "bk-Ann Reader"} {
+	for k, want := range map[string]string{"name": "Ann Reader", "email": "ann.reader@example.test"} {
 		if p[k] != want {
 			t.Errorf("person.%s = %v, want %q", k, p[k], want)
 		}
@@ -81,11 +82,18 @@ func TestPGExportIsComplete(t *testing.T) {
 		t.Errorf("%d consents, want 2", len(doc["consents"].([]any)))
 	}
 	links := doc["links"].([]any)
-	if len(links) != 1 || links[0].(map[string]any)["token_hash"] != tokenHash("tok-Ann Reader") || links[0].(map[string]any)["expires_at"] == nil {
+	if len(links) != 1 || links[0].(map[string]any)["expires_at"] == nil || links[0].(map[string]any)["kind"] == nil {
 		t.Errorf("links = %v", links)
 	}
-	if mail := doc["mail"].([]any); len(mail) != 1 || mail[0].(map[string]any)["subject"] != "Your form is with Site" {
+	if mail := doc["mail"].([]any); len(mail) != 2 || mail[0].(map[string]any)["subject"] != "Your form is with Site" {
 		t.Errorf("mail = %v", mail)
+	}
+	// Nothing that works as a credential or a key leaves with the export.
+	whole, _ := json.Marshal(body)
+	for _, secret := range []string{"LIVE-TOKEN", tokenHash("tok-Ann Reader"), "ek-Ann Reader", "bk-Ann Reader", "token_hash", "email_key", "birth_key"} {
+		if strings.Contains(string(whole), secret) {
+			t.Errorf("export holds %q", secret)
+		}
 	}
 	if log := doc["access_log"].([]any); len(log) != 1 {
 		t.Errorf("access_log = %v, want the one earlier open", log)
