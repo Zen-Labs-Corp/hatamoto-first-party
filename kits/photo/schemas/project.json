@@ -3,7 +3,10 @@
   "name": "Work",
   "settings": {
     "url_pattern": "/work/{slug}",
-    "archive_path": "/work"
+    "archive_path": "/work",
+    "comments": {
+      "mode": "hidden"
+    }
   },
   "schema": {
     "type": "object",

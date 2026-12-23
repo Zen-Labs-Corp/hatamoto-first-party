@@ -39,7 +39,7 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 | entry `no_index` | `true` | scaffold | per entry, with `seo.include_in_llms_txt: false` |
 | kit settings `url_pattern` | `/g/{slug}` | contract | applied by a kit; the plugin owns the type, a kit applies only settings |
 | kit settings `sitemap.exclude` | `true` | contract | `{"sitemap":{"exclude":true}}` |
-| kit settings `comments` | `{"mode":"off"}` | contract | |
+| kit settings `comments` | `{"mode":"hidden"}` | contract | |
 | kit settings `archive_path` | none | contract | no archive, never listed |
 
 ## 3. Pages

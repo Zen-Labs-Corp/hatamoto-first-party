@@ -14,7 +14,7 @@ This folder has no `kit.json` yet, so `scripts/changed-kits.sh` and the kit gate
 |---|---|---|---|
 | `project` | name "Work", title "Story", `url_pattern` `/work/{slug}`, `archive_path` `/work` | photo-kit | `schemas/project.json` |
 | `package` | name "Packages", title "Package", `url_pattern` `/investment/{slug}`, `archive_path` `/investment` | photo-kit | `schemas/package.json` |
-| `gallery` | settings `{"url_pattern":"/g/{slug}","sitemap":{"exclude":true},"comments":{"mode":"off"}}`, no `archive_path` | photo-kit | schema from client-gallery; entries made by the plugin, never indexed |
+| `gallery` | settings `{"url_pattern":"/g/{slug}","sitemap":{"exclude":true},"comments":{"mode":"hidden"}}`, no `archive_path` | photo-kit | schema from client-gallery; entries made by the plugin, never indexed |
 
 `project` fields:
 
@@ -85,7 +85,7 @@ Menus:
 | Name | Value | Owner | Notes |
 |---|---|---|---|
 | `switches.homepage` | `home` | photo-kit | owner tick |
-| comments | off on every type | photo-kit | |
+| comments | `{"mode":"hidden"}` on every type | photo-kit | in `settings` of `project`, `package` and `gallery` |
 | `sdk` | `^0.32` | photo-kit | fleet core contract section 1 |
 | `requires` | `plugin.entity-write`, `media.private`, `kit.forms` | photo-kit | `media.private` and `kit.forms` from the fleet core contract section 2; `plugin.entity-write` is an existing core feature name |
 | plugin `client-gallery` | `^0.1`, grants `db`, `settings`, `mail.send`, `media.read`, `entities.write.own`; owner ticks `media.private`, `client.key`, `site.scripts` | photo-kit | |
