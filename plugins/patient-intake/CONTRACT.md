@@ -413,7 +413,7 @@ Test vector, from a generator that follows the steps above:
 
 ## Journeys
 
-Every step of journeys 1 to 3 and 5 and every owner screen with its page, route, section, table and mail kind. Admin steps name the admin tab as page and admin routes are under `/api/v1/p/patient-intake/admin/`. Page URLs follow the Kit `clinic` section (section 19).
+Every step of journeys 1 to 3 and 5 and every owner screen with its page, route, section, table and mail kind. Admin steps name the admin tab as page and admin routes are under `/api/v1/p/patient-intake/admin/`. Page URLs follow section 19.
 
 | Journey | Step | Page | Route | Section | Table | Mail kind |
 |---|---|---|---|---|---|---|
