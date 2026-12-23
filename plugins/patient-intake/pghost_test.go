@@ -47,6 +47,8 @@ type pgEnvT struct {
 	// mailErr, when set, makes every mail.send fail with it.
 	mails   []sdk.MailSendArgs
 	mailErr error
+	// logs holds the message of each log call.
+	logs []string
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -152,6 +154,10 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		}
 		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
+		msg, _ := args.(map[string]any)["message"].(string)
+		e.mu.Lock()
+		e.logs = append(e.logs, msg)
+		e.mu.Unlock()
 		return nil
 	case sdk.FnDataSeal, sdk.FnDataOpen:
 		_, err := e.seal.handle(fn, args, out)
