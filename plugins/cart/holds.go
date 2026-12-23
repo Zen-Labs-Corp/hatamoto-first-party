@@ -637,7 +637,9 @@ func reHold(orderID int64, until time.Time, emailHash string) error {
 // nothing was refunded), $9 actor (also written on the restock move of each
 // key that changed). A cancel needs everything paid to be refunded after this
 // statement. The refunds row and the timeline event are
-// written by the same statement, so a refused guard leaves neither.
+// written by the same statement, so a refused guard leaves neither. A refund
+// that makes the order refunded, and a cancel, close its downloads (until is
+// at most $4); a partial refund leaves them open.
 const settleSQL = `WITH want AS (
   SELECT pos, sum(qty)::int AS qty FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int) GROUP BY pos
 ), fin AS (
@@ -693,6 +695,10 @@ const settleSQL = `WITH want AS (
 ), evs AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
   SELECT o.id, $4::timestamptz, $9::text, 'status', 'shipped' FROM o, fin WHERE fin.v AND o.status = 'shipped'
+  RETURNING 1
+), rv AS (
+  UPDATE downloads d SET until = LEAST(d.until, $4::timestamptz)
+  FROM o WHERE d.order_id = o.id AND o.status IN ('refunded', 'cancelled')
   RETURNING 1
 )
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o),
