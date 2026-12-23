@@ -18,7 +18,8 @@ const STRINGS = {
   addFolder: "+ Add folder", folderName: "Folder name as shown in Media", check: "Check",
   up: "Up", down: "Down", remove: "Remove", alreadyIn: "Already in", noCover: "No cover file",
   pinRequired: "Set a 4-digit PIN or turn downloads off. Your setting asks for a PIN before full-size downloads.",
-  keepHint: "unchanged", saveBtn: "Save and preview", saved: "Saved. Preview opens once gallery pages are installed. Gallery address:",
+  keepHint: "unchanged", saveBtn: "Save and preview", saved: "Saved. Gallery address:",
+  previewHint: "Owner preview (15 minutes): open this address in a new tab.",
   invite: "Send invite", inviteHint: "Comes with the delivery update",
   del: "Delete gallery", delArmed: "Confirm delete", delHint: "Click Confirm delete to remove this gallery and its sets.",
   deleted: "Gallery deleted.", back: "Back to list",
@@ -257,6 +258,10 @@ function pinMissing() {
   return state.defaults.pin_full === true && $("#f-downloads").value === "all" && pin.value === "" && !state.hasPin;
 }
 
+// previewAddress is the gallery path with the owner preview token. The admin
+// frame cannot open a tab, so the owner copies this address.
+function previewAddress(path, token) { return `${path}?preview=${token}`; }
+
 // save stores the gallery, asks for a preview session and shows the gallery address.
 async function save() {
   if (pinMissing()) {
@@ -270,10 +275,11 @@ async function save() {
   state.editing = id;
   const read = await run(() => api("GET", `/admin/galleries/${id}`));
   if (!read) return;
-  await run(() => api("GET", `/admin/galleries/${id}/preview`));
-  say(`${STRINGS.saved} ${read.path}`);
+  const preview = await run(() => api("GET", `/admin/galleries/${id}/preview`));
+  const ready = Boolean(preview && preview.ready && preview.token);
+  say(ready ? `${STRINGS.saved} ${read.path} ${STRINGS.previewHint}` : `${STRINGS.saved} ${read.path}`);
   const addr = $("#f-address");
-  addr.value = read.path;
+  addr.value = ready ? previewAddress(preview.path || read.path, preview.token) : read.path;
   addr.hidden = false;
 }
 
@@ -336,5 +342,5 @@ const started = typeof hatamoto === "undefined" ? Promise.resolve() : hatamoto.r
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started };
+  module.exports = { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress };
 }

@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 
 globalThis.document = { createElement: () => ({}), querySelector: () => ({}) };
-const { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel } = require("./app.js");
+const { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, previewAddress } = require("./app.js");
 
 // closesLabel
 assert.equal(closesLabel("", "2026-03-01"), "never");
@@ -41,4 +41,7 @@ assert.equal(closesFromMonths("2026-11-10", 3), "2027-02-10");
 assert.equal(closesFromMonths("2026-01-01", 60), "2031-01-01");
 
 assert.equal(statusLabel("setting_up"), "Setting up");
+
+// previewAddress
+assert.equal(previewAddress("/g/abc1234567", "ab"), "/g/abc1234567?preview=ab");
 console.log("ok");

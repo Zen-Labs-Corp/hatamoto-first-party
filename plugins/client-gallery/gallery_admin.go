@@ -121,8 +121,8 @@ func serveGalleryDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // serveGalleryPreview answers GET /admin/galleries/{id}/preview: an owner
 // preview session of 15 minutes. The token is 32 random bytes in hex, stored
-// as a sha256 hash and returned once. No visitor row is made. ready is false
-// until the view part reads the token.
+// as a sha256 hash and returned once. No visitor row is made. ready is true:
+// /g/<code>?preview=<token> opens the gallery and sets the session cookie.
 func serveGalleryPreview(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if r.User == nil {
 		return forbidden()
@@ -149,6 +149,6 @@ func serveGalleryPreview(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return jsonReply(http.StatusOK, map[string]any{
-		"ok": true, "path": "/g/" + g.Code, "token": token, "expires_at": expires, "ready": false,
+		"ok": true, "path": "/g/" + g.Code, "token": token, "expires_at": expires, "ready": true,
 	})
 }

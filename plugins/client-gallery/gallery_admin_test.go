@@ -98,7 +98,7 @@ func TestGalleryPreview(t *testing.T) {
 	}
 	code, body := adminRequest(t, idRequest(http.MethodGet, "/admin/galleries/{id}/preview", "3", asOwner))
 	token, _ := body["token"].(string)
-	if code != 200 || len(token) != 64 || body["path"] != "/g/abc1234567" || body["ready"] != false {
+	if code != 200 || len(token) != 64 || body["path"] != "/g/abc1234567" || body["ready"] != true {
 		t.Fatalf("%d %v", code, body)
 	}
 	ins := dbSQL(h, "INSERT INTO cg_sessions")
