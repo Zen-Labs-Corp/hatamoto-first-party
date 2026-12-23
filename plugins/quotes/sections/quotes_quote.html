@@ -1,0 +1,74 @@
+{{define "section-quotes_quote"}}{{$c := .Content}}<section class="hm-quotes-quote" style="max-width:720px;margin:0 auto">
+<div class="hm-quotes-status">
+<h2>{{$c.banner_title}}</h2>
+{{with $c.banner_text}}<p>{{.}}</p>{{end}}
+</div>
+{{if $c.ref}}<p>Quote {{$c.ref}}{{with $c.version_note}}, {{.}}{{end}}{{with $c.valid_until}}. Valid until {{.}}{{end}}.</p>
+{{with $c.customer}}<p>For {{.}}{{with $c.postcode}}, {{.}}{{end}}{{with $c.service}}: {{.}}{{end}}</p>{{end}}
+{{if $c.show_quote_form}}<form method="post" action="/p/quotes/q/accept">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">{{end}}
+<table class="hm-quotes-lines">
+<tbody>
+{{range $c.lines}}<tr>
+<td>{{if and .optional $c.show_quote_form}}<label class="hm-quotes-optional"><input type="checkbox" name="tick" value="{{.position}}"{{if .ticked}} checked{{end}}> {{.description}} (optional)</label>{{else}}{{.description}}{{if .optional}} (optional{{if .ticked}}, included{{else}}, not included{{end}}){{end}}{{end}}</td>
+<td>{{.amount}}</td>
+</tr>
+{{end}}</tbody>
+<tfoot>
+{{if $c.show_tax}}<tr><td>Subtotal</td><td>{{$c.subtotal}}</td></tr>
+<tr><td>{{$c.tax_label}}</td><td>{{$c.tax}}</td></tr>
+{{end}}<tr><td>Total</td><td>{{$c.total}}</td></tr>
+{{if $c.has_deposit}}<tr><td>Deposit to book</td><td>{{$c.deposit}}</td></tr>
+<tr><td>Balance on completion</td><td>{{$c.balance}}</td></tr>
+{{end}}</tfoot>
+</table>
+{{with $c.deposit_text}}<p>{{.}}</p>{{end}}
+{{if $c.show_quote_form}}{{if $c.has_optional}}<p><button type="submit" name="op" value="update">Update total</button></p>{{end}}
+<p><button type="submit" name="op" value="review">Accept this quote</button></p>
+</form>
+<p><a href="{{$c.href_ask}}">Ask for a change</a> or <a href="{{$c.href_decline}}">Decline</a></p>{{end}}
+{{if $c.show_accept}}<div class="hm-quotes-accept">
+<form method="post" action="/p/quotes/q/accept">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<input type="hidden" name="op" value="accept">
+{{with $c.terms}}<p>{{.}}</p>{{end}}
+{{with $c.notice}}<div class="hm-quotes-notice">{{.}}</div>{{end}}
+<p><label>Type your full name to accept <input type="text" name="name" maxlength="200" required></label></p>
+<p><label><input type="checkbox" name="terms" required> I've read the quote terms</label></p>
+{{with $c.early_start_text}}<p><label><input type="checkbox" name="early_start"> {{.}}</label></p>{{end}}
+<p><button type="submit">{{$c.accept_label}}</button></p>
+{{if $c.has_deposit}}<p>You'll pay on Stripe's secure page. We never see your card.</p>{{end}}
+</form>
+<p><a href="{{$c.href_current}}">Back to the quote</a></p>
+</div>{{end}}
+{{if eq $c.state "ask"}}<form method="post" action="/p/quotes/q/ask">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<p><label>What would you like changed? <input type="text" name="text" maxlength="2000" required></label></p>
+<p><button type="submit">Send</button></p>
+</form>
+<p><a href="{{$c.href_current}}">Back to the quote</a></p>{{end}}
+{{if eq $c.state "decline"}}<form method="post" action="/p/quotes/q/decline">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<p><label>Reason <select name="reason">{{range $c.decline_reasons}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label></p>
+<p><label>Anything to add? <input type="text" name="detail" maxlength="500"></label></p>
+<p><button type="submit">Decline this quote</button></p>
+</form>
+<p><a href="{{$c.href_current}}">Back to the quote</a></p>{{end}}
+{{if eq $c.state "pay"}}<p><a href="{{$c.pay_href}}" rel="noopener">Pay {{$c.pay_amount}} on Stripe</a></p>{{end}}
+{{if $c.retry}}<form method="post" action="/p/quotes/q/checkout">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="v" value="{{$c.form_version}}">
+<p><button type="submit">Pay {{$c.pay_amount}} on Stripe</button></p>
+</form>{{end}}
+{{if eq $c.state "accepted"}}<p>Typed name: {{$c.typed_name}}</p>
+<p>Accepted at: {{$c.accepted_at}}</p>
+{{if $c.has_deposit}}<p>Deposit received: {{$c.deposit}}. Stripe emails your receipt to {{$c.email}}.</p>
+<p>Balance on completion: {{$c.balance}}</p>{{end}}
+<p>Quote ref: {{$c.ref}}, {{$c.version_note}}</p>
+<p>To keep a copy, print this page or save it as PDF from your browser.</p>{{end}}
+{{if eq $c.state "superseded_view"}}<p><a href="{{$c.href_current}}">See the current quote</a></p>{{end}}
+{{end}}</section>{{end}}

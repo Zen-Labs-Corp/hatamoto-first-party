@@ -9,4 +9,5 @@ import (
 func init() {
 	guest.OnAction(sdk.FormSubmitted, onFormSubmitted)
 	guest.OnHTTP(serve)
+	guest.OnFilter(sdk.RenderPage, pageFilter)
 }

@@ -22,6 +22,11 @@
     "/quote",
     "/coverage"
   ],
+  "page_query": [
+    "t",
+    "v",
+    "s"
+  ],
   "ui": {
     "title": "Quotes",
     "roles": [
@@ -152,7 +157,8 @@
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
-      "http_handle": 10000
+      "http_handle": 10000,
+      "render.page": 5000
     }
   },
   "settings_schema": {

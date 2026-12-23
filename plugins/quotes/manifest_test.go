@@ -97,6 +97,9 @@ func TestManifest(t *testing.T) {
 	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
+	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s"}) {
+		t.Errorf("page_query = %v", m.PageQuery)
+	}
 	for _, r := range m.Routes {
 		if r.Public != publicRoutes[r.Method+" "+r.Path] {
 			t.Errorf("route %s %s: public = %v", r.Method, r.Path, r.Public)
@@ -289,7 +292,7 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("on_form_submitted") {
 		t.Error("no //go:wasmexport on_form_submitted")
 	}
-	if got := m.Limits.HookTimeouts; len(got) != 1 || got["http_handle"] != 10000 {
-		t.Errorf("hook_timeouts_ms = %v, want only http_handle 10000", got)
+	if got := m.Limits.HookTimeouts; len(got) != 2 || got["http_handle"] != 10000 || got["render.page"] != 5000 {
+		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000 and render.page 5000", got)
 	}
 }
