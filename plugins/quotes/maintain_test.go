@@ -214,6 +214,9 @@ func TestMaintainReviewMails(t *testing.T) {
 		if hd[sdk.HeaderListUnsubscribePost] != sdk.ListUnsubscribeOneClick || hd[sdk.HeaderListUnsubscribe] == "" {
 			t.Errorf("headers = %v", h.mails[i]["headers"])
 		}
+		if u := hd[sdk.HeaderListUnsubscribe]; !strings.HasSuffix(u, "&h=1>") || strings.Contains(text, "&h=1") {
+			t.Errorf("header URL %q or body link marked wrongly", u)
+		}
 		if subj, _ := h.mails[i]["subject"].(string); subj != "How did we do?" {
 			t.Errorf("subject = %q", subj)
 		}

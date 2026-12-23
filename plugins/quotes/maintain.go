@@ -213,7 +213,7 @@ func runReviews(s settings, business string, at, start time.Time) {
 		}
 		optout := origin + optoutPath + "?t=" + tok
 		subject, text, htmlBody := reviewMail(d.Name, business, s.ReviewLink, optout)
-		if err := sendMail(d.Email, subject, text, htmlBody, optout); err != nil {
+		if err := sendMail(d.Email, subject, text, htmlBody, optout+"&h="+optOutHeaderMark); err != nil {
 			logf("warn", "quotes: review mail not sent: %s", mailErrorText(err))
 		}
 	}

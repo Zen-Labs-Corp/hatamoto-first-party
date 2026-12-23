@@ -70,3 +70,19 @@ func TestServeOptOutRefusals(t *testing.T) {
 		t.Errorf("db error: %+v", resp)
 	}
 }
+
+func TestOptOutHeaderURLActsOnPostOnly(t *testing.T) {
+	h := newFakeHost(t)
+	tok := newToken()
+	r := optOutRequest(http.MethodGet, tok)
+	r.Query["h"] = []string{optOutHeaderMark}
+	resp, _ := servePublic(r)
+	if resp.Status != 200 || !strings.Contains(resp.Body, optOutUseMail) || len(h.dbCalls()) != 0 {
+		t.Fatalf("GET with h=1: %+v, db calls %d", resp, len(h.dbCalls()))
+	}
+	r.Method = http.MethodPost
+	resp, _ = servePublic(r)
+	if resp.Status != 200 || !strings.Contains(resp.Body, optOutDone) || len(h.dbCalls()) != 1 {
+		t.Fatalf("POST with h=1: %+v, db calls %d", resp, len(h.dbCalls()))
+	}
+}

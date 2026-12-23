@@ -12,16 +12,25 @@ import (
 const optOutSQL = `UPDATE customers SET opted_out_at = COALESCE(opted_out_at, $2::timestamptz)
 WHERE id = (SELECT r.customer_id FROM review_requests rr JOIN requests r ON r.id = rr.request_id WHERE rr.optout_hash = $1::text)`
 
+// optOutHeaderMark is the h= value that marks the List-Unsubscribe URL.
+const optOutHeaderMark = "1"
+
 const (
-	optOutDone  = "You will not get emails like this from us again."
-	optOutBad   = "This link is not valid."
-	optOutLater = "Please try again later."
+	optOutDone    = "You will not get emails like this from us again."
+	optOutBad     = "This link is not valid."
+	optOutLater   = "Please try again later."
+	optOutUseMail = "Use the link in the email to stop these emails."
 )
 
 // serveOptOut is GET and POST /optout?t=. GET is the link in the mail (one
 // click); POST is the one-click unsubscribe of mail clients (RFC 8058), whose
-// body is ignored. The token is the only access control and is never logged.
+// body is ignored. The List-Unsubscribe URL carries h=1 and acts on POST only:
+// link scanners fetch header URLs with GET and must not opt anyone out. The
+// token is the only access control and is never logged.
 func serveOptOut(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if r.Method != http.MethodPost && queryValue(r, "h") == optOutHeaderMark {
+		return optOutPage(http.StatusOK, optOutUseMail)
+	}
 	t := queryValue(r, "t")
 	if !validTokenShape(t) {
 		return optOutPage(http.StatusNotFound, optOutBad)
