@@ -150,3 +150,18 @@ func TestMailLogCommentMatchesRetention(t *testing.T) {
 		t.Error("cg_mail_log comment does not say 90 days")
 	}
 }
+
+// TestPGPickCapConstraint checks the visitor counter cannot pass its cap, go negative, and has no limit when the cap is 0.
+func TestPGPickCapConstraint(t *testing.T) {
+	e := openPG(t)
+	gid := seedLockGallery(t, e, "capcheck01")
+	const ins = `INSERT INTO cg_visitors (gallery_id, pick_count, pick_cap) VALUES ($1, $2, $3)`
+	seed(t, e, ins, gid, 500, 0)
+	seed(t, e, ins, gid, 2, 2)
+	for _, c := range [][2]int{{3, 2}, {-1, 0}} {
+		err := dbExec(ins, gid, c[0], c[1])
+		if err == nil || !strings.Contains(err.Error(), "cg_visitors_pick_cap") {
+			t.Errorf("count %d cap %d: err = %v, want cg_visitors_pick_cap", c[0], c[1], err)
+		}
+	}
+}
