@@ -111,11 +111,11 @@ const dryOf = (body) => ({
     const text = textOf(importBox(ctx));
     assert.match(text, /Dry run: 1 products, 20 variants, 1 skipped \(no title\)/);
     assert.match(text, /2 image links not imported/);
-    assert.match(text, /1 products already exist: their variants and stock will be replaced/);
+    assert.match(text, /1 products already exist: they are left as they are/);
     assert.equal(buttons(importBox(ctx), "Start import").length, 1);
     assert.doesNotMatch(textOf(importBox(ctx)), /Product 1/);
     await click(ctx, "Show list");
-    assert.match(textOf(importBox(ctx)), /Product 1 .*exists, will be replaced/);
+    assert.match(textOf(importBox(ctx)), /Product 1 .*exists, left as it is/);
     assert.match(textOf(importBox(ctx)), /Skipped rows .* 5 x no title/);
     await click(ctx, "Hide list");
     assert.doesNotMatch(textOf(importBox(ctx)), /Skipped rows/);
