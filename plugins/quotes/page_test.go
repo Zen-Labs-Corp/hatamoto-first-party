@@ -32,7 +32,7 @@ func pageContent(t *testing.T, p sdk.PageContext) map[string]any {
 
 func TestPageFilterSkipsOtherPaths(t *testing.T) {
 	h := newFakeHost(t)
-	for _, path := range []string{"/coverage", "/", "/quote/extra"} {
+	for _, path := range []string{"/", "/quote/extra", "/coverage/extra"} {
 		in := sdk.PageContext{Path: path, Query: map[string]string{"t": "x"}}
 		out, err := pageFilter(in)
 		if err != nil || out.Path != path || len(out.Blocks) != 0 {

@@ -1,0 +1,13 @@
+{{define "section-quotes_coverage"}}{{$c := .Content}}{{$ph := "Your postcode"}}{{with $c.placeholder}}{{$ph = .}}{{end}}{{$btn := "Check"}}{{with $c.button_label}}{{$btn = .}}{{end}}<section class="hm-quotes-coverage">
+<style>
+.hm-quotes-coverage{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-coverage form{display:flex;flex-wrap:wrap;gap:8px}
+.hm-quotes-coverage input[type=text]{flex:1 1 12em;min-height:44px;padding:10px;font:inherit;color:CanvasText;background:Canvas;border:1px solid rgba(128,128,128,.7);border-radius:6px}
+.hm-quotes-coverage .hm-quotes-primary{min-height:44px;padding:10px 20px;font:inherit;color:Canvas;background:CanvasText;border:1px solid CanvasText;border-radius:8px;cursor:pointer}
+</style>
+<h2>{{with $c.heading}}{{.}}{{else}}Do you cover me?{{end}}</h2>
+<form method="post" action="/p/quotes/coverage">
+<input type="text" name="postcode" maxlength="16" autocomplete="postal-code" aria-label="{{$ph}}" placeholder="{{$ph}}" value="{{$c.value}}" required>
+<button type="submit" class="hm-quotes-button hm-quotes-primary">{{$btn}}</button>
+</form>
+</section>{{end}}

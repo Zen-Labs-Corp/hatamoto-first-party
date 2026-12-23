@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.3.0" || m.SDK != "^0.30" {
+	if m.Name != "quotes" || m.Version != "0.4.0" || m.SDK != "^0.30" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -97,7 +97,7 @@ func TestManifest(t *testing.T) {
 	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s"}) {
+	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s", "postcode"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	for _, r := range m.Routes {
@@ -131,7 +131,7 @@ func TestManifestSDKValidate(t *testing.T) {
 // their access control; the webhook is signed by Stripe.
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
-	"POST /stripe/webhook": true, "GET /q/print": true,
+	"POST /stripe/webhook": true, "GET /q/print": true, "POST /coverage": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -160,6 +160,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/q/ask", "public"},
 	{"POST", "/q/checkout", "public"},
 	{"POST", "/stripe/webhook", "public"},
+	{"POST", "/coverage", "public"},
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -219,15 +220,15 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if len(m.Settings.Properties) != 19 {
-		t.Errorf("settings_schema has %d keys, want 19", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 20 {
+		t.Errorf("settings_schema has %d keys, want 20", len(m.Settings.Properties))
 	}
 	p := m.Settings.Properties
 	for k, want := range map[string]any{
 		"currency": "EUR", "tax_rate_bp": 0.0, "prices_include_tax": false, "deposit_rule": "percent",
 		"deposit_percent": 20.0, "deposit_fixed_minor": 0.0, "valid_days": 30.0, "quote_prefix": "Q-",
 		"quote_terms": "", "cancellation_notice": "", "early_start_request": false,
-		"stripe_secret_key": "", "stripe_webhook_secret": "", "early_start_text": defaultEarlyStartText,
+		"stripe_secret_key": "", "stripe_webhook_secret": "", "early_start_text": defaultEarlyStartText, "no_match_url": "/contact",
 	} {
 		if got, ok := p[k]; !ok || got.Default != want {
 			t.Errorf("setting %s default = %v (present %v), want %v", k, got.Default, ok, want)
@@ -293,7 +294,7 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("on_form_submitted") {
 		t.Error("no //go:wasmexport on_form_submitted")
 	}
-	if got := m.Limits.HookTimeouts; len(got) != 3 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 {
-		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000 and on_cron_maintain 10000", got)
+	if got := m.Limits.HookTimeouts; len(got) != 4 || got["jsonld.enrich"] != 1000 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 {
+		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000, jsonld.enrich 1000 and on_cron_maintain 10000", got)
 	}
 }

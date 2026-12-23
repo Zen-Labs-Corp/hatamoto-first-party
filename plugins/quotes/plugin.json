@@ -1,6 +1,6 @@
 {
   "name": "quotes",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "sdk": "^0.30",
   "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
   "permissions": [
@@ -25,7 +25,8 @@
   "page_query": [
     "t",
     "v",
-    "s"
+    "s",
+    "postcode"
   ],
   "ui": {
     "title": "Quotes",
@@ -156,6 +157,11 @@
       "method": "POST",
       "path": "/stripe/webhook",
       "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/coverage",
+      "public": true
     }
   ],
   "cron": [
@@ -170,6 +176,7 @@
     "hook_timeouts_ms": {
       "http_handle": 10000,
       "render.page": 5000,
+      "jsonld.enrich": 1000,
       "on_cron_maintain": 10000
     }
   },
@@ -400,6 +407,13 @@
         "description": "The words next to the early start tick, stored with each acceptance as shown. Have a lawyer check them.",
         "maxLength": 300,
         "default": "Please start the work within the cancellation period. I understand I pay for work done if I cancel in that period."
+      },
+      "no_match_url": {
+        "type": "string",
+        "title": "Not covered link",
+        "description": "Where the \"no\" answer of the coverage check sends a visitor, for example the page with the callback form. A path on this site, such as /contact.",
+        "maxLength": 200,
+        "default": "/contact"
       },
       "stripe_secret_key": {
         "type": "string",

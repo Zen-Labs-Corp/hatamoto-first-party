@@ -42,7 +42,12 @@ func TestPublicRoutesWithoutTokenMakeNoWrites(t *testing.T) {
 		r := routeRequest(rt.method, rt.path, nil)
 		r.Body, r.Headers = "", map[string]string{"content-type": "application/x-www-form-urlencoded"}
 		resp, err := serve(r)
-		if err != nil || resp.Status != http.StatusSeeOther || !strings.HasPrefix(resp.Headers["Location"], "/quote?") {
+		loc := resp.Headers["Location"]
+		okLoc := strings.HasPrefix(loc, "/quote?")
+		if rt.path == coveragePath {
+			okLoc = loc == coveragePath
+		}
+		if err != nil || resp.Status != http.StatusSeeOther || !okLoc {
 			t.Errorf("%s %s as guest: %d %v, location %q", rt.method, rt.path, resp.Status, err, resp.Headers["Location"])
 		}
 	}

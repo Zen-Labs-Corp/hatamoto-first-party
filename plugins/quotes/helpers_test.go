@@ -38,6 +38,10 @@ type fakeHost struct {
 	siteInfo string
 	// entity answers entities.get; nil fails it as unavailable.
 	entity func(args map[string]any) (string, error)
+	// list answers entities.list; nil fails it as unavailable. lists holds the
+	// args of each call.
+	list  func(args map[string]any) (string, error)
+	lists []map[string]any
 	// logs holds the message of each log call.
 	logs []string
 	// mails holds the arguments of each mail.send call; mailErr fails them.
@@ -105,6 +109,17 @@ func newFakeHost(t *testing.T) *fakeHost {
 				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
 			}
 			cell, err := h.entity(a)
+			if err != nil {
+				return err
+			}
+			return jsonInto(cell, out)
+		case sdk.FnEntitiesList:
+			h.other = append(h.other, fn)
+			h.lists = append(h.lists, a)
+			if h.list == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			cell, err := h.list(a)
 			if err != nil {
 				return err
 			}

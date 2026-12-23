@@ -17,8 +17,8 @@ const (
 	payLinkMargin = reuseSessionLeft
 )
 
-// pageFilter fills the quote page. Every other path returns at once, before
-// any host call. It never fails a render: a host error or a panic leaves the
+// pageFilter fills the quote page and the coverage page. Every other path
+// returns at once, before any host call. It never fails a render: a host error or a panic leaves the
 // page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	defer func() {
@@ -26,10 +26,13 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
-	if p.Path != quotePath {
-		return p, nil
+	switch p.Path {
+	case quotePath:
+		return quotePage(p), nil
+	case coveragePath:
+		return coveragePage(p), nil
 	}
-	return quotePage(p), nil
+	return p, nil
 }
 
 // placeBlock puts the section in the block whose anchor is "quotes", or at the
