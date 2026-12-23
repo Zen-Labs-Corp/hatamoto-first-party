@@ -170,7 +170,7 @@ func TestSectionPayAndAccepted(t *testing.T) {
 	}
 	out = renderSection(t, "quotes_quote", sectionContent(t, "", func(cq *clientQuote, _ *settings) {
 		cq.RequestStatus = "accepted"
-		cq.Acceptance = &acceptanceRow{State: "accepted", Ticked: []int{4}, TypedName: "Sam <Lee>", AcceptedAt: "2027-01-09T10:30:00Z"}
+		cq.Acceptance = &acceptanceRow{State: "accepted", Ticked: []int{4}, TypedName: "Sam <Lee>", AcceptedAt: "2027-01-09T10:30:00Z", PaidAt: "2027-01-09T10:35:00Z"}
 	}))
 	for _, want := range []string{"You&#39;re booked in", "Typed name: Sam &lt;Lee&gt;", "9 January 2027, 10:30", "Stripe emails your receipt to priya@example.com.",
 		"Balance on completion: GBP 6854.40", "Quote ref: Q-1042, version 2", "print this page or save it as PDF"} {

@@ -164,6 +164,27 @@ func TestPagePendingPastValidUntilIsExpired(t *testing.T) {
 	}
 }
 
+func TestPageDepositReceivedNeedsPayment(t *testing.T) {
+	const unpaid = `{"id":3,"version":2,"state":"pending","ticked":[4]}`
+	const paid = `{"id":3,"version":2,"state":"accepted","ticked":[4],"typed_name":"Sam Lee","accepted_at":"2027-01-10T12:00:00Z","paid_at":"2027-01-10T12:05:00Z"}`
+	for _, tc := range []struct {
+		name, acc string
+		want      bool
+	}{{"owner accepted, no acceptance", "null", false}, {"pending", unpaid, false}, {"paid", paid, true}} {
+		e := newClientEnv(t, tc.acc)
+		e.status = "accepted"
+		out, _ := pageFilter(pageReq(e, nil))
+		c := pageContent(t, out)
+		html := renderSection(t, "quotes_quote", c)
+		if c["state"] != "accepted" || strings.Contains(html, "Deposit received") != tc.want {
+			t.Errorf("%s: state %v, deposit received shown = %v", tc.name, c["state"], !tc.want)
+		}
+		if !tc.want && strings.Contains(html, "Typed name") && c["typed_name"] == "" {
+			t.Errorf("%s: empty typed name shown", tc.name)
+		}
+	}
+}
+
 // TestAcceptStoresTextShown (ISC-7): the notice and the early start text the
 // customer saw are the ones the acceptance stores.
 func TestAcceptStoresTextShown(t *testing.T) {

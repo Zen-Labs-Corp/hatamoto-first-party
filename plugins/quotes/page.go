@@ -177,7 +177,7 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 		"lines": lines, "has_optional": hasOptional,
 		"show_tax": view.TaxRateBP > 0, "subtotal": formatMoney(t.SubtotalMinor, cur), "tax": formatMoney(t.TaxMinor, cur),
 		"tax_label": "Tax " + formatBP(view.TaxRateBP), "total": formatMoney(t.TotalMinor, cur),
-		"has_deposit": hasDeposit, "deposit": formatMoney(t.DepositMinor, cur), "balance": formatMoney(t.TotalMinor-t.DepositMinor, cur),
+		"has_deposit": hasDeposit, "deposit_paid": acc != nil && acc.State == "accepted" && acc.PaidAt != "", "deposit": formatMoney(t.DepositMinor, cur), "balance": formatMoney(t.TotalMinor-t.DepositMinor, cur),
 		"token": token, "form_version": strconv.Itoa(view.Version),
 		"show_quote_form": state == "quote", "show_accept": state == "accept",
 		"accept_label": "Accept quote", "notice": view.Notice, "terms": view.Terms, "early_start_text": "",

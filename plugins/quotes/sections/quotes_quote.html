@@ -64,9 +64,9 @@
 <input type="hidden" name="v" value="{{$c.form_version}}">
 <p><button type="submit">Pay {{$c.pay_amount}} on Stripe</button></p>
 </form>{{end}}
-{{if eq $c.state "accepted"}}<p>Typed name: {{$c.typed_name}}</p>
-<p>Accepted at: {{$c.accepted_at}}</p>
-{{if $c.has_deposit}}<p>Deposit received: {{$c.deposit}}. Stripe emails your receipt to {{$c.email}}.</p>
+{{if eq $c.state "accepted"}}{{if $c.typed_name}}<p>Typed name: {{$c.typed_name}}</p>
+<p>Accepted at: {{$c.accepted_at}}</p>{{end}}
+{{if $c.deposit_paid}}<p>Deposit received: {{$c.deposit}}. Stripe emails your receipt to {{$c.email}}.</p>
 <p>Balance on completion: {{$c.balance}}</p>{{end}}
 <p>Quote ref: {{$c.ref}}, {{$c.version_note}}</p>
 <p>To keep a copy, print this page or save it as PDF from your browser.</p>{{end}}
