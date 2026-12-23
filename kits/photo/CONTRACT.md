@@ -46,7 +46,7 @@ This folder has no `kit.json` yet, so `scripts/changed-kits.sh` and the kit gate
 
 | Slug | Name | Fields (`name`: type) | Owner | Page |
 |---|---|---|---|---|
-| `enquiry` | Check my date | `date`: date (required); `venue_area`: text; `type`: select `Wedding`, `Portrait`, `Commercial`, `Other` (required); `guests`: number; `budget`: select (bands set by the owner); `how_heard`: text; `message`: textarea; `name`: text (required); `email`: email (required); `consent`: consent (required); `newsletter`: checkbox, unticked | photo-kit | `/enquire` |
+| `enquiry` | Check my date | `date`: date (required); `venue_area`: text; `type`: select `Wedding`, `Portrait`, `Commercial`, `Other` (required); `guests`: number; `budget`: text; `how_heard`: text; `message`: textarea; `name`: text (required); `email`: email (required); `consent`: consent (required); `newsletter`: checkbox, unticked | photo-kit | `/enquire` |
 | `quote-request` | Quote request | `company`: text; `name`: text (required); `email`: email (required); `use`: textarea (required); `territory`: text; `duration`: text; `deadline`: date; `budget`: text; `files_link`: url; `message`: textarea; `consent`: consent (required) | photo-kit | `/enquire#quote` |
 | `contact` | Contact | `name`: text (required); `email`: email (required); `message`: textarea (required); `consent`: consent (required) | photo-kit | `/enquire#contact` |
 | `newsletter` | Newsletter | `email`: email (required); `consent`: consent (required) | photo-kit | footer section |
@@ -88,7 +88,7 @@ Menus:
 | comments | `{"mode":"hidden"}` on every type | photo-kit | in `settings` of `project`, `package` and `gallery` |
 | `sdk` | `^0.32` | photo-kit | fleet core contract section 1 |
 | `requires` | `plugin.entity-write`, `media.private`, `kit.forms` | photo-kit | `media.private` and `kit.forms` from the fleet core contract section 2; `plugin.entity-write` is an existing core feature name |
-| plugin `client-gallery` | `^0.1`, grants `db`, `settings`, `mail.send`, `media.read`, `entities.write.own`; owner ticks `media.private`, `client.key`, `site.scripts` | photo-kit | |
+| plugin `client-gallery` | `^0.1`, grants `db`, `settings`, `mail.send`, `media.read`; owner ticks `entities.write.own`, `media.private`, `client.key`, `site.scripts` | photo-kit | |
 
 ## 4. Theme hooks
 

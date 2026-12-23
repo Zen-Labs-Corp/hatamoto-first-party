@@ -52,7 +52,7 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 | `page_query` key `set` | set key (slug of the folder name, `[a-z0-9-]`) | view | missing or unknown: the first set |
 | `page_query` key `photo` | file id (media UUID) inside the current set | view | the single file page; unknown: the set grid |
 | `page_query` key `view` | `2`..`n` (tile page, 120 tiles each), `favourites`, `send`, `download` | view | `favourites` and `send` by proof, `download` by deliver; anything else: first tile page |
-| `X-Robots-Tag` | `noindex` on `/g/*` and `/galleries` | view | plus a robots meta tag |
+| noindex | `/g/*` by the entry `no_index`; `/galleries` by a `render.head` robots meta | view | `render.page` cannot set headers, so no `X-Robots-Tag` |
 
 ## 4. Sections
 
@@ -104,9 +104,10 @@ Public (`"public": true`):
 | pick | `POST /pick/{code}` | proof | add or remove a pick; limit server-side |
 | note | `POST /note/{code}` | proof | at most 500 characters, plain text |
 | send | `POST /send/{code}` | proof | once; reopened only by the owner |
-| download | `POST /download/{code}` | deliver | PIN check, then 303 to a signed link |
+| download | `POST /download/{code}` | deliver | PIN check, then 303 to a signed link; `Location` is the path of the minted URL (`/-/pm/<token>`), never the absolute URL |
 | find | `POST /find` | view | same reply for every address; one mail per address per hour |
-| unsubscribe | `GET /unsubscribe/{token}` | deliver | stops reminders for that visitor only |
+| unsubscribe confirm | `GET /unsubscribe/{token}` | deliver | shows a confirm page, changes nothing (mail link scanners fetch it) |
+| unsubscribe | `POST /unsubscribe/{token}` | deliver | stops reminders for that visitor only; the one-click target of `List-Unsubscribe-Post` |
 
 Admin (roles owner and editor unless marked owner):
 
@@ -212,6 +213,6 @@ Other core names used (not in the fleet contract; existing SDK names):
 |---|---|
 | contract | `plugin.json` name, description, version, sdk, permissions, `entity_schema`, `page_path_prefixes`, `page_paths`, `page_query`, `cookies`, `cron`, `settings_schema`; `schemas/gallery.json`; empty `migrations/`; this file |
 | scaffold | migration `001_init.sql` with every table of section 8; admin `ui/`; admin routes list to preview; entry create and delete; the URL pattern check of section 2; stub exports `render.page`, `on_cron_expiry`, `on_cron_retention`; route declarations of section 6 |
-| view | door, grid, single-file and find sections; `assets/plugin.css`, optional `assets/plugin.js`; routes door and find; cookie `s` sessions; lockout; `find_links` mail; noindex headers |
+| view | door, grid, single-file and find sections; `assets/plugin.css`, optional `assets/plugin.js`; routes door and find; cookie `s` sessions; lockout; `find_links` mail; `render.head` robots meta for `/galleries` |
 | proof | picks section; `cg-heart`, `cg-count`, `cg-note`, `cg-picks`; routes pick, note, send; admin picks, CSV, reopen picks; `picks_sent_owner`, `picks_sent_client` |
 | deliver | download keys and `cg-download`; routes download and unsubscribe; admin invite, extend, close, reopen, activity, delete visitor, delete data; `invite`, `reminder`, `closed`; cron bodies |
