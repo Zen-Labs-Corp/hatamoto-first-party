@@ -130,13 +130,16 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	step, date := p.Query[qStep], p.Query[qDate]
 	start := b.start()
-	c := map[string]any{"services": b.serviceNames(), "when": whenText(start, set.Loc), "token": tok}
+	c := map[string]any{"services": b.serviceNames(), "when": b.whenText(set.Loc), "token": tok}
 	c["heading"] = "My booking"
 	if name := firstName(b.ClientName); name != "" {
 		c["heading"] = "My booking, " + name
 	}
 	if b.StaffName != "" {
 		c["with"] = b.StaffName
+	}
+	if where := b.where(); where != "" {
+		c["where"] = where
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {
@@ -172,9 +175,9 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	case window:
 		c["window_note"] = "It's less than " + hours + " hours to go, so our cancellation policy applies."
 	default:
-		c["free_until"] = "Free until " + whenText(freeUntil(start, set), set.Loc) + "."
+		c["free_until"] = "Free until " + whenText(freeUntil(b.policyStart(), set), set.Loc) + "."
 		if b.paidDeposit() {
-			c["free_until"] = "You can move or cancel free until " + whenText(freeUntil(start, set), set.Loc) + ". After that the deposit is kept."
+			c["free_until"] = "You can move or cancel free until " + whenText(freeUntil(b.policyStart(), set), set.Loc) + ". After that the deposit is kept."
 		}
 	}
 	if !window {

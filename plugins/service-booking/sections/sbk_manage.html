@@ -6,7 +6,8 @@
 {{range $c.tests}}<p>{{.name}} <strong>{{.when}}</strong></p>
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
-</div>
+{{with $c.where}}<p>Where {{.}}</p>
+{{end}}</div>
 {{if $c.cancelled}}<p><a href="{{$c.book_href}}">Book another visit</a></p>
 {{else if $c.move}}<h3>Move to another time</h3>
 <nav aria-label="Day">

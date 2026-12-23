@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -244,5 +245,58 @@ func TestQueueRemindersIsOneStatementOnTheGoClock(t *testing.T) {
 	}
 	if strings.Contains(c[0].sql, "now()") {
 		t.Error("the reminder due time reads the database clock")
+	}
+}
+
+func visitBooking() *flowBooking {
+	b := sampleBooking()
+	b.Tests = nil
+	b.Location, b.Address, b.Postcode = locCustomer, "12 Elm Road, Kelford", "KF1 4RD"
+	b.WindowStart, b.WindowEnd = "2027-01-15T08:00:00Z", "2027-01-15T12:00:00Z"
+	return b
+}
+
+// The client's mail names the window and the address, never the start; the
+// owner's has the start, the window and the postcode, and no address.
+func TestComposeVisitRows(t *testing.T) {
+	env := sampleEnv()
+	text := func(kind, rest string) (string, string) {
+		doc, ok := composeDoc(kind, rest, visitBooking(), env)
+		if !ok {
+			t.Fatalf("no %s mail", kind)
+		}
+		doc.To = "ana@example.test"
+		m, _, err := doc.out()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Subject, m.Text
+	}
+	for _, kind := range []string{mailConfirmation, mailChanged, mailReminder} {
+		rest := ""
+		if kind == mailReminder {
+			rest = strconv.FormatInt(visitBooking().start().Unix(), 10) // the pinned clock is before it
+		}
+		subject, body := text(kind, rest)
+		if !strings.Contains(subject, "arrival 9am to 1pm") || strings.Contains(subject, "11:00") {
+			t.Errorf("%s subject = %q", kind, subject)
+		}
+		for _, want := range []string{"When: Arrival 9am to 1pm on Fri 15 Jan", "Where: 12 Elm Road, Kelford, KF1 4RD"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %q:\n%s", kind, want, body)
+			}
+		}
+		if strings.Contains(body, "11:00") || strings.Contains(body, "Postcode:") {
+			t.Errorf("%s shows the start or a postcode row:\n%s", kind, body)
+		}
+	}
+	subject, body := text(mailOwner, "new")
+	for _, want := range []string{"When: Fri 15 Jan, 11:00 to 12:45", "Arrival window: 9am to 1pm", "Postcode: KF1 4RD"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("owner mail lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "Elm Road") || strings.Contains(subject, "Elm") {
+		t.Errorf("the owner mail carries the address:\n%s", body)
 	}
 }

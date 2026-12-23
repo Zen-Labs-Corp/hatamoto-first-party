@@ -181,3 +181,23 @@ func TestPGICSRoute(t *testing.T) {
 		t.Errorf("held booking: %d", res.Status)
 	}
 }
+
+// A visit at the customer's address is the window in the calendar, with the
+// customer's address as the place; its test visit stays at the business.
+func TestICSVisitWindowAndAddress(t *testing.T) {
+	b, set := icsSample()
+	b.Location, b.Address, b.Postcode = locCustomer, "12 Elm Road, Kelford", "KF1 4RD"
+	b.WindowStart, b.WindowEnd = "2027-01-15T08:00:00Z", "2027-01-15T12:00:00Z"
+	got := unfoldICS(writeICS(b, set, "h", time.Now()))
+	for _, want := range []string{"DTSTART:20270115T080000Z", "DTEND:20270115T120000Z", "LOCATION:12 Elm Road\\, Kelford\\, KF1 4RD"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("file lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "DTSTART:20270115T100000Z") {
+		t.Error("the assigned start is in the file")
+	}
+	if strings.Count(got, "LOCATION:1 High Street") != 1 {
+		t.Errorf("the test visit lost the business address:\n%s", got)
+	}
+}

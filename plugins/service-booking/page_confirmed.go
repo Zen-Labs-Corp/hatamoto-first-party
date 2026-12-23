@@ -62,6 +62,56 @@ type flowBooking struct {
 	// is redeemed once that was spent, credited once it went back, else "".
 	VoucherCents int64  `json:"voucher_cents"`
 	VoucherState string `json:"voucher_state"`
+	// Location is at_business or at_customer. Address and Postcode are the
+	// customer's, and WindowStart and WindowEnd the arrival window the
+	// customer was promised (empty without one). The access notes are not read
+	// here: they are for the owner's pages only.
+	Location    string `json:"location"`
+	Address     string `json:"address"`
+	Postcode    string `json:"postcode"`
+	WindowStart string `json:"window_starts_at"`
+	WindowEnd   string `json:"window_ends_at"`
+}
+
+// atCustomer reports whether the booking is a visit at the customer's address.
+func (b *flowBooking) atCustomer() bool { return b.Location == locCustomer }
+
+// hasWindow reports whether the customer was promised an arrival window.
+func (b *flowBooking) hasWindow() bool {
+	return b.atCustomer() && b.WindowStart != "" && b.WindowEnd != ""
+}
+
+// whenText is the time as the customer is told: "Fri 15 Jan, arrival 8am to
+// 12pm" for a visit with a window (never the assigned start), else the clock
+// time.
+func (b *flowBooking) whenText(loc *time.Location) string {
+	if !b.hasWindow() {
+		return whenText(b.start(), loc)
+	}
+	ws := parseUTC(b.WindowStart)
+	return ws.In(loc).Format("Mon 2 Jan") + ", arrival " + windowText(ws, parseUTC(b.WindowEnd), loc)
+}
+
+// policyStart is the start the cancellation times shown to the customer are
+// counted from: the start of the window for a visit with one (a time that
+// never gives the assigned start away, and never later than it).
+func (b *flowBooking) policyStart() time.Time {
+	if b.hasWindow() {
+		return parseUTC(b.WindowStart)
+	}
+	return b.start()
+}
+
+// where is the customer's address, with the postcode added when the address
+// does not carry it. "" for a visit at the business.
+func (b *flowBooking) where() string {
+	if !b.atCustomer() || b.Address == "" {
+		return ""
+	}
+	if b.Postcode != "" && !strings.Contains(strings.ToLower(b.Address), strings.ToLower(b.Postcode)) {
+		return b.Address + ", " + b.Postcode
+	}
+	return b.Address
 }
 
 // bookingSelectSQL reads a visit in ONE statement: the service lines, and the
@@ -72,6 +122,8 @@ const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
    'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
+   'location', b.location, 'address', b.address, 'postcode', b.postcode,
+   'window_starts_at', b.window_starts_at, 'window_ends_at', b.window_ends_at,
    'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
    'voucher_cents', b.voucher_cents,
    'voucher_state', (SELECT CASE WHEN bool_or(lg.reason = 'refund') THEN 'credited' WHEN bool_or(lg.reason = 'redeem') THEN 'redeemed' END
@@ -196,12 +248,15 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 		steps = flowSteps(0, true) // a paid visit's last step was the payment
 	}
 	c := map[string]any{
-		"steps": steps, "heading": heading + ".", "services": b.serviceNames(), "when": whenText(start, set.Loc),
+		"steps": steps, "heading": heading + ".", "services": b.serviceNames(), "when": b.whenText(set.Loc),
 		"reminder":    reminderText(set.ReminderHours),
 		"manage_href": manageHref(key, b.Secret), "ics_href": icsHref(key, b.Secret),
 	}
 	if b.StaffName != "" {
 		c["with"] = b.StaffName
+	}
+	if where := b.where(); where != "" {
+		c["where"] = where
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {

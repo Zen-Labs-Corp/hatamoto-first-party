@@ -40,7 +40,7 @@
 {{if $c.windows}}<legend>Arrival on {{$c.date}}</legend>
 {{with $c.total}}<p class="sbk-total">{{.}}</p>
 {{end}}
-{{range $c.windows}}<div class="sbk-slot"><label><input type="radio" name="window" value="{{.value}}" required{{if .full}} disabled{{end}}> {{.label}}{{if .full}} (full){{end}}</label></div>
+{{range $c.windows}}<div class="sbk-slot"><label>{{if .full}}<input type="radio" name="window" value="{{.value}}" required disabled> {{.label}} (full){{else}}<input type="radio" name="window" value="{{.value}}" required> {{.label}}{{end}}</label></div>
 {{end}}{{else}}<legend>Times on {{$c.date}}</legend>
 {{with $c.total}}<p class="sbk-total">{{.}}</p>
 {{end}}

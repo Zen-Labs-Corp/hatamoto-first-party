@@ -123,29 +123,29 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 		if b.Status != "confirmed" {
 			return mailDoc{}, false
 		}
-		doc := clientDoc("Your appointment on "+whenText(start, set.Loc), "Your appointment is booked.", b, env)
-		doc.After = []string{reminderText(set.ReminderHours), "You can move it online until " + whenText(freeUntil(start, set), set.Loc) +
+		doc := clientDoc("Your appointment on "+b.whenText(set.Loc), "Your appointment is booked.", b, env)
+		doc.After = []string{reminderText(set.ReminderHours), "You can move it online until " + whenText(freeUntil(b.policyStart(), set), set.Loc) +
 			". You can cancel at any time."}
 		return withLinks(doc, b, env), true
 	case mailChanged:
 		if b.Status != "confirmed" {
 			return mailDoc{}, false
 		}
-		doc := clientDoc("Your appointment moved to "+whenText(start, set.Loc), "Your appointment is moved to a new time.", b, env)
+		doc := clientDoc("Your appointment moved to "+b.whenText(set.Loc), "Your appointment is moved to a new time.", b, env)
 		return withLinks(doc, b, env), true
 	case mailReminder:
 		at, err := strconv.ParseInt(rest, 10, 64)
 		if b.Status != "confirmed" || err != nil || at != start.Unix() || !start.After(now()) {
 			return mailDoc{}, false
 		}
-		doc := clientDoc("Reminder: your appointment on "+whenText(start, set.Loc), "This is a reminder of your appointment.", b, env)
+		doc := clientDoc("Reminder: your appointment on "+b.whenText(set.Loc), "This is a reminder of your appointment.", b, env)
 		return withLinks(doc, b, env), true
 	case mailCancelled:
 		if b.Status != "cancelled" {
 			return mailDoc{}, false
 		}
 		b.Tests = nil // a cancelled treatment cancels its test visit too
-		doc := clientDoc("Your appointment on "+whenText(start, set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env)
+		doc := clientDoc("Your appointment on "+b.whenText(set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env)
 		if line := b.depositAfterCancel(); line != "" {
 			doc.After = append(doc.After, line)
 		}
@@ -182,7 +182,7 @@ func feeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool, erro
 	if err := dbJSON(feeRowSQL, &row, payID, b.ID, now().UTC().Format(time.RFC3339)); err != nil || row == nil {
 		return mailDoc{}, false, err
 	}
-	when := whenText(b.start(), env.set.Loc)
+	when := b.whenText(env.set.Loc)
 	amt := amountText(row.Amount, row.Currency)
 	switch kind {
 	case mailPaymentLink:
@@ -222,14 +222,14 @@ func ownerDoc(rest string, b *flowBooking, env mailEnv) (mailDoc, bool) {
 	default:
 		return mailDoc{}, false
 	}
-	rows := append([][2]string{{"Client", who}}, visitRows(b, env)...)
+	rows := append([][2]string{{"Client", who}}, visitRows(b, env, true)...)
 	return mailDoc{Subject: subject, Lead: []string{lead}, Rows: rows}, true
 }
 
 // clientDoc is the mail every client kind starts from: the greeting, the
 // facts of the visit and the salon's address and phone.
 func clientDoc(subject, lead string, b *flowBooking, env mailEnv) mailDoc {
-	return mailDoc{Subject: subject, Lead: []string{greeting(b), lead}, Rows: visitRows(b, env), Foot: salonFoot(env.set)}
+	return mailDoc{Subject: subject, Lead: []string{greeting(b), lead}, Rows: visitRows(b, env, false), Foot: salonFoot(env.set)}
 }
 
 // greeting is "Hello Ana,".
@@ -241,12 +241,26 @@ func greeting(b *flowBooking) string {
 }
 
 // visitRows are the facts of the booking: services, time, person, room, the
-// test visits and the reference.
-func visitRows(b *flowBooking, env mailEnv) [][2]string {
+// test visits and the reference. The client's mail names the arrival window
+// and the address of a visit at the customer's address; the owner's has the
+// assigned start, the window and the postcode, and no address.
+func visitRows(b *flowBooking, env mailEnv, owner bool) [][2]string {
 	loc := env.set.Loc
-	rows := [][2]string{
-		{"Services", mailText(b.serviceNames())},
-		{"When", whenText(b.start(), loc) + " to " + b.end().In(loc).Format("15:04")},
+	rows := [][2]string{{"Services", mailText(b.serviceNames())}}
+	switch {
+	case !b.hasWindow() || owner:
+		rows = append(rows, [2]string{"When", whenText(b.start(), loc) + " to " + b.end().In(loc).Format("15:04")})
+	default:
+		rows = append(rows, [2]string{"When", "Arrival " + windowText(parseUTC(b.WindowStart), parseUTC(b.WindowEnd), loc) + " on " + parseUTC(b.WindowStart).In(loc).Format("Mon 2 Jan")})
+	}
+	switch {
+	case owner && b.hasWindow():
+		rows = append(rows, [2]string{"Arrival window", windowText(parseUTC(b.WindowStart), parseUTC(b.WindowEnd), loc)})
+	case !owner && b.where() != "":
+		rows = append(rows, [2]string{"Where", mailText(b.where())})
+	}
+	if owner && b.atCustomer() && b.Postcode != "" {
+		rows = append(rows, [2]string{"Postcode", mailText(b.Postcode)})
 	}
 	if b.StaffName != "" {
 		rows = append(rows, [2]string{"With", mailText(b.StaffName)})

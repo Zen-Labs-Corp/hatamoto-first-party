@@ -10,7 +10,8 @@
 {{range $c.tests}}<p>{{.name}} <strong>{{.when}}</strong></p>
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
-</div>
+{{with $c.where}}<p>Where {{.}}</p>
+{{end}}</div>
 <p><a href="{{$c.ics_href}}">Add to calendar</a></p>
 <p><a href="{{$c.manage_href}}">Change or cancel</a></p>
 <p>{{$c.reminder}}</p>
