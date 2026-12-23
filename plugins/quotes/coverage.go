@@ -58,16 +58,20 @@ func outward(clean string) string {
 	return first
 }
 
-// matchArea returns the area holding the longest prefix of key and that
-// prefix. Ties go to the title that sorts first. ok is false for an empty key
-// or when nothing matches.
-func matchArea(areas []area, key string) (a area, prefix string, ok bool) {
+// matchArea returns the area holding the longest prefix of the cleaned
+// postcode pc and that prefix. With a space in pc only the outward part (the
+// text before the space) is matched; without one the whole value is. A prefix
+// that ends in a digit does not match when a digit follows it, so KF1 never
+// matches KF10. Ties go to the title that sorts first. ok is false for an
+// empty pc or when nothing matches.
+func matchArea(areas []area, pc string) (a area, prefix string, ok bool) {
+	key := outward(pc)
 	if key == "" {
 		return area{}, "", false
 	}
 	for _, c := range areas {
 		for _, p := range c.Prefixes {
-			if p == "" || !strings.HasPrefix(key, p) {
+			if !prefixMatches(key, p) {
 				continue
 			}
 			if !ok || len(p) > len(prefix) || (len(p) == len(prefix) && titleBefore(c.Title, a.Title)) {
@@ -76,6 +80,19 @@ func matchArea(areas []area, key string) (a area, prefix string, ok bool) {
 		}
 	}
 	return a, prefix, ok
+}
+
+// prefixMatches reports whether p is a prefix of key that does not split a
+// run of digits.
+func prefixMatches(key, p string) bool {
+	if p == "" || !strings.HasPrefix(key, p) {
+		return false
+	}
+	if len(key) == len(p) {
+		return true
+	}
+	last, next := p[len(p)-1], key[len(p)]
+	return !(last >= '0' && last <= '9' && next >= '0' && next <= '9')
 }
 
 // titleBefore orders titles case-insensitively, then by raw value.

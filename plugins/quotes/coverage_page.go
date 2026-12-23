@@ -39,7 +39,7 @@ func coverageResult(pc string) map[string]any {
 	if err != nil {
 		return unavailable(s.NoMatchURL)
 	}
-	a, prefix, ok := matchArea(areas, strings.ReplaceAll(pc, " ", ""))
+	a, prefix, ok := matchArea(areas, pc)
 	if !ok {
 		return map[string]any{"state": "no", "code": outward(pc), "no_match_url": s.NoMatchURL}
 	}

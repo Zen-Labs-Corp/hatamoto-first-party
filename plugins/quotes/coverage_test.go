@@ -41,18 +41,38 @@ func TestNormalizePostcode(t *testing.T) {
 
 func TestMatchArea(t *testing.T) {
 	areas := []area{{Title: "Ashby", Prefixes: []string{"KF3"}}, {Title: "Wide", Prefixes: []string{"KF"}}}
-	for key, want := range map[string]string{"KF32PL": "Ashby", "KF12AB": "Wide", "AB1": "", "": ""} {
+	for key, want := range map[string]string{"KF3 2PL": "Ashby", "KF1 2AB": "Wide", "AB1": "", "": ""} {
 		a, _, ok := matchArea(areas, key)
 		if a.Title != want || ok != (want != "") {
 			t.Errorf("matchArea(%q) = %q, %v", key, a.Title, ok)
 		}
 	}
-	if _, p, _ := matchArea(areas, "KF32PL"); p != "KF3" {
+	if _, p, _ := matchArea(areas, "KF3 2PL"); p != "KF3" {
 		t.Errorf("prefix = %q", p)
 	}
 	tie := []area{{Title: "Zed", Prefixes: []string{"KF3"}}, {Title: "Alpha", Prefixes: []string{"KF3"}}}
-	if a, _, _ := matchArea(tie, "KF31"); a.Title != "Alpha" {
+	if a, _, _ := matchArea(tie, "KF3 1AA"); a.Title != "Alpha" {
 		t.Errorf("tie = %q", a.Title)
+	}
+}
+
+func TestMatchAreaDigitBoundary(t *testing.T) {
+	one := []area{{Title: "One", Prefixes: []string{"KF1"}}}
+	if _, _, ok := matchArea(one, "KF10 1AA"); ok {
+		t.Error("KF1 must not match KF10 1AA")
+	}
+	if _, _, ok := matchArea(one, "KF101"); ok {
+		t.Error("KF1 must not match compact KF101")
+	}
+	if _, _, ok := matchArea(one, "KF1 0AB"); !ok {
+		t.Error("KF1 must match KF1 0AB")
+	}
+	both := []area{{Title: "One", Prefixes: []string{"KF1"}}, {Title: "Ten", Prefixes: []string{"KF10"}}}
+	if a, _, _ := matchArea(both, "KF1 0AB"); a.Title != "One" {
+		t.Errorf("KF1 0AB = %q, want One", a.Title)
+	}
+	if a, _, _ := matchArea(both, "KF10 1AA"); a.Title != "Ten" {
+		t.Errorf("KF10 1AA = %q, want Ten", a.Title)
 	}
 }
 
