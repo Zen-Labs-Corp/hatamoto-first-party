@@ -53,6 +53,8 @@ const (
 	stepOutside = "outside" // the postcode is outside the published areas
 	stepAddress = "address" // the address of a visit is missing or too long
 	stepTest    = "test"
+	stepBirth   = "birth"   // the birth date is required and missing
+	stepBadDate = "baddate" // the birth date is not a real date in range
 
 	stepMoved     = "moved"     // the manage page confirms a move
 	stepCancelled = "cancelled" // the manage page confirms a cancellation

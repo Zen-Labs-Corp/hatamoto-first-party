@@ -50,6 +50,7 @@ func lookupHold(secret string) (holdLookup, error) {
 type guestIn struct {
 	Name, Email, Phone string
 	OptIn              bool
+	BirthDate          string // YYYY-MM-DD or ""; sealed after the booking is written, never an SQL argument
 }
 
 // detailsSQL writes the client and the held booking (with the test as its own
@@ -106,11 +107,12 @@ const detailsSQL = `WITH h AS (SELECT id, items, visit FROM sbk_holds WHERE id =
      s.minutes, s.buffer, s.price_cents, COALESCE(s.travel, 0) FROM tst s
    RETURNING 1)
 SELECT jsonb_build_object('id', COALESCE((SELECT id FROM b), (SELECT id FROM old)), 'repeat', EXISTS (SELECT 1 FROM old),
-  'items', (SELECT count(*) FROM i))`
+  'items', (SELECT count(*) FROM i), 'client_id', COALESCE((SELECT id FROM ex), (SELECT id FROM cl), 0))`
 
 type detailsOut struct {
-	ID     *int64 `json:"id"`
-	Repeat bool   `json:"repeat"`
+	ID       *int64 `json:"id"`
+	Repeat   bool   `json:"repeat"`
+	ClientID int64  `json:"client_id"`
 }
 
 // saveDetails writes the held booking of a hold. The two constraint errors

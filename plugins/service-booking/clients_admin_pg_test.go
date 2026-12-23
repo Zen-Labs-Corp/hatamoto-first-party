@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // clientOf is the client id of a booking.
@@ -156,5 +162,106 @@ func TestClientRecord404(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_audit`); n != 0 {
 		t.Error("a missing client wrote an audit row")
+	}
+}
+
+// sealedBirth is the stored birth date of a client, as the database holds it.
+func sealedBirth(t *testing.T, e *pgEnvT, client int64) (string, bool) {
+	t.Helper()
+	var v *string
+	if err := e.pool.QueryRow(context.Background(), `SELECT birth_date FROM `+e.schema+`.sbk_clients WHERE id = $1`, client).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if v == nil {
+		return "", false
+	}
+	return *v, true
+}
+
+// The birth date is sealed under the client's own context, kept for a
+// returning client, and appears in no mail, no calendar file and no export;
+// the form link carries it, sealed in the link.
+func TestPGBirthDateSealed(t *testing.T) {
+	e, rec := mailSalon(t)
+	e.settings = `{"contact_email":"` + ownerMail + `","timezone":"Europe/Paris","ask_birth_date":"optional","intake_link_key":"` + formKey + `"}`
+	seed(t, e, `UPDATE sbk_services SET intake_form = 'first-visit' WHERE service_id = 'cut'`)
+	const ana = "ana@example.test"
+	hold := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", holdSlot, raceFormToken(t)))
+	if page := contentJSON(renderPath(t, pathDetails, map[string]string{"t": hold.Query().Get("t")})); !strings.Contains(page, `"birth":true`) || !strings.Contains(page, "form_note") {
+		t.Errorf("details page lacks the birth field: %s", page)
+	}
+	done := postDetails(t, detailsForm(hold.Query().Get("t"), url.Values{"email": {ana}, "birth_date": {"1988-03-04"}}))
+	if done.Path != pathConfirmed {
+		t.Fatalf("details = %s", done)
+	}
+	tok := done.Query().Get("t")
+	secret, _ := verifyToken(mustKey(t), kindBooking, tok)
+	id := count(t, e, `SELECT id FROM sbk_bookings WHERE secret = $1`, secret)
+	client := clientOf(t, e, id)
+	stored, ok := sealedBirth(t, e, client)
+	want := fakeSealText("client:"+itoa(client)+":birth_date", "1988-03-04")
+	if !ok || stored == "1988-03-04" || stored != want {
+		t.Fatalf("stored %q, want %q", stored, want)
+	}
+
+	// A returning client gives another date: the stored one stays.
+	bookOnline(t, e, []string{"cut"}, "1", "2027-01-15T14:00:00Z", ana, url.Values{"birth_date": {"1990-01-01"}})
+	if again, _ := sealedBirth(t, e, client); again != want {
+		t.Errorf("the stored value was replaced: %q", again)
+	}
+
+	// Mails and calendar file carry no date, not even sealed.
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	if len(rec.all()) == 0 {
+		t.Fatal("no mail sent")
+	}
+	for _, m := range rec.all() {
+		if strings.Contains(m.Subject+m.Text+m.HTML, "1988") || strings.Contains(m.Text, "fake-seal") {
+			t.Errorf("a mail carries the birth date:\n%s", m.Text)
+		}
+	}
+	key := mustKey(t)
+	for name, r := range map[string]sdk.HTTPRequest{
+		"ics":     icsReq(signCode(key, kindICS, secret)),
+		"clients": {Method: http.MethodGet, Path: "/admin/exports/clients.csv", Pattern: "/admin/exports/clients.csv", User: asOwner},
+	} {
+		res, err := serve(r)
+		if err != nil || res.Status != http.StatusOK {
+			t.Fatalf("%s: %d %v", name, res.Status, err)
+		}
+		if strings.Contains(res.Body, "1988-03-04") || strings.Contains(res.Body, "fake-seal") {
+			t.Errorf("%s carries the birth date", name)
+		}
+	}
+
+	// The form link has it, and it opens to the date.
+	b := &flowBooking{}
+	if err := dbJSON(bookingByIDSQL, &b, id); err != nil {
+		t.Fatal(err)
+	}
+	set := defaultSettings()
+	set.IntakeLinkKey = formKey
+	link := formLinkOf(set, testOrigin, b)
+	u, _ := url.Parse(link)
+	if plain := openTestLink(t, formKey, u.Query().Get("d")); !strings.Contains(plain, `"bd":"1988-03-04"`) {
+		t.Errorf("the link lacks the birth date: %s", plain)
+	}
+}
+
+// A required date that is missing, or one that is not a date, sends the client
+// back to the form and writes nothing.
+func TestPGBirthDateRequired(t *testing.T) {
+	e := holdSalon(t)
+	e.settings = `{"timezone":"Europe/Paris","ask_birth_date":"required"}`
+	hold := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", holdSlot, raceFormToken(t)))
+	for value, step := range map[string]string{"": stepBirth, "2999-01-01": stepBadDate, "soon": stepBadDate} {
+		u := postDetails(t, detailsForm(hold.Query().Get("t"), url.Values{"birth_date": {value}}))
+		if u.Path != pathDetails || u.Query().Get("step") != step {
+			t.Errorf("birth %q: %s, want step %s", value, u, step)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings`); n != 0 {
+		t.Errorf("%d bookings written", n)
 	}
 }

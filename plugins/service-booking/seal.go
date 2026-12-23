@@ -16,6 +16,8 @@ import (
 const (
 	sealNote = "note"
 	sealTest = "test"
+	// sealBirth is the field half of a client's birth date context.
+	sealBirth = "birth_date"
 	// sealVideo is the field half of a person's video link context.
 	sealVideo = "video_link"
 )

@@ -119,6 +119,27 @@ func guestFrom(v url.Values, needPolicy bool) (guestIn, bool) {
 	return g, false
 }
 
+// birthFrom reads the birth date of the details form. mode is the
+// ask_birth_date setting: with "off" the field is ignored. step is "" when the
+// value is fine (it may be empty unless required), else the step to go back to.
+func birthFrom(v url.Values, mode string, today time.Time) (date, step string) {
+	if mode == "off" {
+		return "", ""
+	}
+	raw := formValue(v, "birth_date")
+	if raw == "" {
+		if mode == "required" {
+			return "", stepBirth
+		}
+		return "", ""
+	}
+	d, err := time.Parse("2006-01-02", raw)
+	if err != nil || d.Year() < 1900 || d.After(today) {
+		return "", stepBadDate
+	}
+	return raw, ""
+}
+
 // serveDetails is POST /book/details: the client's details on a live hold.
 // It adds the test visit when the rule needs one and writes the held booking
 // with the payment plan the server computed from the hold. A visit with no
@@ -151,6 +172,10 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return p.backToDetails(stepFix)
 	}
+	var step string
+	if g.BirthDate, step = birthFrom(p.V, set.AskBirthDate, now().UTC()); step != "" {
+		return p.backToDetails(step)
+	}
 	if step, err := ensureTest(p, hold, set, g.Email); err != nil {
 		return formError(http.StatusServiceUnavailable)
 	} else if step != "" {
@@ -180,6 +205,9 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if saved.ID == nil {
 		return p.goneAt(stepGone)
+	}
+	if !saved.Repeat && g.BirthDate != "" && saved.ClientID > 0 {
+		keepBirth(saved.ClientID, g.BirthDate)
 	}
 	paid := plan.paid()
 	if saved.Repeat { // the booking written first decides, not a rule changed since
@@ -313,4 +341,15 @@ func (p publicPost) confirmByVoucher(b *bookingRef) sdk.HTTPResponse {
 		return p.backToDetails(stepVoucherChanged)
 	}
 	return p.afterConfirm(out, err)
+}
+
+// keepBirth seals the birth date and stores it for a client that has none yet.
+// It fails open: a seal or database error leaves the booking as made, and
+// nothing is logged (the value is never in a log line).
+func keepBirth(clientID int64, birth string) {
+	sealed, err := sealClient(clientID, sealBirth, birth)
+	if err != nil || sealed == "" {
+		return
+	}
+	_ = dbExec(`UPDATE sbk_clients SET birth_date = $2::text WHERE id = $1::bigint AND birth_date IS NULL`, clientID, sealed)
 }

@@ -242,13 +242,19 @@ func formLinkOf(set settings, origin string, b *flowBooking) string {
 		return ""
 	}
 	var c struct {
+		ID    int64  `json:"id"`
 		Name  string `json:"n"`
 		Email string `json:"e"`
+		Birth string `json:"bd"` // sealed
 	}
 	if err := dbJSON(formClientSQL, &c, b.ID); err != nil || c.Email == "" {
 		return ""
 	}
-	return intakeLink(origin, set.IntakeLinkKey, b.IntakeForm, b.Ref, b.start(), c.Name, c.Email, b.StaffName, "")
+	birth := ""
+	if c.Birth != "" { // an unopened value is left out of the link
+		birth, _ = openClient(c.ID, sealBirth, c.Birth)
+	}
+	return intakeLink(origin, set.IntakeLinkKey, b.IntakeForm, b.Ref, b.start(), c.Name, c.Email, b.StaffName, birth)
 }
 
 // pageFormLink is formLinkOf with the site address read only when the booking
@@ -261,7 +267,7 @@ func pageFormLink(set settings, b *flowBooking) string {
 }
 
 // formClientSQL reads the client of a booking ($1) for the form link.
-const formClientSQL = `SELECT jsonb_build_object('n', c.name, 'e', c.email)
+const formClientSQL = `SELECT jsonb_build_object('id', c.id, 'n', c.name, 'e', c.email, 'bd', COALESCE(c.birth_date, ''))
  FROM sbk_bookings b JOIN sbk_clients c ON c.id = b.client_id WHERE b.id = $1::bigint`
 
 // firstName is the first word of the client's name, capped.
