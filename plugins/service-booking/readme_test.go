@@ -96,6 +96,24 @@ func TestReadmePayments(t *testing.T) {
 	}
 }
 
+// The visits part is explained: the section, the four settings and the data it keeps.
+func TestReadmeVisits(t *testing.T) {
+	for _, want := range []string{"### Visits at the customer's address", "### After-visit email", "`area_type`", "`travel_minutes`", "`after_visit_email`", "`review_url`"} {
+		if !strings.Contains(readFile(t, "README.md"), want) {
+			t.Errorf("README does not mention %s", want)
+		}
+	}
+	data := readmeSection(t, "Data kept")
+	for _, want := range []string{"Visit address, postcode and access notes", "never logs it"} {
+		if !strings.Contains(data, want) {
+			t.Errorf("Data kept does not mention %q", want)
+		}
+	}
+	if limits := readmeSection(t, "Limits"); !strings.Contains(limits, "6 arrival windows") {
+		t.Error("Limits does not mention the arrival windows")
+	}
+}
+
 func TestChangelogVersion(t *testing.T) {
 	if want := "## " + loadManifest(t).Version; !strings.Contains(readFile(t, "CHANGELOG.md"), want) {
 		t.Errorf("CHANGELOG.md has no %q", want)
