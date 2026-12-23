@@ -58,6 +58,7 @@ No IP addresses and no files are stored by the plugin. Uninstalling keeps the da
 
 - Folders are typed by name: the plugin cannot list folders yet.
 - Up to 20 sets per gallery and 10000 files per folder.
+- The plugin asks for 512 memory pages (32 MiB) so the 8 MiB argon2id block for passwords and PINs fits next to the Go heap. Do not lower it. At four instances that is at most 256 MiB.
 - Gallery pages, picks, downloads, mail and the cron jobs are not active yet (the jobs run and do nothing).
 
 ## Build
