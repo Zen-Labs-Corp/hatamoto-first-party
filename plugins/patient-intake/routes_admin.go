@@ -46,6 +46,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveReaderRemove(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/access-request":
 		return serveAccessRequest(r), true
+	case get && r.Pattern == "/admin/news-optins":
+		return serveNewsOptins(r), true
 	case get && r.Pattern == "/admin/forms":
 		return serveFormList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/forms":

@@ -40,6 +40,7 @@
     { "method": "POST", "path": "/admin/readers" },
     { "method": "DELETE", "path": "/admin/readers/{user}" },
     { "method": "POST", "path": "/admin/access-request", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/news-optins" },
     { "method": "GET", "path": "/start", "public": true },
     { "method": "POST", "path": "/step", "public": true },
     { "method": "POST", "path": "/sign", "public": true },

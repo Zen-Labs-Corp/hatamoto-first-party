@@ -162,6 +162,12 @@ func TestContractRoutes(t *testing.T) {
 			t.Errorf("%s has access %q, which the scaffold does not serve", key, a)
 		}
 	}
+	for _, r := range contractRows(contractSection(t, "25")) {
+		key, ok := routeKey(r[0])
+		if ok && (r[1] == "owner" || r[1] == "owner, editor") && !got[key] {
+			t.Errorf("plugin.json lacks %s (section 25)", key)
+		}
+	}
 	for key := range scaffold {
 		if !got[key] {
 			t.Errorf("plugin.json lacks %s", key)
