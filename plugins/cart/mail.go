@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -159,6 +160,12 @@ func drainMail(over func() bool, max int) error {
 		}
 		var he *sdk.HostError
 		switch {
+		case err == nil && ok && q.Kind == mailGiftCardSent:
+			// The queue row goes and the card is marked sent in one statement; a
+			// failure leaves the row, and the next attempt mints a fresh code.
+			cardID, _ := strconv.ParseInt(q.detail(), 10, 64)
+			_ = dbExec(sqlGiftSentDone, q.ID, stamp(now()), cardID)
+			_ = dbExec(sqlMailEvent, q.OrderID, stamp(now()), q.Kind)
 		case err == nil:
 			_ = dbExec(sqlMailDone, q.ID)
 			if ok && !strings.HasPrefix(q.Kind, ownerMailPrefix) {

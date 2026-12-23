@@ -652,3 +652,58 @@ func TestPGPaymentInsideTheHoldLeavesTheCard(t *testing.T) {
 		t.Errorf("spend moves = %d, want 1", n)
 	}
 }
+
+// A sold card is sent with a fresh code, once, and the code is in no table.
+func TestPGGiftCardSentOnceAndNeverStored(t *testing.T) {
+	e := openPG(t)
+	id := giftPaid(t, e, "pg")
+	if got, err := sellOrder(paidFor(id)); err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	seed(t, e, `UPDATE mail_queue SET next_at = '2000-01-01T00:00:00Z'`)
+	var sent []outMail
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == "mail.send" {
+			m := args.(map[string]any)
+			sent = append(sent, outMail{To: m["to"].([]string)[0], Text: m["text"].(string)})
+			return nil
+		}
+		return orig(fn, args, out)
+	}
+	defer func() { callHost = orig }()
+	for range 3 {
+		if err := drainMail(func() bool { return false }, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var codes []string
+	for _, m := range sent {
+		if c := groupedCode.FindString(m.Text); c != "" {
+			if m.To != "friend@example.org" {
+				t.Errorf("gift mail to %q", m.To)
+			}
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) != 2 || codes[0] == codes[1] {
+		t.Fatalf("codes sent = %v, want two different ones", codes)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND sent_at IS NOT NULL AND last4 <> ''`, id); n != 2 {
+		t.Errorf("sent cards = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE kind = 'gift_card_sent'`); n != 0 {
+		t.Errorf("gift_card_sent rows left = %d", n)
+	}
+	for _, c := range codes {
+		norm, _ := normaliseGiftCode(c)
+		if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE code_hash = $1`, giftHash(norm)); n != 1 {
+			t.Errorf("hash of a sent code matches %d cards", n)
+		}
+		for _, table := range []string{"mail_queue", "order_events", "gift_cards", "gift_card_moves", "orders", "order_lines"} {
+			if n := count(t, e, `SELECT count(*) FROM `+table+` t WHERE t::text LIKE '%' || $1 || '%' OR t::text LIKE '%' || $2 || '%'`, c, norm); n != 0 {
+				t.Errorf("the code of a sent card is in %s", table)
+			}
+		}
+	}
+}
