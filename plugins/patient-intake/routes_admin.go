@@ -34,6 +34,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveFormGet(r), true
 	case r.Method == http.MethodPut && r.Pattern == "/admin/forms/{id}":
 		return serveFormPut(r), true
+	case get && r.Pattern == "/admin/consent-texts":
+		return serveConsentList(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/consent-texts":
+		return serveConsentAdd(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
