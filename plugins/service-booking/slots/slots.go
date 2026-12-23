@@ -55,6 +55,9 @@ type Service struct {
 	Minutes    int
 	BufferMin  int
 	PriceCents int64
+	// TravelMin is kept free for the person before and after the visit (a
+	// visit at the customer's address); 0 for everything else.
+	TravelMin int
 	// Staff lists the people who do it; empty means everyone.
 	Staff []int64
 	// Overrides is per person.

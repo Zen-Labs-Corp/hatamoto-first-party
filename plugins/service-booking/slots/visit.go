@@ -19,6 +19,7 @@ type Item struct {
 	Minutes    int
 	BufferMin  int
 	PriceCents int64
+	TravelMin  int
 }
 
 // Slot is one bookable start: one person doing every item back to back.
@@ -36,12 +37,14 @@ type Range struct {
 }
 
 // Owners lists the cells the slot takes: per item the person, and the room
-// when the item has one, from Start to End plus the buffer.
+// when the item has one, from Start to End plus the buffer. The person's
+// range is widened by the item's travel on both sides; the room's is not.
 func (s Slot) Owners() []Range {
 	var out []Range
 	for _, it := range s.Items {
 		end := it.End.Add(time.Duration(it.BufferMin) * time.Minute)
-		out = append(out, Range{Owner{KindStaff, it.StaffID}, it.Start, end})
+		travel := time.Duration(it.TravelMin) * time.Minute
+		out = append(out, Range{Owner{KindStaff, it.StaffID}, it.Start.Add(-travel), end.Add(travel)})
 		if it.ResourceID != 0 {
 			out = append(out, Range{Owner{KindResource, it.ResourceID}, it.Start, end})
 		}
@@ -74,12 +77,13 @@ func Visit(in Input, p Person, start time.Time, spanEnd time.Time) (Slot, bool) 
 				price = o.PriceCents
 			}
 		}
-		if minutes <= 0 || svc.BufferMin < 0 {
+		if minutes <= 0 || svc.BufferMin < 0 || svc.TravelMin < 0 {
 			return Slot{}, false
 		}
 		end := t.Add(time.Duration(minutes) * time.Minute)
 		cellsEnd := end.Add(time.Duration(svc.BufferMin) * time.Minute)
-		if !free(in, Owner{KindStaff, p.ID}, t, cellsEnd) {
+		travel := time.Duration(svc.TravelMin) * time.Minute
+		if !free(in, Owner{KindStaff, p.ID}, t.Add(-travel), cellsEnd.Add(travel)) {
 			return Slot{}, false
 		}
 		var room int64
@@ -96,7 +100,7 @@ func Visit(in Input, p Person, start time.Time, spanEnd time.Time) (Slot, bool) 
 		}
 		slot.Items = append(slot.Items, Item{
 			ServiceID: svc.ID, Name: svc.Name, StaffID: p.ID, ResourceID: room,
-			Start: t, End: end, Minutes: minutes, BufferMin: svc.BufferMin, PriceCents: price,
+			Start: t, End: end, Minutes: minutes, BufferMin: svc.BufferMin, PriceCents: price, TravelMin: svc.TravelMin,
 		})
 		slot.TotalCents += price
 		t = cellsEnd
