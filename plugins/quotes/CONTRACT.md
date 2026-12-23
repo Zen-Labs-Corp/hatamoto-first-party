@@ -18,15 +18,15 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 
 ## 2. Permissions
 
-All plain; nothing is Handle with care. There is no `kv` (the database holds everything) and no `site.scripts`.
+All plain; nothing is Handle with care. The scaffold declares every permission, `allowed_hosts` and `request_headers`, so the install review does not change between 0.1.0 parts (adding one later needs a re-grant); the code that uses them arrives with the later parts. There is no `kv` (the database holds everything) and no `site.scripts`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `db` | own tables in `plugin_quotes` | scaffold | |
 | `forms.read` | receive `form.submitted` for the forms named in `request_forms` | scaffold | file fields arrive as references, never as files |
-| `entities.read` | service names and `service-area` entries | areas | coverage check and the service list on a request |
-| `mail.send` | quote links, follow-ups, owner notices, review request | builder | |
-| `http.fetch` | Stripe Checkout sessions, only the host in section 3 | client | |
+| `entities.read` | service names and `service-area` entries | scaffold | coverage check and the service list on a request |
+| `mail.send` | quote links, follow-ups, owner notices, review request | scaffold | |
+| `http.fetch` | Stripe Checkout sessions, only the host in section 3 | scaffold | |
 | `settings` | the keys in section 7 | scaffold | |
 | `log` | operational log lines, never a secret or a link token | scaffold | |
 
@@ -34,8 +34,8 @@ All plain; nothing is Handle with care. There is no `kv` (the database holds eve
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `allowed_hosts` | `["api.stripe.com"]` | client | Checkout session create and retrieve |
-| `request_headers` | `["stripe-signature"]` | client | the only header the webhook route reads |
+| `allowed_hosts` | `["api.stripe.com"]` | scaffold | Checkout session create and retrieve |
+| `request_headers` | `["stripe-signature"]` | scaffold | the only header the webhook route reads |
 | `redirect_hosts` | none | client | no route sends a visitor to another site; Checkout is reached by a link on the same-site `/quote` page (section 5), as `plugins/service-booking/CONTRACT.md` section 14 does, so `sdk` stays `^0.30` |
 
 ## 4. Page paths and kit pages
