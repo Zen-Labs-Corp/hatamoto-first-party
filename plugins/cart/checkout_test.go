@@ -1210,3 +1210,110 @@ func TestSellMapsAGiftCardRefusalToShort(t *testing.T) {
 		t.Errorf("err = %v, want errShort", err)
 	}
 }
+
+// giftCoHost serves a cart with a live gift card of the given balance.
+func giftCoHost(t *testing.T, settings string, balance int, lines ...string) *coHostT {
+	h := digitalHost(t, settings, lines...)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartCard {
+			return fmt.Sprintf(`{"applied":true,"card":{"id":9,"balance":%d,"last4":"CDEF","expires_at":null}}`, balance), nil
+		}
+		if c.sql == sellSQL {
+			return `{"outcome":"sold"}`, nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func giftOrder(method string, total, part int) string {
+	var o map[string]any
+	_ = json.Unmarshal([]byte(coOrder("pending", "held", "2027-01-01T12:31:00Z", 0)), &o)
+	o["method"], o["total"], o["giftcard_id"], o["giftcard_total"], o["checkout_email"] = method, total, 9, part, "buyer@example.com"
+	b, _ := json.Marshal(o)
+	return string(b)
+}
+
+func TestCheckoutGiftCardPaysWholeWithoutStripe(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off","owner_email":"owner@example.com",`, 5000, cl("p2", "", 2))
+	h.order = giftOrder("digital", 1500, 1500)
+	res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1"))
+	wantSee(t, res, "/order?t="+testToken, "")
+	a := reserveArgs(h)
+	if id, ok := a[26].(*int64); !ok || id == nil || *id != 9 || a[27] != int64(1500) {
+		t.Errorf("reserve card args = %v %v", a[26], a[27])
+	}
+	if len(h.fetches) != 0 {
+		t.Errorf("Stripe called: %v", h.fetches)
+	}
+	var sell []any
+	for _, c := range h.calls {
+		if c.sql == sellSQL {
+			sell = c.args
+		}
+	}
+	if sell == nil {
+		t.Fatal("the order was not booked")
+	}
+	// $3 intent, $4 amount, $5 email, $16 mail kinds.
+	if sell[2] != "" || sell[3] != int64(0) || sell[4] != "buyer@example.com" {
+		t.Errorf("sell args = %v", sell[:5])
+	}
+	if kinds := fmt.Sprint(sell[15]); !strings.Contains(kinds, mailOrderConfirmed) || !strings.Contains(kinds, mailOwnerNewOrder) {
+		t.Errorf("mail kinds = %v", kinds)
+	}
+	if h.called(releaseStmt) {
+		t.Error("the hold was released")
+	}
+}
+
+func TestCheckoutGiftCardPartCoverOpensASession(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 500, cl("p2", "", 2))
+	h.order = giftOrder("digital", 1500, 500)
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), stripePage, "")
+	if h.called(sellSQL) || len(h.fetches) == 0 {
+		t.Error("a part cover must go to Stripe")
+	}
+	if a := reserveArgs(h); a[27] != int64(500) {
+		t.Errorf("card part = %v", a[27])
+	}
+}
+
+func TestCheckoutGiftCardPartCoverRefusedWithStripeTax(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off","stripe_automatic_tax":true,`, 500, cl("p2", "", 2))
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/cart", "gctax")
+	if reserveArgs(h) != nil {
+		t.Error("a part cover was held under Stripe Tax")
+	}
+}
+
+func TestCheckoutAppliedGiftCardNoLongerLive(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 5000, cl("p2", "", 2))
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartCard {
+			return `{"applied":true,"card":null}`, nil
+		}
+		return inner(c)
+	}
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/cart", "gcnone")
+	if !h.called(sqlSetCartCard) || reserveArgs(h) != nil {
+		t.Error("the dead card was kept or the order held")
+	}
+}
+
+func TestCheckoutGiftCardUsedUpAtHold(t *testing.T) {
+	h := giftCoHost(t, `"withdrawal":"off",`, 5000, cl("p2", "", 2))
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == reserveSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: `new row for relation "gift_cards" violates check constraint "gift_cards_check"`}
+		}
+		return inner(c)
+	}
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/cart", "gcnone")
+	if !h.called(sqlSetCartCard) || len(h.fetches) != 0 {
+		t.Error("the card was not cleared or Stripe was called")
+	}
+}

@@ -432,6 +432,26 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	pr := priceOrder(f, b, c, table, taxCountry, region)
 	o.Shipping, o.TaxIncl, o.Total = pr.Shipping, pr.Tax, pr.Total
 	o.CheckoutEmail = email
+	card, applied, err := loadCartCard(id, f.Currency)
+	if err != nil {
+		return refuse(pathCheckout, "error", 0)
+	}
+	if applied && card == nil {
+		// The applied card is no longer live: the cart page shows the total without it.
+		if err := clearCartCard(id); err != nil {
+			return refuse(pathCheckout, "error", 0)
+		}
+		return refuse(pathCart, "gcnone", 0)
+	}
+	if card != nil {
+		part, rf := cartmath.GiftPart(o.Total, card.Balance, stripeMinCharge, f.taxMode() == taxStripe)
+		if rf.Code != "" {
+			return refuse(pathCart, rf.Code, 0)
+		}
+		if part > 0 {
+			o.GiftcardID, o.GiftcardTotal = &card.ID, part
+		}
+	}
 	if ap := b.Applied; !ap.None() {
 		o.DiscountID, o.DiscountCode, o.DiscountTotal = &ap.Discount.ID, ap.Discount.Code, ap.Off
 		if ap.Discount.OncePerEmail {
@@ -488,6 +508,10 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if errors.Is(err, errDiscountUsed) {
 		return discountUsedAnswer(o.DiscountCode)
 	}
+	if errors.Is(err, errGiftUsed) {
+		_ = clearCartCard(id)
+		return refuse(pathCart, "gcnone", 0)
+	}
 	if err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
@@ -495,6 +519,9 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if err != nil || order == nil {
 		releaseHold(orderID, "")
 		return refuse(pathCheckout, "error", 0)
+	}
+	if paidWhole(order) {
+		return bookGiftOnly(f, order, id)
 	}
 	sessionURL, err := openSession(f, order, c.Rate, 1, dl)
 	if err != nil {
@@ -690,6 +717,9 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if err != nil || fresh == nil {
 		_, _ = releaseHold(o.ID, "")
 		return refuse(pathCheckout, "error", 0)
+	}
+	if paidWhole(fresh) {
+		return bookGiftOnly(f, fresh, o.CartID)
 	}
 	dl := newDeadline(sessionBudget)
 	sessionURL, err := openSession(f, fresh, rate, o.Attempt+1, dl)

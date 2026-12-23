@@ -254,8 +254,8 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// sellSQL turns a paid order into a sale. A held order moves its units
 	// from reserved to sold; an order whose hold lapsed sells directly from
 	// on_hand, which the CHECK refuses when the units are gone (errShort).
-	// $1 order id, $2 now, $3 payment intent, $4 amount_total, $5 email,
-	// $6 name, $7 phone, $8 ship name, $9 line1, $10 line2, $11 city,
+	// $1 order id, $2 now, $3 payment intent ('' for an order a gift card pays
+	// whole: its event says so), $4 amount_total, $5 email, $6 name, $7 phone, $8 ship name, $9 line1, $10 line2, $11 city,
 	// $12 state, $13 postal code, $14 country, $15 address_check,
 	// $16 JSON list of mail kinds, $17 email hash ('' is NULL), $18 download
 	// limit, $19 download days, $20 gift card validity in months (0 never
@@ -349,7 +349,8 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
-  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
+  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, CASE WHEN $3 = '' THEN 'system' ELSE 'stripe' END, 'payment',
+    CASE WHEN $3 = '' THEN 'paid by gift card ' || o.giftcard_total ELSE 'paid ' || $4::bigint END FROM o
   RETURNING 1
 ), c AS (
   DELETE FROM cart_lines WHERE cart_id IN (SELECT cart_id FROM o WHERE was = 'held' AND cart_id <> '')
@@ -412,7 +413,8 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
-  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
+  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, CASE WHEN $3 = '' THEN 'system' ELSE 'stripe' END, 'payment',
+    CASE WHEN $3 = '' THEN 'paid by gift card ' || o.giftcard_total ELSE 'paid ' || $4::bigint END FROM o
   RETURNING 1
 )
 SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
