@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -38,6 +39,22 @@ func receiptMail(site, phone string) (subject, body string) {
 	body = "Thank you. We received your form.\n\nYour answers are not in this email. They are stored encrypted, and only the team can read them."
 	if phone = oneLine(phone, 40); phone != "" {
 		body += "\n\nSomething to add? Call " + phone + "."
+	}
+	return subject, body + "\n"
+}
+
+// formLinkMail is the mail of a sent form: it says only that the site sent a
+// form, with the link and how long it works. It takes no name and no form
+// title on purpose.
+func formLinkMail(site, link, phone string, days int) (subject, body string) {
+	subject, who := "A form to fill in", "We"
+	if site = oneLine(site, 80); site != "" {
+		subject, who = "A form from "+site, site
+	}
+	body = who + " sent you a form to fill in before your visit.\n\nOpen it here:\n" + link +
+		"\n\nThe link works for " + strconv.Itoa(days) + " days. Your answers are stored encrypted, and only the team can read them."
+	if phone = oneLine(phone, 40); phone != "" {
+		body += "\n\nQuestions? Call " + phone + "."
 	}
 	return subject, body + "\n"
 }

@@ -40,3 +40,22 @@ func TestStaffNotice(t *testing.T) {
 		t.Errorf("body without a name: %q", body)
 	}
 }
+
+func TestFormLinkMail(t *testing.T) {
+	link := "https://site.example/intake?t=abc"
+	subject, body := formLinkMail("Test site", link, "555-0100", 14)
+	if subject != "A form from Test site" || !strings.Contains(body, link) || !strings.Contains(body, "14 days") ||
+		!strings.HasPrefix(body, "Test site sent you a form") || !strings.Contains(body, "Call 555-0100.") {
+		t.Errorf("form link mail = %q %q", subject, body)
+	}
+	subject, body = formLinkMail("", link, "", 14)
+	if subject != "A form to fill in" || !strings.HasPrefix(body, "We sent") || strings.Contains(body, "Call") {
+		t.Errorf("form link mail without site or phone = %q %q", subject, body)
+	}
+	if strings.Contains(subject, "intake") || strings.Contains(subject, "http") {
+		t.Errorf("subject = %q", subject)
+	}
+	if subject, _ = formLinkMail("Evil\r\nBcc: x", link, "", 14); strings.ContainsAny(subject, "\r\n") {
+		t.Errorf("subject has a line break: %q", subject)
+	}
+}
