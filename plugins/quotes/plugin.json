@@ -1,0 +1,9 @@
+{
+  "name": "quotes",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
+  "permissions": ["settings"],
+  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "settings_schema": { "type": "object", "properties": {} }
+}
