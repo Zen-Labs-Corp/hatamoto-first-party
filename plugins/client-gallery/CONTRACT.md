@@ -1,6 +1,6 @@
 # Client-gallery contract
 
-Canonical names for client-gallery and for the kits, site types and themes that use it. Later releases may append; never rename or renumber. Neutral words only: gallery, set, file, visitor, pick, note, list, download.
+Canonical names for client-gallery and for the kits, site types and themes that use it. Later releases may append; never rename or renumber. Neutral words only: gallery, set, file, visitor, pick, note, list, download (`photo` appears only in the fixed names `?photo=`, `client_gallery_photo`, `cg-photo`).
 
 The Phase column names the part that ships each item: `contract` (this file, the manifest and the schema file), `scaffold` (data, admin, migration 001), `view` (public pages, door, find), `proof` (picks, notes, send), `deliver` (downloads, mail, cron bodies, data deletion).
 
@@ -21,7 +21,7 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 |---|---|---|---|
 | `db` | plain | scaffold | galleries, sets, visitors, sessions, picks, notes, sends, downloads log, mail log, door failures |
 | `settings` | plain | scaffold | gallery defaults (section 8) |
-| `mail.send` | plain | proof | invite, picks sent, reminders, closing notice, find links (section 9) |
+| `mail.send` | plain | view | invite, picks sent, reminders, closing notice, find links (section 9) |
 | `media.read` | plain | scaffold | list folders and files for the set picker |
 | `media.private` | Handle with care | scaffold | list private folders and mint expiring links to their files (`media.sign`, `media.bundle`) |
 | `entities.write.own` | Handle with care | scaffold | one `gallery` entry per gallery so `/g/<code>` resolves; the entry holds no names |
