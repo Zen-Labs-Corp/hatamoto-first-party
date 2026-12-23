@@ -1,7 +1,7 @@
 {
   "name": "quotes",
-  "version": "0.4.0",
-  "sdk": "^0.30",
+  "version": "0.5.0",
+  "sdk": "^0.32",
   "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
   "permissions": [
     "db",
@@ -134,6 +134,16 @@
       "public": true
     },
     {
+      "method": "GET",
+      "path": "/optout",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/optout",
+      "public": true
+    },
+    {
       "method": "POST",
       "path": "/q/accept",
       "public": true
@@ -168,6 +178,10 @@
     {
       "name": "maintain",
       "every": "1h"
+    },
+    {
+      "name": "purge",
+      "every": "24h"
     }
   ],
   "limits": {
@@ -177,7 +191,8 @@
       "http_handle": 10000,
       "render.page": 5000,
       "jsonld.enrich": 1000,
-      "on_cron_maintain": 10000
+      "on_cron_maintain": 10000,
+      "on_cron_purge": 10000
     }
   },
   "settings_schema": {
@@ -305,6 +320,20 @@
         "minimum": 1,
         "maximum": 10,
         "default": 6
+      },
+      "review_request": {
+        "type": "boolean",
+        "title": "Ask for a review",
+        "description": "Email the customer once after a request is marked done, with the review link below. The same email goes to every finished job.",
+        "default": true
+      },
+      "review_link": {
+        "type": "string",
+        "title": "Review link",
+        "description": "The address of your review page, for example your Google review link. Empty means no review email.",
+        "maxLength": 500,
+        "pattern": "^$|^https?://",
+        "default": ""
       },
       "currency": {
         "type": "string",

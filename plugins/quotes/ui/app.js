@@ -1,8 +1,8 @@
 // Quotes admin page: Inbox, Request, Customers and Settings help.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
-// The frame cannot download, so the CSV address is shown in a field that
-// selects on click.
+// The customer CSV is saved with hatamoto.download when the host has it, and
+// otherwise shown as an address in a field that selects on click.
 const $ = (sel) => document.querySelector(sel);
 
 const CONFIRM_MS = 4000;
@@ -14,7 +14,10 @@ const STRINGS = {
   empty: "No requests here.", more: "More", back: "Back to the inbox",
   photos: (n) => (n === 1 ? "1 photo" : `${n} photos`), urgent: "urgent",
   phone: "Phone", email: "Email", postcode: "Postcode", howSoon: "How soon", cameFrom: "Came from",
-  message: "Message", photoNote: (n) => `Photos: ${n} (in the form answer)`, unmapped: "Other answers",
+  message: "Message", photoNote: (n, form) => `Photos: ${n} (Forms > ${form})`,
+  openPhotos: "Open photos in Forms", openFailed: "The form answer could not be opened. Try again.",
+  downloadCsv: "Download customers (CSV)", downloadFailed: "The file could not be downloaded. Try again.",
+  reviewAsked: (d) => `review asked ${d}`, unmapped: "Other answers",
   address: "Address", addEmail: "Email (this request had none)", save: "Save", saved: "Saved.",
   notes: "Notes (visible to staff only)", notesSaved: "Notes saved.", history: "History",
   status: "Status", moved: "Moved.", markLost: "Mark lost", lostArmed: "Confirm lost",
@@ -44,7 +47,8 @@ const STRINGS = {
     "Each form field is matched to a part of the request by its id: name, email, phone, postcode, service, message, urgency, consent and photos. Change the mapping in Settings if your form uses other ids.",
     "A form that is not listed there leaves nothing behind in this plugin.",
     "Photos stay in the form answer on the site; a request only counts them.",
-    "Open and lost requests are kept for 12 months and accepted ones for 6 years, unless you change the retention settings.",
+    "When you mark a job done, the customer gets one email asking for a review, if Ask for a review is on and a Review link is set. Every finished job gets the same email; customers can opt out with the link in it.",
+    "Every day, open and lost requests older than 12 months and accepted or done ones older than 6 years (counted from their last change) are deleted, with customers that have no request left. Change the periods in Settings.",
     "Set a notify email in Settings for owner notices. Without one, notices stay off.",
   ],
 };
@@ -144,6 +148,12 @@ function age(iso, nowMs = Date.now()) {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+// shortDate is a day and month: "2 Dec".
+function shortDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
 // outward is the part of a postcode before the first space.
 function outward(postcode) { return (postcode || "").split(" ")[0]; }
 
@@ -203,7 +213,8 @@ function renderStatusTabs() {
 
 function inboxRow(item) {
   const flag = isUrgent(item.urgency) ? STRINGS.urgent : item.photo_count > 0 ? STRINGS.photos(item.photo_count) : "";
-  const meta = [item.service, outward(item.postcode)].filter(Boolean).join(" · ");
+  const meta = [item.service, outward(item.postcode), item.review_sent_at ? STRINGS.reviewAsked(shortDate(item.review_sent_at)) : ""]
+    .filter(Boolean).join(" · ");
   const tr = el("tr", { className: "clickable" },
     td(who(item.name)), td(meta, "row-meta"), td(flag, "row-meta"), td(age(item.created_at), "row-meta"));
   tr.addEventListener("click", () => openRequest(item.id));
@@ -234,13 +245,27 @@ function renderRequest(r) {
   const out = [
     button(STRINGS.back, () => showTab("inbox"), { className: "link" }),
     el("h2", { textContent: title }),
-    statusBox(r), facts,
+    statusBox(r), ...(r.review_sent_at ? [p(STRINGS.reviewAsked(shortDate(r.review_sent_at)), "muted")] : []), facts,
     el("h2", { textContent: STRINGS.message }), el("p", { className: "pre", textContent: r.message || "-" }),
-    p(STRINGS.photoNote(r.photo_count), "muted"),
+    photoLine(r),
   ];
   if (r.extras) out.push(el("h2", { textContent: STRINGS.unmapped }), el("p", { className: "pre", textContent: r.extras }));
   out.push(quoteBox(r), detailsBox(r), notesBox(r), historyBox(r));
-  root.replaceChildren(...out);
+  root.replaceChildren(...out.filter(Boolean));
+}
+
+// photoLine links to the form answer when the host can open an admin screen.
+function photoLine(r) {
+  const n = r.photo_count || 0;
+  if (n > 0 && r.submission_id && typeof hatamoto.openAdmin === "function") {
+    return el("div", { className: "row" }, p(STRINGS.photos(n), "muted"), button(STRINGS.openPhotos, () => {
+      // The call must follow the click directly: no await before it.
+      hatamoto.openAdmin({ screen: "form.submission", id: r.submission_id })
+        .then(() => { /* {ok:false}: core shows its own note, nothing to do. */ })
+        .catch(() => say(STRINGS.openFailed, true));
+    }));
+  }
+  return n > 0 ? p(STRINGS.photoNote(n, r.form_slug), "muted") : null;
 }
 
 function statusBox(r) {
@@ -585,8 +610,18 @@ async function openCustomers(after = 0) {
   root.querySelector(".csv-box")?.remove();
   if (data.next) root.append(button(STRINGS.more, () => openCustomers(data.next), { className: "more" }));
   if (data.can_export) {
-    root.append(el("div", { className: "panel-box csv-box" },
-      copyField("/api/v1/p/quotes/admin/exports/customers.csv"), p(STRINGS.csvHint, "muted")));
+    const box = el("div", { className: "panel-box csv-box" });
+    if (typeof hatamoto.download === "function") {
+      box.append(button(STRINGS.downloadCsv, () => {
+        // The call must follow the click directly: no await before it.
+        hatamoto.download({ path: "/admin/exports/customers.csv" })
+          .then(() => { /* {ok:false}: core shows its own note, nothing to do. */ })
+          .catch(() => say(STRINGS.downloadFailed, true));
+      }));
+    } else {
+      box.append(copyField("/api/v1/p/quotes/admin/exports/customers.csv"), p(STRINGS.csvHint, "muted"));
+    }
+    root.append(box);
   }
 }
 
@@ -607,5 +642,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, STRINGS, age, outward, isUrgent, showTab, confirmButton };
+  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton };
 }

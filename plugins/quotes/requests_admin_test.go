@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func inboxAnswer(c call) (string, error) {
 	if strings.Contains(c.sql, "jsonb_object_agg") {
 		return `{"counts":{"new":3,"lost":1},"month":{"requests":4,"quoted":2,"won":1}}`, nil
 	}
-	return `[{"id":9,"name":"Ana","service":"Survey","postcode":"AB1","urgency":"","photo_count":2,"created_at":"2027-01-01T00:00:00Z"}]`, nil
+	return `[{"id":9,"name":"Ana","service":"Survey","postcode":"AB1","urgency":"","photo_count":2,"created_at":"2027-01-01T00:00:00Z","review_sent_at":"2027-01-09T10:00:00Z"}]`, nil
 }
 
 func TestInboxShapeAndZone(t *testing.T) {
@@ -66,6 +67,14 @@ func TestInboxShapeAndZone(t *testing.T) {
 	}
 	if m["month"].(map[string]any)["won"] != 1.0 || len(m["items"].([]any)) != 1 || m["next"] != nil {
 		t.Errorf("reply = %v", m)
+	}
+	if got := m["items"].([]any)[0].(map[string]any)["review_sent_at"]; got != "2027-01-09T10:00:00Z" {
+		t.Errorf("review_sent_at = %v", got)
+	}
+	for _, q := range []string{inboxListSQL, requestSQL} {
+		if !strings.Contains(q, "'review_sent_at'") || strings.Contains(q, "optout_hash") {
+			t.Errorf("SQL lacks review_sent_at or reads the opt-out hash: %.60s", q)
+		}
 	}
 	c := h.dbCalls()
 	if len(c) != 2 || c[0].args[0] != "UTC" || c[1].args[0] != "new" {
@@ -225,7 +234,17 @@ func TestPGAdminReads(t *testing.T) {
 		t.Fatalf("inbox = %v", m)
 	}
 	id := int64(m["items"].([]any)[0].(map[string]any)["id"].(float64))
+	if got := m["items"].([]any)[0].(map[string]any)["review_sent_at"]; got != nil {
+		t.Fatalf("review_sent_at before a review mail = %v", got)
+	}
+	seed(t, e, `INSERT INTO review_requests (request_id, optout_hash, sent_at) VALUES ($1::bigint, $2::text, '2027-01-09T10:00:00Z')`, id, hashToken("x"))
+	if got := replyMap(t, serveInbox(req(editor, "", "")))["items"].([]any)[0].(map[string]any)["review_sent_at"]; got == nil {
+		t.Error("inbox lacks review_sent_at after a review mail")
+	}
 	d := replyMap(t, serveRequest(req(editor, itoa(int(id)), "")))
+	if d["review_sent_at"] == nil || strings.Contains(fmt.Sprint(d), hashToken("x")) {
+		t.Errorf("detail review_sent_at = %v", d["review_sent_at"])
+	}
 	cust := d["customer"].(map[string]any)
 	if cust["email"] != "Priya@Example.com" || len(d["events"].([]any)) != 1 || d["extras"] != "best_extra: evenings" {
 		t.Fatalf("detail = %v", d)

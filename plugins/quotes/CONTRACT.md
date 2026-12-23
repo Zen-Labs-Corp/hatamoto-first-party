@@ -10,8 +10,8 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.4.0` | scaffold, bumped for the quote builder and the customer page, then for the coverage check | the plugin's own semver |
-| `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected with `typeof hatamoto.openAdmin === "function"`, so there is no `^0.32` floor |
+| version | `0.5.0` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV) | the plugin's own semver |
+| `sdk` | `^0.32` | aftercare | the lowest range that serves `mail.send` headers (the one-click unsubscribe of the review mail) and the admin bridge calls `hatamoto.openAdmin` and `hatamoto.download`; `go.mod` requires `hatamoto.dev/sdk v0.33.0` (no 0.32 tag exists), and the code uses nothing newer than 0.32. The page feature-detects both bridge calls with `typeof` |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
 | distribution | listed in the public registry | kit | |
@@ -36,7 +36,7 @@ All plain; nothing is Handle with care. The scaffold declares every permission, 
 |---|---|---|---|
 | `allowed_hosts` | `["api.stripe.com"]` | scaffold | Checkout session create and retrieve |
 | `request_headers` | `["stripe-signature"]` | scaffold | the only header the webhook route reads |
-| `redirect_hosts` | none | client | no route sends a visitor to another site; Checkout is reached by a link on the same-site `/quote` page (section 5), as `plugins/service-booking/CONTRACT.md` section 14 does, so `sdk` stays `^0.30` |
+| `redirect_hosts` | none | client | no route sends a visitor to another site; Checkout is reached by a link on the same-site `/quote` page (section 5), as `plugins/service-booking/CONTRACT.md` section 14 does, so no redirect host is needed |
 
 ## 4. Page paths and kit pages
 
@@ -53,12 +53,13 @@ All plain; nothing is Handle with care. The scaffold declares every permission, 
 
 ## 5. Public routes
 
-Routes live under `/p/quotes/`. Every form post works without JavaScript and answers with a same-site `Location` redirect.
+Routes live under `/p/quotes/`. Every form post works without JavaScript and answers with a same-site `Location` redirect; the opt-out route answers a small page instead.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | coverage check | `POST /coverage` | areas | reads `postcode`, redirects to `/coverage?postcode=...` |
 | print | `GET /q/print` | client | with `?t=<token>`: the A4 print view of the accepted version with the ticked extras, for the customer's "Print or save this quote" link; 404 for a bad token or a quote not accepted yet |
+| opt-out | `GET\|POST /optout` | aftercare | with `?t=<token>` from a review mail: sets the customer's opt-out time once; GET is the link in the mail, POST the mail client's one-click unsubscribe (RFC 8058); answers a small page, no redirect |
 | accept | `POST /q/accept` | client | current version, before `valid_until`, ticks stored with the acceptance |
 | decline | `POST /q/decline` | client | |
 | ask | `POST /q/ask` | client | a question to the owner; mails `owner_asked` |
@@ -75,7 +76,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | request status | `POST /admin/requests/{id}/status` | scaffold | edges below |
 | request notes | `POST /admin/requests/{id}/notes` | scaffold | |
 | quote create | `POST /admin/requests/{id}/quote` | builder | one quote per request; returns the existing one |
-| request done | `POST /admin/requests/{id}/done` | client | accepted to done |
+| request done | `POST /admin/requests/{id}/status` with `done` | client | accepted to done; no separate route |
 | quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
 | quote send | `POST /admin/quotes/{id}/send` | builder | |
 | quote print | `GET /admin/quotes/{id}/print` | builder | |
@@ -126,7 +127,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 | `001_requests.sql` | `customers`, `requests`, `request_events` | scaffold | unique `(form_id, submission_id)` on `requests`; `requests` keep `submission_id` and `photo_count` only (photos stay in core forms) |
 | `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions`; `quote_numbers` is a sequence that starts at 1001, the shown reference is `prefix` plus the number and a number is never reused |
 | `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 1 hour (`expires_at`), so a session with more than 5 minutes left is reused) |
-| `004_aftercare.sql` | `review_requests` | aftercare | |
+| `004_aftercare.sql` | `review_requests`, `customers.opted_out_at` | aftercare | `review_requests` has one row per request (primary key `request_id`, claimed before the mail is sent) and `optout_hash`, the SHA-256 of the opt-out token; the token itself is never stored |
 | quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send). Every send mints a new token and replaces the stored hash (only the hash is kept, so a resend cannot reuse the old link); the previous link stops working |
 | version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance. Canonical field order (`version_hash.go`): `ref`, `version`, `currency`, `lines` (`description`, `qty_h`, `unit`, `unit_price_minor`, `optional`, `ticked`), `tax_rate_bp`, `prices_include_tax`, `deposit_rule`, `deposit_percent`, `deposit_fixed_minor`, `valid_until` (YYYY-MM-DD), `terms`, `notice`, `subtotal_minor`, `tax_minor`, `total_minor`, `deposit_minor` |
 
@@ -134,7 +135,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `maintain` | every 1h | client | follow-ups and expiry |
+| `maintain` | every 1h | client | follow-ups, expiry and review mails |
 | `purge` | every 24h | aftercare | retention (section 7) |
 | hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
 
@@ -145,7 +146,7 @@ All hooks fail open: a hook never fails a render or a request because of its own
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
-| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest does not use `render_page.sections` (it needs `sdk` 0.32 or later, the contract fixes `^0.30`) |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest does not use `render_page.sections` (it would tie the page to the section list of one host version) |
 | `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
 
 ## 11. Sections and CSS hooks
@@ -185,7 +186,7 @@ Plain text plus simple HTML. Subjects are not owner-editable in the first releas
 | `owner_declined` | to `notify_email` | client | |
 | `owner_asked` | to `notify_email` | client | |
 | `owner_paid` | to `notify_email`, after the deposit is paid | client | |
-| `review_request` | to the customer after the request is done | aftercare | only when `review_request` is true and `review_link` is set |
+| `review_request` | to the customer after the request is done | aftercare | only when `review_request` is true, `review_link` is set, the site address is known and the customer has an email and has not opted out; subject "How did we do?"; once per request (`review_requests`); only jobs marked done in the last 7 days; the body carries the opt-out link and, on an https site, the `List-Unsubscribe` and `List-Unsubscribe-Post` headers; follow-up and expiry mails also skip opted-out customers |
 
 Owner mail needs `notify_email`.
 

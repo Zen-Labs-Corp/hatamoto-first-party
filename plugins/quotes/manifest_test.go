@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.4.0" || m.SDK != "^0.30" {
+	if m.Name != "quotes" || m.Version != "0.5.0" || m.SDK != "^0.32" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -105,8 +105,8 @@ func TestManifest(t *testing.T) {
 			t.Errorf("route %s %s: public = %v", r.Method, r.Path, r.Public)
 		}
 	}
-	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
-		t.Errorf("cron = %v, want maintain every 1h", m.Cron)
+	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "purge" || m.Cron[1].Every != "24h" {
+		t.Errorf("cron = %v, want maintain every 1h and purge every 24h", m.Cron)
 	}
 	for _, p := range []string{"site.scripts", "kv"} {
 		if slices.Contains(m.Permissions, p) {
@@ -132,6 +132,7 @@ func TestManifestSDKValidate(t *testing.T) {
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
 	"POST /stripe/webhook": true, "GET /q/print": true, "POST /coverage": true,
+	"GET /optout": true, "POST /optout": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -161,6 +162,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/q/checkout", "public"},
 	{"POST", "/stripe/webhook", "public"},
 	{"POST", "/coverage", "public"},
+	{"GET", "/optout", "public"},
+	{"POST", "/optout", "public"},
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -220,8 +223,8 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if len(m.Settings.Properties) != 20 {
-		t.Errorf("settings_schema has %d keys, want 20", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 22 {
+		t.Errorf("settings_schema has %d keys, want 22", len(m.Settings.Properties))
 	}
 	p := m.Settings.Properties
 	for k, want := range map[string]any{
@@ -229,6 +232,7 @@ func TestManifestSettings(t *testing.T) {
 		"deposit_percent": 20.0, "deposit_fixed_minor": 0.0, "valid_days": 30.0, "quote_prefix": "Q-",
 		"quote_terms": "", "cancellation_notice": "", "early_start_request": false,
 		"stripe_secret_key": "", "stripe_webhook_secret": "", "early_start_text": defaultEarlyStartText, "no_match_url": "/contact",
+		"review_request": true, "review_link": "",
 	} {
 		if got, ok := p[k]; !ok || got.Default != want {
 			t.Errorf("setting %s default = %v (present %v), want %v", k, got.Default, ok, want)
@@ -294,7 +298,7 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("on_form_submitted") {
 		t.Error("no //go:wasmexport on_form_submitted")
 	}
-	if got := m.Limits.HookTimeouts; len(got) != 4 || got["jsonld.enrich"] != 1000 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 {
-		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000, jsonld.enrich 1000 and on_cron_maintain 10000", got)
+	if got := m.Limits.HookTimeouts; len(got) != 5 || got["jsonld.enrich"] != 1000 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 || got["on_cron_purge"] != 10000 {
+		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000, jsonld.enrich 1000, on_cron_maintain 10000 and on_cron_purge 10000", got)
 	}
 }

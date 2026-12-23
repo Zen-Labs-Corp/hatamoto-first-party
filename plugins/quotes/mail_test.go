@@ -81,3 +81,27 @@ func TestSendQuoteMailAndErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestSendMailHeaders(t *testing.T) {
+	h := newFakeHost(t)
+	if err := sendMail("a@b.c", "s", "t", "h", "https://example.com/p/quotes/optout?t=x"); err != nil {
+		t.Fatal(err)
+	}
+	hd, _ := h.mails[0]["headers"].(map[string]string)
+	if hd[sdk.HeaderListUnsubscribe] != "<https://example.com/p/quotes/optout?t=x>" || hd[sdk.HeaderListUnsubscribePost] != sdk.ListUnsubscribeOneClick {
+		t.Errorf("headers = %v", h.mails[0]["headers"])
+	}
+	for _, u := range []string{"", "http://example.com/p/quotes/optout?t=x"} {
+		if err := sendMail("a@b.c", "s", "t", "h", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sendQuoteMail("a@b.c", "s", "t", "h"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range h.mails[1:] {
+		if _, ok := m["headers"]; ok {
+			t.Errorf("headers sent: %v", m)
+		}
+	}
+}

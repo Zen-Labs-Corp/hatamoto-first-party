@@ -60,6 +60,33 @@ func expiredMail(ref, customerName, validUntil, business string) (subject, text,
 	return subject, text, htmlBody
 }
 
+// optoutPath is the public opt-out route; the token follows as ?t=.
+const optoutPath = "/p/quotes/optout"
+
+// mailLink is an escaped clickable link whose text is its address.
+func mailLink(u string) string {
+	e := html.EscapeString(u)
+	return `<a href="` + e + `">` + e + "</a>"
+}
+
+// reviewMail asks a customer of a finished job for a review. Every finished job
+// gets the same text: no rating, no filter. The subject holds no personal data.
+func reviewMail(customerName, business, reviewLink, optoutURL string) (subject, text, htmlBody string) {
+	subject = "How did we do?"
+	thanks := "Thanks for choosing us."
+	if b := oneLine(business); b != "" {
+		thanks = "Thanks for choosing " + b + "."
+	}
+	intro := thanks + " If you have a minute, a review helps us a lot:"
+	optoutLead := "Don't want emails like this? Use this link: "
+	text = strings.Join([]string{greeting(customerName), intro, reviewLink, optoutLead + optoutURL, signOff(business)}, "\n\n") + "\n"
+	htmlBody = "<p>" + html.EscapeString(greeting(customerName)) + "</p><p>" + html.EscapeString(intro) + "</p>" +
+		"<p>" + mailLink(reviewLink) + "</p>" +
+		"<p>" + html.EscapeString(optoutLead) + mailLink(optoutURL) + "</p>" +
+		"<p>" + html.EscapeString(signOff(business)) + "</p>"
+	return subject, text, htmlBody
+}
+
 // ownerNote is what an owner mail tells. Kind is accepted, declined, asked, paid or unmatched.
 type ownerNote struct {
 	Kind, Ref, Customer, Email string

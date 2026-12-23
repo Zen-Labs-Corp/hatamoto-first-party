@@ -24,9 +24,9 @@ func TestMigrationFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(files)
-	if len(files) != 3 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" ||
-		filepath.Base(files[2]) != "003_acceptance.sql" {
-		t.Fatalf("migrations = %v, want 001_requests.sql, 002_quotes.sql and 003_acceptance.sql", files)
+	if len(files) != 4 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" ||
+		filepath.Base(files[2]) != "003_acceptance.sql" || filepath.Base(files[3]) != "004_aftercare.sql" {
+		t.Fatalf("migrations = %v, want 001_requests.sql, 002_quotes.sql, 003_acceptance.sql and 004_aftercare.sql", files)
 	}
 	for _, f := range files {
 		checkMigration(t, f)
@@ -45,6 +45,8 @@ func checkMigration(t *testing.T, file string) {
 		"002_quotes.sql":   {"-- +goose Up", "UNIQUE (quote_id, version)", "START WITH 1001", "WHERE sent_at IS NULL"},
 		"003_acceptance.sql": {"-- +goose Up", "event_id text PRIMARY KEY", "UNIQUE (quote_id, version)", "UNIQUE (session_id)",
 			"UNIQUE (acceptance_id, attempt)", "UNIQUE (quote_id, version, kind, day)"},
+		"004_aftercare.sql": {"-- +goose Up", "request_id bigint PRIMARY KEY REFERENCES requests (id) ON DELETE CASCADE",
+			"optout_hash text NOT NULL UNIQUE", "ADD COLUMN opted_out_at timestamptz"},
 	}[filepath.Base(file)]
 	for _, want := range wants {
 		if !strings.Contains(sql, want) {

@@ -67,12 +67,26 @@ func oneLine(s string) string {
 // sendQuoteMail sends the quote mail to one recipient. The sdk range has no
 // private flag, so the mail is logged by the site like any other.
 func sendQuoteMail(to, subject, text, htmlBody string) error {
-	return callHost(sdk.FnMailSend, map[string]any{
+	return sendMail(to, subject, text, htmlBody, "")
+}
+
+// sendMail sends one mail. A non-empty https unsubscribe URL adds the one-click
+// List-Unsubscribe headers (RFC 8058); core accepts https URIs only, so any
+// other value sends no headers.
+func sendMail(to, subject, text, htmlBody, unsubscribe string) error {
+	args := map[string]any{
 		"to":      []string{to},
 		"subject": subject,
 		"text":    text,
 		"html":    htmlBody,
-	}, nil)
+	}
+	if strings.HasPrefix(unsubscribe, "https://") {
+		args["headers"] = map[string]string{
+			sdk.HeaderListUnsubscribe:     "<" + unsubscribe + ">",
+			sdk.HeaderListUnsubscribePost: sdk.ListUnsubscribeOneClick,
+		}
+	}
+	return callHost(sdk.FnMailSend, args, nil)
 }
 
 // mailErrorText is a plain reason for a failed mail.send.
@@ -87,4 +101,11 @@ func mailErrorText(err error) string {
 		}
 	}
 	return "the mail service failed"
+}
+
+// mailRetryable is true when mail.send refused the mail before sending it:
+// mail is unavailable or the hourly limit is reached.
+func mailRetryable(err error) bool {
+	var he *sdk.HostError
+	return errors.As(err, &he) && (he.Code == sdk.ErrRateLimited || he.Code == sdk.ErrUnavailable)
 }

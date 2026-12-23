@@ -43,8 +43,9 @@ FROM (SELECT date_trunc('month', now() AT TIME ZONE $1::text) AT TIME ZONE $1::t
 
 const inboxListSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object(
   'id', x.id, 'name', x.name, 'service', x.service, 'postcode', x.postcode,
-  'urgency', x.urgency, 'photo_count', x.photo_count, 'created_at', x.created_at) ORDER BY x.id DESC), '[]'::jsonb)
-FROM (SELECT r.id, c.name, r.service, c.postcode, r.urgency, r.photo_count, r.created_at
+  'urgency', x.urgency, 'photo_count', x.photo_count, 'created_at', x.created_at, 'review_sent_at', x.review_sent_at) ORDER BY x.id DESC), '[]'::jsonb)
+FROM (SELECT r.id, c.name, r.service, c.postcode, r.urgency, r.photo_count, r.created_at,
+    (SELECT rr.sent_at FROM review_requests rr WHERE rr.request_id = r.id) AS review_sent_at
   FROM requests r JOIN customers c ON c.id = r.customer_id
   WHERE r.status = $1::text AND ($2::bigint = 0 OR r.id < $2::bigint)
   ORDER BY r.id DESC LIMIT 51) x`
@@ -57,6 +58,8 @@ type inboxItem struct {
 	Urgency    string `json:"urgency"`
 	PhotoCount int    `json:"photo_count"`
 	CreatedAt  string `json:"created_at"`
+	// ReviewSentAt is when the review mail was sent, null before.
+	ReviewSentAt *string `json:"review_sent_at"`
 }
 
 type inboxSummary struct {
@@ -133,6 +136,7 @@ const requestSQL = `SELECT COALESCE((SELECT jsonb_build_object(
   'urgency', r.urgency, 'extras', r.extras, 'photo_count', r.photo_count,
   'consent', r.consent, 'source_path', r.source_path, 'status', r.status,
   'lost_reason', r.lost_reason, 'address', r.address, 'notes', r.notes,
+  'review_sent_at', (SELECT rr.sent_at FROM review_requests rr WHERE rr.request_id = r.id),
   'submitted_at', r.submitted_at, 'created_at', r.created_at, 'updated_at', r.updated_at,
   'customer', jsonb_build_object('id', c.id, 'name', c.name, 'email', c.email, 'phone', c.phone, 'postcode', c.postcode),
   'quote', (SELECT jsonb_build_object('id', q.id, 'ref', q.prefix || q.number) FROM quotes q WHERE q.request_id = r.id),

@@ -30,14 +30,17 @@ func csvCell(s string) string {
 	return s
 }
 
-var customersCSVHead = []string{"Name", "Email", "Phone", "Postcode", "Requests", "Last request"}
+var customersCSVHead = []string{"Name", "Email", "Phone", "Postcode", "Address", "Requests", "Quotes accepted", "Last activity", "Opted out"}
 
 // customersCSVSQL adds $1: only customers after this id. No notes, messages
 // or unmapped answers leave the plugin in the export.
 const customersCSVSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object(
-  'id', x.id, 'name', x.name, 'email', x.email, 'phone', x.phone, 'postcode', x.postcode,
-  'requests', x.requests, 'last', x.last) ORDER BY x.id), '[]'::jsonb)
-FROM (SELECT c.id, c.name, c.email, c.phone, c.postcode, count(r.id) AS requests, max(r.created_at) AS last
+  'id', x.id, 'name', x.name, 'email', x.email, 'phone', x.phone, 'postcode', x.postcode, 'address', x.address,
+  'requests', x.requests, 'accepted', x.accepted, 'last', x.last, 'opted_out', x.opted_out) ORDER BY x.id), '[]'::jsonb)
+FROM (SELECT c.id, c.name, c.email, c.phone, c.postcode,
+  (SELECT r2.address FROM requests r2 WHERE r2.customer_id = c.id AND r2.address <> '' ORDER BY r2.id DESC LIMIT 1) AS address,
+  count(r.id) AS requests, count(r.id) FILTER (WHERE r.status IN ('accepted','done')) AS accepted,
+  max(r.updated_at) AS last, c.opted_out_at IS NOT NULL AS opted_out
   FROM customers c JOIN requests r ON r.customer_id = c.id
   WHERE c.id > $1::bigint
   GROUP BY c.id ORDER BY c.id LIMIT 500) x`
@@ -56,8 +59,12 @@ func customersCSV(rows []customerRow, maxBytes int) (string, bool, error) {
 		if t, err := time.Parse(time.RFC3339, r.Last); err == nil {
 			last = t.UTC().Format("2006-01-02")
 		}
-		rec := []string{csvCell(r.Name), csvCell(r.Email), csvCell(r.Phone), csvCell(r.Postcode),
-			strconv.FormatInt(r.Requests, 10), last}
+		optedOut := ""
+		if r.OptedOut {
+			optedOut = "yes"
+		}
+		rec := []string{csvCell(r.Name), csvCell(r.Email), csvCell(r.Phone), csvCell(r.Postcode), csvCell(r.Address),
+			strconv.FormatInt(r.Requests, 10), strconv.FormatInt(r.Accepted, 10), last, optedOut}
 		if err := w.Write(rec); err != nil {
 			return "", false, err
 		}
@@ -71,7 +78,7 @@ func customersCSV(rows []customerRow, maxBytes int) (string, bool, error) {
 }
 
 // serveCustomersCSV is GET /admin/exports/customers.csv (owner only), shown
-// by the page as a copyable link. A list that does not fit is refused with
+// by the page as a download button. A list that does not fit is refused with
 // 413: core passes no custom header, so a cut file would look complete.
 func serveCustomersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ownerOnly(r.User) {
