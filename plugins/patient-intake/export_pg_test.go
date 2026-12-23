@@ -1,0 +1,126 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPGExportIsComplete(t *testing.T) {
+	e := openPG(t)
+	base := time.Date(2027, 1, 14, 9, 30, 0, 0, time.UTC)
+	fixedClock(t, base)
+	appt := time.Date(2027, 1, 14, 10, 0, 0, 0, time.UTC)
+	resp1, person := seedSubmitted(t, e, "Ann Reader", &appt)
+	other, _ := seedSubmitted(t, e, "Bo Other", nil)
+
+	// A second response of the same person, with its own sealed steps.
+	seed(t, e, `INSERT INTO pti_responses (person, form, form_version, kind, status, source, submitted_at, keep_until)
+ SELECT person, form, form_version, 'full', 'reviewed', 'sent', '2027-01-12T08:00:00Z', '2035-01-01T00:00:00Z' FROM pti_responses WHERE id = $1`, resp1)
+	resp2 := count(t, e, `SELECT max(id) FROM pti_responses WHERE person = $1`, person)
+	sealed, err := sealValue(responseStepContext(resp2, 1), `{"city":["Second-city"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `INSERT INTO pti_response_steps (response, step, sealed) VALUES ($1, 1, $2)`, resp2, sealed)
+	seed(t, e, `INSERT INTO pti_consents (response, person, text_key, version, typed_name, signer, guardian_name, marketing) VALUES ($1, $2, 'news', 1, 'Sam', 'guardian', 'Gail', false)`, resp2, person)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body) VALUES ('receipt', 'ann.reader@example.test', 'Your form is with Site', 'Body'), ('receipt', 'bo.other@example.test', 'Other mail', 'Body')`)
+	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at) VALUES ('u-editor', $1, 'open', '2027-01-13T00:00:00Z')`, resp1)
+	seed(t, e, `INSERT INTO pti_access_log (user_id, response_id, action, at) VALUES ('u-editor', $1, 'open', '2027-01-13T00:00:00Z')`, other)
+
+	code, body := adminSend(t, http.MethodGet, "/admin/people/{id}/export", fmt.Sprint(person), asOwner, "")
+	if code != http.StatusOK {
+		t.Fatalf("export = %d %v", code, body)
+	}
+	doc := body["export"].(map[string]any)
+	p := doc["person"].(map[string]any)
+	for k, want := range map[string]string{"name": "Ann Reader", "email": "ann.reader@example.test", "email_key": "ek-Ann Reader", "birth_key": "bk-Ann Reader"} {
+		if p[k] != want {
+			t.Errorf("person.%s = %v, want %q", k, p[k], want)
+		}
+	}
+	for _, k := range []string{"created_at", "last_seen_at"} {
+		if p[k] == nil || p[k] == "" {
+			t.Errorf("person.%s missing", k)
+		}
+	}
+	responses := doc["responses"].([]any)
+	if len(responses) != 2 {
+		t.Fatalf("%d responses, want 2", len(responses))
+	}
+	var columns []string
+	for _, c := range queryColumns(t, e, "pti_responses") {
+		columns = append(columns, c)
+	}
+	var keys []string
+	for k := range responses[0].(map[string]any)["response"].(map[string]any) {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if strings.Join(keys, ",") != strings.Join(columns, ",") {
+		t.Errorf("response keys %v, want the table columns %v", keys, columns)
+	}
+	text, _ := body["text"].(string)
+	for _, want := range []string{"Ann Reader", "ann.reader@example.test", "Ann Reader-city", "Ann Reader-notes", "Second-city", "1988-03-04", "Intake form", "Your form is with Site", "u-editor open"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q", want)
+		}
+	}
+	for _, c := range doc["consents"].([]any) {
+		m := c.(map[string]any)
+		for _, k := range []string{"typed_name", "version", "signed_at", "marketing", "guardian_name"} {
+			if _, has := m[k]; !has {
+				t.Errorf("consent lacks %s", k)
+			}
+		}
+	}
+	if len(doc["consents"].([]any)) != 2 {
+		t.Errorf("%d consents, want 2", len(doc["consents"].([]any)))
+	}
+	links := doc["links"].([]any)
+	if len(links) != 1 || links[0].(map[string]any)["token_hash"] != tokenHash("tok-Ann Reader") || links[0].(map[string]any)["expires_at"] == nil {
+		t.Errorf("links = %v", links)
+	}
+	if mail := doc["mail"].([]any); len(mail) != 1 || mail[0].(map[string]any)["subject"] != "Your form is with Site" {
+		t.Errorf("mail = %v", mail)
+	}
+	if log := doc["access_log"].([]any); len(log) != 1 {
+		t.Errorf("access_log = %v, want the one earlier open", log)
+	}
+	for _, gone := range []string{"Bo Other", "bo.other", "Other mail", "Bo Other-city"} {
+		if strings.Contains(text, gone) {
+			t.Errorf("text holds another person's data: %q", gone)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_access_log WHERE action = 'export' AND person_id = $1 AND response_id IS NULL AND user_id = 'u-owner'`, person); n != 1 {
+		t.Errorf("%d export rows, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_access_log`); n != 3 {
+		t.Errorf("%d log rows, want 3", n)
+	}
+	if code, _ := adminSend(t, http.MethodGet, "/admin/people/{id}/export", "99999", asOwner, ""); code != http.StatusNotFound {
+		t.Errorf("export of an unknown person = %d, want 404", code)
+	}
+	if code, _ := adminSend(t, http.MethodGet, "/admin/people/{id}/export", fmt.Sprint(person), asEditor, ""); code != http.StatusForbidden {
+		t.Errorf("export as editor = %d, want 403", code)
+	}
+}
+
+// queryColumns lists the sorted column names of a table of the test schema.
+func queryColumns(t *testing.T, e *pgEnvT, table string) []string {
+	t.Helper()
+	var out []string
+	for _, c := range []string{"id", "person", "form", "form_version", "kind", "status", "booking_ref", "appointment_at", "staff_name", "flags", "source", "created_at", "submitted_at", "reviewed_by", "reviewed_at", "draft_until", "keep_until"} {
+		if count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2`, table, c) == 1 {
+			out = append(out, c)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1`, table); int(n) != len(out) {
+		t.Fatalf("%s has %d columns, the test knows %d: update the list", table, n, len(out))
+	}
+	sort.Strings(out)
+	return out
+}
