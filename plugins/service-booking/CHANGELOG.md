@@ -7,6 +7,7 @@
 - The new `travel_minutes` setting keeps time free for the person before and after each visit at an address.
 - The window and the address show on the confirmed and manage pages, in the emails and in the calendar file; moving a visit offers windows.
 - The Day tab shows the window, postcode and travel of each visit, and the booking detail shows the address and access notes.
+- The first step lists services as radios with their summary, length and price, and asks for the postcode beside them when a service is at the customer's address. The arrival legend uses the day label, the outside-area notice has a call-back button, and the booked page shows the price and, for visits, the free-cancel line.
 - After-visit email (off by default): `after_visit_email` and `review_url` send one thank-you with a review link two hours after a visit ends.
 - The address, postcode and access notes are cleared with the client by the retention job.
 

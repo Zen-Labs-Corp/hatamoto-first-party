@@ -283,6 +283,9 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 			c["windows"] = windowRows(avail.input(set, staffID), day, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
 		}
 		c["postcode"], c["reminder"] = postcode, reminderText(set.ReminderHours)
+		if d, ok := parseDate(grid.Date); ok {
+			c["day_label"] = d.Format("Mon 2")
+		}
 		if coverLine != "" {
 			c["coverage"] = coverLine
 		}
@@ -374,7 +377,10 @@ func postcodeStep(services []string, name, staff, problem string) map[string]any
 func outsideNotice(p sdk.PageContext, set settings, clean, back string) sdk.PageContext {
 	text := ""
 	if o := outward(clean); o != "" {
-		text = "Sorry, " + o + " is outside the areas we cover. Ask us to call you back."
+		text = "Sorry, " + o + " is outside the areas we cover."
+		if set.ContactEmail == "" && telDigits(set.Phone) == "" {
+			text += " Ask us to call you back."
+		}
 	}
 	return noticeWith(p, set, "outside_area", back, "Try another postcode", text)
 }
@@ -386,6 +392,22 @@ func chooseServices(p sdk.PageContext, set settings, problem string) sdk.PageCon
 		return notice(p, set, "error", "", "")
 	}
 	return placeChoose(p, set, out.Catalog, problem)
+}
+
+// serviceSummaries are the one-line descriptions of the service entries by
+// id. A failed read gives none: the list is shown without them.
+func serviceSummaries() map[string]string {
+	out := map[string]string{}
+	entries, err := listEntries(serviceSchema)
+	if err != nil {
+		return out
+	}
+	for _, e := range entries {
+		if s, _ := e.Attributes["summary"].(string); strings.TrimSpace(s) != "" {
+			out[e.ID] = clip(strings.TrimSpace(s), 160)
+		}
+	}
+	return out
 }
 
 // offeredEntries drops the services that take a payment while the Stripe keys
@@ -435,12 +457,19 @@ func placeChoose(p sdk.PageContext, set settings, catalog []catalogEntry, proble
 	if len(catalog) == 0 {
 		return notice(p, set, "no_services", "", "")
 	}
+	summaries := serviceSummaries()
 	list := make([]map[string]any, 0, len(catalog))
+	visits := false
 	for _, e := range catalog {
-		list = append(list, map[string]any{"name": e.Name, "minutes_text": minutesText(e.Minutes),
-			"href": slotsHref([]string{e.ID}, "", "", "")})
+		visits = visits || e.Location == locCustomer
+		meta := minutesText(e.Minutes)
+		if e.PriceCents != nil && *e.PriceCents > 0 {
+			meta += " · " + moneyLabel(*e.PriceCents, set.Currency)
+		}
+		list = append(list, map[string]any{"id": e.ID, "name": e.Name, "minutes_text": minutesText(e.Minutes),
+			"description": summaries[e.ID], "meta": meta, "href": slotsHref([]string{e.ID}, "", "", "")})
 	}
-	c := map[string]any{"steps": flowSteps(1, false), "choose": list}
+	c := map[string]any{"steps": flowSteps(1, false), "choose": list, "choose_action": pathSlots, "ask_postcode": visits}
 	if problem != "" {
 		c["problem"] = problem
 	}

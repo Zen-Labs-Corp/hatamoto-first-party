@@ -21,6 +21,7 @@ type flowItem struct {
 	Minutes    int    `json:"minutes"`
 	Buffer     int    `json:"buffer"`
 	Room       string `json:"room"`
+	PriceCents int64  `json:"price_cents"`
 }
 
 // flowTest is the test visit booked for a treatment.
@@ -133,7 +134,7 @@ const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b
    'paying', EXISTS (SELECT 1 FROM sbk_payments y WHERE y.booking_id = b.id AND y.status IN ('pending', 'paid', 'saved')),
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
-       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
+       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes, 'price_cents', i.price_cents,
        'room', COALESCE((SELECT r.name FROM sbk_resources r WHERE r.id = i.resource_id), '')) ORDER BY i.position)
      FROM sbk_booking_items i JOIN sbk_services sv ON sv.service_id = i.service_id
      WHERE i.booking_id = b.id AND i.kind = 'service'), '[]'::jsonb),
@@ -257,6 +258,20 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 	}
 	if where := b.where(); where != "" {
 		c["where"] = where
+	}
+	cur := b.Currency
+	if cur == "" {
+		cur = set.Currency
+	}
+	total := int64(0)
+	for _, it := range b.Items {
+		total += it.PriceCents
+	}
+	if total > 0 {
+		c["price"] = moneyLabel(total, cur)
+	}
+	if b.atCustomer() && set.CancelWindowHours > 0 {
+		c["free_cancel"] = "Free to cancel up to " + strconv.FormatInt(set.CancelWindowHours, 10) + " hours before."
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {

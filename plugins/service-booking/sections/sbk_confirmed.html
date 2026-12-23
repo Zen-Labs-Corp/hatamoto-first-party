@@ -11,8 +11,9 @@
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
 {{with $c.where}}<p>Where {{.}}</p>
+{{end}}{{with $c.price}}<p>Price {{.}}</p>
 {{end}}</div>
 <p><a href="{{$c.ics_href}}">Add to calendar</a></p>
-<p><a href="{{$c.manage_href}}">Change or cancel</a></p>
+<p><a href="{{$c.manage_href}}">Change or cancel</a>{{with $c.free_cancel}} {{.}}{{end}}</p>
 <p>{{$c.reminder}}</p>
 </section>{{end}}{{end}}{{end}}

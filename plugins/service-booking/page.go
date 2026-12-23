@@ -114,6 +114,9 @@ func noticeWith(p sdk.PageContext, set settings, kind, back, label, text string)
 	if tel := telDigits(set.Phone); tel != "" {
 		c["tel"], c["phone"] = tel, set.Phone
 	}
+	if kind == "outside_area" {
+		c["callback"] = c["tel"] != nil || c["mailto"] != nil // the button uses the phone, else the email
+	}
 	return placeBlock(p, "sbk_notice", c)
 }
 

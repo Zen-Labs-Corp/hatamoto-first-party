@@ -3,5 +3,7 @@
 <p>{{$c.text}}</p>
 {{with $c.tel}}<p><a href="tel:{{.}}">{{$c.phone}}</a></p>
 {{end}}{{with $c.mailto}}<p><a href="mailto:{{.}}">{{.}}</a></p>
-{{end}}<p><a href="{{$c.back}}">{{$c.back_label}}</a></p>
+{{end}}{{if $c.callback}}{{if $c.tel}}<p><a class="sbk-button" href="tel:{{$c.tel}}">Ask us to call you back</a></p>
+{{else}}<p><a class="sbk-button" href="mailto:{{$c.mailto}}">Ask us to call you back</a></p>
+{{end}}{{end}}<p><a href="{{$c.back}}">{{$c.back_label}}</a></p>
 </section>{{end}}{{end}}

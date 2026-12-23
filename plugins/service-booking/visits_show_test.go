@@ -63,8 +63,24 @@ func TestVisitCustomerPages(t *testing.T) {
 		t.Errorf("no window: %q", got)
 	}
 
+	if _, ok := c["price"]; ok {
+		t.Errorf("a free visit shows a price: %v", c["price"])
+	}
+	if c["free_cancel"] != "Free to cancel up to 48 hours before." {
+		t.Errorf("free_cancel = %v", c["free_cancel"])
+	}
+	b.Items[0].PriceCents, b.Currency = 24500, "GBP"
+	pc := confirmedContent(set, b, key)
+	if html := renderFlow(t, "sbk_confirmed", pc); pc["price"] != "£245" || !strings.Contains(html, "<p>Price £245</p>") ||
+		!strings.Contains(html, "Change or cancel</a> Free to cancel up to 48 hours before.") {
+		t.Errorf("priced visit:\n%s", html)
+	}
+
 	biz := sampleBooking()
 	bc := confirmedContent(set, biz, key)
+	if _, ok := bc["free_cancel"]; ok {
+		t.Error("an at-business booking has a free-cancel line")
+	}
 	if _, ok := bc["where"]; ok || bc["when"] != "Fri 15 Jan, 11:00" {
 		t.Errorf("at business: %v", bc)
 	}

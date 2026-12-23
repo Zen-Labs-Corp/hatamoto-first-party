@@ -51,8 +51,11 @@ func TestPGSlotsPostcodeStep(t *testing.T) {
 
 	out := slotsPage(t, map[string]string{"service": "colour", "date": "2027-01-15", "postcode": "kf9 1ab"})
 	if out.Type != "sbk_notice" || out.Content["title"] != "Outside the areas we cover" || out.Content["tel"] != "07700900123" ||
-		out.Content["text"] != "Sorry, KF9 is outside the areas we cover. Ask us to call you back." {
+		out.Content["text"] != "Sorry, KF9 is outside the areas we cover." || out.Content["callback"] != true {
 		t.Errorf("outside: %s %s", out.Type, contentJSON(out))
+	}
+	if html := renderFlow(t, "sbk_notice", out.Content); !strings.Contains(html, `<a class="sbk-button" href="tel:07700900123">Ask us to call you back</a>`) {
+		t.Errorf("no call-back button:\n%s", html)
 	}
 	if strings.Contains(contentJSON(out), "1AB") {
 		t.Error("the notice echoes the inward half of the postcode")
@@ -64,6 +67,9 @@ func TestPGSlotsPostcodeStep(t *testing.T) {
 	in := slotsPage(t, map[string]string{"service": "colour", "date": "2027-01-15", "postcode": "KF1 4RD"})
 	if in.Type != "sbk_slots" || in.Content["coverage"] != "We cover KF1 (Kelford town)." || in.Content["times"] != nil {
 		t.Fatalf("inside: %s", contentJSON(in))
+	}
+	if html := renderFlow(t, "sbk_slots", in.Content); !strings.Contains(html, "<legend>Arrival on Fri 15</legend>") {
+		t.Errorf("legend is not the day label:\n%s", html)
 	}
 	ws, _ := in.Content["windows"].([]map[string]any)
 	if len(ws) != 2 || ws[0]["label"] != "8am to 12pm" || ws[0]["full"] != false || ws[1]["label"] != "12pm to 4pm" {

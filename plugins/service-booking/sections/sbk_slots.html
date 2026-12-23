@@ -3,10 +3,17 @@
 {{range $c.steps}}{{if .current}}<li class="sbk-step" aria-current="step">{{.label}} <small>{{.of}}</small></li>{{else}}<li class="sbk-step">{{.label}} <small>{{.of}}</small></li>{{end}}
 {{end}}</ol>
 {{with $c.problem}}<p role="alert">{{.}}</p>{{end}}
-{{if $c.choose}}<h2>Choose a service</h2>
-<ul>
-{{range $c.choose}}<li><a href="{{.href}}">{{.name}}</a> <small>{{.minutes_text}}</small></li>
-{{end}}</ul>
+{{if $c.choose}}<h2>What do you need?</h2>
+<form method="get" action="{{$c.choose_action}}">
+<fieldset>
+<legend>Service</legend>
+{{range $c.choose}}<div class="sbk-service"><label><input type="radio" name="service" value="{{.id}}" required> <strong>{{.name}}</strong>
+{{with .description}}<span class="sbk-desc">{{.}}</span>
+{{end}}<small class="sbk-meta">{{.meta}}</small></label></div>
+{{end}}</fieldset>
+{{if $c.ask_postcode}}<p><label>Your postcode <input type="text" name="postcode" maxlength="20" autocomplete="postal-code"></label></p>
+{{end}}<button type="submit">Next</button>
+</form>
 {{else}}<h2>Book</h2>
 <ul>
 {{range $c.services}}<li>{{.name}} <small>{{.minutes_text}}</small> <a href="{{.remove_href}}">Remove</a></li>
@@ -37,7 +44,7 @@
 {{with $c.rule_note}}<p>{{.}}</p>{{end}}
 {{if or $c.windows $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
-{{if $c.windows}}<legend>Arrival on {{$c.date}}</legend>
+{{if $c.windows}}<legend>Arrival on {{with $c.day_label}}{{.}}{{else}}{{$c.date}}{{end}}</legend>
 {{with $c.total}}<p class="sbk-total">{{.}}</p>
 {{end}}
 {{range $c.windows}}<div class="sbk-slot"><label>{{if .full}}<input type="radio" name="window" value="{{.value}}" required disabled> {{.label}} (full){{else}}<input type="radio" name="window" value="{{.value}}" required> {{.label}}{{end}}</label></div>
