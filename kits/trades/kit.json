@@ -1,0 +1,322 @@
+{
+  "name": "trades",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Trades",
+  "description": "Plumbers, electricians, builders and cleaners. Service and area pages, quote requests with photos, online quotes with deposits, booking and reviews.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "quotes",
+      "range": "^0.5",
+      "grant": "all"
+    },
+    {
+      "name": "service-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "hearth",
+      "range": "^2.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "service",
+      "name": "Services",
+      "schema": {
+        "type": "object",
+        "title": "Service",
+        "description": "A service clients can book, with its time and price.",
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Groups the menu, for example Basics or Extras."
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "description": "A multiple of 5.",
+            "minimum": 5,
+            "maximum": 600
+          },
+          "price_from": {
+            "type": "number",
+            "title": "Price from",
+            "minimum": 0
+          },
+          "price_to": {
+            "type": "number",
+            "title": "Price to",
+            "minimum": 0
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "description": "Shown beside the price, for example: by length.",
+            "x-hm-field": "plaintext"
+          },
+          "aftercare": {
+            "type": "array",
+            "title": "Aftercare",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "duration_minutes"
+        ],
+        "x-hm-order": [
+          "image",
+          "summary",
+          "category",
+          "duration_minutes",
+          "price_from",
+          "price_to",
+          "price_note",
+          "aftercare",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/services/{slug}",
+        "archive_path": "/services"
+      }
+    },
+    {
+      "slug": "team-member",
+      "name": "Team",
+      "schema": {
+        "type": "object",
+        "title": "Team member",
+        "description": "A person clients can book.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "specialities": {
+            "type": "array",
+            "title": "Specialities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "days_in": {
+            "type": "string",
+            "title": "Days in",
+            "x-hm-field": "plaintext"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "specialities",
+          "days_in",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/team/{slug}",
+        "archive_path": "/team"
+      }
+    },
+    {
+      "slug": "service-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    },
+    {
+      "slug": "service-area",
+      "name": "Service areas",
+      "schema": {
+        "type": "object",
+        "title": "Service area",
+        "description": "An area you cover: its towns and postcode prefixes.",
+        "properties": {
+          "towns": {
+            "type": "array",
+            "title": "Towns",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "postcode_prefixes": {
+            "type": "array",
+            "title": "Postcode prefixes",
+            "description": "One per line, uppercase, no spaces, 1-8 characters.",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{1,8}$"
+            },
+            "x-hm-field": "lines"
+          },
+          "local_text": {
+            "type": "string",
+            "title": "Local text",
+            "x-hm-field": "richtext"
+          },
+          "reply_time": {
+            "type": "string",
+            "title": "Reply time",
+            "x-hm-field": "plaintext"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          }
+        },
+        "x-hm-order": [
+          "towns",
+          "postcode_prefixes",
+          "local_text",
+          "reply_time",
+          "image"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/areas/{slug}",
+        "schema_org_type": "Service"
+      }
+    },
+    {
+      "slug": "project",
+      "name": "Projects",
+      "schema": {
+        "type": "object",
+        "title": "Project",
+        "description": "A finished piece of work with before and after photos.",
+        "properties": {
+          "pairs": {
+            "type": "array",
+            "title": "Before and after",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "string",
+                  "title": "Before",
+                  "x-hm-field": "image"
+                },
+                "after": {
+                  "type": "string",
+                  "title": "After",
+                  "x-hm-field": "image"
+                },
+                "caption": {
+                  "type": "string",
+                  "title": "Caption",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "Slug of a service entry.",
+            "x-hm-field": "plaintext"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area",
+            "description": "Slug of a service-area entry.",
+            "x-hm-field": "plaintext"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "finished_on": {
+            "type": "string",
+            "title": "Finished on",
+            "format": "date"
+          },
+          "consent_recorded": {
+            "type": "boolean",
+            "title": "Customer agreed to publish",
+            "description": "For your records; themes never print it."
+          }
+        },
+        "x-hm-order": [
+          "pairs",
+          "service",
+          "area",
+          "summary",
+          "finished_on",
+          "consent_recorded"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/projects/{slug}"
+      }
+    }
+  ],
+  "forms": [],
+  "pages": [],
+  "menus": [],
+  "switches": {
+    "homepage": "home"
+  }
+}
