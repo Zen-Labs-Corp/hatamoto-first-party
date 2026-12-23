@@ -890,9 +890,200 @@
           }
         }
       ]
+    },
+    {
+      "slug": "quote",
+      "name": "Quote",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quotes",
+            "headline": "Your quote",
+            "body": "<p>Open the link in your quote email to see your quote.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "coverage",
+      "name": "Cover check",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quotes",
+            "headline": "Do we cover your area?",
+            "body": "<p>Enter your postcode on the home page to check whether we cover your area, or call us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "appointments",
+      "name": "Book",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Book a visit",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Book details",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Booking confirmed",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-appointment",
+      "name": "Manage my booking",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Manage my booking",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-vouchers",
+      "name": "Gift vouchers",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Gift vouchers",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "voucher",
+      "name": "Your gift voucher",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your gift voucher",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change a visit.</p>"
+          }
+        }
+      ]
     }
   ],
-  "menus": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Services",
+          "url": "/services"
+        },
+        {
+          "label": "Areas",
+          "url": "/areas"
+        },
+        {
+          "label": "Projects",
+          "url": "/projects"
+        },
+        {
+          "label": "Reviews",
+          "url": "/reviews"
+        },
+        {
+          "label": "Prices",
+          "url": "/prices"
+        },
+        {
+          "label": "Get a quote",
+          "url": "/get-a-quote"
+        },
+        {
+          "label": "Book",
+          "url": "/appointments"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Emergency call-outs",
+          "url": "/emergency"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Manage my booking",
+          "url": "/my-appointment"
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
