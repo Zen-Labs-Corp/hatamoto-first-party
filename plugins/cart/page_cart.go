@@ -57,6 +57,7 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 		priced = append(priced, line)
 		if code == "" {
 			v, _ := resolveVariant(products[l.ProductID], l.VariantKey)
+			v.Price = line.Unit
 			b.Lines = append(b.Lines, basketLine{l, products[l.ProductID], v})
 			b.Items += line.Unit * int64(line.Qty)
 		}
@@ -188,6 +189,12 @@ func lineView(l cartLine, pr product, code, cur string) (map[string]any, cartmat
 		row["name"], row["label"], row["price_text"] = "This item", "This item", "Price not available right now"
 		return row, cartmath.Line{}, "error"
 	}
+	price, ok := linePrice(v, l)
+	if !ok {
+		row["name"], row["label"], row["price_text"] = "This item", "This item", messageFor("pwyw", 0)
+		return row, cartmath.Line{}, "pwyw"
+	}
+	v.Price = price
 	step := pr.Rules.Step
 	row["ok"] = true
 	row["name"] = pr.Name

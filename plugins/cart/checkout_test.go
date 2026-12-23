@@ -981,3 +981,58 @@ func TestCheckoutOpensASessionWithACoupon(t *testing.T) {
 		t.Errorf("session form = %v", session)
 	}
 }
+
+// pwywMoss makes moss a pay what you want variant, minimum 5.00, suggested 12.00.
+func pwywMoss(h *coHostT) {
+	h.variants = func(call) (string, error) {
+		return `{"variants":[{"key":"moss","option1":"Moss","pwyw_min":500,"pwyw_suggested":1200,"position":1}]}`, nil
+	}
+}
+
+func pwywLine(amount int64) string {
+	return fmt.Sprintf(`{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":%d,"pwyw":%d}`, amount, amount)
+}
+
+func TestLoadBasketPWYWLine(t *testing.T) {
+	h := newCoHost(t)
+	pwywMoss(h)
+	var lines []cartLine
+	if err := json.Unmarshal([]byte("["+pwywLine(1200)+"]"), &lines); err != nil {
+		t.Fatal(err)
+	}
+	b, rf := loadBasket(lines, "GBP")
+	if rf.Code != "" || b.Items != 2400 || b.Lines[0].V.Price != 1200 {
+		t.Fatalf("basket = %+v, refusal %+v", b, rf)
+	}
+	for _, bad := range []int64{400, 120001} {
+		lines[0].PWYW = &bad
+		if _, rf := loadBasket(lines, "GBP"); rf.Code != "pwyw" {
+			t.Errorf("amount %d: refusal %+v, want pwyw", bad, rf)
+		}
+	}
+	lines[0].PWYW = nil
+	if _, rf := loadBasket(lines, "GBP"); rf.Code != "pwyw" {
+		t.Errorf("no amount: refusal %+v, want pwyw", rf)
+	}
+}
+
+func TestRepricedPWYWUnit(t *testing.T) {
+	h := newCoHost(t)
+	pwywMoss(h)
+	doc := func(unit int64) orderView {
+		var o orderView
+		raw := fmt.Sprintf(`{"id":7,"token":%q,"status":"expired","method":"delivery","zone_id":3,"rate_key":"t48","rate_name":"Tracked 48","country":"GB","currency":"GBP",
+"items_total":%d,"shipping_total":395,"total":%d,
+"lines":[{"pos":1,"product_id":"p1","variant_key":"moss","unit_amount":%d,"qty":1}]}`, testToken, unit, unit+395, unit)
+		if err := json.Unmarshal([]byte(raw), &o); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	if _, rf, ok := repriced(doc(1200), flow{}); !ok || rf.Code != "" {
+		t.Errorf("unit 1200 within range: ok %v refusal %+v", ok, rf)
+	}
+	if _, _, ok := repriced(doc(400), flow{}); ok {
+		t.Error("unit 400 under the minimum still reprices")
+	}
+}

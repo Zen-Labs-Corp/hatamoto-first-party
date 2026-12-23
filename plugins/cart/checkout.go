@@ -47,7 +47,9 @@ type basketLine struct {
 }
 
 // basket is a live cart read from the entries: the price and the rules never
-// come from the cart row or a form.
+// come from the cart row or a form. The one exception is the amount of a pay
+// what you want line, which is re-checked against the variant's bounds on
+// every read (see linePrice).
 type basket struct {
 	Lines      []basketLine
 	Items      int64
@@ -79,6 +81,24 @@ func ruleRefusal(ls []ruleLine) cartmath.Refusal {
 	return cartmath.Refusal{}
 }
 
+// pwywBounds is the range of a pay what you want variant in minor units.
+func pwywBounds(v variant) (lo, hi int64) {
+	return cartmath.PWYWRange(*v.PWYWMin, v.PWYWSuggested, maxMoney)
+}
+
+// linePrice is the unit price of a line: the variant's price, or for a pay
+// what you want variant the buyer's amount while it is inside the bounds.
+func linePrice(v variant, l cartLine) (int64, bool) {
+	if !v.pwyw() {
+		return v.Price, true
+	}
+	if l.PWYW == nil {
+		return 0, false
+	}
+	lo, hi := pwywBounds(v)
+	return *l.PWYW, *l.PWYW >= lo && *l.PWYW <= hi
+}
+
 // loadBasket prices the lines of a cart from their entries and re-checks the
 // purchase rules. A non-empty refusal says why the cart cannot be bought.
 func loadBasket(lines []cartLine, cur string) (basket, cartmath.Refusal) {
@@ -102,6 +122,11 @@ func loadBasket(lines []cartLine, cur string) (basket, cartmath.Refusal) {
 		if code != "" {
 			return b, cartmath.Refusal{Code: "gone"}
 		}
+		price, ok := linePrice(v, l)
+		if !ok {
+			return b, cartmath.Refusal{Code: "pwyw"}
+		}
+		v.Price = price
 		b.Lines = append(b.Lines, basketLine{l, p, v})
 		b.Items += v.Price * int64(l.Qty)
 		b.PickupOnly = b.PickupOnly || p.PickupOnly
@@ -615,7 +640,15 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 			products[l.ProductID] = p
 		}
 		v, code := resolveVariant(p, l.VariantKey)
-		if code != "" || v.Price != l.Unit {
+		if code != "" {
+			return rate, rf, false
+		}
+		if v.pwyw() {
+			if lo, hi := pwywBounds(v); l.Unit < lo || l.Unit > hi {
+				return rate, rf, false
+			}
+			v.Price = l.Unit
+		} else if v.Price != l.Unit {
 			return rate, rf, false
 		}
 		rules = append(rules, ruleLine{l.ProductID, l.Qty, p.Rules})
