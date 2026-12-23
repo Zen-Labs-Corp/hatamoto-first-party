@@ -9,6 +9,9 @@ import (
 	"hatamoto.dev/sdk"
 )
 
+// Each form definition is sent once, not once per response: a person with
+// many responses would otherwise pass the 1 MiB query cap.
+//
 // The export holds no link token hash, no person key and no mail body: a
 // queued form link carries a live link.
 //
@@ -19,9 +22,11 @@ const sqlExport = `WITH p AS (SELECT * FROM pti_people WHERE id = $1::bigint),
  l AS (INSERT INTO pti_access_log (user_id, person_id, action, at) SELECT $2, id, 'export', $3::timestamptz FROM p RETURNING 1)
 SELECT coalesce((SELECT jsonb_build_object(
   'person', jsonb_build_object('name', p.name, 'email', p.email, 'created_at', p.created_at, 'last_seen_at', p.last_seen_at),
-  'responses', coalesce((SELECT jsonb_agg(jsonb_build_object('row', to_jsonb(rs), 'form', f.title, 'definition', v.definition,
+  'responses', coalesce((SELECT jsonb_agg(jsonb_build_object('row', to_jsonb(rs), 'form', f.title,
       'saved', coalesce((SELECT jsonb_object_agg(s.step::text, s.sealed) FROM pti_response_steps s WHERE s.response = rs.id), '{}'::jsonb)) ORDER BY rs.id)
-    FROM rs JOIN pti_forms f ON f.id = rs.form JOIN pti_form_versions v ON v.form = rs.form AND v.version = rs.form_version), '[]'::jsonb),
+    FROM rs JOIN pti_forms f ON f.id = rs.form), '[]'::jsonb),
+  'definitions', coalesce((SELECT jsonb_agg(jsonb_build_object('form', v.form, 'version', v.version, 'definition', v.definition))
+    FROM pti_form_versions v WHERE (v.form, v.version) IN (SELECT form, form_version FROM rs)), '[]'::jsonb),
   'consents', coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.signed_at, c.text_key) FROM pti_consents c WHERE c.person = p.id OR c.response IN (SELECT id FROM rs)), '[]'::jsonb),
   'links', coalesce((SELECT jsonb_agg(jsonb_build_object('response', k.response, 'kind', k.kind, 'expires_at', k.expires_at, 'created_at', k.created_at) ORDER BY k.id)
     FROM pti_links k WHERE k.response IN (SELECT id FROM rs)), '[]'::jsonb),
@@ -36,6 +41,7 @@ SELECT coalesce((SELECT jsonb_build_object(
 type exportRaw struct {
 	Person    map[string]any   `json:"person"`
 	Responses []exportRawResp  `json:"responses"`
+	Defs      []exportRawDef   `json:"definitions"`
 	Consents  []map[string]any `json:"consents"`
 	Links     []map[string]any `json:"links"`
 	Mail      []map[string]any `json:"mail"`
@@ -46,8 +52,14 @@ type exportRaw struct {
 type exportRawResp struct {
 	Row   map[string]any `json:"row"`
 	Form  string         `json:"form"`
-	Def   definition     `json:"definition"`
 	Saved map[int]string `json:"saved"`
+}
+
+// exportRawDef is one form version definition of exportRaw.
+type exportRawDef struct {
+	Form    float64    `json:"form"`
+	Version float64    `json:"version"`
+	Def     definition `json:"definition"`
 }
 
 // exportDoc is the export: everything kept about one person, answers opened
@@ -152,10 +164,16 @@ func serveExport(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusNotFound, "not found")
 	}
 	doc := exportDoc{Person: raw.Person, Consents: raw.Consents, Links: raw.Links, Mail: raw.Mail, AccessLog: raw.AccessLog, Responses: []exportResponse{}}
+	defs := map[[2]float64]definition{}
+	for _, d := range raw.Defs {
+		defs[[2]float64{d.Form, d.Version}] = d.Def
+	}
 	for _, rr := range raw.Responses {
 		rid, _ := rr.Row["id"].(float64)
+		form, _ := rr.Row["form"].(float64)
+		version, _ := rr.Row["form_version"].(float64)
 		opened, bad := openSteps(int64(rid), rr.Saved)
-		doc.Responses = append(doc.Responses, exportResponse{Row: rr.Row, Form: rr.Form, Steps: answerSteps(rr.Def, opened), Unreadable: bad})
+		doc.Responses = append(doc.Responses, exportResponse{Row: rr.Row, Form: rr.Form, Steps: answerSteps(defs[[2]float64{form, version}], opened), Unreadable: bad})
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "export": doc, "text": exportText(doc)})
 }

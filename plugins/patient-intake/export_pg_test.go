@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -131,4 +132,37 @@ func queryColumns(t *testing.T, e *pgEnvT, table string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// A person with a year of weekly responses must still fit the 1 MiB cap of a
+// db.query result: the form definition is in it once, not once per response.
+func TestPGExportStaysUnderTheQueryCap(t *testing.T) {
+	e := openPG(t)
+	fixedClock(t, time.Date(2027, 1, 14, 9, 30, 0, 0, time.UTC))
+	resp1, person := seedSubmitted(t, e, "Ann Reader", nil)
+	seed(t, e, `UPDATE pti_form_versions SET definition = jsonb_set(definition, '{pad}', to_jsonb(repeat('x', 100000)))`)
+	for i := 0; i < 49; i++ {
+		seed(t, e, `INSERT INTO pti_responses (person, form, form_version, kind, status, source, submitted_at, keep_until)
+ SELECT person, form, form_version, 'full', 'done', 'site', '2027-01-12T08:00:00Z', '2035-01-01T00:00:00Z' FROM pti_responses WHERE id = $1`, resp1)
+	}
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, sqlExport, person, "u-owner", "2027-01-14T09:30:00Z").Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(raw); n >= 1<<20 {
+		t.Errorf("export query result is %d bytes, over the 1 MiB cap", len(raw))
+	}
+	code, body := adminSend(t, http.MethodGet, "/admin/people/{id}/export", fmt.Sprint(person), asOwner, "")
+	if code != http.StatusOK || len(body["export"].(map[string]any)["responses"].([]any)) != 50 {
+		t.Fatalf("export = %d, want 200 with 50 responses", code)
+	}
 }
