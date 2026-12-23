@@ -19,11 +19,6 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	return plain(http.StatusNotFound, "not found"), nil
 }
 
-// serveAdmin answers the admin routes; the router arrives with the builder.
-func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
-	return sdk.HTTPResponse{}, false
-}
-
 func plain(code int, body string) sdk.HTTPResponse {
 	return sdk.HTTPResponse{
 		Status:  code,
