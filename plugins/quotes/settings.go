@@ -55,6 +55,9 @@ type settings struct {
 	EarlyStartText    string
 	StripeKey         string
 	StripeHook        string
+
+	// Coverage check settings.
+	NoMatchURL string
 }
 
 var (
@@ -66,10 +69,27 @@ var (
 // defaultFollowUpDays and defaultEarlyStartText equal the manifest defaults.
 var defaultFollowUpDays = []int{3, 7}
 
+const defaultNoMatchURL = "/contact"
+
 const defaultEarlyStartText = "Please start the work within the cancellation period. I understand I pay for work done if I cancel in that period."
 
 // stripeReady reports whether both Stripe values are set.
 func (s settings) stripeReady() bool { return s.StripeKey != "" && s.StripeHook != "" }
+
+// sameSitePath reports whether v is a path on this site: it starts with one
+// slash, has no scheme, backslash or control character and is short.
+func sameSitePath(v string) bool {
+	v = strings.TrimSpace(v)
+	if v == "" || len(v) > 200 || v[0] != '/' || strings.HasPrefix(v, "//") {
+		return false
+	}
+	for _, r := range v {
+		if r < 0x20 || r == 0x7f || r == '\\' || r == ':' {
+			return false
+		}
+	}
+	return true
+}
 
 // cleanFollowUpDays keeps the days from 1 to 60, once each, ascending, at most five.
 func cleanFollowUpDays(in []int) []int {
@@ -125,6 +145,8 @@ func loadSettings() (settings, error) {
 		EarlyStartText    *string `json:"early_start_text"`
 		StripeKey         string  `json:"stripe_secret_key"`
 		StripeHook        string  `json:"stripe_webhook_secret"`
+
+		NoMatchURL *string `json:"no_match_url"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return settings{}, err
@@ -149,6 +171,11 @@ func loadSettings() (settings, error) {
 		FollowUpDays:      defaultFollowUpDays,
 		EarlyStartRequest: raw.EarlyStartRequest,
 		EarlyStartText:    defaultEarlyStartText,
+
+		NoMatchURL: defaultNoMatchURL,
+	}
+	if raw.NoMatchURL != nil && sameSitePath(*raw.NoMatchURL) {
+		s.NoMatchURL = strings.TrimSpace(*raw.NoMatchURL)
 	}
 	if raw.FollowUpDays != nil {
 		s.FollowUpDays = cleanFollowUpDays(*raw.FollowUpDays)

@@ -171,3 +171,23 @@ func TestLoadSettingsClient(t *testing.T) {
 		t.Error("a bad Stripe key was kept")
 	}
 }
+
+func TestLoadSettingsNoMatchURL(t *testing.T) {
+	h := newFakeHost(t)
+	for raw, want := range map[string]string{
+		`{}`:                                     "/contact",
+		`{"no_match_url":"/contact#callback"}`:   "/contact#callback",
+		`{"no_match_url":"/emergency"}`:          "/emergency",
+		`{"no_match_url":"//evil.example"}`:      "/contact",
+		`{"no_match_url":"https://x.example/"}`:  "/contact",
+		`{"no_match_url":"javascript:alert(1)"}`: "/contact",
+		`{"no_match_url":"/\\\\x"}`:              "/contact",
+		`{"no_match_url":""}`:                    "/contact",
+	} {
+		h.settings = raw
+		s, err := loadSettings()
+		if err != nil || s.NoMatchURL != want {
+			t.Errorf("%s: got %q (%v), want %q", raw, s.NoMatchURL, err, want)
+		}
+	}
+}

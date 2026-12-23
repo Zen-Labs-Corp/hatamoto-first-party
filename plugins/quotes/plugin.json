@@ -401,6 +401,13 @@
         "maxLength": 300,
         "default": "Please start the work within the cancellation period. I understand I pay for work done if I cancel in that period."
       },
+      "no_match_url": {
+        "type": "string",
+        "title": "Not covered link",
+        "description": "Where the \"no\" answer of the coverage check sends a visitor, for example the page with the callback form. A path on this site, such as /contact.",
+        "maxLength": 200,
+        "default": "/contact"
+      },
       "stripe_secret_key": {
         "type": "string",
         "title": "Stripe secret key",
