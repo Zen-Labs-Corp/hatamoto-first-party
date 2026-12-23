@@ -337,6 +337,35 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
     assert.equal(find(panel(ed), (n) => n.attrs && /^(Kind|Pick files)/.test(n.attrs["aria-label"] || "")).length, 0);
   }
 
+  // gift card variants: the kind round-trips, the "Other" amount shows, the files do not
+  {
+    const gift = { ...DETAIL, variants: [
+      variant("ink-s", "Ink", "S", { kind: "gift_card", pwyw_min: 500, pwyw_suggested: 2500 }),
+      variant("moss-s", "Moss", "S"),
+    ] };
+    const ctx = await boot("owner", { detail: gift });
+    await ctx.get("ProductsTab.openProduct('jumper')");
+    const ariaOf = (n) => n.attrs && n.attrs["aria-label"];
+    const ctl = (label) => find(panel(ctx), (n) => ariaOf(n) === label)[0];
+    assert.equal(ctl("Kind: Fisherman jumper, Ink / S").value, "gift_card");
+    const subs = find(panel(ctx), (n) => n.tag === "tr" && n.className === "digital");
+    same(subs.map((r) => r.hidden), [false, true]);
+    const filesCell = (tr) => find(tr, (n) => n.tag === "div" && n.children.some((c) => c.tag === "strong" && textOf(c) === "Files"))[0];
+    assert.equal(filesCell(subs[0]).hidden, true);
+    assert.equal(ctl("Name your price, minimum: Fisherman jumper, Ink / S").value, "5.00");
+    const moss = ctl("Kind: Fisherman jumper, Moss / S");
+    moss.value = "digital";
+    moss.handlers.change();
+    assert.equal(filesCell(subs[1]).hidden, false);
+    moss.value = "gift_card";
+    moss.handlers.change();
+    assert.equal(subs[1].hidden, false);
+    assert.equal(filesCell(subs[1]).hidden, true);
+    ctx.posts.length = 0;
+    await buttons(panel(ctx), "Save changes")[0].handlers.click();
+    same(ctx.posts[0].body.rows, [{ key: "moss-s", kind: "gift_card" }]);
+  }
+
   // an empty shop says so
   const ctx = await load({ files: ["common.js", "products.js", "app.js"], respond: (m, p) => (p === "/admin/products" ? reply(200, { ok: true, products: [] }) : reply(404, {})) });
   await ctx.get("ProductsTab.open()");

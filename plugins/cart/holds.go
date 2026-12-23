@@ -740,12 +740,12 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, 
 }
 
 // digitalStockCTE is the CTE of saveVariantsSQL that gives a variant saved as
-// digital an untracked stock row when it has none, so a download is never
-// sold out. It lives here because only this file writes stock. It reads the
+// digital or gift card an untracked stock row when it has none, so a download or a
+// gift card is never sold out. It lives here because only this file writes stock. It reads the
 // CTEs up and r of the statement it joins: $1 product, $3 now.
 const digitalStockCTE = `st AS (
   INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at)
-  SELECT $1, up.key, 0, 0, false, $3::timestamptz FROM up JOIN r ON r.key = up.key WHERE r.kind = 'digital'
+  SELECT $1, up.key, 0, 0, false, $3::timestamptz FROM up JOIN r ON r.key = up.key WHERE r.kind IN ('digital', 'gift_card')
   ON CONFLICT (product_id, variant_key) DO NOTHING RETURNING 1)`
 
 // setStockSQL sets one variant's on-hand count or its tracking. $1 product,

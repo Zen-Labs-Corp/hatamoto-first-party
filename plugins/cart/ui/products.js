@@ -11,9 +11,9 @@ const ProductsTab = (() => {
   // a stored "standard" is the same class as none
   const taxOf = (v) => (v.tax_class === "standard" ? "" : v.tax_class || "");
   const taxText = (v) => (TAX_CLASSES.find(([k]) => k === taxOf(v)) || TAX_CLASSES[0])[1];
-  const KINDS = [["physical", "Physical"], ["digital", "Digital"]];
-  const kindOf = (v) => (v.kind === "digital" ? "digital" : "physical");
-  const kindText = (v) => (kindOf(v) === "digital" ? "Digital" : "Physical");
+  const KINDS = [["physical", "Physical"], ["digital", "Digital"], ["gift_card", "Gift card"]];
+  const kindOf = (v) => (v.kind === "digital" || v.kind === "gift_card" ? v.kind : "physical");
+  const kindText = (v) => (KINDS.find(([k]) => k === kindOf(v)) || KINDS[0])[1];
   const MAX_FILES = 5; // files per variant; the server takes at most 5
   const CHUNK = 25; // rows per POST; the server takes at most 25
   const MAX_ON_HAND = 99999;
@@ -186,8 +186,9 @@ const ProductsTab = (() => {
     return { rows, table };
   }
 
-  // digitalRow holds what only a digital variant has: the name-your-price
-  // bounds and its files. It is hidden while the kind is Physical. The files are
+  // digitalRow holds what only a digital or gift card variant has: the
+  // name-your-price bounds (the "Other" amount of a gift card) and, for a digital
+  // variant, its files. It is hidden while the kind is Physical. The files are
   // picked from the private folders of the media library; the server checks them
   // again on save.
   function digitalRow(r, span, cur) {
@@ -230,12 +231,16 @@ const ProductsTab = (() => {
       show(0);
     };
     drawFiles();
+    const filesCell = el("div", {}, el("strong", { textContent: "Files" }), list,
+      named(button("Pick from a private folder", pick), `Pick files: ${what}`), picker);
     const tr = el("tr", { className: "digital" }, el("td", { colSpan: span },
       el("div", { className: "row" }, labelled("Name your price: minimum", r.min), labelled("suggested", r.suggested),
         el("span", { className: "muted", textContent: "Leave the minimum empty for a fixed price." })),
-      el("div", {}, el("strong", { textContent: "Files" }), list,
-        named(button("Pick from a private folder", pick), `Pick files: ${what}`), picker)));
-    const sync = () => { tr.hidden = r.kind.value !== "digital"; };
+      filesCell));
+    const sync = () => {
+      tr.hidden = r.kind.value !== "digital" && r.kind.value !== "gift_card";
+      filesCell.hidden = r.kind.value !== "digital";
+    };
     r.kind.addEventListener("change", sync);
     sync();
     return tr;
@@ -374,10 +379,10 @@ const ProductsTab = (() => {
         };
         if (!field(r.price, v.price, "price", "the price") || !field(r.was, v.compare_at, "compare_at", "the was price")) return;
         if (r.kind.value !== kindOf(v)) ch.kind = r.kind.value;
-        if (r.kind.value === "digital") {
+        if (r.kind.value === "digital" || r.kind.value === "gift_card") {
           if (!field(r.min, v.pwyw_min, "pwyw_min", "the minimum") || !field(r.suggested, v.pwyw_suggested, "pwyw_suggested", "the suggested amount")) return;
-          if (JSON.stringify(r.files) !== JSON.stringify(v.files || [])) ch.files = r.files;
         }
+        if (r.kind.value === "digital" && JSON.stringify(r.files) !== JSON.stringify(v.files || [])) ch.files = r.files;
         if (r.sku.value.trim() !== (v.sku || "")) ch.sku = r.sku.value.trim();
         if (r.tax.value !== taxOf(v)) ch.tax_class = r.tax.value;
         const os = r.oversell.value;
