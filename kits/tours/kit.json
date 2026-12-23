@@ -49,9 +49,6 @@
         "type": "object",
         "title": "Tour",
         "description": "A tour or experience guests book a time for.",
-        "required": [
-          "summary"
-        ],
         "x-schema-org-type": "TouristTrip",
         "x-schema-org-site-org": [
           "provider"

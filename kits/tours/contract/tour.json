@@ -6,7 +6,6 @@
     "type": "object",
     "title": "Tour",
     "description": "A tour or experience guests book a time for.",
-    "required": ["summary"],
     "x-schema-org-type": "TouristTrip",
     "x-schema-org-site-org": ["provider"],
     "x-hm-order": ["summary", "body", "gallery", "highlights", "itinerary", "meeting_point", "price_from", "languages", "tourist_type", "included", "not_included", "what_to_bring", "accessibility", "guides"],
