@@ -205,3 +205,22 @@ func TestStepContentPrefillsEmail(t *testing.T) {
 		t.Errorf("no email field: %v", got)
 	}
 }
+
+func TestUnchangedContent(t *testing.T) {
+	f := &flow{Title: "First visit", PersonName: "Jane Smith"}
+	prior := &priorFull{SubmittedAt: time.Date(2026, 1, 2, 23, 30, 0, 0, time.UTC), ValidMonths: 12}
+	texts := map[string]consentText{"privacy": {Title: "Privacy"}}
+	pins := []map[string]any{{"key": "privacy", "version": 2}, {"key": "gone", "version": 1}}
+	c := unchangedContent(f, prior, texts, pins, "tok", settings{ContactPhone: "123"}, time.UTC)
+	if c["welcome"] != "Welcome back, Jane" || c["action"] != routePrefix+routeUnchanged || c["token"] != "tok" ||
+		c["text"] != "Your answers from 2 Jan are still up to date. Has anything changed since?" ||
+		c["note"] != "These questions are asked again after 12 months." || c["phone"] != "Call 123." {
+		t.Errorf("content = %v", c)
+	}
+	if got := c["consents"].([]string); len(got) != 1 || got[0] != "Privacy v2 still applies" {
+		t.Errorf("consents = %v", got)
+	}
+	if _, ok := unchangedContent(&flow{Title: "T"}, prior, nil, nil, "t", settings{}, time.UTC)["welcome"]; ok {
+		t.Error("welcome without a name")
+	}
+}

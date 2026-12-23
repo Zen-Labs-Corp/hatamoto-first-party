@@ -62,6 +62,8 @@ const (
 	routeStart = "/start"
 	routeStep  = "/step"
 	routeSign  = "/sign"
+
+	routeUnchanged = "/unchanged"
 )
 
 // placeholderAnchor marks the placeholder block of the intake page (CONTRACT
@@ -70,10 +72,11 @@ const placeholderAnchor = "patient-intake"
 
 // Section types the plugin renders.
 const (
-	secStep   = "pti_step"
-	secDone   = "pti_done"
-	secNotice = "pti_notice"
-	secCTA    = "intake_cta"
+	secStep      = "pti_step"
+	secDone      = "pti_done"
+	secNotice    = "pti_notice"
+	secUnchanged = "pti_unchanged"
+	secCTA       = "intake_cta"
 )
 
 // Post field names of the step form.
@@ -91,6 +94,10 @@ const (
 	goNext = "next"
 	goBack = "back"
 	goSave = "save"
+
+	// Values of the pGo field of the "anything changed?" form.
+	goSame    = "same"
+	goChanged = "changed"
 )
 
 // draftDays is how long a draft and its link stay valid after the last save.
