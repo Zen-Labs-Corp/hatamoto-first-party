@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -441,4 +442,92 @@ func TestFeedVariantsGolden(t *testing.T) {
 		t.Errorf("sale prices or cost in the feed:\n%s", body)
 	}
 	goldenFile(t, "cart_feed_variants.xml", body)
+}
+
+// feedOnce requests the feed like getFeed but reports failures as an error,
+// so goroutines can use it.
+func feedOnce() (sdk.HTTPResponse, error) {
+	var res sdk.HTTPResponse
+	in, _ := json.Marshal(sdk.HTTPRequest{Method: "GET", Path: "/feed.xml", Pattern: "/feed.xml"})
+	out, err := guest.Handle(guest.HTTPExport, in)
+	if err != nil {
+		return res, err
+	}
+	return res, json.Unmarshal(out, &res)
+}
+
+// feedBurst runs n feed requests at once.
+func feedBurst(t *testing.T, h *fakeHost, n int) []sdk.HTTPResponse {
+	t.Helper()
+	h.serial = true
+	defer func() { h.serial = false }()
+	res := make([]sdk.HTTPResponse, n)
+	errs := make([]error, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range res {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			res[i], errs[i] = feedOnce()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return res
+}
+
+// A burst of requests on a cold store walks the catalogue once: the claimed
+// request builds, the others serve its copy or answer 503. A burst on the
+// stored copy reads no catalogue and no stock.
+func TestFeed12ParallelRequests(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(1005), 100)
+	st := withFeedStore(h, stockAll(nil, nil))
+
+	var body string
+	for _, r := range feedBurst(t, h, 12) {
+		switch r.Status {
+		case 200:
+			if body == "" {
+				body = r.Body
+			}
+			if r.Body != body {
+				t.Error("two builds answered different bodies")
+			}
+		case 503:
+			if r.Headers["Cache-Control"] != "no-store" {
+				t.Errorf("503 headers %v", r.Headers)
+			}
+		default:
+			t.Errorf("status %d", r.Status)
+		}
+	}
+	if body == "" {
+		t.Fatal("no request got the feed")
+	}
+	if h.listCalls != 11 || st.flips != 1 {
+		t.Errorf("cold burst: %d list pages, %d builds, want 11 pages and 1 build", h.listCalls, st.flips)
+	}
+
+	h.calls = nil
+	for _, r := range feedBurst(t, h, 12) {
+		if r.Status != 200 || r.Body != body || len(r.Body) > feedBodyBudget {
+			t.Errorf("warm: status %d, same body %t, %d bytes", r.Status, r.Body == body, len(r.Body))
+		}
+	}
+	if h.listCalls != 11 || st.flips != 1 {
+		t.Errorf("warm burst walked: %d list pages, %d builds", h.listCalls, st.flips)
+	}
+	for _, c := range h.calls {
+		if c.sql == sqlStockMany {
+			t.Fatal("warm burst read stock")
+		}
+	}
 }

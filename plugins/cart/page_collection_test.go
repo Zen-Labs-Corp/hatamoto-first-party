@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
 )
 
 // collectionPageHost serves n product fixtures, the saved collections rows
@@ -439,5 +440,106 @@ func TestCollectionsPageListNoCountWithStockRule(t *testing.T) {
 	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
 	if n := strings.Count(html, "5 products"); n != 1 {
 		t.Errorf("%d counts shown, want only the collection without a stock rule:\n%s", n, html)
+	}
+}
+
+// cardsIn counts the product cards of the collection block in out.
+func cardsIn(t *testing.T, out sdk.PageContext) int {
+	t.Helper()
+	if len(out.Blocks) != 2 {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	return strings.Count(renderSection(t, "cart_collection", out.Blocks[1].Content), `href="/products/`)
+}
+
+// A view of a 1005-member collection moves the member list once per instance,
+// reads stock only for the members that can be shown, and never answers a page
+// without the collection block.
+func TestCollectionView1005Members(t *testing.T) {
+	h := newCollectionPageHost(t, 1005, summer(true))
+	h.cached["summer"] = true
+	view := func(q map[string]string) sdk.PageContext {
+		q["c"] = "summer"
+		return runFilter(t, collectionsPageIn("/collections", q))
+	}
+	if n := cardsIn(t, view(map[string]string{})); n != collectionPageSize {
+		t.Fatalf("first view shows %d cards", n)
+	}
+	for _, q := range []map[string]string{{"page": "2"}, {"page": "42", "sort": "title"}, {"max": "100"}, {"sort": "price"}} {
+		view(q)
+	}
+	if n := h.statements(sqlMembersRead); n != 1 {
+		t.Errorf("5 views read the member list %d times, want 1", n)
+	}
+	if n := h.statements(sqlMembersVersion); n != 5 {
+		t.Errorf("version reads = %d, want 5", n)
+	}
+	if h.entityCalls > 5*collectionPageSize || h.listCalls != 0 {
+		t.Errorf("entities.get %d, walks %d", h.entityCalls, h.listCalls)
+	}
+
+	h.ver++
+	view(map[string]string{})
+	if n := h.statements(sqlMembersRead); n != 2 {
+		t.Errorf("after a row change the list was read %d times, want 2", n)
+	}
+
+	// Stock is read for the members that pass min/max/opt, not for all 1005.
+	h.calls = nil
+	view(map[string]string{"avail": "1", "max": "100"})
+	if n := len(stockIDs(t, h)); n != 1005 {
+		t.Errorf("stock ids with every member passing = %d, want 1005", n)
+	}
+	h.calls = nil
+	view(map[string]string{"avail": "1", "max": "10"})
+	if n := len(stockIDs(t, h)); n != 0 {
+		t.Errorf("stock ids with no member passing = %d, want 0", n)
+	}
+
+	// A failing list read serves the instance's last list.
+	h.ver++
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlMembersRead {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(c)
+	}
+	if n := cardsIn(t, view(map[string]string{})); n != collectionPageSize {
+		t.Errorf("stale copy shows %d cards", n)
+	}
+
+	// A fresh instance has no copy: the block carries the notice.
+	resetMembersCache()
+	out := view(map[string]string{})
+	if len(out.Blocks) != 2 || !strings.Contains(renderSection(t, "cart_collection", out.Blocks[1].Content), "cannot be shown right now") {
+		t.Errorf("no copy and a failing read: blocks = %+v", out.Blocks)
+	}
+}
+
+// BenchmarkCollectionView1005 times a view of a 1005-member collection with a
+// cold instance (the list is decoded each time) and a warm one. It measures
+// native Go, so it gives a ratio, not a request rate for the wasm guest.
+func BenchmarkCollectionView1005(b *testing.B) {
+	t := &testing.T{}
+	h := newCollectionPageHost(t, 1005, summer(true))
+	h.cached["summer"] = true
+	in, _ := json.Marshal(collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	for _, cold := range []bool{true, false} {
+		name := "warm"
+		if cold {
+			name = "cold"
+		}
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for range b.N {
+				if cold {
+					resetMembersCache()
+				}
+				if _, err := guest.Handle(sdk.RenderPage.Export(), in); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
