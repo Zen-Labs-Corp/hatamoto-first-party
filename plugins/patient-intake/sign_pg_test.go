@@ -1,0 +1,63 @@
+package main
+
+import (
+	"net/url"
+	"testing"
+	"time"
+)
+
+const signDef = `{"version":1,"steps":[{"title":"One","fields":[
+ {"type":"email","key":"mail","label":"Email"},
+ {"type":"text","key":"city","label":"City","required":true},
+ {"type":"consent","key":"agree","label":"I agree","text":"privacy","text_version":1},
+ {"type":"consent","key":"news_ok","label":"News","text":"news","text_version":1}]}]}`
+
+func TestPGSubmitOnce(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"notify_email":"desk@example.com"}`
+	seed(t, e, `INSERT INTO pti_forms (slug, title, status, site_start, retention_months, current_version) VALUES ('new-visit', 'Intake form', 'live', true, 12, 1)`)
+	seed(t, e, `INSERT INTO pti_form_versions (form, version, definition, published_at) SELECT id, 1, $1::jsonb, now() FROM pti_forms`, signDef)
+
+	// The first step creates the response and saves its answers.
+	res, _ := serve(post(routeStep, url.Values{qForm: {"new-visit"}, qStep: {"1"}, pGo: {goSave}, pName: {"Jane Smith"},
+		"a.mail": {"jane@example.com"}, "a.city": {"Springfield"}, "a.agree": {"yes"}}))
+	u, err := url.Parse(res.Headers["Location"])
+	if err != nil || res.Status != 303 || u.Query().Get(qStep) != "1s" {
+		t.Fatalf("first step = %d %v", res.Status, res.Headers)
+	}
+	tok := u.Query().Get(qToken)
+
+	sign := url.Values{qToken: {tok}, qStep: {"1"}, pGo: {goNext}, pSign: {"Jane Smith"},
+		"a.mail": {"jane@example.com"}, "a.city": {"Springfield"}, "a.agree": {"yes"}, "a.news_ok": {"yes"}}
+	res, _ = serve(post(routeSign, sign))
+	if got := res.Headers["Location"]; got != "/intake/done?t="+tok {
+		t.Fatalf("sign = %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_responses WHERE status = 'done' AND submitted_at IS NOT NULL AND draft_until IS NULL AND keep_until > now() + interval '11 months'`); n != 1 {
+		t.Errorf("response not done with a keep date")
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_consents WHERE signer = 'self' AND typed_name = 'Jane Smith' AND version = 1`); n != 2 {
+		t.Errorf("%d consent rows, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_consents WHERE text_key = 'news' AND marketing`); n != 1 {
+		t.Error("the news consent was not recorded as ticked")
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE (kind = 'receipt' AND "to" = 'jane@example.com') OR (kind = 'staff_notice' AND "to" = 'desk@example.com')`); n != 2 {
+		t.Errorf("%d mail rows, want 2", n)
+	}
+
+	// A second run of the same statements (a double submit that got past the
+	// status check) changes and queues nothing.
+	if err := dbExec(sqlSubmit, count(t, e, `SELECT id FROM pti_responses`), time.Now().UTC().Format(time.RFC3339), 0, 12,
+		[]mailRow{{Kind: "receipt", To: "x@example.com", Subject: "S", Body: "B"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 2 {
+		t.Errorf("%d mail rows after a second submit, want 2", n)
+	}
+	// The done page opens, the form does not.
+	res, _ = serve(post(routeSign, sign))
+	if res.Headers["Location"] != "/intake/done?t="+tok || count(t, e, `SELECT count(*) FROM pti_mail_queue`) != 2 {
+		t.Errorf("a post after submit = %v", res.Headers)
+	}
+}

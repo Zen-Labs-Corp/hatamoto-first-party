@@ -15,7 +15,7 @@ var pageNow = time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC)
 
 const pageDef = `{"version":1,"steps":[
  {"title":"About you","fields":[{"type":"date","key":"birth_date","label":"Birth date"},{"type":"text","key":"city","label":"City","required":true}]},
- {"title":"Details","fields":[{"type":"text","key":"allergy","label":"Allergy"},{"type":"consent","key":"agree","label":"I agree","text":"privacy","text_version":2}]},
+ {"title":"Details","fields":[{"type":"text","key":"allergy","label":"Allergy"},{"type":"consent","key":"agree","label":"I agree","text":"privacy","text_version":2},{"type":"consent","key":"news_ok","label":"News","text":"news","text_version":1}]},
  {"title":"Guardian","guardian_only":true,"fields":[{"type":"text","key":"g_name","label":"Guardian name"}]},
  {"title":"Last","fields":[{"type":"text","key":"extra","label":"Extra"}]}]}`
 
