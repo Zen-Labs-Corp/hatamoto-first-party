@@ -287,3 +287,154 @@ Names that earlier programme text used and this contract replaced.
 - `intake-page` carries `"properties": {}`: core refuses an object schema without `properties`.
 - The `intake-page` files live in `kit-schemas/` with a settings file; `check-kit.sh` step 4 diffs the schemas a kit pastes for a plugin against that plugin's `kit-schemas/`.
 - `condition` is kit-owned: no plugin has a `kit-schemas/condition.json`, so no parity step covers it until the kit part adds its own check.
+
+## Appendix: intake-page schema
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+## Appendix: condition schema
+
+Reference copy; the kit owns the type.
+
+```json
+{
+  "type": "object",
+  "title": "Condition",
+  "description": "A problem people come with: what it feels like, how you help and who to see.",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "x-hm-field": "image"
+    },
+    "symptoms": {
+      "type": "array",
+      "title": "Symptoms",
+      "items": {
+        "type": "string"
+      },
+      "x-hm-field": "lines"
+    },
+    "how_we_help": {
+      "type": "string",
+      "title": "How we help",
+      "x-hm-field": "richtext"
+    },
+    "treatments": {
+      "type": "array",
+      "title": "Treatments",
+      "items": {
+        "type": "string"
+      },
+      "x-entity-schema": "service",
+      "maxItems": 12
+    },
+    "practitioners": {
+      "type": "array",
+      "title": "Practitioners",
+      "items": {
+        "type": "string"
+      },
+      "x-entity-schema": "team-member",
+      "maxItems": 12
+    },
+    "urgent_care": {
+      "type": "string",
+      "title": "When to get urgent care",
+      "description": "When to see a GP or get emergency care.",
+      "x-hm-field": "richtext"
+    },
+    "order": {
+      "type": "integer",
+      "title": "Order",
+      "minimum": 0
+    }
+  },
+  "x-hm-order": [
+    "summary",
+    "image",
+    "symptoms",
+    "how_we_help",
+    "treatments",
+    "practitioners",
+    "urgent_care",
+    "order"
+  ]
+}
+```
+
+## Appendix: link format
+
+Wire format: `GET /p/patient-intake/start?v=1&d=<d>`. service-booking builds `d` with a copy of this code (no import between plugins); patient-intake reads it.
+
+Building `d`:
+
+1. Decode the link key: drop the `pik1_` prefix and decode the rest as base64url without padding. The result is 32 bytes.
+2. Derive the AES key: HKDF-SHA256 over those 32 bytes, empty salt, info `intake-link v1`, 32 bytes out.
+3. Encode the plaintext as compact JSON, keys in the order below.
+4. Seal with AES-256-GCM, a fresh random 12-byte nonce per link and empty additional data (the version is bound by the HKDF info).
+5. `d` = base64url without padding (Go `base64.RawURLEncoding`) of nonce followed by ciphertext and tag. At most 2048 characters.
+
+| Key | Value | Notes |
+|---|---|---|
+| `f` | form slug | required |
+| `b` | booking ref | required; service-booking's ref alphabet |
+| `at` | appointment start, RFC 3339 | required |
+| `n` | name | required |
+| `e` | email | required |
+| `p` | staff display name | optional, omitted when empty |
+| `bd` | birth date `YYYY-MM-DD` | optional, omitted when empty |
+| `x` | unix expiry | required; `at` + 7 days |
+
+Reader rules: `v` must be `1`. Parse the JSON (key order does not matter); refuse a payload missing `f`, `b`, `at`, `n`, `e` or `x`; ignore unknown keys, so a later part can add keys. Refuse when now is past `x`. Try the current key, then the previous one while `rotated_at` + 24 h is in the future. Any failure shows the one friendly page of section 17.
+
+Test vector, from a generator that follows the steps above:
+
+| Field | Value |
+|---|---|
+| link key | `pik1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8` (bytes 0x00 to 0x1f) |
+| derived AES key (hex) | `c1610a58fb915722d9ad8b331e991a3dd325e28e74dea79b50670db6c1cd7dbe` |
+| nonce (hex) | `a0a1a2a3a4a5a6a7a8a9aaab` |
+| plaintext | `{"f":"first-visit","b":"K7M2QX","at":"2027-01-12T10:00:00Z","n":"Alex Example","e":"alex@example.com","p":"Sam","bd":"1990-05-17","x":1800352800}` |
+| `x` | `1800352800` (2027-01-19T10:00:00Z, `at` + 7 days) |
+| `d` (231 characters) | `oKGio6SlpqeoqaqrSOpegCnirXob1EngzCk8xCpc8Vyk3Fyryn1fxfXEysVjhC0e-GsxEsEP_KbxJPfB94qFq4okG4vP1wphkDQZu2HImLQ-NO80Edq3KuuAcK4qAbXZh51roQzglaEL8KIixMIHjM_RbyzpF0bg8Qq-xgW7doLyIxbUNS3UzgLB5_RdQr5mIuD1hhLO9EfzfNaCaMQvacYCXvDZvw5tgngmE8M` |
+
+`linkvector_test.go` decrypts `d` with the key above and compares the result to the plaintext.
+
+## Journeys
+
+Every step of journeys 1 to 3 and 5 and every owner screen with its page, route, section, table and mail kind. Admin steps name the admin tab as page and admin routes are under `/api/v1/p/patient-intake/admin/`. Page URLs follow the Kit `clinic` section (section 19).
+
+| Journey | Step | Page | Route | Section | Table | Mail kind |
+|---|---|---|---|---|---|---|
+| J1 Book | 1 | `/conditions/<slug>` | core page (GET) | `book_button` | `sbk_services` | - |
+| J1 Book | 2 | `/appointments?service=&mode=` | `POST /book/hold` | `sbk_slots`, `sbk_notice` | `sbk_slots`, `sbk_services` | - |
+| J1 Book | 3 | `/appointments/details?t=` | `POST /book/details`, `POST /book/pay` | `sbk_details`, `sbk_pay` | `sbk_clients` | - |
+| J1 Book | 4 | `/appointments/confirmed?t=` | cron `mail` | `sbk_confirmed` | `sbk_mail_queue` | `confirmation` |
+| J2 Fill | 1 | `/p/patient-intake/start?v=1&d=` to `/intake?t=&step=1` | `GET /start` | `pti_step` | `pti_links`, `pti_people`, `pti_responses` | - |
+| J2 Fill | 2 | `/intake?t=&step=N` | `POST /step` | `pti_step` | `pti_response_steps` | - |
+| J2 Fill | 3 | `/intake?t=&step=N` | `POST /step` | `pti_step` | `pti_response_steps` | - |
+| J2 Fill | 4 | `/intake?t=&step=N` | `POST /sign` | `pti_step` | `pti_consents`, `pti_consent_texts` | - |
+| J2 Fill | 5 | `/intake/done?t=` | cron `upkeep` | `pti_done` | `pti_mail_queue` | `receipt`, `staff_notice` |
+| J3 Video | 1 | `/appointments?mode=video` | `POST /book/hold` | `sbk_slots` | `sbk_bookings`, `sbk_staff` | `confirmation`, `reminder` |
+| J5 Return | 1 | `/appointments` | page (GET) | `sbk_notice` | `sbk_services` (`requires_mode`) | - |
+| J5 Return | 2 | `/intake?t=&step=1` | `POST /unchanged` | `pti_unchanged` | `pti_responses` | - |
+| Site start | 1 | any page with the button | `GET /start?f=` | `intake_cta` | `pti_forms` | - |
+| Inbox | 1 | tab Inbox | `GET inbox` | admin page | `pti_responses`, `pti_people` | - |
+| Open | 1 | tab Inbox | `GET responses/{id}`, `POST responses/{id}/reviewed`, `GET responses/{id}/print` | admin page | `pti_response_steps`, `pti_access_log` | - |
+| Builder | 1 | tab Forms | `GET forms`, `POST forms`, `PUT forms/{id}`, `POST forms/{id}/clone`, `POST forms/{id}/publish`, `POST forms/{id}/archive`, `GET consent-texts`, `POST consent-texts` | admin page | `pti_forms`, `pti_form_versions`, `pti_consent_texts` | - |
+| Readers | 1 | tab Readers | `GET readers`, `POST readers`, `DELETE readers/{user}`, `POST access-request` | admin page | `pti_readers`, `pti_access_requests` | `access_request` |
+| Export | 1 | tab Inbox | `GET people/{id}/export` | admin page | `pti_people`, `pti_responses`, `pti_access_log` | - |
+| Erase | 1 | tab Inbox | `POST people/{id}/erase` | admin page | `pti_people`, `pti_responses`, `pti_access_log` | - |
+| Send a form | 1 | tab Send a form | `POST send` | admin page | `pti_links`, `pti_mail_queue` | `form_link` |
+| Link key | 1 | tab Settings | `GET key`, `POST key/rotate`, `POST key/test` | admin page | `pti_meta` | - |
