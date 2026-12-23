@@ -122,11 +122,13 @@ func formatBP(bp int) string {
 
 var printTemplate = template.Must(template.New("print").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quote {{.Ref}}</title>
 <style>
 @page { size: A4 portrait; margin: 14mm }
 * { box-sizing: border-box }
-body { font: 10pt/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0 }
+body { font: 10pt/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0 auto; padding: 4mm; max-width: 190mm }
+@media print { body { padding: 0; max-width: none } }
 h1 { font-size: 18pt; margin: 0 0 2mm }
 h2 { font-size: 11pt; margin: 6mm 0 2mm }
 .meta { color: #444; margin: 0 0 6mm }

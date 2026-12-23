@@ -50,3 +50,14 @@ func TestClientPrintIsTokenScoped(t *testing.T) {
 		t.Errorf("unknown token: status %d", resp.Status)
 	}
 }
+
+func TestClientPrintFitsAPhone(t *testing.T) {
+	e := newClientEnv(t, `{"id":3,"version":2,"state":"accepted","ticked":[4],"typed_name":"Priya Shah"}`)
+	e.status = "accepted"
+	body := e.printReq(e.token).Body
+	for _, want := range []string{`<meta name="viewport" content="width=device-width, initial-scale=1">`, "max-width: 190mm", "padding: 4mm"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("print lacks %q", want)
+		}
+	}
+}
