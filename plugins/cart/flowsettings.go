@@ -29,6 +29,7 @@ type flow struct {
 	DiscountCodes                                         bool
 	DownloadLimit, DownloadDays                           int
 	GiftExpiryMonths                                      int
+	RemindAfterMinutes                                    int
 }
 
 var (
@@ -44,6 +45,7 @@ const (
 	minHoldMinutes  = 30
 	maxHoldMinutes  = 60
 
+	defRemindMinutes = 60
 	defDownloadLimit = 5
 	defDownloadDays  = 30
 	maxDownloadLimit = 100
@@ -57,7 +59,7 @@ func readFlow() (flow, error) {
 	f := flow{
 		settings: base, Country: "GB", InclTax: true, TermsPath: "/terms-of-sale", HoldMinutes: minHoldMinutes,
 		TaxMode: taxFlat, WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true, DiscountCodes: true,
-		DownloadLimit: defDownloadLimit, DownloadDays: defDownloadDays,
+		DownloadLimit: defDownloadLimit, DownloadDays: defDownloadDays, RemindAfterMinutes: defRemindMinutes,
 	}
 	if err != nil {
 		return f, err
@@ -127,6 +129,7 @@ func readFlow() (flow, error) {
 	whole(sDownloadLimit, 1, maxDownloadLimit, &f.DownloadLimit)
 	whole(sDownloadDays, 1, maxDownloadDays, &f.DownloadDays)
 	whole(sGiftExpiry, 0, 120, &f.GiftExpiryMonths)
+	whole(sRemindAfter, 30, 1440, &f.RemindAfterMinutes)
 	f.ReturnAddress = capRunes(plainText(str(sReturnAddress), false), 300)
 	f.FeedEnabled = flag(sFeedEnabled, true)
 	return f, nil

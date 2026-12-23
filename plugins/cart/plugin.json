@@ -8,7 +8,7 @@
   "redirect_hosts": ["checkout.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card"],
+  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card", "/unsubscribe", "/alert"],
   "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"],
   "page_path_prefixes": ["/products/", "/collections/"],
   "funcs": ["availability"],
@@ -93,7 +93,10 @@
     { "method": "POST", "path": "/gift-card", "public": true },
     { "method": "POST", "path": "/gift-card/apply", "public": true },
     { "method": "GET", "path": "/admin/gift-cards" },
-    { "method": "POST", "path": "/admin/gift-cards" }
+    { "method": "POST", "path": "/admin/gift-cards" },
+    { "method": "POST", "path": "/remind/unsubscribe", "public": true },
+    { "method": "POST", "path": "/alert", "public": true },
+    { "method": "POST", "path": "/alert/confirm", "public": true }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
@@ -165,7 +168,8 @@
       "low_stock_hour": { "type": "string", "title": "Daily low-stock email at", "description": "24-hour time, HH:MM, in UTC (the plugin cannot read the site time zone). The check runs hourly, so the minutes are rounded down to the hour. The email goes to the owner email, only when the list changed since the previous day.", "default": "08:00", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
       "download_limit": { "type": "integer", "title": "Downloads per file", "description": "How many times a buyer can download each file.", "default": 5, "minimum": 1, "maximum": 100 },
       "download_days": { "type": "integer", "title": "Download days", "description": "Days after payment the downloads stay open.", "default": 30, "minimum": 1, "maximum": 3650 },
-      "gift_card_expiry_months": { "type": "integer", "title": "Gift card validity (months)", "description": "0 means gift cards never expire.", "default": 0, "minimum": 0, "maximum": 120 }
+      "gift_card_expiry_months": { "type": "integer", "title": "Gift card validity (months)", "description": "0 means gift cards never expire.", "default": 0, "minimum": 0, "maximum": 120 },
+      "remind_after_minutes": { "type": "integer", "title": "Reminder delay (minutes)", "description": "How long after a checkout hold ends the one reminder is sent to buyers who ticked the box.", "default": 60, "minimum": 30, "maximum": 1440 }
     }
   }
 }
