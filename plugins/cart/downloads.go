@@ -37,6 +37,21 @@ func dlHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// consentText is the sentence that records the digital content consent.
+func consentText(at time.Time) string {
+	return "On " + receiptTime(at) + " you asked for the download to start now and agreed that you lose your right to withdraw once it starts."
+}
+
+// dayText is a day as the buyer reads it: "10 January", with the year when it
+// is not the current one.
+func dayText(t time.Time) string {
+	t = t.UTC()
+	if t.Year() != now().UTC().Year() {
+		return t.Format("2 January 2006")
+	}
+	return t.Format("2 January")
+}
+
 // digitalLine reports whether the line at pos has download rows, that is a
 // paid digital line.
 func (o *orderView) digitalLine(pos int) bool {

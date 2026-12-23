@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -39,8 +40,29 @@ func customerDoc(kind string, o *orderView, f flow, ref, detail string, p *parce
 		return refundedDoc(o, f, ref, detail)
 	case mailOrderCancelled:
 		return cancelledDoc(o, f, ref)
+	case mailDownloadReady:
+		return downloadDoc(o, ref)
 	}
 	return confirmedDoc(o, f, ref)
+}
+
+// downloadDoc is the mail that says the files of a paid order are ready. It
+// links the order page only: the page holds the download links, a mail never
+// carries one.
+func downloadDoc(o *orderView, ref string) mailDoc {
+	d := mailDoc{Subject: "Your downloads for order " + ref}
+	d.Lead = []string{"Your files for order " + ref + " are ready."}
+	if len(o.Downloads) > 0 {
+		first := o.Downloads[0]
+		d.Lead = append(d.Lead, fmt.Sprintf("Each file can be downloaded %d times until %s.", first.MaxUses, dayText(first.Until)))
+	}
+	if o.DigitalConsentAt != nil {
+		d.After = append(d.After, consentText(*o.DigitalConsentAt))
+	}
+	if origin := siteOrigin(); origin != "" {
+		d.Links = [][2]string{{"Your downloads", origin + pathOrder + "?" + qT + "=" + o.Token}}
+	}
+	return d
 }
 
 // orderLink is the buyer's own link to the order page, "" when the site

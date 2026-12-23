@@ -67,8 +67,8 @@ func TestAdminEmailsList(t *testing.T) {
 		t.Fatalf("GET: %d %v", code, m)
 	}
 	list, _ := m["emails"].([]any)
-	if len(list) != 14 {
-		t.Fatalf("%d emails, want 14", len(list))
+	if len(list) != 15 {
+		t.Fatalf("%d emails, want 15", len(list))
 	}
 	for i, in := range mailInfos {
 		e := list[i].(map[string]any)
@@ -76,7 +76,7 @@ func TestAdminEmailsList(t *testing.T) {
 			t.Errorf("email %d = %v, want %v", i, e, in)
 		}
 	}
-	shipped := list[1].(map[string]any)
+	shipped := list[2].(map[string]any)
 	if shipped["subject"] != "On its way" || shipped["intro"] != "Hi {name}" || shipped["edited_at"] != "2027-01-01T12:00:00Z" || shipped["edited_by"] != "u1" {
 		t.Errorf("stored row = %v", shipped)
 	}
