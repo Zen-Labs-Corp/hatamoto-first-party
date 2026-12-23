@@ -577,9 +577,11 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `max_lookups_site` | 20 | 0.2 | cart-emails | a code limit: order lookups per site per hour |
 | `max_test_mails` | 5 | 0.2 | cart-emails | a code limit: email test sends per site per hour |
 | `max_lookup_orders` | 20 | 0.2 | cart-emails | a code limit: orders listed in one lookup mail (orders of the last 24 months) |
-| `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
-| `downloads` columns | `id`, `order_id`, `pos`, `media_id`, `token_hash`, `used`, `counted_at`, `max_uses`, `until` | 0.3 | cart-digital | one row per file of an order line (one token per file); `token_hash` is the sha-256 of the token in the link, as `reminders`; `max_uses` from `download_limit`, `until` from `download_days` |
+| `011_downloads.sql` | `downloads`, `orders.digital_consent_at`, `cart_lines.pwyw`, `orders.method` | 0.3 | cart-digital | |
+| `downloads` columns | `id`, `order_id`, `pos`, `media_id`, `token_hash`, `used`, `counted_at`, `max_uses`, `until` | 0.3 | cart-digital | one row per file of an order line (one token per file); `token_hash` is the sha-256 of the token in the link, as `reminders`; `max_uses` from `download_limit`, `until` from `download_days`; `counted_at` is the time the last use was counted; `max_uses` 1 to 1000; `(order_id, pos, media_id)` is unique; rows go with their order (cascade) |
 | `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
+| `cart_lines.pwyw` | bigint, minor units | 0.3 | cart-digital | the buyer's amount of a pay what you want line; NULL is the variant price; added by `011_downloads.sql` |
+| `orders.method` | adds `digital` | 0.3 | cart-digital | an order of digital lines only; 011 replaces the 002 CHECK |
 | `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `gift_card_fails`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
 | `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored; `order_id` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
 | `gift_card_moves` columns | `card_id`, `order_id`, `delta`, `at` | 0.3 | cart-giftcards | |
