@@ -159,6 +159,35 @@ func TestMsgParse(t *testing.T) {
 	}
 }
 
+func TestMsgGiftCardCodes(t *testing.T) {
+	if c, n, ok := parseMsg("gcbal999999999"); !ok || c != "gcbal" || n != 999999999 {
+		t.Errorf("gcbal999999999 = %q,%d,%v", c, n, ok)
+	}
+	for _, in := range []string{"qty12345", "gcbal1234567890", "gcnone12345"} {
+		if _, _, ok := parseMsg(in); ok {
+			t.Errorf("parseMsg(%q) is a message", in)
+		}
+	}
+	for code, want := range map[string]string{
+		"gcnone": "We could not find a card with that code.",
+		"gctax":  "With automatic tax, a gift card must pay the whole order.",
+		"gcdate": "Choose a send date within the next 365 days.",
+	} {
+		if c, n, ok := parseMsg(code); !ok || c != code || n != 0 || messageFor(code, 0) != want {
+			t.Errorf("%s = %q,%d,%v %q", code, c, n, ok, messageFor(code, 0))
+		}
+	}
+	if got := messageForCur("gcbal", 2550, "EUR"); got != "Balance: "+cartmath.Full(2550, "EUR")+"." {
+		t.Errorf("gcbal text %q", got)
+	}
+	if got := messageFor("gcbal", 2550); got != "Balance: 25.50." {
+		t.Errorf("gcbal plain text %q", got)
+	}
+	if v := msgCookie(cartmath.Refusal{Code: "gcbal", N: 999999999}).Value; v != "gcbal999999999" {
+		t.Errorf("cookie %q", v)
+	}
+}
+
 func TestEveryMsgCodeIsInContract(t *testing.T) {
 	doc := readFile(t, "CONTRACT.md")
 	for code := range msgText {

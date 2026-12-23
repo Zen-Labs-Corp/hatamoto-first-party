@@ -189,13 +189,18 @@ var msgText = map[string]string{
 	"pwyw":     "Please enter an amount within the allowed range.",
 	"consent":  "Please tick the box to start your download.",
 	"dl":       "This download is used up or has expired. Please contact the shop.",
+	"gcbal":    "Balance: %s.", // the number is minor units, formatted by messageForCur
+	"gcnone":   "We could not find a card with that code.",
+	"gctax":    "With automatic tax, a gift card must pay the whole order.",
+	"gcdate":   "Choose a send date within the next 365 days.",
 	"error":    "Something went wrong. Please try again.",
 }
 
-var msgRe = regexp.MustCompile(`^([a-z]+)([0-9]{0,4})$`)
+var msgRe = regexp.MustCompile(`^([a-z]+)([0-9]{0,9})$`)
 
 // parseMsg reads a message cookie value: a known code and an optional number
-// of up to 4 digits (max_per_order goes to 9999). Anything else is not a message.
+// of up to 4 digits (max_per_order goes to 9999), or up to 9 for gcbal, a gift
+// card balance in minor units. Anything else is not a message.
 func parseMsg(v string) (code string, n int, ok bool) {
 	m := msgRe.FindStringSubmatch(v)
 	if m == nil {
@@ -204,14 +209,27 @@ func parseMsg(v string) (code string, n int, ok bool) {
 	if _, known := msgText[m[1]]; !known {
 		return "", 0, false
 	}
+	if len(m[2]) > 4 && m[1] != "gcbal" {
+		return "", 0, false
+	}
 	n, _ = strconv.Atoi(m[2])
 	return m[1], n, true
 }
 
 // messageFor is the text shown for a code and number; "" for an unknown code.
-func messageFor(code string, n int) string {
+func messageFor(code string, n int) string { return messageForCur(code, n, "") }
+
+// messageForCur is messageFor with the currency that formats a gcbal balance;
+// without one the balance has two decimals and no symbol.
+func messageForCur(code string, n int, cur string) string {
 	text := msgText[code]
-	if strings.Contains(text, "%d") {
+	switch {
+	case code == "gcbal":
+		if cur == "" {
+			return fmt.Sprintf(text, cartmath.Decimal(int64(n), cur))
+		}
+		return fmt.Sprintf(text, cartmath.Full(int64(n), cur))
+	case strings.Contains(text, "%d"):
 		return fmt.Sprintf(text, n)
 	}
 	return text
