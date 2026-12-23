@@ -1,0 +1,221 @@
+{
+  "name": "quotes",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
+  "permissions": [
+    "db",
+    "forms.read",
+    "entities.read",
+    "mail.send",
+    "http.fetch",
+    "settings",
+    "log"
+  ],
+  "allowed_hosts": [
+    "api.stripe.com"
+  ],
+  "request_headers": [
+    "stripe-signature"
+  ],
+  "page_paths": [
+    "/quote",
+    "/coverage"
+  ],
+  "ui": {
+    "title": "Quotes",
+    "roles": [
+      "owner",
+      "editor"
+    ]
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/admin/inbox",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/requests/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/requests/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/requests/{id}/status",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/requests/{id}/notes",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/customers",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/exports/customers.csv"
+    }
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "http_handle": 10000
+    }
+  },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "request_forms": {
+        "type": "array",
+        "title": "Request forms",
+        "description": "Forms whose answers become requests, and which field holds each part of the request.",
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "properties": {
+            "form": {
+              "type": "string",
+              "title": "Form slug",
+              "maxLength": 64
+            },
+            "map": {
+              "type": "object",
+              "title": "Fields",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Name"
+                },
+                "email": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Email"
+                },
+                "phone": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Phone"
+                },
+                "postcode": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Postcode"
+                },
+                "service": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Service"
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Message"
+                },
+                "urgency": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Urgency"
+                },
+                "consent": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Consent"
+                },
+                "photos": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "maxItems": 10,
+                  "x-hm-field": "lines",
+                  "title": "Photos"
+                }
+              }
+            }
+          }
+        },
+        "default": [
+          {
+            "form": "quote-request",
+            "map": {
+              "name": "name",
+              "email": "email",
+              "phone": "phone",
+              "postcode": "postcode",
+              "service": "service",
+              "message": "message",
+              "urgency": "urgency",
+              "consent": "consent",
+              "photos": [
+                "photo_1",
+                "photo_2",
+                "photo_3"
+              ]
+            }
+          },
+          {
+            "form": "callback",
+            "map": {
+              "name": "name",
+              "phone": "phone",
+              "postcode": "postcode",
+              "consent": "consent"
+            }
+          }
+        ]
+      },
+      "notify_email": {
+        "type": "string",
+        "format": "email",
+        "title": "Notify email",
+        "description": "Where owner notices go. Empty turns them off.",
+        "default": "",
+        "maxLength": 254
+      },
+      "retention_open_months": {
+        "type": "integer",
+        "title": "Keep open and lost requests (months)",
+        "minimum": 1,
+        "maximum": 60,
+        "default": 12
+      },
+      "retention_accepted_years": {
+        "type": "integer",
+        "title": "Keep accepted requests (years)",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 6
+      }
+    }
+  }
+}
