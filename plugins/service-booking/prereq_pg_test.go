@@ -146,7 +146,7 @@ func testSlot(t *testing.T, staff int64, start time.Time) slots.Slot {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := slots.At(a.input(set, staff), start)
+	s := slots.At(a.input(set, staff, modeInPerson), start)
 	if len(s) == 0 {
 		t.Fatalf("no test slot at %s", start)
 	}

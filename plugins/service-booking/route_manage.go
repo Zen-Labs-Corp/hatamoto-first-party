@@ -141,7 +141,7 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !avail.complete(len(b.Items)) {
 		return g.back(stepGone, "")
 	}
-	in := avail.input(set, b.StaffID)
+	in := avail.input(set, b.StaffID, modeInPerson)
 	if b.atCustomer() {
 		return moveToWindow(g, b, set, in, avail.Services[0], windowText, visitDay)
 	}

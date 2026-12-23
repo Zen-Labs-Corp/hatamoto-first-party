@@ -33,7 +33,7 @@ const catalogSQL = `SELECT jsonb_build_object('catalog', ` + catalogExpr + `)`
 // show up here.
 const availSQL = `WITH ids AS (SELECT id, ord FROM unnest($1::text[]) WITH ORDINALITY AS u(id, ord)),
  svc AS (SELECT s.*, ids.ord FROM ids JOIN sbk_services s ON s.service_id = ids.id OR (s.slug <> '' AND s.slug = ids.id)),
- ppl AS (SELECT p.id, p.name, p.sort, p.entry_id, p.slug FROM sbk_staff p
+ ppl AS (SELECT p.id, p.name, p.sort, p.entry_id, p.slug, p.video_link IS NOT NULL AS video FROM sbk_staff p
    WHERE p.active AND p.bookable AND ($2::bigint = 0 OR p.id = $2::bigint)
      AND NOT EXISTS (SELECT 1 FROM svc WHERE EXISTS (SELECT 1 FROM sbk_staff_services x WHERE x.service_id = svc.service_id)
        AND NOT EXISTS (SELECT 1 FROM sbk_staff_services x WHERE x.service_id = svc.service_id AND x.staff_id = p.id))),
@@ -54,6 +54,7 @@ SELECT jsonb_build_object(
      'location', s.location, 'arrival_windows', s.arrival_windows,
      'requires_service_id', COALESCE(s.requires_service_id, ''), 'requires_lead_hours', s.requires_lead_hours,
      'requires_valid_days', s.requires_valid_days,
+     'mode', s.mode, 'intake_form', s.intake_form, 'requires_mode', s.requires_mode,
      'staff', COALESCE((SELECT jsonb_agg(x.staff_id ORDER BY x.staff_id) FROM sbk_staff_services x WHERE x.service_id = s.service_id), '[]'::jsonb),
      'overrides', COALESCE((SELECT jsonb_agg(jsonb_build_object('staff', x.staff_id, 'minutes', COALESCE(x.duration_minutes, 0),
          'price', x.price_cents) ORDER BY x.staff_id) FROM sbk_staff_services x
@@ -63,7 +64,7 @@ SELECT jsonb_build_object(
          JOIN sbk_resources r ON r.id = sr.resource_id AND r.active WHERE sr.service_id = s.service_id), '[]'::jsonb)
    ) ORDER BY s.ord) FROM svc s), '[]'::jsonb),
  'people', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name,
-     'entry_id', COALESCE(p.entry_id, ''), 'slug', p.slug,
+     'entry_id', COALESCE(p.entry_id, ''), 'slug', p.slug, 'video', p.video,
      'hours', COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday', h.weekday, 'start', h.start_minute, 'end', h.end_minute)
         ORDER BY h.weekday, h.start_minute) FROM sbk_hours h WHERE h.staff_id = p.id), '[]'::jsonb))
      ORDER BY p.sort, p.name, p.id) FROM ppl p), '[]'::jsonb),
@@ -95,6 +96,11 @@ type availService struct {
 	// and the stored arrival windows (null = the defaults, see windowsOrDefault).
 	Location string          `json:"location"`
 	Windows  json.RawMessage `json:"arrival_windows"`
+	// Mode is in_person, video or either; IntakeForm the form slug ("" = none);
+	// RequiresMode is offer or only_after.
+	Mode         string `json:"mode"`
+	IntakeForm   string `json:"intake_form"`
+	RequiresMode string `json:"requires_mode"`
 }
 
 type availSpan struct {
@@ -109,6 +115,8 @@ type availPerson struct {
 	EntryID string      `json:"entry_id"`
 	Slug    string      `json:"slug"`
 	Hours   []availSpan `json:"hours"`
+	// Video is true when the person has a video link set (the link is never read here).
+	Video bool `json:"video"`
 }
 
 type busyCell struct {
@@ -174,9 +182,27 @@ func readAvailability(serviceIDs []string, staffID int64, s, e time.Time, exclud
 // complete reports that every requested service exists.
 func (a availability) complete(n int) bool { return len(a.Services) == n }
 
+// offersVideo reports whether the team member with this entry id takes video
+// appointments. An empty or unavailable team snapshot answers true, so the
+// link alone decides. Tests replace it.
+var offersVideo = func(entryID string) bool {
+	team := currentTeam()
+	if len(team) == 0 {
+		return true
+	}
+	for _, it := range team {
+		if it.ID == entryID {
+			return it.Video
+		}
+	}
+	return false
+}
+
 // input builds the slot engine input. Too many busy rows, or a service whose
-// rooms are all inactive, leave no people: nothing is offered.
-func (a availability) input(set settings, staffID int64) slots.Input {
+// rooms are all inactive, leave no people: nothing is offered. For a video
+// booking no room is needed and only people with a video link who offer video
+// are kept; any other mode is the in-person input.
+func (a availability) input(set settings, staffID int64, mode string) slots.Input {
 	in := slots.Input{
 		Loc: set.Loc, Now: now(), StepMin: int(set.SlotStepMinutes), NoticeMin: int(set.MinNoticeMinutes),
 		HorizonDays: int(set.HorizonDays), StaffID: staffID, Busy: map[slots.Owner]map[int64]bool{},
@@ -195,7 +221,9 @@ func (a availability) input(set settings, staffID int64) slots.Input {
 		if s.Location == locCustomer {
 			sv.TravelMin = int(set.TravelMinutes)
 		}
-		if s.RoomsTotal > 0 && len(s.Resources) == 0 {
+		if mode == modeVideo {
+			sv.Resources = nil
+		} else if s.RoomsTotal > 0 && len(s.Resources) == 0 {
 			blocked = true
 		}
 		in.Services = append(in.Services, sv)
@@ -204,6 +232,9 @@ func (a availability) input(set settings, staffID int64) slots.Input {
 		return in
 	}
 	for _, p := range a.People {
+		if mode == modeVideo && !(p.Video && offersVideo(p.EntryID)) {
+			continue
+		}
 		hours := map[int][]slots.Span{}
 		for _, h := range p.Hours {
 			hours[h.Weekday] = append(hours[h.Weekday], slots.Span{Start: h.Start, End: h.End})

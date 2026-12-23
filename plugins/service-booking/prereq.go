@@ -93,7 +93,7 @@ func testTimes(n testNeed, set settings) ([]slots.Slot, error) {
 		if !a.complete(1) || !a.Services[0].Active {
 			return nil, nil
 		}
-		in := a.input(set, 0)
+		in := a.input(set, 0, modeInPerson)
 		if len(in.People) == 0 {
 			return nil, nil
 		}
@@ -127,7 +127,7 @@ func testSlotAt(n testNeed, set settings, start time.Time) (slots.Slot, bool, er
 	if err != nil || !a.complete(1) || !a.Services[0].Active {
 		return slots.Slot{}, false, err
 	}
-	for _, s := range slots.At(a.input(set, 0), start) {
+	for _, s := range slots.At(a.input(set, 0, modeInPerson), start) {
 		if !s.Items[len(s.Items)-1].End.After(n.Deadline) {
 			return s, true, nil
 		}

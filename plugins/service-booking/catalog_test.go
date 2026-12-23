@@ -119,6 +119,7 @@ func TestBuildTeam(t *testing.T) {
 		"role": " Senior stylist ", "specialities": []any{"Colour", "Curly cuts", 3, ""},
 		"days_in": "Tue to Sat", "photo": "https://img.example/p.jpg",
 	})
+	priya.Attributes["offers_video"] = true
 	mia := mk("m", "Mia", 2, map[string]any{"photo": "/media/p.jpg"})
 	draft := mk("d", "Draft", 0, map[string]any{})
 	draft.Status = "draft"
@@ -129,6 +130,9 @@ func TestBuildTeam(t *testing.T) {
 	p := got[0]
 	if p.Role != "Senior stylist" || p.Specs != "Colour, Curly cuts" || p.Days != "Tue to Sat" || !p.Bookable || p.Path != "/team/p" {
 		t.Errorf("priya = %+v", p)
+	}
+	if !p.Video || got[1].Video {
+		t.Errorf("offers_video: priya %v, mia %v, want true and false", p.Video, got[1].Video)
 	}
 	if got[1].Bookable || got[1].Photo != "/media/p.jpg" {
 		t.Errorf("mia = %+v", got[1])

@@ -144,7 +144,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if customer != (windowText != "") || customer && len(services) > 1 {
 		return back(stepGone) // a start for a visit at the address, or a window for one at the business
 	}
-	in := avail.input(set, staffID)
+	in := avail.input(set, staffID, modeInPerson)
 	var candidates []slots.Slot
 	var visit *holdVisitData
 	tries := holdTries

@@ -267,7 +267,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 			coverLine = "We cover " + cov.Prefix + " (" + cov.Area + ")."
 		}
 	}
-	grid := buildGrid(avail.input(set, staffID), set, start, today, date, time.Time{}, func(day string) string {
+	grid := buildGrid(avail.input(set, staffID, modeInPerson), set, start, today, date, time.Time{}, func(day string) string {
 		return slotsHrefIn(canon, staffValue, day, "", postcode)
 	})
 
@@ -280,7 +280,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 		delete(c, "times") // the customer sees windows, never start times
 		if len(grid.Times) > 0 {
 			day, _ := parseDate(grid.Date)
-			c["windows"] = windowRows(avail.input(set, staffID), day, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
+			c["windows"] = windowRows(avail.input(set, staffID, modeInPerson), day, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
 		}
 		c["postcode"], c["reminder"] = postcode, reminderText(set.ReminderHours)
 		if d, ok := parseDate(grid.Date); ok {
