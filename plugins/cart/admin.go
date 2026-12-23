@@ -62,13 +62,9 @@ var adminRoutes = []adminRoute{
 	{"POST", "/admin/emails", true, serveEmailsPost},
 	{"GET", "/admin/emails/{name}/preview", true, serveEmailPreview},
 	{"POST", "/admin/emails/{name}/test", true, serveEmailTest},
-	{"POST", routeAdminDLReset, true, serveNotYet},
+	{"POST", routeAdminDLReset, true, serveDownloadsReset},
 	{"GET", routeAdminMedia, true, serveMediaPicker},
 }
-
-// serveNotYet answers a route that plugin.json declares before its handler
-// exists: a plain 404, so the route does nothing until the handler lands.
-func serveNotYet(sdk.HTTPRequest) sdk.HTTPResponse { return failReply(404, "not found") }
 
 // requestPattern is the manifest route that matched, or the path when the
 // host left it empty (tests).

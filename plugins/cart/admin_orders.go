@@ -102,6 +102,8 @@ const (
       'shipped_at', f.shipped_at, 'actor', f.actor) ORDER BY f.id) FROM fulfilments f WHERE f.order_id = o.id), '[]'::jsonb),
   'events', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.at DESC) FROM (SELECT ev.at, ev.actor, ev.kind, ev.text FROM order_events ev
       WHERE ev.order_id = o.id ORDER BY ev.at DESC LIMIT ` + eventsLimitText + `) v), '[]'::jsonb),
+  'downloads', COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', d.pos, 'media_id', d.media_id, 'used', d.used, 'max_uses', d.max_uses,
+      'until', d.until) ORDER BY d.pos, d.id) FROM downloads d WHERE d.order_id = o.id), '[]'::jsonb),
   'withdrawals', COALESCE((SELECT jsonb_agg(to_jsonb(w) || jsonb_build_object('lines', ` + adminWithdrawnSQL + `) ORDER BY w.id) FROM withdrawals w WHERE w.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE o.id = $1), 'null'::jsonb)`
 )
@@ -426,7 +428,7 @@ func (o *adminOrder) detail(ref string, owner bool) map[string]any {
 		"ship_state": o.ShipState, "ship_postal_code": o.ShipPostal, "ship_country": o.ShipCountry,
 		"tracking_url": o.TrackingURL, "note": o.Note, "created_at": o.CreatedAt, "paid_at": o.PaidAt,
 		"shipped_at": o.ShippedAt, "ready_at": o.ReadyAt, "collected_at": o.CollectedAt, "cancelled_at": o.CancelledAt,
-		"anonymised": o.AnonymisedAt != nil, "lines": o.Lines, "withdrawals": o.Withdrawals,
+		"anonymised": o.AnonymisedAt != nil, "lines": o.Lines, "withdrawals": o.Withdrawals, "downloads": nonNil(o.Downloads),
 		"tags": nonNil(o.Tags), "fulfilments": nonNil(o.Fulfilments), "events": nonNil(o.Events),
 		"can_refund": o.canRefund(owner), "can_cancel": o.canCancel(owner),
 	}
@@ -731,4 +733,53 @@ func serveBulkShip(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return jsonReply(200, map[string]any{"ok": true, "shipped": shippedIDs, "skipped": skipped})
+}
+
+// sqlDownloadsReset gives one order line its downloads back: no use counted,
+// no link window, and an expiry download_days after the later of the old
+// expiry and now. It refuses a refunded, cancelled or anonymised order. $1
+// order id, $2 line position, $3 now, $4 download_days, $5 staff user id.
+const sqlDownloadsReset = `WITH d AS (
+  UPDATE downloads SET used = 0, counted_at = NULL, until = GREATEST(until, $3::timestamptz) + make_interval(days => $4::int)
+  WHERE order_id = $1 AND pos = $2::int
+    AND EXISTS (SELECT 1 FROM orders WHERE id = $1 AND status NOT IN ('refunded', 'cancelled') AND anonymised_at IS NULL)
+  RETURNING 1
+), ev AS (
+  INSERT INTO order_events (order_id, at, actor, kind, text)
+  SELECT $1, $3::timestamptz, $5, 'status', 'downloads reset, line ' || $2::int WHERE EXISTS (SELECT 1 FROM d)
+  RETURNING 1
+)
+SELECT jsonb_build_object('reset', (SELECT count(*) FROM d))`
+
+// serveDownloadsReset answers POST /admin/orders/{id}/downloads/reset
+// {"pos"}: owner only. 409 when the line has no download to reset.
+func serveDownloadsReset(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return failReply(404, "not found")
+	}
+	var body struct {
+		Pos int `json:"pos"`
+	}
+	if msg := decodeBody(r, &body); msg != "" || body.Pos < 1 || body.Pos > maxLines {
+		return failReply(400, "bad request")
+	}
+	f, err := readFlow()
+	if err != nil {
+		return unavailable()
+	}
+	var res struct {
+		Reset int `json:"reset"`
+	}
+	if err := dbJSON(sqlDownloadsReset, &res, id, body.Pos, stamp(now()), f.DownloadDays, r.User.ID); err != nil {
+		logStep("downloads reset", err)
+		return unavailable()
+	}
+	if res.Reset == 0 {
+		return failReply(409, "Nothing to reset.")
+	}
+	return jsonReply(200, map[string]any{"ok": true, "reset": res.Reset})
 }
