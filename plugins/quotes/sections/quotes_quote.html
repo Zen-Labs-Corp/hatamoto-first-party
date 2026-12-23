@@ -11,7 +11,7 @@
 <table class="hm-quotes-lines">
 <tbody>
 {{range $c.lines}}<tr>
-<td>{{if and .optional $c.show_quote_form}}<label class="hm-quotes-optional"><input type="checkbox" name="tick" value="{{.position}}"{{if .ticked}} checked{{end}}> {{.description}} (optional)</label>{{else}}{{.description}}{{if .optional}} (optional{{if .ticked}}, included{{else}}, not included{{end}}){{end}}{{end}}</td>
+<td>{{if and .optional $c.show_quote_form}}<label class="hm-quotes-optional">{{if .ticked}}<input type="checkbox" name="tick" value="{{.position}}" checked>{{else}}<input type="checkbox" name="tick" value="{{.position}}">{{end}} {{.description}} (optional)</label>{{else}}{{.description}}{{if .optional}} (optional{{if .ticked}}, included{{else}}, not included{{end}}){{end}}{{end}}</td>
 <td>{{.amount}}</td>
 </tr>
 {{end}}</tbody>
