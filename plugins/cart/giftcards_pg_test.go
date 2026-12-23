@@ -707,3 +707,141 @@ func TestPGGiftCardSentOnceAndNeverStored(t *testing.T) {
 		}
 	}
 }
+
+// cardPaid holds and pays an order whose card part is part of a card holding
+// 5000, with the given Stripe amount, and returns the order and the card.
+func cardPaid(t *testing.T, e *pgEnvT, code string, part, stripe int64) (orderID, card int64) {
+	t.Helper()
+	seedStock(t, e, "p1", "", 20)
+	seedStaffCard(t, e, code, 5000, "GBP", "")
+	card = cardID(t, e, code)
+	orderID, err := reserveOrder(cardOrder(t, "p1", card, part))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := paidFor(orderID)
+	p.Amount = stripe
+	if got, err := sellOrder(p); err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	return orderID, card
+}
+
+func hasStatus(t *testing.T, e *pgEnvT, id int64, status string) bool {
+	t.Helper()
+	return count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = $2`, id, status) == 1
+}
+
+// A refund of an order paid partly by card goes to Stripe first and the rest
+// back to the gift card; the order is refunded only when both are back.
+func TestPGRefundSplitsBetweenStripeAndCard(t *testing.T) {
+	e := openPG(t)
+	id, card := cardPaid(t, e, "0000000000000001", 5000, 1250)
+	if n := balanceOf(t, e, card); n != 0 {
+		t.Fatalf("balance after the hold = %d, want 0", n)
+	}
+	res, err := settle(id, 0, 1250, nil, false, mailOrderRefunded, "re_1", "u1", 1750, 0, nil, false)
+	if err != nil || !res.Done || res.CardRefunded != 1750 {
+		t.Fatalf("first refund = %+v %v", res, err)
+	}
+	if !hasStatus(t, e, id, "paid") {
+		t.Errorf("status is not paid")
+	}
+	if n := balanceOf(t, e, card); n != 1750 {
+		t.Errorf("balance = %d, want 1750", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_moves WHERE card_id = $1 AND order_id = $2 AND reason = 'refund' AND delta = 1750`, card, id); n != 1 {
+		t.Errorf("refund moves = %d, want 1", n)
+	}
+	// A stale card figure and an amount above what the card holds are refused.
+	if res, _ := settle(id, 1250, 0, nil, false, mailOrderRefunded, "", "u1", 100, 0, nil, false); res.Done {
+		t.Error("a stale returned-before figure was accepted")
+	}
+	if res, _ := settle(id, 1250, 0, nil, false, mailOrderRefunded, "", "u1", 3251, 1750, nil, false); res.Done {
+		t.Error("a refund above what the card holds was accepted")
+	}
+	if n := balanceOf(t, e, card); n != 1750 {
+		t.Errorf("balance after the refusals = %d, want 1750", n)
+	}
+	res, err = settle(id, 1250, 0, nil, false, mailOrderRefunded, "", "u1", 3250, 1750, nil, false)
+	if err != nil || !res.Done || res.CardRefunded != 3250 {
+		t.Fatalf("second refund = %+v %v", res, err)
+	}
+	if !hasStatus(t, e, id, "refunded") {
+		t.Errorf("status is not refunded")
+	}
+	if n := balanceOf(t, e, card); n != 5000 {
+		t.Errorf("balance = %d, want 5000", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_refunded'`, id); n != 2 {
+		t.Errorf("refund mails = %d, want 2", n)
+	}
+}
+
+// An order paid in full by card is refunded to the card alone.
+func TestPGRefundOfAFullCoverGoesToTheCard(t *testing.T) {
+	e := openPG(t)
+	id, card := cardPaid(t, e, "0000000000000001", 5000, 0)
+	res, err := settle(id, 0, 0, nil, false, mailOrderRefunded, "", "u1", 5000, 0, nil, false)
+	if err != nil || !res.Done || res.CardRefunded != 5000 {
+		t.Fatalf("refund = %+v %v", res, err)
+	}
+	if !hasStatus(t, e, id, "refunded") {
+		t.Errorf("status is not refunded")
+	}
+	if n := balanceOf(t, e, card); n != 5000 {
+		t.Errorf("balance = %d, want 5000", n)
+	}
+}
+
+// A cancel gives the card part back with the Stripe part.
+func TestPGCancelGivesTheCardPartBack(t *testing.T) {
+	e := openPG(t)
+	id, card := cardPaid(t, e, "0000000000000001", 2000, 1000)
+	if res, _ := settle(id, 0, 1000, nil, true, mailOrderCancelled, "re_1", "u1", 0, 0, nil, true); res.Done {
+		t.Fatal("a cancel that leaves the card part was accepted")
+	}
+	res, err := settle(id, 0, 1000, nil, true, mailOrderCancelled, "re_1", "u1", 2000, 0, nil, true)
+	if err != nil || !res.Done {
+		t.Fatalf("cancel = %+v %v", res, err)
+	}
+	if !hasStatus(t, e, id, "cancelled") {
+		t.Errorf("status is not cancelled")
+	}
+	if n := balanceOf(t, e, card); n != 5000 {
+		t.Errorf("balance = %d, want 5000", n)
+	}
+}
+
+// A sold card is taken back while untouched; a used one refuses the whole
+// statement and nothing changes.
+func TestPGRefundTakesSoldCardsBack(t *testing.T) {
+	e := openPG(t)
+	id := giftPaid(t, e, "pg")
+	if got, err := sellOrder(paidFor(id)); err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	first := count(t, e, `SELECT min(id) FROM gift_cards WHERE order_id = $1`, id)
+	second := count(t, e, `SELECT max(id) FROM gift_cards WHERE order_id = $1`, id)
+	seed(t, e, `UPDATE gift_cards SET balance = 4000 WHERE id = $1`, second)
+	seed(t, e, `INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at) VALUES ($1, 99, -1000, 'spend', now())`, second)
+	if res, _ := settle(id, 0, 100, nil, false, mailOrderRefunded, "re_1", "u1", 0, 0, []int64{first, second}, false); res.Done {
+		t.Fatal("a refund that takes back a used card was accepted")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 0`, id); n != 1 {
+		t.Error("the refused statement changed the order")
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE order_id = $1 AND disabled_at IS NOT NULL`, id); n != 0 {
+		t.Errorf("disabled cards = %d, want 0", n)
+	}
+	res, err := settle(id, 0, 100, nil, false, mailOrderRefunded, "re_1", "u1", 0, 0, []int64{first}, false)
+	if err != nil || !res.Done || res.CardsDisabled != 1 {
+		t.Fatalf("take back = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE id = $1 AND disabled_at IS NOT NULL`, first); n != 1 {
+		t.Error("the untouched card was not disabled")
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_cards WHERE id = $1 AND disabled_at IS NOT NULL`, second); n != 0 {
+		t.Error("the used card was disabled")
+	}
+}

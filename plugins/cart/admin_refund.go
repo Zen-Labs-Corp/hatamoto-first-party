@@ -82,7 +82,7 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return stripeFailure(err)
 	}
-	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded, reID, r.User.ID)
+	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded, reID, r.User.ID, 0, 0, nil, false)
 	if err != nil {
 		logLine("cart refund: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)
@@ -224,7 +224,7 @@ func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPRespo
 			return stripeFailure(err)
 		}
 	}
-	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, reID, actor)
+	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, reID, actor, 0, 0, nil, false)
 	if err != nil {
 		logLine("cart cancel: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)

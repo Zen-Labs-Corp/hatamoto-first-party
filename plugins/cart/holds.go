@@ -762,8 +762,17 @@ func reHold(orderID int64, until time.Time, emailHash string) error {
 // cancel with nothing left to give back), $4 now, $5 restock JSON
 // [{pos, qty}], $6 cancel, $7 mail kind, $8 the Stripe refund id (empty when
 // nothing was refunded), $9 actor (also written on the restock move of each
-// key that changed). A cancel needs everything paid to be refunded after this
-// statement. The refunds row and the timeline event are
+// key that changed), $10 the part given back to the order's gift card, $11 what
+// the card was given back for this order before (the guard, the sum of its
+// refund moves), $12 the sold gift card ids to take back (JSON), $13 whether all
+// sold gift cards of the order must go. What the card still holds in the order
+// is what its spend, release and refund moves leave; $10 never exceeds it.
+// refunded_amount stays the Stripe part only. A sold card is taken back
+// (disabled) only while it is untouched: balance still the initial one and no
+// spend; a requested card that is used refuses the whole statement. The
+// untouched sold cards of an order that ends refunded or cancelled go too.
+// A cancel needs everything paid, on Stripe and on the card, to be refunded
+// after this statement. The refunds row and the timeline event are
 // written by the same statement, so a refused guard leaves neither. A refund
 // that makes the order refunded, and a cancel, close its downloads (until is
 // at most $4); a partial refund leaves them open.
@@ -776,15 +785,31 @@ const settleSQL = `WITH want AS (
       - COALESCE((SELECT sum((e->>'qty')::int) FROM fulfilments f, jsonb_array_elements(f.lines) e WHERE f.order_id = l.order_id AND (e->>'pos')::int = l.pos), 0)) > 0) AS v
 ), o AS (
   UPDATE orders SET refunded_amount = refunded_amount + $3::bigint,
-    status = CASE WHEN $6::boolean THEN 'cancelled' WHEN refunded_amount + $3::bigint = paid_amount THEN 'refunded' WHEN fin.v THEN 'shipped' ELSE status END,
-    shipped_at = CASE WHEN NOT $6::boolean AND refunded_amount + $3::bigint <> paid_amount AND fin.v
+    status = CASE WHEN $6::boolean THEN 'cancelled' WHEN refunded_amount + $3::bigint = COALESCE(paid_amount, 0) AND (SELECT -COALESCE(sum(x.delta), 0) FROM gift_card_moves x WHERE x.order_id = orders.id AND x.card_id = orders.giftcard_id AND x.reason IN ('spend', 'release', 'refund')) - $10::bigint = 0 THEN 'refunded' WHEN fin.v THEN 'shipped' ELSE status END,
+    shipped_at = CASE WHEN NOT $6::boolean AND NOT (refunded_amount + $3::bigint = COALESCE(paid_amount, 0) AND (SELECT -COALESCE(sum(x.delta), 0) FROM gift_card_moves x WHERE x.order_id = orders.id AND x.card_id = orders.giftcard_id AND x.reason IN ('spend', 'release', 'refund')) - $10::bigint = 0) AND fin.v
       THEN COALESCE((SELECT max(f.shipped_at) FROM fulfilments f WHERE f.order_id = orders.id), $4::timestamptz) ELSE shipped_at END,
     cancelled_at = CASE WHEN $6::boolean THEN $4::timestamptz ELSE cancelled_at END, updated_at = $4::timestamptz
   FROM fin
   WHERE id = $1::bigint AND refunded_amount = $2::bigint AND refunded_amount + $3::bigint <= COALESCE(paid_amount, 0)
-    AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0))
-      OR (NOT $6::boolean AND $3::bigint > 0 AND status IN ('paid', 'paid_short', 'partly_shipped', 'shipped', 'ready', 'collected')))
-  RETURNING id, number, status, hold_state, refunded_amount
+    AND (SELECT COALESCE(sum(x.delta), 0) FROM gift_card_moves x WHERE x.order_id = orders.id AND x.card_id = orders.giftcard_id AND x.reason = 'refund') = $11::bigint AND $10::bigint <= (SELECT -COALESCE(sum(x.delta), 0) FROM gift_card_moves x WHERE x.order_id = orders.id AND x.card_id = orders.giftcard_id AND x.reason IN ('spend', 'release', 'refund'))
+    AND NOT EXISTS (SELECT 1 FROM gift_cards g WHERE g.order_id = orders.id AND (g.id IN (SELECT jsonb_array_elements_text($12::jsonb)::bigint) OR $13::boolean)
+      AND g.disabled_at IS NULL AND (g.balance <> g.initial OR EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'spend')))
+    AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0) AND (SELECT -COALESCE(sum(x.delta), 0) FROM gift_card_moves x WHERE x.order_id = orders.id AND x.card_id = orders.giftcard_id AND x.reason IN ('spend', 'release', 'refund')) - $10::bigint = 0)
+      OR (NOT $6::boolean AND ($3::bigint > 0 OR $10::bigint > 0) AND status IN ('paid', 'paid_short', 'partly_shipped', 'shipped', 'ready', 'collected')))
+  RETURNING id, number, status, hold_state, refunded_amount, giftcard_id
+), gcr AS (
+  UPDATE gift_cards g SET balance = g.balance + $10::bigint FROM o WHERE g.id = o.giftcard_id AND $10::bigint > 0
+  RETURNING g.id
+), gcm AS (
+  INSERT INTO gift_card_moves (card_id, order_id, delta, reason, at)
+  SELECT gcr.id, o.id, $10::bigint, 'refund', $4::timestamptz FROM gcr, o
+  RETURNING 1
+), tb AS (
+  UPDATE gift_cards g SET disabled_at = $4::timestamptz FROM o
+  WHERE g.order_id = o.id AND g.disabled_at IS NULL AND g.balance = g.initial
+    AND (g.id IN (SELECT jsonb_array_elements_text($12::jsonb)::bigint) OR $13::boolean OR o.status IN ('refunded', 'cancelled'))
+    AND NOT EXISTS (SELECT 1 FROM gift_card_moves x WHERE x.card_id = g.id AND x.reason = 'spend')
+  RETURNING g.id
 ), rl AS (
   UPDATE order_lines l SET restocked = l.restocked + want.qty FROM want, o
   WHERE l.order_id = o.id AND l.pos = want.pos AND o.hold_state = 'sold' AND l.tracked AND want.qty > 0
@@ -805,7 +830,7 @@ const settleSQL = `WITH want AS (
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
-  SELECT $7::text, o.id, $7::text || ':' || o.id || CASE WHEN $7::text = 'order_refunded' THEN ':' || o.refunded_amount ELSE '' END,
+  SELECT $7::text, o.id, $7::text || ':' || o.id || CASE WHEN $7::text = 'order_refunded' THEN ':' || (o.refunded_amount + $11::bigint + $10::bigint) ELSE '' END,
     $4::timestamptz, $4::timestamptz FROM o
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
@@ -817,7 +842,7 @@ const settleSQL = `WITH want AS (
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
   SELECT o.id, $4::timestamptz, $9::text, CASE WHEN $6::boolean THEN 'status' ELSE 'refund' END,
-    CASE WHEN $6::boolean THEN 'cancelled' ELSE 'refunded ' || $3::bigint END FROM o
+    CASE WHEN $6::boolean THEN 'cancelled' WHEN $10::bigint > 0 THEN 'refunded ' || $3::bigint || ', gift card ' || $10::bigint ELSE 'refunded ' || $3::bigint END FROM o
   RETURNING 1
 ), evs AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
@@ -829,7 +854,8 @@ const settleSQL = `WITH want AS (
   RETURNING 1
 )
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o),
-  'refunded_amount', (SELECT refunded_amount FROM o), 'restocked', (SELECT COALESCE(sum(qty), 0) FROM rl))`
+  'refunded_amount', (SELECT refunded_amount FROM o), 'restocked', (SELECT COALESCE(sum(qty), 0) FROM rl),
+  'card_refunded', (SELECT COALESCE(sum($10::bigint), 0) FROM gcr), 'cards_disabled', (SELECT count(*) FROM tb))`
 
 // restockLine is the units of one order line that go back to stock.
 type restockLine struct {
@@ -844,13 +870,25 @@ type settled struct {
 	Status         *string `json:"status"`
 	RefundedAmount int64   `json:"refunded_amount"`
 	Restocked      int     `json:"restocked"`
+	CardRefunded   int64   `json:"card_refunded"`
+	CardsDisabled  int     `json:"cards_disabled"`
 }
 
 // settle books a refund (amount > 0) and/or a cancel after Stripe has
 // answered, putting the restock lines back on the shelf in the same statement.
 // before is the order's refunded_amount as read before the Stripe call;
-// refundID is the id Stripe gave that refund and actor the staff user.
-func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, refundID, actor string) (settled, error) {
+// refundID is the id Stripe gave that refund and actor the staff user. card is
+// the part given back to the order's gift card and cardBefore what the card was
+// given back for this order before; cards lists the sold gift cards to take
+// back and allCards says all of them must go.
+func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, refundID, actor string, card, cardBefore int64, cards []int64, allCards bool) (settled, error) {
+	if cards == nil {
+		cards = []int64{}
+	}
+	ids, err := json.Marshal(cards)
+	if err != nil {
+		return settled{}, err
+	}
 	if restock == nil {
 		restock = []restockLine{}
 	}
@@ -861,7 +899,7 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, 
 	var res settled
 	err = retryDeadlock(func() error {
 		res = settled{}
-		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind, refundID, actor)
+		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind, refundID, actor, card, cardBefore, string(ids), allCards)
 	})
 	return res, err
 }
