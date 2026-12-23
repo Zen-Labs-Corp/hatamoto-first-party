@@ -169,6 +169,8 @@ const (
 	sReturnAddress  = "return_address"
 	sReturnDays     = "return_days"
 	sRetentionYears = "retention_years"
+	sDownloadLimit  = "download_limit"
+	sDownloadDays   = "download_days"
 	sFeedEnabled    = "feed_enabled"
 
 	// tax_mode values.

@@ -27,6 +27,7 @@ type flow struct {
 	WithdrawalDays, GraceDays, ReturnDays, RetentionYears int
 	FeedEnabled                                           bool
 	DiscountCodes                                         bool
+	DownloadLimit, DownloadDays                           int
 }
 
 var (
@@ -41,6 +42,11 @@ const (
 	maxConfirmation = 1000
 	minHoldMinutes  = 30
 	maxHoldMinutes  = 60
+
+	defDownloadLimit = 5
+	defDownloadDays  = 30
+	maxDownloadLimit = 100
+	maxDownloadDays  = 3650
 )
 
 // readFlow reads the settings with the contract defaults for a missing or
@@ -50,6 +56,7 @@ func readFlow() (flow, error) {
 	f := flow{
 		settings: base, Country: "GB", InclTax: true, TermsPath: "/terms-of-sale", HoldMinutes: minHoldMinutes,
 		TaxMode: taxFlat, WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true, DiscountCodes: true,
+		DownloadLimit: defDownloadLimit, DownloadDays: defDownloadDays,
 	}
 	if err != nil {
 		return f, err
@@ -116,6 +123,8 @@ func readFlow() (flow, error) {
 	whole(sGraceDays, 0, 60, &f.GraceDays)
 	whole(sReturnDays, 0, 365, &f.ReturnDays)
 	whole(sRetentionYears, 1, 12, &f.RetentionYears)
+	whole(sDownloadLimit, 1, maxDownloadLimit, &f.DownloadLimit)
+	whole(sDownloadDays, 1, maxDownloadDays, &f.DownloadDays)
 	f.ReturnAddress = capRunes(plainText(str(sReturnAddress), false), 300)
 	f.FeedEnabled = flag(sFeedEnabled, true)
 	return f, nil
