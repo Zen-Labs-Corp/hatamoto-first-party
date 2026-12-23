@@ -42,6 +42,13 @@ func TestPageCheckoutDelivery(t *testing.T) {
 	if strings.Contains(html, "cart-region") {
 		t.Error("a zone without regions asks for a region")
 	}
+	// The reminder box is optional and starts unticked.
+	if !strings.Contains(html, `<label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>`) {
+		t.Error("no reminder tick")
+	}
+	if strings.Contains(html, `name="remind" value="1" required`) || strings.Contains(html, `name="remind" value="1" checked`) {
+		t.Error("the reminder tick is required or ticked")
+	}
 	golden(t, "cart_checkout_delivery", html)
 }
 

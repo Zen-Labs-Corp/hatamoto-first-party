@@ -65,7 +65,7 @@ func TestHoldReserveIsOneStatement(t *testing.T) {
 		t.Fatalf("%d db calls, want exactly one", len(h.calls))
 	}
 	c := h.calls[0]
-	if c.sql != reserveSQL || len(c.args) != 28 {
+	if c.sql != reserveSQL || len(c.args) != 29 {
 		t.Fatalf("sql ok=%v args=%d", c.sql == reserveSQL, len(c.args))
 	}
 	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock", "no_withdrawal"} {

@@ -410,6 +410,25 @@ func TestCheckoutReleasesEarlierOrder(t *testing.T) {
 	}
 }
 
+// Only a ticked box stores the reminder consent ($29 of the hold statement).
+func TestCheckoutRemindConsent(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		remind []string
+		want   bool
+	}{{"unticked", nil, false}, {"ticked", []string{"remind", "1"}, true}, {"other value", []string{"remind", "on"}, false}} {
+		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+		postCheckout(t, payForm(append([]string{"confirm_0", "1", "price", "1", "total", "1"}, tc.remind...)...))
+		a := reserveArgs(h)
+		if a == nil || len(a) != 29 {
+			t.Fatalf("%s: reserve args = %#v", tc.name, a)
+		}
+		if got := a[28] != ""; got != tc.want {
+			t.Errorf("%s: consent stored = %v, want %v (%v)", tc.name, got, tc.want, a[28])
+		}
+	}
+}
+
 func TestCheckoutCountry(t *testing.T) {
 	h := newCoHost(t, cl("p2", "", 1))
 	res := postCheckout(t, form("do", "country", "country", "US"))
