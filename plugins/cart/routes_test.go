@@ -287,7 +287,7 @@ func TestRouteNote(t *testing.T) {
 // § 8: a cross-site post is a 403 with no cookie and no host call; other
 // values of the header, or none, are handled normally.
 func TestRouteCrossSite(t *testing.T) {
-	for _, pattern := range []string{"/add", "/update", "/remove", "/note", "/orders", "/gift-card"} {
+	for _, pattern := range []string{"/add", "/update", "/remove", "/note", "/orders", "/gift-card", "/gift-card/apply"} {
 		h := newRouteHost(t, routeProduct)
 		h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":900}]`
 		body := form("entry", "p1", "variant", "moss", "qty", "1", "note", "x")

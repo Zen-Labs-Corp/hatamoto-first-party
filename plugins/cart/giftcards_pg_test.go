@@ -309,3 +309,42 @@ func TestPGPruneGiftFails(t *testing.T) {
 		t.Error("a 1 hour old counter is gone")
 	}
 }
+
+func TestPGApplyAndClearCartCard(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO carts (id, created_at, updated_at) VALUES ($1, $2::timestamptz, $2::timestamptz)`, liveID, stamp(now()))
+	seedStaffCard(t, e, "0000000000000001", 3750, "GBP", "")
+	c, err := findLiveCard(giftHash("0000000000000001"), "GBP")
+	if err != nil || c == nil {
+		t.Fatal(c, err)
+	}
+	if err := dbExec(sqlSetCartCard, liveID, c.ID, stamp(now())); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM carts WHERE id = $1 AND giftcard_id = $2`, liveID, c.ID); n != 1 {
+		t.Fatal("the card is not stored on the cart")
+	}
+	card, applied, err := loadCartCard(liveID, "GBP")
+	if err != nil || !applied || card == nil || card.Balance != 3750 {
+		t.Fatalf("card = %+v applied = %v err = %v", card, applied, err)
+	}
+	if _, applied, _ := loadCartCard(liveID, "EUR"); !applied {
+		t.Error("a card in another currency still counts as applied")
+	}
+	if card, _, _ := loadCartCard(liveID, "EUR"); card != nil {
+		t.Error("a card in another currency is live")
+	}
+	seed(t, e, `UPDATE gift_cards SET disabled_at = $1::timestamptz`, stamp(now()))
+	if card, applied, err := loadCartCard(liveID, "GBP"); err != nil || !applied || card != nil {
+		t.Errorf("a disabled card: %+v %v %v, want applied but not live", card, applied, err)
+	}
+	if err := clearCartCard(liveID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM carts WHERE id = $1 AND giftcard_id IS NULL`, liveID); n != 1 {
+		t.Error("the card is still on the cart")
+	}
+	if _, applied, err := loadCartCard(strings.Repeat("c", 32), "GBP"); err != nil || applied {
+		t.Errorf("no cart: applied = %v, %v", applied, err)
+	}
+}
