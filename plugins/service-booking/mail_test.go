@@ -333,3 +333,61 @@ func TestComposeAfterVisit(t *testing.T) {
 		t.Error("mailed without a review address")
 	}
 }
+
+// With discreet messages on, no page, mail or calendar text names a service,
+// and each carries the neutral title instead.
+func TestDiscreetMessagesHideServiceNames(t *testing.T) {
+	env := sampleEnv()
+	env.set.DiscreetMessages = true
+	env.set.AfterVisitEmail, env.set.ReviewURL = true, "https://reviews.example/kelford"
+	names := []string{"Root colour", "Cut", "Colour test"}
+	check := func(what, text string) {
+		t.Helper()
+		for _, n := range names {
+			if strings.Contains(text, n) {
+				t.Errorf("%s names %q:\n%s", what, n, text)
+			}
+		}
+		if !strings.Contains(text, "Appointment with Priya") {
+			t.Errorf("%s lacks the neutral title:\n%s", what, text)
+		}
+	}
+	for _, kind := range []string{mailConfirmation, mailChanged, mailReminder, mailCancelled, mailOwner} {
+		b := sampleBooking()
+		rest := ""
+		switch kind {
+		case mailReminder:
+			rest = "1799999999"
+			b.StartsAt = utcText(time.Unix(1799999999, 0))
+		case mailCancelled:
+			b.Status = "cancelled"
+		case mailOwner:
+			rest = "new"
+		}
+		doc, ok := composeDoc(kind, rest, b, env)
+		if !ok {
+			t.Fatalf("%s: no mail", kind)
+		}
+		doc.To = "ana@example.test"
+		m, _, _ := doc.out()
+		check(kind, m.Subject+"\n"+m.Text+"\n"+m.HTML)
+	}
+	fee := clientDoc("No-show fee", "A fee applies.", sampleBooking(), env)
+	check("fee mail", strings.Join(fee.Lead, "\n")+fee.text())
+	b, set := icsSample()
+	set.DiscreetMessages = true
+	check("ics", strings.ReplaceAll(unfoldICS(writeICS(b, set, "h", time.Now())), "SUMMARY:Appointment with Priya", "")+"Appointment with Priya")
+	if !strings.Contains(unfoldICS(writeICS(b, set, "h", time.Now())), "SUMMARY:Appointment with Priya") {
+		t.Error("ics summary is not the neutral title")
+	}
+	c := confirmedContent(env.set, sampleBooking(), env.key)
+	if c["services"] != "Appointment with Priya" {
+		t.Errorf("confirmed services = %v", c["services"])
+	}
+	if tests, _ := c["tests"].([]map[string]any); len(tests) != 1 || tests[0]["name"] != "Appointment with Priya" {
+		t.Errorf("confirmed tests = %v", c["tests"])
+	}
+	if got := discreetTitle(&flowBooking{}); got != "Appointment" {
+		t.Errorf("no team member: %q", got)
+	}
+}

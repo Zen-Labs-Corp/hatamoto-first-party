@@ -266,6 +266,9 @@ func greeting(b *flowBooking) string {
 func visitRows(b *flowBooking, env mailEnv, owner bool) [][2]string {
 	loc := env.set.Loc
 	rows := [][2]string{{"Services", mailText(b.serviceNames())}}
+	if env.set.DiscreetMessages {
+		rows[0] = [2]string{"Appointment", mailText(discreetTitle(b))}
+	}
 	switch {
 	case !b.hasWindow() || owner:
 		rows = append(rows, [2]string{"When", whenText(b.start(), loc) + " to " + b.end().In(loc).Format("15:04")})
@@ -294,7 +297,7 @@ func visitRows(b *flowBooking, env mailEnv, owner bool) [][2]string {
 		rows = append(rows, [2]string{"Room", strings.Join(rooms, ", ")})
 	}
 	for _, t := range b.Tests {
-		rows = append(rows, [2]string{"Test visit", mailText(t.Name) + ", " + whenText(parseUTC(t.StartsAt), loc)})
+		rows = append(rows, [2]string{"Test visit", mailText(testLabel(env.set, b, t)) + ", " + whenText(parseUTC(t.StartsAt), loc)})
 	}
 	return append(rows, [2]string{"Booking", mailText(b.Ref)})
 }

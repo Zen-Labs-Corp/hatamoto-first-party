@@ -130,7 +130,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	step, date := p.Query[qStep], p.Query[qDate]
 	start := b.start()
-	c := map[string]any{"services": b.serviceNames(), "when": b.whenText(set.Loc), "token": tok}
+	c := map[string]any{"services": serviceLabel(set, b), "when": b.whenText(set.Loc), "token": tok}
 	c["heading"] = "My booking"
 	if name := firstName(b.ClientName); name != "" {
 		c["heading"] = "My booking, " + name
@@ -143,7 +143,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {
-		tests = append(tests, map[string]any{"name": t.Name, "when": whenText(parseUTC(t.StartsAt), set.Loc)})
+		tests = append(tests, map[string]any{"name": testLabel(set, b, t), "when": whenText(parseUTC(t.StartsAt), set.Loc)})
 	}
 	if len(tests) > 0 {
 		c["tests"] = tests

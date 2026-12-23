@@ -200,6 +200,32 @@ func (b *flowBooking) serviceNames() string {
 	return strings.Join(names, " + ")
 }
 
+// discreetTitle is the neutral name of a booking: "Appointment with Priya", or
+// "Appointment" when no team member is assigned.
+func discreetTitle(b *flowBooking) string {
+	if n := strings.TrimSpace(b.StaffName); n != "" {
+		return "Appointment with " + n
+	}
+	return "Appointment"
+}
+
+// serviceLabel is what pages, mails and the calendar file call the booking:
+// the neutral title when the owner chose discreet messages, else the services.
+func serviceLabel(set settings, b *flowBooking) string {
+	if set.DiscreetMessages {
+		return discreetTitle(b)
+	}
+	return b.serviceNames()
+}
+
+// testLabel is the name of a test visit where the service name is hidden.
+func testLabel(set settings, b *flowBooking, t flowTest) string {
+	if set.DiscreetMessages {
+		return discreetTitle(b)
+	}
+	return t.Name
+}
+
 // firstName is the first word of the client's name, capped.
 func firstName(name string) string {
 	first, _, _ := strings.Cut(strings.TrimSpace(name), " ")
@@ -251,7 +277,7 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 		steps = flowSteps(0, true) // a paid visit's last step was the payment
 	}
 	c := map[string]any{
-		"steps": steps, "heading": heading + ".", "services": b.serviceNames(), "when": b.whenText(set.Loc),
+		"steps": steps, "heading": heading + ".", "services": serviceLabel(set, b), "when": b.whenText(set.Loc),
 		"reminder":    reminderText(set.ReminderHours),
 		"manage_href": manageHref(key, b.Secret), "ics_href": icsHref(key, b.Secret),
 	}
@@ -280,7 +306,7 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 	}
 	var tests []map[string]any
 	for _, t := range b.Tests {
-		tests = append(tests, map[string]any{"name": t.Name, "when": whenText(parseUTC(t.StartsAt), set.Loc)})
+		tests = append(tests, map[string]any{"name": testLabel(set, b, t), "when": whenText(parseUTC(t.StartsAt), set.Loc)})
 	}
 	if len(tests) > 0 {
 		c["tests"] = tests

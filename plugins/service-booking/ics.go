@@ -102,12 +102,16 @@ func writeICS(b *flowBooking, set settings, host string, stamp time.Time) string
 	if b.hasWindow() { // the customer is promised the window, not the start
 		start, end = parseUTC(b.WindowStart), parseUTC(b.WindowEnd)
 	}
-	event(b.Ref+"-"+strconv.FormatInt(b.ID, 10), mailText(b.serviceNames()), strings.Join(desc, "\n"), b.where(), start, end)
+	event(b.Ref+"-"+strconv.FormatInt(b.ID, 10), mailText(serviceLabel(set, b)), strings.Join(desc, "\n"), b.where(), start, end)
 	for _, t := range b.Tests {
 		if t.Status != "confirmed" {
 			continue
 		}
-		event(b.Ref+"-"+strconv.FormatInt(b.ID, 10)+"-test-"+strconv.FormatInt(t.ID, 10), "Test visit: "+mailText(t.Name),
+		summary := "Test visit: " + mailText(t.Name)
+		if set.DiscreetMessages {
+			summary = discreetTitle(b)
+		}
+		event(b.Ref+"-"+strconv.FormatInt(b.ID, 10)+"-test-"+strconv.FormatInt(t.ID, 10), summary,
 			"Booking "+mailText(b.Ref), "", parseUTC(t.StartsAt), parseUTC(t.EndsAt))
 	}
 	line("END:VCALENDAR")
