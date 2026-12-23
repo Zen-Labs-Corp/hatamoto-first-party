@@ -18,26 +18,24 @@ func noHost(t *testing.T) {
 	}
 }
 
-func TestPageFilterReturnsInput(t *testing.T) {
+func TestPageFilterIgnoresOtherPaths(t *testing.T) {
 	noHost(t)
-	for _, path := range []string{pathIntake, pathDone, "/other"} {
-		in := sdk.PageContext{Path: path}
-		out, err := pageFilter(in)
-		if err != nil || out.Path != path {
-			t.Fatalf("path %q: out %+v err %v", path, out, err)
-		}
+	in := sdk.PageContext{Path: "/other", Blocks: []sdk.Block{{ID: "b"}}}
+	out, err := pageFilter(in)
+	if err != nil || out.Path != "/other" || len(out.Blocks) != 1 {
+		t.Fatalf("out %+v err %v", out, err)
 	}
 }
 
 func TestPageFilterRegistered(t *testing.T) {
-	noHost(t)
+	newFakeHost(t) // answers null rows: the page shows the invalid-link notice
 	in, _ := json.Marshal(sdk.PageContext{Path: pathIntake})
 	out, err := guest.Handle(sdk.RenderPage.Export(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var c sdk.PageContext
-	if err := json.Unmarshal(out, &c); err != nil || c.Path != pathIntake {
+	if err := json.Unmarshal(out, &c); err != nil || c.Path != pathIntake || len(c.Blocks) != 1 || c.Blocks[0].Type != secNotice {
 		t.Fatalf("out %s err %v", out, err)
 	}
 }
