@@ -25,7 +25,8 @@
   "page_query": [
     "t",
     "v",
-    "s"
+    "s",
+    "postcode"
   ],
   "ui": {
     "title": "Quotes",
@@ -155,6 +156,11 @@
     {
       "method": "POST",
       "path": "/stripe/webhook",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/coverage",
       "public": true
     }
   ],

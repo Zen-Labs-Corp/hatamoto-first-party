@@ -97,7 +97,7 @@ func TestManifest(t *testing.T) {
 	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s"}) {
+	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s", "postcode"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	for _, r := range m.Routes {
@@ -131,7 +131,7 @@ func TestManifestSDKValidate(t *testing.T) {
 // their access control; the webhook is signed by Stripe.
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
-	"POST /stripe/webhook": true, "GET /q/print": true,
+	"POST /stripe/webhook": true, "GET /q/print": true, "POST /coverage": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -160,6 +160,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/q/ask", "public"},
 	{"POST", "/q/checkout", "public"},
 	{"POST", "/stripe/webhook", "public"},
+	{"POST", "/coverage", "public"},
 }
 
 func TestManifestRoles(t *testing.T) {

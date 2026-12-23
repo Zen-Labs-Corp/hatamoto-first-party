@@ -46,6 +46,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveQuoteCheckout(r), true
 	case "/stripe/webhook":
 		return serveStripeWebhook(r), true
+	case coveragePath:
+		return serveCoverage(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
