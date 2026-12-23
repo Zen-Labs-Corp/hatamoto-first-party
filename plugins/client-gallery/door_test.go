@@ -109,13 +109,18 @@ func TestDoorModes(t *testing.T) {
 	}
 }
 
-// TestDoorKeepsCookieToken checks a well-formed cookie is reused.
-func TestDoorKeepsCookieToken(t *testing.T) {
+// TestDoorMintsFreshToken checks a well-formed incoming cookie is never reused as the session token (session fixation).
+func TestDoorMintsFreshToken(t *testing.T) {
 	d := newDoorFake(t, "password")
 	tok := tokenHash("existing")
 	res := publicPost(t, "/door/{code}", map[string]string{"code": doorCode}, "password=right+horse", map[string]string{"s": tok}, "")
-	if len(res.SetCookies) != 1 || res.SetCookies[0].Value != tok {
-		t.Errorf("cookies = %+v", res.SetCookies)
+	if len(res.SetCookies) != 1 || !tokenShape.MatchString(res.SetCookies[0].Value) || res.SetCookies[0].Value == tok {
+		t.Fatalf("cookies = %+v, want a fresh token other than %s", res.SetCookies, tok)
+	}
+	for _, c := range d.fnCalls(sdk.FnDBExec) {
+		if len(c.args) > 0 && c.args[0] == tokenHash(tok) {
+			t.Error("the planted token was stored as a session")
+		}
 	}
 	// An empty address key means the gallery counter only.
 	if got := d.fnCalls(sdk.FnDBQuery)[1].args[2]; got != "" {

@@ -41,20 +41,6 @@ func TestPGSessionUpsert(t *testing.T) {
 	}
 }
 
-// TestSessionToken checks a well-formed cookie is reused and anything else is replaced.
-func TestSessionToken(t *testing.T) {
-	good := tokenHash("x") // 64 hex
-	if got, err := sessionToken(good); err != nil || got != good {
-		t.Errorf("good cookie: %q %v", got, err)
-	}
-	for _, bad := range []string{"", "short", good + "0", "G" + good[1:]} {
-		got, err := sessionToken(bad)
-		if err != nil || got == bad || !tokenShape.MatchString(got) {
-			t.Errorf("bad cookie %q -> %q %v", bad, got, err)
-		}
-	}
-}
-
 // TestSessionExpiry checks 30 days, or the end of the closing day when sooner.
 func TestSessionExpiry(t *testing.T) {
 	orig := now

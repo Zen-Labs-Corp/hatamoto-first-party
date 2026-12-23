@@ -29,14 +29,6 @@ func tokenHash(tok string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// sessionToken reuses a well-formed cookie value, else makes a new token.
-func sessionToken(cookie string) (string, error) {
-	if tokenShape.MatchString(cookie) {
-		return cookie, nil
-	}
-	return newToken()
-}
-
 // sessionExpiry is 30 days from now, or the end of the closing day (UTC) when that comes first.
 func sessionExpiry(closesOn *string) time.Time {
 	exp := now().UTC().Add(sessionTTL)

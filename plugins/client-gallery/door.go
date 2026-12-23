@@ -96,7 +96,7 @@ func serveDoor(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		_ = refundAttempt(g.ID, "password", scope)
 	}
-	token, err := sessionToken(r.Cookies["s"])
+	token, err := newToken() // never reuse the incoming cookie: that would allow session fixation
 	if err != nil {
 		return back("")
 	}
