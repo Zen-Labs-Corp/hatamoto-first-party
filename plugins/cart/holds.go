@@ -356,6 +356,9 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 ), c AS (
   DELETE FROM cart_lines WHERE cart_id IN (SELECT cart_id FROM o WHERE was = 'held' AND cart_id <> '')
   RETURNING 1
+), rm AS (
+  DELETE FROM reminders WHERE cart_id IN (SELECT cart_id FROM o WHERE cart_id <> '') AND unsubscribed_at IS NULL
+  RETURNING 1
 )
 SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' ELSE 'late_sold' END FROM o))`
 
@@ -368,7 +371,7 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   WHERE id = $1 AND hold_state = 'released' AND status = 'expired'
-  RETURNING id, token, discount_id, giftcard_total
+  RETURNING id, token, cart_id, discount_id, giftcard_total
 ), du AS (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)
   SELECT o.id, o.discount_id, NULLIF($17, '') FROM o WHERE o.discount_id IS NOT NULL
@@ -415,6 +418,9 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
+  RETURNING 1
+), rm AS (
+  DELETE FROM reminders WHERE cart_id IN (SELECT cart_id FROM o WHERE cart_id <> '') AND unsubscribed_at IS NULL
   RETURNING 1
 )
 SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
