@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -146,5 +147,43 @@ func TestStatusWarnsWithoutSiteAddress(t *testing.T) {
 	warn, _ := body["warnings"].([]any)
 	if code != http.StatusOK || len(warn) != 1 || warn[0] != siteAddressWarning {
 		t.Errorf("%d warnings = %v", code, body["warnings"])
+	}
+}
+
+func TestStatusWarnsWithoutAreas(t *testing.T) {
+	run := func(visits int, areasDoc string) map[string]any {
+		invalidateAreas()
+		t.Cleanup(invalidateAreas)
+		h := newFakeHost(t)
+		h.answer = func(c call) (string, error) {
+			if strings.HasPrefix(c.sql, "WITH c AS") {
+				return "false", nil
+			}
+			return `{"ok":true,"staff":[],"services":[],"services_need_payment":0,"visit_services":` + strconv.Itoa(visits) + `}`, nil
+		}
+		h.entities = func(fn string, _ map[string]any) (string, error) {
+			if fn == sdk.FnEntitiesGet {
+				return `{"url":"https://salon.test/appointments"}`, nil
+			}
+			return areasDoc, nil
+		}
+		code, body := adminGet(t, "/admin/status", asOwner, nil)
+		if code != http.StatusOK {
+			t.Fatalf("%d %v", code, body)
+		}
+		if _, leaked := body["visit_services"]; leaked {
+			t.Error("the raw count is at the top level")
+		}
+		a, _ := body["areas"].(map[string]any)
+		return a
+	}
+	if a := run(1, `{"items":[],"next_cursor":null}`); a["warning"] != noAreasWarning || a["type"] != "service-area" || a["count"] != 0.0 {
+		t.Errorf("no areas: %v", a)
+	}
+	if a := run(0, `{"items":[],"next_cursor":null}`); a["warning"] != "" {
+		t.Errorf("no at-customer service must not warn: %v", a)
+	}
+	if a := run(2, twoAreas); a["warning"] != "" || a["count"] != 2.0 {
+		t.Errorf("with areas: %v", a)
 	}
 }

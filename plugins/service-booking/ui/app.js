@@ -1186,6 +1186,7 @@ async function openStatus() {
   $("#panel-status").replaceChildren(
     text(STRINGS.statusHint, "muted"),
     ...(data.warnings || []).map((w) => el("p", { className: "notice error", role: "status", textContent: w })),
+    ...(data.areas && data.areas.warning ? [el("p", { className: "notice error", role: "status", textContent: data.areas.warning })] : []),
     text(paymentLine(data.payments), "muted"),
     el("p", { className: "kpi" },
       el("b", { textContent: String(data.upcoming_bookings) }), ` ${STRINGS.upcoming}  `,
