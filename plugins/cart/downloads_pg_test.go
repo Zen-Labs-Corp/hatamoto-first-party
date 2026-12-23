@@ -1,8 +1,12 @@
 package main
 
 import (
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // These tests need a real Postgres (CART_TEST_DATABASE_URL, see pghost_test.go)
@@ -133,11 +137,7 @@ func TestPGDownloadsOrderDocLists(t *testing.T) {
 func openDownloads(t *testing.T, e *pgEnvT) int64 {
 	t.Helper()
 	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
-	id, _ := digitalOrder(t, line("pd", "v", 1))
-	if _, err := sellOrder(paidFor(id)); err != nil {
-		t.Fatal(err)
-	}
-	return id
+	return paidDigital(t, e)
 }
 
 // closed counts the downloads of an order whose window has ended by the fake clock.
@@ -167,7 +167,7 @@ func TestPGDownloadsRevokedByRefundAndCancel(t *testing.T) {
 	}
 
 	// A cancel closes them too.
-	cancelled := openDownloads2(t, e)
+	cancelled := paidDigital(t, e)
 	if res, err := settle(cancelled, 0, 1000, nil, true, mailOrderCancelled, "", "u1"); err != nil || !res.Done {
 		t.Fatalf("cancel = %+v %v", res, err)
 	}
@@ -176,12 +176,153 @@ func TestPGDownloadsRevokedByRefundAndCancel(t *testing.T) {
 	}
 }
 
-// openDownloads2 is a second paid order for the same digital variant.
-func openDownloads2(t *testing.T, e *pgEnvT) int64 {
+// paidDigital is a paid order for the digital variant seedDigital made.
+func paidDigital(t *testing.T, e *pgEnvT) int64 {
 	t.Helper()
-	id, _ := digitalOrder(t, line("pd", "v", 1))
+	id, _ := paidDigitalToken(t)
+	return id
+}
+
+// paidDigitalToken is paidDigital that also returns the order token.
+func paidDigitalToken(t *testing.T) (int64, string) {
+	t.Helper()
+	id, o := digitalOrder(t, line("pd", "v", 1))
 	if _, err := sellOrder(paidFor(id)); err != nil {
 		t.Fatal(err)
 	}
-	return id
+	return id, o.Token
+}
+
+// clickAll fires n clicks at once behind a start barrier and returns the
+// responses.
+func clickAll(n int, path string) []sdk.HTTPResponse {
+	out := make([]sdk.HTTPResponse, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			out[i] = downloadRoute(sdk.HTTPRequest{Method: "GET", Path: path})
+		}()
+	}
+	close(start)
+	wg.Wait()
+	return out
+}
+
+// dlRow sets the use state of the order's one download.
+func dlRow(t *testing.T, e *pgEnvT, id int64, used int, countedAgo string) {
+	t.Helper()
+	seed(t, e, `UPDATE downloads SET used = $2, counted_at = CASE WHEN $3::text = '' THEN NULL ELSE $4::timestamptz - $3::text::interval END WHERE order_id = $1`,
+		id, used, countedAgo, stamp(now()))
+}
+
+func usedOf(t *testing.T, e *pgEnvT, id int64) int64 {
+	t.Helper()
+	return count(t, e, `SELECT used FROM downloads WHERE order_id = $1`, id)
+}
+
+// Ten clicks at once on a file with one use left: the count statement counts
+// exactly one of them and the file ends spent, never past its limit.
+func TestRaceDownloadsCountStatement(t *testing.T) {
+	e := openPG(t)
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id, tok := paidDigitalToken(t)
+	dlRow(t, e, id, 4, "")
+	hash := dlHash(dlToken(tok, 1, fileA))
+
+	results := make([]*downloadCounted, 10)
+	errs := make([]error, 10)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs[i] = dbJSON(sqlDownloadCount, &results[i], hash, stamp(now()))
+		}()
+	}
+	close(start)
+	wg.Wait()
+	counted := 0
+	for i, r := range results {
+		if errs[i] != nil {
+			t.Fatalf("click %d: %v", i, errs[i])
+		}
+		if r != nil && r.Counted {
+			counted++
+		}
+		if r == nil {
+			t.Errorf("click %d inside the window was refused", i)
+		}
+	}
+	if counted != 1 {
+		t.Errorf("%d clicks counted, want exactly 1", counted)
+	}
+	if n := usedOf(t, e, id); n != 5 {
+		t.Errorf("used = %d, want 5", n)
+	}
+}
+
+// Ten whole clicks on a file with one use left each get a link, one use is
+// counted, and the file ends exactly spent.
+func TestRaceDownloadsRouteCountsOnce(t *testing.T) {
+	e := openPG(t)
+	e.media = &fakeMedia{items: map[string]fakeItem{fileA: {Filename: "guide.pdf"}}}
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id, tok := paidDigitalToken(t)
+	dlRow(t, e, id, 4, "")
+	for i, r := range clickAll(10, dlPathPrefix+dlToken(tok, 1, fileA)) {
+		if r.Status != 303 || !strings.HasPrefix(r.Headers["Location"], "/-/pm/") {
+			t.Errorf("click %d = %d %v", i, r.Status, r.Headers)
+		}
+	}
+	if n := usedOf(t, e, id); n != 5 {
+		t.Errorf("used = %d, want 5", n)
+	}
+}
+
+// A spent file whose last count is outside the window mints no link at all.
+func TestRaceDownloadsSpentMintsNothing(t *testing.T) {
+	e := openPG(t)
+	e.media = &fakeMedia{items: map[string]fakeItem{fileA: {Filename: "guide.pdf"}}}
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id, tok := paidDigitalToken(t)
+	dlRow(t, e, id, 5, "11 minutes")
+	for i, r := range clickAll(10, dlPathPrefix+dlToken(tok, 1, fileA)) {
+		if r.Status != 303 || r.Headers["Location"] != "/order?t="+tok || len(r.SetCookies) != 1 || !strings.Contains(r.SetCookies[0].Value, "dl") {
+			t.Errorf("click %d = %d %v %+v", i, r.Status, r.Headers, r.SetCookies)
+		}
+	}
+	if e.media.signs != 0 {
+		t.Errorf("%d links signed for a spent file, want 0", e.media.signs)
+	}
+	if n := usedOf(t, e, id); n != 5 {
+		t.Errorf("used = %d, want 5", n)
+	}
+}
+
+// Inside the window a click gets a fresh link without a count.
+func TestPGDownloadsWindowServesWithoutCount(t *testing.T) {
+	e := openPG(t)
+	e.media = &fakeMedia{items: map[string]fakeItem{fileA: {Filename: "guide.pdf"}}}
+	seedDigital(t, e, "pd", "v", `["`+fileA+`"]`)
+	id, tok := paidDigitalToken(t)
+	dlRow(t, e, id, 5, "1 minute")
+	r := clickAll(1, dlPathPrefix+dlToken(tok, 1, fileA))[0]
+	if r.Status != 303 || r.Headers["Location"] != "/-/pm/tok-"+fileA {
+		t.Errorf("in the window = %d %v", r.Status, r.Headers)
+	}
+	if n := usedOf(t, e, id); n != 5 {
+		t.Errorf("used = %d, want 5 (no count inside the window)", n)
+	}
+
+	// A closed order and an expired one are refused.
+	seed(t, e, `UPDATE downloads SET until = $2::timestamptz - interval '1 second' WHERE order_id = $1`, id, stamp(now()))
+	if r := clickAll(1, dlPathPrefix+dlToken(tok, 1, fileA))[0]; !strings.HasPrefix(r.Headers["Location"], "/order?t=") {
+		t.Errorf("expired = %d %v", r.Status, r.Headers)
+	}
 }

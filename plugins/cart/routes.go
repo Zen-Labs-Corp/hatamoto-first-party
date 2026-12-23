@@ -76,6 +76,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "GET" && (r.Pattern == routeSummary || (r.Pattern == "" && r.Path == routeSummary)) {
 		return summaryRoute(r), nil
 	}
+	// A download link comes from pages and mail, so it has no cross-site rule.
+	if r.Method == "GET" && (r.Pattern == routeDL || (r.Pattern == "" && strings.HasPrefix(r.Path, dlPathPrefix))) {
+		return downloadRoute(r), nil
+	}
 	if isAdmin(r) {
 		return serveAdmin(r), nil
 	}

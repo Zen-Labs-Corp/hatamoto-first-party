@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode"
@@ -20,6 +21,7 @@ type fakeMedia struct {
 	signErr  error               // fails media.sign, e.g. an unavailable host
 	signs    int                 // media.sign calls
 	lastSign sdk.MediaSignArgs
+	mu       sync.Mutex // guards signs and lastSign, so parallel clicks are safe
 }
 
 type fakeItem struct {
@@ -102,12 +104,14 @@ func (m *fakeMedia) wrap(inner func(fn string, args, out any) error) func(fn str
 // sign checks the arguments as core does: ttl 60..86400, distinct private ids,
 // a filename without separators, quotes or control characters.
 func (m *fakeMedia) sign(args, out any) error {
-	m.signs++
 	var a sdk.MediaSignArgs
 	if err := reply(args, &a); err != nil {
 		return err
 	}
+	m.mu.Lock()
+	m.signs++
 	m.lastSign = a
+	m.mu.Unlock()
 	if m.signErr != nil {
 		return m.signErr
 	}

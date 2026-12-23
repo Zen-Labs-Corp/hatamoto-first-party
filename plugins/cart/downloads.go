@@ -3,8 +3,15 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"hatamoto.dev/sdk"
 )
 
 // download is one file of a paid digital line, as orderDoc reads it.
@@ -49,4 +56,150 @@ func (o *orderView) downloadStarted(pos int) bool {
 		}
 	}
 	return false
+}
+
+// mediaItem is the part of a core media item (media.get, media.list) the plugin reads.
+type mediaItem struct {
+	ID        string          `json:"id"`
+	Filename  string          `json:"filename"`
+	MimeType  string          `json:"mime_type"`
+	FileSize  int64           `json:"file_size"`
+	PublicURL string          `json:"public_url"`
+	Access    json.RawMessage `json:"access"`
+}
+
+// private reports an item with no public address that is not gated either (a
+// gated item has no public_url but carries an access rule).
+func (m mediaItem) private() bool {
+	return m.PublicURL == "" && (len(m.Access) == 0 || string(m.Access) == "null")
+}
+
+const (
+	// sqlDownloadFind reads a download by the hash of its token: the order
+	// page to go back to, the file, and whether a click may be served now. $1
+	// token hash, $2 now. A spent file is still served while its last counted
+	// click is inside the link window, so a reload of the page that was just
+	// opened works.
+	sqlDownloadFind = `SELECT COALESCE((SELECT jsonb_build_object('order_token', o.token, 'media_id', d.media_id,
+  'ok', o.anonymised_at IS NULL AND o.status NOT IN ('refunded', 'cancelled') AND d.until > $2::timestamptz
+    AND (d.used < d.max_uses OR d.counted_at > $2::timestamptz - interval '600 seconds'))
+  FROM downloads d JOIN orders o ON o.id = d.order_id WHERE d.token_hash = $1), 'null'::jsonb)`
+
+	// sqlDownloadCount counts one click, after its link was signed. A use
+	// counts only when the last counted click is older than the link window
+	// (600 seconds); inside the window the click is served without a count. The
+	// row is locked first, so ten clicks at once count once, and the CHECK
+	// used <= max_uses is the backstop. It answers null when the row may not
+	// be served any more. $1 token hash, $2 now.
+	sqlDownloadCount = `WITH cur AS (
+  SELECT d.id, d.used FROM downloads d JOIN orders o ON o.id = d.order_id
+  WHERE d.token_hash = $1 AND o.anonymised_at IS NULL AND o.status NOT IN ('refunded', 'cancelled') FOR UPDATE OF d
+), u AS (
+  UPDATE downloads d SET
+    used = d.used + CASE WHEN d.counted_at IS NULL OR d.counted_at <= $2::timestamptz - interval '600 seconds' THEN 1 ELSE 0 END,
+    counted_at = CASE WHEN d.counted_at IS NULL OR d.counted_at <= $2::timestamptz - interval '600 seconds' THEN $2::timestamptz ELSE d.counted_at END
+  FROM cur WHERE d.id = cur.id AND d.until > $2::timestamptz
+    AND (d.used < d.max_uses OR d.counted_at > $2::timestamptz - interval '600 seconds')
+  RETURNING jsonb_build_object('counted', d.used > cur.used, 'used', d.used, 'max', d.max_uses) AS r
+)
+SELECT COALESCE((SELECT r FROM u), 'null'::jsonb)`
+)
+
+// downloadFound is what sqlDownloadFind answers.
+type downloadFound struct {
+	OrderToken string `json:"order_token"`
+	MediaID    string `json:"media_id"`
+	OK         bool   `json:"ok"`
+}
+
+// downloadCounted is what sqlDownloadCount answers.
+type downloadCounted struct {
+	Counted bool `json:"counted"`
+	Used    int  `json:"used"`
+	Max     int  `json:"max"`
+}
+
+// downloadRoute answers GET /dl/{id}: the file's signed link behind a counted
+// click. The token is the secret of the link and is never logged. A malformed
+// or unknown token is a plain 404; a file that is spent, expired or revoked,
+// or a failed signing, sends the buyer back to the order page with a message.
+// The signing comes first and the count after it, so a failed signing never
+// burns a use.
+func downloadRoute(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
+	defer func() {
+		if recover() != nil {
+			resp = plain(500, "Something went wrong")
+		}
+	}()
+	tok := r.PathValues["id"]
+	if tok == "" {
+		tok = strings.TrimPrefix(r.Path, dlPathPrefix)
+	}
+	if !tokenRe.MatchString(tok) {
+		return plain(404, "Not found")
+	}
+	hash := dlHash(tok)
+	var found *downloadFound
+	if err := dbJSON(sqlDownloadFind, &found, hash, stamp(now())); err != nil {
+		warnCode("download", err)
+		return plain(503, "Try again in a moment")
+	}
+	if found == nil {
+		return plain(404, "Not found")
+	}
+	back := orderPath(found.OrderToken)
+	if !found.OK {
+		return refuse(back, "dl", 0)
+	}
+	var links []sdk.MediaLink
+	args := sdk.MediaSignArgs{IDs: []string{found.MediaID}, Size: sdk.MediaSizeOriginal, TTLSeconds: dlLinkTTL, Download: true, Filename: downloadName(found.MediaID)}
+	if err := callHost(sdk.FnMediaSign, args, &links); err != nil || len(links) != 1 {
+		warnCode("media_sign", err)
+		return refuse(back, "error", 0)
+	}
+	loc, ok := mediaPath(links[0].URL)
+	if !ok {
+		warnCode("media_link", nil)
+		return refuse(back, "error", 0)
+	}
+	var counted *downloadCounted
+	if err := dbJSON(sqlDownloadCount, &counted, hash, stamp(now())); err != nil {
+		warnCode("download", err)
+		return refuse(back, "error", 0)
+	}
+	if counted == nil {
+		return refuse(back, "dl", 0)
+	}
+	return see303(loc)
+}
+
+// downloadName is the file name the buyer's browser saves the file as: the
+// library's name for it when that is a plain one, else none (core then names
+// the file itself).
+func downloadName(mediaID string) string {
+	var it mediaItem
+	if err := callHost(sdk.FnMediaGet, map[string]any{"id": mediaID}, &it); err != nil {
+		return ""
+	}
+	n := utf8.RuneCountInString(it.Filename)
+	if n < 1 || n > 200 || strings.ContainsFunc(it.Filename, func(r rune) bool {
+		return r == '/' || r == '\\' || r == '"' || unicode.IsControl(r)
+	}) {
+		return ""
+	}
+	return it.Filename
+}
+
+// mediaPath is the same-site path (and query) of a signed link, which core may
+// return absolute. Only an address under /-/pm/ is accepted.
+func mediaPath(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.HasPrefix(u.EscapedPath(), "/-/pm/") {
+		return "", false
+	}
+	p := u.EscapedPath()
+	if u.RawQuery != "" {
+		p += "?" + u.RawQuery
+	}
+	return p, true
 }
