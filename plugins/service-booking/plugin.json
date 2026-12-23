@@ -311,7 +311,6 @@
       },
       "review_url": {
         "type": "string",
-        "format": "uri",
         "title": "Review link",
         "description": "The https page where clients can leave a review. Printed in the after-visit email.",
         "default": "",
