@@ -135,8 +135,18 @@ func stepContent(f *flow, step int, state string, a answers, errs map[string]str
 	}
 
 	fields := make([]map[string]any, 0, len(st.Fields))
+	seenEmail := false
 	for _, fd := range st.Fields {
-		m := fieldContent(fd, a, errs[fd.Key], signLabel, texts)
+		fa := a
+		if fd.Type == typeEmail && !seenEmail {
+			seenEmail = true
+			if len(a[fd.Key]) == 0 && f.PersonEmail != "" {
+				// Display only: the first email field starts with the address
+				// the person is known by; saving goes through POST /step.
+				fa = answers{fd.Key: {f.PersonEmail}}
+			}
+		}
+		m := fieldContent(fd, fa, errs[fd.Key], signLabel, texts)
 		if msg := errs[fd.Key]; msg != "" {
 			addErr(m["id"].(string), msg)
 		}

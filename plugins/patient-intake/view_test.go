@@ -161,3 +161,47 @@ func TestNoticeContent(t *testing.T) {
 		t.Errorf("sent notice: %s", out)
 	}
 }
+
+// emailFlow is a one-step form with two email fields and a text field.
+func emailFlow(email string) *flow {
+	d := definition{Version: 1, Steps: []formStep{{Title: "One", Fields: []field{
+		{Type: typeText, Key: "city", Label: "City"},
+		{Type: typeEmail, Key: "mail", Label: "Email"},
+		{Type: typeEmail, Key: "mail2", Label: "Second email"},
+	}}}}
+	return &flow{Title: "Intake form", PersonName: "Jane Smith", PersonEmail: email, Def: d}
+}
+
+// fieldValues is the "value" of each text field of a step, by field key.
+func fieldValues(c map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, m := range c["fields"].([]map[string]any) {
+		out[m["id"].(string)] = m["value"]
+	}
+	return out
+}
+
+// TestStepContentPrefillsEmail: the first email field shows the address the
+// person is known by; a saved answer wins; no email field gets nothing.
+func TestStepContentPrefillsEmail(t *testing.T) {
+	content := func(f *flow, a answers) map[string]any {
+		return stepContent(f, 1, "", a, nil, false, settings{GuardianAge: 16}, nil, false, "tok", "", time.UTC)
+	}
+	got := fieldValues(content(emailFlow("a@example.com"), answers{}))
+	if got["pti-mail"] != "a@example.com" || got["pti-mail2"] != "" || got["pti-city"] != "" {
+		t.Errorf("empty answers: %v", got)
+	}
+	got = fieldValues(content(emailFlow("a@example.com"), answers{"mail": {"saved@example.com"}}))
+	if got["pti-mail"] != "saved@example.com" || got["pti-mail2"] != "" {
+		t.Errorf("saved answer: %v", got)
+	}
+	got = fieldValues(content(emailFlow(""), nil))
+	if got["pti-mail"] != "" {
+		t.Errorf("no known email: %v", got)
+	}
+	f := emailFlow("a@example.com")
+	f.Def.Steps[0].Fields = f.Def.Steps[0].Fields[:1]
+	if got = fieldValues(content(f, nil)); got["pti-city"] != "" || len(got) != 1 {
+		t.Errorf("no email field: %v", got)
+	}
+}
