@@ -107,3 +107,21 @@ func adminRemove(t *testing.T, user string) (int, map[string]any) {
 	req.PathValues = map[string]string{"user": user}
 	return adminRequest(t, req)
 }
+
+// Dismiss deletes the request, so asking again is allowed; the mail of the
+// first ask is still queued, and a second one must not join it.
+func TestPGAskAgainAfterDismissQueuesNoSecondMail(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"notify_email":"desk@example.test"}`
+	for i := 0; i < 3; i++ {
+		if code, _ := adminSend(t, http.MethodPost, "/admin/access-request", "", asEditor, ""); code != http.StatusOK {
+			t.Fatalf("request %d = %d", i, code)
+		}
+		if code, _ := adminRemove(t, "u-editor"); code != http.StatusOK {
+			t.Fatalf("dismiss %d = %d", i, code)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE kind = 'access_request'`); n != 1 {
+		t.Errorf("%d access_request mails, want 1", n)
+	}
+}

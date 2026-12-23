@@ -23,10 +23,13 @@ INSERT INTO pti_readers (user_id, added_by, added_at) VALUES ($1, $2, $3::timest
 const sqlRemoveReader = `WITH d AS (DELETE FROM pti_access_requests WHERE user_id = $1) DELETE FROM pti_readers WHERE user_id = $1`
 
 // $1 user id, $2 now, $3 to ("" = no mail), $4 subject, $5 body. One pending
-// request per user; mail only for a new one.
+// request per user; mail only for a new one, and not while the same request
+// (its body names the user) is still queued, so dismiss and ask again cannot
+// grow the queue. No dismissal is kept: that would need a column.
 const sqlAccessRequest = `WITH i AS (INSERT INTO pti_access_requests (user_id, requested_at) VALUES ($1, $2::timestamptz)
   ON CONFLICT (user_id) DO NOTHING RETURNING user_id)
-INSERT INTO pti_mail_queue (kind, "to", subject, body) SELECT 'access_request', $3::text, $4::text, $5::text FROM i WHERE $3::text <> ''`
+INSERT INTO pti_mail_queue (kind, "to", subject, body) SELECT 'access_request', $3::text, $4::text, $5::text FROM i WHERE $3::text <> ''
+  AND NOT EXISTS (SELECT 1 FROM pti_mail_queue q WHERE q.kind = 'access_request' AND q.body = $5::text)`
 
 // readerBody is the body of POST readers.
 type readerBody struct {
