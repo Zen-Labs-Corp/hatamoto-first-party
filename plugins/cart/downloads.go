@@ -90,12 +90,11 @@ func (m mediaItem) private() bool {
 }
 
 const (
-	// sqlDownloadFind reads a download by the hash of its token: the order
-	// page to go back to, the file, and whether a click may be served now. $1
+	// sqlDownloadFind reads a download by the hash of its token: the file and whether a click may be served now. $1
 	// token hash, $2 now. A spent file is still served while its last counted
 	// click is inside the link window, so a reload of the page that was just
 	// opened works.
-	sqlDownloadFind = `SELECT COALESCE((SELECT jsonb_build_object('order_token', o.token, 'media_id', d.media_id,
+	sqlDownloadFind = `SELECT COALESCE((SELECT jsonb_build_object('media_id', d.media_id,
   'ok', o.anonymised_at IS NULL AND o.status NOT IN ('refunded', 'cancelled') AND d.until > $2::timestamptz
     AND (d.used < d.max_uses OR d.counted_at > $2::timestamptz - interval '600 seconds'))
   FROM downloads d JOIN orders o ON o.id = d.order_id WHERE d.token_hash = $1), 'null'::jsonb)`
@@ -122,9 +121,8 @@ SELECT COALESCE((SELECT r FROM u), 'null'::jsonb)`
 
 // downloadFound is what sqlDownloadFind answers.
 type downloadFound struct {
-	OrderToken string `json:"order_token"`
-	MediaID    string `json:"media_id"`
-	OK         bool   `json:"ok"`
+	MediaID string `json:"media_id"`
+	OK      bool   `json:"ok"`
 }
 
 // downloadCounted is what sqlDownloadCount answers.
@@ -137,7 +135,9 @@ type downloadCounted struct {
 // downloadRoute answers GET /dl/{id}: the file's signed link behind a counted
 // click. The token is the secret of the link and is never logged. A malformed
 // or unknown token is a plain 404; a file that is spent, expired or revoked,
-// or a failed signing, sends the buyer back to the order page with a message.
+// answers a plain page, and so does a failed signing. The answer never carries
+// the order token: a download link is shared far more often than an order page,
+// and the order token opens the order and its withdrawal form.
 // The signing comes first and the count after it, so a failed signing never
 // burns a use.
 func downloadRoute(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
@@ -162,31 +162,38 @@ func downloadRoute(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
 	if found == nil {
 		return plain(404, "Not found")
 	}
-	back := orderPath(found.OrderToken)
 	if !found.OK {
-		return refuse(back, "dl", 0)
+		return dlGone()
 	}
 	var links []sdk.MediaLink
 	args := sdk.MediaSignArgs{IDs: []string{found.MediaID}, Size: sdk.MediaSizeOriginal, TTLSeconds: dlLinkTTL, Download: true, Filename: downloadName(found.MediaID)}
 	if err := callHost(sdk.FnMediaSign, args, &links); err != nil || len(links) != 1 {
 		warnCode("media_sign", err)
-		return refuse(back, "error", 0)
+		return plain(503, dlTryLater)
 	}
 	loc, ok := mediaPath(links[0].URL)
 	if !ok {
 		warnCode("media_link", nil)
-		return refuse(back, "error", 0)
+		return plain(503, dlTryLater)
 	}
 	var counted *downloadCounted
 	if err := dbJSON(sqlDownloadCount, &counted, hash, stamp(now())); err != nil {
 		warnCode("download", err)
-		return refuse(back, "error", 0)
+		return plain(503, dlTryLater)
 	}
 	if counted == nil {
-		return refuse(back, "dl", 0)
+		return dlGone()
 	}
 	return see303(loc)
 }
+
+const (
+	dlTryLater = "The download is not available right now. Try again in a moment, or open your order page from your email."
+	dlSpent    = "This download is used up or has expired. Open your order page from your email."
+)
+
+// dlGone answers a link that may not be served any more.
+func dlGone() sdk.HTTPResponse { return plain(410, dlSpent) }
 
 // downloadName is the file name the buyer's browser saves the file as: the
 // library's name for it when that is a plain one, else none (core then names

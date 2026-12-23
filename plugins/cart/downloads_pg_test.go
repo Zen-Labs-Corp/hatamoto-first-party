@@ -293,7 +293,7 @@ func TestRaceDownloadsSpentMintsNothing(t *testing.T) {
 	id, tok := paidDigitalToken(t)
 	dlRow(t, e, id, 5, "11 minutes")
 	for i, r := range clickAll(10, dlPathPrefix+dlToken(tok, 1, fileA)) {
-		if r.Status != 303 || r.Headers["Location"] != "/order?t="+tok || len(r.SetCookies) != 1 || !strings.Contains(r.SetCookies[0].Value, "dl") {
+		if r.Status != 410 || r.Headers["Location"] != "" || strings.Contains(r.Body, tok) {
 			t.Errorf("click %d = %d %v %+v", i, r.Status, r.Headers, r.SetCookies)
 		}
 	}
@@ -322,7 +322,7 @@ func TestPGDownloadsWindowServesWithoutCount(t *testing.T) {
 
 	// A closed order and an expired one are refused.
 	seed(t, e, `UPDATE downloads SET until = $2::timestamptz - interval '1 second' WHERE order_id = $1`, id, stamp(now()))
-	if r := clickAll(1, dlPathPrefix+dlToken(tok, 1, fileA))[0]; !strings.HasPrefix(r.Headers["Location"], "/order?t=") {
+	if r := clickAll(1, dlPathPrefix+dlToken(tok, 1, fileA))[0]; r.Status != 410 || r.Headers["Location"] != "" {
 		t.Errorf("expired = %d %v", r.Status, r.Headers)
 	}
 }

@@ -41,7 +41,7 @@ func getDL(path string) sdk.HTTPResponse {
 }
 
 func dlFound(ok string) string {
-	return `{"order_token":"` + dlOrderToken + `","media_id":"` + dlMedia + `","ok":` + ok + `}`
+	return `{"media_id":"` + dlMedia + `","ok":` + ok + `}`
 }
 
 func counts(h *fakeHost) int {
@@ -72,12 +72,29 @@ func TestDownloadRouteRefusesBadAndUnknownTokens(t *testing.T) {
 	}
 }
 
-func TestDownloadRouteSpentGoesBackToTheOrder(t *testing.T) {
+// noOrderToken fails when an answer of /dl leaks the order token (the download
+// token here is the order token's stand-in) in its body, headers or cookies.
+func noOrderToken(t *testing.T, r sdk.HTTPResponse) {
+	t.Helper()
+	all := r.Body
+	for k, v := range r.Headers {
+		all += k + v
+	}
+	for _, c := range r.SetCookies {
+		all += c.Value
+	}
+	if strings.Contains(all, dlOrderToken) || strings.Contains(all, "/order") {
+		t.Errorf("the answer leaks an order link: %q", all)
+	}
+}
+
+func TestDownloadRouteSpentAnswersAPlainPageBackToTheOrder(t *testing.T) {
 	h, m := dlShop(t, dlFound(`false`), `null`)
 	r := getDL("/dl/" + dlOrderToken)
-	if r.Status != 303 || r.Headers["Location"] != "/order?t="+dlOrderToken || len(r.SetCookies) != 1 || !strings.Contains(r.SetCookies[0].Value, "dl") {
+	if r.Status != 410 || r.Headers["Location"] != "" || len(r.SetCookies) != 0 {
 		t.Errorf("spent = %d %v %+v", r.Status, r.Headers, r.SetCookies)
 	}
+	noOrderToken(t, r)
 	if m.signs != 0 || counts(h) != 0 {
 		t.Error("a spent file signed or counted")
 	}
@@ -116,9 +133,10 @@ func TestDownloadRouteFailedSignCountsNothing(t *testing.T) {
 	h, m := dlShop(t, dlFound(`true`), `{"counted":true,"used":1,"max":5}`)
 	m.signErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "no storage"}
 	r := getDL("/dl/" + dlOrderToken)
-	if r.Status != 303 || r.Headers["Location"] != "/order?t="+dlOrderToken || len(r.SetCookies) != 1 || !strings.Contains(r.SetCookies[0].Value, "error") {
+	if r.Status != 503 || r.Headers["Location"] != "" || len(r.SetCookies) != 0 {
 		t.Errorf("sign error = %d %v %+v", r.Status, r.Headers, r.SetCookies)
 	}
+	noOrderToken(t, r)
 	if counts(h) != 0 {
 		t.Error("a failed signing counted a use")
 	}
@@ -128,9 +146,10 @@ func TestDownloadRouteFailedSignCountsNothing(t *testing.T) {
 func TestDownloadRouteLostRaceAnswersDl(t *testing.T) {
 	_, _ = dlShop(t, dlFound(`true`), `null`)
 	r := getDL("/dl/" + dlOrderToken)
-	if r.Status != 303 || r.Headers["Location"] != "/order?t="+dlOrderToken || !strings.Contains(r.SetCookies[0].Value, "dl") {
+	if r.Status != 410 || r.Headers["Location"] != "" {
 		t.Errorf("lost race = %d %v", r.Status, r.Headers)
 	}
+	noOrderToken(t, r)
 }
 
 func TestDownloadRouteOmitsAnOddFilename(t *testing.T) {
