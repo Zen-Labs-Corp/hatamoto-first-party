@@ -10,7 +10,7 @@ import (
 // Every statement is one call. The order and its lines come back as one jsonb
 // document so a read is one statement.
 const (
-	orderDoc = `SELECT COALESCE((SELECT to_jsonb(o) || jsonb_build_object('lines', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.pos) FROM order_lines l WHERE l.order_id = o.id), '[]'::jsonb))
+	orderDoc = `SELECT COALESCE((SELECT to_jsonb(o) || jsonb_build_object('discount_once', COALESCE((SELECT once_per_email FROM discounts WHERE id = o.discount_id), false), 'lines', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.pos) FROM order_lines l WHERE l.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE `
 
 	sqlOrderByToken = orderDoc + `o.token = $1), 'null'::jsonb)`
@@ -64,6 +64,12 @@ type orderView struct {
 	ShippingTotal int64       `json:"shipping_total"`
 	Total         int64       `json:"total"`
 	TaxIncluded   int64       `json:"tax_included"`
+	DiscountID    *int64      `json:"discount_id"`
+	DiscountCode  string      `json:"discount_code"`
+	DiscountTotal int64       `json:"discount_total"`
+	DiscountOnce  bool        `json:"discount_once"` // the discount allows one use per email
+	CheckoutEmail string      `json:"checkout_email"`
+	CouponState   string      `json:"coupon_state"`
 	PaidAmount    *int64      `json:"paid_amount"`
 	PaymentIntent string      `json:"payment_intent"`
 	Attempt       int         `json:"session_attempt"`
@@ -101,7 +107,7 @@ type orderPickup struct {
 // exclusiveTax is the tax added on top of the prices: set only when the
 // order's total is items + shipping + tax (table mode, prices without tax).
 func (o *orderView) exclusiveTax() int64 {
-	if o.TaxIncluded > 0 && o.Total == o.ItemsTotal+o.ShippingTotal+o.TaxIncluded {
+	if o.TaxIncluded > 0 && o.Total == o.ItemsTotal-o.DiscountTotal+o.ShippingTotal+o.TaxIncluded {
 		return o.TaxIncluded
 	}
 	return 0
@@ -122,6 +128,7 @@ type orderLine struct {
 	Tracked      bool   `json:"tracked"`
 	NoWithdrawal bool   `json:"no_withdrawal"`
 	Backordered  bool   `json:"backordered"`
+	Discount     int64  `json:"discount"` // the line's share of the order's items discount
 }
 
 // loadOrderByToken reads the order a link names. A malformed token is not

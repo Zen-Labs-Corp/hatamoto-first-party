@@ -25,6 +25,9 @@ var (
 	// errCartHeld is a cart that already has a live hold: the other half of a
 	// double submit (the orders_one_hold index refused the second one).
 	errCartHeld = errors.New("cart already has a hold")
+	// errDiscountUsed is a discount the hold statement refused: used up, or
+	// already used by this email. Nothing was written.
+	errDiscountUsed = errors.New("discount is used up")
 )
 
 // holdLine is one line to hold: the entry's facts at checkout.
@@ -44,6 +47,8 @@ type holdLine struct {
 	// Oversell is the variant's rule at hold time: "continue" sells past the
 	// free units, anything else (including "") is deny.
 	Oversell string `json:"oversell"`
+	// Discount is the line's share of the order's items discount (largest remainder).
+	Discount int64 `json:"discount"`
 }
 
 // confirm is one confirmation text the buyer ticked.
@@ -60,6 +65,9 @@ type newOrder struct {
 	RateKey, RateName                                string
 	Pickup                                           orderPickup
 	Items, Shipping, Total, TaxIncl                  int64
+	DiscountID                                       *int64 // nil without a discount
+	DiscountCode, CheckoutEmail, EmailHash           string // EmailHash only for a once-per-email discount
+	DiscountTotal                                    int64
 	Confirms                                         []confirm
 	HoldUntil                                        time.Time
 	Untracked                                        bool
@@ -75,21 +83,34 @@ const (
 	// $6 rate name, $7 pickup id, $8 pickup JSON, $9 country, $10 region,
 	// $11 currency, $12 items, $13 shipping, $14 total, $15 tax included,
 	// $16 confirms JSON, $17 hold until, $18 now, $19 untracked sales allowed,
-	// $20 lines JSON. A continue line the free units cover is held like a deny
+	// $20 lines JSON, $21 discount id (NULL without one), $22 discount code,
+	// $23 discount total, $24 checkout email, $25 email hash ('' is NULL).
+	// A discount is taken by the guarded UPDATE du: it re-checks the latest
+	// version of the row after the lock, so 20 parallel holds on a one-use code
+	// give one winner (a count of discount_uses would not see a concurrent
+	// insert under READ COMMITTED). du waits for lk, so stock rows are locked
+	// before the discount row, as in every release. A refused discount writes
+	// no stock, no order and no line. A continue line the free units cover is held like a deny
 	// line. One they do not cover holds nothing and is marked back-ordered; its
 	// stock row stays as it is. A deny line over the free units still trips the
 	// CHECK of the stock table, which aborts the whole statement.
 	reserveSQL = `WITH v AS (
-  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean, oversell text)
+  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean, oversell text, discount bigint)
 ), need AS (
   SELECT product_id, variant_key, sum(qty)::int AS q, COALESCE(bool_or(oversell = 'continue'), false) AS cont FROM v GROUP BY product_id, variant_key
 ), lk AS (
   SELECT s.product_id, s.variant_key FROM stock s JOIN need USING (product_id, variant_key)
   ORDER BY s.product_id, s.variant_key FOR UPDATE OF s
-), ok AS (
+), stk AS (
   SELECT (SELECT count(*) FROM lk) >= 0 AND ($19::boolean OR NOT EXISTS (
     SELECT 1 FROM need WHERE NOT need.cont AND NOT EXISTS (
       SELECT 1 FROM lk WHERE lk.product_id = need.product_id AND lk.variant_key = need.variant_key))) AS go
+), du AS (
+  UPDATE discounts d SET uses = d.uses + 1
+  WHERE d.id = $21::bigint AND (d.max_uses = 0 OR d.uses < d.max_uses) AND (SELECT go FROM stk)
+  RETURNING d.id
+), ok AS (
+  SELECT (SELECT go FROM stk) AND ($21::bigint IS NULL OR EXISTS (SELECT 1 FROM du)) AS go
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + need.q, updated_at = $18::timestamptz
   FROM need
@@ -99,24 +120,32 @@ const (
   RETURNING s.product_id, s.variant_key
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
-    country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at)
+    country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at,
+    discount_id, discount_code, discount_total, checkout_email)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
-    $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz
+    $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz,
+    $21::bigint, $22, $23::bigint, $24
   WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
-  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal, backordered)
+  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal, backordered, discount)
   SELECT o.id, v.pos, v.product_id, v.variant_key, v.name, v.variant_label, v.sku, v.unit, v.qty, v.tax_code, v.weight_g,
     EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key),
     COALESCE(v.no_withdrawal, false),
     COALESCE(v.oversell = 'continue', false)
       AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key)
       AND (EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key AND s.tracked)
-        OR (NOT $19::boolean AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key)))
+        OR (NOT $19::boolean AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key))),
+    COALESCE(v.discount, 0)
   FROM o, v
   RETURNING 1
+), dw AS (
+  INSERT INTO discount_uses (order_id, discount_id, email_hash)
+  SELECT o.id, $21::bigint, NULLIF($25, '') FROM o WHERE $21::bigint IS NOT NULL
+  RETURNING 1
 )
-SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FROM l))`
+SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FROM l),
+  'discount', ($21::bigint IS NULL OR EXISTS (SELECT 1 FROM du) OR NOT (SELECT go FROM stk)))`
 
 	releaseSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $3::timestamptz
   WHERE id = $1 AND hold_state = 'held' AND ($2 = '' OR stripe_session_id = $2)
@@ -141,7 +170,8 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   RETURNING orders.id, orders.stripe_session_id`
 
 	// releaseTail frees the tracked units of the orders o released ($%NOW%
-	// is the time).
+	// is the time) and gives their discount uses back: the use row goes and
+	// discounts.uses drops, after the stock rows are locked (as in reserveSQL).
 	releaseTail = `, n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -152,6 +182,13 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   UPDATE stock s SET reserved = s.reserved - n.q, updated_at = $%NOW%::timestamptz
   FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING 1
+), du AS (
+  DELETE FROM discount_uses x USING o WHERE x.order_id = o.id RETURNING x.discount_id
+), dd AS (
+  UPDATE discounts d SET uses = GREATEST(d.uses - c.n, 0)
+  FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
+  WHERE d.id = c.discount_id AND (SELECT count(*) FROM lk) >= 0
   RETURNING 1
 )
 `
@@ -166,7 +203,9 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// $1 order id, $2 now, $3 payment intent, $4 amount_total, $5 email,
 	// $6 name, $7 phone, $8 ship name, $9 line1, $10 line2, $11 city,
 	// $12 state, $13 postal code, $14 country, $15 address_check,
-	// $16 JSON list of mail kinds.
+	// $16 JSON list of mail kinds, $17 email hash ('' is NULL). A paid order
+	// keeps its discount use; when the hold had lapsed the use was given back
+	// and is taken again without the cap: the money is already taken (plan D3).
 	sellSQL = `WITH cur AS (
   SELECT id, hold_state AS was FROM orders
   WHERE id = $1 AND hold_state IN ('held', 'released') AND status IN ('pending', 'expired') FOR UPDATE
@@ -175,7 +214,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   FROM cur WHERE orders.id = cur.id
-  RETURNING orders.id, orders.cart_id, orders.number, cur.was
+  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, cur.was
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -187,6 +226,16 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   FROM n, o
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
   RETURNING s.product_id, s.variant_key
+), du AS (
+  INSERT INTO discount_uses (order_id, discount_id, email_hash)
+  SELECT o.id, o.discount_id, NULLIF($17, '') FROM o WHERE o.discount_id IS NOT NULL
+  ON CONFLICT DO NOTHING
+  RETURNING discount_id
+), dc AS (
+  UPDATE discounts d SET uses = d.uses + c.n
+  FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
+  WHERE d.id = c.discount_id AND (SELECT count(*) FROM lk) >= 0
+  RETURNING 1
 ), mv AS (
   INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
   SELECT st.product_id, st.variant_key, -n.q, 'sale', (SELECT number FROM o)::text, 'system', $2::timestamptz
@@ -208,13 +257,24 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
 
 	// paidShortSQL records a payment that arrived after the hold lapsed and
 	// the units were gone. $1 order id, $2 now, $3 payment intent, $4 amount,
-	// $5..$14 as sellSQL $5..$14, $15 address_check, $16 mail kinds.
+	// $5..$14 as sellSQL $5..$14, $15 address_check, $16 mail kinds, $17 email
+	// hash. The discount use is booked like a late sale.
 	paidShortSQL = `WITH o AS (
   UPDATE orders SET status = 'paid_short', hold_state = 'none', number = nextval('order_no'), paid_at = $2::timestamptz, updated_at = $2::timestamptz,
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   WHERE id = $1 AND hold_state = 'released' AND status = 'expired'
-  RETURNING id
+  RETURNING id, discount_id
+), du AS (
+  INSERT INTO discount_uses (order_id, discount_id, email_hash)
+  SELECT o.id, o.discount_id, NULLIF($17, '') FROM o WHERE o.discount_id IS NOT NULL
+  ON CONFLICT DO NOTHING
+  RETURNING discount_id
+), dc AS (
+  UPDATE discounts d SET uses = d.uses + c.n
+  FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
+  WHERE d.id = c.discount_id
+  RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT k, o.id, k || ':' || o.id, $2::timestamptz, $2::timestamptz FROM o, jsonb_array_elements_text($16::jsonb) AS k
@@ -226,8 +286,11 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
 )
 SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 
+	// reHoldSQL: $1 order id, $2 hold until, $3 now, $4 email hash ('' is NULL).
+	// An order with a discount takes its use again under the same guarded
+	// UPDATE as reserveSQL; when the guard refuses, nothing changes.
 	reHoldSQL = `WITH cur AS (
-  SELECT id FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired' FOR UPDATE
+  SELECT id, discount_id FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired' FOR UPDATE
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q, COALESCE(bool_or(va.oversell = 'continue'), false) AS cont
   FROM order_lines l JOIN cur ON l.order_id = cur.id
@@ -236,10 +299,17 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 ), lk AS (
   SELECT s.product_id, s.variant_key FROM stock s JOIN n USING (product_id, variant_key)
   ORDER BY s.product_id, s.variant_key FOR UPDATE OF s
+), du AS (
+  UPDATE discounts d SET uses = d.uses + 1 FROM cur
+  WHERE d.id = cur.discount_id AND (d.max_uses = 0 OR d.uses < d.max_uses) AND (SELECT count(*) FROM lk) >= 0
+  RETURNING d.id
+), ok AS (
+  SELECT cur.discount_id IS NULL OR EXISTS (SELECT 1 FROM du) AS go FROM cur
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+    AND (SELECT go FROM ok)
     AND (NOT n.cont OR s.on_hand - s.reserved >= n.q)
   RETURNING s.product_id, s.variant_key
 ), u AS (
@@ -248,13 +318,18 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
       EXISTS (SELECT 1 FROM variants va WHERE va.product_id = l.product_id AND va.key = l.variant_key AND va.oversell = 'continue')
       AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
       AND EXISTS (SELECT 1 FROM stock s WHERE s.product_id = l.product_id AND s.variant_key = l.variant_key AND s.tracked))
-  FROM cur WHERE l.order_id = cur.id AND l.tracked
+  FROM cur WHERE l.order_id = cur.id AND l.tracked AND (SELECT go FROM ok)
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
-  FROM cur WHERE orders.id = cur.id
+  FROM cur WHERE orders.id = cur.id AND (SELECT go FROM ok)
   RETURNING orders.id
+), dw AS (
+  INSERT INTO discount_uses (order_id, discount_id, email_hash)
+  SELECT o.id, cur.discount_id, NULLIF($4, '') FROM o JOIN cur ON cur.id = o.id WHERE cur.discount_id IS NOT NULL
+  RETURNING 1
 )
-SELECT jsonb_build_object('held', EXISTS (SELECT 1 FROM o), 'moved', (SELECT count(*) FROM r))`
+SELECT jsonb_build_object('held', EXISTS (SELECT 1 FROM o), 'moved', (SELECT count(*) FROM r),
+  'discount', COALESCE((SELECT go FROM ok), true))`
 )
 
 // releaseWith builds a releasing statement: update is the UPDATE that
@@ -284,6 +359,13 @@ func hostText(err error) string {
 func stockRefused(err error) bool {
 	m := hostText(err)
 	return strings.Contains(m, "check constraint") && strings.Contains(m, "stock")
+}
+
+// discountOnceRefused reports the unique index (discount_id, email_hash)
+// refusing a second use of a once-per-email discount.
+func discountOnceRefused(err error) bool {
+	m := hostText(err)
+	return strings.Contains(m, "duplicate key") && strings.Contains(m, "discount_uses_once")
 }
 
 // cartHeld reports the one-hold-per-cart index refusing a second hold.
@@ -331,21 +413,27 @@ func reserveOrder(o newOrder) (int64, error) {
 		return 0, err
 	}
 	var res struct {
-		ID *int64 `json:"id"`
+		ID       *int64 `json:"id"`
+		Discount *bool  `json:"discount"`
 	}
 	err = retryDeadlock(func() error {
-		res.ID = nil
+		res.ID, res.Discount = nil, nil
 		return dbJSON(reserveSQL, &res, o.Token, o.CartID, o.Method, o.ZoneID, o.RateKey, o.RateName, o.PickupID, string(pickupJSON),
 			o.Country, o.Region, o.Currency, o.Items, o.Shipping, o.Total, o.TaxIncl, string(confirmsJSON),
-			stamp(o.HoldUntil), stamp(now()), o.Untracked, string(linesJSON))
+			stamp(o.HoldUntil), stamp(now()), o.Untracked, string(linesJSON),
+			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash)
 	})
 	switch {
+	case discountOnceRefused(err):
+		return 0, errDiscountUsed
 	case stockRefused(err):
 		return 0, errShort
 	case cartHeld(err):
 		return 0, errCartHeld
 	case err != nil:
 		return 0, err
+	case res.ID == nil && res.Discount != nil && !*res.Discount:
+		return 0, errDiscountUsed
 	case res.ID == nil:
 		return 0, errShort
 	}
@@ -408,6 +496,7 @@ type paidIn struct {
 	Email, Name, Phone                                    string
 	ShipName, Line1, Line2, City, State, Postal, ShipCtry string
 	AddressCheck, OwnerMail                               bool
+	EmailHash                                             string // only for a once-per-email discount
 }
 
 // mailKinds is the queue rows a payment makes. paidShort replaces the new
@@ -429,7 +518,7 @@ func (p paidIn) mailKinds(paidShort bool) string {
 }
 
 func (p paidIn) args(kinds string) []any {
-	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds}
+	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash}
 }
 
 // Outcomes of sellOrder.
@@ -470,19 +559,29 @@ func markPaidShort(p paidIn) (bool, error) {
 // reHold takes the units of a released order again and opens a new hold until
 // the given time (the pay step's restart). errShort when they are gone,
 // errCartHeld when its cart holds stock for another order, errState when the
-// order is not a released one.
-func reHold(orderID int64, until time.Time) error {
+// order is not a released one, errDiscountUsed when the order's discount has
+// been used up meanwhile. emailHash is the order's hash for a once-per-email
+// discount, "" otherwise.
+func reHold(orderID int64, until time.Time, emailHash string) error {
 	var res struct {
-		Held bool `json:"held"`
+		Held     bool  `json:"held"`
+		Discount *bool `json:"discount"`
 	}
-	err := retryDeadlock(func() error { return dbJSON(reHoldSQL, &res, orderID, stamp(until), stamp(now())) })
+	err := retryDeadlock(func() error {
+		res.Held, res.Discount = false, nil
+		return dbJSON(reHoldSQL, &res, orderID, stamp(until), stamp(now()), emailHash)
+	})
 	switch {
+	case discountOnceRefused(err):
+		return errDiscountUsed
 	case stockRefused(err):
 		return errShort
 	case cartHeld(err):
 		return errCartHeld
 	case err != nil:
 		return err
+	case res.Discount != nil && !*res.Discount:
+		return errDiscountUsed
 	case !res.Held:
 		return errState
 	}

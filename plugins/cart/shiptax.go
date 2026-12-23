@@ -30,7 +30,7 @@ func basketBasis(b basket) cartmath.Basis {
 
 // orderBasis is the same for a stored order, from its stored lines.
 func orderBasis(o *orderView) cartmath.Basis {
-	b := cartmath.Basis{Items: o.ItemsTotal}
+	b := cartmath.Basis{Items: o.ItemsTotal - o.DiscountTotal}
 	for _, l := range o.Lines {
 		b.WeightG += int64(l.WeightG) * int64(l.Qty)
 	}
