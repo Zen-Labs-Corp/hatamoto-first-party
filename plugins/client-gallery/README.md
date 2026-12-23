@@ -8,7 +8,8 @@ Work in progress: this release fixes names only; galleries come in the next rele
 
 1. Install the plugin from Admin > Settings > Plugins.
 2. Grant the permissions it asks for.
-3. Open its **Settings** tab.
+3. In Settings > Content types > Gallery: URL pattern `/g/{slug}`, exclude from sitemap, comments hidden.
+4. Open its **Settings** tab.
 
 ## Permissions
 

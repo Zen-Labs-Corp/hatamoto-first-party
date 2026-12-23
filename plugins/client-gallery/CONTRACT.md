@@ -41,6 +41,7 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 | kit settings `sitemap.exclude` | `true` | contract | `{"sitemap":{"exclude":true}}` |
 | kit settings `comments` | `{"mode":"hidden"}` | contract | |
 | kit settings `archive_path` | none | contract | no archive, never listed |
+| URL pattern check | before the first `entities.create` | scaffold | a plugin package cannot carry type settings, so without a kit the type serves `/{slug}`; the plugin checks that the `gallery` type gives `/g/<slug>` (create the entry, compare the returned path, delete it) and otherwise refuses with a plain message naming the setting: Settings > Content types > Gallery > URL pattern `/g/{slug}` |
 
 ## 3. Pages
 
@@ -210,7 +211,7 @@ Other core names used (not in the fleet contract; existing SDK names):
 | Phase | Owns |
 |---|---|
 | contract | `plugin.json` name, description, version, sdk, permissions, `entity_schema`, `page_path_prefixes`, `page_paths`, `page_query`, `cookies`, `cron`, `settings_schema`; `schemas/gallery.json`; empty `migrations/`; this file |
-| scaffold | migration `001_init.sql` with every table of section 8; admin `ui/`; admin routes list to preview; entry create and delete; stub exports `render.page`, `on_cron_expiry`, `on_cron_retention`; route declarations of section 6 |
+| scaffold | migration `001_init.sql` with every table of section 8; admin `ui/`; admin routes list to preview; entry create and delete; the URL pattern check of section 2; stub exports `render.page`, `on_cron_expiry`, `on_cron_retention`; route declarations of section 6 |
 | view | door, grid, single-file and find sections; `assets/plugin.css`, optional `assets/plugin.js`; routes door and find; cookie `s` sessions; lockout; `find_links` mail; noindex headers |
 | proof | picks section; `cg-heart`, `cg-count`, `cg-note`, `cg-picks`; routes pick, note, send; admin picks, CSV, reopen picks; `picks_sent_owner`, `picks_sent_client` |
 | deliver | download keys and `cg-download`; routes download and unsubscribe; admin invite, extend, close, reopen, activity, delete visitor, delete data; `invite`, `reminder`, `closed`; cron bodies |
