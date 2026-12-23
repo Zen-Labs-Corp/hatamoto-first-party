@@ -945,3 +945,39 @@ func TestRepricedWithDiscount(t *testing.T) {
 		t.Error("free shipping order does not reprice")
 	}
 }
+
+// A discounted order marks its coupon open, creates the coupon, and the
+// session carries it and the buyer's email and no promotion box.
+func TestCheckoutOpensASessionWithACoupon(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	h.settings = `{"currency":"GBP","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `","allow_promotion_codes":true}`
+	var doc map[string]any
+	_ = json.Unmarshal([]byte(h.order), &doc)
+	doc["discount_total"], doc["discount_code"], doc["checkout_email"] = 140, "SAVE10", "buyer@example.com"
+	raw, _ := json.Marshal(doc)
+	h.order = string(raw)
+	withDiscounts(h, "SAVE10", saveCode)
+	inner := h.fetch
+	h.fetch = func(args map[string]any) (string, error) {
+		if args["url"] == "https://api.stripe.com/v1/coupons" {
+			return `{"status":200,"body":"{\"id\":\"cart-` + testToken + `-1\"}"}`, nil
+		}
+		return inner(args)
+	}
+	res := postCheckout(t, payForm("confirm_0", "1"))
+	if !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		t.Fatalf("location = %s", res.Headers["Location"])
+	}
+	if !h.called(sqlCouponOpen) {
+		t.Error("coupon not marked open")
+	}
+	var session url.Values
+	for _, f := range h.fetches {
+		if f["url"] == "https://api.stripe.com/v1/checkout/sessions" {
+			session, _ = url.ParseQuery(f["body"].(string))
+		}
+	}
+	if session.Get("discounts[0][coupon]") != "cart-"+testToken+"-1" || session.Get("customer_email") != "buyer@example.com" || session.Has("allow_promotion_codes") {
+		t.Errorf("session form = %v", session)
+	}
+}

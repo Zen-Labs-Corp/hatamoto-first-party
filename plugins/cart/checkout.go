@@ -453,6 +453,10 @@ func shortRefusal(b basket, newStock string) (string, int) {
 	return "soldout", 0
 }
 
+// sqlCouponOpen marks an order whose session carries a Stripe coupon that the
+// clean-up has still to delete.
+const sqlCouponOpen = `UPDATE orders SET coupon_state = 'open', updated_at = $2::timestamptz WHERE id = $1 AND coupon_state <> 'done'`
+
 // openSession creates the Stripe session of an order's attempt from the stored
 // order and records it. A session that cannot be recorded is closed again.
 func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadline) error {
@@ -460,7 +464,26 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 	if origin == "" {
 		return errNoOrigin
 	}
-	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate), sessionKey(o.Token, attempt), dl)
+	var coupon string
+	if o.DiscountTotal > 0 {
+		// Marked before it is created: a crash between the two never leaks an unmarked coupon.
+		if err := dbExec(sqlCouponOpen, o.ID, stamp(now())); err != nil {
+			return err
+		}
+		var err error
+		if coupon, err = stripeCreateCoupon(f, o, attempt, dl); err != nil {
+			return err
+		}
+	}
+	promo := f.Promo
+	if promo && coupon == "" && f.DiscountCodes {
+		// Stripe takes a coupon or the promotion box, not both: a live code or
+		// offer (or a read that failed) turns the box off.
+		if live, err := anyLiveDiscount(now()); err != nil || live {
+			promo = false
+		}
+	}
+	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate, coupon, promo), sessionKey(o.Token, attempt), dl)
 	if err != nil {
 		return err
 	}

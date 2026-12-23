@@ -71,6 +71,44 @@ func sessionKey(token string, attempt int) string {
 	return "cart-" + token + "-" + strconv.Itoa(attempt)
 }
 
+// couponID is the id of the ad-hoc Stripe coupon of one session attempt: the
+// token and the attempt only, no input text.
+func couponID(token string, attempt int) string {
+	return "cart-" + token + "-" + strconv.Itoa(attempt)
+}
+
+// couponKey is the idempotency key of the coupon create call.
+func couponKey(token string, attempt int) string {
+	return "cart-coupon-" + token + "-" + strconv.Itoa(attempt)
+}
+
+// stripeCreateCoupon creates the single-use coupon that takes the order's
+// discount off the session: amount_off in the order's currency, once, one
+// redemption. It returns the coupon's id.
+func stripeCreateCoupon(f flow, o *orderView, attempt int, dl deadline) (string, error) {
+	name := o.DiscountCode
+	if name == "" {
+		name = "Discount"
+	}
+	v := url.Values{}
+	v.Set("id", couponID(o.Token, attempt))
+	v.Set("amount_off", strconv.FormatInt(o.DiscountTotal, 10))
+	v.Set("currency", strings.ToLower(o.Currency))
+	v.Set("duration", "once")
+	v.Set("max_redemptions", "1")
+	v.Set("name", capRunes(name, maxProductName))
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(f, "POST", "/v1/coupons", v, couponKey(o.Token, attempt), dl, &res); err != nil {
+		return "", err
+	}
+	if res.ID != couponID(o.Token, attempt) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
+}
+
 // stripeCreateSession opens a Checkout session and returns its id and the
 // page to send the buyer to.
 func stripeCreateSession(f flow, form url.Values, idemKey string, dl deadline) (id, pageURL string, err error) {
@@ -158,8 +196,10 @@ func stripeExpireSessionBy(f flow, id string, dl deadline) error {
 
 // sessionForm is the Checkout session of an order. Every amount comes from the
 // order's stored lines and totals. Delivery orders collect an address for the
-// country chosen at checkout only; rate carries the delivery estimate.
-func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Values {
+// country chosen at checkout only; rate carries the delivery estimate. A
+// coupon is the order's discount; Stripe refuses it together with the
+// promotion code box, so promo is only honoured without one.
+func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon string, promo bool) url.Values {
 	v := url.Values{}
 	cur := strings.ToLower(o.Currency)
 	v.Set("mode", "payment")
@@ -207,7 +247,12 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Val
 	if f.Phone {
 		v.Set("phone_number_collection[enabled]", "true")
 	}
-	if f.Promo {
+	if o.CheckoutEmail != "" {
+		v.Set("customer_email", o.CheckoutEmail)
+	}
+	if coupon != "" {
+		v.Set("discounts[0][coupon]", coupon)
+	} else if promo {
 		v.Set("allow_promotion_codes", "true")
 	}
 	if f.taxMode() == taxStripe {
