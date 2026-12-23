@@ -40,11 +40,25 @@ func TestPageFilterRegistered(t *testing.T) {
 	}
 }
 
-func TestUpkeepIsANoOp(t *testing.T) {
-	noHost(t)
+func TestUpkeepRegistered(t *testing.T) {
+	h := newFakeHost(t)
+	seen := map[string]bool{}
+	fake := callHost
+	callHost = func(fn string, args, out any) error {
+		seen[fn] = true
+		return fake(fn, args, out)
+	}
 	in, _ := json.Marshal(sdk.CronEvent{})
 	if _, err := guest.Handle(guest.CronExport(cronUpkeep), in); err != nil {
 		t.Fatalf("upkeep: %v", err)
+	}
+	for fn := range seen {
+		if fn != sdk.FnDBQuery && fn != sdk.FnDBExec && fn != sdk.FnMailSend && fn != sdk.FnLog {
+			t.Errorf("upkeep called %q", fn)
+		}
+	}
+	if !seen[sdk.FnDBQuery] || !seen[sdk.FnDBExec] || len(h.mails) != 0 {
+		t.Errorf("upkeep calls %v, mails %d", seen, len(h.mails))
 	}
 }
 
