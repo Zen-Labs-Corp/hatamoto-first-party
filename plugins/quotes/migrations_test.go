@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -22,28 +23,40 @@ func TestMigrationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 || filepath.Base(files[0]) != "001_requests.sql" {
-		t.Fatalf("migrations = %v, want only 001_requests.sql", files)
+	sort.Strings(files)
+	if len(files) != 2 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" {
+		t.Fatalf("migrations = %v, want 001_requests.sql and 002_quotes.sql", files)
 	}
-	raw, err := os.ReadFile(files[0])
+	for _, f := range files {
+		checkMigration(t, f)
+	}
+}
+
+func checkMigration(t *testing.T, file string) {
+	t.Helper()
+	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sql := string(raw)
-	for _, want := range []string{"-- +goose Up", "CONSTRAINT requests_submission_key UNIQUE (form_id, submission_id)"} {
+	wants := map[string][]string{
+		"001_requests.sql": {"-- +goose Up", "CONSTRAINT requests_submission_key UNIQUE (form_id, submission_id)"},
+		"002_quotes.sql":   {"-- +goose Up", "UNIQUE (quote_id, version)", "START WITH 1001", "WHERE sent_at IS NULL"},
+	}[filepath.Base(file)]
+	for _, want := range wants {
 		if !strings.Contains(sql, want) {
-			t.Errorf("migration lacks %q", want)
+			t.Errorf("%s lacks %q", file, want)
 		}
 	}
 	for _, w := range migrationWord.FindAllString(strings.ToLower(sql), -1) {
 		if migrationGuardWords[w] || strings.HasPrefix(w, "pg_") || strings.HasPrefix(w, "dblink") {
-			t.Errorf("migration holds the refused word %q", w)
+			t.Errorf("%s holds the refused word %q", file, w)
 		}
 	}
 	upper := strings.ToUpper(sql)
 	for _, bad := range []string{"CREATE FUNCTION", "CREATE TRIGGER", "CREATE EXTENSION", "CREATE SCHEMA", "-- +GOOSE DOWN"} {
 		if strings.Contains(upper, bad) {
-			t.Errorf("migration holds %q", bad)
+			t.Errorf("%s holds %q", file, bad)
 		}
 	}
 }
