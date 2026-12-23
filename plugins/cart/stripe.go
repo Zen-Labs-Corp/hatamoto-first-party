@@ -109,6 +109,26 @@ func stripeCreateCoupon(f flow, o *orderView, attempt int, dl deadline) (string,
 	return res.ID, nil
 }
 
+// stripeDeleteCoupon deletes a coupon. It is built on fetchJSON because
+// stripeCall cannot tell a missing coupon from a refusal: 2xx and 404 both mean
+// it is gone; 429 and 5xx are a provider that is down, anything else a refusal.
+func stripeDeleteCoupon(f flow, id string, dl deadline) error {
+	if f.StripeKey == "" || !idRe.MatchString(id) {
+		return errProviderRefused
+	}
+	headers := map[string]string{"Authorization": "Bearer " + f.StripeKey, "Accept": "application/json"}
+	status, _, err := fetchJSON("DELETE", stripeAPI+"/v1/coupons/"+id, headers, "", dl)
+	switch {
+	case status == 404 || (err == nil && status >= 200 && status <= 299):
+		return nil
+	case err != nil:
+		return err
+	case status >= 500 || status == 429:
+		return errProviderDown
+	}
+	return errProviderRefused
+}
+
 // stripeCreateSession opens a Checkout session and returns its id and the
 // page to send the buyer to.
 func stripeCreateSession(f flow, form url.Values, idemKey string, dl deadline) (id, pageURL string, err error) {

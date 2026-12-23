@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,9 @@ func TestMaintainPrunes(t *testing.T) {
 	h.answer = func(c call) (string, error) {
 		if c.sql == sqlRetainOrders {
 			return `{"count":0}`, nil
+		}
+		if c.sql == sqlCouponsDue {
+			return `[]`, nil
 		}
 		if c.sql == sqlMembersFreshList {
 			return `["all"]`, nil
@@ -31,8 +35,8 @@ func TestMaintainPrunes(t *testing.T) {
 		return `{"rows_affected":200}`, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 18 {
-		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 retention, 1 limits prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
+	if len(h.calls) != 19 {
+		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 coupon read, 1 retention, 1 limits prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
 	}
 	for _, c := range h.calls[:13] {
 		if c.sql != sqlPruneCarts || len(c.args) != 1 || c.args[0] != stamp(now().Add(-720*time.Hour)) {
@@ -51,6 +55,9 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		if c.sql == sqlRetainOrders {
 			return `{"count":0}`, nil
 		}
+		if c.sql == sqlCouponsDue {
+			return `[]`, nil
+		}
 		if c.sql == sqlMembersFreshList {
 			return `["all"]`, nil
 		}
@@ -65,8 +72,8 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		return r, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 7 { // two prune batches, one expiry, one retention, one limits prune, two collections statements
-		t.Errorf("%d calls, want 7", len(h.calls))
+	if len(h.calls) != 8 { // two prune batches, one expiry, one coupon read, one retention, one limits prune, two collections statements
+		t.Errorf("%d calls, want 8", len(h.calls))
 	}
 }
 
@@ -86,16 +93,16 @@ func TestMaintainFailOpen(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
 	}
 	maintain(maintainBudget) // must not panic or fail
-	if len(h.calls) != 5 {
-		t.Errorf("%d calls after an error, want prune, expiry, retention, limits, collections", len(h.calls))
+	if len(h.calls) != 6 {
+		t.Errorf("%d calls after an error, want prune, expiry, coupons, retention, limits, collections", len(h.calls))
 	}
-	if len(h.logs) != 5 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
+	if len(h.logs) != 6 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
 		t.Errorf("logs = %v", h.logs)
 	}
 	h.answer = func(c call) (string, error) { return "", errors.New("plain") }
 	h.logs = nil
 	maintain(maintainBudget)
-	if len(h.logs) != 5 || !strings.HasSuffix(h.logs[0], ": error") {
+	if len(h.logs) != 6 || !strings.HasSuffix(h.logs[0], ": error") {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
@@ -111,6 +118,9 @@ func expiryHost(t *testing.T, batches []string, refuse map[string]bool) *fakeHos
 		}
 		if c.sql == sqlRetainOrders {
 			return `{"count":0}`, nil
+		}
+		if c.sql == sqlCouponsDue {
+			return `[]`, nil
 		}
 		if c.sql == sqlPruneLimits {
 			return `{"rows_affected":0}`, nil
@@ -209,5 +219,126 @@ func TestMaintainPruneRunsWhenExpiryFails(t *testing.T) {
 	maintain(maintainBudget)
 	if len(h.calls) < 2 || h.calls[0].sql != sqlPruneCarts {
 		t.Errorf("calls = %+v", h.calls)
+	}
+}
+
+// couponHost answers the coupon read with orders and each coupon delete with
+// the status chosen by id (200 when absent).
+func couponHost(t *testing.T, due string, status map[string]int) *fakeHost {
+	h := newFakeHost(t)
+	h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testHookKey + `"}`
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCouponsDue {
+			return due, nil
+		}
+		return `{"rows_affected":1}`, nil
+	}
+	h.fetch = func(a map[string]any) (string, error) {
+		u, _ := a["url"].(string)
+		for id, st := range status {
+			if strings.HasSuffix(u, id) {
+				return `{"status":` + strconv.Itoa(st) + `,"body":"{}"}`, nil
+			}
+		}
+		return `{"status":200,"body":"{}"}`, nil
+	}
+	return h
+}
+
+func doneCalls(h *fakeHost) (n int) {
+	for _, c := range h.calls {
+		if c.sql == sqlCouponDone {
+			n++
+		}
+	}
+	return
+}
+
+// A completed order with two attempts loses both coupons; a missing coupon
+// (404) counts as gone.
+func TestCleanCouponsDeletesEveryAttempt(t *testing.T) {
+	h := couponHost(t, `[{"id":7,"token":"`+testToken+`","attempt":2}]`, map[string]int{"cart-" + testToken + "-1": 404})
+	if err := cleanCoupons(func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.fetches) != 2 || h.fetches[0]["method"] != "DELETE" ||
+		h.fetches[0]["url"] != "https://api.stripe.com/v1/coupons/cart-"+testToken+"-2" || h.fetches[1]["url"] != "https://api.stripe.com/v1/coupons/cart-"+testToken+"-1" {
+		t.Fatalf("fetches = %v", h.fetches)
+	}
+	if doneCalls(h) != 1 {
+		t.Errorf("%d done updates, want 1", doneCalls(h))
+	}
+}
+
+// A refusal or an outage keeps the order open for the next run, tells nothing
+// but the step to the log, and the next order is still tried.
+func TestCleanCouponsFailureStaysOpen(t *testing.T) {
+	other := strings.Repeat("b", 32)
+	h := couponHost(t, `[{"id":7,"token":"`+testToken+`","attempt":1},{"id":8,"token":"`+other+`","attempt":1}]`, map[string]int{"cart-" + testToken + "-1": 500})
+	err := cleanCoupons(func() bool { return false })
+	if !errors.Is(err, errProviderDown) {
+		t.Errorf("err = %v, want the provider outage", err)
+	}
+	if len(h.fetches) != 2 || doneCalls(h) != 1 {
+		t.Errorf("%d fetches, %d done; the second order must still be cleaned", len(h.fetches), doneCalls(h))
+	}
+	h = couponHost(t, `[{"id":7,"token":"`+testToken+`","attempt":1}]`, map[string]int{"cart-" + testToken + "-1": 402})
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCouponsDue {
+			return `[{"id":7,"token":"` + testToken + `","attempt":1}]`, nil
+		}
+		return `{"rows_affected":1}`, nil
+	}
+	maintainOnlyCoupons := cleanCoupons(func() bool { return false })
+	if !errors.Is(maintainOnlyCoupons, errProviderRefused) || doneCalls(h) != 0 {
+		t.Errorf("refused: %v, %d done", maintainOnlyCoupons, doneCalls(h))
+	}
+	logStep("coupons", maintainOnlyCoupons)
+	for _, l := range h.logs {
+		if strings.Contains(l, testToken) || strings.Contains(l, testStripeKey) {
+			t.Errorf("log leaks: %s", l)
+		}
+	}
+}
+
+// The read leaves out held orders: only pending+held ones are excluded, and
+// only open ones are read.
+func TestCouponsDueStatement(t *testing.T) {
+	for _, want := range []string{"coupon_state = 'open'", "NOT (status = 'pending' AND hold_state = 'held')"} {
+		if !strings.Contains(sqlCouponsDue, want) {
+			t.Errorf("statement lacks %q", want)
+		}
+	}
+	assertGuardWords(t, sqlCouponsDue)
+	assertGuardWords(t, sqlCouponDone)
+}
+
+func TestCleanCouponsStopsWhenOver(t *testing.T) {
+	h := couponHost(t, `[{"id":7,"token":"`+testToken+`","attempt":1},{"id":8,"token":"`+strings.Repeat("c", 32)+`","attempt":1}]`, nil)
+	checks := 0
+	if err := cleanCoupons(func() bool { checks++; return checks > 2 }); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.fetches) != 1 {
+		t.Errorf("%d deletes after the budget, want 1", len(h.fetches))
+	}
+}
+
+func TestStripeDeleteCouponStatuses(t *testing.T) {
+	for status, want := range map[int]error{200: nil, 404: nil, 429: errProviderDown, 503: errProviderDown, 402: errProviderRefused, 400: errProviderRefused} {
+		h := newFakeHost(t)
+		h.fetch = func(map[string]any) (string, error) {
+			return `{"status":` + strconv.Itoa(status) + `,"body":"{}"}`, nil
+		}
+		err := stripeDeleteCoupon(testFlow(), "cart-"+testToken+"-1", deadline{})
+		if !errors.Is(err, want) || (want == nil && err != nil) {
+			t.Errorf("status %d: err = %v, want %v", status, err, want)
+		}
+		if hd := h.fetches[0]["headers"].(map[string]string); hd["Authorization"] != "Bearer "+testStripeKey {
+			t.Errorf("status %d: headers = %v", status, hd)
+		}
+	}
+	if err := stripeDeleteCoupon(testFlow(), "../x", deadline{}); !errors.Is(err, errProviderRefused) {
+		t.Errorf("bad id: %v", err)
 	}
 }
