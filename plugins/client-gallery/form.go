@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -31,6 +32,11 @@ func headerValue(h map[string]string, name string) string {
 // check: the plugin knows no site origin, and a forged door post can only sign
 // the forger's own browser in.
 func parseForm(r sdk.HTTPRequest) (url.Values, int) {
+	return parseFormLimit(r, maxFormBody)
+}
+
+// parseFormLimit is parseForm with a body cap of max bytes.
+func parseFormLimit(r sdk.HTTPRequest, max int) (url.Values, int) {
 	mt, _, err := mime.ParseMediaType(headerValue(r.Headers, "content-type"))
 	if err != nil || mt != "application/x-www-form-urlencoded" {
 		return nil, http.StatusUnsupportedMediaType
@@ -38,7 +44,7 @@ func parseForm(r sdk.HTTPRequest) (url.Values, int) {
 	if r.BodyB64 != "" {
 		return nil, http.StatusBadRequest
 	}
-	if len(r.Body) > maxFormBody {
+	if len(r.Body) > max {
 		return nil, http.StatusRequestEntityTooLarge
 	}
 	v, err := url.ParseQuery(r.Body)
@@ -59,6 +65,23 @@ func capRunes(s string, n int) string {
 		return s
 	}
 	return string([]rune(s)[:n])
+}
+
+// cleanText trims s, turns CR, LF and TAB into spaces, drops other control and
+// invisible format characters, and reports false when the result has more than
+// max runes. It never truncates.
+func cleanText(s string, max int) (string, bool) {
+	clean := strings.Map(func(r rune) rune {
+		switch {
+		case r == '\r' || r == '\n' || r == '\t':
+			return ' '
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, s)
+	clean = strings.TrimSpace(clean)
+	return clean, utf8.RuneCountInString(clean) <= max
 }
 
 // see303 answers a form post with a redirect to a same-site path.
