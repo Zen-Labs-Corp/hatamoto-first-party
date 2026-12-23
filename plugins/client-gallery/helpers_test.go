@@ -147,7 +147,7 @@ func (h *fakeHost) defaultEntities(fn string, args map[string]any) (string, erro
 		status = "published"
 	}
 	b, _ := json.Marshal(map[string]any{
-		"id": id, "slug": slug, "path": "/g/" + slug, "status": status,
+		"id": id, "slug": slug, "path": "/g/" + slug, "url": "https://example.test/g/" + slug, "status": status,
 		"name": args["name"], "attributes": args["attributes"],
 	})
 	return string(b), nil

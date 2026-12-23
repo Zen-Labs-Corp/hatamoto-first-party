@@ -63,11 +63,15 @@ func TestGalleryCreateHappy(t *testing.T) {
 			order = append(order, c.fn)
 		case strings.HasPrefix(c.sql, "WITH g AS"):
 			order = append(order, "insert")
-		case strings.HasPrefix(c.sql, "UPDATE cg_galleries"):
+		case strings.HasPrefix(c.sql, "INSERT INTO cg_files"):
+			order = append(order, "files")
+		case strings.HasPrefix(c.sql, "UPDATE cg_galleries SET entry_id"):
 			order = append(order, "link")
+		case strings.HasPrefix(c.sql, "UPDATE cg_galleries SET entry_url"):
+			order = append(order, "url")
 		}
 	}
-	want := "media.list media.list insert entities.create link entities.update"
+	want := "media.list media.list insert files files entities.create link entities.update url"
 	if strings.Join(order, " ") != want {
 		t.Fatalf("order %v", order)
 	}

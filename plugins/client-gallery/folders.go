@@ -35,6 +35,7 @@ type folderInfo struct {
 type mediaItem struct {
 	ID        string          `json:"id"`
 	Filename  string          `json:"filename"`
+	MimeType  string          `json:"mime_type"`
 	PublicURL *string         `json:"public_url"`
 	Access    json.RawMessage `json:"access"`
 }

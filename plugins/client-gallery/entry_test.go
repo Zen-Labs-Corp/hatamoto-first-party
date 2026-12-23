@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -27,9 +28,9 @@ func TestEntryNewCode(t *testing.T) {
 // TestEntryCreate checks the create arguments, the publish step and nothing else.
 func TestEntryCreate(t *testing.T) {
 	h := newFakeHost(t)
-	id, err := createEntry("abc1234567", func(string) error { return nil })
-	if err != nil || id != "e-1" {
-		t.Fatalf("%q %v", id, err)
+	id, url, err := createEntry("abc1234567", func(string) error { return nil })
+	if err != nil || id != "e-1" || !strings.HasPrefix(url, "https://example.test/g/") {
+		t.Fatalf("%q %q %v", id, url, err)
 	}
 	if len(h.calls) != 2 || h.calls[0].fn != sdk.FnEntitiesCreate || h.calls[1].fn != sdk.FnEntitiesUpdate {
 		t.Fatalf("calls: %+v", h.calls)
@@ -80,7 +81,7 @@ func TestEntryRefusals(t *testing.T) {
 	for _, c := range cases {
 		h := newFakeHost(t)
 		h.entities = c.answer
-		id, err := createEntry("abc1234567", func(string) error { return nil })
+		id, _, err := createEntry("abc1234567", func(string) error { return nil })
 		if err == nil || (c.want != nil && !errors.Is(err, c.want)) {
 			t.Errorf("%s: err %v", c.name, err)
 		}

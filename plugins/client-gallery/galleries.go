@@ -108,31 +108,33 @@ func (in *galleryInput) validate(create bool) string {
 
 // checkSets runs checkFolder for each set. It returns the first refusal, or a
 // folder used by a gallery other than self, as a message; err is a host failure.
-// files holds every media id of the sets.
-func checkSets(names []string, self int64) (infos []folderInfo, files map[string]bool, msg string, err error) {
+// files holds every media id of the sets; items holds the files of each set by folderKey.
+func checkSets(names []string, self int64) (infos []folderInfo, files map[string]bool, items map[string][]mediaItem, msg string, err error) {
 	for _, n := range names {
 		if !folderName.MatchString(n) {
-			return nil, nil, folderRefusal(folderInfo{Name: n}), nil
+			return nil, nil, nil, folderRefusal(folderInfo{Name: n}), nil
 		}
 	}
 	files = map[string]bool{}
+	items = map[string][]mediaItem{}
 	for _, n := range names {
-		info, items, err := checkFolder(n)
+		info, list, err := checkFolder(n)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, nil, "", err
 		}
 		if m := folderRefusal(info); m != "" {
-			return nil, nil, m, nil
+			return nil, nil, nil, m, nil
 		}
 		if info.UsedBy != nil && info.UsedBy.ID != self {
-			return nil, nil, folderInUse(info.UsedBy.Title), nil
+			return nil, nil, nil, folderInUse(info.UsedBy.Title), nil
 		}
-		for _, it := range items {
+		for _, it := range list {
 			files[it.ID] = true
 		}
+		items[folderKey(info.Name)] = list
 		infos = append(infos, info)
 	}
-	return infos, files, "", nil
+	return infos, files, items, "", nil
 }
 
 // folderInUse is the message for a folder that another gallery holds.
@@ -190,6 +192,9 @@ RETURNING gallery_id`
 // sqlGalleryEntry links the entry to the gallery. $1 id, $2 entry_id.
 const sqlGalleryEntry = `UPDATE cg_galleries SET entry_id = $2, updated_at = now() WHERE id = $1`
 
+// sqlGalleryEntryURL stores the published address of the entry. $1 id, $2 url (null = none).
+const sqlGalleryEntryURL = `UPDATE cg_galleries SET entry_url = $2::text WHERE id = $1`
+
 // sqlGalleryDelete deletes a gallery; every other table cascades. $1 id.
 const sqlGalleryDelete = `DELETE FROM cg_galleries WHERE id = $1`
 
@@ -241,7 +246,7 @@ func serveGalleryCreate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if pinMissing(&in, false) {
 		return badRequest(pinRequiredMsg)
 	}
-	infos, files, msg, err := checkSets(in.Sets, 0)
+	infos, files, items, msg, err := checkSets(in.Sets, 0)
 	if err != nil {
 		return unavailable()
 	}
@@ -274,7 +279,11 @@ func serveGalleryCreate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if err != nil {
 			return unavailable()
 		}
-		entryID, err := createEntry(code, func(entryID string) error { return dbExec(sqlGalleryEntry, id, entryID) })
+		if err := syncFiles(id, items); err != nil {
+			_ = dbExec(sqlGalleryDelete, id)
+			return unavailable()
+		}
+		entryID, entryURL, err := createEntry(code, func(entryID string) error { return dbExec(sqlGalleryEntry, id, entryID) })
 		if err != nil && entryID != "" && deleteEntry(entryID) != nil {
 			// The entry could not be removed: keep the linked row so the
 			// owner's Delete cleans up both.
@@ -294,6 +303,7 @@ func serveGalleryCreate(r sdk.HTTPRequest) sdk.HTTPResponse {
 			}
 			return unavailable()
 		}
+		storeEntryURL(id, entryURL)
 		return jsonReply(http.StatusCreated, map[string]any{"ok": true, "id": id, "code": code, "path": "/g/" + code})
 	}
 }
