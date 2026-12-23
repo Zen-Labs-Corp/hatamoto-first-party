@@ -265,3 +265,46 @@ func TestPGBirthDateRequired(t *testing.T) {
 		t.Errorf("%d bookings written", n)
 	}
 }
+
+// A client found by email alone is not given a birth date typed for another
+// person, and the form link carries the name typed on its own booking.
+func TestPGBirthDateOtherNameSameEmail(t *testing.T) {
+	e, _ := mailSalon(t)
+	e.settings = `{"contact_email":"` + ownerMail + `","timezone":"Europe/Paris","ask_birth_date":"optional","intake_link_key":"` + formKey + `"}`
+	seed(t, e, `UPDATE sbk_services SET intake_form = 'first-visit' WHERE service_id = 'cut'`)
+	const mail = "ana@example.test"
+	_, first := bookOnline(t, e, []string{"cut"}, "1", holdSlot, mail, nil)
+	client := clientOf(t, e, first)
+
+	_, other := bookOnline(t, e, []string{"cut"}, "1", "2027-01-15T14:00:00Z", mail,
+		url.Values{"name": {"Bea Other"}, "birth_date": {"1990-01-01"}})
+	if clientOf(t, e, other) != client {
+		t.Fatal("the second booking did not attach to the client by email")
+	}
+	if v, ok := sealedBirth(t, e, client); ok {
+		t.Errorf("a date typed for another name was stored: %q", v)
+	}
+	set := defaultSettings()
+	set.IntakeLinkKey = formKey
+	link := func(id int64) string {
+		b := &flowBooking{}
+		if err := dbJSON(bookingByIDSQL, &b, id); err != nil {
+			t.Fatal(err)
+		}
+		u, _ := url.Parse(formLinkOf(set, testOrigin, b))
+		return openTestLink(t, formKey, u.Query().Get("d"))
+	}
+	if plain := link(other); !strings.Contains(plain, "Bea Other") || strings.Contains(plain, "Ana Lopez") || strings.Contains(plain, `"bd"`) && !strings.Contains(plain, `"bd":""`) {
+		t.Errorf("link of the other booking: %s", plain)
+	}
+
+	// The same name in other letters is the same person: the date is kept.
+	_, same := bookOnline(t, e, []string{"cut"}, "1", "2027-01-15T11:00:00Z", mail,
+		url.Values{"name": {"ANA LOPEZ"}, "birth_date": {"1988-03-04"}})
+	if _, ok := sealedBirth(t, e, client); !ok {
+		t.Error("the date typed under the stored name was not kept")
+	}
+	if plain := link(same); !strings.Contains(plain, `"bd":"1988-03-04"`) {
+		t.Errorf("link lacks the date: %s", plain)
+	}
+}

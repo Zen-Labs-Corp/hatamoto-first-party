@@ -209,7 +209,7 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return p.goneAt(stepGone)
 	}
 	if !saved.Repeat && g.BirthDate != "" && saved.ClientID > 0 {
-		keepBirth(saved.ClientID, g.BirthDate)
+		keepBirth(saved.ClientID, g.Name, g.BirthDate)
 	}
 	paid := plan.paid()
 	if saved.Repeat { // the booking written first decides, not a rule changed since
@@ -354,13 +354,15 @@ func (p publicPost) confirmByVoucher(b *bookingRef) sdk.HTTPResponse {
 	return p.afterConfirm(out, err)
 }
 
-// keepBirth seals the birth date and stores it for a client that has none yet.
+// keepBirth seals the birth date and stores it for a client that has none yet
+// and whose stored name is the typed one (case-insensitive): a client found by
+// email alone is never given a date typed for another person.
 // It fails open: a seal or database error leaves the booking as made, and
 // nothing is logged (the value is never in a log line).
-func keepBirth(clientID int64, birth string) {
+func keepBirth(clientID int64, name, birth string) {
 	sealed, err := sealClient(clientID, sealBirth, birth)
 	if err != nil || sealed == "" {
 		return
 	}
-	_ = dbExec(`UPDATE sbk_clients SET birth_date = $2::text WHERE id = $1::bigint AND birth_date IS NULL`, clientID, sealed)
+	_ = dbExec(`UPDATE sbk_clients SET birth_date = $2::text WHERE id = $1::bigint AND birth_date IS NULL AND lower(btrim(name)) = lower(btrim($3::text))`, clientID, sealed, name)
 }
