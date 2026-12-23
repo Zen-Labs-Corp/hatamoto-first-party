@@ -65,6 +65,7 @@ func recoverMail(over func() bool) {
 		logLine("cart reminder queue failed: " + hostCode(err))
 	}
 	sendReminders(f, &b, over)
+	sendBack(f, &b, over)
 	sendConfirms(f, &b, over)
 }
 
