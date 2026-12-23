@@ -59,6 +59,7 @@ function bornText(iso) {
 // openInbox shows the forms of one day (today when day is omitted).
 // Times come from the plugin in the site zone; the page never formats zones itself.
 async function openInbox(day) {
+  closePrint();
   if (day !== undefined) inboxDay = day;
   const panel = $("#panel-inbox");
   const res = await run(() => call("GET", "/admin/inbox", null, inboxDay ? { day: inboxDay } : {}));
@@ -119,8 +120,9 @@ function toNode(p) {
     : el(p.tag.toLowerCase(), p.cls ? { className: p.cls } : {}, ...p.kids.map(toNode));
 }
 
-// closePrint hides the print view again.
+// closePrint hides the print view and empties it, so it never holds an answer longer than needed.
 function closePrint() {
+  $("#pti-printbody").replaceChildren();
   $("#pti-printview").hidden = true;
   document.body.classList.remove("printing");
 }
@@ -165,6 +167,7 @@ function reviewedLine(by, at) {
 
 // openResponse opens one response into the detail box: logged by the plugin, nothing kept after the tab changes.
 async function openResponse(id, detail) {
+  closePrint();
   let res;
   try {
     res = await call("GET", `/admin/responses/${encodeURIComponent(id)}`);
@@ -207,4 +210,4 @@ async function openResponse(id, detail) {
   detail.replaceChildren(box);
 }
 
-if (typeof module !== "undefined") module.exports = { printParts, exportBoxes, dayShift, dayTitle, statusText, bornText, INBOX_STRINGS };
+if (typeof module !== "undefined") module.exports = { closePrint, openResponse, printParts, exportBoxes, dayShift, dayTitle, statusText, bornText, INBOX_STRINGS };

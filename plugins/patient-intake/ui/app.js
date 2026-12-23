@@ -213,6 +213,7 @@ function showTab(name) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
+  closePrint();
   say("");
   if (typeof location !== "undefined") location.hash = name;
   return OPENERS[name]();
