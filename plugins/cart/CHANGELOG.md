@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (2026-12-24)
+
+- Collection pages stay fast on large catalogues: each plugin instance keeps the decoded member list and only checks that it is current, and the in-stock filter reads stock only for the products that pass the other filters.
+- A collection that cannot be shown right now (a host error, or its list is still being built) now says so instead of showing an empty page.
+- The product feed (/p/cart/feed.xml) is built once and stored, then served from the stored copy. It is rebuilt after a product, variant or import change, when the feed settings change, and at least every 60 minutes; only one build runs at a time. Many simultaneous feed requests no longer take the shop down.
+- New tables for the stored feed (migration 015). No new permission.
+
 ## 0.3.0 (2026-12-24)
 
 - Needs Hatamoto core v1.5.6 or later (SDK 0.33; the manifest asks for ^0.33); a host outside that range refuses the plugin.

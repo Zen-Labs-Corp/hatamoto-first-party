@@ -410,7 +410,7 @@ func TestContractPinnedNames(t *testing.T) {
 		names          string
 	}
 	pins := []pin{
-		{23, "0.2", "contract", "0.2.0"}, {23, "0.3", "contract", "0.3.0"}, {23, "0.4", "contract", "0.4.0"},
+		{23, "0.2", "contract", "0.2.0"}, {23, "0.3", "contract", "0.3.0"}, {23, "0.3", "contract", "0.3.1"}, {23, "0.4", "contract", "0.4.0"},
 		{24, "0.2", "cart-variants", "005_variants.sql product_options variants stock_moves"},
 		{24, "0.2", "cart-collections", "006_collections.sql collections"},
 		{24, "0.2", "cart-discounts", "007_discounts.sql discounts discount_uses orders.discount_id orders.discount_code orders.discount_total orders.checkout_email"},
