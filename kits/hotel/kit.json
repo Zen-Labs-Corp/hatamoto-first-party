@@ -1,6 +1,6 @@
 {
   "name": "hotel",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Boutique hotel",
@@ -35,7 +35,7 @@
   "themes": [
     {
       "name": "yuugen",
-      "range": "^0.1",
+      "range": ">=0.3.0 <1.0.0",
       "activate": true
     }
   ],
