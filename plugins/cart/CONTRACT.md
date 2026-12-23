@@ -492,8 +492,9 @@ These names are the ones to use.
 
 ## 22. SDK surface
 
-- SDK `^0.30` (core v1.4.7+).
+- SDK `^0.33`.
 - Fields used and their SDK minimums: `cookies`, `page_paths` (0.24), `page_path_prefixes` and `page_query` (0.27), `builder_sources`, `request_headers`, `allowed_hosts`.
+- From 0.3: `redirect_hosts` and `media.private` (0.32), declared with `^0.33`, the first published SDK that has them. Nothing from 0.34 (`page_path_fallback`, `media.bundle`).
 - Nothing from 0.31 (`access_provider`).
 
 ## 23. Releases and SDK
@@ -503,8 +504,8 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
 | `0.2.0` | `sdk` `^0.30`; no new permission, host, header or cookie | 0.2 | contract | catalogue and selling rules; `plugin.json` says `0.2.0` while 0.2 is built |
-| `0.3.0` | `sdk` `^0.32`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.32 refuses the manifest; the `go.mod` bump waits for a published sdk v0.32.0 |
-| `0.4.0` | `sdk` `^0.32`, or the later SDK that adds plugin events (not in 0.32.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
+| `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.0` while 0.3 is built |
+| `0.4.0` | `sdk` `^0.33`, or the later SDK that adds plugin events (not in 0.33.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
 
 | Owner | Releases | Covers |
 |---|---|---|
