@@ -2,6 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/service-booking/slots"
@@ -83,4 +88,46 @@ func engineWindows(ws []arrivalWindow) []slots.Window {
 		out = append(out, slots.Window{Label: w.Label, StartMin: start, EndMin: end})
 	}
 	return out
+}
+
+// windowCandidates is every (start, person) that can take a visit in window w
+// of day: the earliest start first, the people of a start in team order. The
+// caller tries them in turn; a lost race moves on to the next.
+func windowCandidates(in slots.Input, w slots.Window, day time.Time) []slots.Slot {
+	var out []slots.Slot
+	for _, first := range slots.InWindow(slots.Day(in, day), w, in.Loc) {
+		out = append(out, slots.At(in, first.Start)...)
+	}
+	return out
+}
+
+// ampmText is a local time as "8am", "12pm" or "8:30am".
+func ampmText(t time.Time, loc *time.Location) string {
+	l := t.In(loc)
+	h, suffix := l.Hour()%12, "am"
+	if l.Hour() >= 12 {
+		suffix = "pm"
+	}
+	if h == 0 {
+		h = 12
+	}
+	if l.Minute() == 0 {
+		return strconv.Itoa(h) + suffix
+	}
+	return fmt.Sprintf("%d:%02d%s", h, l.Minute(), suffix)
+}
+
+// windowText is "8am to 12pm": what the customer is told, never the start.
+func windowText(start, end time.Time, loc *time.Location) string {
+	return ampmText(start, loc) + " to " + ampmText(end, loc)
+}
+
+// oneLine keeps a typed value on one line: control characters become spaces.
+func oneLine(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s))
 }

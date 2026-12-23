@@ -35,19 +35,36 @@ func summaryText(lines []holdItem, staff string, loc *time.Location, cur string)
 		return ""
 	}
 	start, end := parseUTC(lines[0].StartsAt), parseUTC(lines[len(lines)-1].EndsAt)
+	t := start.In(loc).Format("Mon 2 Jan, 15:04") + " to " + end.In(loc).Format("15:04")
+	if staff != "" {
+		t += " with " + staff
+	}
+	return t + ". " + totalText(lines, cur)
+}
+
+// totalText is the price or the minutes of the lines, "120 GBP in total." or
+// "150 min in total.".
+func totalText(lines []holdItem, cur string) string {
+	start, end := parseUTC(lines[0].StartsAt), parseUTC(lines[len(lines)-1].EndsAt)
 	cents, priced := int64(0), true
 	for _, it := range lines {
 		cents += it.PriceCents
 		priced = priced && it.PriceCents > 0
 	}
-	t := start.In(loc).Format("Mon 2 Jan, 15:04") + " to " + end.In(loc).Format("15:04")
-	if staff != "" {
-		t += " with " + staff
-	}
 	if priced {
-		return t + ". " + plainAmount(cents, cur) + " " + strings.ToUpper(cur) + " in total."
+		return plainAmount(cents, cur) + " " + strings.ToUpper(cur) + " in total."
 	}
-	return t + ". " + minutesText(int(end.Sub(start)/time.Minute)) + " in total."
+	return minutesText(int(end.Sub(start)/time.Minute)) + " in total."
+}
+
+// holdSummary is the summary line of a hold. A visit at the customer's
+// address names the day and the arrival window, never the assigned start.
+func holdSummary(h *heldVisit, lines []holdItem, loc *time.Location, cur string) string {
+	if h.Visit == nil || len(lines) == 0 {
+		return summaryText(lines, h.StaffName, loc, cur)
+	}
+	ws, we := parseUTC(h.Visit.WindowStart), parseUTC(h.Visit.WindowEnd)
+	return ws.In(loc).Format("Mon 2 Jan") + ", arrival " + windowText(ws, we, loc) + ". " + totalText(lines, cur)
 }
 
 // pageDetails is /appointments/details?t=<hold token>: the held time, the
@@ -95,7 +112,7 @@ func pageDetails(p sdk.PageContext, set settings) sdk.PageContext {
 	paid := planPayment(h.Items, rules, set.DepositPercentDefault).paid()
 	c := map[string]any{
 		"steps": flowSteps(2, paid), "token": p.Query[qToken], "action": routePrefix + routeDetails,
-		"summary": summaryText(lines, h.StaffName, set.Loc, set.Currency),
+		"summary": holdSummary(h, lines, set.Loc, set.Currency),
 		"submit":  "Confirm booking",
 		"policy":  "I agree to the cancellation policy: please change or cancel at least " + strconv.FormatInt(set.CancelWindowHours, 10) + " hours before your visit.",
 	}

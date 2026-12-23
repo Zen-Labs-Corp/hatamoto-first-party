@@ -27,21 +27,22 @@ func travelService(t *testing.T, e *pgEnvT) {
 // same set (ISC-4). Colour: 30 + 90 + 15 + 30 minutes = 33 cells.
 func TestPGTravelHoldConfirmSameCells(t *testing.T) {
 	e := holdSalon(t)
+	withAreas(t)
 	travelService(t, e)
-	hold := postHold(t, holdForm([]string{"colour"}, "", "2027-01-15", holdSlot, raceFormToken(t)))
+	hold := postHold(t, visitForm("0", "KF1 4RD", "12 Elm Road", "", raceFormToken(t))) // the earliest start of the window: 09:00
 	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE owner_kind = 'staff' AND hold_id IS NOT NULL`); n != 33 {
 		t.Fatalf("%d person cells in the hold, want 33", n)
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE owner_kind = 'resource'`); n != 0 {
 		t.Errorf("%d room cells, want none", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE cell_start = '2027-01-15T09:30:00Z'`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE cell_start = '2027-01-15T08:30:00Z'`); n != 1 {
 		t.Error("the travel before the visit is not held")
 	}
-	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE cell_start = '2027-01-15T12:00:00Z'`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE cell_start = '2027-01-15T11:00:00Z'`); n != 1 {
 		t.Error("the travel after the visit is not held")
 	}
-	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE cells_wanted = cells_taken AND cells_wanted = 33 AND visit IS NULL`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE cells_wanted = cells_taken AND cells_wanted = 33 AND visit IS NOT NULL`); n != 1 {
 		t.Error("the hold row is not as expected")
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE items->0->>'travel' = '30'`); n != 1 {
@@ -57,7 +58,7 @@ func TestPGTravelHoldConfirmSameCells(t *testing.T) {
 		t.Error("the item does not carry the travel")
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE status = 'confirmed' AND cells_wanted = 33 AND cells_taken = 33
-      AND starts_at = '2027-01-15T10:00:00Z' AND ends_at = '2027-01-15T11:30:00Z'`); n != 1 {
+      AND starts_at = '2027-01-15T09:00:00Z' AND ends_at = '2027-01-15T10:30:00Z'`); n != 1 {
 		t.Error("the booking row is not as expected")
 	}
 	for _, q := range []string{
@@ -96,26 +97,25 @@ func TestPGTravelAtBusinessUnchanged(t *testing.T) {
 // own 30 minutes before it, so the first start offered is 12:45.
 func TestPGTravelBlocksNeighbours(t *testing.T) {
 	e := holdSalon(t)
+	withAreas(t)
 	travelService(t, e)
-	hold := postHold(t, holdForm([]string{"colour"}, "1", "2027-01-15", holdSlot, raceFormToken(t)))
+	try := func(window string) *url.URL {
+		v := visitForm(window, "KF1 4RD", "12 Elm Road", "", raceFormToken(t))
+		v.Set("staff", "1")
+		return postHold(t, v)
+	}
+	hold := try("0") // Priya, 09:00: her cells run 08:30 to 11:15 with the travel
 	if done := postDetails(t, detailsForm(hold.Query().Get("t"), nil)); done.Path != pathConfirmed {
 		t.Fatalf("details = %s", done)
 	}
-	try := func(start string) *url.URL {
-		res, err := serve(formPost(routeHold, routeHold, holdForm([]string{"colour"}, "1", "2027-01-15", start, raceFormToken(t))))
-		if err != nil || res.Status != http.StatusSeeOther {
-			t.Fatalf("%s: %d %v", start, res.Status, err)
-		}
-		u, _ := url.Parse(res.Headers["Location"])
-		return u
+	if u := try("0"); u.Path != pathDetails {
+		t.Fatalf("the next visit in the window = %s, want a hold after the travel", u)
 	}
-	for _, start := range []string{"2027-01-15T08:30:00Z", "2027-01-15T11:30:00Z", "2027-01-15T12:00:00Z", "2027-01-15T12:30:00Z"} {
-		if u := try(start); u.Path != pathSlots {
-			t.Errorf("%s was offered inside the travel: %s", start, u)
-		}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds WHERE staff_id = 1 AND starts_at = '2027-01-15T11:45:00Z'`); n != 1 {
+		t.Error("the second visit was not placed after the travel of the first (11:45)")
 	}
-	if u := try("2027-01-15T12:45:00Z"); u.Path != pathDetails {
-		t.Errorf("12:45 = %s, want a hold", u)
+	if u := try("0"); u.Path != pathSlots || u.Query().Get("step") != stepTaken {
+		t.Errorf("a full window = %s, want taken", u)
 	}
 	if n := count(t, e, `SELECT count(*) FROM (SELECT owner_id, cell_start FROM sbk_cells GROUP BY 1, 2 HAVING count(*) > 1) x`); n != 0 {
 		t.Error("overlapping cells")
