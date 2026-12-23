@@ -162,6 +162,32 @@ func TestSectionGoldens(t *testing.T) {
 	golden(t, "cart_buy_steps", renderSection(t, "cart_buy", buyFixture(t, `{"price":20,"quantity_step":2,"min_per_order":4}`, one, 0)))
 }
 
+// The notice section carries an optional one-button form, set from code only;
+// without one its output is what it always was.
+func TestSectionNoticeForm(t *testing.T) {
+	plain := renderSection(t, "cart_notice", map[string]any{"text": "Added to your cart."})
+	if plain != `<p class="cart cart-notice">Added to your cart.</p>` {
+		t.Errorf("a notice without a form changed: %q", plain)
+	}
+	tok := "0123456789abcdef0123456789abcdef"
+	html := renderSection(t, "cart_notice", map[string]any{"text": "Stop these emails?",
+		"form": map[string]any{"action": actionPrefix + routeUnsubscribe, "t": tok, "button": "Unsubscribe"}})
+	for _, want := range []string{`action="/p/cart/remind/unsubscribe"`, `<input type="hidden" name="t" value="` + tok + `">`, `<button class="cart-button" type="submit">Unsubscribe</button>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, `method="get"`) || !strings.Contains(html, `method="post"`) {
+		t.Error("the form is not a POST")
+	}
+	golden(t, "cart_notice_form", html)
+	// A value is escaped, never markup.
+	esc := renderSection(t, "cart_notice", map[string]any{"text": "x", "form": map[string]any{"action": "/p/cart/alert/confirm", "t": `"><script>`, "button": "<b>"}})
+	if strings.Contains(esc, "<script>") || strings.Contains(esc, "<b>") {
+		t.Errorf("form values are not escaped: %s", esc)
+	}
+}
+
 // optionFixture is a table product with the given options; every pair of
 // values is a variant, priced 10 + its position, the first with a compare-at.
 func optionFixture(t *testing.T, opts []option) product {
