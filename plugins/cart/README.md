@@ -11,6 +11,9 @@ The buy box with variants and live stock on product pages, the cart page with it
 - `db`: the plugin's own `plugin_cart` schema: carts, cart lines and the stock table (read only here).
 - `settings`: reads the plugin's own settings (currency, tax, Stripe keys, order texts).
 - `http.fetch`, host `api.stripe.com` only: opens and closes Stripe Checkout sessions, sends refunds and reads the refunds of a charge.
+- `media.read`: lists and checks files of private media folders for digital variants (the picker shows private files only).
+- `media.private`: mints 10-minute download links to private files after payment; no file of a private folder has a public address.
+- `redirect_hosts` `checkout.stripe.com`: checkout sends the buyer straight to Stripe's hosted payment page (also in `allowed_hosts`, as core requires; never fetched).
 - `mail.send`: the order confirmation and the notices to the owner.
 - `builder.data`: answers the page builder's `products` source (product cards).
 - `log`: one warning line when an upkeep or mail step fails (step and error code only, never a key or a body).

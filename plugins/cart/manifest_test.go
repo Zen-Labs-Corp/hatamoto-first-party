@@ -77,8 +77,9 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("%s = %v, want %v", what, got, want)
 		}
 	}
-	eq("permissions", m.Permissions, []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data"})
-	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com"})
+	eq("permissions", m.Permissions, []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"})
+	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com", "checkout.stripe.com"})
+	eq("redirect_hosts", m.RedirectHosts, []string{"checkout.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
 	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections"})
@@ -99,7 +100,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 48 {
+	if len(m.Routes) != 51 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -176,6 +177,16 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("route %d = %+v, want owner-only %s /admin/discounts", 46+i, r, method)
 		}
 	}
+	if r := m.Routes[48]; r.Method != "GET" || r.Path != "/dl/{id}" || !r.Public || len(r.Roles) != 0 {
+		t.Errorf("route 48 = %+v, want public GET /dl/{id}", r)
+	}
+	for i, a := range []struct{ method, path string }{
+		{"POST", "/admin/orders/{id}/downloads/reset"}, {"GET", "/admin/media"},
+	} {
+		if r := m.Routes[49+i]; r.Method != a.method || r.Path != a.path || r.Public || len(r.Roles) != 0 {
+			t.Errorf("route %d = %+v, want owner-only %s %s", 49+i, r, a.method, a.path)
+		}
+	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
 		t.Errorf("cron = %v", m.Cron)
@@ -186,11 +197,11 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 31 {
-		t.Errorf("settings = %v, want 31 keys", keys)
+	if len(keys) != 33 {
+		t.Errorf("settings = %v, want 33 keys", keys)
 	}
 	eq("settings", keys, []string{
-		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "feed_enabled", "hold_minutes",
+		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "download_days", "download_limit", "feed_enabled", "hold_minutes",
 		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "order_prefix", "oversell_default", "owner_email", "prices_include_tax",
 		"retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
 		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",

@@ -15,10 +15,16 @@
     "log",
     "http.fetch",
     "mail.send",
-    "builder.data"
+    "builder.data",
+    "media.read",
+    "media.private"
   ],
   "allowed_hosts": [
-    "api.stripe.com"
+    "api.stripe.com",
+    "checkout.stripe.com"
+  ],
+  "redirect_hosts": [
+    "checkout.stripe.com"
   ],
   "request_headers": [
     "stripe-signature",
@@ -447,6 +453,14 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/downloads/reset"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media"
     }
   ],
   "cron": [

@@ -734,7 +734,7 @@ func TestContractSettingsMatchFixture(t *testing.T) {
 func TestContractSafetyRules(t *testing.T) {
 	doc := readFile(t, "CONTRACT.md")
 	rows := map[string]string{}
-	for _, n := range []int{24, 25} {
+	for _, n := range []int{24, 25, 27} {
 		for _, tb := range mdTables(docSection(t, doc, n)) {
 			for _, r := range tb.rows {
 				rows[strings.ReplaceAll(r[0], "`", "")] = strings.Join(r[1:], " | ")
@@ -746,7 +746,8 @@ func TestContractSafetyRules(t *testing.T) {
 		"POST /gift-card/apply":   {"gift card guard", "gcnone"},
 		"POST /alert":             {"max_alert_pending", "email_hash", "max_alert_mails_hour", "max_recovery_mails_hour"},
 		"POST /alert/confirm":     {"a GET never confirms"},
-		"GET /dl/{id}":            {"token_hash", "counted_at", "media.sign"},
+		"GET /dl/{id}":            {"token_hash", "counted_at", "media.sign", "cart-dl:", "no-store"},
+		"GET /admin/media":        {"public_url"},
 		"gift card code":          {"Crockford base32", "80 bits"},
 		"stock_alerts columns":    {"confirm_sent_at", "never NULL"},
 		"max_gift_fails_cart":     {"cart cookie"},
@@ -759,7 +760,7 @@ func TestContractSafetyRules(t *testing.T) {
 	for name, words := range need {
 		row, ok := rows[name]
 		if !ok {
-			t.Errorf("no row %q in sections 24 or 25", name)
+			t.Errorf("no row %q in sections 24, 25 or 27", name)
 			continue
 		}
 		for _, w := range words {
