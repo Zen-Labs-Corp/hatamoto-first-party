@@ -15,6 +15,9 @@ func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 //go:wasmexport filter_render_page
 func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
 
+//go:wasmexport filter_render_head
+func filterRenderHeadExport() int32 { return guest.Run(sdk.RenderHead.Export()) }
+
 //go:wasmexport on_cron_expiry
 func onCronExpiryExport() int32 { return guest.Run(guest.CronExport("expiry")) }
 

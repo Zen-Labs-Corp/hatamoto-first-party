@@ -52,6 +52,8 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 | `page_query` key `set` | set key (slug of the folder name, `[a-z0-9-]`) | view | missing or unknown: the first set |
 | `page_query` key `photo` | file id (media UUID) inside the current set | view | the single file page; unknown: the set grid |
 | `page_query` key `view` | `2`..`n` (tile page, 120 tiles each), `favourites`, `send`, `download` | view | `favourites` and `send` by proof, `download` by deliver; anything else: first tile page |
+| `page_query` key `preview` | 64 hex, the owner preview token | view | a live preview row of the gallery opens it without the door |
+| `view` values `wrong`, `wait`, `sent` | door: wrong answer, locked for now; find: reply | view | set by the routes on their 303 answer; nothing is rendered by a route |
 | noindex | `/g/*` by the entry `no_index`; `/galleries` by a `render.head` robots meta | view | `render.page` cannot set headers, so no `X-Robots-Tag` |
 
 ## 4. Sections
@@ -139,6 +141,9 @@ Admin (roles owner and editor unless marked owner):
 | cron `expiry` | every `1h`, export `on_cron_expiry` | contract | stub by scaffold; reminders and closing by deliver |
 | cron `retention` | every `24h`, export `on_cron_retention` | contract | stub by scaffold; deletion by deliver |
 | hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view |
+| hook `render.head` | `/galleries` and `/g/*` | view | adds `<meta name="robots" content="noindex, nofollow">`; no host call |
+| manifest `render_page.full_blocks` | `true` | view | keeps the kit's find heading and intro when the plugin fills the block |
+| manifest `limits.hook_timeouts_ms` `render.page` | `2000` | view | pages make up to two db and two `media.sign` calls |
 | hook `http_handle` | routes of section 6 | scaffold | |
 
 ## 8. Settings and tables

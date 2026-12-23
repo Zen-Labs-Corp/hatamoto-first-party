@@ -18,7 +18,7 @@ var photoWord = regexp.MustCompile(`(?i)photo`)
 func neutralFiles(t *testing.T) []string {
 	t.Helper()
 	var files []string
-	for _, pat := range []string{"*.go", "migrations/*.sql", "plugin.json", "ui/*"} {
+	for _, pat := range []string{"*.go", "migrations/*.sql", "plugin.json", "ui/*", "sections/*", "assets/*", "*_test.js"} {
 		m, err := filepath.Glob(pat)
 		if err != nil {
 			t.Fatal(err)
