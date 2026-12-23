@@ -102,3 +102,10 @@ func mailErrorText(err error) string {
 	}
 	return "the mail service failed"
 }
+
+// mailRetryable is true when mail.send refused the mail before sending it:
+// mail is unavailable or the hourly limit is reached.
+func mailRetryable(err error) bool {
+	var he *sdk.HostError
+	return errors.As(err, &he) && (he.Code == sdk.ErrRateLimited || he.Code == sdk.ErrUnavailable)
+}

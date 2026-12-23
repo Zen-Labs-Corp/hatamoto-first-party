@@ -86,6 +86,9 @@ ON CONFLICT DO NOTHING`
 	// claimReviewSQL claims the one review mail of a request; rows_affected 0 means it was claimed before.
 	claimReviewSQL = `INSERT INTO review_requests (request_id, optout_hash, sent_at)
 VALUES ($1::bigint, $2::text, $3::timestamptz) ON CONFLICT DO NOTHING`
+
+	// releaseReviewSQL gives the claim back when the mail was refused before it left, so the next run retries.
+	releaseReviewSQL = `DELETE FROM review_requests WHERE request_id = $1::bigint`
 )
 
 // dueQuote is one row of the two lists.
@@ -183,7 +186,9 @@ func runFollowups(s settings, business, zone string, at, start time.Time) {
 }
 
 // runReviews sends the review mails that are due, one per finished job. The
-// mail is claimed before it is sent: a failed mail is not retried.
+// mail is claimed before it is sent. A mail the host refuses as unavailable or
+// rate limited releases its claim and is retried by the next run (the 7-day
+// window bounds it); any other failure keeps the claim and is not retried.
 func runReviews(s settings, business string, at, start time.Time) {
 	if !s.ReviewRequest || s.ReviewLink == "" {
 		return
@@ -215,6 +220,11 @@ func runReviews(s settings, business string, at, start time.Time) {
 		subject, text, htmlBody := reviewMail(d.Name, business, s.ReviewLink, optout)
 		if err := sendMail(d.Email, subject, text, htmlBody, optout+"&h="+optOutHeaderMark); err != nil {
 			logf("warn", "quotes: review mail not sent: %s", mailErrorText(err))
+			if mailRetryable(err) {
+				if err := dbExec(releaseReviewSQL, d.RequestID); err != nil {
+					logf("warn", "quotes: review claim not released")
+				}
+			}
 		}
 	}
 }

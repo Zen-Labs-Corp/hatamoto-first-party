@@ -261,3 +261,35 @@ func TestMaintainReviewUnknownOrigin(t *testing.T) {
 		t.Errorf("no warning: %v", h.logs)
 	}
 }
+
+func TestMaintainReviewMailRefusedReleasesClaim(t *testing.T) {
+	cases := []struct {
+		err     error
+		release bool
+	}{
+		{&sdk.HostError{Code: sdk.ErrRateLimited}, true},
+		{&sdk.HostError{Code: sdk.ErrUnavailable}, true},
+		{&sdk.HostError{Code: sdk.ErrInternal}, false},
+		{errors.New("boom"), false},
+	}
+	for _, c := range cases {
+		h := reviewHost(t, `{"review_link":"https://g.page/r/x"}`)
+		h.mailErr = c.err
+		if err := onCronMaintain(sdk.CronEvent{}); err != nil {
+			t.Fatal(err)
+		}
+		released := 0
+		for _, call := range h.dbCalls() {
+			if call.sql == releaseReviewSQL {
+				released++
+			}
+		}
+		want := 0
+		if c.release {
+			want = 2
+		}
+		if released != want {
+			t.Errorf("%v: released %d claims, want %d", c.err, released, want)
+		}
+	}
+}
