@@ -1,0 +1,107 @@
+{
+  "slug": "project",
+  "name": "Work",
+  "settings": {
+    "url_pattern": "/work/{slug}",
+    "archive_path": "/work",
+    "comments": {
+      "mode": "hidden"
+    }
+  },
+  "schema": {
+    "type": "object",
+    "title": "Story",
+    "description": "One wedding, portrait or commercial project, told with photos.",
+    "properties": {
+      "category": {
+        "type": "string",
+        "title": "Category",
+        "enum": [
+          "Weddings",
+          "Portraits",
+          "Commercial"
+        ],
+        "default": "Weddings"
+      },
+      "date": {
+        "type": "string",
+        "title": "Date",
+        "format": "date"
+      },
+      "location": {
+        "type": "string",
+        "title": "Location",
+        "description": "Town or area, for example Lake District.",
+        "maxLength": 120,
+        "x-hm-field": "plaintext"
+      },
+      "venue": {
+        "type": "string",
+        "title": "Venue",
+        "maxLength": 120,
+        "x-hm-field": "plaintext"
+      },
+      "story": {
+        "type": "string",
+        "title": "Story",
+        "x-hm-field": "richtext"
+      },
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "description": "Public photos only, in the order shown.",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 60
+      },
+      "vendors": {
+        "type": "array",
+        "title": "Vendors",
+        "description": "Credits shown under the story.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "maxLength": 120,
+              "x-hm-field": "plaintext"
+            },
+            "url": {
+              "type": "string",
+              "title": "Website",
+              "format": "uri",
+              "maxLength": 2048
+            }
+          }
+        },
+        "maxItems": 30
+      },
+      "consent_on_file": {
+        "type": "boolean",
+        "title": "Consent on file",
+        "description": "Owner only, never shown: the people in these photos agreed to their use.",
+        "default": false
+      },
+      "consent_date": {
+        "type": "string",
+        "title": "Consent date",
+        "description": "Owner only, never shown.",
+        "format": "date"
+      }
+    },
+    "x-hm-order": [
+      "category",
+      "date",
+      "location",
+      "venue",
+      "story",
+      "gallery",
+      "vendors",
+      "consent_on_file",
+      "consent_date"
+    ]
+  }
+}
