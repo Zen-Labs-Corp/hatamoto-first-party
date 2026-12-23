@@ -1,8 +1,8 @@
 // Shop admin page, Orders tab: the work queues, search and filters, bulk ship
 // and bulk packing slips, the order detail with parcels, timeline, staff notes
 // and tags, refund and cancel (owner), the packing slip and the CSV (owner).
-// The frame cannot print or download: slips are shown in the page (print them
-// from the browser) and the CSV in a box to copy.
+// The frame cannot print: slips are shown in the page (print them from the
+// browser). The CSV is saved through the download bridge, or shown in a box to copy.
 const OrdersTab = (() => {
   const SUBTABS = [["to_pack", "To pack"], ["partly_shipped", "Partly shipped"], ["to_collect", "To collect"], ["shipped", "Shipped"], ["not_paid", "Not paid"], ["withdrawals", "Withdrawals"], ["all", "All"]];
   const STATUS = {
@@ -16,7 +16,6 @@ const OrdersTab = (() => {
   const REMINDER = { waiting: "reminder due", queued: "reminder queued", sent: "reminder sent", unsubscribed: "unsubscribed" };
   const FILTER_STATUSES = ["paid", "paid_short", "partly_shipped", "shipped", "ready", "collected", "refunded", "cancelled", "pending"];
   const CAN_SHIP = ["paid", "paid_short", "partly_shipped"];
-  const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. The page cannot download a file.";
   const PRINT_HINT = "Print this page from your browser (Ctrl+P or \u2318P). Only the slip is printed.";
 
   const panel = () => $("#panel-orders");
@@ -560,23 +559,10 @@ const OrdersTab = (() => {
     return out;
   }
 
-  // csv fetches the order list as text into a box to copy (owner).
+  // csv saves the order list as a file (owner).
   async function csv() {
     if (!isOwner()) return;
-    const res = await run(async () => {
-      const r = await hatamoto.route("GET", "/admin/orders.csv", null);
-      if (r.status >= 400) {
-        let msg = `HTTP ${r.status}`;
-        try { msg = JSON.parse(r.body || "{}").error || msg; } catch { /* not JSON */ }
-        throw new Error(msg);
-      }
-      return r;
-    });
-    if (!res) return;
-    const box = el("textarea", { readOnly: true, rows: 8, value: res.body || "" });
-    box.addEventListener("click", () => box.select());
-    extraBox.replaceChildren(el("div", { className: "panel-box" }, p(CSV_HINT, "muted"), box));
-    say("Orders ready to copy.");
+    await downloadCSV("/admin/orders.csv", {}, extraBox);
   }
 
   return { open };

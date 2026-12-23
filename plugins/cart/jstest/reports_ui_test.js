@@ -16,14 +16,14 @@ const REPORT = {
   gift_card_owed: 115000, stock_value: { value: 250000, missing_cost: 3 }, other_currency_orders: 0,
 };
 
-async function boot(role, answer) {
+async function boot(role, answer, download) {
   const gets = [];
   const respond = (method, p, body, query) => {
     if (method === "GET" && p === "/admin/reports") { gets.push(query || {}); return answer ? answer(query || {}) : reply(200, { ...REPORT, ...(query && query.from ? { from: query.from, to: query.to } : {}) }); }
     if (method === "GET" && p === "/admin/reports.csv") { gets.push({ csv: query }); return { status: 200, body: "date,orders\n2026-03-15,2\n" }; }
     return reply(404, { error: "not found" });
   };
-  const ctx = await load({ files: ["common.js", "reports.js", "app.js"], status: { role }, respond });
+  const ctx = await load({ files: ["common.js", "reports.js", "app.js"], status: { role }, respond, download });
   ctx.gets = gets;
   return ctx;
 }
@@ -103,6 +103,15 @@ const panel = (ctx) => ctx.els["#panel-reports"];
   buttons(panel(ctx), "Download CSV")[0].handlers.click();
   await settle();
   same(asked, [{ path: "/admin/reports.csv", query: { from: "2026-01-01", to: "2026-01-31" } }]);
+
+  // a bridge refusal shows the message and no box
+  ctx = await boot("owner", null, () => ({ ok: false }));
+  await ctx.get("ReportsTab.open()");
+  buttons(panel(ctx), "Download CSV")[0].handlers.click();
+  await settle();
+  assert.match(ctx.notice().textContent, /could not be downloaded/);
+  assert.equal(find(panel(ctx), (n) => n.tag === "textarea").length, 0);
+  assert.equal(ctx.downloads.length, 1);
 
   // a host without the site time zone says so
   ctx = await boot("owner", () => reply(200, { ...REPORT, tz_fallback: true, time_zone: "UTC" }));

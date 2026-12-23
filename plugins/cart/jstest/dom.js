@@ -59,9 +59,10 @@ const reply = (status, obj) => ({ status, body: JSON.stringify(obj) });
 
 const STATUS = { ok: true, role: "owner", currency: "GBP", order_prefix: "HL-", test_mode: false, stripe_ready: true, owner_email_set: true, low_stock_threshold: 3, low_stock_hour: "08:00", time_zone: "UTC" };
 
-// load runs the files; respond(method, path, body, query) returns {status, body}.
+// load runs the files; a `download` function installs hatamoto.download (the SDK 0.32 bridge) and
+// `downloads` lists its calls; respond(method, path, body, query) returns {status, body}.
 // /admin/status is answered here from `status` (merged over STATUS); status: null leaves it to respond.
-async function load({ files = ["common.js", "app.js"], status = {}, respond = () => reply(404, { error: "not found" }), start = true } = {}) {
+async function load({ download, files = ["common.js", "app.js"], status = {}, respond = () => reply(404, { error: "not found" }), start = true } = {}) {
   const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
   const routes = [];
   const timers = [];
@@ -76,11 +77,13 @@ async function load({ files = ["common.js", "app.js"], status = {}, respond = ()
       return respond(method, p, body, query);
     },
   };
+  const downloads = [];
+  if (typeof download === "function") hatamoto.download = async (a) => { downloads.push(a); return download(a); };
   const ctx = vm.createContext({ document, hatamoto, setTimeout: (fn) => timers.push(fn), Date: FakeDate });
   for (const f of files) vm.runInContext(fs.readFileSync(path.join(UI, f), "utf8"), ctx, { filename: f });
   const get = (expr) => vm.runInContext(expr, ctx);
   if (start) await get("started");
-  return { els, routes, timers, get, tick: (ms) => { clock += ms; }, notice: () => els["#notice"] };
+  return { els, routes, downloads, timers, get, tick: (ms) => { clock += ms; }, notice: () => els["#notice"] };
 }
 
 // settle lets pending promise chains of the page run.

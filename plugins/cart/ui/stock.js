@@ -11,6 +11,7 @@ const StockTab = (() => {
   const panel = () => $("#panel-stock");
   // moveCache holds the moves of a product (GET /admin/products/{id}) once read.
   const moveCache = new Map();
+  let csvBox = el("div");
 
   async function open() {
     const data = await run(() => api("GET", "/admin/stock"));
@@ -20,7 +21,9 @@ const StockTab = (() => {
     const body = el("tbody");
     moveCache.clear();
     for (const r of data.rows || []) body.append(...row(r));
-    const out = [head];
+    csvBox = el("div"); // the copy box of a host without downloads opens here
+    if (isOwner()) head.append(button("Download CSV", () => downloadCSV("/admin/stock.csv", {}, csvBox)));
+    const out = [head, csvBox];
     if (!(data.rows || []).length) out.push(p("No products yet. Add them in Content.", "muted"));
     else {
       out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...HEADS.map((h) => th(h, h === "In carts" ? "num" : "")))), body)));

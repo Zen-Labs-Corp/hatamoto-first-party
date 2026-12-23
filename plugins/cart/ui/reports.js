@@ -4,7 +4,6 @@
 const ReportsTab = (() => {
   const RANGES = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last 12 months"], ["custom", "Custom"]];
   const DAY_BARS_MAX = 92;
-  const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. This page cannot download a file here.";
 
   const panel = () => $("#panel-reports");
   let range = "30";
@@ -55,28 +54,8 @@ const ReportsTab = (() => {
     return row;
   }
 
-  // download hands the CSV to the download bridge, or shows it to copy when the host has none.
-  async function download(rep) {
-    const q = { from: rep.from, to: rep.to };
-    if (typeof hatamoto.download === "function") {
-      const res = await run(() => hatamoto.download({ path: "/admin/reports.csv", query: q }));
-      if (res && res.ok === false) say("The download was refused. Try again.", true);
-      return;
-    }
-    const res = await run(async () => {
-      const r = await hatamoto.route("GET", "/admin/reports.csv", null, q);
-      if (r.status >= 400) {
-        let msg = `HTTP ${r.status}`;
-        try { msg = JSON.parse(r.body || "{}").error || msg; } catch { /* not JSON */ }
-        throw new Error(msg);
-      }
-      return r;
-    });
-    if (!res) return;
-    const box = el("textarea", { readOnly: true, rows: 8, value: res.body || "" });
-    box.addEventListener("click", () => box.select());
-    csvBox.replaceChildren(el("div", { className: "panel-box" }, p(CSV_HINT, "muted"), box));
-    say("Report ready to copy.");
+  function download(rep) {
+    return downloadCSV("/admin/reports.csv", { from: rep.from, to: rep.to }, csvBox);
   }
 
   function figure(label, value) {
