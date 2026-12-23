@@ -541,7 +541,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), so `015` is the next free number; cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), so `016` is the next free number; cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -612,6 +612,9 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `014_reports.sql` | `refunds.created_at`, `import_items`, `orders_paid`, `refunds_created` | 0.3 | cart-reports-import | |
 | `import_items` columns | `slug`, `import_id`, `source`, `batch`, `position`, `name`, `entry`, `options`, `variants`, `state`, `product_id`, `created_at`, `queued_at`, `applied_at` | 0.3 | cart-reports-import | a checked product import waiting for its entry (`state` staged, queued when its batch is offered to a run for a slug that names no product, applied after a changeset publish, dropped when the slug already named a product or, after a changeset publish that applied an item of its batch, still named none; a queued item otherwise expires after 7 days); deleted by `maintain` 30 days after `created_at` |
 | `refunds.created_at` | timestamptz | 0.3 | cart-reports-import | backfilled from `order_events`, approximate for older orders with several refunds; new rows take the database time |
+| `015_feed_copy.sql` | `feed_state`, `feed_parts` | 0.3 | cart-discovery | cart 0.3.1 |
+| `feed_state` columns | `id`, `build`, `head`, `parts`, `settings_key`, `built_at`, `stale`, `gen`, `claimed_at` | 0.3 | cart-discovery | a single row with `id` 1, the stored copy of the public feed, never the source of truth; one builder at a time through `claimed_at`, a claim older than 30 seconds is taken over; `stale` is set with the collection stale mark and `gen` rises with it, so a build that began before a mark leaves the copy stale; a copy older than 60 minutes or built under other feed settings is rebuilt; `build` 0 means no copy yet and `head` is empty when there is no site address |
+| `feed_parts` columns | `build`, `n`, `body` | 0.3 | cart-discovery | the items of one build in order, at most 128 KiB per part, cut at item boundaries; the parts of older builds are deleted at the next build |
 | `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |

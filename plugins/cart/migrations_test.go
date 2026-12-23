@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 14 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" || files[13] != "migrations/014_reports.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql, 013_reminders.sql and 014_reports.sql", files)
+	if len(files) != 15 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" || files[13] != "migrations/014_reports.sql" || files[14] != "migrations/015_feed_copy.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql, 013_reminders.sql, 014_reports.sql and 015_feed_copy.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -391,6 +391,25 @@ func TestCollectionsMigrationAdditive(t *testing.T) {
 	for _, no := range []string{"drop", "rename", "alter column", "delete", "update", "truncate", "insert"} {
 		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
 			t.Errorf("006_collections.sql must stay additive: found %q", no)
+		}
+	}
+}
+
+func TestFeedCopyMigration(t *testing.T) {
+	raw, err := os.ReadFile("migrations/015_feed_copy.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"CREATE TABLE feed_state", "CREATE TABLE feed_parts"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("015_feed_copy.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"function", "trigger", "extension", "grant", "drop", "rename", "alter"} {
+		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
+			t.Errorf("015_feed_copy.sql must stay plain tables: found %q", no)
 		}
 	}
 }
