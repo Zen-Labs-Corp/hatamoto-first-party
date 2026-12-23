@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,7 +12,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -22,40 +20,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"hatamoto.dev/sdk"
 )
-
-func jsonInto(raw string, out any) error { return json.Unmarshal([]byte(raw), out) }
-
-// sealFake answers data.seal and data.open for the fake hosts. A sealed value
-// opens only with the context it was sealed with. It is safe for concurrent use.
-type sealFake struct {
-	mu     sync.Mutex
-	sealed map[string][2]string // sealed text -> context, plaintext
-}
-
-func (s *sealFake) handle(fn string, args, out any) (ok bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch fn {
-	case sdk.FnDataSeal:
-		a := args.(sdk.DataSealArgs)
-		sum := sha256.Sum256([]byte(a.Context + "\x00" + a.Plaintext))
-		text := "fake-seal:" + hex.EncodeToString(sum[:])[:40]
-		if s.sealed == nil {
-			s.sealed = map[string][2]string{}
-		}
-		s.sealed[text] = [2]string{a.Context, a.Plaintext}
-		return true, jsonInto(`{"sealed":"`+text+`"}`, out)
-	case sdk.FnDataOpen:
-		a := args.(sdk.DataOpenArgs)
-		e, found := s.sealed[a.Sealed]
-		if !found || e[0] != a.Context {
-			return true, &sdk.HostError{Code: sdk.ErrUnavailable, Message: "cannot open"}
-		}
-		b, _ := json.Marshal(sdk.DataOpenResult{Plaintext: e[1]})
-		return true, jsonInto(string(b), out)
-	}
-	return false, nil
-}
 
 // Real-Postgres tests run against the database named by PTI_TEST_DATABASE_URL
 // and skip when it is unset. The role must be NOSUPERUSER NOCREATEROLE with
