@@ -132,6 +132,17 @@ func mailSampleDoc(name string, f flow) (mailDoc, error) {
 		low := []lowRow{{Product: "sample", Variant: "blue", Left: 2}}
 		names := map[string]listedProduct{"sample": {Name: "Sample product", Variants: []variant{{Key: "blue", Label: "Blue"}}}}
 		d = lowStockDoc(f, low, names)
+	case mailOwnerGiftAlarm:
+		vars.Order, vars.Name = "", ""
+		d = giftAlarmDoc()
+	case mailGiftCardSent:
+		vars.Order = ""
+		// The sample code is not a card.
+		d = giftSentDoc(f, mintedCard{Initial: 5000, Currency: f.Currency, Message: "Enjoy!"}, "K7QM-2XRP-9WDA-4HTE", o.Name)
+	case mailGiftCardReceipt:
+		at := now().UTC()
+		o.SoldCards = []soldCard{{Pos: 1, Initial: 5000, RecipientEmail: "friend@example.com", SendAt: at.Add(24 * time.Hour)}, {Pos: 2, Initial: 2500, SendAt: at}}
+		d = giftReceiptDoc(o, ref)
 	case mailOrdersLookup:
 		vars.Order, vars.Name = "", ""
 		origin := siteOrigin()

@@ -69,25 +69,34 @@ func giftSentMail(orderID int64, detail string) (outMail, bool, error) {
 	if !validEmail(to) {
 		return outMail{}, false, nil
 	}
-	from := buyer
-	if from == "" {
-		from = shopLabel(f)
-	}
-	d := mailDoc{Subject: "A gift card from " + from, To: to}
-	d.Lead = []string{"You have a gift card from " + from + "."}
-	if msg := plainText(c.Message, true); msg != "" {
-		d.Lead = append(d.Lead, msg)
-	}
-	d.Rows = [][2]string{{"Amount", cartmath.Full(c.Initial, c.Currency)}, {"Code", giftGroups(code)}}
-	valid := "No expiry."
-	if c.ExpiresAt != nil {
-		valid = "Valid until " + c.ExpiresAt.UTC().Format("2 January 2006") + "."
-	}
-	d.After = []string{valid, "Check the balance at " + pathGiftCard + "."}
+	d := giftSentDoc(f, *c, giftGroups(code), buyer)
+	d.To = to
 	t, err := loadMailText(mailGiftCardSent)
 	if err != nil {
 		return outMail{}, false, err
 	}
 	d = t.apply(d, mailVars{Name: buyer, Shop: shopLabel(f)})
 	return d.out()
+}
+
+// giftSentDoc is the mail of a gift card: who it is from, the amount, the code
+// as shown to the recipient, the message and the validity. buyer is the
+// sender's name, "" for the shop. It makes no host call.
+func giftSentDoc(f flow, c mintedCard, shown, buyer string) mailDoc {
+	from := buyer
+	if from == "" {
+		from = shopLabel(f)
+	}
+	d := mailDoc{Subject: "A gift card from " + from}
+	d.Lead = []string{"You have a gift card from " + from + "."}
+	if msg := plainText(c.Message, true); msg != "" {
+		d.Lead = append(d.Lead, msg)
+	}
+	d.Rows = [][2]string{{"Amount", cartmath.Full(c.Initial, c.Currency)}, {"Code", shown}}
+	valid := "No expiry."
+	if c.ExpiresAt != nil {
+		valid = "Valid until " + c.ExpiresAt.UTC().Format("2 January 2006") + "."
+	}
+	d.After = []string{valid, "Check the balance at " + pathGiftCard + "."}
+	return d
 }

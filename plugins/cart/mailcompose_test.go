@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -155,8 +157,8 @@ func TestShopLabel(t *testing.T) {
 }
 
 func TestMailInfos(t *testing.T) {
-	if len(mailInfos) != 15 {
-		t.Fatalf("%d emails, want 15", len(mailInfos))
+	if len(mailInfos) != 18 {
+		t.Fatalf("%d emails, want 18", len(mailInfos))
 	}
 	if i, ok := mailInfoOf(mailOwnerLowStock); !ok || i.To != "owner" {
 		t.Errorf("owner_low_stock = %v %v", i, ok)
@@ -372,5 +374,66 @@ func TestMailConfirmedDigitalHasNoDeliveryRow(t *testing.T) {
 	}
 	if !strings.Contains(m.Text, "Paid: ") {
 		t.Errorf("the paid row is gone: %q", m.Text)
+	}
+}
+
+func TestOrderRowsWithAGiftCard(t *testing.T) {
+	paid := int64(1295)
+	o := &orderView{Currency: "GBP", Method: methodDigital, Total: 3295, PaidAmount: &paid, GiftcardTotal: 2000, GiftLast4: "CDEF",
+		Lines: []orderLine{{Name: "Tea", Unit: 3295, Qty: 1}}}
+	rows := orderRows(o)
+	last := rows[len(rows)-2:]
+	if last[0] != [2]string{"Gift card \u2022\u2022\u2022\u2022CDEF", "-£20.00"} || last[1] != [2]string{"Paid by card (Stripe)", "£12.95"} {
+		t.Errorf("rows = %v", rows)
+	}
+	zero := int64(0)
+	o.GiftcardTotal, o.PaidAmount = 3295, &zero
+	rows = orderRows(o)
+	if got := rows[len(rows)-1]; got != [2]string{"Gift card \u2022\u2022\u2022\u2022CDEF", "-£32.95"} {
+		t.Errorf("a full cover ends with %v", got)
+	}
+	o.GiftcardTotal = 0
+	if got := orderRows(o)[len(orderRows(o))-1]; got[0] != "Paid" {
+		t.Errorf("an order without a card ends with %v", got)
+	}
+}
+
+func TestGiftReceiptMail(t *testing.T) {
+	sold := `[{"id":4,"pos":1,"initial":5000,"balance":5000,"recipient_email":"ann@example.com","send_at":"2027-02-01T09:00:00Z"},{"id":5,"pos":1,"initial":5000,"balance":5000,"recipient_email":"ann@example.com","send_at":"2027-02-01T09:00:00Z"}]`
+	var raw map[string]any
+	_ = json.Unmarshal([]byte(orderJSON(map[string]any{"email": "sam@example.com"})), &raw)
+	raw["sold_cards"] = json.RawMessage(sold)
+	b, _ := json.Marshal(raw)
+	h := newMailHost(t, string(b), queuedMail{ID: 5, Kind: mailGiftCardReceipt, OrderID: 7})
+	if err := drainMail(never, 10); err != nil || len(h.mails) != 1 {
+		t.Fatalf("%d mails, err %v", len(h.mails), err)
+	}
+	text := fmt.Sprint(h.mails[0])
+	for _, w := range []string{"Your gift cards", "Gift card for ann@example.com, sends 1 Feb 2027", "£50.00"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("receipt lacks %q: %s", w, text)
+		}
+	}
+	if groupedCode.MatchString(text) {
+		t.Error("the receipt carries a code")
+	}
+	// An order that sold no card has no receipt to send.
+	h = newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}), queuedMail{ID: 5, Kind: mailGiftCardReceipt, OrderID: 7})
+	if err := drainMail(never, 10); err != nil || len(h.mails) != 0 {
+		t.Errorf("%d mails, err %v", len(h.mails), err)
+	}
+}
+
+func TestGiftAlarmMail(t *testing.T) {
+	h := newMailHost(t, "null", queuedMail{ID: 5, Kind: mailOwnerGiftAlarm, Dedupe: "owner_gift_card_alarm:0:2027-01-01T12"})
+	if err := drainMail(never, 10); err != nil || len(h.mails) != 1 {
+		t.Fatalf("%d mails, err %v", len(h.mails), err)
+	}
+	text := fmt.Sprint(h.mails[0])
+	if !strings.Contains(text, "Many wrong gift card codes were tried in the last hour.") || groupedCode.MatchString(text) || hasLink(text) {
+		t.Errorf("alarm = %s", text)
+	}
+	if len(h.eventCalls()) != 0 {
+		t.Error("an owner alarm wrote an order event")
 	}
 }
