@@ -1,7 +1,7 @@
-// Shop admin page: Orders, Customers, Stock, Products, Collections, Delivery, Tax and Emails. The tab modules
-// (orders.js, customers.js, stock.js, products.js, collections.js, delivery.js, tax.js, emails.js) and the helpers
+// Shop admin page: Orders, Customers, Stock, Products, Collections, Discounts, Delivery, Tax and Emails. The tab modules
+// (orders.js, customers.js, stock.js, products.js, collections.js, discounts.js, delivery.js, tax.js, emails.js) and the helpers
 // (common.js) are plain scripts that share this page's globals.
-const TABS = ["orders", "customers", "stock", "products", "collections", "delivery", "tax", "emails"];
+const TABS = ["orders", "customers", "stock", "products", "collections", "discounts", "delivery", "tax", "emails"];
 
 const OPENERS = {
   orders: () => (typeof OrdersTab !== "undefined" ? OrdersTab.open() : soon("orders")),
@@ -9,6 +9,7 @@ const OPENERS = {
   stock: () => (typeof StockTab !== "undefined" ? StockTab.open() : soon("stock")),
   products: () => (typeof ProductsTab !== "undefined" ? ProductsTab.open() : soon("products")),
   collections: () => (typeof CollectionsTab !== "undefined" ? CollectionsTab.open() : soon("collections")),
+  discounts: () => (typeof DiscountsTab !== "undefined" ? DiscountsTab.open() : soon("discounts")),
   delivery: () => (typeof DeliveryTab !== "undefined" ? DeliveryTab.open() : soon("delivery")),
   tax: () => (typeof TaxTab !== "undefined" ? TaxTab.open() : soon("tax")),
   emails: () => (typeof EmailsTab !== "undefined" ? EmailsTab.open() : soon("emails")),
@@ -38,6 +39,7 @@ const started = hatamoto.ready.then(async () => {
     return;
   }
   $("#mode").hidden = !state.status.test_mode;
+  $("#tab-discounts").hidden = !isOwner();
   $("#tab-tax").hidden = !isOwner();
   $("#tab-emails").hidden = !isOwner();
   if (!isOwner()) $("#owner-warning").textContent = "No owner email is set, so the shop gets no new-order or low-stock emails. Ask the shop owner to set one in Settings.";
