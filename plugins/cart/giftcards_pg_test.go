@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -188,5 +190,122 @@ func TestPGPaidShortActivatesGiftCards(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM gift_card_moves`); n != 2 {
 		t.Errorf("moves after a replay = %d, want 2", n)
+	}
+}
+
+// seedStaffCard inserts a staff issued card with a minted code; extra sets
+// the columns the case changes (a SQL fragment after the code hash).
+func seedStaffCard(t *testing.T, e *pgEnvT, code string, balance int64, currency, extra string) {
+	t.Helper()
+	seed(t, e, `INSERT INTO gift_cards (code_hash, last4, initial, balance, currency, actor, send_at, created_at)
+		VALUES ($1, $2, 5000, $3, $4, 'owner', '2027-01-01T00:00:00Z', '2027-01-01T00:00:00Z')`,
+		giftHash(code), giftLast4(code), balance, currency)
+	if extra != "" {
+		seed(t, e, `UPDATE gift_cards SET `+extra+` WHERE code_hash = $1`, giftHash(code))
+	}
+}
+
+func TestPGFindLiveCard(t *testing.T) {
+	e := openPG(t)
+	seedStaffCard(t, e, "0000000000000001", 3750, "GBP", "")
+	seedStaffCard(t, e, "0000000000000002", 3750, "GBP", "expires_at = '2027-01-01T11:59:59Z'")
+	seedStaffCard(t, e, "0000000000000003", 3750, "GBP", "disabled_at = '2027-01-01T00:00:00Z'")
+	seedStaffCard(t, e, "0000000000000004", 0, "GBP", "")
+	seedStaffCard(t, e, "0000000000000005", 3750, "EUR", "")
+	seedStaffCard(t, e, "0000000000000006", 3750, "GBP", "expires_at = '2027-01-01T12:00:01Z'")
+	c, err := findLiveCard(giftHash("0000000000000001"), "GBP")
+	if err != nil || c == nil || c.Balance != 3750 || c.Last4 != "0001" || c.ExpiresAt != nil {
+		t.Fatalf("live card = %+v, %v", c, err)
+	}
+	if c, err := findLiveCard(giftHash("0000000000000006"), "GBP"); err != nil || c == nil || c.ExpiresAt == nil {
+		t.Errorf("a card that expires later is live: %+v, %v", c, err)
+	}
+	for _, code := range []string{"0000000000000002", "0000000000000003", "0000000000000004", "0000000000000005", "0000000000000099"} {
+		if c, err := findLiveCard(giftHash(code), "GBP"); err != nil || c != nil {
+			t.Errorf("%s: card = %+v, %v, want none", code, c, err)
+		}
+	}
+}
+
+func TestPGGiftGuardBlocksAfterFiveFailures(t *testing.T) {
+	e := openPG(t)
+	for i := range maxGiftFailsCart {
+		if blocked, err := giftBlocked("cart:" + liveID); err != nil || blocked {
+			t.Fatalf("blocked before failure %d: %v, %v", i+1, blocked, err)
+		}
+		if c, err := checkCard("0000-0000-0000-0099", liveID, "GBP"); c != nil || err != nil {
+			t.Fatalf("card = %v, %v", c, err)
+		}
+	}
+	if blocked, err := giftBlocked("cart:" + liveID); err != nil || !blocked {
+		t.Fatalf("blocked = %v, %v after 5 failures", blocked, err)
+	}
+	seedStaffCard(t, e, "0000000000000001", 3750, "GBP", "")
+	if c, err := checkCard("0000-0000-0000-0001", liveID, "GBP"); c != nil || err != nil {
+		t.Errorf("a blocked cart found a card: %v, %v", c, err)
+	}
+	if n := count(t, e, `SELECT n FROM gift_card_fails WHERE scope = 'cart:' || $1`, liveID); n != maxGiftFailsCart {
+		t.Errorf("cart count = %d, a blocked request must not be counted", n)
+	}
+	if n := count(t, e, `SELECT n FROM gift_card_fails WHERE scope = 'all'`); n != maxGiftFailsCart {
+		t.Errorf("site count = %d", n)
+	}
+	other := strings.Repeat("a", 32)
+	if c, err := checkCard("0000-0000-0000-0001", other, "GBP"); err != nil || c == nil {
+		t.Errorf("another cart is not blocked: %v, %v", c, err)
+	}
+}
+
+// The failure past the site threshold queues one alarm for the hour and does
+// not block anybody; the next hour can alarm again.
+func TestPGGiftGuardAlarmOncePerHour(t *testing.T) {
+	e := openPG(t)
+	orig := now
+	t.Cleanup(func() { now = orig })
+	alarms := func() int64 {
+		return count(t, e, `SELECT count(*) FROM mail_queue WHERE kind = 'owner_gift_card_alarm' AND order_id = 0`)
+	}
+	for i := 1; i <= maxGiftFailsAll+3; i++ {
+		if err := giftFail(""); err != nil {
+			t.Fatal(err)
+		}
+		if want := int64(0); i <= maxGiftFailsAll && alarms() != want {
+			t.Fatalf("alarm queued at failure %d", i)
+		}
+		if i == maxGiftFailsAll+1 && alarms() != 1 {
+			t.Fatalf("alarms = %d at the 201st failure, want 1", alarms())
+		}
+	}
+	if alarms() != 1 {
+		t.Errorf("alarms = %d, want one per hour", alarms())
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE dedupe = 'owner_gift_card_alarm:0:' || $1::text`, strconv.FormatInt(giftHour().Unix(), 10)); n != 1 {
+		t.Errorf("dedupe key does not carry the hour")
+	}
+	now = func() time.Time { return orig().Add(time.Hour) }
+	for range maxGiftFailsAll + 1 {
+		if err := giftFail(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if alarms() != 2 {
+		t.Errorf("alarms = %d after the next hour, want 2", alarms())
+	}
+	if c, err := checkCard("0000-0000-0000-0099", strings.Repeat("b", 32), "GBP"); c != nil || err != nil {
+		t.Errorf("a site over the threshold still answers: %v, %v", c, err)
+	}
+}
+
+func TestPGPruneGiftFails(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO gift_card_fails (scope, hour, n) VALUES ('old', '2027-01-01T09:00:00Z', 1), ('new', '2027-01-01T11:00:00Z', 1)`)
+	if err := pruneGiftFails(); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_fails WHERE scope = 'old'`); n != 0 {
+		t.Error("a 3 hour old counter is kept")
+	}
+	if n := count(t, e, `SELECT count(*) FROM gift_card_fails WHERE scope = 'new'`); n != 1 {
+		t.Error("a 1 hour old counter is gone")
 	}
 }

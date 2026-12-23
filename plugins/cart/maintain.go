@@ -48,6 +48,9 @@ func maintain(budget time.Duration) {
 	if err := pruneLimits(); err != nil {
 		logStep("limits", err)
 	}
+	if err := pruneGiftFails(); err != nil {
+		logStep("gift fails", err)
+	}
 	if err := refreshStale(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("collections", err)
 	}
