@@ -1,7 +1,10 @@
 package main
 
 import (
+	"maps"
 	"strconv"
+
+	"hatamoto.dev/sdk"
 )
 
 // The checkout reminder: one mail per cart, only to a buyer who ticked the box,
@@ -56,6 +59,15 @@ SELECT coalesce((SELECT jsonb_build_object('id', u.id, 'order_id', u.order_id, '
 	// sqlUnclaimReminder undoes a claim whose mail the host did not take.
 	// $1 reminder id.
 	sqlUnclaimReminder = `UPDATE reminders SET token_hash = NULL, sent_at = NULL WHERE id = $1`
+
+	// sqlRestoreCart answers the cart id of a reminder link, or null: the token
+	// was sent within the last 7 days, the cart still exists and no checkout
+	// started from it since the send. A read only: opening the link again sets
+	// the same cookie again, so a link scanner that opened it first uses nothing
+	// up. $1 token hash, $2 now.
+	sqlRestoreCart = `SELECT coalesce((SELECT to_jsonb(r.cart_id) FROM reminders r JOIN carts c ON c.id = r.cart_id
+  WHERE r.token_hash = $1 AND r.sent_at > $2::timestamptz - interval '7 days'
+    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.cart_id = r.cart_id AND o.created_at > r.sent_at)), 'null'::jsonb)`
 )
 
 // claimedReminder is what sqlClaimReminder answers.
@@ -157,4 +169,26 @@ func sendReminders(f flow, b *recoveryBudget, over func() bool) {
 			logLine("cart reminder failed: " + hostCode(err))
 		}
 	}
+}
+
+// restoreCart handles /cart?t=<token> of the reminder mail: a token that
+// matches puts the reminder's cart in the cart cookie, and the page renders it
+// as usual (prices are read live, stock is held again at checkout). Anything
+// else, an error included, leaves the page as it was.
+func restoreCart(p sdk.PageContext) sdk.PageContext {
+	token := p.Query[qT]
+	if !validToken(token) {
+		return p
+	}
+	var id *string
+	if err := dbJSON(sqlRestoreCart, &id, tokenHash(token), stamp(now())); err != nil || id == nil || !validCartID(*id) {
+		return p
+	}
+	p.Cookies = maps.Clone(p.Cookies)
+	if p.Cookies == nil {
+		p.Cookies = map[string]string{}
+	}
+	p.Cookies[cookieCart] = *id
+	p.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cartCookie(*id))
+	return p
 }

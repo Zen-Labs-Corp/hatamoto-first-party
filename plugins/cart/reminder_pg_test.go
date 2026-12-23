@@ -281,3 +281,53 @@ func TestPGUnsubscribeStampsOnlyTheTokenRow(t *testing.T) {
 		t.Errorf("other alerts = %d", n)
 	}
 }
+
+func TestPGRestoreCartConditions(t *testing.T) {
+	restore := func(token string) *string {
+		var id *string
+		if err := dbJSON(sqlRestoreCart, &id, tokenHash(token), stamp(now())); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	e := reminderSetup(t)
+	id, o := expiredOrder(t, e, "sam@example.test")
+	queued(t, e, 60)
+	seed(t, e, `UPDATE orders SET created_at = $1::timestamptz - interval '20 days'`, stamp(now()))
+	seed(t, e, `UPDATE reminders SET token_hash = $1, sent_at = $2::timestamptz - interval '1 day'`, tokenHash("tok"), stamp(now()))
+	if got := restore("tok"); got == nil || *got != o.CartID {
+		t.Fatalf("restore = %v, want %s", got, o.CartID)
+	}
+	if got := restore("tok"); got == nil {
+		t.Error("opening the link twice used it up")
+	}
+	if got := restore("other"); got != nil {
+		t.Errorf("an unknown token restored %v", *got)
+	}
+	// Past 7 days of the send.
+	seed(t, e, `UPDATE reminders SET sent_at = $1::timestamptz - interval '8 days'`, stamp(now()))
+	if got := restore("tok"); got != nil {
+		t.Error("an expired link restored")
+	}
+	// A checkout that started after the send ends the link.
+	seed(t, e, `UPDATE reminders SET sent_at = $1::timestamptz - interval '1 day'`, stamp(now()))
+	seed(t, e, `UPDATE orders SET created_at = $2::timestamptz WHERE id = $1`, id, stamp(now()))
+	if got := restore("tok"); got != nil {
+		t.Error("a link restored after a checkout started")
+	}
+	seed(t, e, `UPDATE orders SET created_at = $2::timestamptz - interval '3 days' WHERE id = $1`, id, stamp(now()))
+	if got := restore("tok"); got == nil {
+		t.Fatal("not restorable again")
+	}
+	// An unsent row has no token: the null hash never matches.
+	seed(t, e, `UPDATE reminders SET sent_at = NULL, token_hash = NULL`)
+	if got := restore("tok"); got != nil {
+		t.Error("an unsent row restored")
+	}
+	// A pruned cart takes its row along.
+	seed(t, e, `UPDATE reminders SET sent_at = $1::timestamptz, token_hash = $2`, stamp(now()), tokenHash("tok"))
+	seed(t, e, `DELETE FROM carts`)
+	if got := restore("tok"); got != nil {
+		t.Error("a pruned cart restored")
+	}
+}
