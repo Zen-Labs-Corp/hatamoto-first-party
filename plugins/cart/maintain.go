@@ -51,10 +51,31 @@ func maintain(budget time.Duration) {
 	if err := pruneGiftFails(); err != nil {
 		logStep("gift fails", err)
 	}
+	if err := pruneRecovery(); err != nil {
+		logStep("recovery", err)
+	}
 	if err := refreshStale(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("collections", err)
 	}
 }
+
+// sqlPruneRecovery deletes the reminder and alert rows that are done, at $1
+// (now): reminders and confirmed alerts 12 months after the send or the
+// unsubscribe, unsent reminders 7 days after the tick, alerts never confirmed 7
+// days after they were made, and alerts still waiting for their confirm mail
+// after a day (deleted unsent). GREATEST skips a NULL, so it is the later of the
+// two stamps that are set.
+const sqlPruneRecovery = `WITH r AS (
+  DELETE FROM reminders WHERE GREATEST(sent_at, unsubscribed_at) < $1::timestamptz - interval '12 months'
+    OR (sent_at IS NULL AND unsubscribed_at IS NULL AND consent_at < $1::timestamptz - interval '7 days')
+  RETURNING 1
+)
+DELETE FROM stock_alerts WHERE (consent_at IS NOT NULL AND GREATEST(sent_at, unsubscribed_at) < $1::timestamptz - interval '12 months')
+  OR (consent_at IS NULL AND created_at < $1::timestamptz - interval '7 days')
+  OR (confirm_sent_at IS NULL AND created_at < $1::timestamptz - interval '1 day')`
+
+// pruneRecovery deletes the reminder and alert rows that are due for removal.
+func pruneRecovery() error { return dbExec(sqlPruneRecovery, stamp(now())) }
 
 // expireLapsed releases lapsed holds in batches until a batch comes back
 // short or over() says the budget is gone, and closes the payment session of
