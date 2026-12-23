@@ -84,7 +84,7 @@ The Customers tab lists one row per email address, from the orders that are not 
 
 ## Emails
 
-The owner edits the text of the 18 shop emails in **Shop / Emails**: 11 sent to buyers (order confirmed, downloads ready, gift card sent to the recipient, gift card receipt for the buyer, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, and the order lookup mail) and 7 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock, gift card alarm). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
+The owner edits the text of the 21 shop emails in **Shop / Emails**: 14 sent to buyers (order confirmed, downloads ready, gift card sent to the recipient, gift card receipt for the buyer, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, the order lookup mail, the checkout reminder, the back in stock confirmation and the back in stock mail) and 7 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock, gift card alarm). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
 
 - Placeholders: `{order}` (the order number), `{name}` (the buyer's name) and `{shop}` (the shop name). Any other text in braces stays as typed.
 - Rules: the subject is one line of at most 150 characters; the intro and footer are at most 2000 characters each. Text is plain. Text with `://`, `www.` or `mailto:` is refused in every field. Each line break starts a new paragraph.
@@ -187,6 +187,8 @@ A paid digital line has one `downloads` row per file, holding the media id, the 
 Email texts you save are kept in `mail_texts` (the texts, the id of the person who saved them and the time). `mail_limits` holds the hourly counters that cap lookups and test sends: the key is a hash of the address, never the address, and rows are deleted after 2 hours.
 
 A gift card has one `gift_cards` row with the hash of its code, the last four characters, the balance, the recipient's email and message and the dates, and a ledger row in `gift_card_moves` for every change. The recipient's email is cleared by the retention job. Failed code counters in `gift_card_fails` are deleted after 2 hours.
+
+A buyer who ticks the box on the checkout page gets one reminder: the plugin keeps the cart id, the address, the time of the tick and the send and unsubscribe times in `reminders`. A visitor who asks to hear when a sold out variant is back keeps an address, the time of the confirmation and the send and unsubscribe times in `stock_alerts`. An alert that is not confirmed is deleted after 7 days (a day if its confirm mail was never sent). Both are deleted 12 months after they were sent or unsubscribed, when the cart is pruned or its order is anonymised (reminders), and when the owner erases the customer. A paid order deletes the reminder of its cart.
 
 A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
 

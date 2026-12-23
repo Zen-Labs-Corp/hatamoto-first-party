@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 12 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql and 012_gift_cards.sql", files)
+	if len(files) != 13 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql and 013_reminders.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
