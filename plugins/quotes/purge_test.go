@@ -96,3 +96,9 @@ func TestPurgeSQLGuardWords(t *testing.T) {
 		assertGuardWords(t, q)
 	}
 }
+
+func TestPurgeOrphansKeepOptOuts(t *testing.T) {
+	if !strings.Contains(purgeOrphansSQL, "opted_out_at IS NULL") {
+		t.Error("the orphan purge does not spare opted-out customers")
+	}
+}

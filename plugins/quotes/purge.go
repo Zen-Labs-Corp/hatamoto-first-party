@@ -14,6 +14,8 @@ const (
 
 // The statements of the daily purge. Deleting a request cascades to its events,
 // quotes, versions, lines, acceptances, payments, follow-ups and review mail row.
+// A customer who opted out is kept without a request: erasing the row would
+// forget the opt-out and let a later request mail them again.
 const (
 	purgeOpenSQL = `DELETE FROM requests WHERE id IN (SELECT id FROM requests
   WHERE status IN ('new','quoted','lost') AND updated_at < $1::timestamptz ORDER BY id LIMIT $2::int)`
@@ -22,7 +24,7 @@ const (
 	purgeHookEventsSQL = `DELETE FROM webhook_events WHERE event_id IN (SELECT event_id FROM webhook_events
   WHERE received_at < $1::timestamptz ORDER BY received_at LIMIT $2::int)`
 	purgeOrphansSQL = `DELETE FROM customers WHERE id IN (SELECT c.id FROM customers c
-  WHERE c.last_request_at < $1::timestamptz AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.customer_id = c.id)
+  WHERE c.last_request_at < $1::timestamptz AND c.opted_out_at IS NULL AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.customer_id = c.id)
   ORDER BY c.id LIMIT $2::int)`
 )
 

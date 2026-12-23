@@ -132,3 +132,21 @@ func TestPGPurge(t *testing.T) {
 		t.Errorf("second run changed data: %q -> %q", before, after)
 	}
 }
+
+func TestPGPurgeKeepsOptedOutCustomers(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"retention_open_months":12,"retention_accepted_years":6}`
+	fixedNow(t, time.Date(2027, 6, 15, 10, 0, 0, 0, time.UTC))
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	seed(t, e, `INSERT INTO customers (name, email, email_key, last_request_at, opted_out_at) VALUES ('o', 'o@example.com', 'o@example.com', $1::timestamptz, $1::timestamptz)`, old)
+	seed(t, e, `INSERT INTO customers (name, email, email_key, last_request_at) VALUES ('p', 'p@example.com', 'p@example.com', $1::timestamptz)`, old)
+	if err := onCronPurge(sdk.CronEvent{Name: "purge"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM customers WHERE email_key = 'o@example.com'`); n != 1 {
+		t.Errorf("the opted-out customer was deleted")
+	}
+	if n := count(t, e, `SELECT count(*) FROM customers WHERE email_key = 'p@example.com'`); n != 0 {
+		t.Errorf("the plain orphan was kept")
+	}
+}
