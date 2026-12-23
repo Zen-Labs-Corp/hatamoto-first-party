@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -58,6 +59,10 @@ type settings struct {
 
 	// Coverage check settings.
 	NoMatchURL string
+
+	// Aftercare settings.
+	ReviewRequest bool
+	ReviewLink    string
 }
 
 var (
@@ -147,6 +152,9 @@ func loadSettings() (settings, error) {
 		StripeHook        string  `json:"stripe_webhook_secret"`
 
 		NoMatchURL *string `json:"no_match_url"`
+
+		ReviewRequest *bool  `json:"review_request"`
+		ReviewLink    string `json:"review_link"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return settings{}, err
@@ -173,6 +181,9 @@ func loadSettings() (settings, error) {
 		EarlyStartText:    defaultEarlyStartText,
 
 		NoMatchURL: defaultNoMatchURL,
+
+		ReviewRequest: raw.ReviewRequest == nil || *raw.ReviewRequest,
+		ReviewLink:    reviewLink(raw.ReviewLink),
 	}
 	if raw.NoMatchURL != nil && sameSitePath(*raw.NoMatchURL) {
 		s.NoMatchURL = strings.TrimSpace(*raw.NoMatchURL)
@@ -219,6 +230,20 @@ func loadSettings() (settings, error) {
 		s.RetentionAcceptedYears = 6
 	}
 	return s, nil
+}
+
+// reviewLink is the owner's review page when it is an http(s) URL with a host,
+// at most 500 characters and without spaces or control characters; "" otherwise.
+func reviewLink(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || len(v) > 500 || strings.IndexFunc(v, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
+		return ""
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return v
 }
 
 func decodeRequestForms(raw json.RawMessage) []requestForm {

@@ -220,8 +220,8 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if len(m.Settings.Properties) != 20 {
-		t.Errorf("settings_schema has %d keys, want 20", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 22 {
+		t.Errorf("settings_schema has %d keys, want 22", len(m.Settings.Properties))
 	}
 	p := m.Settings.Properties
 	for k, want := range map[string]any{
@@ -229,6 +229,7 @@ func TestManifestSettings(t *testing.T) {
 		"deposit_percent": 20.0, "deposit_fixed_minor": 0.0, "valid_days": 30.0, "quote_prefix": "Q-",
 		"quote_terms": "", "cancellation_notice": "", "early_start_request": false,
 		"stripe_secret_key": "", "stripe_webhook_secret": "", "early_start_text": defaultEarlyStartText, "no_match_url": "/contact",
+		"review_request": true, "review_link": "",
 	} {
 		if got, ok := p[k]; !ok || got.Default != want {
 			t.Errorf("setting %s default = %v (present %v), want %v", k, got.Default, ok, want)

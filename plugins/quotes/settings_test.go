@@ -191,3 +191,28 @@ func TestLoadSettingsNoMatchURL(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadSettingsReview(t *testing.T) {
+	h := newFakeHost(t)
+	long := `{"review_link":"https://x.example/` + strings.Repeat("a", 490) + `"}`
+	for raw, want := range map[string]struct {
+		on   bool
+		link string
+	}{
+		`{}`:                       {true, ""},
+		`{"review_request":false}`: {false, ""},
+		`{"review_link":"https://g.page/r/abc/review"}`: {true, "https://g.page/r/abc/review"},
+		`{"review_link":"http://x.example/r"}`:          {true, "http://x.example/r"},
+		`{"review_link":"javascript:alert(1)"}`:         {true, ""},
+		`{"review_link":"//x.example"}`:                 {true, ""},
+		`{"review_link":"https://"}`:                    {true, ""},
+		`{"review_link":"https://x.example/a b"}`:       {true, ""},
+		long: {true, ""},
+	} {
+		h.settings = raw
+		s, err := loadSettings()
+		if err != nil || s.ReviewRequest != want.on || s.ReviewLink != want.link {
+			t.Errorf("%.60s: got %v %q (%v), want %v %q", raw, s.ReviewRequest, s.ReviewLink, err, want.on, want.link)
+		}
+	}
+}

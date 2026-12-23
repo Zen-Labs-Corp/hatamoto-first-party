@@ -306,6 +306,20 @@
         "maximum": 10,
         "default": 6
       },
+      "review_request": {
+        "type": "boolean",
+        "title": "Ask for a review",
+        "description": "Email the customer once after a request is marked done, with the review link below. The same email goes to every finished job.",
+        "default": true
+      },
+      "review_link": {
+        "type": "string",
+        "title": "Review link",
+        "description": "The address of your review page, for example your Google review link. Empty means no review email.",
+        "maxLength": 500,
+        "pattern": "^$|^https?://",
+        "default": ""
+      },
       "currency": {
         "type": "string",
         "title": "Currency",
