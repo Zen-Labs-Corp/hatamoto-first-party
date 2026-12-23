@@ -886,7 +886,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>Replace this text with who you are and how to reach you.</p><p>Answers sent through our forms are kept for 365 days and then deleted. Photos sent with a quote request are kept for the same time. We do not store IP addresses with form answers.</p><p>Deposits are paid by card through Stripe. Card details go to Stripe and never reach this site.</p><p>Draft: have a lawyer check this before you use it.</p>"
+            "body": "<p>Replace this text with who you are and how to reach you.</p><p>Answers sent through our forms, and photos sent with a quote request, are kept for 365 days and then deleted. We do not store IP addresses with form answers.</p><p>Quote requests and callback requests are also kept in our quotes records: for 12 months, or for 6 years once you accept a quote.</p><p>Form answers are forwarded to the chat app we choose (Slack, Telegram, Google Chat or Teams). Remove this line if you do not use that.</p><p>Deposits are paid by card through Stripe. Card details go to Stripe and never reach this site.</p><p>Draft: have a lawyer check this before you use it.</p>"
           }
         }
       ]
