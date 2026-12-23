@@ -100,6 +100,14 @@ func TestRetainStatementGuardWords(t *testing.T) {
 			t.Errorf("statement lacks %q", want)
 		}
 	}
+	for _, want := range []string{"checkout_email = ''", "UPDATE discount_uses SET email_hash = NULL"} {
+		if !strings.Contains(sqlRetainOrders, want) || !strings.Contains(sqlEraseOrders, want) {
+			t.Errorf("a statement lacks %q", want)
+		}
+	}
+	if strings.Contains(sqlRetainOrders, "DELETE") {
+		t.Error("a use row must stay: it keeps counting")
+	}
 	if strings.Contains(sqlRetainOrders, ";") || strings.Contains(sqlRetainOrders, "%") {
 		t.Error("not a finished single statement")
 	}

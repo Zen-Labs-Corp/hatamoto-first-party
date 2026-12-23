@@ -142,3 +142,52 @@ func TestPGOrdersV2Backfill(t *testing.T) {
 		t.Error("the backfilled refund row has the wrong shape")
 	}
 }
+
+// seedDiscountUse gives an order the email typed at checkout and a use of a
+// once-per-email discount with the buyer's email hash.
+func seedDiscountUse(t *testing.T, e *pgEnvT, orderID int64, code string) {
+	t.Helper()
+	seed(t, e, `INSERT INTO discounts (code, type, value, once_per_email, uses, created_at, updated_at) VALUES ($1, 'percent', 1000, true, 1, now(), now())`, code)
+	did := count(t, e, `SELECT id FROM discounts WHERE code = $1`, code)
+	seed(t, e, `INSERT INTO discount_uses (order_id, discount_id, email_hash) VALUES ($1, $2, $3)`, orderID, did, emailHash("sam@example.org"))
+	seed(t, e, `UPDATE orders SET checkout_email = 'sam@example.org', discount_id = $2, discount_code = $3, discount_total = 200 WHERE id = $1`, orderID, did, code)
+}
+
+// Retention and an erase clear the checkout email and the use's email hash;
+// the use row stays so the discount keeps counting, and so does the order's
+// discount.
+func TestPGAnonymiseClearsCheckoutEmailAndUseHash(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"retention_years":6}`
+	byRetention := seedOldOrder(t, e, "33333333333333333333333333333333", "7 years")
+	byErase := seedOldOrder(t, e, "44444444444444444444444444444444", "1 year")
+	other := seedOldOrder(t, e, "55555555555555555555555555555555", "1 year")
+	seed(t, e, `UPDATE orders SET email = 'kim@example.org' WHERE id = $1`, other)
+	seedDiscountUse(t, e, byRetention, "AAA10")
+	seedDiscountUse(t, e, byErase, "BBB10")
+	seedDiscountUse(t, e, other, "CCC10")
+
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Count int `json:"count"`
+	}
+	if err := dbJSON(sqlEraseOrders, &res, "sam@example.org", stamp(now())); err != nil || res.Count != 1 {
+		t.Fatalf("erase = %+v %v", res, err)
+	}
+	for _, id := range []int64{byRetention, byErase} {
+		if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND checkout_email = '' AND discount_total = 200 AND discount_code <> ''`, id); n != 1 {
+			t.Errorf("order %d: checkout email stays or the discount was lost", id)
+		}
+		if n := count(t, e, `SELECT count(*) FROM discount_uses WHERE order_id = $1 AND email_hash IS NULL`, id); n != 1 {
+			t.Errorf("order %d: the use row is gone or keeps the email hash", id)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM discounts WHERE uses = 1 AND once_per_email`); n != 3 {
+		t.Errorf("%d discounts keep their count, want 3", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders o JOIN discount_uses u ON u.order_id = o.id WHERE o.id = $1 AND o.checkout_email = 'sam@example.org' AND u.email_hash IS NOT NULL`, other); n != 1 {
+		t.Error("another person's order was touched")
+	}
+}
