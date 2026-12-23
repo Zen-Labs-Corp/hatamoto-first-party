@@ -258,6 +258,34 @@ func TestVisitTables(t *testing.T) {
 	}
 }
 
+// TestModeTables: 008 only alters; every mode column exists with its check
+// and nothing else is added.
+func TestModeTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/008_mode.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, bad := range []string{"CREATE ", "DROP ", "FUNCTION", "TRIGGER"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("008 must only alter, found %q", bad)
+		}
+	}
+	for _, col := range []string{
+		"ADD COLUMN mode text NOT NULL DEFAULT 'in_person'", "CHECK (mode IN ('in_person', 'video', 'either'))",
+		"ADD COLUMN intake_form text NOT NULL DEFAULT ''", "ADD COLUMN requires_mode text NOT NULL DEFAULT 'offer'",
+		"CHECK (requires_mode IN ('offer', 'only_after'))", "ALTER TABLE sbk_staff ADD COLUMN video_link text;",
+		"CHECK (mode IN ('in_person', 'video'))", "ALTER TABLE sbk_clients ADD COLUMN birth_date text;",
+	} {
+		if !strings.Contains(text, col) {
+			t.Errorf("008 lacks %q", col)
+		}
+	}
+	if n := strings.Count(text, "ADD COLUMN"); n != 6 {
+		t.Errorf("008 adds %d columns, want the 6 of section 28", n)
+	}
+}
+
 // TestRaceConstraintsNamed: isLostRace recognises a lost race by constraint
 // name, so each name must exist in the schema.
 func TestRaceConstraintsNamed(t *testing.T) {
