@@ -60,6 +60,9 @@ func maintain(budget time.Duration) {
 	if err := refreshStale(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("collections", err)
 	}
+	if err := refreshFeed(func() bool { return !now().Before(deadline) }); err != nil {
+		logStep("feed", err)
+	}
 }
 
 // sqlPruneRecovery deletes the reminder and alert rows that are done, at $1

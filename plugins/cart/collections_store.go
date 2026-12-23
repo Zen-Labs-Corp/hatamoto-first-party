@@ -70,8 +70,10 @@ SELECT COALESCE(jsonb_object_agg(slug, gen), '{}'::jsonb) FROM collection_member
 const sqlMembersUpsert = `UPDATE collection_members SET items = $2::jsonb, computed_at = $3::timestamptz, stale = gen <> $4::bigint WHERE slug = $1`
 
 // sqlMembersStaleAll marks every row stale, rows that are stale already
-// included: their generation moves on so a walk in flight cannot clear it.
-const sqlMembersStaleAll = `UPDATE collection_members SET stale = true, gen = gen + 1`
+// included: their generation moves on so a walk in flight cannot clear it. It
+// marks the stored feed in the same statement.
+const sqlMembersStaleAll = `WITH f AS (UPDATE feed_state SET stale = true, gen = gen + 1 WHERE id = 1 RETURNING 1)
+UPDATE collection_members SET stale = true, gen = gen + 1`
 
 // sqlMembersFreshList lists the slugs of the rows that are not stale and were computed after $1.
 const sqlMembersFreshList = `SELECT COALESCE(jsonb_agg(slug), '[]'::jsonb) FROM collection_members WHERE NOT stale AND computed_at > $1::timestamptz`

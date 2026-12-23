@@ -89,6 +89,30 @@ func feedRoute() (resp sdk.HTTPResponse) {
 	return serveFeed(built)
 }
 
+// refreshFeed rebuilds the stored feed for the maintain cron when it is stale,
+// too old or built under other settings. It does nothing while the feed is off
+// or fresh, and builds only after winning the claim.
+func refreshFeed(over func() bool) error {
+	f, err := readFlow()
+	if err != nil || !f.FeedEnabled {
+		return err
+	}
+	key := feedSettingsKey(f)
+	c, err := readFeedCopy()
+	if err != nil || c.Build > 0 && c.Key == key && c.Fresh || over() {
+		return err
+	}
+	claimed, build, gen, err := claimFeed()
+	if err != nil || !claimed {
+		return err
+	}
+	if _, err := buildFeed(f, key, build, gen, over); err != nil {
+		releaseFeed()
+		return err
+	}
+	return nil
+}
+
 // serveFeed answers with the stored feed c. An empty head means the build
 // found no product with a site address.
 func serveFeed(c feedCopy) sdk.HTTPResponse {
