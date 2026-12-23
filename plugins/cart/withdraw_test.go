@@ -143,3 +143,41 @@ func TestWithdrawWindowLastParcel(t *testing.T) {
 		t.Errorf("shipped 20 Feb: offered %v until %v, want 9 Mar", offered, until)
 	}
 }
+
+func TestWithdrawDigitalLines(t *testing.T) {
+	at := now()
+	f := flow{WithdrawalMode: "on", Country: "DE", WithdrawalDays: 14, GraceDays: 7}
+	until := tp("2027-02-01T00:00:00Z")
+	order := func(used int) *orderView {
+		return &orderView{
+			Status: "paid", Method: methodDigital, PaidAt: tp("2026-12-25T10:00:00Z"),
+			Lines:     []orderLine{{Pos: 1, Qty: 1}},
+			Downloads: []download{{Pos: 1, MediaID: "m", Used: used, MaxUses: 5, Until: *until}},
+		}
+	}
+	if offered, end := withdrawWindow(order(0), f, at); !offered || end == nil || end.Format(time.RFC3339) != "2027-01-08T00:00:00Z" {
+		t.Errorf("unused download: offered %v until %v", offered, end)
+	}
+	if offered, _ := withdrawWindow(order(1), f, at); offered {
+		t.Error("an order whose only download started offers a withdrawal")
+	}
+	late := tp("2027-01-09T00:00:00Z")
+	if offered, _ := withdrawWindow(order(0), f, *late); offered {
+		t.Error("digital window open after withdrawal_days from payment")
+	}
+}
+
+func TestWithdrawMixedOrderKeepsPhysicalLine(t *testing.T) {
+	o := &orderView{
+		Status: "paid", Method: methodDelivery, PaidAt: tp("2026-12-25T10:00:00Z"),
+		Lines:     []orderLine{{Pos: 1, Qty: 1}, {Pos: 2, Qty: 1}},
+		Downloads: []download{{Pos: 2, Used: 2, MaxUses: 5}},
+	}
+	got := withdrawableLines(o)
+	if len(got) != 1 || got[0].Pos != 1 {
+		t.Errorf("lines = %+v", got)
+	}
+	if c := chosenLines(o, []string{"1", "2"}); len(c) != 1 || c[0].Pos != 1 {
+		t.Errorf("chosen = %+v", c)
+	}
+}

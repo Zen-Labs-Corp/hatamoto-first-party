@@ -44,11 +44,17 @@ func receiptTime(t time.Time) string {
 	return t.UTC().Format("2 Jan 2006 at 15:04") + " UTC"
 }
 
+// lineWithdrawable says whether the right of withdrawal covers one line. A
+// download that has started ends the right for its line.
+func lineWithdrawable(o *orderView, l orderLine) bool {
+	return !l.NoWithdrawal && !o.downloadStarted(l.Pos)
+}
+
 // withdrawableLines are the order lines the right of withdrawal covers.
 func withdrawableLines(o *orderView) []orderLine {
 	var out []orderLine
 	for _, l := range o.Lines {
-		if !l.NoWithdrawal {
+		if lineWithdrawable(o, l) {
 			out = append(out, l)
 		}
 	}
@@ -60,7 +66,8 @@ func withdrawableLines(o *orderView) []orderLine {
 // shows, and the window stays open to the end of that UTC day. The window
 // opens at payment. A delivery closes withdrawal_days plus the grace days after
 // its last parcel was shipped (shipped_at is set only then), a collection
-// withdrawal_days after it was collected; before that event it is open with no
+// withdrawal_days after it was collected, a digital order withdrawal_days
+// after payment; before that event it is open with no
 // date (until is nil).
 func withdrawWindow(o *orderView, f flow, at time.Time) (offered bool, until *time.Time) {
 	if !f.withdrawalOn() || o.AnonymisedAt != nil || !withdrawStatuses[o.Status] || o.PaidAt == nil {
@@ -70,11 +77,14 @@ func withdrawWindow(o *orderView, f flow, at time.Time) (offered bool, until *ti
 		return false, nil
 	}
 	var end *time.Time
-	if o.Method == methodCollection {
+	switch {
+	case o.Method == methodCollection:
 		if o.CollectedAt != nil {
 			end = lastDay(*o.CollectedAt, f.WithdrawalDays)
 		}
-	} else if o.ShippedAt != nil {
+	case o.Method == methodDigital:
+		end = lastDay(*o.PaidAt, f.WithdrawalDays)
+	case o.ShippedAt != nil:
 		end = lastDay(*o.ShippedAt, f.WithdrawalDays+f.GraceDays)
 	}
 	if end != nil && !at.Before(end.AddDate(0, 0, 1)) {
