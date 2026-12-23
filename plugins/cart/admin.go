@@ -50,6 +50,8 @@ var adminRoutes = []adminRoute{
 	{"POST", "/admin/products/{id}/variants", true, serveVariantsPost},
 	{"GET", "/admin/collections", false, serveCollections},
 	{"POST", "/admin/collections", true, serveCollectionsPost},
+	{"GET", routeAdminDiscounts, true, serveDiscounts},
+	{"POST", routeAdminDiscounts, true, serveDiscountsPost},
 	{"POST", "/admin/orders/{id}/note", false, serveNote},
 	{"POST", "/admin/orders/{id}/tags", false, serveTags},
 	{"POST", "/admin/orders/ship", false, serveBulkShip},
