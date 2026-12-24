@@ -1,0 +1,19 @@
+{
+  "slug": "sponsor",
+  "name": "Sponsors",
+  "settings": { "url_pattern": "/sponsors/{slug}", "archive_path": "/sponsors", "archive_title": "Sponsors" },
+  "schema": {
+    "type": "object",
+    "title": "Sponsor",
+    "description": "An organisation that supports the event.",
+    "x-schema-org-type": "Organization",
+    "x-hm-order": ["tier", "logo", "url", "blurb", "order"],
+    "properties": {
+      "tier": { "type": "string", "title": "Tier", "enum": ["gold", "silver", "community"], "default": "gold", "x-hm-group": "Sponsor" },
+      "logo": { "type": "string", "title": "Logo", "x-hm-field": "image", "x-hm-group": "Sponsor", "x-schema-org-property": "logo" },
+      "url": { "type": "string", "title": "Website", "format": "uri", "maxLength": 300, "x-hm-group": "Sponsor", "x-schema-org-property": "url" },
+      "blurb": { "type": "string", "title": "Short text", "maxLength": 400, "format": "textarea", "x-hm-field": "plaintext", "x-hm-group": "Sponsor", "x-schema-org-property": "description" },
+      "order": { "type": "integer", "title": "Order within the tier", "minimum": 0, "maximum": 999, "default": 0, "x-hm-group": "Sponsor" }
+    }
+  }
+}
