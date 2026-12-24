@@ -279,7 +279,6 @@ async function renderKeyBlock(panel) {
   if (info.state === "none") row.append(button(STRINGS.makeKey, () => run(rotate), { className: "primary" }));
   else row.append(confirmButton(STRINGS.newKey, STRINGS.newKeyArmed, STRINGS.newKeyHint, () => run(rotate)));
   const result = el("p", { className: "notice", hidden: true });
-  result.setAttribute("role", "status");
   const pairing = el("div", { className: "row" }, `${STRINGS.pairing}: `, button(STRINGS.testLink, async () => {
     let out, err;
     try {
