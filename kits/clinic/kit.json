@@ -1,6 +1,6 @@
 {
   "name": "clinic",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Private clinic",
@@ -64,6 +64,7 @@
           "summary": {
             "type": "string",
             "title": "Summary",
+            "maxLength": 300,
             "x-hm-field": "plaintext"
           },
           "category": {
@@ -92,6 +93,7 @@
             "type": "string",
             "title": "Price note",
             "description": "Shown beside the price, for example: by length.",
+            "maxLength": 300,
             "x-hm-field": "plaintext"
           },
           "aftercare": {
@@ -226,6 +228,7 @@
           "summary": {
             "type": "string",
             "title": "Summary",
+            "maxLength": 300,
             "x-hm-field": "plaintext"
           },
           "image": {

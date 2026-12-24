@@ -12,10 +12,11 @@ fails=0
 ok() { printf 'ok    %-4s %s\n' "$1" "$2"; }
 bad() { printf 'FAIL  %-4s %s\n' "$1" "${2//$'\n'/$'\n'            }"; fails=$((fails + 1)); }
 
-# K1: kit schemas are the plugin kit-schemas files (and the condition reference copy), same fields
+# K1: kit schemas are the plugin kit-schemas files (and the condition reference copy), same fields.
+# The kit alone bounds short plain-text fields (maxLength), so that key is ignored in this comparison.
 p=""
 while read -r slug file; do
-  diff -q <(jq -S --arg s "$slug" '.schemas[]? | select(.slug == $s) | .schema' "$kj") <(jq -S . "$file") >/dev/null || p+="schema $slug differs from $file"$'\n'
+  diff -q <(jq -S --arg s "$slug" '.schemas[]? | select(.slug == $s) | .schema | del(.properties[]?.maxLength)' "$kj") <(jq -S 'del(.properties[]?.maxLength)' "$file") >/dev/null || p+="schema $slug differs from $file"$'\n'
 done <<'EOF'
 service plugins/service-booking/kit-schemas/service.json
 team-member plugins/service-booking/kit-schemas/team-member.json
@@ -27,6 +28,10 @@ p+=$(jq -r '
   [.schemas[] | select(.slug == "team-member") | .schema.properties | keys[]] as $k
   | ["profession","regulator","registration_number","register_url","languages","offers_video"][] | select(. as $f | $k | index($f) | not) | "team-member lacks " + .' "$kj")
 [ -z "$p" ] && ok K1 "schemas equal the plugin kit-schemas files and the condition copy; team-member has the credential fields" || bad K1 "$p"
+
+# K1b: summary and price note are bounded, so core's admin shows a plain box, not the rich editor
+p=$(jq -r '.schemas[] | select(.slug == "service" or .slug == "condition") | .slug as $s | .schema.properties | (.summary, .price_note) | select(. != null and .maxLength == null) | "unbounded field in " + $s' "$kj")
+[ -z "$p" ] && ok K1b "summary and price note have a maxLength" || bad K1b "$p"
 
 # K2: types, order, addresses
 p=$(jq -r '
