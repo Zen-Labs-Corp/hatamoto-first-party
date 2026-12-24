@@ -1,0 +1,1365 @@
+{
+  "name": "agency",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.35",
+  "title": "Agency",
+  "description": "Case studies, services, a project brief with a discovery call, and careers, for a marketing, design or development agency.",
+  "requires": [
+    "kit.forms",
+    "kit.theme-settings"
+  ],
+  "plugins": [
+    {
+      "name": "appointments",
+      "range": "^0.1",
+      "grant": [
+        "settings"
+      ]
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "crm-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "murasaki",
+      "range": ">=0.4.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "theme_settings": {
+    "murasaki": {
+      "header_cta_label": "Start a project",
+      "header_cta_url": "/start-a-project"
+    }
+  },
+  "schemas": [
+    {
+      "slug": "project",
+      "name": "Work",
+      "settings": {
+        "url_pattern": "/work/{slug}",
+        "archive_path": "/work",
+        "archive_title": "Work",
+        "schema_org_type": "CreativeWork",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Case study",
+        "description": "One piece of client work, told with results first.",
+        "properties": {
+          "client": {
+            "type": "string",
+            "title": "Client",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "industry": {
+            "type": "string",
+            "title": "Industry",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          },
+          "services": {
+            "type": "array",
+            "title": "Services",
+            "description": "The slugs of the services used, one per line (for example brand-identity). At most 6.",
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "x-hm-field": "lines",
+            "maxItems": 6
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "minimum": 1990,
+            "maximum": 2100
+          },
+          "results": {
+            "type": "array",
+            "title": "Results",
+            "description": "Up to four headline numbers, for example 42% and More enquiries.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "title": "Value",
+                  "maxLength": 20,
+                  "x-hm-field": "plaintext"
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "maxLength": 80,
+                  "x-hm-field": "plaintext"
+                }
+              }
+            },
+            "maxItems": 4
+          },
+          "quote": {
+            "type": "object",
+            "title": "Client quote",
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Quote",
+                "maxLength": 400,
+                "x-hm-field": "plaintext"
+              },
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "maxLength": 120,
+                "x-hm-field": "plaintext"
+              },
+              "role": {
+                "type": "string",
+                "title": "Role",
+                "maxLength": 120,
+                "x-hm-field": "plaintext"
+              }
+            }
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "description": "Public images only, in the order shown.",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "live_url": {
+            "type": "string",
+            "title": "Live site",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "featured": {
+            "type": "boolean",
+            "title": "Featured on the home page",
+            "default": false
+          },
+          "anonymised": {
+            "type": "boolean",
+            "title": "Hide the client name and logo",
+            "default": false
+          }
+        },
+        "x-hm-order": [
+          "client",
+          "industry",
+          "services",
+          "year",
+          "results",
+          "quote",
+          "gallery",
+          "live_url",
+          "featured",
+          "anonymised"
+        ]
+      }
+    },
+    {
+      "slug": "service",
+      "name": "Services",
+      "settings": {
+        "url_pattern": "/services/{slug}",
+        "archive_path": "/services",
+        "archive_title": "Services",
+        "schema_org_type": "Service",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Service",
+        "description": "One thing the agency sells.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "One or two sentences, shown on cards and in search results.",
+            "maxLength": 300,
+            "x-hm-field": "plaintext"
+          },
+          "deliverables": {
+            "type": "array",
+            "title": "Deliverables",
+            "description": "What the client gets, one per line. At most 12.",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "x-hm-field": "lines",
+            "maxItems": 12
+          },
+          "timeline": {
+            "type": "string",
+            "title": "Typical timeline",
+            "description": "For example 6 to 10 weeks.",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          },
+          "from_price": {
+            "type": "string",
+            "title": "From price",
+            "description": "Free text, for example From 15k. Leave empty to show nothing.",
+            "maxLength": 40,
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "deliverables",
+          "timeline",
+          "from_price"
+        ]
+      }
+    },
+    {
+      "slug": "job",
+      "name": "Roles",
+      "settings": {
+        "url_pattern": "/careers/{slug}",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Role",
+        "description": "One open role. The careers page lists roles; each role has its own page and Google for Jobs markup.",
+        "x-schema-org-type": "JobPosting",
+        "x-schema-org-site-org": [
+          "hiringOrganization"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Job title",
+            "maxLength": 120,
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Summary",
+            "description": "A plain summary of the role, used by job search.",
+            "maxLength": 600,
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "description"
+          },
+          "date_posted": {
+            "type": "string",
+            "title": "Posted on",
+            "format": "date",
+            "x-schema-org-property": "datePosted"
+          },
+          "valid_through": {
+            "type": "string",
+            "title": "Closes on",
+            "description": "After this date the page says Closed and the Apply button goes.",
+            "format": "date",
+            "x-schema-org-property": "validThrough"
+          },
+          "employment_type": {
+            "type": "string",
+            "title": "Employment type",
+            "enum": [
+              "FULL_TIME",
+              "PART_TIME",
+              "CONTRACTOR",
+              "TEMPORARY",
+              "INTERN"
+            ],
+            "default": "FULL_TIME",
+            "x-schema-org-property": "employmentType"
+          },
+          "job_location_type": {
+            "type": "string",
+            "title": "Remote",
+            "description": "Choose TELECOMMUTE for a fully remote role; leave empty otherwise.",
+            "enum": [
+              "TELECOMMUTE"
+            ],
+            "x-schema-org-property": "jobLocationType"
+          },
+          "location": {
+            "type": "object",
+            "title": "Location",
+            "x-schema-org-property": "jobLocation",
+            "x-schema-org-type": "Place",
+            "properties": {
+              "address": {
+                "type": "object",
+                "title": "Address",
+                "x-schema-org-property": "address",
+                "x-schema-org-type": "PostalAddress",
+                "properties": {
+                  "locality": {
+                    "type": "string",
+                    "title": "Town or city",
+                    "maxLength": 120,
+                    "x-hm-field": "plaintext",
+                    "x-schema-org-property": "addressLocality"
+                  },
+                  "region": {
+                    "type": "string",
+                    "title": "Region",
+                    "maxLength": 120,
+                    "x-hm-field": "plaintext",
+                    "x-schema-org-property": "addressRegion"
+                  },
+                  "country": {
+                    "type": "string",
+                    "title": "Country code",
+                    "description": "Two letters, for example GB.",
+                    "minLength": 2,
+                    "maxLength": 2,
+                    "x-hm-field": "plaintext",
+                    "x-schema-org-property": "addressCountry"
+                  }
+                }
+              }
+            }
+          },
+          "salary": {
+            "type": "object",
+            "title": "Salary",
+            "x-schema-org-property": "baseSalary",
+            "x-schema-org-type": "MonetaryAmount",
+            "properties": {
+              "currency": {
+                "type": "string",
+                "title": "Currency code",
+                "description": "Three letters, for example GBP.",
+                "minLength": 3,
+                "maxLength": 3,
+                "x-hm-field": "plaintext",
+                "x-schema-org-property": "currency"
+              },
+              "value": {
+                "type": "object",
+                "title": "Range",
+                "x-schema-org-property": "value",
+                "x-schema-org-type": "QuantitativeValue",
+                "properties": {
+                  "min": {
+                    "type": "integer",
+                    "title": "From",
+                    "minimum": 0,
+                    "x-schema-org-property": "minValue"
+                  },
+                  "max": {
+                    "type": "integer",
+                    "title": "To",
+                    "minimum": 0,
+                    "x-schema-org-property": "maxValue"
+                  },
+                  "period": {
+                    "type": "string",
+                    "title": "Per",
+                    "enum": [
+                      "HOUR",
+                      "DAY",
+                      "WEEK",
+                      "MONTH",
+                      "YEAR"
+                    ],
+                    "default": "YEAR",
+                    "x-schema-org-property": "unitText"
+                  }
+                }
+              }
+            }
+          },
+          "location_label": {
+            "type": "string",
+            "title": "Location, as shown",
+            "description": "Display text such as Leeds or remote (UK). Not printed in the markup.",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "x-hm-order": [
+          "title",
+          "description",
+          "date_posted",
+          "valid_through",
+          "employment_type",
+          "job_location_type",
+          "location",
+          "location_label",
+          "salary"
+        ]
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "brief",
+      "name": "Brief",
+      "fields": [
+        {
+          "id": "step_scope",
+          "type": "heading",
+          "label": "Scope and budget",
+          "text": "Scope and budget",
+          "required": false,
+          "position": 0
+        },
+        {
+          "id": "project_type",
+          "type": "select",
+          "label": "What do you need?",
+          "name": "project_type",
+          "required": true,
+          "options": [
+            {
+              "label": "Brand identity",
+              "value": "Brand identity"
+            },
+            {
+              "label": "Website",
+              "value": "Website"
+            },
+            {
+              "label": "Campaign",
+              "value": "Campaign"
+            },
+            {
+              "label": "Product design",
+              "value": "Product design"
+            },
+            {
+              "label": "Something else",
+              "value": "Something else"
+            }
+          ],
+          "position": 1
+        },
+        {
+          "id": "services",
+          "type": "checkbox",
+          "label": "Which services are involved?",
+          "name": "services",
+          "required": false,
+          "options": [
+            {
+              "label": "Brand identity",
+              "value": "Brand identity"
+            },
+            {
+              "label": "Website",
+              "value": "Website"
+            },
+            {
+              "label": "Campaign",
+              "value": "Campaign"
+            },
+            {
+              "label": "Product design",
+              "value": "Product design"
+            },
+            {
+              "label": "Something else",
+              "value": "Something else"
+            }
+          ],
+          "help_text": "Tick every one that applies.",
+          "position": 2
+        },
+        {
+          "id": "budget",
+          "type": "radio",
+          "label": "Budget range",
+          "name": "budget",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 10k",
+              "value": "Under 10k"
+            },
+            {
+              "label": "10k to 25k",
+              "value": "10k to 25k"
+            },
+            {
+              "label": "25k to 60k",
+              "value": "25k to 60k"
+            },
+            {
+              "label": "60k to 150k",
+              "value": "60k to 150k"
+            },
+            {
+              "label": "Over 150k",
+              "value": "Over 150k"
+            }
+          ],
+          "help_text": "A rough range is enough. It helps us suggest the right team.",
+          "position": 3
+        },
+        {
+          "id": "step_goals",
+          "type": "heading",
+          "label": "Goals and timing",
+          "text": "Goals and timing",
+          "required": false,
+          "position": 4
+        },
+        {
+          "id": "goals",
+          "type": "textarea",
+          "label": "What are you trying to achieve?",
+          "name": "goals",
+          "required": true,
+          "validation": {
+            "min_length": 40
+          },
+          "help_text": "A few sentences: the problem, who it is for, what success looks like.",
+          "position": 5
+        },
+        {
+          "id": "launch",
+          "type": "select",
+          "label": "When would you like to launch?",
+          "name": "launch",
+          "required": false,
+          "options": [
+            {
+              "label": "Within 3 months",
+              "value": "Within 3 months"
+            },
+            {
+              "label": "3 to 6 months",
+              "value": "3 to 6 months"
+            },
+            {
+              "label": "Later",
+              "value": "Later"
+            },
+            {
+              "label": "Not sure",
+              "value": "Not sure"
+            }
+          ],
+          "position": 6
+        },
+        {
+          "id": "has_deadline",
+          "type": "radio",
+          "label": "Is there a hard deadline?",
+          "name": "has_deadline",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "No",
+              "value": "no"
+            }
+          ],
+          "position": 7
+        },
+        {
+          "id": "deadline",
+          "type": "date",
+          "label": "Deadline",
+          "name": "deadline",
+          "required": false,
+          "logic": {
+            "field_id": "has_deadline",
+            "op": "is",
+            "value": "yes"
+          },
+          "position": 8
+        },
+        {
+          "id": "deadline_reason",
+          "type": "text",
+          "label": "What is the deadline tied to?",
+          "name": "deadline_reason",
+          "required": false,
+          "logic": {
+            "field_id": "has_deadline",
+            "op": "is",
+            "value": "yes"
+          },
+          "position": 9
+        },
+        {
+          "id": "rfp",
+          "type": "file",
+          "label": "Brief or RFP (optional)",
+          "name": "rfp",
+          "required": false,
+          "validation": {
+            "accept": [
+              "pdf",
+              "docx",
+              "pptx",
+              "zip"
+            ],
+            "max_mb": 25
+          },
+          "help_text": "PDF, Word, PowerPoint or zip, up to 25 MB.",
+          "position": 10
+        },
+        {
+          "id": "step_about",
+          "type": "heading",
+          "label": "About you",
+          "text": "About you",
+          "required": false,
+          "position": 11
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 12
+        },
+        {
+          "id": "company",
+          "type": "text",
+          "label": "Company",
+          "name": "company",
+          "required": true,
+          "position": 13
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Work email",
+          "name": "email",
+          "required": true,
+          "block_free_email": true,
+          "position": 14
+        },
+        {
+          "id": "source",
+          "type": "select",
+          "label": "How did you hear about us?",
+          "name": "source",
+          "required": false,
+          "options": [
+            {
+              "label": "Search",
+              "value": "Search"
+            },
+            {
+              "label": "Referral",
+              "value": "Referral"
+            },
+            {
+              "label": "Social",
+              "value": "Social"
+            },
+            {
+              "label": "Event",
+              "value": "Event"
+            },
+            {
+              "label": "Other",
+              "value": "Other"
+            }
+          ],
+          "position": 15
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may use these details and any file to reply about this project, kept for 1 year",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 16
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send the brief",
+        "success_message": "Thanks, we have your brief. Pick a time for a call next.",
+        "success_redirect_url": "/book-a-call",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "confirmation_subject": "We have your brief",
+        "confirmation_message": "Thanks for sending your brief. We read every one and reply within two working days.",
+        "store_submissions": true,
+        "notify_subject": "New brief: {{project_type}} from {{company}}",
+        "notify_reply_to": "email",
+        "retention_days": 365,
+        "no_ip": false
+      }
+    },
+    {
+      "slug": "application",
+      "name": "Application",
+      "fields": [
+        {
+          "id": "job",
+          "type": "hidden",
+          "label": "Role",
+          "name": "job",
+          "required": false,
+          "hidden": {
+            "source": "param",
+            "param": "job"
+          },
+          "position": 0
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "portfolio_url",
+          "type": "url",
+          "label": "Portfolio or profile link",
+          "name": "portfolio_url",
+          "placeholder": "https://",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "cv",
+          "type": "file",
+          "label": "CV",
+          "name": "cv",
+          "required": true,
+          "validation": {
+            "accept": [
+              "pdf",
+              "docx"
+            ],
+            "max_mb": 10
+          },
+          "help_text": "PDF or Word, up to 10 MB.",
+          "position": 4
+        },
+        {
+          "id": "note",
+          "type": "textarea",
+          "label": "Anything you would like us to know?",
+          "name": "note",
+          "required": false,
+          "position": 5
+        },
+        {
+          "id": "right_to_work",
+          "type": "select",
+          "label": "Do you have the right to work where this role is based?",
+          "name": "right_to_work",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "I would need sponsorship",
+              "value": "sponsorship"
+            },
+            {
+              "label": "I'd rather discuss it",
+              "value": "discuss"
+            }
+          ],
+          "position": 6
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may keep this application for 180 days to consider me for this role",
+          "name": "consent",
+          "required": true,
+          "link": "/applicant-privacy",
+          "position": 7
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send application",
+        "success_message": "Thanks, we have your application.",
+        "success_redirect_url": "/thanks",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "confirmation_subject": "We have your application",
+        "confirmation_message": "Thanks for applying. We keep applications for 180 days and then delete them.",
+        "store_submissions": true,
+        "notify_subject": "New application: {{job}} from {{name}}",
+        "notify_reply_to": "email",
+        "retention_days": 180,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may use these details to reply to me, kept for 1 year",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 3
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send message",
+        "success_message": "Thanks, we will reply within two working days.",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "store_submissions": true,
+        "notify_subject": "New message from {{name}}",
+        "notify_reply_to": "email",
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "fields": [
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "Send me the newsletter. I can unsubscribe at any time",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 1
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Subscribe",
+        "success_message": "Thanks, you are on the list.",
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "[Agency name]",
+            "headline": "[One line on what you make and for whom]",
+            "subheadline": "<p>[Two sentences on how you work.]</p>",
+            "primaryCta": "Start a project",
+            "ctaUrl": "/start-a-project",
+            "secondaryCta": "See the work",
+            "secondaryCtaUrl": "/work"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Selected work",
+            "schema": "project",
+            "filterAttr": "featured",
+            "filterValue": "true",
+            "order": "newest",
+            "limit": 3,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "moreLabel": "See all work",
+            "moreUrl": "/work",
+            "emptyText": "No case studies yet."
+          }
+        },
+        {
+          "type": "features",
+          "props": {
+            "heading": "What we do",
+            "variant": "cards",
+            "columns": 3,
+            "features": [
+              {
+                "title": "[Service one]",
+                "description": "[One line.]",
+                "link": "/services",
+                "linkText": "See services"
+              },
+              {
+                "title": "[Service two]",
+                "description": "[One line.]",
+                "link": "/services",
+                "linkText": "See services"
+              },
+              {
+                "title": "[Service three]",
+                "description": "[One line.]",
+                "link": "/services",
+                "linkText": "See services"
+              }
+            ]
+          }
+        },
+        {
+          "type": "testimonials",
+          "props": {
+            "heading": "What clients say",
+            "variant": "grid",
+            "testimonials": [
+              {
+                "quote": "[A short, specific quote.]",
+                "name": "[Name]",
+                "title": "[Role]",
+                "company": "[Company]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Have a project in mind?",
+            "subheadline": "<p>Tell us about it. We reply within two working days.</p>",
+            "buttonText": "Start a project",
+            "buttonUrl": "/start-a-project"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "start-a-project",
+      "name": "Start a project",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[What to expect: the brief takes about five minutes, then you can book a call.]</p>",
+            "headline": "Start a project"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "brief",
+            "heading": "Tell us about it",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "book-a-call",
+      "name": "Book a call",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thank you. Pick a time for a discovery call below.</p>",
+            "headline": "Brief received"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Rather not? We reply by email within two working days.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thanks",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say what happens next.]</p>",
+            "headline": "Thank you"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Who you are, in two paragraphs.]</p>",
+            "headline": "About us"
+          }
+        },
+        {
+          "type": "stats",
+          "props": {
+            "heading": "[In numbers]",
+            "stats": [
+              {
+                "value": "[12]",
+                "suffix": "",
+                "label": "[Years]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "team",
+          "props": {
+            "heading": "[The team]",
+            "variant": "cards",
+            "members": [
+              {
+                "name": "[Name]",
+                "title": "[Role]",
+                "bio": "[One line.]"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "process",
+      "name": "Process",
+      "blocks": [
+        {
+          "type": "process_steps",
+          "props": {
+            "heading": "How we work",
+            "steps": [
+              {
+                "number": "01",
+                "title": "[Discovery]",
+                "description": "[One line.]"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "careers",
+      "name": "Careers",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Work with us",
+            "body": "<p>[Culture in two paragraphs.]</p>"
+          }
+        },
+        {
+          "type": "features",
+          "props": {
+            "heading": "What you get",
+            "variant": "minimal",
+            "columns": 3,
+            "features": [
+              {
+                "title": "[Benefit]",
+                "description": "[One line.]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Open roles",
+            "schema": "job",
+            "order": "newest",
+            "limit": 12,
+            "display": "rows",
+            "showImage": false,
+            "showExcerpt": true,
+            "showDate": false,
+            "emptyText": "No open roles right now"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "apply",
+      "name": "Apply",
+      "blocks": [
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "application",
+            "heading": "Apply",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "blocks": [
+        {
+          "type": "features",
+          "props": {
+            "heading": "How can we help?",
+            "variant": "cards",
+            "columns": 3,
+            "features": [
+              {
+                "title": "Start a project",
+                "description": "Send us a brief.",
+                "link": "/start-a-project",
+                "linkText": "Start a project"
+              },
+              {
+                "title": "Join us",
+                "description": "See open roles.",
+                "link": "/careers",
+                "linkText": "See careers"
+              },
+              {
+                "title": "Say hello",
+                "description": "A question or a hello.",
+                "link": "/contact",
+                "linkText": "Write to us"
+              }
+            ]
+          }
+        },
+        {
+          "type": "contact_info",
+          "props": {
+            "heading": "Find us",
+            "email": "[hello@example.com]",
+            "phone": "[+00 0000 000000]"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "contact",
+            "heading": "Say hello",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Privacy text. Name the 1 year retention of briefs and messages, and that the brief form stores the IP address.]</p>",
+            "headline": "Privacy"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "applicant-privacy",
+      "name": "Applicant privacy",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Applicant privacy text. Applications are kept 180 days, then deleted. No IP address is stored.]</p>",
+            "headline": "Applicant privacy"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Terms text.]</p>",
+            "headline": "Terms"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility",
+      "name": "Accessibility",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Accessibility statement.]</p>",
+            "headline": "Accessibility"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Work",
+          "url": "/work"
+        },
+        {
+          "label": "Services",
+          "url": "/services"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Insights",
+          "url": "/blog"
+        },
+        {
+          "label": "Careers",
+          "url": "/careers"
+        },
+        {
+          "label": "Start a project",
+          "url": "/start-a-project"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Services",
+          "url": "/services"
+        },
+        {
+          "label": "Work",
+          "url": "/work"
+        },
+        {
+          "label": "Careers",
+          "url": "/careers"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Applicant privacy",
+          "url": "/applicant-privacy"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Accessibility",
+          "url": "/accessibility"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
