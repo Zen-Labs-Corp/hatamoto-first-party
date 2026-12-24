@@ -42,6 +42,10 @@ func coursesRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveAdminSaveOffer(r), true
 	case "POST /admin/courses/offers/{id}/sync":
 		return serveAdminOfferSync(r), true
+	case "GET /admin/courses/orders", "HEAD /admin/courses/orders":
+		return serveAdminOrders(r), true
+	case "POST /admin/courses/orders/{id}/refund":
+		return serveAdminRefund(r), true
 	case "POST /admin/courses/{id}":
 		return adminRoute(r, serveAdminCourseOpen), true
 	case "GET /admin/courses/students", "HEAD /admin/courses/students":

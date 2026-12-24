@@ -7,10 +7,13 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// courseWebhook takes the Checkout events of course orders. ok is false for
+// courseWebhook takes the Checkout and refund events of course orders. ok is false for
 // everything else, and the subscription path then runs unchanged. It runs
 // whether or not courses are on: a payment is always honoured.
 func courseWebhook(ev stripeEvent) (res sdk.HTTPResponse, ok bool) {
+	if ev.Type == "charge.refunded" {
+		return courseChargeRefunded(ev), true
+	}
 	if ev.Type != "checkout.session.completed" && ev.Type != "checkout.session.expired" {
 		return res, false
 	}

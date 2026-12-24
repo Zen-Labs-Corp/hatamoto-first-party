@@ -664,6 +664,14 @@
     {
       "method": "POST",
       "path": "/admin/courses/offers/{id}/sync"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/courses/orders"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/orders/{id}/refund"
     }
   ],
   "cron": [

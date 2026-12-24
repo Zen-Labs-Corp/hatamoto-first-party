@@ -124,6 +124,7 @@ var ownerOnlyRoutes = map[string]bool{
 	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
 	"GET /admin/courses/offers": true, "POST /admin/courses/offers": true,
 	"POST /admin/courses/offers/{id}/sync": true,
+	"GET /admin/courses/orders":            true, "POST /admin/courses/orders/{id}/refund": true,
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -247,6 +248,7 @@ var contractRoutes = []string{
 	// courses paid, 0.1.9
 	"GET /admin/courses/offers", "POST /admin/courses/offers",
 	"POST /admin/courses/offers/{id}/sync", "POST /enrol",
+	"GET /admin/courses/orders", "POST /admin/courses/orders/{id}/refund",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {
