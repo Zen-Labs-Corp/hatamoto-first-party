@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+First release: client-gallery, appointments, payment-links, reviews, social-feeds, form-alerts and
+subscriber-sync; the koi-no-yokan theme (0.1 or newer); Work, Packages and Galleries content types
+(comments hidden; galleries never indexed); four forms (Check my date, Quote request, Contact,
+Newsletter; needs a host with kit.forms); 17 pages; header menu (7 items) and footer menu (8 items);
+Home as the homepage. Needs plugin.entity-write, media.private and kit.forms.
