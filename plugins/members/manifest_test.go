@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.8" {
+	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.9" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -122,6 +122,9 @@ var ownerOnlyRoutes = map[string]bool{
 	"POST /admin/members/{id}/delete": true,
 	"GET /admin/lists":                true, "POST /admin/lists": true, "POST /admin/lists/{id}": true, "POST /admin/lists/{id}/delete": true,
 	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
+	"GET /admin/courses/offers": true, "POST /admin/courses/offers": true,
+	"POST /admin/courses/offers/{id}/sync": true,
+	"GET /admin/courses/orders":            true, "POST /admin/courses/orders/{id}/refund": true,
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -157,10 +160,10 @@ func TestManifestRoles(t *testing.T) {
 
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
-	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
+	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account", "/enrol"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim", "course"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim", "course", "offer"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
 	if !slices.Equal(m.PagePathPrefixes, []string{"/courses/"}) {
@@ -242,6 +245,10 @@ var contractRoutes = []string{
 	"POST /admin/courses/enrol", "POST /admin/courses/enrolments/{id}/revoke",
 	// courses learn, 0.1.8
 	"POST /complete",
+	// courses paid, 0.1.9
+	"GET /admin/courses/offers", "POST /admin/courses/offers",
+	"POST /admin/courses/offers/{id}/sync", "POST /enrol", "POST /withdraw",
+	"GET /admin/courses/orders", "POST /admin/courses/orders/{id}/refund",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {

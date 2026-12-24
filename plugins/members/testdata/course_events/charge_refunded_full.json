@@ -1,0 +1,1 @@
+{"id":"evt_r1","object":"event","type":"charge.refunded","created":1800000000,"data":{"object":{"id":"ch_c1","object":"charge","payment_intent":"pi_c1","amount":8900,"amount_refunded":8900,"refunded":true,"currency":"eur"}}}

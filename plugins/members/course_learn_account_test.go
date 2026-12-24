@@ -109,6 +109,7 @@ func TestAccountPageShowsMyCourses(t *testing.T) {
 	h.db[sqlMyCourses] = func([]any) (string, int64, error) {
 		return `[{"entity_id":"c1","title":"Course one","done":["a1"]}]`, 0, nil
 	}
+	h.db[sqlWithdrawable] = func([]any) (string, int64, error) { return `[]`, 0, nil }
 	inner := callHost
 	callHost = func(fn string, args, out any) error {
 		if fn != sdk.FnEntitiesList {

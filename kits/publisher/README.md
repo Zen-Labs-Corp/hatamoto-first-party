@@ -43,7 +43,7 @@ first release where a kit sets theme settings (`kit.theme-settings`, with `conte
   them. A location that already holds a menu is kept: add the items by hand.
 - The `kazahana` theme setting "Sign in and account links" (`members_links`) is turned on (a value
   you already set is kept).
-- The eight plugins (`members` 0.1.4 or newer in the 0.1 line) and the `kazahana` theme (1.3.0 or
+- The eight plugins (`members` 0.1.9 or newer in the 0.1 line) and the `kazahana` theme (1.3.0 or
   newer in the 1.x line), from the registry.
 
 Not included: sample posts, episodes, prices, tiers or legal texts. Tiers and prices are set in
@@ -144,7 +144,7 @@ Update the plugins and the kazahana theme first, then apply the kit again. Pages
 they are: new pages are created, and new menu items go in by hand.
 A site that applied 0.1.0 keeps its Home page as it is: to match the 0.1.1 front page, delete the
 Welcome text from Home in the page editor and keep the members sign-up section.
-For 0.1.2, update `members` to 0.1.4 and `kazahana` to 1.3.0 first (the apply refuses older
+For 0.1.2, update `members` to 0.1.9 and `kazahana` to 1.3.0 first (the apply refuses older
 installed versions). Applying again then adds the Start here menu and nothing else. To match,
 remove the Subscribe item from the header menu, and copy the new page texts in by hand if you
 want them.

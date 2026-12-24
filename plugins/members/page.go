@@ -15,6 +15,7 @@ const (
 	pathSignin    = "/signin"
 	pathWelcome   = "/welcome"
 	pathSubscribe = "/subscribe"
+	pathEnrol     = "/enrol"
 
 	signinType  = "members_signin"
 	welcomeType = "members_welcome"
@@ -26,7 +27,7 @@ const (
 	mainBlockID       = "members-main"
 )
 
-// pageFilter fills the sign-in, welcome, subscribe and account pages and, while
+// pageFilter fills the sign-in, welcome, subscribe, account and enrol pages and, while
 // courses are on, the course and lesson pages under /courses/. Every other
 // path returns at once, before any
 // host call: the hook runs on every public page view of the site. It never
@@ -35,7 +36,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if strings.HasPrefix(p.Path, coursePrefix) {
 		return coursePageFilter(p)
 	}
-	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount {
+	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount && p.Path != pathEnrol {
 		return p, nil
 	}
 	out = p
@@ -84,6 +85,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		out = placeBlock(p, pricingType, c)
 	case pathAccount:
 		out = placeBlock(p, accountType, accountContent(sess))
+	case pathEnrol:
+		out = enrolPage(p, sess)
 	}
 	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
 	return out, nil

@@ -33,6 +33,8 @@ type settings struct {
 	ReconcileMode     string `json:"reconcile_mode"`
 
 	CoursesEnabled string `json:"courses_enabled"`
+	EUWaiver       *bool  `json:"eu_waiver"`
+	StripeTax      bool   `json:"stripe_tax"`
 }
 
 func loadSettings() (settings, error) {
@@ -43,6 +45,9 @@ func loadSettings() (settings, error) {
 
 // doubleOptIn is on unless the owner switched it off.
 func (s settings) doubleOptIn() bool { return s.DoubleOptIn == nil || *s.DoubleOptIn }
+
+// euWaiver is on unless the owner switched it off.
+func (s settings) euWaiver() bool { return s.EUWaiver == nil || *s.EUWaiver }
 
 // retention is the number of months an inactive unsubscribed member is kept:
 // 1 to 24, 24 when unset.

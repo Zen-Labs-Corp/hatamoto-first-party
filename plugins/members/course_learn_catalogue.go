@@ -9,13 +9,15 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// sqlCatalogue gives the lesson count and key of each published course.
-const sqlCatalogue = `SELECT coalesce(jsonb_agg(jsonb_build_object('entity_id', entity_id, 'key', key, 'lessons', lessons)), '[]'::jsonb) ` +
-	`FROM course_map WHERE published`
+// sqlCatalogue gives the lesson count, key and open course offer price of each
+// published course.
+const sqlCatalogue = `SELECT coalesce(jsonb_agg(jsonb_build_object('entity_id', c.entity_id, 'key', c.key, 'lessons', c.lessons, ` +
+	`'offer', (SELECT jsonb_build_object('amount', o.amount, 'currency', o.currency) FROM course_offers o ` +
+	`WHERE o.kind = 'course' AND o.open AND o.courses[1] = c.id))), '[]'::jsonb) FROM course_map c WHERE c.published`
 
 // coursesResult answers the courses source: the published courses as items
-// with title, url, cover, level, length, lessons and price. Price stays blank
-// until courses can be sold. While courses are off, or when the settings
+// with title, url, cover, level, length, lessons and price. Price is the price
+// text of the open course offer ("EUR 89"), "Free", or blank without an offer. While courses are off, or when the settings
 // cannot be read, it answers no items and makes no other host call. A list or
 // database error fails this request only.
 func coursesResult(q sdk.BuilderDataQuery) sdk.BuilderDataResult {
@@ -40,6 +42,7 @@ func coursesResult(q sdk.BuilderDataQuery) sdk.BuilderDataResult {
 		EntityID string `json:"entity_id"`
 		Key      string `json:"key"`
 		Lessons  int    `json:"lessons"`
+		Offer    *offer `json:"offer"`
 	}
 	if err := dbJSON(sqlCatalogue, &rows); err != nil {
 		return fail(err)
@@ -47,10 +50,11 @@ func coursesResult(q sdk.BuilderDataQuery) sdk.BuilderDataResult {
 	type mapped struct {
 		key     string
 		lessons int
+		price   string
 	}
 	known := map[string]mapped{}
 	for _, r := range rows {
-		known[r.EntityID] = mapped{r.Key, r.Lessons}
+		known[r.EntityID] = mapped{r.Key, r.Lessons, priceText(r.Offer)}
 	}
 	want, _ := q.Params["course"].(string)
 	want = strings.TrimSpace(want)
@@ -98,7 +102,7 @@ func coursesResult(q sdk.BuilderDataQuery) sdk.BuilderDataResult {
 		title := oneLine(c.Name)
 		items = append(items, sdk.BuilderDataItem{Title: title, Attrs: map[string]string{
 			"title": title, "url": pathOrEmpty(c.Path), "cover": cover, "level": text(c, "level"),
-			"length": text(c, "length_text"), "lessons": strconv.Itoa(known[c.ID].lessons), "price": "",
+			"length": text(c, "length_text"), "lessons": strconv.Itoa(known[c.ID].lessons), "price": known[c.ID].price,
 		}})
 	}
 	return sdk.BuilderDataResult{ID: q.ID, Items: items}

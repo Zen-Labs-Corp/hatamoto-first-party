@@ -20,7 +20,9 @@ func catalogueCourses() []map[string]any {
 	}
 }
 
-const catalogueRows = `[{"entity_id":"c1","key":"alpha","lessons":4},{"entity_id":"c2","key":"bravo-key","lessons":0},{"entity_id":"c3","key":"charlie","lessons":9}]`
+const catalogueRows = `[{"entity_id":"c1","key":"alpha","lessons":4,"offer":{"amount":8900,"currency":"EUR"}},` +
+	`{"entity_id":"c2","key":"bravo-key","lessons":0,"offer":{"amount":0,"currency":"EUR"}},` +
+	`{"entity_id":"c3","key":"charlie","lessons":9,"offer":null}]`
 
 func catalogueHost(t *testing.T, settings string) *fakeHost {
 	t.Helper()
@@ -73,7 +75,7 @@ func TestCoursesSourceItems(t *testing.T) {
 		t.Fatalf("order/filter: %s", got)
 	}
 	a := res.Items[1].Attrs
-	want := map[string]string{"title": "Alpha", "url": "/courses/alpha", "cover": "/media/a.jpg", "level": "Beginner", "length": "3 hours", "lessons": "4", "price": ""}
+	want := map[string]string{"title": "Alpha", "url": "/courses/alpha", "cover": "/media/a.jpg", "level": "Beginner", "length": "3 hours", "lessons": "4", "price": "EUR 89"}
 	if len(a) != len(want) {
 		t.Fatalf("attrs %v", a)
 	}
@@ -84,6 +86,9 @@ func TestCoursesSourceItems(t *testing.T) {
 	}
 	if res.Items[0].Attrs["cover"] != "" {
 		t.Errorf("unsafe cover kept: %q", res.Items[0].Attrs["cover"])
+	}
+	if res.Items[0].Attrs["price"] != "Free" || res.Items[2].Attrs["price"] != "" {
+		t.Errorf("prices: free %q, no offer %q", res.Items[0].Attrs["price"], res.Items[2].Attrs["price"])
 	}
 	if res.Items[2].Attrs["cover"] != "https://cdn.example/c.jpg" || res.Items[2].Attrs["lessons"] != "9" {
 		t.Errorf("third %v", res.Items[2].Attrs)

@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "sdk": "^0.33",
   "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
@@ -241,6 +241,18 @@
         "default": "auto",
         "title": "Courses",
         "description": "Auto turns courses on once the site has a published course. On or Off overrides it."
+      },
+      "eu_waiver": {
+        "type": "boolean",
+        "default": true,
+        "title": "EU withdrawal waiver",
+        "description": "Course order form: a box (unticked) to start at once and give up the 14-day right of withdrawal. Buyers who do not tick it can withdraw from their account for 14 days. Off: no box and no withdrawal button."
+      },
+      "stripe_tax": {
+        "type": "boolean",
+        "default": false,
+        "title": "Stripe Tax on course sales",
+        "description": "Let Stripe work out VAT or sales tax at Checkout. Needs Stripe Tax set up in your Stripe account."
       }
     }
   },
@@ -290,7 +302,8 @@
     "/subscribe",
     "/signin",
     "/welcome",
-    "/account"
+    "/account",
+    "/enrol"
   ],
   "page_path_prefixes": [
     "/courses/"
@@ -303,7 +316,8 @@
     "t",
     "session_id",
     "claim",
-    "course"
+    "course",
+    "offer"
   ],
   "ui": {
     "title": "Members",
@@ -351,6 +365,16 @@
     {
       "method": "POST",
       "path": "/complete",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/enrol",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/withdraw",
       "public": true
     },
     {
@@ -633,6 +657,26 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/courses/offers"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/offers"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/offers/{id}/sync"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/courses/orders"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/orders/{id}/refund"
     }
   ],
   "cron": [

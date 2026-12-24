@@ -5,7 +5,7 @@
 // markup.
 (function (root) {
   const STR = {
-    courses: "Courses", students: "Students", refresh: "Refresh", noCourses: "No published course yet.",
+    courses: "Courses", students: "Students", offers: "Offers", orders: "Orders", refresh: "Refresh", noCourses: "No published course yet.",
     course: "Course", lessons: "Lessons", open: "Open", closed: "Closed", openHelp: "Open courses can be joined, closed ones cannot.",
     search: "Search", searchLabel: "Search by email", noStudents: "No students yet.", revoke: "Revoke", revoked: "revoked", ended: "ended",
     revokedOk: "Enrolment revoked.", enrolled: "Member enrolled.", enrolHeading: "Enrol by hand", email: "Email", until: "Until (optional)",
@@ -44,7 +44,8 @@
   const helpers = { summaryLine, statusLine, studentLabel, enrolmentState, STR };
 
   function mount(panel, deps) {
-    const { api, el, say, run } = deps;
+    const { api, el, say, run, confirmButton } = deps;
+    const offers = () => root.membersCoursesOffers;
     const button = (text, onClick, props = {}) => {
       const b = el("button", { type: "button", textContent: text, ...props });
       b.addEventListener("click", onClick);
@@ -78,6 +79,10 @@
       const nav = el("div", { className: "row" },
         button(STR.courses, () => show("courses"), { className: state.view === "courses" ? "active" : "" }),
         button(STR.students, () => show("students"), { className: state.view === "students" ? "active" : "" }));
+      if (deps.owner) {
+        nav.append(button(STR.offers, () => show("offers"), { className: state.view === "offers" ? "active" : "" }),
+          button(STR.orders, () => show("orders"), { className: state.view === "orders" ? "active" : "" }));
+      }
       const status = el("p", { className: "muted", textContent: statusLine(state.status).join(" · ") });
       return [status, nav];
     }
@@ -157,7 +162,12 @@
 
     async function show(view) {
       state.view = view;
-      if (view === "students") {
+      if (view === "offers" || view === "orders") {
+        if (!deps.owner) return;
+        const ctx = { api, el, say, run, header, confirmButton };
+        if (!state.status && !(await loadCourses(false))) return;
+        await (view === "offers" ? offers().drawOffers(panel, ctx) : offers().drawOrders(panel, ctx));
+      } else if (view === "students") {
         if (await loadStudents()) drawStudents();
       } else if (await loadCourses(false)) {
         drawCourses();

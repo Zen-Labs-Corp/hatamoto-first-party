@@ -42,6 +42,7 @@ func learnHost(t *testing.T, viewerCell string) (*fakeHost, map[string]string) {
 	}
 	t.Cleanup(func() { callHost = inner })
 	h.db[sqlCourseViewer] = func([]any) (string, int64, error) { return viewerCell, 0, nil }
+	h.db[sqlCoursePrice] = func([]any) (string, int64, error) { return "null", 0, nil }
 	raw, _, err := createSession(1)
 	if err != nil {
 		t.Fatal(err)

@@ -73,6 +73,9 @@ func accountContent(sess *session) map[string]any {
 	if courses := courseAccountList(sess.MemberID); len(courses) > 0 {
 		c["courses"] = courses
 	}
+	if w := courseWithdrawList(sess.MemberID); len(w) > 0 {
+		c["withdrawals"] = w
+	}
 	if lists, err := listsFor(sess.MemberID); err != nil {
 		logWarn("account: lists " + hostCode(err))
 	} else if len(lists) > 0 {
