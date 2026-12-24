@@ -135,6 +135,11 @@ func coursePageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if typ, content, ok := coursePage(p, sess); ok {
 		out = placeCourseBlock(p, typ, content)
 	}
+	if p.Entity.SchemaSlug == courseSchema {
+		if card, ok := enrolCard(p.Entity.ID, sess, cfg); ok {
+			out = placeEnrolCard(out, card)
+		}
+	}
 	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
 	return out, nil
 }

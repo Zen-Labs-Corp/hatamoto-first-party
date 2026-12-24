@@ -302,7 +302,8 @@
     "/subscribe",
     "/signin",
     "/welcome",
-    "/account"
+    "/account",
+    "/enrol"
   ],
   "page_path_prefixes": [
     "/courses/"
@@ -315,7 +316,8 @@
     "t",
     "session_id",
     "claim",
-    "course"
+    "course",
+    "offer"
   ],
   "ui": {
     "title": "Members",
