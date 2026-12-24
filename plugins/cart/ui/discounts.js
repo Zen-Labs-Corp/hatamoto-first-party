@@ -8,6 +8,7 @@ const DiscountsTab = (() => {
   const LIST_HEADS = ["Discount", "Type and value", "Applies to", "Minimum", "Limits", "Dates (UTC)", "Status", "Used", ""];
   const TYPES = [["percent", "Percent off"], ["fixed", "Amount off"], ["free_shipping", "Free delivery"]];
   const SCOPES = [["order", "Whole order"], ["products", "Products"], ["collections", "Collections"]];
+  const ACCESS = [["", "Anyone"], ["members", "Members"], ["paid", "Paid members"]];
   const PERCENT_RE = /^(\d{1,3})(?:\.(\d{1,2}))?$/;
   const LOCAL_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
@@ -80,7 +81,16 @@ const DiscountsTab = (() => {
     const parts = [];
     if (d.max_uses > 0) parts.push(`${d.used + d.held} of ${d.max_uses} uses`);
     if (d.once_per_email) parts.push("once per email");
+    if (d.access_level || (d.access_tiers || []).length) parts.push(`Members: ${membersText(d)}`);
     return parts.join(", ") || "none";
+  }
+
+  // membersText is who may use the discount: "anyone", or the level and tiers.
+  function membersText(d) {
+    const parts = [];
+    if (d.access_level) parts.push(`level ${d.access_level}`);
+    if ((d.access_tiers || []).length) parts.push(`tiers ${d.access_tiers.join(", ")}`);
+    return parts.join(" / ") || "anyone";
   }
 
   function datesText(d) {
@@ -128,6 +138,7 @@ const DiscountsTab = (() => {
       scope: isNew ? "order" : d.scope, ids: isNew ? [] : [...(d.scope_ids || [])],
       minSpend: isNew || !d.min_spend ? "" : plainMoney(d.min_spend, cur), minQty: isNew || !d.min_qty ? "" : String(d.min_qty),
       maxUses: isNew || !d.max_uses ? "" : String(d.max_uses), once: isNew ? false : d.once_per_email,
+      access: isNew ? "" : d.access_level || "", tiers: isNew ? "" : (d.access_tiers || []).join(", "),
       starts: isNew ? "" : utcToLocal(d.starts_at), ends: isNew ? "" : utcToLocal(d.ends_at), active: isNew ? true : d.active,
     };
     const msg = el("span", { className: "stock-warn" });
@@ -150,6 +161,8 @@ const DiscountsTab = (() => {
         if (text !== "" && !LOCAL_RE.test(text)) return `Enter the ${label} date and time.`;
         out[key] = localToUTC(text);
       }
+      out.access_level = f.access;
+      out.access_tiers = f.tiers.split(",").map((s) => s.trim()).filter(Boolean);
       out.once_per_email = f.once && out.code !== "";
       out.active = f.active;
       return out;
@@ -222,6 +235,8 @@ const DiscountsTab = (() => {
         field("Minimum quantity", bound("Minimum quantity", el("input", { type: "number", min: 0, max: 9999, step: 1, value: f.minQty }), "minQty")),
         field("Total uses (empty = no limit)", bound("Total uses", el("input", { type: "number", min: 0, max: 1000000, step: 1, value: f.maxUses }), "maxUses")),
         el("div", { className: "row" }, labelled("Once per email", once)),
+        field("Members", bound("Members", select(ACCESS, f.access), "access", "change")),
+        field("Tiers (optional, comma-separated slugs)", bound("Tiers (optional)", el("input", { type: "text", value: f.tiers }), "tiers")),
         field("Starts (UTC)", bound("Starts (UTC)", el("input", { type: "datetime-local", value: f.starts }), "starts")),
         field("Ends (UTC)", bound("Ends (UTC)", el("input", { type: "datetime-local", value: f.ends }), "ends")),
         el("div", { className: "row" }, labelled("Active", bound("Active", el("input", { type: "checkbox", checked: f.active }), "active", "change"))));

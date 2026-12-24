@@ -65,8 +65,20 @@ const chosen = (ctx, label, value) => { const n = control(ctx, label); n.value =
   await click(ctx, "Save discount");
   assert.equal(ctx.posts.length, 1);
   same(ctx.posts[0].discount, { id: 0, code: "SUMMER", title: "", type: "percent", scope: "order", value: 1250, scope_ids: [], min_spend: 0,
-    min_qty: 0, max_uses: 50, starts_at: "2026-12-20T09:00:00Z", ends_at: "", once_per_email: true, active: true });
+    min_qty: 0, max_uses: 50, starts_at: "2026-12-20T09:00:00Z", ends_at: "", access_level: "", access_tiers: [], once_per_email: true, active: true });
   assert.equal(ctx.posts[0].action, "save");
+
+  // the member scope: a level and comma-separated tiers
+  ctx = await boot("owner");
+  await ctx.get("DiscountsTab.edit(null)");
+  typed(ctx, "Code", "FRIENDS");
+  typed(ctx, "Value", "5");
+  control(ctx, "Members").value = "members";
+  control(ctx, "Members").handlers.change();
+  typed(ctx, "Tiers (optional)", "friends, gold");
+  await click(ctx, "Save discount");
+  assert.equal(ctx.posts[0].discount.access_level, "members");
+  same(ctx.posts[0].discount.access_tiers, ["friends", "gold"]);
 
   // a bad percentage or amount is refused before the server
   ctx = await boot("owner");

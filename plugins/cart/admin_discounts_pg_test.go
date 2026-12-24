@@ -82,3 +82,20 @@ VALUES ('knit', 'Knitwear', 'manual', 'all', 'new', true, now(), now())`)
 		t.Errorf("%d discounts left", n)
 	}
 }
+
+func TestAdminDiscountsAccessPostgres(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"currency":"GBP"}`
+	d := with(newDiscount(), "access_level", "members", "access_tiers", []string{"friends"})
+	resp, err := discountsPostAs("owner", saveDiscountBody(d, ""))
+	if err != nil || resp.Status != 200 {
+		t.Fatalf("save = %d %v %s", resp.Status, err, resp.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM discounts WHERE access_level = 'members' AND access_tiers = '["friends"]'::jsonb`); n != 1 {
+		t.Errorf("member scope not stored: %d", n)
+	}
+	resp, _ = serve(adminRequest("GET", routeAdminDiscounts, "owner"))
+	if !strings.Contains(resp.Body, `"access_level":"members"`) && !strings.Contains(resp.Body, `"access_level": "members"`) {
+		t.Errorf("list lacks the member scope: %s", resp.Body)
+	}
+}
