@@ -41,8 +41,21 @@
     });
   }
 
+  // focusHeart focuses the enabled heart of the form for file id; true when it did.
+  function focusHeart(forms, id) {
+    for (var i = 0; i < forms.length; i++) {
+      var f = forms[i].querySelector('input[name=file]');
+      var b = forms[i].querySelector('.cg-heart');
+      if (f && f.value === id && b && !b.disabled) {
+        b.focus({ preventScroll: true });
+        return true;
+      }
+    }
+    return false;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { swipeDirection: swipeDirection, keyTarget: keyTarget, heartBody: heartBody, refreshHearts: refreshHearts };
+    module.exports = { swipeDirection: swipeDirection, keyTarget: keyTarget, heartBody: heartBody, refreshHearts: refreshHearts, focusHeart: focusHeart };
   }
   if (typeof document === 'undefined') return;
 
@@ -84,6 +97,9 @@
     if (!form || !form.classList || !form.classList.contains('cg-heart-form')) return;
     e.preventDefault();
     var submitter = e.submitter;
+    var fileEl = form.querySelector('input[name=file]');
+    var fileId = fileEl ? fileEl.value : '';
+    var nearEl = form.querySelector('input[name=near]');
     fetch(form.action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -95,13 +111,28 @@
     }).then(function (text) {
       var doc = new DOMParser().parseFromString(text, 'text/html');
       var next = sameFile(doc, form);
+      if (!next && nearEl) {
+        // Favourites: the un-picked tile left the list; swap the section and focus its neighbour.
+        var fresh = doc.querySelector('section.cg-picks');
+        var section = document.querySelector('section.cg-picks');
+        if (!fresh || !section) throw new Error('no section');
+        section.replaceWith(document.importNode(fresh, true));
+        if (!focusHeart(document.querySelectorAll('form.cg-heart-form'), nearEl.value)) {
+          var back = document.querySelector('.cg-back');
+          if (back) back.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (!next) throw new Error('no form');
       form.replaceWith(document.importNode(next, true));
       refreshHearts(document.querySelectorAll('form.cg-heart-form'), doc.querySelectorAll('form.cg-heart-form'),
         function (n) { return document.importNode(n, true); });
+      // The count changes in place so the status wrapper announces it.
       var now = doc.querySelectorAll('.cg-count');
       var here = document.querySelectorAll('.cg-count');
-      for (var i = 0; i < here.length && i < now.length; i++) here[i].replaceWith(document.importNode(now[i], true));
+      for (var i = 0; i < here.length && i < now.length; i++) here[i].textContent = now[i].textContent;
+      // refreshHearts replaced the new form too, so focus comes last.
+      focusHeart(document.querySelectorAll('form.cg-heart-form'), fileId);
     }).catch(function () { plain(form, submitter); });
   });
 
