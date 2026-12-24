@@ -138,7 +138,7 @@ func TestManifest(t *testing.T) {
 	if !slices.Equal(perms, wantPerms) {
 		t.Errorf("permissions = %v, want %v", perms, wantPerms)
 	}
-	wantHosts := []string{"nominatim.openstreetmap.org", "calendar.google.com", "outlook.office365.com", "outlook.office.com", "outlook.live.com", "www.meetup.com", "www.eventbrite.com", "www.eventbriteapi.com", "*"}
+	wantHosts := []string{"nominatim.openstreetmap.org", "calendar.google.com", "outlook.office365.com", "outlook.office.com", "outlook.live.com", "www.meetup.com", "www.eventbrite.com", "www.eventbriteapi.com", "rest.bandsintown.com", "*"}
 	if !slices.Equal(m.AllowedHosts, wantHosts) || len(m.AllowedHosts)-1 > 32 {
 		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
 	}
@@ -307,6 +307,9 @@ func TestManifestScheduledImport(t *testing.T) {
 		if r.Name != "scheduled_import" || r.Cron != "import" || len(r.Inputs) != 0 {
 			t.Errorf("standing run %+v", r)
 		}
+		if !slices.Equal(sa.Fields, []string{"event_status", "ticket_availability", "on_sale_at"}) {
+			t.Errorf("standing approval fields = %v", sa.Fields)
+		}
 		wantSchemas := []string{"calendar-event"}
 		if !slices.Equal(sa.Schemas, wantSchemas) || !slices.Equal(sa.Create.Schemas, wantSchemas) || sa.Create.MaxPerHour != 100 ||
 			!slices.Equal(sa.Create.LinkFields, []string{"ticket_url", "online_url", "website"}) {
@@ -316,7 +319,7 @@ func TestManifestScheduledImport(t *testing.T) {
 	if standing != 1 {
 		t.Errorf("%d runs with a standing approval, want 1", standing)
 	}
-	if len(m.AllowedHosts) == 0 || m.AllowedHosts[0] != "nominatim.openstreetmap.org" || !slices.Contains(m.AllowedHosts, "www.eventbriteapi.com") || len(m.AllowedHosts)-1 > 32 {
+	if len(m.AllowedHosts) == 0 || m.AllowedHosts[0] != "nominatim.openstreetmap.org" || !slices.Contains(m.AllowedHosts, "www.eventbriteapi.com") || !slices.Contains(m.AllowedHosts, "rest.bandsintown.com") || len(m.AllowedHosts)-1 > 32 {
 		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
 	}
 	for _, key := range []string{"eventbrite_token", "bandsintown_key", "import_sources", "event_type", "performer_name", "performer_type"} {

@@ -22,6 +22,7 @@
     "www.meetup.com",
     "www.eventbrite.com",
     "www.eventbriteapi.com",
+    "rest.bandsintown.com",
     "*"
   ],
   "builder_sources": [
@@ -301,7 +302,9 @@
       "cron": "import",
       "standing_approval": {
         "fields": [
-          "event_status"
+          "event_status",
+          "ticket_availability",
+          "on_sale_at"
         ],
         "schemas": [
           "calendar-event"

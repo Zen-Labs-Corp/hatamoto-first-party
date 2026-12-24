@@ -14,6 +14,7 @@ var scheduledHosts = []string{
 	"www.meetup.com",
 	"www.eventbrite.com",
 	"www.eventbriteapi.com",
+	"rest.bandsintown.com",
 }
 
 // hostListed reports whether the address is on a host a scheduled run can read.
