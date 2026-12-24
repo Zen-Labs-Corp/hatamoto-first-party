@@ -1,8 +1,10 @@
 // Command appointments is a Hatamoto plugin. Booking from Cal.com or Calendly: an embedded scheduler section and a booking button that use your scheduling link.
 //
 // The markup lives in partials/ and sections/. Templates cannot read the
-// plugin's settings or validate a link, so five template funcs do it
-// (embed_url, booking_url, button_label, height, provider_name). All of them
+// plugin's settings or validate a link, so seven template funcs do it
+// (embed_url, booking_url, button_label, height, provider_name, link_url,
+// label_or_default). The last two serve the appointments_button section, which
+// takes its own link and label. All of them
 // fail open: any problem gives "" (or the default) and the template then
 // renders nothing. The logic stays in plain Go (this file) and the
 // //go:wasmexport lines in exports_wasip1.go, so everything but the exports
@@ -64,6 +66,8 @@ func init() {
 	guest.OnFunc("button_label", buttonLabel)
 	guest.OnFunc("height", height)
 	guest.OnFunc("provider_name", providerName)
+	guest.OnFunc("link_url", linkURL)
+	guest.OnFunc("label_or_default", labelOrDefault)
 }
 
 // load reads the plugin's settings, reusing a read younger than settingsTTL.
@@ -169,17 +173,48 @@ func bookingURL(args []json.RawMessage) (string, error) {
 	return "", nil
 }
 
-// buttonLabel returns the trimmed label setting, at most 60 characters, or
-// the default.
-func buttonLabel(_ []json.RawMessage) (string, error) {
-	l := strings.TrimSpace(str(load().Label))
+// cleanLabel trims l and cuts it to 60 characters; ok is false when it is
+// empty or holds a control character.
+func cleanLabel(l string) (string, bool) {
+	l = strings.TrimSpace(l)
 	if l == "" || strings.ContainsFunc(l, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return defaultLabel, nil
+		return "", false
 	}
 	if utf8.RuneCountInString(l) > maxLabel {
 		l = strings.TrimSpace(string([]rune(l)[:maxLabel]))
 	}
-	return l, nil
+	return l, true
+}
+
+// buttonLabel returns the trimmed label setting, at most 60 characters, or
+// the default.
+func buttonLabel(_ []json.RawMessage) (string, error) {
+	if l, ok := cleanLabel(str(load().Label)); ok {
+		return l, nil
+	}
+	return defaultLabel, nil
+}
+
+// linkURL returns the (valid) first argument, else the link from the
+// settings, else "". No embed parameter. The settings are read only when the
+// argument is not valid.
+func linkURL(args []json.RawMessage) (string, error) {
+	if u, _, ok := validLink(arg(args, 0)); ok {
+		return u.String(), nil
+	}
+	if u, _, ok := validLink(str(load().Link)); ok {
+		return u.String(), nil
+	}
+	return "", nil
+}
+
+// labelOrDefault returns the first argument cleaned like the label setting,
+// else what buttonLabel returns.
+func labelOrDefault(args []json.RawMessage) (string, error) {
+	if l, ok := cleanLabel(arg(args, 0)); ok {
+		return l, nil
+	}
+	return buttonLabel(nil)
 }
 
 // height returns the iframe height in pixels as decimal text, clamped to
