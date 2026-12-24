@@ -110,3 +110,163 @@ Public routes are served at `/p/agenda/<path>`.
 | `POST /admin/reveal` | admin route, owner | agenda-decisions | shows names during anonymous review |
 | `GET /admin/proposals.csv` | admin route, owner and editor | agenda-cfp | |
 | `GET /admin/drafts` | admin route, owner | agenda-decisions | packs the run inputs, section 8 |
+
+## 8. Run
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `create-session-pages` | run, title "Create speaker and session pages"; phase transform | agenda-decisions | owner-started from the agenda admin page; reads no plugin data, everything comes through its inputs |
+| `inputs.step` | select: `speakers` or `sessions` | agenda-decisions | which drafts this click stages |
+| `inputs.batch_N` | batch_1 to batch_15, text, packed JSON chunks, each at most 4096 bytes | agenda-decisions | 16 inputs is the core maximum |
+| `speaker-<id>` | source key of a staged speaker draft; id = `speakers_map.id` | agenda-decisions | the entry attribute `source_uid` holds the same value |
+| `session-<id>` | source key of a staged session draft; id = `proposals.id` | agenda-decisions | the entry attribute `source_uid` holds the same value |
+
+One changeset cannot link a new speaker to a session: **not resolved**. Core resolves only
+`parent_key` and `translation_of` from source keys at publish; attributes are stored as given
+(core `backend/internal/changeset/writers.go`, `entityPayload` and `EntityWriter.Apply`;
+`docs/PLUGIN_API.md`, `changeset.entity.upsert`). Evidence: reading core's code,
+not a run on a site. So the run is used twice, about 15 talks per click:
+
+1. Step `speakers` stages speaker drafts for speakers with no entry yet.
+2. The owner publishes them.
+3. The `entity.published` hook matches `source_uid` and writes `speakers_map.entry_id`.
+4. Step `sessions` stages session drafts with `speakers` set to published speaker entry ids
+   (packed by `GET /admin/drafts`). A session whose speaker has no entry yet is held back and listed.
+
+## 9. Crons
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `index` | cron, every hour | agenda-schedule | reconciles `idx_sessions` and `idx_speakers` with the entries |
+| `mail` | cron, every 5 minutes | agenda-cfp | sends the `outbox` |
+| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders |
+
+## 10. Tables and columns
+
+All tables are created in `001_init.sql`. Columns are an author decision and append-only: a later
+part may add a column, never rename or drop one.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `idx_sessions` | table | agenda-schedule | index of session entries |
+| `idx_sessions.entry_id` | text, primary key | agenda-schedule | |
+| `idx_sessions.slug` | text | agenda-schedule | |
+| `idx_sessions.title` | text | agenda-schedule | |
+| `idx_sessions.url` | text | agenda-schedule | |
+| `idx_sessions.day` | date | agenda-schedule | |
+| `idx_sessions.start_min` | integer | agenda-schedule | minutes after midnight, local |
+| `idx_sessions.end_min` | integer | agenda-schedule | minutes after midnight, local |
+| `idx_sessions.room` | text | agenda-schedule | |
+| `idx_sessions.track` | text | agenda-schedule | |
+| `idx_sessions.format` | text | agenda-schedule | |
+| `idx_sessions.level` | text | agenda-schedule | |
+| `idx_sessions.kind` | text | agenda-schedule | `session` or `break` |
+| `idx_sessions.speaker_ids` | text[] | agenda-schedule | speaker entry ids |
+| `idx_sessions.updated_at` | timestamptz | agenda-schedule | |
+| `idx_speakers` | table | agenda-schedule | index of speaker entries |
+| `idx_speakers.entry_id` | text, primary key | agenda-schedule | |
+| `idx_speakers.slug` | text | agenda-schedule | |
+| `idx_speakers.name` | text | agenda-schedule | |
+| `idx_speakers.url` | text | agenda-schedule | |
+| `idx_speakers.updated_at` | timestamptz | agenda-schedule | |
+| `proposals` | table | agenda-cfp | one speaker per proposal |
+| `proposals.id` | bigserial | agenda-cfp | |
+| `proposals.speaker_id` | bigint, references `speakers_map.id` | agenda-cfp | |
+| `proposals.title` | text | agenda-cfp | |
+| `proposals.abstract` | text | agenda-cfp | |
+| `proposals.format` | text | agenda-cfp | |
+| `proposals.level` | text | agenda-cfp | |
+| `proposals.track` | text | agenda-cfp | |
+| `proposals.notes` | text | agenda-cfp | for reviewers only |
+| `proposals.status` | text | agenda-cfp | `submitted`, `withdrawn`, `accepted`, `waitlisted`, `declined`, `confirmed`, `cancelled` |
+| `proposals.consent_at` | timestamptz | agenda-cfp | when the speaker agreed to the consent line |
+| `proposals.answer_by` | date | agenda-decisions | |
+| `proposals.session_entry_id` | text, null | agenda-decisions | set once the session page is published |
+| `proposals.created_at` | timestamptz | agenda-cfp | |
+| `proposals.updated_at` | timestamptz | agenda-cfp | |
+| `scores` | table | agenda-decisions | |
+| `scores.proposal_id` | bigint | agenda-decisions | primary key with `reviewer` and `criterion` |
+| `scores.reviewer` | text | agenda-decisions | user id |
+| `scores.criterion` | text | agenda-decisions | one of `review_criteria` |
+| `scores.score` | smallint, 1 to 5 | agenda-decisions | |
+| `scores.created_at` | timestamptz | agenda-decisions | |
+| `comments` | table | agenda-decisions | |
+| `comments.id` | bigserial | agenda-decisions | |
+| `comments.proposal_id` | bigint | agenda-decisions | |
+| `comments.author` | text | agenda-decisions | user id |
+| `comments.body` | text | agenda-decisions | |
+| `comments.created_at` | timestamptz | agenda-decisions | |
+| `decisions` | table | agenda-decisions | |
+| `decisions.proposal_id` | bigint, primary key | agenda-decisions | |
+| `decisions.outcome` | text | agenda-decisions | `accepted`, `waitlisted` or `declined` |
+| `decisions.decided_by` | text | agenda-decisions | user id |
+| `decisions.decided_at` | timestamptz | agenda-decisions | |
+| `decisions.answer` | text, null | agenda-decisions | `confirmed` or `declined` |
+| `decisions.answered_at` | timestamptz, null | agenda-decisions | |
+| `tokens` | table | agenda-cfp | SHA-256 hashes, never the token itself |
+| `tokens.hash` | bytea, primary key | agenda-cfp | SHA-256 of the token |
+| `tokens.proposal_id` | bigint | agenda-cfp | |
+| `tokens.purpose` | text | agenda-cfp | `edit` or `answer` |
+| `tokens.expires_at` | timestamptz | agenda-cfp | |
+| `tokens.used_at` | timestamptz, null | agenda-cfp | |
+| `speakers_map` | table | agenda-cfp | erased after `speaker_retention_months` |
+| `speakers_map.id` | bigserial | agenda-cfp | |
+| `speakers_map.email` | text, unique, lower-cased | agenda-cfp | matching and mail only; never copied to an entry |
+| `speakers_map.name` | text | agenda-cfp | |
+| `speakers_map.role` | text | agenda-cfp | |
+| `speakers_map.company` | text | agenda-cfp | |
+| `speakers_map.bio` | text | agenda-cfp | |
+| `speakers_map.links` | jsonb | agenda-cfp | |
+| `speakers_map.entry_id` | text, null | agenda-schedule | speaker entry id once published |
+| `speakers_map.last_talk_on` | date | agenda-cfp | basis of the retention date |
+| `speakers_map.created_at` | timestamptz | agenda-cfp | |
+| `outbox` | table | agenda-cfp | mails waiting to be sent |
+| `outbox.id` | bigserial | agenda-cfp | |
+| `outbox.mail` | text | agenda-cfp | a name from section 11; unique with `proposal_id`, the retry-safe key |
+| `outbox.proposal_id` | bigint | agenda-cfp | |
+| `outbox.created_at` | timestamptz | agenda-cfp | |
+| `outbox.sent_at` | timestamptz, null | agenda-cfp | |
+| `outbox.tries` | integer | agenda-cfp | |
+| `outbox.last_error` | text, null | agenda-cfp | |
+
+## 11. Mails
+
+All mails are sent with `private: true`; no personal data in subjects.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `proposal-received` | mail | agenda-cfp | receipt with the edit link |
+| `proposal-edited` | mail | agenda-cfp | |
+| `decision-accepted` | mail | agenda-decisions | text from `mail_accepted`; answer link |
+| `decision-waitlisted` | mail | agenda-decisions | text from `mail_waitlisted` |
+| `decision-declined` | mail | agenda-decisions | text from `mail_declined` |
+| `answer-reminder` | mail | agenda-decisions | text from `mail_reminder` |
+| `answer-received` | mail | agenda-decisions | notice to the owner |
+
+## 12. Settings
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `session_type` | string, default `session` | new-agenda-scaffold | content type slug of sessions |
+| `speaker_type` | string, default `speaker` | new-agenda-scaffold | content type slug of speakers |
+| `main_event` | string, slug of a Calendar event, optional | agenda-schedule | venue for JSON-LD |
+| `time_zone` | IANA name, default `UTC` | new-agenda-scaffold | all session times are local to it |
+| `rooms` | ordered list of names | agenda-schedule | |
+| `tracks` | list of name and colour | agenda-schedule | |
+| `formats` | list of name and minutes | agenda-schedule | |
+| `levels` | list of names | agenda-schedule | |
+| `cfp_opens_at` | local date-time in `time_zone` | agenda-cfp | |
+| `cfp_closes_at` | local date-time in `time_zone` | agenda-cfp | |
+| `cfp_per_email` | integer 1-10, default 3 | agenda-cfp | proposals per email address |
+| `cfp_consent` | text | agenda-cfp | the publish and record line |
+| `review_criteria` | 2-4 names, default "Relevance", "Clarity" | agenda-decisions | |
+| `anonymous_review` | boolean, default true | agenda-decisions | |
+| `mail_accepted` | plain text with `{name}`, `{title}`, `{link}`, `{answer_by}` | agenda-decisions | |
+| `mail_waitlisted` | plain text, same placeholders | agenda-decisions | |
+| `mail_declined` | plain text, same placeholders | agenda-decisions | |
+| `mail_reminder` | plain text, same placeholders | agenda-decisions | |
+| `answer_days` | integer, default 14 | agenda-decisions | days to answer an acceptance |
+| `retention_months` | integer, default 6 | agenda-decisions | declined and withdrawn proposals |
+| `speaker_retention_months` | integer, default 24 | agenda-decisions | `speakers_map` rows |
+| `sender_name` | string | agenda-cfp | |
+| `site_url` | string | agenda-cfp | fallback for links in mails sent by cron |
