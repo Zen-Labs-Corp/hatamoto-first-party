@@ -13,6 +13,7 @@
     <div class="head">
       <nav id="tabs" class="seg">
         <button id="tab-agenda" type="button" class="on">Agenda</button>
+        <button id="tab-proposals" type="button">Proposals</button>
       </nav>
     </div>
 
@@ -33,6 +34,56 @@
       </div>
       <p id="unscheduled" class="muted pad" hidden></p>
       <p id="capped" class="muted pad" hidden>Only the first 2,000 sessions are shown.</p>
+    </section>
+
+    <section id="panel-proposals" class="card" hidden>
+      <p id="anon" class="note pad" hidden>Anonymous review on: speaker names, emails, bios and links are hidden.</p>
+      <div class="toolbar">
+        <nav id="views" class="seg"></nav>
+        <label for="f-track">Track</label>
+        <select id="f-track"></select>
+        <label for="f-format">Format</label>
+        <select id="f-format"></select>
+        <label for="f-status">Status</label>
+        <select id="f-status"></select>
+        <button id="csv" type="button">Download CSV</button>
+      </div>
+      <p id="p-state" class="empty" hidden></p>
+      <div class="scroll">
+        <table id="p-table">
+          <thead>
+            <tr><th>Proposal</th><th>Format</th><th>Score</th><th>Reviews</th></tr>
+          </thead>
+          <tbody id="p-rows"></tbody>
+        </table>
+      </div>
+      <p id="p-capped" class="muted pad" hidden>Only the first 1,000 proposals are shown.</p>
+
+      <section id="p-detail" class="detail" hidden>
+        <h2 id="d-title"></h2>
+        <p id="d-meta" class="muted"></p>
+        <div id="d-speaker"></div>
+        <p id="d-revealed" class="muted" hidden></p>
+        <button id="reveal" type="button" hidden>Show speaker</button>
+        <h3>Abstract</h3>
+        <p id="d-abstract"></p>
+        <h3>Notes for reviewers</h3>
+        <p id="d-notes"></p>
+        <h3>Scores</h3>
+        <ul id="d-scores"></ul>
+        <h3>Comments from the team</h3>
+        <ul id="d-comments"></ul>
+
+        <form id="review" novalidate>
+          <h3>Your review</h3>
+          <div id="r-criteria"></div>
+          <label for="r-comment">Comment for the team (speakers never see it)</label>
+          <textarea id="r-comment" maxlength="2000" rows="3"></textarea>
+          <button id="r-save" type="submit">Save and next</button>
+          <p id="r-state" role="status"></p>
+        </form>
+        <p class="note">Accept, waitlist and decline come in a later version.</p>
+      </section>
     </section>
 
     <p id="help" class="note">Times and rooms are fields of each session page; this screen reads them and points at problems. Editing stays in Content.</p>

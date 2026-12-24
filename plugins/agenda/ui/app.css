@@ -82,3 +82,22 @@ td.time { width: 70px; color: var(--color-hai); white-space: nowrap; }
 tr.break td { background: var(--color-kasumi); color: var(--color-sumi-soft); }
 tr.break td.time { color: var(--color-hai); }
 .tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--color-warning-soft); color: var(--color-warning); font-size: 11px; font-weight: 400; }
+
+#panel-proposals .toolbar label { color: var(--color-hai); font-size: 13px; }
+#panel-proposals select, #panel-proposals textarea { font: inherit; color: inherit; background: var(--color-paper); border: 1px solid var(--ag-field); border-radius: 6px; padding: 4px 8px; }
+#panel-proposals textarea { width: 100%; display: block; margin: 4px 0 10px; }
+#csv, #reveal, #r-save { border: 1px solid var(--ag-control); background: var(--color-paper); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+#panel-proposals button:focus-visible, #panel-proposals select:focus-visible, #panel-proposals textarea:focus-visible, .scale input:focus-visible + label { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+#p-rows button { border: 0; background: none; padding: 0; color: var(--color-accent); font-weight: 500; text-align: left; }
+.detail { padding: 12px; border-top: 1px solid var(--color-kinu); }
+.detail h3 { font-size: 13px; margin: 14px 0 4px; color: var(--color-sumi-soft); }
+.detail ul { margin: 0; padding-left: 18px; }
+#review fieldset { border: 0; margin: 0 0 10px; padding: 0; }
+#review legend { padding: 0; font-weight: 500; }
+.scale { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.scale input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.scale label { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5rem; min-height: 2.5rem; border: 1px solid var(--ag-control); border-radius: 6px; cursor: pointer; }
+.scale input:checked + label { background: var(--color-accent); color: var(--ag-on-strong); border-color: var(--color-accent); }
+#r-state { color: var(--color-danger); min-height: 1.45em; margin: 8px 0 0; }
+#r-state.ok { color: var(--color-success); }
+.few { color: var(--color-warning); font-weight: 500; }
