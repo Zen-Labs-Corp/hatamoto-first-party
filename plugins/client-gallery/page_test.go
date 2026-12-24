@@ -349,7 +349,7 @@ func TestPagePicks(t *testing.T) {
 	h.picked = map[string]bool{"m1": true, "m2": true}
 	b := blockOf(t, h.render(nil, nil))
 	c := b.Content
-	if c["can_pick"] != true || c["limit"] != float64(2) && c["limit"] != 2 || c["picked"] != 2 || c["full"] != true ||
+	if c["can_pick"] != true || c["limit"] != float64(2) && c["limit"] != 2 || c["count"] != 2 || c["full"] != true ||
 		c["pick_action"] != "/p/client-gallery/pick/"+pageCodeFixture || c["set_key"] != "ceremony" ||
 		c["favourites_href"] != "/g/"+pageCodeFixture+"?view=favourites" || c["send_href"] != "/g/"+pageCodeFixture+"?view=send" {
 		t.Fatalf("grid props: %+v", c)
@@ -428,5 +428,20 @@ func TestPageFilePicks(t *testing.T) {
 	h.g["preview_left"] = 600
 	if c := blockOf(t, h.render(map[string]string{"photo": "m1"}, nil)).Content; c["can_pick"] != false || c["note_action"] != nil {
 		t.Errorf("preview file: %+v", c)
+	}
+}
+
+// TestFilePageCounter renders the file page with 38 of 60 picks and checks the counter text, not the file's own flag.
+func TestFilePageCounter(t *testing.T) {
+	h := newPageFake(t, 3, map[string]any{"session": true, "pick_limit": 60, "me": pickMe(38, true)})
+	h.picked = map[string]bool{"m1": true}
+	c := blockOf(t, h.render(map[string]string{"set": "ceremony", "photo": "m1"}, nil)).Content
+	out := renderSection(t, "client_gallery_photo", c)
+	if !strings.Contains(out, ">38 of 60</a>") || strings.Contains(out, "true of") || strings.Contains(out, "false of") {
+		t.Errorf("file page counter: %s", out)
+	}
+	c = blockOf(t, h.render(nil, nil)).Content
+	if out := renderSection(t, "client_gallery_grid", c); !strings.Contains(out, ">38 of 60</a>") {
+		t.Errorf("grid counter: %s", out)
 	}
 }

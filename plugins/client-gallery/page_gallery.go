@@ -248,7 +248,6 @@ func (s pickState) addPickProps(c map[string]any, code string) {
 		c["full"] = s.full(false)
 	}
 	if !s.Preview {
-		c["picked"] = s.Count
 		c["pick_action"] = pickAction + code
 		c["favourites_href"] = pageHref(code, "", url.Values{"view": {"favourites"}})
 		c["send_href"] = pageHref(code, "", url.Values{"view": {"send"}})

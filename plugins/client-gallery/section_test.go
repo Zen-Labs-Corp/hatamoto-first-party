@@ -228,7 +228,7 @@ func pickTiles(n int) []map[string]any {
 func pickGrid(n int) map[string]any {
 	return map[string]any{
 		"title": "Spring", "tiles": pickTiles(n), "more_href": "?view=2", "can_pick": true, "pick_action": "/p/client-gallery/pick/abc1234567",
-		"set_key": "ceremony", "page": 2, "picked": 38, "limit": 60,
+		"set_key": "ceremony", "page": 2, "count": 38, "limit": 60,
 		"favourites_href": "/g/abc1234567?view=favourites", "send_href": "/g/abc1234567?view=send",
 	}
 }
