@@ -409,8 +409,8 @@ func TestFileDownloadLink(t *testing.T) {
 	if out := renderSection(t, "client_gallery_photo", c); strings.Contains(out, "cg-download-link") {
 		t.Error("link without download_href")
 	}
-	c["download_href"] = "/g/x?view=download&photo=m1"
-	if out := renderSection(t, "client_gallery_photo", c); !strings.Contains(out, `class="cg-download-link" href="/g/x?view=download&amp;photo=m1">Download</a>`) {
+	c["download_href"] = "/g/x?photo=m1&view=download"
+	if out := renderSection(t, "client_gallery_photo", c); !strings.Contains(out, `class="cg-download-link" href="/g/x?photo=m1&amp;view=download">Download</a>`) {
 		t.Errorf("file page lacks the link: %s", out)
 	}
 }

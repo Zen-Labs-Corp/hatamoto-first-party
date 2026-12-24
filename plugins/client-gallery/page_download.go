@@ -118,7 +118,7 @@ func downloadError(view string) string {
 	return ""
 }
 
-// downloadFile is the single-file form prop when query photo is a file of the
+// downloadFile is the single-file form prop when the file query key is a file of the
 // current set that the mode lets the visitor download, else nil.
 func downloadFile(g *pageGallery, query map[string]string, cur int) map[string]any {
 	id := query["photo"]
