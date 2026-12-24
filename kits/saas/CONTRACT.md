@@ -1,0 +1,122 @@
+# SaaS kit contract
+
+Canonical names for the `saas` kit, the `saas` site type and the saas theme. Later releases may append; never rename or renumber.
+
+The Owner column names the part that ships each item: `saas-kit` (`kit.json`, README), `site-type-saas` (seed), `new-saas-theme` (theme), `core` (a name core owns and the kit only uses).
+
+The kit inlines `contract/feature.json`, `contract/customer.json` and `contract/update.json` as `schemas[]` entries and `contract/forms.json` as `forms`, verbatim (`jq -S` equal). The folder is `contract/` and not `schemas/` because core's `kit pack` refuses a directory named `schemas/` in a kit; `kit pack` leaves `contract/` out.
+
+## Decisions
+
+- D1 Plugin ranges: `subscriber-sync` and `ads-conversions` are `^0.2`, the other four `^0.1`. A 0.x caret locks the minor, so each range must name the minor that is published.
+- D2 Update kinds: the stored values are `new`, `improved` and `fixed`. The labels New, Improved and Fixed are the theme's display words; core has no key for enum labels.
+- D3 Period switch: the first entry of `periods` is the one selected on load. Core has no default-period key, so Yearly comes first only if the owner reorders the list.
+- D4 Changelog date: the date shown, sorted and fed is the entry's publish date. The `update` type has no date field.
+
+## 1. Kit
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| `name` | `saas` | saas-kit | |
+| `title` | "SaaS product" | saas-kit | |
+| `kit` | `1` | saas-kit | |
+| `sdk` | `^0.32` | saas-kit | |
+| `requires` | `kit.forms`, `schema.feed` | saas-kit | core feature names |
+| `description` | "A product site for a software company: feature pages, pricing with a monthly and yearly switch, a changelog with a feed, a waitlist and demo booking." | saas-kit | |
+| `switches.homepage` | `home` | saas-kit | owner tick |
+| comments | key omitted (off) | saas-kit | no `comments` in any type |
+
+## 2. Plugins
+
+Each plugin is listed with `grant: "all"`.
+
+| Plugin | Range | Owner | Notes |
+|---|---|---|---|
+| `appointments` | `^0.1` | saas-kit | scheduler frame on `demo-schedule`; owner ticks `site.scripts` |
+| `crm-sync` | `^0.1` | saas-kit | |
+| `subscriber-sync` | `^0.2` | saas-kit | |
+| `form-alerts` | `^0.1` | saas-kit | |
+| `ads-conversions` | `^0.2` | saas-kit | click id script after consent; owner ticks `site.scripts` |
+| `popups` | `^0.1` | saas-kit | the bar; owner ticks `site.scripts` |
+
+## 3. Content types
+
+| Slug | Name | `url_pattern` | `archive_path` | `archive_title` | Owner | Notes |
+|---|---|---|---|---|---|---|
+| `feature` | Features | `/features/{slug}` | `/features` | Features | saas-kit | `contract/feature.json` |
+| `customer` | Customers | `/customers/{slug}` | `/customers` | Customers | saas-kit | `contract/customer.json` |
+| `update` | Changelog | `/changelog/{slug}` | `/changelog` | Changelog | saas-kit | `contract/update.json`; also `archive_crumb_label` Changelog, `feed` true, `schema_org_type` `Article` |
+
+Archives list newest first; core has no archive sort key.
+
+## 4. Fields
+
+The `contract/*.json` files are the source; these tables are a reading aid.
+
+`feature` fields:
+
+| Name | Type | Owner | Notes |
+|---|---|---|---|
+| `summary` | plain text, at most 200 | saas-kit | required |
+| `icon` | image | saas-kit | |
+| `screenshot` | image | saas-kit | |
+| `problem` | plain text, at most 300 | saas-kit | title "The problem it solves" |
+| `how_it_works` | lines, at most 6, each at most 200 | saas-kit | |
+
+`customer` fields:
+
+| Name | Type | Owner | Notes |
+|---|---|---|---|
+| `company` | plain text, at most 120 | saas-kit | required |
+| `logo` | image | saas-kit | no photo field, no faces shipped |
+| `industry` | plain text, at most 120 | saas-kit | |
+| `team_size` | plain text, at most 60 | saas-kit | for example 11-50 people |
+| `quote` | plain text, at most 400 | saas-kit | |
+| `quote_author` | plain text, at most 120 | saas-kit | |
+| `quote_role` | plain text, at most 120 | saas-kit | |
+| `results` | lines, at most 3, each at most 120 | saas-kit | for example 40% fewer late invoices |
+
+`update` fields:
+
+| Name | Type | Owner | Notes |
+|---|---|---|---|
+| `summary` | plain text, at most 280 | saas-kit | required |
+| `kinds` | array of enum `new`, `improved`, `fixed`, at least 1, unique | saas-kit | labels are the theme's (D2) |
+| `version` | plain text, at most 20 | saas-kit | |
+| `image` | image | saas-kit | |
+| `feature` | plain text, at most 80 | saas-kit | a `feature` slug; the theme links `/features/<slug>` when it resolves |
+
+The body of every type is the entry content. The `update` date is the publish date (D4).
+
+## 5. Forms
+
+`contract/forms.json` is the kit `forms` array (core kit.forms shape): `{slug, name, fields, settings}`. A field `id` equals its `name`. Every form: `store_submissions` `true`, `retention_days` `90`, `no_ip` `true`, `rate_limit_per_hour` `5`, honeypot on (no `honeypot_off`), no `notify_email` (a kit form notifies the site admin email). Consent fields are optional, unticked, with `link` `/privacy`. Textarea limits are `validation.max_length`. The kit lists `kit.forms` in `requires`.
+
+| Slug | Name | Fields (`name`: type) | Owner | Page |
+|---|---|---|---|---|
+| `waitlist` | Waitlist | `email`: email (required, "Work email"); `role`: select `Freelancer`, `Founder`, `Finance team`, `Developer`, `Other`; `product_news`: consent | saas-kit | `home` band, `variant` `split` |
+| `demo` | Book a demo | `name`: text (required); `email`: email (required, "Work email"); `company`: text (required); `team_size`: select `1-10`, `11-50`, `51-200`, `201-1000`, `1000+` (required); `goal`: textarea, at most 1000; `product_news`: consent; `source`: hidden | saas-kit | `/demo` |
+| `contact` | Contact | `name`: text (required); `email`: email (required); `topic`: select `Sales`, `Support`, `Partnerships`, `Press` (required); `message`: textarea (required), at most 2000 | saas-kit | `/contact` |
+
+Form settings:
+
+| Slug | Settings | Owner |
+|---|---|---|
+| `waitlist` | `submit_button_text` "Join the waitlist", `success_redirect_url` `/waitlist-thanks`, `confirmation_email` `false` (double opt-in is the email provider's) | saas-kit |
+| `demo` | `submit_button_text` "Pick a time", `success_redirect_url` `/demo-schedule`, `notify_subject` "Demo request: {{company}}", `notify_reply_to` `email` | saas-kit |
+| `contact` | `submit_button_text` "Send", `success_message` "Thanks, we will reply within one working day.", `notify_reply_to` `email` | saas-kit |
+
+The `source` field is hidden with `{"source": "referrer"}`: the page that sent the visitor to `/demo`. It is never required.
+
+Personal data. Every form keeps what it lists for 90 days with the visitor's IP off.
+
+| Field | Why | Kept |
+|---|---|---|
+| `email` | to reply to the visitor (all three forms) and to add them to the waitlist | 90 days, IP off |
+| `name` | to address the visitor in the reply (`demo`, `contact`) | 90 days, IP off |
+| `company` | to prepare the demo for the right team | 90 days, IP off |
+| `role` | to tailor the first message to the visitor's job | 90 days, IP off |
+| `team_size` | to pick the right plan and demo | 90 days, IP off |
+| `goal` | to prepare what to show in the demo | 90 days, IP off |
+| `message` | to answer the question asked | 90 days, IP off |
+| `source` | to know which page led to the demo request | 90 days, IP off |
