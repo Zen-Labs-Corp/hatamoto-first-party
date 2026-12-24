@@ -65,14 +65,16 @@ ON CONFLICT (response, text_key) DO NOTHING`
 
 // $1 response, $2 now, $3 flags, $4 retention months, $5 JSON list of mailRow.
 // The response is marked done only while it is started, and the mail is
-// queued only from that update: a second submit queues nothing.
+// queued only from that update: a second submit queues nothing. Returns the
+// ids of the queued mail, a JSON list.
 const sqlSubmit = `WITH d AS (
   UPDATE pti_responses SET status = 'done', submitted_at = $2::timestamptz, flags = $3::int, draft_until = NULL,
     keep_until = greatest($2::timestamptz, coalesce(appointment_at, $2::timestamptz)) + make_interval(months => $4::int)
-  WHERE id = $1::bigint AND status = 'started' RETURNING id)
-INSERT INTO pti_mail_queue (kind, "to", subject, body)
-SELECT m.kind, m."to", m.subject, m.body
-FROM d, jsonb_to_recordset($5::jsonb) AS m(kind text, "to" text, subject text, body text)`
+  WHERE id = $1::bigint AND status = 'started' RETURNING id),
+m AS (INSERT INTO pti_mail_queue (kind, "to", subject, body)
+  SELECT m.kind, m."to", m.subject, m.body
+  FROM d, jsonb_to_recordset($5::jsonb) AS m(kind text, "to" text, subject text, body text) RETURNING id)
+SELECT coalesce(jsonb_agg(id ORDER BY id), '[]'::jsonb) FROM m`
 
 // submit sends the form: it opens every visible step, checks them, records
 // the consents and marks the response done. a holds the answers of the step
@@ -119,11 +121,13 @@ func (p *publicPost) submit(a answers, s settings, guardian bool, visible []int)
 	}
 	at := now()
 	months := max(f.RetentionMonths, 1)
-	if err := dbExec(sqlSubmit, f.Response, at.UTC().Format(time.RFC3339), flagsOf(f.Def, all), months, p.mailRows(all, visible, s)); err != nil {
+	var ids []int64
+	if err := dbJSON(sqlSubmit, &ids, f.Response, at.UTC().Format(time.RFC3339), flagsOf(f.Def, all), months, p.mailRows(all, visible, s)); err != nil {
 		logLine(fmt.Sprintf("submit failed response=%d code=%s", f.Response, hostCode(err)))
 		return p.back("")
 	}
 	logLine(fmt.Sprintf("form sent response=%d", f.Response))
+	sendNow(ids)
 	return see303(pathDone, intakeQuery(p.Tok, "", 0, ""))
 }
 

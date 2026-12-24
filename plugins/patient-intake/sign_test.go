@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 // signPost posts the last step.
@@ -69,10 +71,34 @@ func TestSignNeedsAName(t *testing.T) {
 	}
 }
 
+// queueMailAnswers makes the fake host answer the submit with the ids 11 and
+// 12 and the claim of one of them with the mail row that was posted for it.
+func queueMailAnswers(pf *pageFlow) {
+	inner := pf.h.answer
+	var posted []mailRow
+	pf.h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "SET status = 'done'"):
+			posted, _ = c.args[4].([]mailRow)
+			return `[11,12]`, nil
+		case strings.Contains(c.sql, "attempts = 0"):
+			id := c.args[2].(int64)
+			if id < 11 || int(id-11) >= len(posted) {
+				return "null", nil
+			}
+			m := posted[id-11]
+			raw, _ := json.Marshal(map[string]any{"id": id, "to": m.To, "subject": m.Subject, "body": m.Body, "attempts": 1})
+			return string(raw), nil
+		}
+		return inner(c)
+	}
+}
+
 func TestSignRecordsConsentsAndQueuesMail(t *testing.T) {
 	pf := newPageFlow(t, fullDraft())
 	pf.email = "jane@example.com"
 	pf.h.settings = `{"notify_email":"desk@example.com","contact_phone":"555-0100"}`
+	queueMailAnswers(pf)
 	res, _ := serve(post(routeSign, signPost(nil)))
 	if got := location(t, res); got != "/intake/done?t="+testTok {
 		t.Fatalf("Location = %q", got)
@@ -118,6 +144,49 @@ func TestSignRecordsConsentsAndQueuesMail(t *testing.T) {
 	}
 	if sub[0].args[2] != 0 && sub[0].args[2] != 1 {
 		t.Errorf("flags = %v", sub[0].args[2])
+	}
+	// The same request sent both, privately, and deleted the rows.
+	if len(pf.h.mails) != 2 || pf.h.mails[0].To[0] != "jane@example.com" || pf.h.mails[1].To[0] != "desk@example.com" {
+		t.Fatalf("mails sent = %+v", pf.h.mails)
+	}
+	for _, m := range pf.h.mails {
+		if !m.Private {
+			t.Errorf("mail to %v is not private", m.To)
+		}
+		for _, bad := range []string{"marker-answer", "Springfield", "Intake form", "1990"} {
+			if strings.Contains(m.Subject, bad) || strings.Contains(m.Text, bad) {
+				t.Errorf("sent mail carries %q", bad)
+			}
+		}
+	}
+	if n := len(execs(pf.h, "DELETE FROM pti_mail_queue")); n != 2 {
+		t.Errorf("%d deletes, want 2", n)
+	}
+}
+
+func TestSignMailFailureStillDone(t *testing.T) {
+	pf := newPageFlow(t, fullDraft())
+	pf.email = "jane@example.com"
+	pf.h.settings = `{"notify_email":"desk@example.com"}`
+	queueMailAnswers(pf)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnMailSend {
+			return &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return inner(fn, args, out)
+	}
+	res, _ := serve(post(routeSign, signPost(nil)))
+	if got := location(t, res); got != "/intake/done?t="+testTok {
+		t.Fatalf("Location = %q", got)
+	}
+	if n := len(execs(pf.h, "DELETE FROM pti_mail_queue")); n != 0 {
+		t.Errorf("%d deletes after a failed send", n)
+	}
+	for _, l := range pf.h.logs {
+		if strings.Contains(l, "@") {
+			t.Errorf("log carries an address: %q", l)
+		}
 	}
 }
 
