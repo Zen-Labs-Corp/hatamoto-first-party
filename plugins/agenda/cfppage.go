@@ -105,6 +105,7 @@ func formContent(s settings, ft string, v *editView) map[string]any {
 	}
 	return map[string]any{
 		"ft":      ft,
+		"values":  map[string]string{},
 		"formats": options(formats, format),
 		"levels":  options(s.Levels, level),
 		"tracks":  options(tracks, track),

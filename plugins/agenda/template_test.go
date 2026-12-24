@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"text/template/parse"
+	"time"
 )
 
 // templateFuncs stubs the funcs the host defines. Plugin templates may call
@@ -471,5 +472,115 @@ func TestTemplatesUseAllowedFuncs(t *testing.T) {
 	// The check itself: a core-only func is refused.
 	if _, err := template.New("x").Funcs(fm).Parse(`{{fromJSON "[]"}}`); err == nil {
 		t.Error("fromJSON was accepted")
+	}
+}
+
+// cfpContent is the content render.page gives a block of the call pages.
+func cfpContent(t *testing.T, path string, q map[string]string, at time.Time, id string) map[string]any {
+	t.Helper()
+	(&cfpPageHost{settings: pageSettings, editable: `{"id":7,"title":"Old \"title\"","abstract":"A","format":"Talk","level":"","track":"","notes":"","email":"ada@example.org","name":"Ada Example","bio":"","links":["https://example.org/a"]}`}).install(t)
+	fixedClock(t, at)
+	return content(t, fill(t, cfpPage(path, q)), id)
+}
+
+var cfpOpenAt = time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC)
+
+func TestCFPFormRender(t *testing.T) {
+	out := renderSection(t, "cfp_form", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "invalid"}, cfpOpenAt, "f"))
+	for _, want := range []string{`action="/p/agenda/cfp"`, `method="post"`, `name="ft"`, `type="email"`, `name="consent"`, "I agree.",
+		`<div class="cfp-hp" hidden>`, `<option value="Talk">`, `role="alert"`, `maxlength="150"`, "Send proposal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"name=\"token\"", "Withdraw", "ZgotmplZ", "<no value>", "Email:"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("unexpected %q", bad)
+		}
+	}
+}
+
+func TestCFPFormEditRender(t *testing.T) {
+	out := renderSection(t, "cfp_form", cfpContent(t, "/cfp-edit", map[string]string{"token": routeToken}, cfpOpenAt, "f"))
+	for _, want := range []string{`name="token" value="` + routeToken + `"`, `value="Old &#34;title&#34;"`, `<option value="Talk" selected>`, "Email: ada@example.org",
+		`value="https://example.org/a"`, `action="/p/agenda/cfp/edit"`, `action="/p/agenda/cfp/withdraw"`, "You can edit until 14 March.", "Save changes", "Withdraw this proposal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{`name="email"`, `name="consent"`, "<no value>"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("unexpected %q", bad)
+		}
+	}
+}
+
+func TestCFPFormGoneSoonClosedAndEmpty(t *testing.T) {
+	gone := renderSection(t, "cfp_form", cfpContent(t, "/cfp-edit", map[string]string{"token": "x"}, cfpOpenAt, "f"))
+	if !strings.Contains(gone, `<p role="alert">This link has expired`) || strings.Contains(gone, "<form") {
+		t.Errorf("gone:\n%s", gone)
+	}
+	for _, at := range []time.Time{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC)} {
+		if out := renderSection(t, "cfp_form", cfpContent(t, "/call-for-proposals", nil, at, "f")); strings.Contains(out, "<form") {
+			t.Errorf("form printed outside the window:\n%s", out)
+		}
+	}
+	if out := renderSection(t, "cfp_form", nil); strings.Contains(out, "<form") || strings.Contains(out, "<p") {
+		t.Errorf("nil content printed markup:\n%s", out)
+	}
+	if out := renderSection(t, "cfp_status", nil); strings.Contains(out, "<section") {
+		t.Errorf("nil status printed markup:\n%s", out)
+	}
+}
+
+func TestCFPStatusRender(t *testing.T) {
+	out := renderSection(t, "cfp_status", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "sent"}, cfpOpenAt, "s"))
+	if !strings.Contains(out, `<section class="cfp-status"`) || !strings.Contains(out, `<p role="status">Thank you.`) || strings.Contains(out, `role="alert"`) {
+		t.Errorf("status:\n%s", out)
+	}
+	out = renderSection(t, "cfp_status", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "closed"}, cfpOpenAt, "s"))
+	if !strings.Contains(out, `<p role="alert">The call for proposals is closed.`) {
+		t.Errorf("alert status:\n%s", out)
+	}
+}
+
+// Every field of the form has exactly one label that points at it, required
+// fields say so, the honeypot is hidden and nothing needs a textarea.
+func TestCFPFormLabels(t *testing.T) {
+	for _, path := range []string{"/call-for-proposals", "/cfp-edit"} {
+		out := renderSection(t, "cfp_form", cfpContent(t, path, map[string]string{"token": routeToken}, cfpOpenAt, "f"))
+		if strings.Contains(out, "<textarea") {
+			t.Error("textarea in the form")
+		}
+		fields := regexp.MustCompile(`<(?:input|select)\b[^>]*>`).FindAllString(out, -1)
+		seen := 0
+		for _, f := range fields {
+			if strings.Contains(f, `type="hidden"`) {
+				continue
+			}
+			m := regexp.MustCompile(`\bid="([^"]+)"`).FindStringSubmatch(f)
+			if m == nil {
+				t.Errorf("%s: field without id: %s", path, f)
+				continue
+			}
+			seen++
+			if n := strings.Count(out, `<label for="`+m[1]+`"`); n != 1 {
+				t.Errorf("%s: %s has %d labels", path, m[1], n)
+			}
+			if strings.Contains(f, `name="website"`) {
+				continue
+			}
+			for _, name := range []string{"title", "abstract", "name", "email", "format", "consent"} {
+				if strings.Contains(f, `name="`+name+`"`) && !strings.Contains(f, "required") {
+					t.Errorf("%s: %s is not required", path, name)
+				}
+			}
+		}
+		if seen < 8 {
+			t.Errorf("%s: only %d fields", path, seen)
+		}
+		if !strings.Contains(out, `<div class="cfp-hp" hidden><label for="cfp-website">`) {
+			t.Errorf("%s: honeypot is not hidden", path)
+		}
 	}
 }
