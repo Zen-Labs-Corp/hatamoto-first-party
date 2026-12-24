@@ -132,14 +132,33 @@ func coursePageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if !ok {
 		return p, nil
 	}
+	start := ""
 	if typ, content, ok := coursePage(p, sess); ok {
 		out = placeCourseBlock(p, typ, content)
+		if typ == outlineType {
+			start = firstLessonURL(content)
+		}
 	}
 	if p.Entity.SchemaSlug == courseSchema {
-		if card, ok := enrolCard(p.Entity.ID, sess, cfg); ok {
+		if card, ok := enrolCard(p.Entity.ID, sess, cfg, p.Query["from"] == "enrol", start, p.Path); ok {
 			out = placeEnrolCard(out, card)
 		}
 	}
 	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
 	return out, nil
+}
+
+// firstLessonURL is the URL of the first lesson of an outline content, "" when
+// there is none.
+func firstLessonURL(content map[string]any) string {
+	mods, _ := content["modules"].([]map[string]any)
+	if len(mods) == 0 {
+		return ""
+	}
+	lessons, _ := mods[0]["lessons"].([]map[string]any)
+	if len(lessons) == 0 {
+		return ""
+	}
+	url, _ := lessons[0]["url"].(string)
+	return url
 }

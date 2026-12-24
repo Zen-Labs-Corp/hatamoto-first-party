@@ -4,8 +4,10 @@
 .hm-crs-enrol .hm-crs-price__amount{font-size:1.5rem;font-weight:600}
 .hm-crs-enrol .hm-crs-btn{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;color:inherit;text-decoration:none}
 </style>
-<div class="hm-crs-price"><span class="hm-crs-price__amount">{{$c.price}}</span></div>
+{{if $c.enrolled}}<p class="hm-crs-enrolled">You're enrolled in {{$c.title}}.</p>
+<a class="hm-crs-btn" href="{{$c.start_url}}">{{$c.start_label}}</a>
+{{else}}<div class="hm-crs-price"><span class="hm-crs-price__amount">{{$c.price}}</span></div>
 {{if $c.lessons}}<p class="hm-crs-progress">{{$c.lessons}} lessons</p>
 {{end}}{{if $c.can_enrol}}<a class="hm-crs-btn" href="/enrol?course={{$c.course_key}}">Enrol now</a>
 {{else if $c.notice}}<p class="hm-crs-notice">{{$c.notice}}</p>
-{{end}}</aside>{{end}}
+{{end}}{{end}}</aside>{{end}}

@@ -148,9 +148,11 @@ func enrolFormContent(cfg settings, c *coursePrice, o *offer, sess *session) map
 	return content
 }
 
-// enrolCard is the price card of a course page: false when the viewer is
-// enrolled, the course has no offer or it is closed. It runs one query.
-func enrolCard(entityID string, sess *session, cfg settings) (map[string]any, bool) {
+// enrolCard is the price card of a course page: false when the course has no
+// offer or it is closed, or the viewer is enrolled (who gets a confirmation
+// card, with a link to start, only right after enrolling: confirm). It runs
+// one query.
+func enrolCard(entityID string, sess *session, cfg settings, confirm bool, start, page string) (map[string]any, bool) {
 	var memberID int64
 	if signedIn(sess) {
 		memberID = sess.MemberID
@@ -162,6 +164,13 @@ func enrolCard(entityID string, sess *session, cfg settings) (map[string]any, bo
 	}
 	if c == nil {
 		return nil, false
+	}
+	if confirm && signedIn(sess) && enrolState(c, cfg) == "enrolled" {
+		card := map[string]any{"enrolled": true, "title": oneLine(c.Title), "start_url": start, "start_label": "Start lesson 1"}
+		if start == "" {
+			card["start_url"], card["start_label"] = page, "Go to the course"
+		}
+		return card, true
 	}
 	card := map[string]any{"course_key": c.Key, "price": priceText(c.Offer), "lessons": c.Lessons}
 	switch enrolState(c, cfg) {
