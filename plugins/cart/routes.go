@@ -128,6 +128,8 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return pay(f) }
 	case pattern == routeWithdraw:
 		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return withdraw(f) }
+	case pattern == routeReorder:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return reorder(f, c[cookieCart]) }
 	case pattern == routeOrders:
 		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return lookupOrders(f) }
 	}
@@ -297,12 +299,21 @@ func prepare(form url.Values, cookie string, toCart bool) (*request, *sdk.HTTPRe
 // commit checks a proposed line quantity against the rules and the stock and
 // stores it. It answers the 303 to path (the product page or the cart).
 func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
-	if rf := cartmath.Check(rq.p.Rules, rq.others, newQty, rq.line == nil, len(rq.lines)); rf.Code != "" {
+	if rf := rq.store(newQty); rf.Code != "" {
 		return refuse(path, rf.Code, rf.N)
+	}
+	return see303(path, cartCookie(rq.cartID))
+}
+
+// store is the check half of commit: it checks newQty against the rules and
+// the stock and saves the line. A refusal is returned, nothing is written then.
+func (rq *request) store(newQty int) cartmath.Refusal {
+	if rf := cartmath.Check(rq.p.Rules, rq.others, newQty, rq.line == nil, len(rq.lines)); rf.Code != "" {
+		return rf
 	}
 	stock, err := readStock(rq.p.ID)
 	if err != nil {
-		return refuse(path, "error", 0)
+		return cartmath.Refusal{Code: "error"}
 	}
 	avail, tracked, _ := availableFor(rq.p, stock, rq.v.Key, rq.set.NewStock)
 	if rf := cartmath.Stock(avail, tracked, newQty); rf.Code != "" {
@@ -310,16 +321,16 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 			// The page keeps the choice that sold out.
 			rf.N = rq.sel
 		}
-		return refuse(path, rf.Code, rf.N)
+		return rf
 	}
 	price := rq.v.Price
 	if rq.pwyw != nil {
 		price = *rq.pwyw
 	}
 	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, price, rq.pwyw, rq.gift); err != nil {
-		return refuse(path, "error", 0)
+		return cartmath.Refusal{Code: "error"}
 	}
-	return see303(path, cartCookie(rq.cartID))
+	return cartmath.Refusal{}
 }
 
 // add puts units of a variant into the cart; the price, the rules and the

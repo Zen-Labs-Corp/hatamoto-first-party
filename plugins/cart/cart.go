@@ -214,6 +214,7 @@ var msgText = map[string]string{
 	"gcnone":   "We could not find a card with that code.",
 	"gctax":    "With automatic tax, a gift card must pay the whole order.",
 	"gcdate":   "Choose a send date within the next 365 days.",
+	"reorder":  "Lines not added from that order: %d.",
 	"alertok":  "If that address can be notified, we have sent a message to confirm.",
 	"error":    "Something went wrong. Please try again.",
 }
