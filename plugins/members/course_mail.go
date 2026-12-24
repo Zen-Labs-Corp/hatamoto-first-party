@@ -104,6 +104,19 @@ func welcomeFreeMail(title, link string) courseMail {
 	}
 }
 
+// certificateMail tells a student that they finished a course; link is the
+// certificate and its check page.
+func certificateMail(title, link string) courseMail {
+	title = oneLine(title)
+	return courseMail{
+		Kind:     "course_certificate",
+		Subject:  "Your certificate: " + title,
+		Lines:    []string{"You finished " + title + "."},
+		LinkLead: "Your certificate:",
+		Link:     link,
+	}
+}
+
 // receiptMail is the receipt of a paid order. waiver is true when the buyer
 // asked to start at once. A non-zero until is the last day to withdraw when
 // the waiver was not ticked. A signinLink (held order) adds the link that
