@@ -42,11 +42,14 @@ assert.strictEqual(pure.keyTarget('ArrowLeft'), 'prev');
 assert.strictEqual(pure.keyTarget('ArrowRight'), 'next');
 assert.strictEqual(pure.keyTarget('Escape'), 'back');
 assert.strictEqual(pure.keyTarget('a'), '');
+assert.strictEqual(pure.heartBody([['file', 'a b'], ['on', '1']]), 'file=a%20b&on=1');
+assert.strictEqual(pure.heartBody([]), '');
+assert.strictEqual(pure.heartBody([['set', 'x&y=z']]), 'set=x%26y%3Dz');
 
 // Without .cg-nav the script touches nothing else.
 var none = load({});
 assert.deepStrictEqual(none.touched, ['.cg .cg-nav']);
-assert.deepStrictEqual(Object.keys(none.listeners), []);
+assert.deepStrictEqual(Object.keys(none.listeners), ['submit']);
 
 // With it: arrow keys follow the links, an input keeps its keys, the hint shows.
 var page = load({ nav: true, links: { 'a[rel=prev]': '/g/x?photo=a', 'a[rel=next]': '/g/x?photo=c', 'a:not([rel])': '/g/x' } });
@@ -63,5 +66,10 @@ assert.strictEqual(page.location.href, 'unchanged');
 page.listeners.touchstart({ changedTouches: [{ clientX: 200, clientY: 10 }] });
 page.listeners.touchend({ changedTouches: [{ clientX: 100, clientY: 20 }] });
 assert.strictEqual(page.location.href, '/g/x?photo=c');
+
+// Other forms are left alone; a heart form is taken over.
+var other = { prevented: false };
+none.listeners.submit({ target: { classList: { contains: function () { return false; } } }, preventDefault: function () { other.prevented = true; } });
+assert.strictEqual(other.prevented, false);
 
 console.log('ok');
