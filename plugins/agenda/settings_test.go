@@ -142,3 +142,59 @@ func TestSettingsMainEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsCFPDefaults(t *testing.T) {
+	fakeSettings(t, `{}`)
+	s := loadSettings()
+	if s.PerEmail != 3 || s.RetentionMonths != 6 || !s.Anonymous || s.Consent != defaultConsent ||
+		len(s.Criteria) != 2 || s.Criteria[0] != "Relevance" || !s.CFPOpens.IsZero() || !s.CFPCloses.IsZero() {
+		t.Errorf("defaults = %+v", s)
+	}
+}
+
+func TestSettingsCFPValues(t *testing.T) {
+	fakeSettings(t, `{"time_zone":"Asia/Kolkata","cfp_opens_at":"2027-02-01T09:00","cfp_closes_at":"nonsense",
+		"cfp_per_email":5,"cfp_consent":"  I agree  ","review_criteria":["Fit"," fit ","Depth","Voice"],
+		"anonymous_review":false,"retention_months":12,"sender_name":" Ada Example ","site_url":"https://example.org",
+		"formats":[{"name":"Talk","minutes":30},{"name":"talk","minutes":5},{"name":"","minutes":1}],
+		"levels":["Beginner","beginner","Expert"]}`)
+	s := loadSettings()
+	if s.PerEmail != 5 || s.Consent != "I agree" || s.Anonymous || s.RetentionMonths != 12 ||
+		s.SenderName != "Ada Example" || s.SiteURL != "https://example.org" {
+		t.Errorf("settings = %+v", s)
+	}
+	if len(s.Criteria) != 3 || s.Criteria[0] != "Fit" || s.Criteria[2] != "Voice" {
+		t.Errorf("criteria = %v", s.Criteria)
+	}
+	if len(s.Formats) != 1 || s.Formats[0] != (format{Name: "Talk", Minutes: 30}) {
+		t.Errorf("formats = %v", s.Formats)
+	}
+	if len(s.Levels) != 2 {
+		t.Errorf("levels = %v", s.Levels)
+	}
+	if want := time.Date(2027, 2, 1, 9, 0, 0, 0, s.location()); !s.CFPOpens.Equal(want) {
+		t.Errorf("opens = %v, want %v", s.CFPOpens, want)
+	}
+	if !s.CFPCloses.IsZero() {
+		t.Errorf("bad close date = %v, want zero", s.CFPCloses)
+	}
+}
+
+func TestSettingsCFPInvalidFallBack(t *testing.T) {
+	fakeSettings(t, `{"cfp_per_email":11,"retention_months":0,"review_criteria":["Only"],"site_url":"ftp://x",
+		"cfp_consent":"   ","anonymous_review":null}`)
+	s := loadSettings()
+	if s.PerEmail != 3 || s.RetentionMonths != 6 || len(s.Criteria) != 2 || s.Criteria[1] != "Clarity" ||
+		s.SiteURL != "" || s.Consent != defaultConsent || !s.Anonymous {
+		t.Errorf("settings = %+v", s)
+	}
+}
+
+func TestSettingsCFPCaps(t *testing.T) {
+	long := strings.Repeat("x", 600)
+	fakeSettings(t, `{"cfp_consent":"`+long+`","sender_name":"`+long+`","review_criteria":["`+long+`","B"]}`)
+	s := loadSettings()
+	if len(s.Consent) != maxConsentBytes || len(s.SenderName) != maxSenderBytes || len(s.Criteria[0]) != maxCriterionBytes {
+		t.Errorf("caps: %d %d %d", len(s.Consent), len(s.SenderName), len(s.Criteria[0]))
+	}
+}
