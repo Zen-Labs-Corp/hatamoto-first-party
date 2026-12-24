@@ -645,6 +645,14 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/courses/offers"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/offers"
     }
   ],
   "cron": [

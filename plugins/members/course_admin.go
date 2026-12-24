@@ -36,6 +36,10 @@ func coursesRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	switch r.Method + " " + r.Pattern {
 	case "GET /admin/courses", "HEAD /admin/courses":
 		return adminRoute(r, serveAdminCourses), true
+	case "GET /admin/courses/offers", "HEAD /admin/courses/offers":
+		return serveAdminOffers(r), true
+	case "POST /admin/courses/offers":
+		return serveAdminSaveOffer(r), true
 	case "POST /admin/courses/{id}":
 		return adminRoute(r, serveAdminCourseOpen), true
 	case "GET /admin/courses/students", "HEAD /admin/courses/students":
