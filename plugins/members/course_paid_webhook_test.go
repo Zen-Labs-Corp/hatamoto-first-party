@@ -222,8 +222,10 @@ func TestCourseWebhookNewsletterTick(t *testing.T) {
 	r := newOrderRig(t)
 	r.order(func(o *orderView) { o.Newsletter = true })
 	r.post(t, courseEventBody(t, "checkout_completed"))
-	m := r.m.byEmail("ana@example.com")
-	if !r.m.memberSegs[[2]int64{m.ID, 1}] || len(r.m.consents) != 1 || r.m.consents[0].How != "enrol" {
+	if r.m.byEmail("ana@example.com") == nil {
+		t.Fatal("no student")
+	}
+	if len(r.m.memberSegs) != 0 || len(r.joins) != 0 || len(r.m.consents) != 1 || r.m.consents[0].How != "enrol" || r.m.consents[0].Confirmed {
 		t.Errorf("lists %v consents %v", r.m.memberSegs, r.m.consents)
 	}
 }
