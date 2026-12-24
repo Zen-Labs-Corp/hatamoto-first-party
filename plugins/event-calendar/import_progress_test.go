@@ -277,3 +277,60 @@ func TestAdminImportsKeepsProgressWhenSettingsFail(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminImportsCountReusesAFreshBandsintownCount(t *testing.T) {
+	fixedNow(t, bitNow)
+	key := importPrefix("bandsintown", "Shows")
+	counted := func(at time.Time) string {
+		return fmt.Sprintf(`{%q:{"found":5,"remaining":3,"counted_at":%q}}`, key, at.Format(time.RFC3339Nano))
+	}
+	h := &adminHost{settings: bitSettings, last: `{"imported":2}`, progress: counted(bitNow.Add(-11 * time.Hour)),
+		fetch: map[string]fakePage{bitURL: {status: 200, body: fixture(t, "upcoming.json")}}}
+	h.install(t)
+	query := map[string][]string{"count": {"Shows"}}
+	for range 2 {
+		r := callRoute(t, "GET", "/admin/imports", owner, nil, query)
+		var got countAnswer
+		if r.Status != 200 || json.Unmarshal([]byte(r.Body), &got) != nil || got.CountError != "" || got.Source.Found == nil || *got.Source.Found != 5 {
+			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+		if strings.Contains(r.Body, bitKey) || strings.Contains(r.Body, "app_id") {
+			t.Errorf("the key is in the answer: %s", r.Body)
+		}
+	}
+	if len(h.fetched) != 0 || len(h.execs) != 0 {
+		t.Errorf("a count of 11 hours ago was read again: fetched %v, execs %d", h.fetched, len(h.execs))
+	}
+
+	// older than 12 hours: one fetch, and the count is stored
+	h.progress = counted(bitNow.Add(-13 * time.Hour))
+	callRoute(t, "GET", "/admin/imports", owner, nil, query)
+	if len(h.fetched) != 1 || h.fetched[0] != bitURL || len(h.execs) != 1 || !strings.Contains(h.execs[0].sql, "found_capped") {
+		t.Errorf("stale count: fetched %v, execs %+v", h.fetched, h.execs)
+	}
+	if e := h.execs[0].args; e[4] != 5 {
+		t.Errorf("count args = %v", e)
+	}
+
+	// a source that is not Bandsintown is always counted
+	h2 := &adminHost{settings: clubSettings, last: `{"imported":3}`, progress: `{"ical-club-":{"found":214,"remaining":14,"counted_at":"` + bitNow.Format(time.RFC3339Nano) + `"}}`,
+		fetch: map[string]fakePage{"https://events.example.org/feed.ics": {status: 200, body: feedOf(2, "c")}}}
+	h2.install(t)
+	callRoute(t, "GET", "/admin/imports", owner, nil, map[string][]string{"count": {"Club"}})
+	if len(h2.fetched) != 1 {
+		t.Errorf("ical source fetched %v", h2.fetched)
+	}
+}
+
+func TestAdminImportsShowsABandsintownSourceWithoutItsKey(t *testing.T) {
+	h := &adminHost{settings: bitSettings}
+	h.install(t)
+	r := callRoute(t, "GET", "/admin/imports", owner, nil, nil)
+	if r.Status != 200 || !strings.Contains(r.Body, `"kind":"bandsintown"`) || !strings.Contains(r.Body, `"scheduled_ok":true`) || strings.Contains(r.Body, bitKey) {
+		t.Errorf("%d %s", r.Status, r.Body)
+	}
+	h.settings = strings.Replace(bitSettings, `"bandsintown_key":"`+bitKey+`",`, "", 1)
+	if r := callRoute(t, "GET", "/admin/imports", owner, nil, nil); !strings.Contains(r.Body, `"scheduled_ok":false`) {
+		t.Errorf("no key: %s", r.Body)
+	}
+}

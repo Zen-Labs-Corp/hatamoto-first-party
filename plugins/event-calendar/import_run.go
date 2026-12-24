@@ -33,11 +33,11 @@ const (
 )
 
 var (
-	importKinds = []string{"ical", "google", "outlook", "eventbrite", "meetup"}
+	importKinds = []string{"ical", "google", "outlook", "eventbrite", "meetup", "bandsintown"}
 	nonSlugRe   = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
-type importSource struct{ Name, Kind, URL, Category, OrganizationID string }
+type importSource struct{ Name, Kind, URL, Category, OrganizationID, AccountName string }
 
 // settingsSource is one import_sources item as the settings hold it.
 type settingsSource struct {
@@ -47,6 +47,7 @@ type settingsSource struct {
 	Category       string `json:"category"`
 	Schedule       string `json:"schedule"`
 	OrganizationID string `json:"organization_id"`
+	AccountName    string `json:"account_name"`
 	Enabled        *bool  `json:"enabled"`
 }
 
@@ -72,11 +73,15 @@ func (r settingsSource) source() importSource {
 	if err != nil {
 		addr = ""
 	}
+	account := cleanText(r.AccountName, 100, false)
 	name := cleanText(r.Name, 80, false)
 	if name == "" {
 		name = hostOf(addr)
 	}
-	return importSource{Name: name, Kind: r.Kind, URL: addr, Category: cleanText(r.Category, 80, false), OrganizationID: strings.TrimSpace(r.OrganizationID)}
+	if name == "" && r.Kind == "bandsintown" {
+		name = cleanText(account, 80, false)
+	}
+	return importSource{Name: name, Kind: r.Kind, URL: addr, Category: cleanText(r.Category, 80, false), OrganizationID: strings.TrimSpace(r.OrganizationID), AccountName: account}
 }
 
 // importSlug is a lower-case, dash-separated form of a name.
@@ -174,7 +179,7 @@ func sourcesFor(info sdk.RunInfo) ([]importSource, string) {
 		kind = "ical"
 	}
 	if !slices.Contains(importKinds, kind) {
-		return nil, "Choose the kind of calendar: ical, google, outlook, eventbrite or meetup."
+		return nil, "Choose the kind of calendar: ical, google, outlook, eventbrite, meetup or bandsintown."
 	}
 	name := cleanText(paramString(p, "name"), 80, false)
 	if name == "" {
@@ -241,6 +246,8 @@ func readSource(cur *importCursor, src importSource, s settings, scheduled bool)
 		if next != "" && cur.Page < maxEventbritePages {
 			cur.Cont, more = next, true
 		}
+	case src.Kind == "bandsintown":
+		events, why = fetchBandsintown(src.AccountName, bandsintownKey(), s.location())
 	case src.URL == "":
 		why = "the source has no usable address"
 	case scheduled && !hostListed(src.URL):

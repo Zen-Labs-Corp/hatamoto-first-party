@@ -287,3 +287,63 @@ func TestImportSourceReadsTheNamedSource(t *testing.T) {
 		t.Errorf("failed %q", h.failed)
 	}
 }
+
+func TestBandsintownKeyNeverLeaks(t *testing.T) {
+	fixedNow(t, bitNow)
+	pages := map[string]fakePage{
+		"ok":        {status: 200, body: fixture(t, "upcoming.json")},
+		"refused":   {status: 401, body: `{"error":"` + bitKey + `"}`},
+		"forbidden": {status: 403, body: bitKey},
+		"missing":   {status: 404, body: bitKey},
+		"server":    {status: 500, body: bitKey},
+		"message":   {status: 200, body: `{"errorMessage":"` + bitKey + `"}`},
+		"fetch":     {err: &sdk.HostError{Code: sdk.ErrBlocked, Message: bitURL}},
+	}
+	for name, page := range pages {
+		t.Run(name, func(t *testing.T) {
+			h := &runHost{name: runScheduledImport, runID: "bk", created: true, settings: bitSettings, pages: map[string]fakePage{bitURL: page}}
+			h.install(t)
+			h.runFetch(t)
+			h.phase = "transform"
+			h.step(t)
+			summary, _ := json.Marshal(h.finished)
+			all := []string{h.failed, h.progress, string(summary)}
+			for k, v := range h.buffer {
+				all = append(all, k, string(v))
+			}
+			for _, up := range h.upserts {
+				all = append(all, up.Name, up.Slug, up.SourceKey, string(up.Attributes))
+			}
+			if name == "ok" && len(h.upserts) != 5 {
+				t.Errorf("%d upserts", len(h.upserts))
+			}
+			for _, s := range all {
+				if strings.Contains(s, bitKey) || strings.Contains(s, "app_id") {
+					t.Errorf("the key shows up in %q", s)
+				}
+			}
+		})
+	}
+
+	h := &runHost{name: runScheduledImport, runID: "bk", settings: `{"import_sources":[{"name":"Shows","kind":"bandsintown","account_name":"` + bitProfile + `","schedule":"daily"}]}`}
+	h.install(t)
+	h.runFetch(t)
+	if note := string(h.buffer["err/00"]); !strings.Contains(note, "no Bandsintown key") || len(h.fetched) != 0 {
+		t.Errorf("note %s, fetched %v", note, h.fetched)
+	}
+}
+
+func TestBandsintownScheduledRunFetchesOncePerSource(t *testing.T) {
+	fixedNow(t, bitNow)
+	h := &runHost{name: runScheduledImport, runID: "bo", settings: bitSettings, pages: map[string]fakePage{bitURL: {status: 200, body: fixture(t, "upcoming.json")}}}
+	h.install(t)
+	if steps := h.runFetch(t); steps != 1 || h.failed != "" {
+		t.Fatalf("%d steps, failed %q", steps, h.failed)
+	}
+	if len(h.fetched) != 1 || h.fetched[0] != bitURL {
+		t.Errorf("fetched %v, want one request", h.fetched)
+	}
+	if got := len(h.records(t)); got != 5 {
+		t.Errorf("%d events buffered", got)
+	}
+}

@@ -159,6 +159,8 @@ func countSource(src importSource, s settings, mark importMark, imported int) (f
 		events, next, total, why = fetchEventbritePageWithin(src.OrganizationID, "", eventbriteToken(), countFetchMs)
 		// The API's own total is the real one; without it the first page is a floor.
 		capped = next != "" && total < 0
+	case src.Kind == "bandsintown":
+		events, why = fetchBandsintownWithin(src.AccountName, bandsintownKey(), s.location(), now(), countFetchMs)
 	case src.URL == "":
 		why = "the source has no usable address"
 	case !slices.Contains(importKinds, src.Kind):
@@ -195,18 +197,31 @@ func countSource(src importSource, s settings, mark importMark, imported int) (f
 	return found, remaining, capped, ""
 }
 
+// countCacheAge is how long a stored count of a Bandsintown source is reused.
+const countCacheAge = 12 * time.Hour
+
+// countIsFresh reports whether a stored count was made less than
+// countCacheAge ago.
+func countIsFresh(c storedCount) bool {
+	if c.CountedAt == nil || c.Found == nil {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339Nano, *c.CountedAt)
+	return err == nil && now().Sub(at) < countCacheAge && !at.After(now())
+}
+
 // serveCount answers GET /admin/imports?count=<name>: the progress of that
 // source with a fresh count of its feed. A feed that cannot be read leaves the
 // row as it was, with count_error naming the reason.
 func serveCount(name string) sdk.HTTPResponse {
 	s := loadSettings()
-	hasToken := eventbriteToken() != ""
+	sealed := sealedKeys{eventbrite: eventbriteToken() != "", bandsintown: bandsintownKey() != ""}
 	for _, r := range loadSources() {
 		src := r.source()
 		if !r.enabled() || src.Name != name {
 			continue
 		}
-		row := importRowOf(r, src, hasToken)
+		row := importRowOf(r, src, sealed)
 		var drafts []draftRow
 		if rows, _, err := scanDrafts(s, "", clock().Add(draftBudget)); err == nil {
 			drafts = rows
@@ -217,6 +232,12 @@ func serveCount(name string) sdk.HTTPResponse {
 		}
 		key := importPrefix(r.Kind, src.Name)
 		out := countAnswer{}
+		if stored := readCounts([]string{key})[key]; r.Kind == "bandsintown" && countIsFresh(stored) {
+			// The service asks for few requests: a count under 12 hours old is the answer.
+			fillProgress(&row, st, stored)
+			out.Source = row
+			return jsonReply(http.StatusOK, out)
+		}
 		found, remaining, capped, why := countSource(src, s, st.mark(), st.Imported)
 		if why != "" {
 			storeProgress(key, st)

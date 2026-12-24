@@ -251,6 +251,20 @@ func safeCreate(attrs map[string]json.RawMessage, name string) (out map[string]j
 		}
 		out[k], _ = json.Marshal(s)
 	}
+	var lineup []string
+	if json.Unmarshal(out["lineup"], &lineup) == nil && lineup != nil {
+		kept := lineup[:0:0]
+		for _, name := range lineup {
+			if name = safeText(name); name != "" {
+				kept = append(kept, name)
+			}
+		}
+		if len(kept) == 0 {
+			delete(out, "lineup")
+		} else {
+			out["lineup"], _ = json.Marshal(kept)
+		}
+	}
 	for _, k := range linkKeys {
 		var s string
 		if json.Unmarshal(out[k], &s) != nil {

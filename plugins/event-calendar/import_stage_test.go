@@ -698,3 +698,98 @@ func TestScheduledImportIgnoresTheMark(t *testing.T) {
 		}
 	}
 }
+
+const bitSettings = `{"bandsintown_key":"` + bitKey + `","import_sources":[{"name":"Shows","kind":"bandsintown","account_name":"` + bitProfile + `","schedule":"daily"}]}`
+
+// bitRun runs the fetch and transform phases of one run over a recorded answer.
+func bitRun(t *testing.T, name, body string, params map[string]any, existing []string) *runHost {
+	t.Helper()
+	h := &runHost{name: name, runID: "bit", params: params, created: len(existing) == 0, settings: bitSettings,
+		pages: map[string]fakePage{bitURL: {status: 200, body: body}}, lists: map[string][]string{"calendar-event": existing}}
+	h.install(t)
+	h.runFetch(t)
+	if h.failed != "" {
+		t.Fatalf("fetch failed: %q", h.failed)
+	}
+	h.phase = "transform"
+	h.step(t)
+	if h.failed != "" {
+		t.Fatalf("transform failed: %q", h.failed)
+	}
+	return h
+}
+
+func TestBandsintownImportCreatesThenUpdates(t *testing.T) {
+	fixedNow(t, bitNow)
+	manual := map[string]any{"action": "import_source", "name": "Shows"}
+	first := bitRun(t, runEditDates, fixture(t, "upcoming.json"), manual, nil)
+	if len(first.upserts) != 5 || summaryOf(t, first)["created"] != 5 {
+		t.Fatalf("%d upserts, summary %v", len(first.upserts), summaryOf(t, first))
+	}
+	if len(first.fetched) != 1 {
+		t.Errorf("fetched %v", first.fetched)
+	}
+	byKey := map[string]sdk.EntityUpsert{}
+	var existing []string
+	for i, up := range first.upserts {
+		byKey[up.SourceKey] = up
+		existing = append(existing, fmt.Sprintf(`{"id":"b%d","schema_slug":"calendar-event","slug":"b%d","name":%q,"locale":"en","status":"published","attributes":%s}`, i, i, up.Name, up.Attributes))
+	}
+	leeds := attrsOf(t, byKey[importKey("bandsintown", "Shows", "bandsintown:1030000001")])
+	for k, want := range map[string]string{
+		"start_at": "2027-02-06T19:00:00Z", "venue_name": "Chapel Hall", "venue_city": "Leeds", "ticket_availability": "on_sale",
+		"on_sale_at": "2027-01-05T10:00:00Z", "ticket_url": "https://www.bandsintown.com/t/1030000001?came_from=267&utm_medium=api",
+		"source_kind": "bandsintown", "lineup": `["Pale Harbour Club","Tin Moth"]`,
+	} {
+		got := attrText(t, leeds, k)
+		if k == "lineup" {
+			got = string(leeds[k])
+		}
+		if got != want {
+			t.Errorf("leeds %s = %q, want %q", k, got, want)
+		}
+	}
+	berlin := attrsOf(t, byKey[importKey("bandsintown", "Shows", "bandsintown:1030000004")])
+	if attrText(t, berlin, "ticket_availability") != "not_yet" || attrText(t, berlin, "on_sale_at") != "2027-02-20T10:00:00Z" {
+		t.Errorf("berlin: %s", byKey[importKey("bandsintown", "Shows", "bandsintown:1030000004")].Attributes)
+	}
+
+	// a second manual run on a later answer updates the changed show and creates nothing
+	second := bitRun(t, runEditDates, fixture(t, "upcoming-later.json"), manual, existing)
+	if len(second.upserts) != 1 || second.upserts[0].SourceKey != importKey("bandsintown", "Shows", "bandsintown:1030000001") {
+		t.Fatalf("second run: %d upserts: %+v", len(second.upserts), second.upserts)
+	}
+	got := summaryOf(t, second)
+	if got["created"] != 0 || got["updated"] != 1 || got["unchanged"] != 4 {
+		t.Errorf("second run summary %v", got)
+	}
+	a := attrsOf(t, second.upserts[0])
+	if attrText(t, a, "ticket_availability") != "sold_out" || string(a["lineup"]) != `["Pale Harbour Club","Tin Moth","Cobalt Lane"]` {
+		t.Errorf("updated attrs: %s", second.upserts[0].Attributes)
+	}
+
+	// a scheduled run never updates an event it already knows
+	sched := bitRun(t, runScheduledImport, fixture(t, "upcoming-later.json"), nil, existing)
+	if len(sched.upserts) != 0 || summaryOf(t, sched)["created"] != 0 {
+		t.Errorf("scheduled run: %d upserts, summary %v", len(sched.upserts), summaryOf(t, sched))
+	}
+}
+
+func TestBandsintownLineupIsMadeSafeForAScheduledCreate(t *testing.T) {
+	fixedNow(t, bitNow)
+	body := `[{"id":"9","datetime":"2027-02-06T19:00:00","title":"Night","lineup":["Fine Act","see www.example.org","Tin:Moth ok"],"offers":[]}]`
+	h := bitRun(t, runScheduledImport, body, nil, nil)
+	if len(h.upserts) != 1 {
+		t.Fatalf("%d upserts", len(h.upserts))
+	}
+	var lineup []string
+	_ = json.Unmarshal(attrsOf(t, h.upserts[0])["lineup"], &lineup)
+	for _, name := range lineup {
+		if strings.Contains(name, "www.") {
+			t.Errorf("lineup keeps a link: %v", lineup)
+		}
+	}
+	if len(lineup) == 0 || lineup[0] != "Fine Act" {
+		t.Errorf("lineup = %v", lineup)
+	}
+}
