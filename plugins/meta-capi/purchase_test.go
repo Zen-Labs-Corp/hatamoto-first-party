@@ -14,7 +14,7 @@ import (
 const (
 	buyerEmail  = "buyer@example.com"
 	emittedAt   = "2026-12-24T10:00:00Z"
-	purchaseRaw = `{"event_key":"k1","order_ref":"HL-1042","currency":"GBP","total":3295,"email":"` + buyerEmail + `","newsletter_consent":false}`
+	purchaseRaw = `{"event_key":"k1","order_ref":"HL-1042","currency":"GBP","total":3295,"email":"` + buyerEmail + `","newsletter_consent":true}`
 )
 
 func delivery(payload string) sdk.EventDelivery {
@@ -69,15 +69,33 @@ func TestPurchaseSendsOneEvent(t *testing.T) {
 	}
 }
 
-func TestPurchaseSendsEmailRegardlessOfNewsletterConsent(t *testing.T) {
+func TestPurchaseWithoutConsentSendsNothing(t *testing.T) {
+	for name, raw := range map[string]string{
+		"false":  strings.Replace(purchaseRaw, `"newsletter_consent":true`, `"newsletter_consent":false`, 1),
+		"absent": strings.Replace(purchaseRaw, `,"newsletter_consent":true`, "", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := purchaseHost(t)
+			if err := onPurchase(delivery(raw)); err != nil {
+				t.Fatal(err)
+			}
+			if h.count("http.fetch") != 0 || len(h.rows) != 0 || len(h.calls) != 1 || h.count("settings.get") != 1 {
+				t.Fatalf("fetches %d, rows %d, calls %d", h.count("http.fetch"), len(h.rows), len(h.calls))
+			}
+		})
+	}
+}
+
+func TestPurchaseWithConsentSendsOne(t *testing.T) {
 	h := purchaseHost(t)
-	if err := onPurchase(delivery(purchaseRaw)); err != nil { // newsletter_consent is false here
+	if err := onPurchase(delivery(purchaseRaw)); err != nil {
 		t.Fatal(err)
 	}
-	_, body := h.sent(t)
-	ud := body["data"].([]any)[0].(map[string]any)["user_data"].(map[string]any)
-	if _, ok := ud["em"]; !ok {
-		t.Fatal("email not sent")
+	if n := h.count("http.fetch"); n != 1 {
+		t.Fatalf("fetches = %d, want 1", n)
+	}
+	if r := h.rows["order:HL-1042"]; r == nil || r.status != "sent" {
+		t.Fatalf("row = %+v", r)
 	}
 }
 
@@ -91,7 +109,7 @@ func TestPurchaseMajorUnits(t *testing.T) {
 		t.Errorf("5 GBP = %s", got)
 	}
 	h := purchaseHost(t)
-	if err := onPurchase(delivery(`{"order_ref":"A1","currency":"JPY","total":3295,"email":"` + buyerEmail + `"}`)); err != nil {
+	if err := onPurchase(delivery(`{"order_ref":"A1","currency":"JPY","total":3295,"email":"` + buyerEmail + `","newsletter_consent":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	_, body := h.sent(t)
@@ -115,7 +133,7 @@ func TestPurchaseDeliveredTwiceSendsOnce(t *testing.T) {
 
 func TestPurchaseSkips(t *testing.T) {
 	h := purchaseHost(t)
-	if err := onPurchase(delivery(`{"order_ref":"A1","currency":"GBP","total":100}`)); err != nil {
+	if err := onPurchase(delivery(`{"order_ref":"A1","currency":"GBP","total":100,"newsletter_consent":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	if r := h.rows["order:A1"]; r == nil || r.status != "skipped" || r.reason != "no_contact" || h.count("http.fetch") != 0 {

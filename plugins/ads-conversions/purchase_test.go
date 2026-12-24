@@ -18,7 +18,7 @@ func purchaseJSON(ref, cur string, total int64) string {
 	return fmt.Sprintf(`{"event_key":"ek","order_ref":%q,"currency":%q,"total":%d,"email":%q,"newsletter_consent":true}`, ref, cur, total, sampleEmail)
 }
 
-const goodPurchase = `{"event_key":"ek","order_ref":"HL-1042","currency":"GBP","total":3295,"email":"Jane.Doe@Example.com"}`
+const goodPurchase = `{"event_key":"ek","order_ref":"HL-1042","currency":"GBP","total":3295,"email":"Jane.Doe@Example.com","newsletter_consent":true}`
 
 func writes(h *fakeHost) int {
 	return len(h.callsOf("kv.set")) + len(h.callsOf("db.exec")) + len(h.callsOf("db.query")) + len(h.callsOf("http.fetch")) + len(h.callsOf("kv.get"))
@@ -330,5 +330,40 @@ func TestDeliverPurchaseKVErrorReleasesRow(t *testing.T) {
 	runDeliver(t)
 	if len(*seen) != 0 || len(h.execs("UPDATE queue SET lease_until = NULL")) != 1 || len(deletes(h)) != 0 {
 		t.Fatalf("row not released: %+v", h.calls)
+	}
+}
+
+func TestPurchaseWithoutConsentDoesNothing(t *testing.T) {
+	for name, raw := range map[string]string{
+		"false":  strings.Replace(goodPurchase, `"newsletter_consent":true`, `"newsletter_consent":false`, 1),
+		"absent": strings.Replace(goodPurchase, `,"newsletter_consent":true`, "", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost(t)
+			h.configure(`"send_purchases":true`)
+			if err := onPurchase(purchaseDelivery(raw)); err != nil {
+				t.Fatal(err)
+			}
+			if n := writes(h); n != 0 {
+				t.Fatalf("purchase without the tick made %d calls", n)
+			}
+		})
+	}
+}
+
+func TestPurchaseWithConsentQueuesOne(t *testing.T) {
+	h := newHost(t)
+	h.configure(`"send_purchases":true`, `"linkedin_enabled":false`, `"tiktok_enabled":false`)
+	if err := onPurchase(purchaseDelivery(goodPurchase)); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(h.execs("INSERT INTO queue")); n != 1 {
+		t.Fatalf("queue inserts = %d", n)
+	}
+	if got := strings.Join(queuedPlatforms(h), ","); got != "google" {
+		t.Fatalf("queued = %q", got)
+	}
+	if n := len(h.callsOf("kv.set")); n != 1 {
+		t.Fatalf("kv.set calls = %d", n)
 	}
 }

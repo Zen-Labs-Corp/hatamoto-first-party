@@ -26,6 +26,8 @@ type purchasePayload struct {
 	Currency string `json:"currency"`
 	Total    *int64 `json:"total"`
 	Email    string `json:"email"`
+
+	NewsletterConsent bool `json:"newsletter_consent"` // the cart checkout tick; without it nothing is sent
 }
 
 // parsePurchase reads a payload. ok is false for one no retry can fix.
@@ -113,7 +115,8 @@ func buildPurchaseEvent(s settings, p purchasePayload, at time.Time, ud userData
 	return b
 }
 
-// onPurchase sends one Purchase event per order. A payload no retry can fix is
+// onPurchase sends one Purchase event per order, only when the buyer ticked the
+// consent box at checkout. A payload no retry can fix is
 // acknowledged; a settings or db error is returned so the host redelivers. A
 // Meta failure is logged and never returned (a retry could send twice).
 func onPurchase(d sdk.EventDelivery) (err error) {
@@ -133,6 +136,9 @@ func onPurchase(d sdk.EventDelivery) (err error) {
 	p, ok := parsePurchase([]byte(d.Payload))
 	if !ok {
 		logf("warn", "meta-capi: ignored a purchase event it cannot read")
+		return nil
+	}
+	if !p.NewsletterConsent {
 		return nil
 	}
 	key := purchaseIDPrefix + p.OrderRef

@@ -33,7 +33,7 @@ Switch on **Send shop purchases** (off by default) to send each paid order of th
 - Optionally set a **Google Ads purchase conversion action ID** and a **LinkedIn purchase conversion rule ID**; when empty, purchases use the conversion action and rule above.
 - The buyer's email, hashed, is the only identifier. An order without an email is skipped (`no_identifier`).
 - The **Forms** list and the **Consent field** do not apply to purchases.
-- The switch is your opt-in: your shop's checkout terms or privacy notice must cover sending the hashed email to the ad platforms. The cart's newsletter tick is not used.
+- Only orders whose buyer ticked the cart's newsletter box (`newsletter_consent` in the purchase event) are sent. Any other order is skipped: no request, no queued row, no log row. Switch on the cart's **Newsletter tick** setting (off by default), or no purchase is sent. The tick reads "Send me the newsletter", so your checkout terms or privacy notice must still say the hashed email goes to the ad platforms.
 
 ## Permissions
 

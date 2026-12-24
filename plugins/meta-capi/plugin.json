@@ -1,6 +1,6 @@
 {
   "name": "meta-capi",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "sdk": "^0.35",
   "description": "Meta Conversions API: sends a server-side Lead event per form submission and a Purchase event per shop purchase, with hashed contact details.",
   "permissions": ["forms.read", "settings", "http.fetch", "db", "log", "events.personal"],
@@ -89,7 +89,7 @@
       "send_purchases": {
         "type": "boolean",
         "title": "Send shop purchases",
-        "description": "Needs the cart plugin 0.4 or later. Sends a Purchase event for each paid order, with the order total, the currency and the buyer's hashed email; the event ID is the order number, so a pixel Purchase with the same ID is deduplicated. Orders paid with Stripe test keys are sent too; switch this on after the shop is live.",
+        "description": "Needs the cart plugin 0.4 or later. Sends a Purchase event for each paid order, with the order total, the currency and the buyer's hashed email; the event ID is the order number, so a pixel Purchase with the same ID is deduplicated. Only orders whose buyer ticked the cart newsletter box are sent. Orders paid with Stripe test keys are sent too; switch this on after the shop is live.",
         "default": false
       }
     }

@@ -26,6 +26,8 @@ type purchasePayload struct {
 	Currency string `json:"currency"`
 	Total    *int64 `json:"total"`
 	Email    string `json:"email"`
+
+	NewsletterConsent bool `json:"newsletter_consent"` // the cart checkout tick; without it nothing is sent
 }
 
 // purchaseInfo is what the send step needs and the queue has no column for.
@@ -91,7 +93,8 @@ func eventTime(emittedAt string) time.Time {
 	return now()
 }
 
-// onPurchase queues one purchase conversion per active platform. A payload no
+// onPurchase queues one purchase conversion per active platform, only when the
+// buyer ticked the consent box at checkout. A payload no
 // retry can fix is acknowledged; a settings, kv or db error is returned so the
 // host redelivers. A platform failure is never returned: the cron path owns it.
 func onPurchase(d sdk.EventDelivery) (err error) {
@@ -111,6 +114,9 @@ func onPurchase(d sdk.EventDelivery) (err error) {
 	p, ok := parsePurchase([]byte(d.Payload))
 	if !ok {
 		logf("warn", "ads-conversions: ignored a purchase event it cannot read")
+		return nil
+	}
+	if !p.NewsletterConsent {
 		return nil
 	}
 	active := activePlatforms(s)
