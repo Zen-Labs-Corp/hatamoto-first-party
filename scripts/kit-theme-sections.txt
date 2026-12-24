@@ -75,3 +75,19 @@ koi-no-yokan features
 koi-no-yokan process_steps
 koi-no-yokan faq
 koi-no-yokan cta
+
+# murasaki 0.4 (agency kit): no own section types for these; the agency kit uses core's default-theme hero,
+# entry_list, features, testimonials, cta, stats, team, process_steps, contact_info and contact_form, which
+# every theme reaches through the lookup chain. Props: hero: eyebrow, headline, subheadline, primaryCta, ctaUrl,
+# secondaryCta, secondaryCtaUrl; entry_list: heading, schema, filterAttr, filterValue, order, limit, display,
+# showImage, showExcerpt, showDate, moreLabel, moreUrl, emptyText; contact_form: form_slug, heading, variant
+murasaki hero
+murasaki entry_list
+murasaki features
+murasaki testimonials
+murasaki cta
+murasaki stats
+murasaki team
+murasaki process_steps
+murasaki contact_info
+murasaki contact_form
