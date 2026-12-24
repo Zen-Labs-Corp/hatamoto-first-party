@@ -60,7 +60,7 @@ func TestExpiryPurges(t *testing.T) {
 	if _, err := guest.Handle(guest.CronExport("expiry"), []byte(`{"name":"expiry"}`)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"cg_sessions", "cg_door_fails", "cg_find_limits", "cg_mail_log"}
+	want := []string{"cg_door_fails", "cg_find_limits", "cg_mail_log", "cg_sessions"}
 	got := h.fnCalls(sdk.FnDBExec)
 	if len(got) != len(want) {
 		t.Fatalf("db.exec calls = %d, want 4", len(got))

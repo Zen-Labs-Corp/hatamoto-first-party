@@ -16,6 +16,6 @@ import (
 func init() {
 	guest.OnFilter(sdk.RenderHead, robotsHead)
 	guest.OnFilter(sdk.RenderPage, pageFilter)
-	guest.OnCron("expiry", purgeExpired)
+	guest.OnCron("expiry", expiryJob)
 	guest.OnCron("retention", func(sdk.CronEvent) error { return nil })
 }
