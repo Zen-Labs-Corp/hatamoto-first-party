@@ -62,13 +62,13 @@ func TestUIHasNoDuplicateTitle(t *testing.T) {
 
 func TestUIShowsTheColumnsAndTheEmptyState(t *testing.T) {
 	index := readUI(t, "index.html")
-	for _, want := range []string{"Page", "Average", "Ratings", `id="rows"`, "No ratings yet. Add the form partial to your theme to collect them."} {
+	for _, want := range []string{"Page", "Average", "Ratings", "Verified", `id="rows"`, "No ratings yet. Add the form partial to your theme to collect them."} {
 		if !strings.Contains(index, want) {
 			t.Errorf("index.html lacks %q", want)
 		}
 	}
 	js := readUI(t, "app.js")
-	for _, want := range []string{"textContent", `"/overview"`, "page.path", "page.dist"} {
+	for _, want := range []string{"textContent", `"/overview"`, "page.path", "page.dist", "page.verified"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("app.js lacks %q", want)
 		}
