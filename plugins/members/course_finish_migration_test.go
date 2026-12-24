@@ -29,8 +29,8 @@ func TestCourseFinishMigrationShape(t *testing.T) {
 			stmts++
 		}
 	}
-	if stmts != 2 {
-		t.Fatalf("%d statements, want 2", stmts)
+	if stmts != 3 {
+		t.Fatalf("%d statements, want 3", stmts)
 	}
 	for _, want := range []string{
 		"CREATE TABLE course_certificates (",
@@ -39,6 +39,8 @@ func TestCourseFinishMigrationShape(t *testing.T) {
 		"UNIQUE (member_id, course_id)",
 		"code text NOT NULL UNIQUE",
 		"CREATE INDEX course_certificates_course_idx",
+		// Same columns erase.go blanks, for the orders of members deleted earlier.
+		"UPDATE course_orders SET email = '', name = '' WHERE member_id IS NULL;",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("missing %q", want)

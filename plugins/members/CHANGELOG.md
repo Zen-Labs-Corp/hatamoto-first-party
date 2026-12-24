@@ -8,7 +8,7 @@
 - Deleting a member from the Members tab now removes their course data. Their orders stay with amounts and dates, and the buyer's address and name are removed from them.
 - Retention change for existing sites: the hourly clean-up no longer deletes a member who has a live enrolment, an order paid inside the new setting **Keep course orders for (years)** (`order_retention_years`, default 10, at most 12) or a certificate. Course orders older than that setting are now deleted, which earlier versions never did. The default of 10 years applies as soon as the plugin is updated, so open Settings and change it if your tax rules ask for a different period.
 - Course pages: the JSON-LD for a course adds the price (`offers`) and the length (`hasCourseInstance`).
-- Adds a database migration (course certificates). No new permission.
+- Adds a database migration (course certificates, and the address and name are removed from the orders of members deleted before this version). No new permission.
 
 ## 0.1.9
 
