@@ -17,9 +17,11 @@ const (
 	buttonFile     = "partials/button.html"
 	buttonSiteFile = "partials/button_site.html"
 	sectionFile    = "sections/appointments.html"
+	linkButtonFile = "sections/appointments_button.html"
 	buttonName     = "plugin/appointments/button"
 	buttonSiteName = "plugin/appointments/button_site"
 	sectionName    = "section-appointments"
+	linkButtonName = "section-appointments_button"
 
 	calLink      = "https://cal.com/acme/30min"
 	calendlyLink = "https://calendly.com/acme/talk"
@@ -112,7 +114,7 @@ func realFuncs(t *testing.T, fixture string) template.FuncMap {
 
 func renderWith(t *testing.T, funcs template.FuncMap, name string, data any) string {
 	t.Helper()
-	src := readFile(t, buttonFile) + readFile(t, buttonSiteFile) + readFile(t, sectionFile)
+	src := readFile(t, buttonFile) + readFile(t, buttonSiteFile) + readFile(t, sectionFile) + readFile(t, linkButtonFile)
 	tpl, err := template.New("t").Funcs(funcs).Parse(src)
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +223,7 @@ func find(els []el, name string) []el {
 
 func TestParsesWithOnlyManifestFuncs(t *testing.T) {
 	m := readManifest(t)
-	for file, want := range map[string]string{buttonFile: buttonName, buttonSiteFile: buttonSiteName, sectionFile: sectionName} {
+	for file, want := range map[string]string{buttonFile: buttonName, buttonSiteFile: buttonSiteName, sectionFile: sectionName, linkButtonFile: linkButtonName} {
 		tpl, err := template.New("t").Funcs(stubFuncs(m)).Parse(readFile(t, file))
 		if err != nil {
 			t.Fatalf("%s: %v", file, err)
@@ -393,6 +395,14 @@ func TestNothingWithoutValidLink(t *testing.T) {
 				t.Errorf("%s with link %v: %q", fixture, h, out)
 			}
 		}
+		for _, h := range append(hostile, "") {
+			if out := renderWith(t, f, linkButtonName, sectionWith("", map[string]any{"link": h, "label": "X"})); !empty(out) {
+				t.Errorf("%s: link button with link %v: %q", fixture, h, out)
+			}
+		}
+		if out := renderWith(t, f, linkButtonName, sectionWith("", nil)); !empty(out) {
+			t.Errorf("%s: link button without content: %q", fixture, out)
+		}
 		if out := renderWith(t, f, buttonName, struct{}{}); !empty(out) {
 			t.Errorf("%s: button rendered %q", fixture, out)
 		}
@@ -406,6 +416,9 @@ func TestFuncFailureRendersNothing(t *testing.T) {
 	f := stubFuncs(readManifest(t))
 	if out := renderWith(t, f, sectionName, sectionWith("T", map[string]any{"link": calLink})); !empty(out) {
 		t.Errorf("section: %q", out)
+	}
+	if out := renderWith(t, f, linkButtonName, sectionWith("", map[string]any{"link": calLink, "label": "X"})); !empty(out) {
+		t.Errorf("link button: %q", out)
 	}
 	if out := renderWith(t, f, buttonName, struct{}{}); !empty(out) {
 		t.Errorf("button: %q", out)
@@ -475,6 +488,104 @@ func TestExistingOutputUnchanged(t *testing.T) {
 	}
 }
 
+func TestLinkButtonSection(t *testing.T) {
+	const partner = "https://cal.com/partner/consult"
+	const label = "Book with our partner"
+	dots := func(content map[string]any) map[string]any {
+		return map[string]any{
+			"struct": sectionWith("", content),
+			"dict":   map[string]any{"Type": "appointments_button", "Content": content},
+		}
+	}
+	anchor := func(t *testing.T, out string) el {
+		t.Helper()
+		els := scanOK(t, out)
+		if len(els) != 1 || els[0].Name != "a" {
+			t.Fatalf("want one <a> only, got %v in %q", els, out)
+		}
+		return els[0]
+	}
+
+	f := realFuncs(t, `{"link":"`+calLink+`","button_label":"Meet us"}`)
+	const want = `<a class="appointments__button" href="https://cal.com/partner/consult" rel="noopener">Book with our partner</a>`
+	for name, dot := range dots(map[string]any{"link": partner, "label": label}) {
+		if got := strings.TrimSpace(renderWith(t, f, linkButtonName, dot)); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+
+	long := "https://cal.com/" + strings.Repeat("a", 501-len("https://cal.com/"))
+	for _, bad := range []any{"http://cal.com/x", "https://evil.example/x", "https://Cal.com/x", "https://u@cal.com/x",
+		"https://cal.com:8443/x", "https://cal.com/", long, "javascript:alert(1)", "", 7, true, []any{"a"}} {
+		for name, dot := range dots(map[string]any{"link": bad, "label": label}) {
+			a := anchor(t, renderWith(t, f, linkButtonName, dot))
+			if a.Attrs["href"] != calLink || a.Text != label {
+				t.Errorf("%s, link %v: %v", name, bad, a)
+			}
+		}
+	}
+	for name, dot := range dots(map[string]any{"label": label}) {
+		if a := anchor(t, renderWith(t, f, linkButtonName, dot)); a.Attrs["href"] != calLink || a.Text != label {
+			t.Errorf("%s, no link key: %v", name, a)
+		}
+	}
+	// No content at all: the settings link and label, no execute error.
+	for name, dot := range map[string]any{
+		"nil content": sectionWith("", nil),
+		"no content":  map[string]any{"Type": "appointments_button"},
+	} {
+		if a := anchor(t, renderWith(t, f, linkButtonName, dot)); a.Attrs["href"] != calLink || a.Text != "Meet us" {
+			t.Errorf("%s: %v", name, a)
+		}
+	}
+
+	// Without a usable settings link, an invalid link renders nothing.
+	for _, fixture := range []string{`{}`, `{"link":"https://evil.example/x"}`} {
+		f := realFuncs(t, fixture)
+		for name, dot := range dots(map[string]any{"link": "http://cal.com/x", "label": label}) {
+			if out := renderWith(t, f, linkButtonName, dot); !empty(out) {
+				t.Errorf("%s %s: %q", fixture, name, out)
+			}
+		}
+		if out := renderWith(t, f, linkButtonName, sectionWith("", nil)); !empty(out) {
+			t.Errorf("%s nil content: %q", fixture, out)
+		}
+		// A valid passed link still renders.
+		if a := anchor(t, renderWith(t, f, linkButtonName, sectionWith("", map[string]any{"link": partner}))); a.Attrs["href"] != partner || a.Text != defaultLabel {
+			t.Errorf("%s valid link: %v", fixture, a)
+		}
+	}
+
+	// Labels.
+	f = realFuncs(t, `{"link":"`+calLink+`","button_label":"Meet us"}`)
+	for name, c := range map[string]struct {
+		content map[string]any
+		want    string
+	}{
+		"empty":   {map[string]any{"link": partner, "label": ""}, "Meet us"},
+		"missing": {map[string]any{"link": partner}, "Meet us"},
+		"number":  {map[string]any{"link": partner, "label": 5}, "Meet us"},
+		"control": {map[string]any{"link": partner, "label": "a\u0001b"}, "Meet us"},
+		"long":    {map[string]any{"link": partner, "label": strings.Repeat("é", 80)}, strings.Repeat("é", 60)},
+	} {
+		for dn, dot := range dots(c.content) {
+			if a := anchor(t, renderWith(t, f, linkButtonName, dot)); a.Text != c.want {
+				t.Errorf("%s %s: label %q, want %q", name, dn, a.Text, c.want)
+			}
+		}
+	}
+	f = realFuncs(t, `{"link":"`+calLink+`"}`)
+	if a := anchor(t, renderWith(t, f, linkButtonName, sectionWith("", map[string]any{"link": partner}))); a.Text != defaultLabel {
+		t.Errorf("default label: %v", a)
+	}
+	hostile := `"><script>alert(1)</script>`
+	for dn, dot := range dots(map[string]any{"link": partner, "label": hostile}) {
+		if a := anchor(t, renderWith(t, f, linkButtonName, dot)); a.Text != hostile {
+			t.Errorf("%s: hostile label rendered as %q", dn, a.Text)
+		}
+	}
+}
+
 func TestHostileTitleAndLabel(t *testing.T) {
 	for _, s := range []string{`"><script>alert(1)</script>`, `x" onmouseover="alert(1)`, `a&b<c`} {
 		label, _ := json.Marshal(s)
@@ -508,7 +619,7 @@ func TestClassNamesArePrefixed(t *testing.T) {
 	actions := regexp.MustCompile(`\{\{.*?\}\}`)
 	attr := regexp.MustCompile(`class="([^"]*)"`)
 	seen := 0
-	for _, f := range []string{buttonFile, buttonSiteFile, sectionFile} {
+	for _, f := range []string{buttonFile, buttonSiteFile, sectionFile, linkButtonFile} {
 		for _, m := range attr.FindAllStringSubmatch(readFile(t, f), -1) {
 			for _, c := range strings.Fields(actions.ReplaceAllString(m[1], "")) {
 				seen++
