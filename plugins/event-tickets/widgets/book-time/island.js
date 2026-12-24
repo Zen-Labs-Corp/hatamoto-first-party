@@ -502,7 +502,7 @@ function mount(box, env) {
         buttons.push(button(doc, "pay", "Book", "", () => send("")));
       }
       act.append(back, ...buttons);
-      kids2.push(trapWrap, paid ? make(doc, "p", "note", "Your places are held for 15 minutes while you pay.") : make(doc, "p", "note", ""), total, problem, act);
+      kids2.push(trapWrap, paid ? make(doc, "p", "note", "Your places are held for a few minutes while you pay.") : make(doc, "p", "note", ""), total, problem, act);
       view.hidden = true;
       party.hidden = true;
       onDetails = true;

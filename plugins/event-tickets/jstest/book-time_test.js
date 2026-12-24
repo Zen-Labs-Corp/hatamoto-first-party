@@ -278,6 +278,8 @@ async function main() {
     assert.equal(p.details.byClass("field").length, 4 + 1);
     const labels = p.details.all((n) => n.tag === "label").map((n) => n.textContent);
     assert.deepEqual(labels, ["Name (required)", "Email (required)", "Food allergies", "Mobile (required)", "Promo code"]);
+    const holdNote = p.details.byClass("note").map((n) => n.textContent).find((t) => t.includes("held"));
+    assert.equal(holdNote, "Your places are held for a few minutes while you pay.", "no minutes: the hold length is a setting");
     const goTo = [];
     h.env.go = (u) => goTo.push(u);
     // missing answers: marked, nothing posted
