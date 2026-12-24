@@ -10,15 +10,17 @@ import (
 
 // $1 response, $2 now, $3 retention months, $4 JSON list of mailRow. The
 // response is marked as an unchanged answer only while it is started and has
-// no saved step, and the mail is queued only from that update.
+// no saved step, and the mail is queued only from that update. Returns the
+// ids of the queued mail, a JSON list.
 const sqlUnchanged = `WITH d AS (
   UPDATE pti_responses SET kind = 'unchanged', status = 'done', submitted_at = $2::timestamptz, draft_until = NULL,
     keep_until = greatest($2::timestamptz, coalesce(appointment_at, $2::timestamptz)) + make_interval(months => $3::int)
   WHERE id = $1::bigint AND status = 'started'
-   AND NOT EXISTS (SELECT 1 FROM pti_response_steps WHERE response = $1::bigint) RETURNING id)
-INSERT INTO pti_mail_queue (kind, "to", subject, body)
-SELECT m.kind, m."to", m.subject, m.body
-FROM d, jsonb_to_recordset($4::jsonb) AS m(kind text, "to" text, subject text, body text)`
+   AND NOT EXISTS (SELECT 1 FROM pti_response_steps WHERE response = $1::bigint) RETURNING id),
+m AS (INSERT INTO pti_mail_queue (kind, "to", subject, body)
+  SELECT m.kind, m."to", m.subject, m.body
+  FROM d, jsonb_to_recordset($4::jsonb) AS m(kind text, "to" text, subject text, body text) RETURNING id)
+SELECT coalesce(jsonb_agg(id ORDER BY id), '[]'::jsonb) FROM m`
 
 // serveUnchanged is POST /unchanged: the answer to "anything changed?". The
 // eligibility is checked again here, whatever the page showed. "No changes"
@@ -67,15 +69,17 @@ func serveUnchanged(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 // markUnchanged finishes the response as "no changes" and queues the mail of
-// a sent form in the same statement.
+// a sent form in the same statement, then sends that mail at once.
 func markUnchanged(f *flow, tok string, at time.Time) sdk.HTTPResponse {
 	p := &publicPost{Flow: f, Tok: tok}
 	rows := p.mailRows(map[int]answers{}, nil, loadSettings())
 	months := max(f.RetentionMonths, 1)
-	if err := dbExec(sqlUnchanged, f.Response, at.UTC().Format(time.RFC3339), months, rows); err != nil {
+	var ids []int64
+	if err := dbJSON(sqlUnchanged, &ids, f.Response, at.UTC().Format(time.RFC3339), months, rows); err != nil {
 		logLine(fmt.Sprintf("unchanged failed response=%d code=%s", f.Response, hostCode(err)))
 		return see303(pathIntake, intakeQuery(tok, "", 0, ""))
 	}
 	logLine(fmt.Sprintf("form unchanged response=%d", f.Response))
+	sendNow(ids)
 	return see303(pathDone, intakeQuery(tok, "", 0, ""))
 }
