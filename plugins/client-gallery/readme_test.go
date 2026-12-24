@@ -73,3 +73,27 @@ func TestReadmeListLivesWithSession(t *testing.T) {
 		t.Error("README must say a password or link list lives with the browser session")
 	}
 }
+
+// TestReadmeDeliverLimits checks the Limits section no longer says deliver is missing and the README describes downloads.
+func TestReadmeDeliverLimits(t *testing.T) {
+	s := readme(t)
+	i := strings.Index(s, "## Limits")
+	if i < 0 {
+		t.Fatal("no Limits section")
+	}
+	sec := s[i:]
+	if j := strings.Index(sec[1:], "\n## "); j >= 0 {
+		sec = sec[:j+1]
+	}
+	if strings.Contains(sec, "not active yet") {
+		t.Error("Limits still says a feature is not active yet")
+	}
+	if strings.Contains(s, "Downloads come in a later update") {
+		t.Error("README still says downloads come later")
+	}
+	for _, w := range []string{"10,000 files", "4 GiB", "unsubscribe link", "absolute gallery address", "owner preview cannot download"} {
+		if !strings.Contains(strings.ToLower(sec), strings.ToLower(w)) {
+			t.Errorf("Limits does not mention %q", w)
+		}
+	}
+}

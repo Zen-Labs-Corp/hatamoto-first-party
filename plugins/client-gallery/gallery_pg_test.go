@@ -40,6 +40,7 @@ func seedGalleryRows(t *testing.T, e *pgEnvT, gid int64) {
   n AS (INSERT INTO cg_notes (gallery_id, visitor_id, media_id, body) SELECT $1, v.id, 'm1', 'note' FROM v),
   d AS (INSERT INTO cg_sends (gallery_id, visitor_id, pick_count) SELECT $1, v.id, 1 FROM v),
   w AS (INSERT INTO cg_downloads (gallery_id, visitor_id, size) SELECT $1, v.id, 'original' FROM v),
+  vs AS (INSERT INTO cg_visits (gallery_id, visitor_id, day) SELECT $1, v.id, current_date FROM v),
   m AS (INSERT INTO cg_mail_log (gallery_id, visitor_id, kind, recipient_hash) SELECT $1, v.id, 'invite', 'x' FROM v)
 INSERT INTO cg_door_fails (gallery_id, scope, kind) VALUES ($1, 'gallery', 'password')`, gid, "h"+strconv.FormatInt(gid, 10))
 }

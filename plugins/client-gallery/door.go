@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -16,10 +15,15 @@ var codeShape = regexp.MustCompile(`^[a-z0-9]{10}$`)
 // servePublic answers the public routes this part builds. It returns false for
 // any other pattern.
 func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
+	if r.Method == http.MethodGet && r.Pattern == "/unsubscribe/{token}" {
+		return serveUnsubConfirm(r), true
+	}
 	if r.Method != http.MethodPost {
 		return sdk.HTTPResponse{}, false
 	}
 	switch r.Pattern {
+	case "/unsubscribe/{token}":
+		return serveUnsub(r), true
 	case "/door/{code}":
 		return serveDoor(r), true
 	case "/find":
@@ -30,6 +34,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveNote(r), true
 	case "/send/{code}":
 		return serveSend(r), true
+	case "/download/{code}":
+		return serveDownload(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
@@ -111,11 +117,6 @@ func serveDoor(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return back("")
 	}
 	res := back("")
-	res.SetCookies = []sdk.SetCookie{{Name: "s", Value: token, MaxAge: secondsUntil(expires)}}
+	res.SetCookies = []sdk.SetCookie{{Name: "s", Value: token, MaxAge: sessionCookieAge}}
 	return res
-}
-
-// secondsUntil is the whole seconds from now to t, at least 1.
-func secondsUntil(t time.Time) int {
-	return max(1, int(t.Sub(now()).Seconds()))
 }

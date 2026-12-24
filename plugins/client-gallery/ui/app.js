@@ -12,7 +12,7 @@ const MAX_MONTHS = 60;
 const STRINGS = {
   unavailable: "Galleries are unavailable right now.",
   statusOpen: "Open", statusClosed: "Closed", statusSetting: "Setting up",
-  never: "never", noneYet: "none yet", sent: "sent", zips: "ZIPs",
+  never: "never", closes: "closes", noneYet: "none yet", sent: "sent", zip: "ZIP", zips: "ZIPs",
   files: "files", sets: "sets", today: "today",
   newGallery: "New gallery", editGallery: "Edit gallery",
   addFolder: "+ Add folder", folderName: "Folder name as shown in Media", check: "Check",
@@ -20,7 +20,6 @@ const STRINGS = {
   pinRequired: "Set a 4-digit PIN or turn downloads off. Your setting asks for a PIN before full-size downloads.",
   keepHint: "unchanged", saveBtn: "Save and preview", saved: "Saved. Gallery address:",
   previewHint: "Owner preview (15 minutes): open this address in a new tab.",
-  invite: "Send invite", inviteHint: "Comes with the delivery update",
   del: "Delete gallery", delArmed: "Confirm delete", delHint: "Click Confirm delete to remove this gallery and its sets.",
   deleted: "Gallery deleted.", back: "Back to list",
   picks: "Picks", picksOf: "Picks:", noSend: "No picks sent yet.", visitor: "A visitor", notes: "Notes",
@@ -28,12 +27,24 @@ const STRINGS = {
   csv: "CSV", reopen: "Reopen picks", reopenArmed: "Confirm reopen",
   reopenHint: "Click Confirm reopen to let the client change the picks again.", reopened: "Picks are open again.",
   copied: "Copied.", pressCopy: "Press Ctrl+C to copy.", namesLabel: "File names, one per line",
+  manage: "Manage", manageOf: "Manage:", sendInvite: "Send invite", includePw: "Include the password", pwLabel: "Gallery password (not stored here)",
+  inviteSent: "Invite sent.", extend: "Extend 30 days", extendTo: "Or extend until", extendedTo: "Extended to", extendGo: "Extend",
+  closeNow: "Close now", closeArmed: "Confirm close", closeHint: "Click Confirm close to close this gallery now.", closedNow: "Gallery closed.",
+  reopenGallery: "Reopen", reopenUntil: "Reopen until", reopenedTo: "Reopened until", reopenDefault: "Reopen for 30 days",
+  activity: "Activity", noActivity: "Nothing yet.", dataTitle: "Data",
+  deleteVisitor: "Delete visitor", deleteVisitorArmed: "Confirm delete visitor", deleteVisitorHint: "Click Confirm delete visitor to remove this visitor's picks, notes and logs.",
+  visitorDeleted: "Visitor deleted.", pickVisitor: "Visitor to delete",
+  deleteData: "Delete this gallery's data", deleteDataArmed: "Confirm delete data",
+  deleteDataHint: "Click Confirm delete data to remove every visitor, pick, note and log of this gallery. The gallery stays.", dataDeleted: "Gallery data deleted.",
   footer: "Only private folders can be sets. Upload files in Media into a private folder first.",
 };
 
 const ACCESS = [["password", "Password"], ["email", "Email"], ["both", "Email and password"], ["link", "Link only"]];
 
-const state = { defaults: { close_months: 0, pick_limit: 0 }, today: "", editing: null, sets: [], files: [], cover: "" };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+const state = { role: "", galleries: {}, defaults: { close_months: 0, pick_limit: 0 }, today: "", editing: null, sets: [], files: [], cover: "" };
 
 // pad2 left-pads a number to two digits.
 function pad2(n) { return String(n).padStart(2, "0"); }
@@ -51,6 +62,11 @@ function closesLabel(date, today) {
   if (days === 0) return STRINGS.today;
   if (days > 0 && days < SOON_DAYS) return `in ${days} ${days === 1 ? "day" : "days"}`;
   return date;
+}
+
+// zipsLabel counts ZIP downloads: "1 ZIP", "3 ZIPs".
+function zipsLabel(n) {
+  return `${n} ${n === 1 ? STRINGS.zip : STRINGS.zips}`;
 }
 
 // picksLabel shows the picks a client sent: "<n> sent", "none yet", or "-" when there is no limit and none.
@@ -75,6 +91,43 @@ function sentLabel(sent) {
 // picksTitle is the heading of the picks panel.
 function picksTitle(g) {
   return `${STRINGS.picksOf} ${g.title}`;
+}
+
+// shortDay shows the date part of an ISO date or timestamp as "2 Aug" (UTC, as stored).
+function shortDay(iso) {
+  const [, m, d] = String(iso).slice(0, 10).split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+}
+
+// longDay shows YYYY-MM-DD as "14 June 2028".
+function longDay(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
+}
+
+// activityLine describes one event of the activity route: "2 Aug: sam@example.com sent 38 picks".
+function activityLine(ev) {
+  const day = shortDay(ev.at);
+  switch (ev.kind) {
+    case "visits":
+      return ev.n === 1 ? `${day}: ${ev.who[0]} entered` : `${day}: ${ev.n} visitors entered`;
+    case "send":
+      return `${day}: ${ev.who} sent ${ev.n} ${ev.n === 1 ? "pick" : "picks"}`;
+    case "download": {
+      const what = ev.bundle ? { all: "All", favourites: "Favourites", set: `Set ${ev.set || ""}`.trim() }[ev.what] || ev.what : ev.what;
+      return `${day}: ${ev.who} downloaded ${what} (${ev.size === "original" ? "full" : "web"})`;
+    }
+    case "mail":
+      return `${day}: ${{ invite: "invite sent", reminder: "reminder sent", closed: "closing notice sent" }[ev.what] || `${ev.what} sent`}`;
+    default:
+      return `${day}: ${ev.kind}`;
+  }
+}
+
+// dataText says when the visitor data goes: months after closing, and the planned day once the gallery is closed.
+function dataText(months, deleteAfter) {
+  const base = `Visitor emails, picks and logs are deleted ${months} ${months === 1 ? "month" : "months"} after the gallery closes.`;
+  return deleteAfter ? `${base} Planned for ${longDay(deleteAfter)}.` : base;
 }
 
 // moveSet returns a copy of list with item i moved by dir (-1 up, 1 down); out of range keeps the order.
@@ -160,6 +213,7 @@ function show(panel) {
   $("#panel-list").hidden = panel !== "list";
   $("#panel-edit").hidden = panel !== "edit";
   $("#panel-picks").hidden = panel !== "picks";
+  $("#panel-manage").hidden = panel !== "manage";
 }
 
 // copyText puts the text of a read-only field on the clipboard; without clipboard access it selects the text.
@@ -206,6 +260,69 @@ async function openPicks(id) {
   }
 }
 
+// manageAction posts an owner action for gallery id, reloads the panel and shows the result line.
+async function manageAction(id, route, body, done) {
+  const res = await run(() => api("POST", `/admin/galleries/${id}/${route}`, body));
+  if (!res) return;
+  await openManage(id);
+  say(typeof done === "function" ? done(res) : done);
+}
+
+// openManage loads the activity and draws the owner actions for gallery id.
+async function openManage(id) {
+  say("");
+  const a = await run(() => api("GET", `/admin/galleries/${id}/activity`));
+  if (!a) return;
+  show("manage");
+  const g = state.galleries[id] || {};
+  const closed = a.closed_at !== null && a.closed_at !== undefined;
+  const panel = $("#panel-manage");
+  const pw = el("input", { type: "password", autocomplete: "off", hidden: true, ariaLabel: STRINGS.pwLabel, placeholder: STRINGS.pwLabel });
+  const withPw = el("input", { type: "checkbox" });
+  withPw.addEventListener("change", () => { pw.hidden = !withPw.checked; });
+  const sendInvite = button(STRINGS.sendInvite, async () => {
+    const body = { include_password: withPw.checked, password: withPw.checked ? pw.value : "" };
+    pw.value = "";
+    if (await run(() => api("POST", `/admin/galleries/${id}/invite`, body))) say(STRINGS.inviteSent);
+  });
+  const until = el("input", { type: "date", ariaLabel: closed ? STRINGS.reopenUntil : STRINGS.extendTo });
+  const lifeRow = el("div", { className: "row" });
+  if (closed) {
+    lifeRow.append(
+      button(STRINGS.reopenDefault, () => manageAction(id, "reopen", {}, (r) => `${STRINGS.reopenedTo} ${r.closes_on}.`)),
+      el("label", { textContent: STRINGS.reopenUntil }), until,
+      button(STRINGS.reopenGallery, () => until.value && manageAction(id, "reopen", { closes_on: until.value }, (r) => `${STRINGS.reopenedTo} ${r.closes_on}.`)));
+  } else {
+    lifeRow.append(
+      button(STRINGS.extend, () => manageAction(id, "extend", {}, (r) => `${STRINGS.extendedTo} ${r.closes_on}.`)),
+      el("label", { textContent: STRINGS.extendTo }), until,
+      button(STRINGS.extendGo, () => until.value && manageAction(id, "extend", { closes_on: until.value }, (r) => `${STRINGS.extendedTo} ${r.closes_on}.`)),
+      confirmButton(STRINGS.closeNow, STRINGS.closeArmed, STRINGS.closeHint, () => manageAction(id, "close", {}, STRINGS.closedNow)));
+  }
+  const log = el("ul", { className: "activity" });
+  for (const ev of a.events || []) log.append(el("li", { textContent: activityLine(ev) }));
+  if (!log.children.length) log.append(el("li", { className: "muted", textContent: STRINGS.noActivity }));
+  panel.replaceChildren(
+    el("h2", { textContent: `${STRINGS.manageOf} ${g.title || ""}`.trim() }),
+    button(STRINGS.back, () => { say(""); openList(); }),
+    el("p", { className: "muted", textContent: `${statusLabel(closed ? "closed" : g.status)}, ${STRINGS.closes} ${closesLabel(g.closes_on, state.today)}` }),
+    el("div", { className: "row" }, sendInvite, el("label", {}, withPw, ` ${STRINGS.includePw}`), pw),
+    lifeRow,
+    el("h3", { textContent: STRINGS.activity }), log,
+    el("h3", { textContent: STRINGS.dataTitle }), el("p", { textContent: dataText(a.retention_months, a.delete_after) }));
+  if (state.role !== "owner") return;
+  const pick = el("select", { ariaLabel: STRINGS.pickVisitor });
+  for (const v of a.visitors || []) pick.append(el("option", { value: String(v.id), textContent: v.label }));
+  const owner = el("div", { className: "row" });
+  if (pick.options.length) {
+    owner.append(pick, confirmButton(STRINGS.deleteVisitor, STRINGS.deleteVisitorArmed, STRINGS.deleteVisitorHint,
+      () => manageAction(id, `visitors/${pick.value}/delete`, {}, STRINGS.visitorDeleted)));
+  }
+  owner.append(confirmButton(STRINGS.deleteData, STRINGS.deleteDataArmed, STRINGS.deleteDataHint,
+    () => manageAction(id, "data/delete", {}, STRINGS.dataDeleted)));
+  panel.append(owner);
+}
+
 // downloadCSV saves the picks CSV through the host; without a download bridge it shows the text.
 async function downloadCSV(id, out) {
   const path = `/admin/galleries/${id}/picks.csv`;
@@ -226,6 +343,8 @@ async function openList() {
   if (!data) return;
   state.defaults = data.defaults || state.defaults;
   state.today = new Date().toISOString().slice(0, 10);
+  state.role = data.role || "";
+  state.galleries = Object.fromEntries(data.galleries.map((g) => [g.id, g]));
   const rows = $("#list-rows");
   rows.replaceChildren();
   for (const g of data.galleries) {
@@ -234,8 +353,9 @@ async function openList() {
       el("td", { textContent: statusLabel(g.status) }),
       el("td", { textContent: closesLabel(g.closes_on, state.today) }),
       el("td", { textContent: picksLabel(g.picks_in, g.pick_limit) }),
-      el("td", { textContent: `${g.downloads} ${STRINGS.zips}` }),
-      el("td", {}, button(STRINGS.picks, (e) => { e.stopPropagation(); openPicks(g.id); })));
+      el("td", { textContent: zipsLabel(g.downloads) }),
+      el("td", {}, button(STRINGS.picks, (e) => { e.stopPropagation(); openPicks(g.id); }),
+        button(STRINGS.manage, (e) => { e.stopPropagation(); openManage(g.id); })));
     tr.addEventListener("click", () => openEdit(g.id));
     rows.append(tr);
   }
@@ -337,7 +457,7 @@ function body() {
 // pinMissing is true when the default asks for a PIN, downloads are on and no PIN is typed or stored.
 function pinMissing() {
   const pin = $("#f-pin");
-  return state.defaults.pin_full === true && $("#f-downloads").value === "all" && pin.value === "" && !state.hasPin;
+  return state.defaults.pin_full === true && $("#f-downloads").value !== "none" && pin.value === "" && !state.hasPin;
 }
 
 // previewAddress is the gallery path with the owner preview token. The admin
@@ -379,17 +499,16 @@ function drawEdit(g) {
   for (const [v, t] of ACCESS) access.append(el("option", { value: v, textContent: t }));
   access.value = g.access;
   const downloads = el("select", { id: "f-downloads" });
-  downloads.append(el("option", { value: "all", textContent: "All" }), el("option", { value: "none", textContent: "None" }));
+  downloads.append(el("option", { value: "none", textContent: "None" }), el("option", { value: "favourites", textContent: "Favourites only" }), el("option", { value: "all", textContent: "All" }));
   downloads.value = g.downloads;
   const months = monthsSelect();
   const closes = el("input", { id: "f-closes", type: "date", value: g.closes_on || "" });
   months.addEventListener("change", () => { closes.value = closesFromMonths(new Date().toISOString().slice(0, 10), Number(months.value)); });
   const address = el("input", { id: "f-address", className: "copy", readOnly: true, hidden: true, ariaLabel: "Gallery address" });
   address.addEventListener("click", () => address.select());
-  const invite = button(STRINGS.invite, () => {}, { disabled: true, title: STRINGS.inviteHint });
-  const buttons = el("div", { className: "row" }, button(STRINGS.saveBtn, save, { className: "primary" }), invite);
+  const buttons = el("div", { className: "row" }, button(STRINGS.saveBtn, save, { className: "primary" }));
   if (state.editing !== null) {
-    buttons.append(button(STRINGS.picks, () => openPicks(state.editing)));
+    buttons.append(button(STRINGS.picks, () => openPicks(state.editing)), button(STRINGS.manage, () => openManage(state.editing)));
     buttons.append(confirmButton(STRINGS.del, STRINGS.delArmed, STRINGS.delHint, async () => {
       if (await run(() => api("POST", `/admin/galleries/${state.editing}/delete`, {}))) { await openList(); say(STRINGS.deleted); }
     }));
@@ -425,5 +544,5 @@ const started = typeof hatamoto === "undefined" ? Promise.resolve() : hatamoto.r
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress, sentLabel, picksTitle };
+  module.exports = { zipsLabel, closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress, sentLabel, picksTitle, activityLine, dataText };
 }

@@ -3,6 +3,8 @@
 <p class="cg-meta">{{with $c.date}}<span>{{.}}</span>{{end}}{{with $c.count}} <span>{{.}} files</span>{{end}}</p>
 {{with $c.error}}<p class="cg-error" role="alert">{{.}}</p>{{end}}
 {{with $c.wait}}<p class="cg-error" role="alert">{{.}}</p>{{end}}
+{{with $c.notice}}<p class="cg-message">{{.}}</p>{{end}}
+{{with $c.unsubscribe_action}}<form class="cg-door" method="post" action="{{.}}"><button type="submit">Stop reminders</button></form>{{end}}
 {{if or $c.password $c.email}}<form class="cg-door" method="post" action="{{$c.action}}">
 {{if $c.password}}<label>Password <input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>{{end}}
 {{if $c.email}}<label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>{{end}}

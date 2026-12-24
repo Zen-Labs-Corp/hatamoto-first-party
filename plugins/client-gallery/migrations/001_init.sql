@@ -12,11 +12,12 @@ CREATE TABLE cg_galleries (
   access text NOT NULL CHECK (access IN ('password','email','both','link')),
   password_hash text,
   password_version int NOT NULL DEFAULT 1,
-  downloads text NOT NULL DEFAULT 'all' CHECK (downloads IN ('all','none')),
+  downloads text NOT NULL DEFAULT 'all' CHECK (downloads IN ('all','favourites','none')),
   pin_hash text,
   pick_limit int NOT NULL DEFAULT 0 CHECK (pick_limit BETWEEN 0 AND 10000),
   closes_on date,
   closed_at timestamptz,
+  invited_at timestamptz,
   picks_open boolean NOT NULL DEFAULT true,
   cover_media_id text,
   message text NOT NULL DEFAULT '' CHECK (length(message) <= 2000),
@@ -114,6 +115,15 @@ CREATE TABLE cg_sends (
 );
 CREATE INDEX cg_sends_gallery_id_idx ON cg_sends (gallery_id);
 
+-- Days a visitor entered or downloaded, one row per visitor and UTC day, for the owner's activity view. Deleted with the visitor data after the retention period.
+CREATE TABLE cg_visits (
+  gallery_id bigint NOT NULL REFERENCES cg_galleries (id) ON DELETE CASCADE,
+  visitor_id bigint NOT NULL REFERENCES cg_visitors (id) ON DELETE CASCADE,
+  day date NOT NULL,
+  PRIMARY KEY (visitor_id, day)
+);
+CREATE INDEX cg_visits_gallery_id_day_idx ON cg_visits (gallery_id, day);
+
 -- Download log used for the daily ZIP limit and the owner's activity view. Deleted after the retention period.
 CREATE TABLE cg_downloads (
   id bigserial PRIMARY KEY,
@@ -121,11 +131,14 @@ CREATE TABLE cg_downloads (
   visitor_id bigint REFERENCES cg_visitors (id) ON DELETE CASCADE,
   media_id text,
   bundle boolean NOT NULL DEFAULT false,
+  what text NOT NULL DEFAULT 'file' CHECK (what IN ('file','favourites','all','set')),
+  set_key text CHECK (set_key IS NULL OR set_key ~ '^[a-z0-9-]{1,61}$'),
   size text NOT NULL CHECK (size IN ('thumbnail','medium','large','original')),
   bytes bigint NOT NULL DEFAULT 0,
   at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX cg_downloads_gallery_id_at_idx ON cg_downloads (gallery_id, at);
+CREATE INDEX cg_downloads_visitor_id_at_idx ON cg_downloads (visitor_id, at);
 
 -- Mail log for the hourly limit and duplicate guard. Holds a hash of the address, never the address. Kept 90 days.
 CREATE TABLE cg_mail_log (
@@ -135,10 +148,12 @@ CREATE TABLE cg_mail_log (
   kind text NOT NULL CHECK (kind IN ('invite','picks_sent_owner','picks_sent_client','reminder','closed','find_links')),
   recipient_hash text NOT NULL,
   reminder_days int,
+  closes_on date,
   sent_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX cg_mail_log_sent_at_idx ON cg_mail_log (sent_at);
 CREATE INDEX cg_mail_log_recipient_hash_sent_at_idx ON cg_mail_log (recipient_hash, sent_at);
+CREATE UNIQUE INDEX cg_mail_log_reminder_once_idx ON cg_mail_log (gallery_id, recipient_hash, reminder_days, closes_on) WHERE kind = 'reminder';
 
 -- Find mail limit: one row per address hash, so one atomic upsert decides who sends. Holds a hash, never the address. Purged after 1 hour.
 CREATE TABLE cg_find_limits (

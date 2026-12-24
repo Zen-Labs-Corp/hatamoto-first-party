@@ -25,3 +25,6 @@ input.wide, textarea, input.copy { width: 100%; max-width: 480px; box-sizing: bo
 pre { white-space: pre-wrap; max-width: 480px; }
 .notes { margin: 0; padding-left: 18px; }
 textarea[readonly] { width: 100%; max-width: 480px; box-sizing: border-box; }
+#panel-manage h3 { font-size: 14px; margin: 16px 0 4px; }
+#panel-manage .row { margin-bottom: 4px; }
+.activity { margin: 0; padding-left: 18px; }

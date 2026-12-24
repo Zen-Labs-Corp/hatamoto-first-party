@@ -45,7 +45,7 @@ FROM jsonb_to_recordset($2::jsonb) AS s(folder text, folder_key text, set_key te
 // (null = keep), $10 pick_limit, $11 closes_on (” = never), $12 cover_media_id
 // (” = none), $13 message, $14 sets as JSON text. Door link or email clears
 // the password hash; a cleared or new password bumps password_version;
-// downloads none clears the PIN hash.
+// downloads none clears the PIN hash (all and favourites keep it).
 const sqlGalleryUpdate = `WITH u AS (
   UPDATE cg_galleries SET title = $2, client_name = $3, client_email = $4, gallery_date = NULLIF($5, '')::date,
     access = $6,
@@ -63,8 +63,10 @@ FROM u, jsonb_to_recordset($14::jsonb) AS s(folder text, folder_key text, set_ke
 func notFound() sdk.HTTPResponse { return failReply(http.StatusNotFound, "not found") }
 
 // pathID reads the id path value: digits only, 1 to 2^53.
-func pathID(r sdk.HTTPRequest) (int64, bool) {
-	s := r.PathValues["id"]
+func pathID(r sdk.HTTPRequest) (int64, bool) { return digitsID(r.PathValues["id"]) }
+
+// digitsID parses s as an id: digits only, 1 to 2^53.
+func digitsID(s string) (int64, bool) {
 	if s == "" || len(s) > 16 {
 		return 0, false
 	}
@@ -204,5 +206,6 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if syncFiles(id, items) != nil || dbExec(sqlPicksPrune, id) != nil {
 		return unavailable()
 	}
+	refreshStaleEntryURL(id)
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": id})
 }

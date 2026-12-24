@@ -102,8 +102,42 @@ func deleteEntry(id string) error {
 // ignored: the gallery then gets no find mail.
 func storeEntryURL(id int64, url string) {
 	var v any
-	if strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://") {
+	if isAbsoluteURL(url) {
 		v = url
 	}
 	_ = dbExec(sqlGalleryEntryURL, id, v)
+}
+
+// isAbsoluteURL reports whether u is an http(s) address.
+func isAbsoluteURL(u string) bool {
+	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
+}
+
+// sqlGalleryEntryRef reads the entry link of a gallery. $1 id. One row: JSON or null.
+const sqlGalleryEntryRef = `SELECT (SELECT jsonb_build_object('entry_id', g.entry_id, 'entry_url', g.entry_url)
+FROM cg_galleries g WHERE g.id = $1::bigint)`
+
+// refreshEntryURL re-derives the stored entry address the way create does,
+// for a gallery made before the site address was set. It returns the
+// absolute address now stored, or "" when core still gives a relative one.
+func refreshEntryURL(id int64, entryID string) string {
+	var published entryResult
+	if err := callHost(sdk.FnEntitiesUpdate, map[string]any{"id": entryID, "status": "published"}, &published); err != nil || !isAbsoluteURL(published.URL) {
+		return ""
+	}
+	storeEntryURL(id, published.URL)
+	return published.URL
+}
+
+// refreshStaleEntryURL refreshes the entry address of gallery id when it is
+// linked but not absolute. Best effort: a failure leaves the address as it is.
+func refreshStaleEntryURL(id int64) {
+	var ref struct {
+		EntryID  *string `json:"entry_id"`
+		EntryURL *string `json:"entry_url"`
+	}
+	if dbJSON(sqlGalleryEntryRef, &ref, id) != nil || ref.EntryID == nil || (ref.EntryURL != nil && isAbsoluteURL(*ref.EntryURL)) {
+		return
+	}
+	refreshEntryURL(id, *ref.EntryID)
 }

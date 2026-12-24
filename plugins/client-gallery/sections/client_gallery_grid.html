@@ -1,12 +1,22 @@
 {{define "section-client_gallery_grid"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark">
 <h1>{{$c.title}}</h1>
 {{if $c.closed}}<p class="cg-closed">This gallery has closed. Ask the owner to reopen it.</p>{{else}}
+{{with $c.download}}<form class="cg-download" method="post" action="{{.action}}">
+{{with .error}}<p class="cg-error" role="alert">{{.}}</p>{{end}}
+{{if .parts}}<ul class="cg-parts">{{range .parts}}<li><a href="{{.href}}" download>{{.label}}</a> {{.size}}</li>{{end}}</ul>{{else}}{{if or .modes .file}}
+{{if .file}}<input type="hidden" name="what" value="file"><input type="hidden" name="file" value="{{.file.id}}"><input type="hidden" name="set" value="{{.file.set}}"><p>{{.file.name}}</p>{{else}}
+<fieldset><legend>What</legend>{{range .modes}}<label>{{if .disabled}}<input type="radio" name="what" value="{{.value}}" disabled>{{else if .checked}}<input type="radio" name="what" value="{{.value}}" checked>{{else}}<input type="radio" name="what" value="{{.value}}">{{end}} {{.label}}</label>{{end}}</fieldset>{{end}}
+<fieldset><legend>Size</legend>{{range .sizes}}<label>{{if .checked}}<input type="radio" name="size" value="{{.value}}" checked>{{else}}<input type="radio" name="size" value="{{.value}}">{{end}} {{.label}}</label>{{end}}</fieldset>
+{{if .pin}}<label>Download PIN (for full size) <input type="password" name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>{{end}}
+<button type="submit">Download</button>{{end}}{{end}}
+{{with .hint}}<p class="cg-note-text">{{.}}</p>{{end}}{{with .busy}}<p class="cg-note-text">{{.}}</p>{{end}}
+<a href="{{.back}}">Back to the gallery</a></form>{{else}}
 {{with $c.cover}}<img class="cg-cover" src="{{.}}" alt="">{{end}}
 {{with $c.message}}<p class="cg-message">{{.}}</p>{{end}}
 <nav class="cg-tabs" aria-label="Sets">{{range $c.sets}}{{if .current}}<a class="cg-tab" aria-current="page" href="{{.href}}">{{.label}}</a>{{else}}<a class="cg-tab" href="{{.href}}">{{.label}}</a>{{end}}{{end}}</nav>
-{{if $c.favourites_href}}<p class="cg-picks-bar">{{if $c.limit}}<a class="cg-count" href="{{$c.favourites_href}}">{{$c.count}} of {{$c.limit}}</a>{{else}}<a class="cg-count" href="{{$c.favourites_href}}">{{$c.count}} chosen</a>{{end}} <a class="cg-send" href="{{$c.send_href}}">Send your picks</a></p>{{end}}
+{{if $c.favourites_href}}<p class="cg-picks-bar">{{if $c.limit}}<a class="cg-count" href="{{$c.favourites_href}}">{{$c.count}} of {{$c.limit}}</a>{{else}}<a class="cg-count" href="{{$c.favourites_href}}">{{$c.count}} chosen</a>{{end}} <a class="cg-send" href="{{$c.send_href}}">Send your picks</a>{{with $c.download_href}} <a class="cg-download-link" href="{{.}}">Download</a>{{end}}</p>{{end}}
 {{with $c.error}}<p class="cg-error" role="alert">{{.}}</p>{{end}}
 <ul class="cg-grid">{{range $c.tiles}}<li><a class="cg-tile" href="{{.href}}"><img src="{{.thumb}}" alt="{{.name}}" loading="lazy" decoding="async" width="150" height="150"></a>{{if $c.can_pick}}<form class="cg-heart-form" method="post" action="{{$c.pick_action}}"><input type="hidden" name="file" value="{{.id}}"><input type="hidden" name="set" value="{{$c.set_key}}"><input type="hidden" name="at" value="grid">{{with $c.page}}<input type="hidden" name="page" value="{{.}}">{{end}}{{if .picked}}<button class="cg-heart" type="submit" name="on" value="0" aria-pressed="true">Favourite</button>{{else}}{{if .full}}<button class="cg-heart" type="submit" aria-pressed="false" disabled>Limit reached</button>{{else}}<button class="cg-heart" type="submit" name="on" value="1" aria-pressed="false">Favourite</button>{{end}}{{end}}</form>{{else}}{{if .picked}}<span class="cg-faved">In favourites</span>{{end}}{{end}}</li>{{end}}</ul>
 {{with $c.more_href}}<a class="cg-more" href="{{.}}">More</a>{{end}}
-{{end}}
+{{end}}{{end}}
 </div>{{end}}

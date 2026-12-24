@@ -40,11 +40,14 @@ func TestRenderPageOtherPathPassesThrough(t *testing.T) {
 	}
 }
 
-// TestRetentionStubMakesNoHostCall checks the retention job does nothing yet.
-func TestRetentionStubMakesNoHostCall(t *testing.T) {
-	noHostCalls(t)
+// TestRetentionCronRuns checks the retention cron export runs the job.
+func TestRetentionCronRuns(t *testing.T) {
+	h := newFakeHost(t)
 	if _, err := guest.Handle(guest.CronExport("retention"), []byte(`{"name":"retention"}`)); err != nil {
 		t.Error(err)
+	}
+	if n := len(h.fnCalls(sdk.FnDBExec)); n == 0 {
+		t.Error("the job made no statement")
 	}
 }
 
@@ -60,7 +63,7 @@ func TestExpiryPurges(t *testing.T) {
 	if _, err := guest.Handle(guest.CronExport("expiry"), []byte(`{"name":"expiry"}`)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"cg_sessions", "cg_door_fails", "cg_find_limits", "cg_mail_log"}
+	want := []string{"cg_door_fails", "cg_find_limits", "cg_mail_log", "cg_sessions"}
 	got := h.fnCalls(sdk.FnDBExec)
 	if len(got) != len(want) {
 		t.Fatalf("db.exec calls = %d, want 4", len(got))
@@ -96,6 +99,9 @@ func TestPublicAndLaterRoutes404(t *testing.T) {
 		if r.Method == "POST" && (r.Path == "/door/{code}" || r.Path == "/find") {
 			continue // built: door_test.go, find_test.go
 		}
+		if r.Path == "/unsubscribe/{token}" {
+			continue // built: unsubscribe_test.go
+		}
 		if !r.Public && !later[r.Method+" "+r.Path] {
 			continue
 		}
@@ -109,7 +115,7 @@ func TestPublicAndLaterRoutes404(t *testing.T) {
 			t.Errorf("%s %s: status %d err %v", r.Method, r.Path, res.Status, err)
 		}
 	}
-	if n != 16 {
-		t.Errorf("checked %d routes, want 16", n)
+	if n != 14 {
+		t.Errorf("checked %d routes, want 14", n)
 	}
 }

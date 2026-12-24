@@ -166,3 +166,21 @@ func TestGalleryUpdateRefusals(t *testing.T) {
 	}
 	h.noCalls()
 }
+
+// TestGalleryUpdateRefreshesRelativeEntryURL checks a save re-derives an entry address that is not absolute.
+func TestGalleryUpdateRefreshesRelativeEntryURL(t *testing.T) {
+	h := editHost(t)
+	base := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlGalleryEntryRef {
+			return `{"entry_id":"e1","entry_url":null}`, nil
+		}
+		return base(c)
+	}
+	if code, body := postUpdate(t, "7", asOwner, updateBody(nil)); code != 200 {
+		t.Fatalf("%d %v", code, body)
+	}
+	if len(h.fnCalls(sdk.FnEntitiesUpdate)) != 1 || len(dbSQL(h, "UPDATE cg_galleries SET entry_url")) != 1 {
+		t.Errorf("calls: %+v", h.calls)
+	}
+}

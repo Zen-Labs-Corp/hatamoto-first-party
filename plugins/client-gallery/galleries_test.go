@@ -179,6 +179,7 @@ func TestGalleryCreateInvalid(t *testing.T) {
 		"email":    {"client_email": "a@@b"},
 		"pin":      {"pin": "12a4"},
 		"pin-none": {"downloads": "none"},
+		"mode":     {"downloads": "bogus", "pin": ""},
 		"password": {"password": "short"},
 		"nopass":   {"password": ""},
 		"access":   {"access": "open"},
@@ -265,6 +266,12 @@ func TestGalleryPinRequiredByDefault(t *testing.T) {
 	}
 	if code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(map[string]any{"pin": "", "downloads": "none"})); code != http.StatusCreated {
 		t.Errorf("downloads none: %d", code)
+	}
+	if code, body := adminPost(t, "/admin/galleries", nil, asOwner, createBody(map[string]any{"pin": "", "downloads": "favourites"})); code != http.StatusBadRequest || body["error"] != pinRequiredMsg {
+		t.Errorf("favourites without PIN: %d %v", code, body)
+	}
+	if code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(map[string]any{"downloads": "favourites"})); code != http.StatusCreated {
+		t.Errorf("favourites with PIN: %d", code)
 	}
 	if code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(nil)); code != http.StatusCreated {
 		t.Errorf("with PIN: %d", code)

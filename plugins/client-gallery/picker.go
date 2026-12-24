@@ -109,7 +109,7 @@ func resolvePicker(r sdk.HTTPRequest, code string) (picker, string) {
 		if err := saveSession(token, g.ID, "", expires); err != nil {
 			return picker{}, refuseUnavailable
 		}
-		p.Cookie = &sdk.SetCookie{Name: "s", Value: token, MaxAge: secondsUntil(expires)}
+		p.Cookie = &sdk.SetCookie{Name: "s", Value: token, MaxAge: sessionCookieAge}
 		hash = tokenHash(token)
 	} else if g.Visitor != nil {
 		p.Visitor = *g.Visitor

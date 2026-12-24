@@ -42,9 +42,10 @@ const sqlPageGallery = `SELECT (SELECT jsonb_build_object('id', g.id, 'title', g
   'closes_on', to_char(g.closes_on, 'YYYY-MM-DD'),
   'closed', g.closed_at IS NOT NULL OR (g.closes_on IS NOT NULL AND g.closes_on < $2::date),
   'cover', g.cover_media_id, 'message', g.message, 'pick_limit', g.pick_limit,
-  'picks_open', g.picks_open, 'client_list', g.access IN ('email','both') AND g.client_email <> '',
+  'picks_open', g.picks_open, 'downloads', g.downloads, 'has_pin', g.pin_hash IS NOT NULL, 'client_list', g.access IN ('email','both') AND g.client_email <> '',
   'count', (SELECT count(*) FROM cg_files f WHERE f.gallery_id = g.id),
-  'sets', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'key', s.set_key, 'label', s.label) ORDER BY s.position)
+  'sets', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'key', s.set_key, 'label', s.label,
+    'files', (SELECT count(*) FROM cg_files c WHERE c.set_id = s.id)) ORDER BY s.position)
     FROM cg_sets s WHERE s.gallery_id = g.id), '[]'::jsonb),
   'session', EXISTS (SELECT 1 FROM cg_sessions x WHERE x.gallery_id = g.id AND x.token_hash = $3::text
     AND x.expires_at > now() AND x.password_version = g.password_version),
@@ -95,6 +96,8 @@ type pageGallery struct {
 	PreviewLeft *int      `json:"preview_left"`
 	PickLimit   int       `json:"pick_limit"`
 	PicksOpen   bool      `json:"picks_open"`
+	Downloads   string    `json:"downloads"`
+	HasPIN      bool      `json:"has_pin"`
 	ClientList  bool      `json:"client_list"`
 	Preview     bool      `json:"preview"`
 	Me          *struct {
@@ -113,6 +116,7 @@ type pageSet struct {
 	ID    int64  `json:"id"`
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Files int    `json:"files"`
 }
 
 // galleryPage answers /g/<code>: the closed notice, the door, a single file or
@@ -131,7 +135,12 @@ func galleryPage(p sdk.PageContext) sdk.PageContext {
 		return p
 	}
 	var out sdk.PageContext
+	view := p.Query["view"]
 	switch {
+	case strings.HasPrefix(view, viewUnsubPrefix) && tokenShape.MatchString(view[len(viewUnsubPrefix):]):
+		out = appendBlock(p, sectionDoor, map[string]any{"title": g.Title, "notice": textUnsubAsk, "unsubscribe_action": unsubAction + view[len(viewUnsubPrefix):]})
+	case view == viewUnsubscribed:
+		out = appendBlock(p, sectionDoor, map[string]any{"title": g.Title, "notice": textUnsubDone})
 	case g.Closed:
 		out = appendBlock(p, sectionGrid, map[string]any{"title": g.Title, "closed": true})
 	case g.Access != "link" && !g.Session && g.PreviewLeft == nil:
@@ -259,6 +268,9 @@ func insideContent(g *pageGallery, code string, query map[string]string) (string
 	if view := query["view"]; view == "favourites" || view == "send" {
 		return sectionPicks, picksContent(g, code, view)
 	}
+	if v := query["view"]; v == "download" || strings.HasPrefix(v, "download-") {
+		return sectionGrid, downloadContent(g, code, query)
+	}
 	cur := 0
 	for i, s := range g.Sets {
 		if s.Key == query["set"] {
@@ -283,6 +295,9 @@ func insideContent(g *pageGallery, code string, query map[string]string) (string
 	ps := pickStateOf(g)
 	ps.addPickProps(c, code)
 	c["set_key"] = set.Key
+	if canDownload(g) {
+		c["download_href"] = pageHref(code, set.Key, url.Values{"view": {"download"}})
+	}
 	if id := query["photo"]; id != "" && len(id) <= maxFileIDLen {
 		typ, fc, err := filePage(g, code, set, id)
 		if err == nil && fc != nil {
@@ -337,6 +352,9 @@ func filePage(g *pageGallery, code string, set pageSet, id string) (string, map[
 		"src": links[id], "back_href": pageHref(code, set.Key, back), "id": id, "set_key": set.Key,
 	}
 	ps.addPickProps(c, code)
+	if canDownload(g) && (g.Downloads == "all" || f.Picked) {
+		c["download_href"] = pageHref(code, set.Key, url.Values{"view": {"download"}, "photo": {id}})
+	}
 	c["picked"] = f.Picked
 	c["full"] = ps.full(f.Picked)
 	if !ps.Preview {

@@ -157,6 +157,19 @@ func TestDoorForms(t *testing.T) {
 	}
 }
 
+// TestDoorUnsubscribeNotice checks the notice and the one-button form, and no door fields without a mode.
+func TestDoorUnsubscribeNotice(t *testing.T) {
+	out := renderSection(t, "client_gallery_door", map[string]any{"title": "Spring", "notice": "Stop them?", "unsubscribe_action": "/p/client-gallery/unsubscribe/abc"})
+	if !strings.Contains(out, `<p class="cg-message">Stop them?</p>`) || !strings.Contains(out, `method="post" action="/p/client-gallery/unsubscribe/abc"`) ||
+		!strings.Contains(out, "Stop reminders") || strings.Contains(out, `name="password"`) || strings.Contains(out, `name="email"`) {
+		t.Errorf("unsubscribe door = %s", out)
+	}
+	done := renderSection(t, "client_gallery_door", map[string]any{"title": "Spring", "notice": "Done."})
+	if strings.Contains(done, "<form") || !strings.Contains(done, "Done.") {
+		t.Errorf("done door = %s", done)
+	}
+}
+
 // TestFileNav checks the links and that missing neighbours leave no empty link.
 func TestFileNav(t *testing.T) {
 	out := renderSection(t, "client_gallery_photo", map[string]any{
@@ -351,5 +364,66 @@ func TestPicksSection(t *testing.T) {
 	c["error"] = "These files cannot be shown right now."
 	if out := renderSection(t, "client_gallery_picks", c); !strings.Contains(out, "No favourites yet.") || !strings.Contains(out, `role="alert">These files`) {
 		t.Errorf("empty favourites = %s", out)
+	}
+}
+
+// TestGridDownload checks the download form, the parts list and the links (ISC-5 markup).
+func TestGridDownload(t *testing.T) {
+	dl := map[string]any{
+		"action": "/p/client-gallery/download/abc1234567", "back": "/g/abc1234567", "hint": "One ZIP.", "busy": "Site busy.",
+		"modes": []map[string]any{{"value": "favourites", "label": "Favourites (38)"}, {"value": "all", "label": "All 612", "checked": true}},
+		"sizes": []map[string]any{{"value": "web", "label": "Web size", "checked": true}, {"value": "full", "label": "Full size"}},
+		"pin":   true,
+	}
+	out := renderSection(t, "client_gallery_grid", map[string]any{"title": "T", "download": dl, "error": "x", "tiles": []map[string]any{{"id": "a", "thumb": "/t", "name": "n", "href": "?photo=a"}}})
+	for _, want := range []string{`<form class="cg-download" method="post" action="/p/client-gallery/download/abc1234567">`,
+		`name="what" value="all" checked> All 612`, `name="what" value="favourites"> Favourites (38)`, `name="size" value="web" checked>`,
+		`type="password" name="pin"`, `<button type="submit">Download</button>`, `One ZIP.`, `href="/g/abc1234567">Back to the gallery`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("download form lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<img") || strings.Contains(out, "cg-grid") {
+		t.Error("the download view shows tiles")
+	}
+	dl["pin"] = false
+	if out = renderSection(t, "client_gallery_grid", map[string]any{"title": "T", "download": dl}); strings.Contains(out, `name="pin"`) {
+		t.Error("PIN field without a PIN")
+	}
+	dl["file"] = map[string]any{"id": "m1", "set": "ceremony", "name": "f1.jpg"}
+	delete(dl, "modes")
+	if out = renderSection(t, "client_gallery_grid", map[string]any{"title": "T", "download": dl}); !strings.Contains(out, `name="what" value="file"`) ||
+		!strings.Contains(out, `name="file" value="m1"`) || !strings.Contains(out, "<p>f1.jpg</p>") || strings.Contains(out, `type="radio" name="what"`) {
+		t.Errorf("file form: %s", out)
+	}
+	parts := map[string]any{"action": "/a", "back": "/b", "parts": []map[string]any{{"href": "/-/pm/p1", "label": "Part 1 of 2", "size": "2.1 GB"}, {"href": "/-/pm/p2", "label": "Part 2 of 2", "size": "9 MB"}}}
+	out = renderSection(t, "client_gallery_grid", map[string]any{"title": "T", "download": parts})
+	if !strings.Contains(out, `<a href="/-/pm/p1" download>Part 1 of 2</a> 2.1 GB`) || strings.Contains(out, "<input") || strings.Contains(out, "<button") {
+		t.Errorf("parts: %s", out)
+	}
+	off := map[string]any{"action": "/a", "back": "/b", "error": "This download is not open for you."}
+	if out = renderSection(t, "client_gallery_grid", map[string]any{"title": "T", "download": off}); !strings.Contains(out, "not open for you") || strings.Contains(out, "<button") {
+		t.Errorf("off: %s", out)
+	}
+	link := pickGrid(2)
+	link["download_href"] = "/g/abc1234567?view=download"
+	if out = renderSection(t, "client_gallery_grid", link); !strings.Contains(out, `<a class="cg-download-link" href="/g/abc1234567?view=download">Download</a>`) {
+		t.Error("grid lacks the download link")
+	}
+	if out = renderSection(t, "client_gallery_grid", pickGrid(2)); strings.Contains(out, "cg-download-link") {
+		t.Error("grid shows a link without download_href")
+	}
+}
+
+// TestFileDownloadLink checks the file page shows the link only when set.
+func TestFileDownloadLink(t *testing.T) {
+	c := map[string]any{"set_label": "S", "index": 1, "total": 2, "name": "n", "src": "/s", "back_href": "/b", "id": "m1", "set_key": "s",
+		"favourites_href": "/f", "send_href": "/s2", "count": 1}
+	if out := renderSection(t, "client_gallery_photo", c); strings.Contains(out, "cg-download-link") {
+		t.Error("link without download_href")
+	}
+	c["download_href"] = "/g/x?photo=m1&view=download"
+	if out := renderSection(t, "client_gallery_photo", c); !strings.Contains(out, `class="cg-download-link" href="/g/x?photo=m1&amp;view=download">Download</a>`) {
+		t.Errorf("file page lacks the link: %s", out)
 	}
 }
