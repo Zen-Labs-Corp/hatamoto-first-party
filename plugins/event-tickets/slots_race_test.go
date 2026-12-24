@@ -371,16 +371,23 @@ func TestPGSlotGiveBack(t *testing.T) {
 	if ok, err := releaseHold(id, "expired"); err != nil || !ok {
 		t.Fatalf("release: %v %v", ok, err)
 	}
-	x, y := f.hold(t, "x", fam), f.hold(t, "y", fam)
+	// x pays first: a second hold is refused while others' holds are at the
+	// share (half of 8), a paid order is not a hold.
+	x := f.hold(t, "x", fam)
+	if ok, err := payOrder(x, "stripe", "pi_x", 3000, "EUR"); err != nil || !ok {
+		t.Fatalf("pay: %v %v", ok, err)
+	}
+	y := f.hold(t, "y", fam)
 	f.taken(t, 8)
 	if ok, err := retakeHold(id); err != nil || ok {
 		t.Errorf("retake with the time full: %v %v", ok, err)
 	}
 	f.taken(t, 8)
-	for _, o := range []int64{x, y} {
-		if ok, err := releaseHold(o, "cancelled"); err != nil || !ok {
-			t.Fatalf("release: %v %v", ok, err)
-		}
+	if ok, err := releaseHold(y, "cancelled"); err != nil || !ok {
+		t.Fatalf("release: %v %v", ok, err)
+	}
+	if res, err := refundRows(x, 3000, 0, true, `[]`, 0); err != nil || res == nil || res.Status != "refunded" {
+		t.Fatalf("refund: %+v %v", res, err)
 	}
 	f.taken(t, 0)
 
