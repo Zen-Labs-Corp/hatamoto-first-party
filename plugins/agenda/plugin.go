@@ -4,3 +4,5 @@
 //
 // Logic lives in plain Go files; the //go:wasmexport lines stay in exports_wasip1.go.
 package main
+
+import _ "time/tzdata" // zone names work without a filesystem (the wasm sandbox has none)
