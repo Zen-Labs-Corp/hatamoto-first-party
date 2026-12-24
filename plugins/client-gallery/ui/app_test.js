@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 
 globalThis.document = { createElement: () => ({}), querySelector: () => ({}) };
-const { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, previewAddress, sentLabel, picksTitle, activityLine, dataText } = require("./app.js");
+const { zipsLabel, closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, previewAddress, sentLabel, picksTitle, activityLine, dataText } = require("./app.js");
 
 // closesLabel
 assert.equal(closesLabel("", "2026-03-01"), "never");
@@ -72,3 +72,8 @@ assert.equal(activityLine({ at: "2026-07-30T08:00:00Z", kind: "mail", what: "clo
 // dataText
 assert.equal(dataText(12, null), "Visitor emails, picks and logs are deleted 12 months after the gallery closes.");
 assert.equal(dataText(1, "2028-06-14"), "Visitor emails, picks and logs are deleted 1 month after the gallery closes. Planned for 14 June 2028.");
+
+// zipsLabel
+assert.equal(zipsLabel(0), "0 ZIPs");
+assert.equal(zipsLabel(1), "1 ZIP");
+assert.equal(zipsLabel(3), "3 ZIPs");

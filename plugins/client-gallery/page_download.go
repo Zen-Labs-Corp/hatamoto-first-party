@@ -12,13 +12,14 @@ import (
 const (
 	downloadAction = "/p/client-gallery/download/"
 
-	textDLHint    = "One ZIP. If it stops, start it again: it carries on."
-	textDLBusy    = "If the download does not start, the site is busy. Try again in a minute."
-	textDLOff     = "This download is not open for you."
-	textDLError   = "The download could not be prepared. Try again in a minute."
-	textDLPreview = "This is a preview. Downloads work for visitors."
-	textDLWrong   = "That PIN did not match. Try again."
-	textDLWait    = "Too many tries. Wait 15 minutes and try again."
+	textDLFileHint = "If it stops, start it again: it carries on."
+	textDLHint     = "One ZIP. If it stops, start it again: it carries on."
+	textDLBusy     = "If the download does not start, the site is busy. Try again in a minute."
+	textDLOff      = "This download is not open for you."
+	textDLError    = "The download could not be prepared. Try again in a minute."
+	textDLPreview  = "This is a preview. Downloads work for visitors."
+	textDLWrong    = "That PIN did not match. Try again."
+	textDLWait     = "Too many tries. Wait 15 minutes and try again."
 )
 
 // sqlPartsIDs answers the media ids of a bundle (same order as sqlBundleIDs)
@@ -86,6 +87,7 @@ func downloadContent(g *pageGallery, code string, query map[string]string) map[s
 	}
 	if file := downloadFile(g, query, cur); file != nil {
 		dl["file"] = file
+		dl["hint"] = textDLFileHint
 		return c
 	}
 	dl["modes"] = downloadModes(g)

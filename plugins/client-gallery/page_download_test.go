@@ -100,7 +100,7 @@ func TestPageDownloadForm(t *testing.T) {
 	}
 	dl = downloadOf(t, blockOf(t, h.render(map[string]string{"view": "download", "photo": "m1"}, nil)))
 	file, _ := dl["file"].(map[string]any)
-	if file["id"] != "m1" || file["set"] != "ceremony" || file["name"] != "f1.jpg" || dl["modes"] != nil {
+	if file["id"] != "m1" || file["set"] != "ceremony" || file["name"] != "f1.jpg" || dl["modes"] != nil || dl["hint"] != textDLFileHint || strings.Contains(textDLFileHint, "ZIP") {
 		t.Errorf("file form: %+v", dl)
 	}
 }

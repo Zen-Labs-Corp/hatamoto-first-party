@@ -12,7 +12,7 @@ const MAX_MONTHS = 60;
 const STRINGS = {
   unavailable: "Galleries are unavailable right now.",
   statusOpen: "Open", statusClosed: "Closed", statusSetting: "Setting up",
-  never: "never", closes: "closes", noneYet: "none yet", sent: "sent", zips: "ZIPs",
+  never: "never", closes: "closes", noneYet: "none yet", sent: "sent", zip: "ZIP", zips: "ZIPs",
   files: "files", sets: "sets", today: "today",
   newGallery: "New gallery", editGallery: "Edit gallery",
   addFolder: "+ Add folder", folderName: "Folder name as shown in Media", check: "Check",
@@ -62,6 +62,11 @@ function closesLabel(date, today) {
   if (days === 0) return STRINGS.today;
   if (days > 0 && days < SOON_DAYS) return `in ${days} ${days === 1 ? "day" : "days"}`;
   return date;
+}
+
+// zipsLabel counts ZIP downloads: "1 ZIP", "3 ZIPs".
+function zipsLabel(n) {
+  return `${n} ${n === 1 ? STRINGS.zip : STRINGS.zips}`;
 }
 
 // picksLabel shows the picks a client sent: "<n> sent", "none yet", or "-" when there is no limit and none.
@@ -348,7 +353,7 @@ async function openList() {
       el("td", { textContent: statusLabel(g.status) }),
       el("td", { textContent: closesLabel(g.closes_on, state.today) }),
       el("td", { textContent: picksLabel(g.picks_in, g.pick_limit) }),
-      el("td", { textContent: `${g.downloads} ${STRINGS.zips}` }),
+      el("td", { textContent: zipsLabel(g.downloads) }),
       el("td", {}, button(STRINGS.picks, (e) => { e.stopPropagation(); openPicks(g.id); }),
         button(STRINGS.manage, (e) => { e.stopPropagation(); openManage(g.id); })));
     tr.addEventListener("click", () => openEdit(g.id));
@@ -539,5 +544,5 @@ const started = typeof hatamoto === "undefined" ? Promise.resolve() : hatamoto.r
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress, sentLabel, picksTitle, activityLine, dataText };
+  module.exports = { zipsLabel, closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress, sentLabel, picksTitle, activityLine, dataText };
 }
