@@ -48,9 +48,23 @@ Calendly.
    cal.com or calendly.com link. Call it with the page dot only: a dot without
    `.Site` is a theme error, so never use it inside a section. This variant is
    an addition to the section and the plain button.
+5. To book with one person (a profile page), dispatch the
+   `appointments_button` section from the theme with that person's link and
+   label:
+
+   ```
+   {{template "section-dispatch" (dict "Type" "appointments_button" "Content" (dict "link" $link "label" $label))}}
+   ```
+
+   It renders one booking link (no wrapper): the passed link when it passes the
+   same check as the setting, else the link from the settings, else nothing. An
+   empty label uses the Button label setting; a label is cut to 60 characters.
+   Calling it through `section-dispatch` is safe on a site without the plugin
+   or with an older version: an unknown section type renders nothing, unlike a
+   missing partial. Needs appointments 0.2.0.
 
 The plugin never fails a page: a settings problem, a host error or an invalid
-link makes the section and the buttons render nothing.
+link makes the section, the buttons and the booking link render nothing.
 
 Remove the template calls from your theme before you disable or uninstall the
 plugin. Core removes the plugin's partials when it unloads, and a theme that
