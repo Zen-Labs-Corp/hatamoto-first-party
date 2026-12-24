@@ -863,7 +863,11 @@ const settleSQL = `WITH want AS (
   INSERT INTO refunds (order_id, amount, stripe_refund_id, source, lines, restocked)
   SELECT o.id, $3::bigint, NULLIF($8::text, ''), 'admin', $5::jsonb, (SELECT COALESCE(sum(qty), 0) FROM rl) FROM o WHERE $3::bigint > 0
   ON CONFLICT (stripe_refund_id) DO NOTHING
-  RETURNING 1
+  RETURNING id, order_id
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evRefunded + `', rf.order_id, rf.id, '` + evRefunded + `-' || rf.order_id || '-' || rf.id, $4::timestamptz FROM rf
+  ON CONFLICT (key) DO NOTHING RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
   SELECT o.id, $4::timestamptz, $9::text, CASE WHEN $6::boolean THEN 'status' ELSE 'refund' END,

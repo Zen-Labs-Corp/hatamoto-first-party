@@ -180,3 +180,73 @@ func TestPGBulkShipDrainsOnce(t *testing.T) {
 		t.Fatalf("unsent = %d", n)
 	}
 }
+
+func TestPGRefundQueuesOneEventWithRestockLines(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue q JOIN refunds r ON r.id = q.ref_id WHERE q.order_id = $1 AND q.name = 'cart.refunded' AND q.key = 'cart.refunded-' || $1::bigint || '-' || r.id AND q.emitted_at IS NOT NULL`, id); n != 1 {
+		t.Fatalf("rows = %d, want 1", n)
+	}
+	em := e.emitted()
+	if len(em) != 1 {
+		t.Fatalf("emits %+v", em)
+	}
+	var p refundedPayload
+	_ = json.Unmarshal(em[0].Payload, &p)
+	if p.Amount != 1000 || p.Source != "admin" || len(p.Lines) != 1 || p.Lines[0].Qty != 1 || p.EventKey != em[0].Key {
+		t.Errorf("payload %+v", p)
+	}
+}
+
+func TestPGCancelWithMoneyQueuesOneEvent(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := cancelPost(t, "owner", id, `{"refund":true}`); code != 200 {
+		t.Fatalf("cancel = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE order_id = $1 AND name = 'cart.refunded'`, id); n != 1 {
+		t.Errorf("rows = %d, want 1", n)
+	}
+}
+
+// A refund that only goes back to the gift card has no refunds row and no event.
+func TestPGCardOnlyRefundQueuesNoEvent(t *testing.T) {
+	e := openPG(t)
+	id, _ := cardPaid(t, e, "0000000000000001", 5000, 0)
+	if res, err := settle(id, 0, 0, nil, false, mailOrderRefunded, "", "u1", 5000, 0, nil, false); err != nil || !res.Done {
+		t.Fatalf("refund = %+v %v", res, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE name = 'cart.refunded'`); n != 0 {
+		t.Errorf("rows = %d, want 0", n)
+	}
+}
+
+func TestPGDashboardRefundsQueueOneEventEach(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(
+		stripeRefundRow{ID: "re_d1", Amount: 700, Status: "succeeded"},
+		stripeRefundRow{ID: "re_d2", Amount: 300, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("mirror = %q", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE order_id = $1 AND name = 'cart.refunded' AND emitted_at IS NOT NULL`, id); n != 2 {
+		t.Fatalf("rows = %d, want 2", n)
+	}
+	for _, em := range e.emitted() {
+		var p refundedPayload
+		_ = json.Unmarshal(em.Payload, &p)
+		if p.Source != "dashboard" || len(p.Lines) != 0 || p.Lines == nil {
+			t.Errorf("payload %+v", p)
+		}
+	}
+	if out := mirror(t, id); out != "noop" {
+		t.Fatalf("replay = %q", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE order_id = $1`, id); n != 2 || len(e.emitted()) != 2 {
+		t.Errorf("after a replay: rows %d, emits %d, want 2 and 2", n, len(e.emitted()))
+	}
+}

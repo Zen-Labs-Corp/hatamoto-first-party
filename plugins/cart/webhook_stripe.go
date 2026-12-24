@@ -231,7 +231,11 @@ const (
   INSERT INTO refunds (order_id, amount, stripe_refund_id, source)
   SELECT cur.id, r.amount, r.id, 'dashboard' FROM cur, jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0
   ON CONFLICT (stripe_refund_id) DO NOTHING
-  RETURNING amount
+  RETURNING id, order_id, amount
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evRefunded + `', ins.order_id, ins.id, '` + evRefunded + `-' || ins.order_id || '-' || ins.id, $3::timestamptz FROM ins
+  ON CONFLICT (key) DO NOTHING RETURNING 1
 ), s AS (
   SELECT GREATEST(0, LEAST(COALESCE(cur.paid_amount, 0), (SELECT COALESCE(sum(r.amount), 0) FROM jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0))
     - cur.refunded_amount)::bigint AS n FROM cur
@@ -308,6 +312,7 @@ func applyChargeRefunded(f flow, chargeID string, orderID int64) (string, error)
 	if err := retryDeadlock(func() error { return dbJSON(sqlMirrorRefunds, &res, orderID, string(list), stamp(now())) }); err != nil {
 		return "", err
 	}
+	drainEvents(drainInline) // a refund row can be new when the order did not change
 	if !res.Changed {
 		return "noop", nil
 	}
