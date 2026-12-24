@@ -30,6 +30,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveNote(r), true
 	case "/send/{code}":
 		return serveSend(r), true
+	case "/download/{code}":
+		return serveDownload(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
