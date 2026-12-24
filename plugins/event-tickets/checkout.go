@@ -285,7 +285,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	res, err := holdCart(holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
-		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code,
+		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code, HoldMinutes: s.holdMinutes(),
 	})
 	if err != nil {
 		plan.release(b.Event)

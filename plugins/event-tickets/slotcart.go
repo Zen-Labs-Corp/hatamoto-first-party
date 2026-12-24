@@ -275,7 +275,7 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	}
 	res, err := holdSlot(holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
-		Q: q, Codes: codes, Provider: provider, PayCode: payCode, SlotID: b.Slot, WindowDays: s.slotWindow(),
+		Q: q, Codes: codes, Provider: provider, PayCode: payCode, SlotID: b.Slot, WindowDays: s.slotWindow(), HoldMinutes: s.holdMinutes(),
 	})
 	if err != nil {
 		return failReply(http.StatusServiceUnavailable, laterError)
@@ -367,7 +367,7 @@ func serveSlotRSVP(b rsvpBody, g guardedPost) sdk.HTTPResponse {
 	}
 	res, err := holdSlot(holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
-		Q: q, Codes: codes, Provider: "none", SlotID: b.Slot, WindowDays: c.S.slotWindow(),
+		Q: q, Codes: codes, Provider: "none", SlotID: b.Slot, WindowDays: c.S.slotWindow(), HoldMinutes: c.S.holdMinutes(),
 	})
 	if err != nil {
 		return failReply(http.StatusServiceUnavailable, laterError)

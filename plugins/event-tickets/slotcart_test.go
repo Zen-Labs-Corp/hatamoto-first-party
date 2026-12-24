@@ -238,7 +238,7 @@ func TestSlotCheckoutHoldsThePlacesAndRedirects(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	holds := h.with("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 18 {
+	if len(holds) != 1 || len(holds[0].args) != 19 {
 		t.Fatalf("hold statements %+v", holds)
 	}
 	ar := holds[0].args
@@ -375,10 +375,10 @@ func TestSlotRSVPHoldsWithProviderNoneAndCompletes(t *testing.T) {
 		t.Fatalf("%d %v", code, body)
 	}
 	holds := h.wrote("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 18 {
+	if len(holds) != 1 || len(holds[0].args) != 19 {
 		t.Fatalf("holds %+v", holds)
 	}
-	if ar := holds[0].args; !same(ar[13], "none") || !same(ar[12], 0) || !same(ar[16], 3) || !same(ar[17], 180) {
+	if ar := holds[0].args; !same(ar[13], "none") || !same(ar[12], 0) || !same(ar[16], 3) || !same(ar[17], 180) || !same(ar[18], 5) {
 		t.Errorf("hold args %v", ar)
 	}
 	if len(h.wrote("total_cents = 0 RETURNING")) != 1 {

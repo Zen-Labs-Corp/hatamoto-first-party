@@ -8,7 +8,7 @@ import (
 // holdSlot takes the places of a cart for one time (slots.id) and writes the
 // pending order with its pending attendees, or does nothing, in one statement.
 // It is holdCart for scheduled entries: the same arguments, plus $17 (the slot)
-// and $18 (slot_window_days). A free booking uses it too, with a zero total and
+// $18 (slot_window_days) and $19 (hold_minutes). A free booking uses it too, with a zero total and
 // provider "none", and is completed by completeFree.
 //
 // Places are quantity times seats_each (the whole capacity for a whole_slot
@@ -80,7 +80,7 @@ func holdSlot(h holdIn) (holdResult, error) {
  o AS (INSERT INTO orders (event_id, slot_id, name, email, answers, status, currency, lines, subtotal_cents, discount_cents,
         fee_cents, fee_absorbed, total_cents, coupon_id, provider, pay_code, expires_at)
     SELECT $1, $17, $4, $5, $6::jsonb, 'pending', $7, $2::jsonb, $9, $10, $11, $12, $13, $8::bigint, $14, $15,
-        now() + interval '`+holdWindow+`'
+        now() + make_interval(mins => $19::int)
     FROM s RETURNING id),
  a AS (INSERT INTO attendees (order_id, event_id, type_id, code, status, slot_id, places)
     SELECT o.id, $1, ty.id, x->>'code', 'pending', $17, CASE WHEN ty.whole_slot THEN (SELECT capacity FROM sl) ELSE ty.seats_each END
@@ -96,7 +96,7 @@ SELECT jsonb_build_object('order_id', (SELECT id FROM o), 'full', '[]'::jsonb,
     'party', EXISTS (SELECT 1 FROM sl, p WHERE NOT p.whole AND p.tickets NOT BETWEEN sl.min_party AND sl.max_party))`,
 		&res, h.EventID, string(lines), string(codes), h.Buyer.Name, h.Buyer.Email, string(answers), h.Q.Currency,
 		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode,
-		h.SlotID, window)
+		h.SlotID, window, h.minutes())
 	if res.Full == nil {
 		res.Full = []int64{}
 	}

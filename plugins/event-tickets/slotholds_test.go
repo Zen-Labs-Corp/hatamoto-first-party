@@ -26,7 +26,7 @@ func TestHoldSlotIsOneGuardedStatement(t *testing.T) {
 		t.Fatalf("%d db calls, want 1", len(calls))
 	}
 	c := calls[0]
-	if len(c.args) != 18 || c.args[16] != int64(9) || c.args[17] != 180 {
+	if len(c.args) != 19 || c.args[16] != int64(9) || c.args[17] != 180 || c.args[18] != 5 {
 		t.Errorf("args %v", c.args)
 	}
 	for _, want := range []string{
@@ -36,7 +36,7 @@ func TestHoldSlotIsOneGuardedStatement(t *testing.T) {
 		"coalesce(sc.max_party, 10)",
 		"make_interval(days => $18::int)",
 		"INSERT INTO attendees (order_id, event_id, type_id, code, status, slot_id, places)",
-		"interval '" + holdWindow + "'",
+		"make_interval(mins => $19::int)",
 	} {
 		if !strings.Contains(c.sql, want) {
 			t.Errorf("sql lacks %q", want)
@@ -44,6 +44,18 @@ func TestHoldSlotIsOneGuardedStatement(t *testing.T) {
 	}
 	if strings.Contains(c.sql, "UPDATE ticket_types") {
 		t.Error("a slot cart must not change a type counter")
+	}
+}
+
+func TestHoldSlotBindsHoldMinutes(t *testing.T) {
+	h := newHoldHost(t)
+	in := slotHoldCart()
+	in.HoldMinutes = 12
+	if _, err := holdSlot(in); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.dbCalls()[0]; c.args[18] != 12 || strings.Contains(c.sql, "now() + interval") {
+		t.Errorf("args %v", c.args)
 	}
 }
 

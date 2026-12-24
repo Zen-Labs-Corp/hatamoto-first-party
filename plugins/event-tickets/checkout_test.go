@@ -631,7 +631,7 @@ func TestCheckoutConvertsPickedSeats(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	holds := h.with("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 16 || holds[0].args[15] != holdCodeA {
+	if len(holds) != 1 || len(holds[0].args) != 17 || holds[0].args[15] != holdCodeA || holds[0].args[16] != 5 {
 		t.Fatalf("hold statements %+v", holds)
 	}
 	var codes []holdCode

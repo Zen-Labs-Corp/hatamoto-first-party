@@ -107,7 +107,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 	}
 	sql := calls[0].sql
 	for _, want := range []string{"FOR UPDATE", "ORDER BY t.id", "tt.taken + w.qty <= tt.capacity", "UPDATE coupons", "'pending'",
-		"INSERT INTO orders", "INSERT INTO attendees", "lk.price_cents = w.unit", "interval '15 minutes'", "lk.on_sale"} {
+		"INSERT INTO orders", "INSERT INTO attendees", "lk.price_cents = w.unit", "make_interval(mins => $17::int)", "lk.on_sale"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the hold statement lacks %q", want)
 		}
@@ -123,7 +123,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 		}
 	}
 	// money and ids travel as arguments, the coupon as its id
-	if got := jsonText(calls[0].args[7:]); got != `[4,7000,700,30,false,6330,"stripe","paycode",""]` {
+	if got := jsonText(calls[0].args[7:]); got != `[4,7000,700,30,false,6330,"stripe","paycode","",5]` {
 		t.Errorf("amount args %s", got)
 	}
 	if got := jsonText(calls[0].args[:2]); !strings.Contains(got, `"e1"`) || !strings.Contains(got, `\"unit\":5000`) {
@@ -196,7 +196,7 @@ func TestHoldCartConvertsSeatHolds(t *testing.T) {
 			t.Errorf("the hold statement lacks %q", want)
 		}
 	}
-	if len(calls[0].args) != 16 || calls[0].args[15] != "hc" {
+	if len(calls[0].args) != 17 || calls[0].args[15] != "hc" || calls[0].args[16] != 5 {
 		t.Errorf("$16 must be the hold code: %v", calls[0].args)
 	}
 	if got := jsonText(calls[0].args[2]); !strings.Contains(got, `\"seat\":41,\"label\":\"Stalls A-1\"`) {
@@ -263,6 +263,23 @@ func TestReleaseHold(t *testing.T) {
 	}
 }
 
+// The hold length is hold_minutes, bound as a parameter: a value outside 1..30
+// is the default.
+func TestHoldCartBindsHoldMinutes(t *testing.T) {
+	for _, c := range []struct{ set, want int }{{0, 5}, {12, 12}, {30, 30}, {31, 5}, {-1, 5}} {
+		h := newHoldHost(t)
+		in := threeTypeCart()
+		in.HoldMinutes = c.set
+		if _, err := holdCart(in); err != nil {
+			t.Fatal(err)
+		}
+		call := h.dbCalls()[0]
+		if call.args[16] != c.want || strings.Contains(call.sql, "now() + interval") {
+			t.Errorf("hold_minutes %d: arg %v", c.set, call.args[16])
+		}
+	}
+}
+
 func TestExpireHolds(t *testing.T) {
 	h := newHoldHost(t)
 	h.expire = []string{`{"released":2,"sessions":["cs_1","cs_2"]}`}
@@ -275,7 +292,8 @@ func TestExpireHolds(t *testing.T) {
 		t.Fatalf("%+v", calls)
 	}
 	for _, want := range []string{"expires_at < now()", "SKIP LOCKED", "LIMIT $2", "UPDATE attendees SET status = 'expired'", "RETURNING type_id",
-		"taken = t.taken - x.n", "provider = 'stripe'", "status = 'pending'"} {
+		"taken = t.taken - x.n", "provider = 'stripe'", "status = 'pending'",
+		"created_at < now() - interval '15 minutes'"} {
 		if !strings.Contains(calls[0].sql, want) {
 			t.Errorf("the expiry statement lacks %q", want)
 		}
