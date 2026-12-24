@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7
+
+- Courses: with the setting Courses on Auto (the default), course features switch on once the site has a published course. On or Off overrides it. A site without courses works as before.
+- A lesson without the free preview tick is readable only by members enrolled in its course. Others see the teaser and a gate that names the course, its lessons and free previews, with a sign-in link.
+- "Who can read this" offers "Students of this lesson's course" and one "Students of <course>" choice per course while courses are on. A lesson is locked by choosing it (automatic locking from the preview tick comes in a later release).
+- Members > Courses (owner and editor): the courses with their lessons, open or closed, and Students: search, enrol a member by hand, revoke.
+- Course pages under /courses/ are no longer kept in the page cache.
+- Adds a database migration (course map and enrolments, and new event kinds and a consent source, reserved for the course features). No new permission.
+
 ## 0.1.6
 
 - Newsletter sends through Postmark are much faster: the post is stored once per issue as a Postmark template and each message carries only the reader's own links, so a list of 20,000 takes about 30 minutes on a quiet site for a typical number of links (a post with very many links sends slower). The templates are deleted when the issue is done. If Postmark refuses the template, the issue is sent as before.

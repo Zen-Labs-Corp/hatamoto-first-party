@@ -31,6 +31,8 @@ type settings struct {
 
 	ImportDefaultTier string `json:"import_default_tier"`
 	ReconcileMode     string `json:"reconcile_mode"`
+
+	CoursesEnabled string `json:"courses_enabled"`
 }
 
 func loadSettings() (settings, error) {
@@ -108,4 +110,13 @@ func (s settings) defaultTier() string {
 		return s.ImportDefaultTier
 	}
 	return ""
+}
+
+// coursesMode is "on" or "off" when the owner forced it, else "auto".
+func (s settings) coursesMode() string {
+	switch s.CoursesEnabled {
+	case "on", "off":
+		return s.CoursesEnabled
+	}
+	return "auto"
 }

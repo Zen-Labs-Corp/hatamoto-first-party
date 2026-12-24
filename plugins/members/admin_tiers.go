@@ -136,6 +136,8 @@ func (in tierInput) toTier() (tier, string) {
 	switch {
 	case in.ID == 0 && !tierSlugRe.MatchString(t.Slug):
 		return t, "bad slug"
+	case in.ID == 0 && (t.Slug == enrolledTier || strings.HasPrefix(t.Slug, courseTierPrefix)):
+		return t, "reserved slug"
 	case t.Name == "" || utf8.RuneCountInString(t.Name) > maxTierName:
 		return t, "bad name"
 	case utf8.RuneCountInString(t.Benefits) > maxTierBenefits:
