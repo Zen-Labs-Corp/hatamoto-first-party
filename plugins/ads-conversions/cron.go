@@ -177,6 +177,9 @@ func deliverRow(s settings, j job) (unreachable bool) {
 		pause(j)
 		return false
 	}
+	if isPurchase(j) && !loadPurchase(&j) {
+		return false
+	}
 	if !hasIdentifier(j) {
 		deleteJob(j)
 		record(j.SubmissionID, j.Form, p, "skipped", "no_identifier", "", "")

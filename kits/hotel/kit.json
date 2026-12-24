@@ -1,6 +1,6 @@
 {
   "name": "hotel",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Boutique hotel",
@@ -23,7 +23,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {

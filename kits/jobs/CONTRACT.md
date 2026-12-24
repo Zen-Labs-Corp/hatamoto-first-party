@@ -12,7 +12,7 @@ The Owner column names the part that ships each item: `listings` (already shippe
 | requires | `kit.forms`, `plugin.page-sections` | jobs-kit | a Hatamoto 1.5.10 or later in practice (`.Forms` on kit pages, background kit apply, private plugin mail in the email log); not `forms.file-links`: that is not a core feature; the file link is the listings permission `forms.files.link` (section 6) |
 | plugin `listings` | `>=0.16.4 <1.0.0` | jobs-kit | 0.16.2 resolves the site origin, links posts to the employer and fills the search cards for job attributes; 0.16.3 holds risky posts before the credit, routes off-site jobs to the owner and shortens dashboard file links |
 | plugin `form-alerts` | `^0.1` | jobs-kit | |
-| plugin `subscriber-sync` | `^0.1` | jobs-kit | |
+| plugin `subscriber-sync` | `^0.2` | jobs-kit | |
 | plugin `share-buttons` | `^0.1` | jobs-kit | |
 | theme `hinata` | `>=0.6.2 <1.0.0`, activate | realty-theme-jobs | the jobs variant ships with the theme; 0.6.2 carries the jobs fixes |
 | content type `listing` | `/jobs/{slug}` | jobs-kit | section 2 |

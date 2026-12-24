@@ -34,6 +34,7 @@ type settings struct {
 	DefaultCountryCode string   `json:"default_country_code"`
 	Value              *float64 `json:"value"`
 	Currency           string   `json:"currency"`
+	SendPurchases      bool     `json:"send_purchases"`
 
 	Google struct {
 		Enabled            bool
@@ -42,6 +43,7 @@ type settings struct {
 		CustomerID         string
 		LoginCustomerID    string
 		ConversionActionID string
+		PurchaseActionID   string
 	} `json:"-"`
 	TikTok struct {
 		Enabled       bool
@@ -51,12 +53,13 @@ type settings struct {
 		TestEventCode string
 	} `json:"-"`
 	LinkedIn struct {
-		Enabled      bool
-		ClientID     string
-		ClientSecret string
-		RuleID       string
-		AdAccountID  string
-		Version      string
+		Enabled        bool
+		ClientID       string
+		ClientSecret   string
+		RuleID         string
+		PurchaseRuleID string
+		AdAccountID    string
+		Version        string
 	} `json:"-"`
 }
 
@@ -69,6 +72,7 @@ type rawSettings struct {
 	GoogleCustomerID         string `json:"google_customer_id"`
 	GoogleLoginCustomerID    string `json:"google_login_customer_id"`
 	GoogleConversionActionID string `json:"google_conversion_action_id"`
+	GooglePurchaseActionID   string `json:"google_purchase_action_id"`
 
 	TikTokEnabled       bool   `json:"tiktok_enabled"`
 	TikTokPixelCode     string `json:"tiktok_pixel_code"`
@@ -76,12 +80,13 @@ type rawSettings struct {
 	TikTokEvent         string `json:"tiktok_event"`
 	TikTokTestEventCode string `json:"tiktok_test_event_code"`
 
-	LinkedInEnabled      bool   `json:"linkedin_enabled"`
-	LinkedInClientID     string `json:"linkedin_client_id"`
-	LinkedInClientSecret string `json:"linkedin_client_secret"`
-	LinkedInRuleID       string `json:"linkedin_conversion_rule_id"`
-	LinkedInAdAccountID  string `json:"linkedin_ad_account_id"`
-	LinkedInVersion      string `json:"linkedin_version"`
+	LinkedInEnabled        bool   `json:"linkedin_enabled"`
+	LinkedInClientID       string `json:"linkedin_client_id"`
+	LinkedInClientSecret   string `json:"linkedin_client_secret"`
+	LinkedInRuleID         string `json:"linkedin_conversion_rule_id"`
+	LinkedInPurchaseRuleID string `json:"linkedin_purchase_rule_id"`
+	LinkedInAdAccountID    string `json:"linkedin_ad_account_id"`
+	LinkedInVersion        string `json:"linkedin_version"`
 }
 
 // loadSettings reads the settings, trims them and fills the defaults the host
@@ -124,6 +129,7 @@ func loadSettings() (settings, error) {
 	g.CustomerID = digitsOnly(r.GoogleCustomerID)
 	g.LoginCustomerID = digitsOnly(r.GoogleLoginCustomerID)
 	g.ConversionActionID = onlyDigits(r.GoogleConversionActionID)
+	g.PurchaseActionID = onlyDigits(r.GooglePurchaseActionID)
 
 	t := &s.TikTok
 	t.Enabled = r.TikTokEnabled
@@ -137,6 +143,7 @@ func loadSettings() (settings, error) {
 	l.ClientID = strings.TrimSpace(r.LinkedInClientID)
 	l.ClientSecret = strings.TrimSpace(r.LinkedInClientSecret)
 	l.RuleID = onlyDigits(r.LinkedInRuleID)
+	l.PurchaseRuleID = onlyDigits(r.LinkedInPurchaseRuleID)
 	l.AdAccountID = onlyDigits(r.LinkedInAdAccountID)
 	l.Version = orDefault(r.LinkedInVersion, "202610")
 	if !versionRe.MatchString(l.Version) {
@@ -165,6 +172,24 @@ func onlyDigits(v string) string {
 		return v
 	}
 	return ""
+}
+
+// googlePurchaseAction is the conversion action for shop purchases, falling
+// back to the form one.
+func (s settings) googlePurchaseAction() string {
+	if s.Google.PurchaseActionID != "" {
+		return s.Google.PurchaseActionID
+	}
+	return s.Google.ConversionActionID
+}
+
+// linkedInPurchaseRule is the conversion rule for shop purchases, falling back
+// to the form one.
+func (s settings) linkedInPurchaseRule() string {
+	if s.LinkedIn.PurchaseRuleID != "" {
+		return s.LinkedIn.PurchaseRuleID
+	}
+	return s.LinkedIn.RuleID
 }
 
 // enabled reports whether the platform's switch is on.

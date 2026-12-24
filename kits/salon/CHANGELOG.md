@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.2
 
 service-booking 0.3.0: video appointments, discreet messages, a form link, date of birth and team credential fields (all off by default). Needs a host with SDK 0.36.

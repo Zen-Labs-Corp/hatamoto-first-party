@@ -1,9 +1,10 @@
 {
   "name": "subscriber-sync",
-  "version": "0.1.0",
-  "sdk": "^0.8",
-  "description": "Adds people who submit your forms to Mailchimp, Brevo, MailerLite or Kit, with field mapping, an optional consent field and retries.",
-  "permissions": ["forms.read", "settings", "http.fetch", "db", "log"],
+  "version": "0.2.0",
+  "sdk": "^0.35",
+  "description": "Adds people who submit your forms, and shop buyers who ticked the newsletter box, to Mailchimp, Brevo, MailerLite or Kit, with field mapping, an optional consent field and retries.",
+  "permissions": ["forms.read", "settings", "http.fetch", "db", "log", "events.personal"],
+  "subscribes": ["cart.purchase"],
   "allowed_hosts": ["*.api.mailchimp.com", "api.brevo.com", "connect.mailerlite.com", "api.kit.com"],
   "routes": [
     { "method": "GET", "path": "/log" },
@@ -28,7 +29,8 @@
       "last_name_field": { "type": "string", "title": "Last name field", "maxLength": 100 },
       "consent_field": { "type": "string", "title": "Consent field", "description": "Optional. When set, only submissions where this field is ticked or yes are sent.", "maxLength": 100 },
       "double_opt_in": { "type": "boolean", "title": "Double opt-in", "description": "Mailchimp: new contacts get a confirmation email first. Kit: new contacts are added inactive, so the chosen form's own confirmation applies (only if that form has double opt-in turned on). Brevo and MailerLite follow their own account setting.", "default": true },
-      "tags": { "type": "array", "title": "Tags", "description": "Tag names, one per line. Mailchimp and Kit only.", "items": { "type": "string", "maxLength": 100 }, "maxItems": 10, "x-hm-field": "lines" }
+      "tags": { "type": "array", "title": "Tags", "description": "Tag names, one per line. Mailchimp and Kit only.", "items": { "type": "string", "maxLength": 100 }, "maxItems": 10, "x-hm-field": "lines" },
+      "send_purchases": { "type": "boolean", "title": "Send shop purchases", "description": "Needs the cart plugin 0.4 or later. Adds buyers who ticked the newsletter box at checkout to the list; buyers who did not tick it are never sent or stored. Orders paid with Stripe test keys are sent too; switch this on after the shop is live.", "default": false }
     }
   }
 }

@@ -74,6 +74,9 @@ type job struct {
 	Attempts     int
 	CreatedAt    time.Time
 	IDsJoined    bool
+	// Purchase is the order data of a purchase job. It is filled at send time
+	// from kv, never stored in the queue.
+	Purchase *purchaseInfo
 }
 
 // jobRow is a queue row as to_jsonb returns it.

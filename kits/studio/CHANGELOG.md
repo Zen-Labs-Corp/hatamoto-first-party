@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.1
 
 Needs class-booking 0.1.1 or newer (pay at the desk, Stripe cancellations and the fresh-install

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 type manifest struct {
@@ -15,6 +17,7 @@ type manifest struct {
 	Version      string   `json:"version"`
 	SDK          string   `json:"sdk"`
 	Permissions  []string `json:"permissions"`
+	Subscribes   []string `json:"subscribes"`
 	AllowedHosts []string `json:"allowed_hosts"`
 	Routes       []struct {
 		Method string `json:"method"`
@@ -51,13 +54,16 @@ func loadManifest(t *testing.T) manifest {
 
 func TestManifestIdentityAndPermissions(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "meta-capi" || m.Version != "0.1.0" || m.SDK != "^0.8" {
+	if m.Name != "meta-capi" || m.Version != "0.2.0" || m.SDK != "^0.35" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	perms := slices.Clone(m.Permissions)
 	slices.Sort(perms)
-	if want := []string{"db", "forms.read", "http.fetch", "log", "settings"}; !slices.Equal(perms, want) {
+	if want := []string{"db", "events.personal", "forms.read", "http.fetch", "log", "settings"}; !slices.Equal(perms, want) {
 		t.Fatalf("permissions = %v, want %v", perms, want)
+	}
+	if !slices.Equal(m.Subscribes, []string{"cart.purchase"}) {
+		t.Fatalf("subscribes = %v", m.Subscribes)
 	}
 	if !slices.Equal(m.AllowedHosts, []string{"graph.facebook.com"}) {
 		t.Fatalf("allowed_hosts = %v", m.AllowedHosts)
@@ -88,10 +94,13 @@ func TestManifestRoutes(t *testing.T) {
 func TestManifestSettings(t *testing.T) {
 	p := loadManifest(t).SettingsDefs.Properties
 	for _, k := range []string{"pixel_id", "access_token", "graph_version", "site_url", "event_name", "forms",
-		"email_field", "phone_field", "name_field", "consent_field", "test_event_code"} {
+		"email_field", "phone_field", "name_field", "consent_field", "test_event_code", "send_purchases"} {
 		if _, ok := p[k]; !ok {
 			t.Errorf("setting %q missing", k)
 		}
+	}
+	if sp := p["send_purchases"]; sp.Type != "boolean" || sp.Default != false {
+		t.Errorf("send_purchases = %+v, want a boolean defaulting to false", sp)
 	}
 	if !p["access_token"].WriteOnly {
 		t.Error("access_token must be writeOnly")
@@ -154,5 +163,20 @@ func TestMigrationShape(t *testing.T) {
 	}
 	if !strings.Contains(sql, "submission_id text NOT NULL UNIQUE") {
 		t.Error("submission_id must be unique")
+	}
+}
+
+func TestSubscribesHaveExports(t *testing.T) {
+	m := loadManifest(t)
+	exports, _ := os.ReadFile("exports_wasip1.go")
+	plugin, _ := os.ReadFile("plugin.go")
+	if !strings.Contains(string(plugin), "guest.OnEvent(") {
+		t.Error("plugin.go never calls guest.OnEvent")
+	}
+	for _, name := range m.Subscribes {
+		want := "//go:wasmexport " + sdk.EventExport(name)
+		if !strings.Contains(string(exports), want) {
+			t.Errorf("exports_wasip1.go lacks %q", want)
+		}
 	}
 }

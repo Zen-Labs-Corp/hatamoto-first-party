@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.2
 
 - The sale, rent and sold pages hold a Listing map next to the search, so the map and the List/Map

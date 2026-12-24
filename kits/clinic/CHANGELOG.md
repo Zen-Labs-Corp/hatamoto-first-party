@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.1
 
 Summary fields on treatments and conditions are plain text with a 300 character limit, and the treatment price note is limited to 120,

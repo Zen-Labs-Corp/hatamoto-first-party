@@ -25,6 +25,16 @@ Ad click IDs (`gclid`, `gbraid`, `wbraid`, `ttclid`, `li_fat_id`) come from two 
 
 A conversion is sent one to two minutes after the submission, so that the page script's click IDs can arrive first.
 
+### Shop purchases
+
+Switch on **Send shop purchases** (off by default) to send each paid order of the cart plugin as a purchase conversion. It needs the cart plugin 0.4 or later and the cart -> ads-conversions link switched on in the plugin's Events tab. Orders paid with Stripe test keys are sent too, so switch this on after the shop is live.
+
+- Each paid order is sent once per active platform. The Google transaction ID, the TikTok `event_id` and the LinkedIn `eventId` are the order number (for example `HL-1042`), so a browser tag that uses the same value is counted once. The value is the order total (shipping and tax included) in the order currency. TikTok receives the event `CompletePayment`.
+- Optionally set a **Google Ads purchase conversion action ID** and a **LinkedIn purchase conversion rule ID**; when empty, purchases use the conversion action and rule above.
+- The buyer's email, hashed, is the only identifier. An order without an email is skipped (`no_identifier`).
+- The **Forms** list and the **Consent field** do not apply to purchases.
+- The switch is your opt-in: your shop's checkout terms or privacy notice must cover sending the hashed email to the ad platforms. The cart's newsletter tick is not used.
+
 ## Permissions
 
 - `forms.read`: the host delivers `form.submitted` only to plugins that hold it.
@@ -33,6 +43,7 @@ A conversion is sent one to two minutes after the submission, so that the page s
 - `db`: the queue, the posted click IDs and the delivery log.
 - `kv`: the one-time OAuth state, the sealed access tokens and the flags for connection status and alerts.
 - `mail.send`: tells the alert email once when a connection needs reconnecting or a LinkedIn token is about to expire.
+- `events.personal`: receives the buyer's email from the cart's purchase event (the cart sends no email to plugins without it). It is new in 0.2.0, so updating asks the owner to confirm.
 - `site.scripts`: serves `assets/plugin.js`, which keeps the ad click ID after marketing consent and posts it with the submission id.
 - `log`: one line for each failure or state change. Never a field value, a hash, a click ID or a token.
 
@@ -42,6 +53,7 @@ A conversion is sent one to two minutes after the submission, so that the page s
 - Table `clicks`: the click IDs a visitor's browser posted, for one hour.
 - Table `log`: submission id, form, platform, result, a short reason, the platform's code and its message (cut to 300 characters), for 30 days. Never a field value, a hash, a click ID or a token.
 - Key-value store: the OAuth state for 10 minutes; the access and refresh tokens, sealed with a key derived from the platform's client secret (a changed secret means connecting again); a "needs reconnecting" flag and an "alert sent" flag per platform.
+- Key-value store, shop purchases: `purchase:<order number>` holds the order number, the value and the currency for 48 hours. Queue and log rows of a purchase use `order:<order number>` as the submission id.
 - Never kept anywhere: a raw email address, a phone number or a name. The `source_path` of a submission is never stored. Names are not sent at all.
 
 ## Build
@@ -50,6 +62,7 @@ From the repository root: `scripts/build-plugin.sh plugins/ads-conversions`.
 
 ## Limits
 
+- Needs Hatamoto with SDK 0.35 (plugin events); older hosts refuse version 0.2.0.
 - **Google**: you need a Google Cloud OAuth client with the Data Manager API enabled and the redirect address registered. Google processes uploads asynchronously: a sent conversion can still be rejected later, so check the diagnostics in Google Ads.
 - **LinkedIn**: the app needs Conversions API access. Access tokens last 60 days and need reconnecting unless the app has programmatic refresh tokens; the plugin mails the alert email 7 days before a token runs out.
 - **TikTok**: needs an Events API access token from Events Manager.
@@ -58,6 +71,7 @@ From the repository root: `scripts/build-plugin.sh plugins/ads-conversions`.
 - A conversion may arrive one to two minutes after the submission.
 - Names are not sent: LinkedIn's `userInfo` and Google's address matching need plain names, which this plugin never keeps.
 - A platform that needs reconnecting is paused; its queued conversions are kept for up to 24 hours and then logged as expired.
+- Refunds are not sent, and click IDs are not matched to purchases.
 - No browser tags, no Meta, no offline or CRM-stage conversions, no reporting, and no backfill of submissions from before the plugin was set up.
 
 ## License

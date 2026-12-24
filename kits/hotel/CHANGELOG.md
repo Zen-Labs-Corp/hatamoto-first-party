@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.3
 
 The yuugen theme range is now >=0.3.0 <1.0.0, so the kit installs the current yuugen (0.3.0); ^0.1 matched no published release. No page or menu changes.

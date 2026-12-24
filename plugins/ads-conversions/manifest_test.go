@@ -8,12 +8,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 type manifest struct {
 	Name         string   `json:"name"`
 	Version      string   `json:"version"`
 	SDK          string   `json:"sdk"`
+	Subscribes   []string `json:"subscribes"`
 	Permissions  []string `json:"permissions"`
 	AllowedHosts []string `json:"allowed_hosts"`
 	Routes       []struct {
@@ -59,13 +62,16 @@ func loadManifest(t *testing.T) manifest {
 
 func TestManifestIdentityPermissionsHosts(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "ads-conversions" || m.Version != "0.1.1" || m.SDK != "^0.8" {
+	if m.Name != "ads-conversions" || m.Version != "0.2.0" || m.SDK != "^0.35" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	perms := slices.Clone(m.Permissions)
 	slices.Sort(perms)
-	if want := []string{"db", "forms.read", "http.fetch", "kv", "log", "mail.send", "settings", "site.scripts"}; !slices.Equal(perms, want) {
+	if want := []string{"db", "events.personal", "forms.read", "http.fetch", "kv", "log", "mail.send", "settings", "site.scripts"}; !slices.Equal(perms, want) {
 		t.Fatalf("permissions = %v, want %v", perms, want)
+	}
+	if want := []string{"cart.purchase"}; !slices.Equal(m.Subscribes, want) {
+		t.Fatalf("subscribes = %v, want %v", m.Subscribes, want)
 	}
 	hosts := slices.Clone(m.AllowedHosts)
 	slices.Sort(hosts)
@@ -117,10 +123,25 @@ func TestManifestRoutesCronAndLimits(t *testing.T) {
 	}
 }
 
+func TestSubscribesHaveExports(t *testing.T) {
+	m := loadManifest(t)
+	exports, _ := os.ReadFile("exports_wasip1.go")
+	plugin, _ := os.ReadFile("plugin.go")
+	if !strings.Contains(string(plugin), "guest.OnEvent(") {
+		t.Error("plugin.go never calls guest.OnEvent")
+	}
+	for _, name := range m.Subscribes {
+		want := "//go:wasmexport " + sdk.EventExport(name)
+		if !strings.Contains(string(exports), want) {
+			t.Errorf("exports_wasip1.go lacks %q", want)
+		}
+	}
+}
+
 func TestManifestSettings(t *testing.T) {
 	p := loadManifest(t).SettingsDefs.Properties
 	for _, k := range []string{"public_url", "notify_email", "forms", "email_field", "phone_field", "first_name_field", "last_name_field",
-		"consent_field", "default_country_code", "value", "currency",
+		"consent_field", "default_country_code", "value", "currency", "send_purchases", "google_purchase_action_id", "linkedin_purchase_rule_id",
 		"google_enabled", "google_client_id", "google_client_secret", "google_customer_id", "google_login_customer_id", "google_conversion_action_id",
 		"tiktok_enabled", "tiktok_pixel_code", "tiktok_access_token", "tiktok_event", "tiktok_test_event_code",
 		"linkedin_enabled", "linkedin_client_id", "linkedin_client_secret", "linkedin_conversion_rule_id", "linkedin_ad_account_id", "linkedin_version"} {
@@ -139,6 +160,9 @@ func TestManifestSettings(t *testing.T) {
 	}
 	if f := p["forms"]; f.Type != "array" || f.Items.Type != "string" {
 		t.Errorf("forms = %+v, want an array of strings", f)
+	}
+	if p["send_purchases"].Default != false {
+		t.Errorf("send_purchases default = %v, want false", p["send_purchases"].Default)
 	}
 	if p["tiktok_event"].Default != "SubmitForm" || p["linkedin_version"].Default != "202610" {
 		t.Errorf("defaults: %v %v", p["tiktok_event"].Default, p["linkedin_version"].Default)

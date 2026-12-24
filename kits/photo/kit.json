@@ -1,6 +1,6 @@
 {
   "name": "photo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Photography studio",
@@ -48,7 +48,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     }
   ],

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.3.0
 
 Needs cart 0.3 (cart `^0.3.0`) and a Hatamoto with private media folders (`requires` gains `media.private`, `sdk ^0.33`). Adds the Gift card page (`/gift-card`) and a Gift card balance item in the footer menu, and the README steps for downloads, gift cards, reminder and alert texts and the `charge.refunded` Stripe event. The cart permissions line now lists `media.read`, `media.private` and the `checkout.stripe.com` redirect host. The kit has 7 plugins and 18 pages.

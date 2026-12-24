@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.1
 
 Sets the itadakimasu theme settings on apply: the Book buttons point to /reserve and the visit page

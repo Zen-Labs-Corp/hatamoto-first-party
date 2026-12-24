@@ -17,7 +17,7 @@ func linkedInHeaders(s settings, token string) map[string]string {
 }
 
 // buildLinkedIn is the Conversions API request for one conversion. eventId is
-// the submission id, so LinkedIn deduplicates it with the browser tag. No
+// the submission id (the order ref for a purchase), so LinkedIn deduplicates it with the browser tag. No
 // phone and no names are sent: LinkedIn matches on the hashed email and the
 // first-party tracking ID. The token travels only in the header.
 func buildLinkedIn(s settings, j job, token string) request {
@@ -32,13 +32,19 @@ func buildLinkedIn(s settings, j job, token string) request {
 	if v := j.IDs["li_fat_id"]; v != "" {
 		ids = append(ids, map[string]any{"idType": "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID", "idValue": v})
 	}
+	rule, eventID := s.LinkedIn.RuleID, j.SubmissionID
+	if j.Purchase != nil {
+		rule, eventID = s.linkedInPurchaseRule(), j.Purchase.OrderRef
+	}
 	body := map[string]any{
-		"conversion":           "urn:lla:llaPartnerConversion:" + s.LinkedIn.RuleID,
+		"conversion":           "urn:lla:llaPartnerConversion:" + rule,
 		"conversionHappenedAt": t.UnixMilli(),
 		"user":                 map[string]any{"userIds": ids},
-		"eventId":              j.SubmissionID,
+		"eventId":              eventID,
 	}
-	if s.Value != nil && s.Currency != "" {
+	if j.Purchase != nil {
+		body["conversionValue"] = map[string]any{"currencyCode": j.Purchase.Currency, "amount": j.Purchase.Value}
+	} else if s.Value != nil && s.Currency != "" {
 		body["conversionValue"] = map[string]any{
 			"currencyCode": s.Currency,
 			"amount":       strconv.FormatFloat(*s.Value, 'f', -1, 64),

@@ -2,7 +2,9 @@
 //
 // A form submission is queued first and delivered once inline; the retry cron
 // delivers whatever is left. The hooks never fail the form: problems end up in
-// the delivery log, which holds no personal data.
+// the delivery log, which holds no personal data. A shop purchase (the
+// cart.purchase event) takes the same path when the buyer ticked the newsletter
+// box and the setting is on.
 package main
 
 import (
@@ -24,6 +26,7 @@ var deliverFn = deliver
 
 func init() {
 	guest.OnAction(sdk.FormSubmitted, onFormSubmitted)
+	guest.OnEvent(evPurchase, onPurchase)
 	guest.OnCron("retry", onRetry)
 }
 
@@ -66,8 +69,13 @@ func onFormSubmitted(ev sdk.FormSubmittedEvent) error {
 	if !fresh {
 		return nil
 	}
+	deliverInline(c, j)
+	return nil
+}
+
+// deliverInline makes the one attempt inside the hook, within its time budget.
+func deliverInline(c cfg, j job) {
 	budgetEnd = now().Add(hookBudget)
 	defer func() { budgetEnd = time.Time{} }()
 	settle(j, slowCut(deliverFn(c, j), hookBudget, hookBudget))
-	return nil
 }

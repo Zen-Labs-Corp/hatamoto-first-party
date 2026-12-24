@@ -1,9 +1,10 @@
 {
   "name": "meta-capi",
-  "version": "0.1.0",
-  "sdk": "^0.8",
-  "description": "Meta Conversions API: sends a server-side Lead event to Meta for each form submission, with hashed contact details, to back up the browser pixel.",
-  "permissions": ["forms.read", "settings", "http.fetch", "db", "log"],
+  "version": "0.2.0",
+  "sdk": "^0.35",
+  "description": "Meta Conversions API: sends a server-side Lead event for each form submission and, when switched on, a Purchase event for each shop purchase, with hashed contact details, to back up the browser pixel.",
+  "permissions": ["forms.read", "settings", "http.fetch", "db", "log", "events.personal"],
+  "subscribes": ["cart.purchase"],
   "allowed_hosts": ["graph.facebook.com"],
   "routes": [
     { "method": "GET", "path": "/log" },
@@ -84,6 +85,12 @@
         "title": "Test event code",
         "description": "Optional. The code from Events Manager > Test events. Events carry it while it is set, so they show up as test events.",
         "maxLength": 40
+      },
+      "send_purchases": {
+        "type": "boolean",
+        "title": "Send shop purchases",
+        "description": "Needs the cart plugin 0.4 or later. Sends a Purchase event for each paid order, with the order total, the currency and the buyer's hashed email; the event ID is the order number, so a pixel Purchase with the same ID is deduplicated. Orders paid with Stripe test keys are sent too; switch this on after the shop is live.",
+        "default": false
       }
     }
   }

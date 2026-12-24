@@ -16,6 +16,7 @@ import (
 
 func init() {
 	guest.OnAction(sdk.FormSubmitted, onFormSubmitted)
+	guest.OnEvent(evPurchase, onPurchase)
 }
 
 // truthy reads a consent value: true, a non-zero number, or one of 1, true,
@@ -46,6 +47,18 @@ func isBroken(s settings, platform string) bool {
 	return err == nil && found && v == statusValue(s, platform)
 }
 
+// activePlatforms lists the platforms that are switched on, fully configured
+// and not waiting for a reconnect.
+func activePlatforms(s settings) []string {
+	var active []string
+	for _, p := range platforms {
+		if s.enabled(p) && s.configured(p) && !isBroken(s, p) {
+			active = append(active, p)
+		}
+	}
+	return active
+}
+
 // onFormSubmitted queues one conversion per active platform. It returns nil on
 // every path so a problem here never trips the host's circuit breaker.
 func onFormSubmitted(ev sdk.FormSubmittedEvent) error {
@@ -67,12 +80,7 @@ func queueSubmission(ev sdk.FormSubmittedEvent) {
 	if !s.allowsForm(ev.FormSlug) {
 		return
 	}
-	var active []string
-	for _, p := range platforms {
-		if s.enabled(p) && s.configured(p) && !isBroken(s, p) {
-			active = append(active, p)
-		}
-	}
+	active := activePlatforms(s)
 	if len(active) == 0 {
 		return
 	}

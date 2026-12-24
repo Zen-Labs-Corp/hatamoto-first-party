@@ -88,3 +88,12 @@ func TestSettingsEndpoint(t *testing.T) {
 		t.Fatalf("endpoint = %q, want %q", got, want)
 	}
 }
+
+func TestSettingsSendPurchases(t *testing.T) {
+	if !withSettings(t, `{"send_purchases":true}`).SendPurchases {
+		t.Fatal("send_purchases true not read")
+	}
+	if withSettings(t, `{}`).SendPurchases {
+		t.Fatal("send_purchases must default to false")
+	}
+}
