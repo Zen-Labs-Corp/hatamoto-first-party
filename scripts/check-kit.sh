@@ -3,7 +3,7 @@
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
 # optional <slug>.settings.json, a kit's own contract/<slug>.json, kits/courses: the members course contract), block types, repeated page titles, page and menu
-# targets, form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# targets (a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -84,6 +84,9 @@ fp_def='
   def known_paths($core): . as $root | (.pages // []) as $ps
     | [$ps[] | fp($ps; ($root.schemas // []))] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
       + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
+      + [$root.schemas[]? | objects | select(.settings.feed? == true)
+         | .settings.archive_path? // empty | strings | select(. != "") | sub("/+$"; "")
+         | (. + "/feed.xml"), (. + "/atom.xml")]
       + ($core | split(" ") | map(select(. != "")));'
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -362,7 +365,8 @@ probs=$(jq -r '
 report comments "$probs" "comment settings in range"
 
 # 8. menu targets: a kit page, a kit plugin page path or a path prefix of one,
-#    a kit content type archive, or a path core serves itself; on a url starting with /
+#    a kit content type archive, the RSS/Atom feed (<archive>/feed.xml, /atom.xml) of a kit content type with
+#    settings.feed true, or a path core serves itself; on a url starting with /
 #    a #fragment is ignored (it points into the page), so /#x is the homepage
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
@@ -375,8 +379,8 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
   | ($u0 | if type == "string" then (if startswith("/") then sub("#.*$"; "") else . end) else tostring end) as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-  | "menu \($m): \($u0) is no kit page, plugin page path or prefix, content type archive or core path"' "$k")
-report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a content type archive or a core path"
+  | "menu \($m): \($u0) is no kit page, plugin page path or prefix, content type archive, feed or core path"' "$k")
+report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a content type archive, a feed or a core path"
 
 # 8b. forms: a form a page names ([form slug="x"] in a block prop, or a contact_form block
 #     form_slug) is one of the kit forms[], and a form success_redirect_url is a path step 8 accepts
@@ -393,7 +397,7 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
       | sub("[?#].*$"; "") as $u
       | select(($pages | index($u)) == null and ($paths | index($u)) == null
                and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-      | "form \($f): success_redirect_url \($u0) is no kit page, plugin page path or prefix, content type archive or core path"))' "$k")
+      | "form \($f): success_redirect_url \($u0) is no kit page, plugin page path or prefix, content type archive, feed or core path"))' "$k")
 report forms "$probs" "every form a page names is a kit form; every success redirect is a kit path"
 
 # 9. grants: care permissions are the owner's own ticks, never in a grant list
