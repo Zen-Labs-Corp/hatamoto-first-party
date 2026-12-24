@@ -47,15 +47,15 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `day` | page query key | agenda-schedule | filter links `?day=` on the grid |
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
-| `mine` | cookie | agenda-mine | session entry ids, 32 hex characters without dashes, comma-joined, at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
+| `mine` | cookie | agenda-mine | session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
 | `filter_builder_data` | hook `builder.data` | agenda-schedule | serves the builder source `ext.agenda.sessions` |
 | `filter_jsonld_enrich` | hook `jsonld.enrich` | agenda-schedule | adds `performer`, `startDate`, `endDate`, `location` to a session node (section 14) |
 | `on_entity_published` | hook `entity.published` | agenda-schedule | matches `source_uid`, records `speakers_map.entry_id`, reindexes |
 | `on_entity_updated` | hook `entity.updated` | agenda-schedule | reindexes the entry |
 | `on_entity_deleted` | hook `entity.deleted` | agenda-schedule | drops the entry from the index |
-| `on_run_step` | hook `run.step` | agenda-cfp | runs `create-session-pages` |
-| `http_handle` | hook `http.handle` | new-agenda-scaffold | serves the public and admin routes |
+| `on_run_step` | export (runs) | agenda-cfp | runs `create-session-pages` |
+| `http_handle` | export (routes) | new-agenda-scaffold | serves the public and admin routes |
 
 ## 4. Sections and partials
 
@@ -65,8 +65,8 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `cfp_status` | section | agenda-cfp | open, soon or closed text with the dates |
 | `cfp_form` | section | agenda-cfp | new proposal; on `/cfp-edit` with `token` the edit form |
 | `cfp_answer` | section | agenda-decisions | confirm or decline an accepted talk; `/cfp-confirm?token=` |
-| `partials/session_meta` | partial, file `partials/session_meta.html` | agenda-schedule | a partial runs no plugin code: it reads data through funcs and core `fromJSON` |
-| `partials/speaker_sessions` | partial, file `partials/speaker_sessions.html` | agenda-schedule | same; qualified because `speaker_sessions` is also a func |
+| `partials/session_meta` | partial, file `partials/session_meta.html`; call `{{template "plugin/agenda/session_meta" (dict "entry" .EntityID)}}`, argument `entry`: session entry id | agenda-schedule | a partial runs no plugin code: it reads data through funcs and core `fromJSON` |
+| `partials/speaker_sessions` | partial, file `partials/speaker_sessions.html`; call `{{template "plugin/agenda/speaker_sessions" (dict "entry" .EntityID)}}`, argument `entry`: speaker entry id | agenda-schedule | same; qualified because `speaker_sessions` is also a func |
 
 ## 5. Funcs
 
@@ -91,14 +91,13 @@ Public routes are served at `/p/agenda/<path>`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `GET /token` | public route, served at `/p/agenda/token` | agenda-cfp | signed form token |
 | `POST /cfp` | public route | agenda-cfp | new proposal |
 | `POST /cfp/edit` | public route | agenda-cfp | edit with a `token` |
 | `POST /cfp/withdraw` | public route | agenda-cfp | withdraw with a `token` |
 | `POST /cfp/answer` | public route | agenda-decisions | confirm or decline |
 | `GET /agenda.ics` | public route, served at `/p/agenda/agenda.ics` | agenda-schedule | whole agenda |
 | `GET /session/{file}` | public route, served at `/p/agenda/session/<slug>.ics` | agenda-schedule | one session, file `<slug>.ics` |
-| `GET /mine.ics` | public route, query `ids`, at most 50 ids | agenda-mine | nothing stored |
+| `GET /mine.ics` | public route, query `ids`, same format as cookie `mine` (ids joined with `.`), at most 50 ids | agenda-mine | nothing stored |
 | `POST /mine` | public route; form fields `id`, `action` (`add` or `remove`), `back` (same-site path) | agenda-mine | sets cookie `mine`; answers 303 to `back`; decision D5 |
 | `GET /admin/overview` | admin route, owner and editor | agenda-cfp | |
 | `GET /admin/clashes` | admin route, owner and editor | agenda-schedule | same room or speaker at the same time |
@@ -115,7 +114,7 @@ Public routes are served at `/p/agenda/<path>`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `create-session-pages` | run, title "Create speaker and session pages"; phase transform | agenda-decisions | owner-started from the agenda admin page; reads no plugin data, everything comes through its inputs |
+| `create-session-pages` | run, title "Create speaker and session pages"; stages `fetch` (finishes at once) and `transform` (stages the drafts) | agenda-decisions | owner-started from the agenda admin page; reads no plugin data, everything comes through its inputs |
 | `inputs.step` | select: `speakers` or `sessions` | agenda-decisions | which drafts this click stages |
 | `inputs.batch_N` | batch_1 to batch_15, text, packed JSON chunks, each at most 4096 bytes | agenda-decisions | 16 inputs is the core maximum |
 | `speaker-<id>` | source key of a staged speaker draft; id = `speakers_map.id` | agenda-decisions | the entry attribute `source_uid` holds the same value |
@@ -171,7 +170,7 @@ part may add a column, never rename or drop one.
 | `idx_speakers.updated_at` | timestamptz | agenda-schedule | |
 | `proposals` | table | agenda-cfp | one speaker per proposal |
 | `proposals.id` | bigserial | agenda-cfp | |
-| `proposals.speaker_id` | bigint, references `speakers_map.id` | agenda-cfp | |
+| `proposals.speaker_id` | bigint, null, references `speakers_map.id` ON DELETE SET NULL | agenda-cfp | erasing a speaker never deletes proposals |
 | `proposals.title` | text | agenda-cfp | |
 | `proposals.abstract` | text | agenda-cfp | |
 | `proposals.format` | text | agenda-cfp | |
@@ -203,13 +202,13 @@ part may add a column, never rename or drop one.
 | `decisions.decided_at` | timestamptz | agenda-decisions | |
 | `decisions.answer` | text, null | agenda-decisions | `confirmed` or `declined` |
 | `decisions.answered_at` | timestamptz, null | agenda-decisions | |
-| `tokens` | table | agenda-cfp | SHA-256 hashes, never the token itself |
+| `tokens` | table | agenda-cfp | SHA-256 hashes, never the token itself; tokens for mail links are minted by the `mail` cron at send time |
 | `tokens.hash` | bytea, primary key | agenda-cfp | SHA-256 of the token |
 | `tokens.proposal_id` | bigint | agenda-cfp | |
 | `tokens.purpose` | text | agenda-cfp | `edit` or `answer` |
 | `tokens.expires_at` | timestamptz | agenda-cfp | |
 | `tokens.used_at` | timestamptz, null | agenda-cfp | |
-| `speakers_map` | table | agenda-cfp | erased after `speaker_retention_months` |
+| `speakers_map` | table | agenda-cfp | erased after `speaker_retention_months`: the `tidy` cron deletes the row (proposals keep their rows, `speaker_id` becomes null) or, while a talk is still scheduled, nulls `email`, `name`, `role`, `company`, `bio`, `links` and keeps the row |
 | `speakers_map.id` | bigserial | agenda-cfp | |
 | `speakers_map.email` | text, unique, lower-cased | agenda-cfp | matching and mail only; never copied to an entry |
 | `speakers_map.name` | text | agenda-cfp | |
@@ -222,8 +221,9 @@ part may add a column, never rename or drop one.
 | `speakers_map.created_at` | timestamptz | agenda-cfp | |
 | `outbox` | table | agenda-cfp | mails waiting to be sent |
 | `outbox.id` | bigserial | agenda-cfp | |
-| `outbox.mail` | text | agenda-cfp | a name from section 11; unique with `proposal_id`, the retry-safe key |
+| `outbox.mail` | text | agenda-cfp | a name from section 11; unique with `proposal_id` and `ref`, the retry-safe key |
 | `outbox.proposal_id` | bigint | agenda-cfp | |
+| `outbox.ref` | text, default empty | agenda-cfp | discriminator in the unique key (`mail`, `proposal_id`, `ref`); empty for one-shot mails; `proposal-edited` sets it to the edit's `updated_at` so each edit sends a mail |
 | `outbox.created_at` | timestamptz | agenda-cfp | |
 | `outbox.sent_at` | timestamptz, null | agenda-cfp | |
 | `outbox.tries` | integer | agenda-cfp | |
@@ -236,7 +236,7 @@ All mails are sent with `private: true`; no personal data in subjects.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `proposal-received` | mail | agenda-cfp | receipt with the edit link |
-| `proposal-edited` | mail | agenda-cfp | |
+| `proposal-edited` | mail | agenda-cfp | one mail per edit (distinct `outbox.ref`) |
 | `decision-accepted` | mail | agenda-decisions | text from `mail_accepted`; answer link |
 | `decision-waitlisted` | mail | agenda-decisions | text from `mail_waitlisted` |
 | `decision-declined` | mail | agenda-decisions | text from `mail_declined` |
@@ -267,7 +267,7 @@ All mails are sent with `private: true`; no personal data in subjects.
 | `mail_reminder` | plain text, same placeholders | agenda-decisions | |
 | `answer_days` | integer, default 14 | agenda-decisions | days to answer an acceptance |
 | `retention_months` | integer, default 6 | agenda-decisions | declined and withdrawn proposals |
-| `speaker_retention_months` | integer, default 24 | agenda-decisions | `speakers_map` rows |
+| `speaker_retention_months` | integer, default 24 | agenda-decisions | `speakers_map` erasure: personal columns nulled or row deleted; proposals are kept |
 | `sender_name` | string | agenda-cfp | |
 | `site_url` | string | agenda-cfp | fallback for links in mails sent by cron |
 
@@ -311,13 +311,11 @@ All mails are sent with `private: true`; no personal data in subjects.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `D2` | `sdk` `^0.36` | contract | `mail.send` `private` keeps speaker mails out of the site's email log (SDK 0.36); it also covers changeset `status` (0.28.1); same as listings |
-| `D5` | no JavaScript: cookie `mine`, route `POST /mine`, no `builder.island` | contract | core serves `island.js` only for builder widgets; day and track filters are server links; the personal agenda is the cookie (at most 50 ids within the 2 KiB limit); the proposal form is a plain HTML POST with the form token rendered by `render.page` |
+| `D5` | no JavaScript: cookie `mine`, route `POST /mine`, no `builder.island` | contract | core serves `island.js` only for builder widgets; day and track filters are server links; the personal agenda is the cookie (at most 50 ids joined with `.`, within the 2 KiB limit); the proposal form is a plain HTML POST with the form token rendered by `render.page` |
 | `D6` | JSON-LD root `Event` with `performer`, dates and location added by `jsonld.enrich` | contract | the session schema carries `x-schema-org-site-org: ["organizer"]` and annotates only `abstract` |
 
-Decisions D0, D1 and D3 are in `plugins/event-tickets/CONTRACT-sales.md`. Decision D4: the shape
-check of the three schema files wraps them in a throwaway `kits/xc/kit.json` (`"kit": 1`,
-`"sdk": "^0.35"`) and runs `scripts/check-kit.sh kits/xc`; check-kit needs a name of 2 or more
-characters, and the wrapper is deleted after the run.
+Decisions D0, D1 and D3 are in `plugins/event-tickets/CONTRACT-sales.md`. Decision D4: the three
+schema files pass `scripts/check-kit.sh` when wrapped in a kit.
 
 ## 17. Kit-owned names
 
