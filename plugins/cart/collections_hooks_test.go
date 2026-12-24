@@ -129,7 +129,7 @@ func TestStockChangeKeepsCache(t *testing.T) {
 	}
 }
 
-func TestMaintainSeedsMissingAndStaleRows(t *testing.T) {
+func TestRefreshSeedsMissingAndStaleRows(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(5), 100)
 	h.answer = func(c call) (string, error) {
@@ -149,7 +149,7 @@ func TestMaintainSeedsMissingAndStaleRows(t *testing.T) {
 		}
 		return `{"count":0,"sessions":[]}`, nil
 	}
-	maintain(maintainBudget)
+	refresh(refreshBudget)
 	n, slugs := upserts(h)
 	if n != 2 || strings.Join(slugs, ",") != "all,late" || h.listCalls != 1 {
 		t.Errorf("upserts %v, walks %d: want the built-in and the stale one seeded with one walk", slugs, h.listCalls)

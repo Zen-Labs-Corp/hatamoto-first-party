@@ -136,7 +136,8 @@
   "cron": [
     { "name": "maintain", "every": "5m" },
     { "name": "mail", "every": "5m" },
-    { "name": "daily", "every": "1h" }
+    { "name": "daily", "every": "1h" },
+    { "name": "refresh", "every": "1m" }
   ],
   "limits": {
     "memory_pages": 256,
@@ -148,6 +149,7 @@
       "on_cron_maintain": 10000,
       "on_cron_mail": 10000,
       "on_cron_daily": 10000,
+      "on_cron_refresh": 10000,
       "jsonld.enrich": 1000,
       "builder.data": 450,
       "func_availability": 1000

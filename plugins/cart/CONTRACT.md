@@ -163,6 +163,7 @@ Item fields follow core's builder item shape; see section 21.
 | `maintain` | every `5m` | cart-catalogue | hook `on_cron_maintain`; prunes carts 30 days after the last change; cart-checkout expires holds; cart-discovery anonymises orders past `retention_years` |
 | `mail` | every `5m` | cart-checkout | hook `on_cron_mail`; the mail queue |
 | `daily` | every `1h` | cart-admin | hook `on_cron_daily`; low-stock email at `low_stock_hour` |
+| `refresh` | every `1m` | cart-collections | hook `on_cron_refresh`; builds the stored feed, then the missing or stale collection caches; `maintain` no longer does either |
 
 ## 14. Hooks
 
@@ -175,6 +176,7 @@ Item fields follow core's builder item shape; see section 21.
 | `on_cron_maintain` | section 13 | cart-catalogue | |
 | `on_cron_mail` | section 13 | cart-checkout | |
 | `on_cron_daily` | section 13 | cart-admin | |
+| `on_cron_refresh` | section 13 | cart-collections | |
 | `entity.published` | from 0.2: a product marks the collection caches stale | cart-collections | no permission; returns before any host call for another schema |
 | `entity.updated` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
 | `entity.deleted` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |

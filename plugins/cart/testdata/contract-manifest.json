@@ -580,6 +580,10 @@
     {
       "name": "daily",
       "every": "1h"
+    },
+    {
+      "name": "refresh",
+      "every": "1m"
     }
   ],
   "settings_schema": {

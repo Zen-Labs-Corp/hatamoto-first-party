@@ -29,7 +29,8 @@ func init() {
 // maintain is the upkeep: it prunes carts 30 days after their last change,
 // releases the holds that ran out and anonymises the orders past the retention
 // years, deletes the cart events sent a week ago and, as its last step,
-// publishes the queued ones. The steps fail on their own. It stops when the budget is used and
+// publishes the queued ones. The feed and the collection caches are built by
+// the refresh cron, not here. The steps fail on their own. It stops when the budget is used and
 // swallows its errors: the next run starts again where this one stopped, and
 // the cron never fails.
 func maintain(budget time.Duration) {
@@ -60,12 +61,6 @@ func maintain(budget time.Duration) {
 	}
 	if err := pruneImportItems(); err != nil {
 		logStep("import prune", err)
-	}
-	if err := refreshStale(func() bool { return !now().Before(deadline) }); err != nil {
-		logStep("collections", err)
-	}
-	if err := refreshFeed(func() bool { return !now().Before(deadline) }); err != nil {
-		logStep("feed", err)
 	}
 	// Last: the host drops the emits of a call that fails afterwards, and the
 	// rows would already be marked sent.
