@@ -72,4 +72,12 @@ var other = { prevented: false };
 none.listeners.submit({ target: { classList: { contains: function () { return false; } } }, preventDefault: function () { other.prevented = true; } });
 assert.strictEqual(other.prevented, false);
 
+// After a swap every other heart form of the page follows the fetched document.
+function heart(file) {
+  return { file: file, replaced: null, querySelector: function () { return { value: file }; }, replaceWith: function (n) { this.replaced = n; } };
+}
+var here = [heart('a'), heart('b'), heart('z')];
+pure.refreshHearts(here, [heart('a'), heart('b')], function (n) { return 'new-' + n.file; });
+assert.deepStrictEqual(here.map(function (f) { return f.replaced; }), ['new-a', 'new-b', null]);
+
 console.log('ok');

@@ -26,8 +26,23 @@
     }).join('&');
   }
 
+  // refreshHearts replaces every heart form of the page whose file has a form in
+  // the fetched document, so buttons disabled at the limit follow the new state.
+  // adopt copies a node of the fetched document into the page.
+  function refreshHearts(here, fresh, adopt) {
+    var byFile = {};
+    Array.prototype.forEach.call(fresh, function (f) {
+      var id = f.querySelector('input[name=file]');
+      if (id) byFile[id.value] = f;
+    });
+    Array.prototype.forEach.call(here, function (f) {
+      var id = f.querySelector('input[name=file]');
+      if (id && byFile[id.value]) f.replaceWith(adopt(byFile[id.value]));
+    });
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { swipeDirection: swipeDirection, keyTarget: keyTarget, heartBody: heartBody };
+    module.exports = { swipeDirection: swipeDirection, keyTarget: keyTarget, heartBody: heartBody, refreshHearts: refreshHearts };
   }
   if (typeof document === 'undefined') return;
 
@@ -82,6 +97,8 @@
       var next = sameFile(doc, form);
       if (!next) throw new Error('no form');
       form.replaceWith(document.importNode(next, true));
+      refreshHearts(document.querySelectorAll('form.cg-heart-form'), doc.querySelectorAll('form.cg-heart-form'),
+        function (n) { return document.importNode(n, true); });
       var now = doc.querySelectorAll('.cg-count');
       var here = document.querySelectorAll('.cg-count');
       for (var i = 0; i < here.length && i < now.length; i++) here[i].replaceWith(document.importNode(now[i], true));
