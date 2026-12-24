@@ -24,6 +24,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveDoor(r), true
 	case "/find":
 		return serveFind(r), true
+	case "/pick/{code}":
+		return servePick(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
