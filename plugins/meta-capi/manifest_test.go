@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 type manifest struct {
@@ -161,5 +163,20 @@ func TestMigrationShape(t *testing.T) {
 	}
 	if !strings.Contains(sql, "submission_id text NOT NULL UNIQUE") {
 		t.Error("submission_id must be unique")
+	}
+}
+
+func TestSubscribesHaveExports(t *testing.T) {
+	m := loadManifest(t)
+	exports, _ := os.ReadFile("exports_wasip1.go")
+	plugin, _ := os.ReadFile("plugin.go")
+	if !strings.Contains(string(plugin), "guest.OnEvent(") {
+		t.Error("plugin.go never calls guest.OnEvent")
+	}
+	for _, name := range m.Subscribes {
+		want := "//go:wasmexport " + sdk.EventExport(name)
+		if !strings.Contains(string(exports), want) {
+			t.Errorf("exports_wasip1.go lacks %q", want)
+		}
 	}
 }
