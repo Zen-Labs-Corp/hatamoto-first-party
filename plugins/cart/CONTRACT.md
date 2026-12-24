@@ -661,6 +661,8 @@ Form fields that the samples of section 30 use, so parts and themes agree:
 | `field o1` | option value of `POST /add`, also `o2` and `o3` | 0.2 | cart-variants | position 1 to 3; the value is the option value text |
 | `field email` | address on `POST /checkout` | 0.2 | cart-discounts | stored as `orders.checkout_email`; also the field of `POST /orders` and `POST /alert` |
 | `field remind` | `1` on `POST /checkout` | 0.3 | cart-recovery | the reminder consent tick |
+| `field review` | `1` on `POST /checkout` | 0.4 | cart-events | the review request tick; only shown with `review_requests` `opt_in`, stored as `orders.review_consent_at` |
+| `field news` | `1` on `POST /checkout` | 0.4 | cart-events | the newsletter tick; only shown with `newsletter_tick`, stored as `orders.news_consent_at` |
 | `field pwyw` | amount on `POST /add` in whole currency units, up to 2 decimals | 0.3 | cart-digital | for a pay what you want variant, within `pwyw_min` and the maximum the site allows |
 | `field gc_to` | recipient email of a gift card line on `POST /add` | 0.3 | cart-giftcards | optional: empty sends to the buyer |
 | `field gc_msg` | message of a gift card line on `POST /add` | 0.3 | cart-giftcards | up to 500 characters, a longer value is cut |
@@ -819,6 +821,8 @@ Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is tr
 | `cart-lookup` | order lookup form on `/orders` | 0.2 | cart-emails | |
 | `cart-postcode` | postcode field on `/checkout` | 0.2 | cart-shipping-tax | |
 | `cart-remind` | reminder tick on `/checkout` | 0.3 | cart-recovery | unticked by default |
+| `cart-review` | review request tick on `/checkout` | 0.4 | cart-events | only with `review_requests` `opt_in`; unticked |
+| `cart-news` | newsletter tick on `/checkout` | 0.4 | cart-events | only with `newsletter_tick`; unticked |
 | `cart-alert` | back-in-stock form in `cart_buy` | 0.3 | cart-recovery | |
 | `cart-dl` | downloads list on `/order` | 0.3 | cart-digital | |
 | `cart-gc` | gift card form | 0.3 | cart-giftcards | `/gift-card` and `/cart` |
@@ -901,6 +905,8 @@ Samples follow the section 19 rules.
   <form method="post" action="/p/cart/checkout">
     <label class="cart-email">Email <input type="email" name="email" maxlength="254"></label>
     <label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
+    <label class="cart-review"><input type="checkbox" name="review" value="1"> Email me once to ask for a review</label>
+    <label class="cart-news"><input type="checkbox" name="news" value="1"> Send me the newsletter</label>
     <button class="cart-button" type="submit">Review and pay</button>
   </form>
 </div>

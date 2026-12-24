@@ -150,6 +150,8 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		ticks = append(ticks, map[string]any{"name": fieldConfirm + strconv.Itoa(i), "text": text})
 	}
 	c["ticks"] = ticks
+	c["review_tick"] = f.ReviewRequests == "opt_in"
+	c["news_tick"] = f.NewsletterTick
 	if first != nil {
 		var table cartmath.TaxTable
 		if f.taxMode() == taxTable {

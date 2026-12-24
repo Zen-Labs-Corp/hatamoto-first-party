@@ -105,9 +105,12 @@ type orderView struct {
 	CollectedAt   *time.Time  `json:"collected_at"`
 	AnonymisedAt  *time.Time  `json:"anonymised_at"`
 	// DigitalConsentAt is when the buyer ticked the digital content consent.
-	DigitalConsentAt *time.Time  `json:"digital_consent_at"`
-	Lines            []orderLine `json:"lines"`
-	Downloads        []download  `json:"downloads"`
+	DigitalConsentAt *time.Time `json:"digital_consent_at"`
+	// ReviewConsentAt and NewsConsentAt are when the buyer ticked the review request and newsletter boxes.
+	ReviewConsentAt *time.Time  `json:"review_consent_at"`
+	NewsConsentAt   *time.Time  `json:"news_consent_at"`
+	Lines           []orderLine `json:"lines"`
+	Downloads       []download  `json:"downloads"`
 }
 
 // soldCard is a gift card an order sold, one per unit of a gift card line.

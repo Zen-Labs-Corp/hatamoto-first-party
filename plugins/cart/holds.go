@@ -84,6 +84,7 @@ type newOrder struct {
 	Untracked                                        bool
 	DigitalConsent                                   bool // the buyer ticked the digital content consent
 	RemindConsent                                    bool // the buyer ticked the one reminder box
+	ReviewConsent, NewsConsent                       bool // the review request and newsletter ticks
 	Lines                                            []holdLine
 }
 
@@ -151,11 +152,11 @@ const (
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at,
-    discount_id, discount_code, discount_total, checkout_email, digital_consent_at, giftcard_id, giftcard_total, remind_consent_at)
+    discount_id, discount_code, discount_total, checkout_email, digital_consent_at, giftcard_id, giftcard_total, remind_consent_at, review_consent_at, news_consent_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz,
     $21::bigint, $22, $23::bigint, $24, NULLIF($26, '')::timestamptz,
-    $27::bigint, COALESCE($28::bigint, 0), NULLIF($29, '')::timestamptz
+    $27::bigint, COALESCE($28::bigint, 0), NULLIF($29, '')::timestamptz, NULLIF($30, '')::timestamptz, NULLIF($31, '')::timestamptz
   WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
@@ -587,6 +588,13 @@ func reserveOrder(o newOrder) (int64, error) {
 	if o.RemindConsent {
 		remindAt = stamp(now())
 	}
+	reviewAt, newsAt := "", ""
+	if o.ReviewConsent {
+		reviewAt = stamp(now())
+	}
+	if o.NewsConsent {
+		newsAt = stamp(now())
+	}
 	var res struct {
 		ID       *int64 `json:"id"`
 		Discount *bool  `json:"discount"`
@@ -596,7 +604,7 @@ func reserveOrder(o newOrder) (int64, error) {
 		return dbJSON(reserveSQL, &res, o.Token, o.CartID, o.Method, o.ZoneID, o.RateKey, o.RateName, o.PickupID, string(pickupJSON),
 			o.Country, o.Region, o.Currency, o.Items, o.Shipping, o.Total, o.TaxIncl, string(confirmsJSON),
 			stamp(o.HoldUntil), stamp(now()), o.Untracked, string(linesJSON),
-			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt, o.GiftcardID, o.GiftcardTotal, remindAt)
+			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt, o.GiftcardID, o.GiftcardTotal, remindAt, reviewAt, newsAt)
 	})
 	switch {
 	case discountOnceRefused(err):

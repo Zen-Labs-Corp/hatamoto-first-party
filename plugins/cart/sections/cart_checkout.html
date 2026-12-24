@@ -9,7 +9,9 @@
 {{end}}{{if or $c.methods $c.digital_only}}<form action="/p/cart/checkout" method="post">
 <label class="cart-email">Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
 <label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
-{{range $c.methods}}{{if .checked}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}" checked> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{else}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}"> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{end}}
+{{if $c.review_tick}}<label class="cart-review"><input type="checkbox" name="review" value="1"> Email me once to ask for a review</label>
+{{end}}{{if $c.news_tick}}<label class="cart-news"><input type="checkbox" name="news" value="1"> Send me the newsletter</label>
+{{end}}{{range $c.methods}}{{if .checked}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}" checked> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{else}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}"> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{end}}
 {{if .postcode_after}}<label>Postcode <input class="cart-postcode" name="postcode" autocomplete="postal-code" maxlength="20"></label>
 {{end}}{{if .region_after}}<label>Region <select class="cart-region" name="region"><option value="">Choose a region</option>{{range $c.regions}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label>
 {{end}}{{end}}{{range $c.ticks}}<label class="cart-ticks">{{if $c.ticks_invalid}}<input type="checkbox" name="{{.name}}" value="1" aria-invalid="true" aria-describedby="cart-error">{{else}}<input type="checkbox" name="{{.name}}" value="1">{{end}} {{.text}}</label>

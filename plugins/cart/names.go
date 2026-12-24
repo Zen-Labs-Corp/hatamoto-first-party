@@ -82,6 +82,8 @@ const (
 	fieldGiftOn         = "gc_on"
 	fieldConsentDigital = "consent_digital"
 	fieldRemind         = "remind"
+	fieldReview         = "review"
+	fieldNews           = "news"
 
 	cookieCart   = "cart"
 	cookieMsg    = "msg"
