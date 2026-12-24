@@ -20,7 +20,7 @@ const (
 	// sqlOverviewTotals takes the course id and the start of the window.
 	sqlOverviewTotals = `SELECT jsonb_build_object('enrolled_30d', (SELECT count(*) FROM course_enrolments WHERE course_id = $1::bigint AND created_at >= $2::timestamptz), ` +
 		`'enrolments', (SELECT count(*) FROM course_enrolments WHERE course_id = $1::bigint AND revoked_at IS NULL), ` +
-		`'finished', (SELECT count(*) FROM course_certificates WHERE course_id = $1::bigint), ` +
+		`'finished', (SELECT count(*) FROM course_certificates k JOIN course_enrolments e ON e.member_id = k.member_id AND e.course_id = k.course_id AND e.revoked_at IS NULL WHERE k.course_id = $1::bigint), ` +
 		`'revenue', (SELECT coalesce(jsonb_agg(jsonb_build_object('currency', r.currency, 'amount', r.amount) ORDER BY r.currency), '[]'::jsonb) FROM ` +
 		`(SELECT o.currency, sum(coalesce(o.amount_total, o.amount) - o.refunded_amount) AS amount FROM course_orders o JOIN course_offers f ON f.id = o.offer_id ` +
 		`WHERE f.kind = 'course' AND o.courses[1] = $1::bigint AND o.paid_at >= $2::timestamptz GROUP BY o.currency) r))`
