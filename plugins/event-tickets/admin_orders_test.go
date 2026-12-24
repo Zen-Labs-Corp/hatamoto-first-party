@@ -75,6 +75,8 @@ func newOrderHost(t *testing.T) *orderHost {
 			return cell(h.claim)
 		case strings.HasPrefix(sql, "UPDATE orders SET refund_claimed_at = NULL"):
 			return nil
+		case strings.HasPrefix(sql, "DELETE FROM payment_events WHERE provider = 'refund'"):
+			return nil
 		case strings.HasPrefix(sql, "WITH ri AS (INSERT INTO payment_events"):
 			h.intents++
 			if h.intent != "" {
@@ -215,6 +217,29 @@ func TestRefundProviderFailureWritesNothing(t *testing.T) {
 	}
 	if strings.Contains(jsonText(body), "sk_test") {
 		t.Error("secret in the answer")
+	}
+}
+
+// A definite refusal refunded nothing: its recorded amount must not pin the
+// order. A timeout (above) keeps it.
+func TestRefundRefusalForgetsTheIntent(t *testing.T) {
+	h := newOrderHost(t)
+	h.order = `{"status":"paid","provider":"stripe","pay_code":"paycode","payment_ref":"pi_1/../x","total_cents":2030,"refunded_cents":500,"currency":"USD"}`
+	if code, _ := post(t, refundPattern, "42", owner, `{"amount_cents":100}`); code != 503 {
+		t.Fatalf("status %d", code)
+	}
+	del := h.stmt("DELETE FROM payment_events WHERE provider = 'refund'")
+	if del == nil || !same(del.args[0], "42:500") {
+		t.Errorf("intent not dropped: %+v", del)
+	}
+}
+
+func TestRefundTimeoutKeepsTheIntent(t *testing.T) {
+	h := newOrderHost(t)
+	delete(h.answers, "POST https://api.stripe.com/v1/refunds")
+	post(t, refundPattern, "42", owner, `{"amount_cents":100}`)
+	if h.stmt("DELETE FROM payment_events") != nil {
+		t.Error("an unknown outcome dropped the intent")
 	}
 }
 

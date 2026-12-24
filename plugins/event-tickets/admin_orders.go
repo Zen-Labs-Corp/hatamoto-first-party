@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -137,6 +138,14 @@ SELECT to_jsonb(coalesce((SELECT outcome FROM ri),
 	return stored, err
 }
 
+// dropRefundIntent forgets the amount recorded for the order at this refund
+// point. It is for a definite refusal only: nothing was refunded, so another
+// amount may be asked. After a timeout the intent stays.
+func dropRefundIntent(orderID, refunded int64) {
+	_ = dbExec(`DELETE FROM payment_events WHERE provider = 'refund' AND event_id = $1`,
+		strconv.FormatInt(orderID, 10)+":"+strconv.FormatInt(refunded, 10))
+}
+
 // releaseRefundClaim lets the next refund of the order take the claim.
 func releaseRefundClaim(id int64) {
 	_ = dbExec(`UPDATE orders SET refund_claimed_at = NULL WHERE id = $1`, id)
@@ -209,6 +218,9 @@ func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 		_, err = paypalRefund(s, o.PaymentRef, b.Amount, o.Currency, key, newDeadline(8*time.Second))
 	}
 	if err != nil {
+		if errors.Is(err, errProviderRefused) {
+			dropRefundIntent(id, o.Refunded)
+		}
 		releaseRefundClaim(id) // a refusal refunds nothing, but a timeout may have: the same amount reuses the key; a different one is the owner's call
 		return unavailable()
 	}

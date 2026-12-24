@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 )
@@ -56,6 +57,9 @@ func guestCancel(s settings, m *managed, who string) (outcome cancelOutcome, ref
 			_, err = paypalRefund(s, m.Ref, amount, m.Currency, key, newDeadline(8*time.Second))
 		}
 		if err != nil {
+			if errors.Is(err, errProviderRefused) {
+				dropRefundIntent(m.ID, m.Refunded)
+			}
 			releaseRefundClaim(m.ID) // a timeout may have refunded: the same amount reuses the key
 			return cancelFailed, 0, err
 		}

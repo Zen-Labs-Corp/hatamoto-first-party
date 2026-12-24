@@ -100,6 +100,19 @@ func TestGuestCancelRefusesAnotherAmountAtTheSamePoint(t *testing.T) {
 	}
 }
 
+func TestGuestCancelRefusalForgetsTheIntent(t *testing.T) {
+	h := newActionHost(t)
+	m := stripeBooking()
+	m.Ref, m.Refunded = "pi_1/../x", 500
+	if out, _, err := guestCancel(settingsWith(t, "full"), m, "1a2b3c4d"); out != cancelFailed || err == nil {
+		t.Fatalf("%v %v", out, err)
+	}
+	del := h.stmt("DELETE FROM payment_events WHERE provider = 'refund'")
+	if del == nil || !same(del.args[0], "7:500") {
+		t.Errorf("intent not dropped: %+v", del)
+	}
+}
+
 func TestGuestCancelProviderFailureReleasesTheClaim(t *testing.T) {
 	h := newActionHost(t)
 	delete(h.answers, "POST https://api.stripe.com/v1/refunds")
