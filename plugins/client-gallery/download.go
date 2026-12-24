@@ -235,6 +235,17 @@ func (a bundleAsk) sizeWord() string {
 	return "full"
 }
 
+// cleanFilename drops the characters media.sign and media.bundle refuse (path separators, quotes, control
+// characters) and trims the rest.
+func cleanFilename(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '/' || r == '\\' || r == '"' || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
 // bundleName is the ZIP name: the title, what it holds and the size, without
 // the characters media.bundle refuses, at most 180 runes (the host adds .zip
 // and a part number).
@@ -244,12 +255,7 @@ func bundleName(title string, a bundleAsk) string {
 	if a.web {
 		size = "Web"
 	}
-	title = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r == '/' || r == '\\' || r == '"' || unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, title))
+	title = cleanFilename(title)
 	if title == "" {
 		title = "Gallery"
 	}
@@ -338,9 +344,12 @@ func serveSingle(p picker, g *downloadGallery, id, size string, reply func(view 
 		warnLog("download log failed", err)
 		return reply("download-error")
 	}
+	filename := capRunes(cleanFilename(*name), sdk.MaxMediaLinkFilename)
+	if filename == "" {
+		filename = "File"
+	}
 	var links []sdk.MediaLink
-	args := sdk.MediaSignArgs{IDs: []string{id}, Size: size, TTLSeconds: linkTTL, Download: true,
-		Filename: capRunes(*name, sdk.MaxMediaLinkFilename)}
+	args := sdk.MediaSignArgs{IDs: []string{id}, Size: size, TTLSeconds: linkTTL, Download: true, Filename: filename}
 	if err := callHost(sdk.FnMediaSign, args, &links); err != nil {
 		warnLog("download link failed", err)
 		return reply("download-error")

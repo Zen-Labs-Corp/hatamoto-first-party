@@ -519,3 +519,17 @@ func TestDownloadBundleFavouritesMode(t *testing.T) {
 		t.Errorf("id query args = %v", ids)
 	}
 }
+
+// TestDownloadSingleFilename checks the stored name is stripped of what media.sign refuses, and an empty result falls back.
+func TestDownloadSingleFilename(t *testing.T) {
+	for stored, want := range map[string]string{
+		"a/b\\c\"d\r\n.jpg": "abcd.jpg",
+		"/\r\n":             "File",
+	} {
+		h := downloadFake(t, nil, nil, stored)
+		wantRedirect(t, downloadPost(t, "what=file&size=web&file=m1&set=ceremony"), "/-/pm/t-m1", false)
+		if got := h.fnCalls(sdk.FnMediaSign)[0].raw["filename"]; got != want {
+			t.Errorf("filename for %q = %q, want %q", stored, got, want)
+		}
+	}
+}
