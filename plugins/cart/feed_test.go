@@ -27,6 +27,15 @@ func getFeed(t *testing.T, method string) sdk.HTTPResponse {
 	return res
 }
 
+// builtFeed builds the stored feed like the refresh cron does, then requests it.
+func builtFeed(t *testing.T) sdk.HTTPResponse {
+	t.Helper()
+	if err := refreshFeed(func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	return getFeed(t, "GET")
+}
+
 func feedFixtures() []string {
 	return []string{
 		`{"id":"p001","schema_slug":"product","name":"Tee","status":"published","path":"/products/tee","url":"https://example.test/products/tee",
@@ -121,12 +130,12 @@ func feedHost(t *testing.T, items []string) *fakeHost {
 
 func TestFeedGolden(t *testing.T) {
 	feedHost(t, feedFixtures())
-	goldenFile(t, "cart_feed.xml", getFeed(t, "GET").Body)
+	goldenFile(t, "cart_feed.xml", builtFeed(t).Body)
 }
 
 func TestFeedWellFormed(t *testing.T) {
 	feedHost(t, feedFixtures())
-	res := getFeed(t, "GET")
+	res := builtFeed(t)
 	dec := xml.NewDecoder(strings.NewReader(res.Body))
 	var path []string
 	var item map[string]string
@@ -195,7 +204,7 @@ func TestFeedDisabled404(t *testing.T) {
 
 func TestFeedHeadersNoCookies(t *testing.T) {
 	feedHost(t, feedFixtures())
-	res := getFeed(t, "GET")
+	res := builtFeed(t)
 	if res.Status != 200 || res.Headers["Content-Type"] != "application/rss+xml; charset=utf-8" ||
 		res.Headers["Cache-Control"] != "public, max-age=3600" || len(res.SetCookies) != 0 {
 		t.Errorf("status %d headers %v cookies %v", res.Status, res.Headers, res.SetCookies)
@@ -209,7 +218,7 @@ func TestFeedSkipsRelativeURL(t *testing.T) {
 	items := feedFixtures()
 	items[0] = strings.Replace(items[0], "https://example.test/products/tee", "/products/tee", 1)
 	feedHost(t, items)
-	body := getFeed(t, "GET").Body
+	body := builtFeed(t).Body
 	if strings.Contains(body, "<g:id>p001</g:id>") || !strings.Contains(body, "<g:id>p003</g:id>") {
 		t.Errorf("relative url item not skipped:\n%s", body)
 	}
@@ -221,7 +230,7 @@ func TestFeedNoSiteAddress404(t *testing.T) {
 		items[i] = strings.Replace(items[i], `"url":"https://example.test`, `"url":"`, 1)
 	}
 	h := feedHost(t, items)
-	if res := getFeed(t, "GET"); res.Status != 404 {
+	if res := builtFeed(t); res.Status != 404 {
 		t.Errorf("status %d", res.Status)
 	}
 	if len(h.logs) != 1 || !strings.Contains(h.logs[0], "no site address") {
@@ -240,7 +249,7 @@ func TestFeedDraftExcluded(t *testing.T) {
 
 func TestFeedNoPersonalData(t *testing.T) {
 	h := feedHost(t, feedFixtures())
-	getFeed(t, "GET")
+	builtFeed(t)
 	if len(h.calls) == 0 {
 		t.Fatal("no db call")
 	}
@@ -261,24 +270,22 @@ func TestFeed300CallCount(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(300), 100)
 	st := withFeedStore(h, stockAll(nil, nil))
-	res := getFeed(t, "GET")
-	if res.Status != 200 || strings.Count(res.Body, "<item>") != 450 {
-		t.Fatalf("status %d items %d", res.Status, strings.Count(res.Body, "<item>"))
+	if err := refreshFeed(func() bool { return false }); err != nil {
+		t.Fatal(err)
 	}
-	// The first request builds: state, claim, clear, 2 stock chunks (200 and 100 products),
-	// 2 part writes (450 items are about 190 KB, parts hold 128 KB), flip, then it reads
-	// its 2 parts back: 10.
-	if h.listCalls != 3 || len(h.calls) != 10 || h.entityCalls != 0 || st.flips != 1 || st.partWrites != 2 {
+	// The build: state, claim, clear, 2 stock chunks (200 and 100 products),
+	// 2 part writes (450 items are about 190 KB, parts hold 128 KB), flip: 8.
+	if h.listCalls != 3 || len(h.calls) != 8 || h.entityCalls != 0 || st.flips != 1 || st.partWrites != 2 {
 		t.Errorf("list %d, db %d, entity %d, flips %d, writes %d", h.listCalls, len(h.calls), h.entityCalls, st.flips, st.partWrites)
 	}
-	if len(res.Body) > feedBodyBudget {
-		t.Errorf("body %d bytes", len(res.Body))
-	}
-	// The second request serves the stored copy: the state and the 2 parts, no walk, no stock.
+	// A request serves the stored copy: the state and the 2 parts, no walk, no stock.
 	h.calls = nil
-	again := getFeed(t, "GET")
-	if again.Body != res.Body || h.listCalls != 3 || len(h.calls) != 3 || h.calls[0].sql != sqlFeedState || h.calls[1].sql != sqlFeedPartRead || h.calls[2].sql != sqlFeedPartRead {
-		t.Errorf("second request: list %d, db %d, same body %t", h.listCalls, len(h.calls), again.Body == res.Body)
+	res := getFeed(t, "GET")
+	if res.Status != 200 || strings.Count(res.Body, "<item>") != 450 || len(res.Body) > feedBodyBudget {
+		t.Fatalf("status %d items %d, %d bytes", res.Status, strings.Count(res.Body, "<item>"), len(res.Body))
+	}
+	if h.listCalls != 3 || len(h.calls) != 3 || h.calls[0].sql != sqlFeedState || h.calls[1].sql != sqlFeedPartRead || h.calls[2].sql != sqlFeedPartRead {
+		t.Errorf("request: list %d, db %d", h.listCalls, len(h.calls))
 	}
 }
 
@@ -286,7 +293,7 @@ func TestFeedSummaryPlainText(t *testing.T) {
 	items := feedFixtures()
 	items[0] = strings.Replace(items[0], `"summary":"Soft cotton."`, `"summary":"<p>Soft <b>cotton</b>.</p>"`, 1)
 	feedHost(t, items)
-	res := getFeed(t, "GET")
+	res := builtFeed(t)
 	if strings.Contains(res.Body, "&lt;p") {
 		t.Errorf("feed leaks tags: %s", res.Body)
 	}
@@ -304,7 +311,7 @@ func TestFeedTruncatesAtBudget(t *testing.T) {
 	}
 	h.list = pagedList(items, 100)
 	st := withFeedStore(h, stockAll(nil, nil))
-	res := getFeed(t, "GET")
+	res := builtFeed(t)
 	if st.nparts < 2 {
 		t.Errorf("a budget-sized feed is %d parts", st.nparts)
 	}
@@ -317,77 +324,97 @@ func TestFeedTruncatesAtBudget(t *testing.T) {
 }
 
 func TestFeedHostFailure503(t *testing.T) {
+	never := func() bool { return false }
 	h, st := feedHostStore(t, feedFixtures())
 	h.list = nil
-	res := getFeed(t, "GET")
-	if res.Status != 503 || res.Headers["Cache-Control"] != "no-store" || len(res.SetCookies) != 0 || st.releases != 1 || st.claimed {
-		t.Errorf("list failure: %d %v releases %d", res.Status, res.Headers, st.releases)
+	if err := refreshFeed(never); err == nil || st.releases != 1 || st.claimed || st.flips != 0 {
+		t.Errorf("list failure: err %v releases %d", err, st.releases)
 	}
 	h, st = feedHostStore(t, feedFixtures())
 	st.stock = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
-	if res = getFeed(t, "GET"); res.Status != 503 || st.releases != 1 || st.flips != 0 {
-		t.Errorf("stock failure: %d", res.Status)
+	if err := refreshFeed(never); err == nil || st.releases != 1 || st.flips != 0 {
+		t.Errorf("stock failure: err %v releases %d", err, st.releases)
 	}
 	h, st = feedHostStore(t, feedFixtures())
 	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
-	if res = getFeed(t, "GET"); res.Status != 503 {
-		t.Errorf("state failure: %d", res.Status)
+	if res := getFeed(t, "GET"); res.Status != 503 || res.Headers["Cache-Control"] != "no-store" || len(res.SetCookies) != 0 {
+		t.Errorf("state failure: %d %v", res.Status, res.Headers)
 	}
 	callHost = func(string, any, any) error { panic("boom") }
-	if res = getFeed(t, "GET"); res.Status != 503 {
+	if res := getFeed(t, "GET"); res.Status != 503 {
 		t.Errorf("panic: %d", res.Status)
 	}
 }
 
-// A failed rebuild serves the stored copy, and ends its claim.
+// A failed rebuild leaves the stored copy served, and ends its claim; the
+// request itself never claims.
 func TestFeedFailedRebuildServesOldCopy(t *testing.T) {
 	h, st := feedHostStore(t, feedFixtures())
-	first := getFeed(t, "GET")
+	first := builtFeed(t)
 	if first.Status != 200 {
 		t.Fatalf("first: %d", first.Status)
 	}
 	st.stale = true
 	h.list = nil
+	if err := refreshFeed(func() bool { return false }); err == nil || st.releases != 1 {
+		t.Fatalf("rebuild: err %v, releases %d", err, st.releases)
+	}
 	res := getFeed(t, "GET")
 	if res.Status != 200 || res.Body != first.Body || st.releases != 1 || st.claimed {
 		t.Errorf("status %d, same body %t, releases %d, claimed %t", res.Status, res.Body == first.Body, st.releases, st.claimed)
 	}
 }
 
-// A request that loses the claim to a running build serves the old copy, or
-// answers 503 when there is none, and never walks.
-func TestFeedLosesClaimNoCopy503(t *testing.T) {
+// With no copy the request answers 503 and never claims or walks.
+func TestFeedNoCopy503NeverClaims(t *testing.T) {
 	h, st := feedHostStore(t, feedFixtures())
-	st.claimed = true
 	res := getFeed(t, "GET")
-	if res.Status != 503 || res.Headers["Cache-Control"] != "no-store" || h.listCalls != 0 || st.flips != 0 {
+	if res.Status != 503 || res.Headers["Cache-Control"] != "no-store" || res.Headers["Retry-After"] != "60" ||
+		h.listCalls != 0 || st.flips != 0 || h.statements(sqlFeedClaim) != 0 {
 		t.Errorf("status %d headers %v list %d", res.Status, res.Headers, h.listCalls)
-	}
-	st.claimed = false
-	first := getFeed(t, "GET")
-	st.stale, st.claimed = true, true
-	h.listCalls = 0
-	if res = getFeed(t, "GET"); res.Status != 200 || res.Body != first.Body || h.listCalls != 0 {
-		t.Errorf("stale copy while another builds: %d, list %d", res.Status, h.listCalls)
 	}
 }
 
-// Other shop settings make the stored feed unusable: it is rebuilt once.
-func TestFeedSettingsChangeRebuilds(t *testing.T) {
+// A stale copy is served as it is: no claim, no walk, no flip.
+func TestFeedStaleCopyNeverBuilds(t *testing.T) {
 	h, st := feedHostStore(t, feedFixtures())
-	getFeed(t, "GET")
-	getFeed(t, "GET")
+	first := builtFeed(t)
+	st.stale = true
+	list, claims := h.listCalls, h.statements(sqlFeedClaim)
+	res := getFeed(t, "GET")
+	if res.Status != 200 || res.Body != first.Body || h.listCalls != list || h.statements(sqlFeedClaim) != claims || st.flips != 1 {
+		t.Errorf("status %d, same body %t, list %d, claims %d, flips %d", res.Status, res.Body == first.Body, h.listCalls, h.statements(sqlFeedClaim), st.flips)
+	}
+}
+
+// A request empties the member cache before it reads the parts.
+func TestFeedDropsMemberCache(t *testing.T) {
+	feedHostStore(t, feedFixtures())
+	builtFeed(t)
+	storeMembers("x", "1", []memberSummary{{ID: "p1"}})
+	if res := getFeed(t, "GET"); res.Status != 200 {
+		t.Fatalf("status %d", res.Status)
+	}
+	if _, ok := cachedVersion("x"); ok {
+		t.Error("member cache kept")
+	}
+}
+
+// Other shop settings make the stored feed unusable: 503 until the refresh.
+func TestFeedSettingsChange503UntilRefresh(t *testing.T) {
+	h, st := feedHostStore(t, feedFixtures())
+	builtFeed(t)
 	if st.flips != 1 {
 		t.Fatalf("flips %d, want 1", st.flips)
 	}
 	h.settings = `{"shop_name":"Other Shop"}`
-	res := getFeed(t, "GET")
-	if st.flips != 2 || !strings.Contains(res.Body, "<title>Other Shop</title>") {
-		t.Errorf("flips %d, body %.200s", st.flips, res.Body)
+	claims := h.statements(sqlFeedClaim)
+	if res := getFeed(t, "GET"); res.Status != 503 || h.statements(sqlFeedClaim) != claims {
+		t.Errorf("status %d, claims %d", res.Status, h.statements(sqlFeedClaim))
 	}
-	getFeed(t, "GET")
-	if st.flips != 2 {
-		t.Errorf("flips %d after the rebuild, want 2", st.flips)
+	res := builtFeed(t)
+	if st.flips != 2 || res.Status != 200 || !strings.Contains(res.Body, "<title>Other Shop</title>") {
+		t.Errorf("flips %d, body %.200s", st.flips, res.Body)
 	}
 }
 
@@ -421,7 +448,7 @@ func TestFeedItemIDWithinGoogleLimit(t *testing.T) {
 
 func TestFeedHasNoShippingElement(t *testing.T) {
 	feedHost(t, feedFixtures())
-	if body := getFeed(t, "GET").Body; strings.Contains(body, "shipping") {
+	if body := builtFeed(t).Body; strings.Contains(body, "shipping") {
 		t.Error("the feed carries a shipping element")
 	}
 }
@@ -437,7 +464,7 @@ func TestFeedVariantsGolden(t *testing.T) {
  {"key":"m","option1":"M","price":1400,"compare_at":1400,"position":2},
  {"key":"l","option1":"L","price":1600,"position":3}]}}`, nil
 	}
-	body := getFeed(t, "GET").Body
+	body := builtFeed(t).Body
 	if strings.Contains(body, "cost") || strings.Count(body, "<g:sale_price>") != 1 {
 		t.Errorf("sale prices or cost in the feed:\n%s", body)
 	}
@@ -483,51 +510,40 @@ func feedBurst(t *testing.T, h *fakeHost, n int) []sdk.HTTPResponse {
 	return res
 }
 
-// A burst of requests on a cold store walks the catalogue once: the claimed
-// request builds, the others serve its copy or answer 503. A burst on the
-// stored copy reads no catalogue and no stock.
+// A burst on a cold store answers 503 and walks nothing. After the refresh, a
+// burst on the stale copy reads no catalogue, no stock and claims nothing.
 func TestFeed12ParallelRequests(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(1005), 100)
 	st := withFeedStore(h, stockAll(nil, nil))
 
-	var body string
 	for _, r := range feedBurst(t, h, 12) {
-		switch r.Status {
-		case 200:
-			if body == "" {
-				body = r.Body
-			}
-			if r.Body != body {
-				t.Error("two builds answered different bodies")
-			}
-		case 503:
-			if r.Headers["Cache-Control"] != "no-store" {
-				t.Errorf("503 headers %v", r.Headers)
-			}
-		default:
-			t.Errorf("status %d", r.Status)
+		if r.Status != 503 || r.Headers["Cache-Control"] != "no-store" {
+			t.Errorf("cold: status %d headers %v", r.Status, r.Headers)
 		}
 	}
-	if body == "" {
-		t.Fatal("no request got the feed")
+	if h.listCalls != 0 || st.flips != 0 || h.statements(sqlFeedClaim) != 0 {
+		t.Errorf("cold burst: %d list pages, %d builds", h.listCalls, st.flips)
+	}
+	if err := refreshFeed(func() bool { return false }); err != nil {
+		t.Fatal(err)
 	}
 	if h.listCalls != 11 || st.flips != 1 {
-		t.Errorf("cold burst: %d list pages, %d builds, want 11 pages and 1 build", h.listCalls, st.flips)
+		t.Fatalf("refresh: %d list pages, %d builds, want 11 and 1", h.listCalls, st.flips)
 	}
 
+	st.stale = true
 	h.calls = nil
+	var body string
 	for _, r := range feedBurst(t, h, 12) {
+		if body == "" {
+			body = r.Body
+		}
 		if r.Status != 200 || r.Body != body || len(r.Body) > feedBodyBudget {
-			t.Errorf("warm: status %d, same body %t, %d bytes", r.Status, r.Body == body, len(r.Body))
+			t.Errorf("stale: status %d, same body %t, %d bytes", r.Status, r.Body == body, len(r.Body))
 		}
 	}
-	if h.listCalls != 11 || st.flips != 1 {
-		t.Errorf("warm burst walked: %d list pages, %d builds", h.listCalls, st.flips)
-	}
-	for _, c := range h.calls {
-		if c.sql == sqlStockMany {
-			t.Fatal("warm burst read stock")
-		}
+	if h.listCalls != 11 || st.flips != 1 || h.statements(sqlStockMany) != 0 || h.statements(sqlFeedClaim) != 0 {
+		t.Errorf("stale burst built: %d list pages, %d builds", h.listCalls, st.flips)
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
+	"runtime"
 	"strings"
-	"time"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
 	"hatamoto.dev/sdk"
@@ -38,16 +38,16 @@ func feedItemID(productID, key string) string {
 	return productID + "-" + h
 }
 
-// feedBuildBudget is how long one request spends building the feed: the
-// http_handle hook has 10 s.
-const feedBuildBudget = 6 * time.Second
+// feedRetryAfter is the Retry-After of the no-copy answer: the refresh cron
+// runs every minute.
+const feedRetryAfter = "60"
 
 // feedRoute answers GET /p/cart/feed.xml: the published products as an RSS 2.0
-// feed with Google's product attributes. It serves the stored copy (see
-// feed_store.go); a request walks the catalogue only when it wins the claim
-// on a copy that is missing, stale or built under other settings. It holds no
-// personal data (it reads the catalogue and stock only), sets no cookie, and
-// answers 503 on any host failure rather than a partial or wrong feed.
+// feed with Google's product attributes. It only reads the stored copy (see
+// feed_store.go), fresh or stale: a request never claims or builds, the
+// refresh cron does. With no usable copy (none built yet, or built under
+// other settings) it answers 503. It holds no personal data, sets no cookie,
+// and answers 503 on any host failure rather than a partial or wrong feed.
 func feedRoute() (resp sdk.HTTPResponse) {
 	defer func() {
 		if recover() != nil {
@@ -61,35 +61,27 @@ func feedRoute() (resp sdk.HTTPResponse) {
 	if !f.FeedEnabled {
 		return plain(404, "Not found")
 	}
-	key := feedSettingsKey(f)
 	c, err := readFeedCopy()
 	if err != nil {
 		return plain(503, "Unavailable")
 	}
-	usable := c.Build > 0 && c.Key == key
-	if usable && c.Fresh {
-		return serveFeed(c)
+	if c.Build == 0 || c.Key != feedSettingsKey(f) {
+		return feedNotReady()
 	}
-	claimed, build, gen, err := claimFeed()
-	if err != nil || !claimed {
-		if usable {
-			return serveFeed(c)
-		}
-		return plain(503, "Unavailable")
+	if dropInstanceCaches() {
+		runtime.GC()
 	}
-	deadline := now().Add(feedBuildBudget)
-	built, err := buildFeed(f, key, build, gen, func() bool { return !now().Before(deadline) })
-	if err != nil {
-		releaseFeed()
-		if usable {
-			return serveFeed(c)
-		}
-		return plain(503, "Unavailable")
-	}
-	return serveFeed(built)
+	return serveFeed(c)
 }
 
-// refreshFeed rebuilds the stored feed for the maintain cron when it is stale,
+// feedNotReady is the answer while no usable copy exists.
+func feedNotReady() sdk.HTTPResponse {
+	r := plain(503, "Unavailable")
+	r.Headers["Retry-After"] = feedRetryAfter
+	return r
+}
+
+// refreshFeed rebuilds the stored feed for the refresh cron when it is stale,
 // too old or built under other settings. It does nothing while the feed is off
 // or fresh, and builds only after winning the claim.
 func refreshFeed(over func() bool) error {

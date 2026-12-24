@@ -65,6 +65,17 @@ type fakeHost struct {
 	emitErr func(sdk.EventEmitArgs) error
 }
 
+// statements counts the db calls that ran sql.
+func (h *fakeHost) statements(sql string) int {
+	n := 0
+	for _, c := range h.calls {
+		if c.sql == sql {
+			n++
+		}
+	}
+	return n
+}
+
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
