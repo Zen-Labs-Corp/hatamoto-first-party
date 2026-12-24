@@ -161,7 +161,7 @@ func remindOne(g reminderGallery, r reminderRecipient, days int, origin, site, o
 			headers = map[string]string{sdk.HeaderListUnsubscribe: "<" + link + ">", sdk.HeaderListUnsubscribePost: sdk.ListUnsubscribeOneClick}
 		}
 	}
-	subject := "Reminder: " + g.Title + " closes on " + longDate(&g.ClosesOn)
+	subject := mailSubject("Reminder: ", g.Title, " closes on "+longDate(&g.ClosesOn))
 	switch code := serviceMail(r.Email, subject, reminderText(g, site, ownerEmail, link), headers); code {
 	case "":
 	case sdk.ErrRateLimited, sdk.ErrUnavailable:

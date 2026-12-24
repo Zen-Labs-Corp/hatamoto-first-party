@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -64,4 +66,24 @@ func mailFooter(site, ownerEmail string) string {
 		return fmt.Sprintf("\nQuestions? Write to %s at %s.\n", site, ownerEmail)
 	}
 	return fmt.Sprintf("\nQuestions? Write to %s.\n", ownerEmail)
+}
+
+// maxSubject is core's limit for a mail subject in bytes.
+const maxSubject = 200
+
+// mailSubject is prefix + title + suffix with the title stripped of control characters and cut on a
+// rune boundary so the whole subject fits core's one-line limit.
+func mailSubject(prefix, title, suffix string) string {
+	title = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, title))
+	room := maxSubject - len(prefix) - len(suffix)
+	for len(title) > room && title != "" {
+		_, n := utf8.DecodeLastRuneInString(title)
+		title = title[:len(title)-n]
+	}
+	return prefix + title + suffix
 }

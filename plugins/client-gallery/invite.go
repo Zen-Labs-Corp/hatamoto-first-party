@@ -86,7 +86,7 @@ func serveInvite(r sdk.HTTPRequest) sdk.HTTPResponse {
 		password = in.Password
 	}
 	text := inviteText(*g, password, siteTitle(), loadSettings().OwnerEmail)
-	switch code := serviceMail(g.ClientEmail, "Your gallery: "+g.Title, text, nil); code {
+	switch code := serviceMail(g.ClientEmail, mailSubject("Your gallery: ", g.Title, ""), text, nil); code {
 	case "":
 	case sdk.ErrRateLimited:
 		return failReply(http.StatusTooManyRequests, "The site's mail limit is reached. Try again in an hour.")

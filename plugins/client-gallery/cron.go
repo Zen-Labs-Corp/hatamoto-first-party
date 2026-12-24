@@ -112,7 +112,7 @@ func closeDue(over func() bool) {
 			if !loaded {
 				site, owner, loaded = siteTitle(), loadSettings().OwnerEmail, true
 			}
-			switch code := serviceMail(g.ClientEmail, "Your gallery has closed: "+g.Title, closedText(g, site, owner), nil); code {
+			switch code := serviceMail(g.ClientEmail, mailSubject("Your gallery has closed: ", g.Title, ""), closedText(g, site, owner), nil); code {
 			case "":
 				logMail(g.ID, 0, mailKindClosed, g.ClientEmail)
 			case sdk.ErrRateLimited, sdk.ErrUnavailable:
