@@ -158,3 +158,21 @@ func TestPGReceiptAddressRevalidated(t *testing.T) {
 		t.Errorf("%d receipts queued for an invalid address", n)
 	}
 }
+
+// A claimed row still queued with a future next_at is a send that hung or
+// failed: a later submit must not send inline, and sends again once none is.
+func TestPGSendNowSkipsWhileAClaimedRowIsQueued(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body, attempts, next_at) VALUES ('receipt', 'a@example.com', 'S', 'B', 1, now() + interval '10 minutes')`)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body) VALUES ('receipt', 'b@example.com', 'S', 'B')`)
+	id := count(t, e, `SELECT id FROM pti_mail_queue WHERE attempts = 0`)
+	sendNow([]int64{id})
+	if len(e.mails) != 0 {
+		t.Fatalf("sent inline while a claimed row is queued: %+v", e.mails)
+	}
+	seed(t, e, `DELETE FROM pti_mail_queue WHERE attempts > 0`)
+	sendNow([]int64{id})
+	if len(e.mails) != 1 || e.mails[0].To[0] != "b@example.com" {
+		t.Fatalf("mails = %+v, want one to b@example.com", e.mails)
+	}
+}

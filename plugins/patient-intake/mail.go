@@ -89,8 +89,12 @@ const sendNowBudget = 3 * time.Second
 
 // $1 now, $2 lease in seconds, $3 id. attempts = 0, not next_at: next_at is the
 // database clock, which the plugin clock may lag. Any claim bumps attempts, so
-// a row the upkeep took is skipped here and never sent twice.
-const sqlClaimMailID = `WITH c AS (SELECT id FROM pti_mail_queue WHERE id = $3::bigint AND attempts = 0 FOR UPDATE SKIP LOCKED),
+// a row the upkeep took is skipped here and never sent twice. A row that was
+// claimed and is still queued with a future next_at is a send in flight, hung
+// or failed: nothing is claimed while one exists, so a slow mail host does not
+// hold every later submit; the upkeep retries those rows.
+const sqlClaimMailID = `WITH c AS (SELECT id FROM pti_mail_queue WHERE id = $3::bigint AND attempts = 0
+   AND NOT EXISTS (SELECT 1 FROM pti_mail_queue WHERE attempts > 0 AND next_at > $1::timestamptz) FOR UPDATE SKIP LOCKED),
  u AS (UPDATE pti_mail_queue m SET next_at = $1::timestamptz + $2::int * interval '1 second', attempts = m.attempts + 1
   FROM c WHERE m.id = c.id RETURNING m.id, m."to", m.subject, m.body, m.attempts)
 SELECT coalesce((SELECT to_jsonb(u) FROM u), 'null'::jsonb)`
