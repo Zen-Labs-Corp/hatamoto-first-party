@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -68,18 +69,35 @@ func TestPGCoarseBurstIsCapped(t *testing.T) {
 	if held, _ := f.coarseBurst(t, same, 8); held != 1 {
 		t.Errorf("%d holds on the burst time, want 1 (its capacity)", held)
 	}
-	f.coarseBurst(t, others[:50], 8)
+	f.coarseBurst(t, others, 8)
 
-	if got := d.sql(t, `SELECT count(*) FROM orders WHERE status = 'pending';`); atoi(t, got) > 12 {
-		t.Errorf("%s open holds on the site, want at most 12", got)
+	pending := atoi(t, d.sql(t, `SELECT count(*) FROM orders WHERE status = 'pending';`))
+	if pending > 12 {
+		t.Errorf("%d open holds on the site, want at most 12", pending)
 	}
 	if got := d.sql(t, `SELECT coalesce(max(n), 0) FROM (SELECT count(*) n FROM orders WHERE status = 'pending' GROUP BY slot_id) x;`); atoi(t, got) > 2 {
 		t.Errorf("%s open holds on one time, want at most 2", got)
 	}
-	days := atoi(t, d.sql(t, `SELECT count(DISTINCT starts_at::date) FROM slots;`))
-	full := atoi(t, d.sql(t, `SELECT count(*) FROM (SELECT starts_at::date FROM slots GROUP BY 1 HAVING bool_and(taken >= capacity)) x;`))
-	if full >= days {
-		t.Errorf("%d of %d days have every time taken", full, days)
+
+	// The burst reached every day of the fixture; the site limit keeps days open.
+	ids := make([]string, len(others))
+	for i, id := range others {
+		ids[i] = strconv.FormatInt(id, 10)
+	}
+	burstDays := `SELECT starts_at::date FROM slots WHERE id IN (` + strings.Join(ids, ",") + `)`
+	days := atoi(t, d.sql(t, `SELECT count(DISTINCT d) FROM (`+burstDays+`) b(d);`))
+	full := atoi(t, d.sql(t, `SELECT count(*) FROM (SELECT starts_at::date FROM slots WHERE starts_at::date IN (`+burstDays+`) GROUP BY 1 HAVING bool_and(taken >= capacity)) x;`))
+	if days != 30 {
+		t.Fatalf("burst touched %d days, want 30", days)
+	}
+	if full >= days || full > 6 {
+		t.Errorf("%d of %d burst days have every time taken, want at most 6", full, days)
+	}
+
+	// Every refusal (time row, site row, slot full) gave its leases back:
+	// each open hold keeps one lease on its time row and one on the site row.
+	if got := atoi(t, d.sql(t, `SELECT coalesce(sum(jsonb_array_length(leases)), 0) FROM hold_clients;`)); got != 2*pending {
+		t.Errorf("%d leases for %d open holds, want %d", got, pending, 2*pending)
 	}
 }
 
