@@ -6,7 +6,7 @@
 - A lesson without the free preview tick is readable only by members enrolled in its course. Others see the teaser and a gate that names the course, its lessons and free previews, with a sign-in link.
 - "Who can read this" offers "Students of this lesson's course" and one "Students of <course>" choice per course while courses are on. A lesson is locked by choosing it (automatic locking from the preview tick comes in a later release).
 - Members > Courses (owner and editor): the courses with their lessons, open or closed, and Students: search, enrol a member by hand, revoke.
-- Course pages under /courses/ and the /enrol path are no longer kept in the page cache.
+- Course pages under /courses/ are no longer kept in the page cache.
 - Adds a database migration (course map and enrolments, and new event kinds and a consent source, reserved for the course features). No new permission.
 
 ## 0.1.6

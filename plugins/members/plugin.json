@@ -290,8 +290,7 @@
     "/subscribe",
     "/signin",
     "/welcome",
-    "/account",
-    "/enrol"
+    "/account"
   ],
   "page_path_prefixes": [
     "/courses/"
