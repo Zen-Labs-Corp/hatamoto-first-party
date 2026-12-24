@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 )
 
 // A stale stored feed is rebuilt by the refresh cron with one walk and one flip; a
@@ -73,5 +74,43 @@ func TestRefreshFeedFirstThenCollections(t *testing.T) {
 	}
 	if st.flips != 1 || h.statements(sqlMembersUpsert) != 1 || flip < 0 || upsert < flip {
 		t.Errorf("flips %d, upserts %d, flip at %d, upsert at %d", st.flips, h.statements(sqlMembersUpsert), flip, upsert)
+	}
+}
+
+// A feed build that overruns its share of the budget does not keep the
+// collection rows from being built in the same run.
+func TestRefreshFeedOverrunLeavesTimeForCollections(t *testing.T) {
+	h, st := feedHostStore(t, feedFixtures())
+	st.build, st.stale, st.key = 4, true, "other"
+	stock := st.stock
+	st.stock = func(c call) (string, error) {
+		switch c.sql {
+		case sqlMembersBegin:
+			return `{}`, nil
+		case sqlMembersFreshList, sqlCollectionsAll:
+			return `[]`, nil
+		case sqlMembersUpsert:
+			return `null`, nil
+		case sqlStockMany:
+			return stock(c)
+		}
+		return `null`, nil
+	}
+	clock := time.Unix(1_700_000_000, 0)
+	old := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = old })
+	list := pagedList(productFixtures(5), 100)
+	first := true
+	h.list = func(args map[string]any) (string, error) {
+		if first {
+			first = false
+			clock = clock.Add(refreshBudget/feedShare + time.Second)
+		}
+		return list(args)
+	}
+	refresh(refreshBudget)
+	if st.flips != 0 || h.statements(sqlMembersUpsert) != 1 {
+		t.Errorf("flips %d, upserts %d", st.flips, h.statements(sqlMembersUpsert))
 	}
 }
