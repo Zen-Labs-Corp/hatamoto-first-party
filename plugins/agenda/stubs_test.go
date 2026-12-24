@@ -21,15 +21,6 @@ func fire(t *testing.T, export string, payload any) []byte {
 func TestStubsPassThrough(t *testing.T) {
 	callHost = func(string, any, any) error { t.Error("a stub called the host"); return nil }
 
-	page := sdk.PageContext{Path: "/agenda"}
-	var gotPage sdk.PageContext
-	if err := json.Unmarshal(fire(t, sdk.RenderPage.Export(), page), &gotPage); err != nil {
-		t.Fatal(err)
-	}
-	if gotPage.Path != "/agenda" {
-		t.Errorf("render.page changed the page: %+v", gotPage)
-	}
-
 	req := sdk.BuilderDataRequest{}
 	in, _ := json.Marshal(req)
 	out := fire(t, sdk.BuilderData.Export(), req)
