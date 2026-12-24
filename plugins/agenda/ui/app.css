@@ -1,0 +1,84 @@
+/* Colours mirror the admin tokens under the same names. The frame cannot read
+   the admin theme, so dark follows the system setting. No height is tied to the
+   frame (no vh or percent heights): the admin sizes the frame to the content. */
+:root {
+  color-scheme: light dark;
+  --color-shiro: #fafaf9;
+  --color-paper: #ffffff;
+  --color-kasumi: #f2f2f1;
+  --color-kinu: rgb(23 23 23 / 0.08);
+  --color-nezumi: rgb(23 23 23 / 0.14);
+  --color-hai: #6e6e6e;
+  --color-sumi-soft: #525252;
+  --color-sumi: #171717;
+  --color-accent: #34508a;
+  --color-accent-soft: #eaecf0;
+  --color-success: #2f6b4f;
+  --color-success-soft: #eaf3ee;
+  --color-warning: #8a5a12;
+  --color-warning-soft: #fbf3e6;
+  --color-danger: #b23a2e;
+  --color-danger-soft: #fbecea;
+  --ag-field: rgb(23 23 23 / 0.18);
+  --ag-control: #8b919a;
+  --ag-on-strong: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-shiro: #141415;
+    --color-paper: #19191b;
+    --color-kasumi: #232325;
+    --color-kinu: rgb(237 237 237 / 0.08);
+    --color-nezumi: rgb(237 237 237 / 0.14);
+    --color-hai: #8d8d93;
+    --color-sumi-soft: #a1a1a6;
+    --color-sumi: #ededed;
+    --color-accent: #9db3e0;
+    --color-accent-soft: #222429;
+    --color-success: #4cc38a;
+    --color-success-soft: #16261e;
+    --color-warning: #d9a548;
+    --color-warning-soft: #2a2112;
+    --color-danger: #ee5b5f;
+    --color-danger-soft: #2e1714;
+    --ag-field: rgb(237 237 237 / 0.22);
+    --ag-control: #5c5f66;
+    --ag-on-strong: #141415;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--color-shiro); color: var(--color-sumi); }
+main { padding: 16px; }
+button { font: inherit; color: inherit; }
+h2 { font-size: 15px; margin: 0 0 6px; }
+.muted { color: var(--color-hai); }
+.pad { padding: 12px; }
+.empty { padding: 16px 12px; color: var(--color-hai); margin: 0; }
+.note { color: var(--color-hai); margin: 12px 0 0; }
+.note.warn { color: var(--color-warning); }
+
+.notice { padding: 8px 12px; margin: 0 0 12px; border-radius: 6px; background: var(--color-accent-soft); color: var(--color-accent); }
+.notice.error { background: var(--color-danger-soft); color: var(--color-danger); }
+
+.head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.card { background: var(--color-paper); border: 1px solid var(--color-kinu); border-radius: 8px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 8px; background: var(--color-kasumi); }
+.seg button { border: 0; background: none; padding: 5px 12px; border-radius: 6px; cursor: pointer; color: var(--color-sumi-soft); font-size: 13px; font-weight: 500; }
+.seg button.on { background: var(--color-paper); color: var(--color-sumi); box-shadow: 0 0 0 1px var(--color-kinu), 0 1px 0 var(--color-nezumi); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+.toolbar:has(#days[hidden]) { display: none; }
+
+.clashes { padding: 12px 12px 0; }
+.clash-list { margin: 0; padding-left: 18px; color: var(--color-warning); }
+.clash-list:empty { display: none; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 500; color: var(--color-hai); padding: 8px 12px; border-bottom: 1px solid var(--color-kinu); white-space: nowrap; }
+td { padding: 9px 12px; border-top: 1px solid var(--color-kinu); vertical-align: top; }
+td.time { width: 70px; color: var(--color-hai); white-space: nowrap; }
+tr.break td { background: var(--color-kasumi); color: var(--color-sumi-soft); }
+tr.break td.time { color: var(--color-hai); }
+.tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--color-warning-soft); color: var(--color-warning); font-size: 11px; font-weight: 400; }
