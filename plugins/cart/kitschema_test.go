@@ -158,8 +158,8 @@ func TestRetailKitNeedsCart040(t *testing.T) {
 	}
 	for _, p := range kit.Plugins {
 		if p.Name == "cart" {
-			if p.Range != "^0.4.0" {
-				t.Errorf("retail kit cart range = %q, want ^0.4.0", p.Range)
+			if p.Range != "^0.4.1" {
+				t.Errorf("retail kit cart range = %q, want ^0.4.1", p.Range)
 			}
 			return
 		}
