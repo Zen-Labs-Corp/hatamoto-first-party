@@ -122,4 +122,4 @@ hatamoto kit apply photo --activate-theme --homepage    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing. On a site that already has a page at
-`/galleries`, rename or move it before you apply: two pages would claim the same address.
+`/galleries`, apply keeps that page and the plugin adds its find form to it.

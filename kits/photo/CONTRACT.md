@@ -49,7 +49,7 @@ The Owner column names the part that ships each item: `photo-kit` (`kit.json`, R
 | `enquiry` | Check my date | `date`: date (required); `venue_area`: text; `type`: select `Wedding`, `Portrait`, `Commercial`, `Other` (required); `guests`: number; `budget`: text; `how_heard`: text; `message`: textarea; `name`: text (required); `email`: email (required); `consent`: consent (required); `newsletter`: checkbox, unticked | photo-kit | `/enquire` |
 | `quote-request` | Quote request | `company`: text; `name`: text (required); `email`: email (required); `use`: textarea (required); `territory`: text; `duration`: text; `deadline`: date; `budget`: text; `files_link`: url; `message`: textarea; `consent`: consent (required) | photo-kit | `/enquire#quote` |
 | `contact` | Contact | `name`: text (required); `email`: email (required); `message`: textarea (required); `consent`: consent (required) | photo-kit | `/enquire#contact` |
-| `newsletter` | Newsletter | `email`: email (required); `consent`: consent (required) | photo-kit | footer section |
+| `newsletter` | Newsletter | `email`: email (required); `consent`: consent (required) | photo-kit | `/journal` |
 
 ## 3. Pages, menus, switches, requires
 

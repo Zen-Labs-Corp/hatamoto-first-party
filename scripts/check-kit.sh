@@ -216,8 +216,8 @@ for p in "${plugs[@]}"; do
   have=$(jq -c --arg s "$s" '[.schemas[]? | objects | select(.slug == $s) | .schema.properties // {} | keys[]] | sort' "$k")
   # every schema property must be an entity_field; an entity_field may be missing from the schema only when
   # it is a core attribute key (the plugin's entity_fields doc, core PLUGIN_API.md SEO fields)
-  bad=$(jq -nc --argjson w "$want" --argjson h "$have" --argjson c "$core_attrs" '{extra: ($h - $w), missing: (($w - $h) - $c)}')
-  jq -e '.extra == [] and .missing == []' <<<"$bad" >/dev/null || probs+="$p: kit schema $s fields $have, plugin entity_fields $want (only core attribute keys may be missing from the schema)"$'\n'
+  bad_diff=$(jq -nc --argjson w "$want" --argjson h "$have" --argjson c "$core_attrs" '{extra: ($h - $w), missing: (($w - $h) - $c)}')
+  jq -e '.extra == [] and .missing == []' <<<"$bad_diff" >/dev/null || probs+="$p: kit schema $s fields $have, plugin entity_fields $want (only core attribute keys may be missing from the schema)"$'\n'
 done
 # contract/<slug>.json in the kit folder (kits/photo only): the contract source the kit inlines verbatim (whole entry:
 # slug, name, settings, schema). The folder is named contract/, not schemas/: core's kit pack refuses a schemas/ directory.
