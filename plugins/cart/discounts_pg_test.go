@@ -326,3 +326,13 @@ func TestDiscountUseNotTakenWhenStockIsShort(t *testing.T) {
 		t.Errorf("uses = %d after a short hold, want 0", n)
 	}
 }
+
+func TestLoadDiscountsAccessScopePostgres(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO discounts (title, type, value, access_level, access_tiers, created_at, updated_at)
+VALUES ('Members', 'percent', 1000, 'members', '["friends"]', now(), now())`)
+	autos, _, _, err := loadDiscounts("", time.Now())
+	if err != nil || len(autos) != 1 || autos[0].AccessLevel != "members" || len(autos[0].AccessTiers) != 1 || autos[0].AccessTiers[0] != "friends" {
+		t.Errorf("autos = %+v, err %v", autos, err)
+	}
+}

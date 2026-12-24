@@ -375,7 +375,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		return refuse(pathCheckout, "email", 0)
 	}
 	// A discount that cannot be read refuses: charging more than the page showed is worse (plan D16).
-	if err := cartDiscount(f, &b, id); err != nil {
+	if err := cartDiscount(f, &b, id, lazyVisitor()); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
 	var c choice

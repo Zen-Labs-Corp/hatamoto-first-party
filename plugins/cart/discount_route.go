@@ -58,7 +58,7 @@ func applyDiscount(form url.Values, cookie string) sdk.HTTPResponse {
 	if rf.Code != "" {
 		return refused
 	}
-	_, ok, err := discountFor(f, b, code, now())
+	_, ok, err := discountFor(f, b, code, now(), lazyVisitor())
 	if err != nil || !ok {
 		return refused
 	}

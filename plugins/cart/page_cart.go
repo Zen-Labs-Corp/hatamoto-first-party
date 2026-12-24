@@ -117,7 +117,7 @@ func discountView(id string, b basket, cur string) (map[string]any, int64) {
 	if err != nil {
 		return out, 0
 	}
-	ap, codeOK, err := discountFor(f, b, code, now())
+	ap, codeOK, err := discountFor(f, b, code, now(), lazyVisitor())
 	if err != nil {
 		return out, 0
 	}

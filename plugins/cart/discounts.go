@@ -42,6 +42,8 @@ type discountRow struct {
 	Uses         int        `json:"uses"`
 	OncePerEmail bool       `json:"once_per_email"`
 	Active       bool       `json:"active"`
+	AccessLevel  string     `json:"access_level"`
+	AccessTiers  []string   `json:"access_tiers"`
 }
 
 // engine is the row as the pure engine needs it.
@@ -49,6 +51,7 @@ func (r discountRow) engine() cartmath.Discount {
 	d := cartmath.Discount{
 		ID: r.ID, Title: r.Title, Type: r.Type, Scope: r.Scope, Value: r.Value,
 		ScopeIDs: r.ScopeIDs, MinSpend: r.MinSpend, MinQty: r.MinQty, OncePerEmail: r.OncePerEmail,
+		AccessLevel: r.AccessLevel, AccessTiers: r.AccessTiers,
 	}
 	if r.Code != nil {
 		d.Code = *r.Code
@@ -124,8 +127,11 @@ func basketDLines(b basket, cs []collection, at time.Time) []cartmath.DLine {
 // automatic offer, replaced by code only when strictly better. The bool says
 // the code itself is valid for this basket. With the setting off nothing
 // applies. A read error is returned: pages show no discount, /checkout and
-// /pay refuse (plan D16).
-func discountFor(f flow, b basket, code string, at time.Time) (cartmath.Applied, bool, error) {
+// /pay refuse (plan D16). who reads the visitor, and is called only when a
+// loaded discount is limited to members; nil is an anonymous visitor. A scoped
+// offer the visitor does not match is dropped, a scoped code answers as an
+// unknown code.
+func discountFor(f flow, b basket, code string, at time.Time, who func() visitor) (cartmath.Applied, bool, error) {
 	if !f.DiscountCodes || len(b.Lines) == 0 {
 		return cartmath.Applied{}, false, nil
 	}
@@ -143,13 +149,41 @@ func discountFor(f flow, b basket, code string, at time.Time) (cartmath.Applied,
 			break
 		}
 	}
+	autos, codeD = admitted(autos, codeD, who)
 	best, codeOK := cartmath.Choose(autos, codeD, basketDLines(b, cs, at), at)
 	return best, codeOK, nil
 }
 
+// admitted drops the discounts the visitor may not use. The visitor is read
+// only when one of them is limited to members.
+func admitted(autos []cartmath.Discount, codeD *cartmath.Discount, who func() visitor) ([]cartmath.Discount, *cartmath.Discount) {
+	scoped := codeD != nil && codeD.Scoped()
+	for _, d := range autos {
+		scoped = scoped || d.Scoped()
+	}
+	if !scoped {
+		return autos, codeD
+	}
+	v := visitor{Level: levelPublic}
+	if who != nil {
+		v = who()
+	}
+	var out []cartmath.Discount
+	for _, d := range autos {
+		if cartmath.Admits(d, v.Level, v.Tiers) {
+			out = append(out, d)
+		}
+	}
+	if codeD != nil && !cartmath.Admits(*codeD, v.Level, v.Tiers) {
+		codeD = nil
+	}
+	return out, codeD
+}
+
 // discountHolds checks that the discount a stored order carries still gives
 // the same amounts on its lines: the same discount, live, with the same total
-// and shares. free says it now gives free shipping. An order without a
+// and shares. It never filters by member scope: /pay and the webhook have no
+// visitor, and the scope was enforced when the order was made. free says it now gives free shipping. An order without a
 // discount always holds (a new offer only makes a cheaper price, never a dearer one).
 func discountHolds(o orderView, f flow, held basket) (free, same bool) {
 	if o.DiscountID == nil {
@@ -201,12 +235,12 @@ func (b *basket) withDiscount(ap cartmath.Applied) {
 
 // cartDiscount sets the discount the cart's stored code and the automatic
 // offers give on b.
-func cartDiscount(f flow, b *basket, cartID string) error {
+func cartDiscount(f flow, b *basket, cartID string, who func() visitor) error {
 	code, err := loadCartCode(cartID)
 	if err != nil {
 		return err
 	}
-	ap, _, err := discountFor(f, *b, code, now())
+	ap, _, err := discountFor(f, *b, code, now(), who)
 	if err != nil {
 		return err
 	}

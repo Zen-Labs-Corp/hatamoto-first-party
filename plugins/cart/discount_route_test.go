@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -55,11 +56,12 @@ func TestDiscountRouteApplyAndRemove(t *testing.T) {
 // nothing is stored for them.
 func TestDiscountRouteRefusalsAreIdentical(t *testing.T) {
 	cases := map[string]struct{ rows, code string }{
-		"unknown":    {"", "NOPE"},
-		"expired":    {"", "SPRING10"}, // the store reads live rows only
-		"used up":    {"", "SPRING10"},
-		"minimum":    {bigSpend, "BIGSPEND"},
-		"empty code": {springCode, "  "},
+		"unknown":      {"", "NOPE"},
+		"expired":      {"", "SPRING10"}, // the store reads live rows only
+		"used up":      {"", "SPRING10"},
+		"minimum":      {bigSpend, "BIGSPEND"},
+		"empty code":   {springCode, "  "},
+		"members only": {strings.Replace(springCode, `"active":true`, `"active":true,"access_level":"members","access_tiers":[]`, 1), "SPRING10"},
 	}
 	var first sdk.HTTPResponse
 	for name, c := range cases {

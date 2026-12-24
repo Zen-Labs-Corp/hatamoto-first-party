@@ -49,7 +49,7 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		return backToCart(p, text)
 	}
 	// The page fails open: a discount read error shows the prices without it.
-	_ = cartDiscount(f, &b, id)
+	_ = cartDiscount(f, &b, id, lazyVisitor())
 	zs, err := loadZones()
 	if err != nil {
 		return p
