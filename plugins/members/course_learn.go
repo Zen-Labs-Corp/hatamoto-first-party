@@ -31,7 +31,7 @@ func courseViewer(sess *session, courseID string) (viewer, error) {
 	if err := dbJSON(sqlCourseViewer, &res, sess.MemberID, courseID, timeArg(now())); err != nil {
 		return viewer{}, err
 	}
-	v := viewer{Enrolled: res.Enrolled, Done: map[string]bool{}}
+	v := viewer{Active: true, Enrolled: res.Enrolled, Done: map[string]bool{}}
 	for _, id := range res.Done {
 		v.Done[id] = true
 	}

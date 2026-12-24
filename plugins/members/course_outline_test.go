@@ -139,3 +139,39 @@ func TestCourseLessonsTruncatedIsAnError(t *testing.T) {
 		t.Fatalf("%v %v", ls, err)
 	}
 }
+
+func TestOutlineLockRules(t *testing.T) {
+	str := func(s string) map[string]any { return map[string]any{"access": s} }
+	lvl := func(s string) map[string]any { return map[string]any{"access": map[string]any{"level": s}} }
+	ls := []listedEntity{
+		lesson("mem", "c1", "", 0, "1", lvl("members")),
+		lesson("smem", "c1", "", 0, "2", str("members")),
+		lesson("spaid", "c1", "", 0, "3", str("paid")),
+		lesson("odd", "c1", "", 0, "4", str("bogus")),
+		lesson("pub", "c1", "", 0, "5", str("public")),
+		lesson("none", "c1", "", 0, "6", nil),
+	}
+	locks := func(v viewer) string {
+		s := ""
+		for _, it := range buildOutline(ls, "c1", v, "").Items {
+			if it.Locked {
+				s += "L"
+			} else {
+				s += "-"
+			}
+		}
+		return s
+	}
+	for name, c := range map[string]struct {
+		v    viewer
+		want string
+	}{
+		"signed out": {viewer{}, "LLLL--"},
+		"member":     {viewer{Active: true}, "--LL--"},
+		"student":    {viewer{Active: true, Enrolled: true}, "------"},
+	} {
+		if got := locks(c.v); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}

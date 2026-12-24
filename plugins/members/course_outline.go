@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -18,6 +19,7 @@ const (
 
 // viewer is what the outline needs to know about whoever looks at the page.
 type viewer struct {
+	Active   bool // a signed-in active member
 	Enrolled bool
 	Done     map[string]bool
 }
@@ -56,14 +58,23 @@ func courseLessons() ([]listedEntity, error) {
 	return lessons, nil
 }
 
-// gated reports whether the entry carries an access level other than public.
-func gated(attrs map[string]any) bool {
-	a, ok := attrs["access"].(map[string]any)
-	if !ok {
-		return false
+// locked reports whether the viewer cannot read a lesson with these
+// attributes. Access is read like accessOf does: a string or an object, and a
+// value that is not understood counts as gated. A members lesson is open to
+// any active member; every other gate needs an enrolment (a paid subscriber
+// who is not enrolled still sees it locked).
+func locked(attrs map[string]any, v viewer) bool {
+	raw, err := json.Marshal(attrs["access"])
+	if err != nil {
+		return !v.Enrolled
 	}
-	level, _ := a["level"].(string)
-	return level != "" && level != "public"
+	switch level, _ := accessOf(raw); level {
+	case "public":
+		return false
+	case "members":
+		return !v.Active && !v.Enrolled
+	}
+	return !v.Enrolled
 }
 
 // buildOutline keeps the lessons whose parent is courseID, orders them by
@@ -99,7 +110,7 @@ func buildOutline(lessons []listedEntity, courseID string, v viewer, currentID s
 		if m, ok := l.Attributes["duration_minutes"].(float64); ok && m > 0 {
 			it.Minutes = int(m)
 		}
-		it.Locked = gated(l.Attributes) && !v.Enrolled
+		it.Locked = locked(l.Attributes, v)
 		it.Done = v.Enrolled && v.Done[l.ID]
 		it.Current = l.ID == currentID
 		i, ok := at[module]

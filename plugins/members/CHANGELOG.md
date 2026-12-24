@@ -6,6 +6,7 @@
 - Lesson pages for enrolled students: Mark complete, the previous and next lesson and the position in the course. It works without JavaScript.
 - /account: My courses with progress and a Continue link (not shown to members without a course; themes that ship their own account section do not show it).
 - The courses builder source lists the published courses (title, link, cover, level, length and lessons; the price stays blank until paid courses ship).
+- The outline is added to pages under `/courses/` only: a course or lesson with a custom URL pattern or a locale prefix gets no outline.
 - Adds a database migration (course progress). No new permission.
 
 ## 0.1.7
