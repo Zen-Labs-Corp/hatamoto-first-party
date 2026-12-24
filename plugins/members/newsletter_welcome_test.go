@@ -17,6 +17,8 @@ type wMember struct {
 	addedBy   string
 	status    string
 	confirmed time.Time
+	source    string
+	onList    bool
 }
 
 // wmodel is the members and welcomes tables as far as the welcome reads them.
@@ -41,7 +43,7 @@ func (m *wmodel) rules() []sqlRule {
 		{"SELECT m.id FROM members m", func(a []any) (string, int64, error) {
 			var ids []int64
 			for _, x := range m.members {
-				if _, has := m.welcomes[x.id]; !has && x.status == "active" && x.addedBy == "form" && !x.confirmed.Before(m.since) && len(ids) < int(argInt(a, 0)) {
+				if _, has := m.welcomes[x.id]; !has && x.status == "active" && x.addedBy == "form" && (x.source != "enrol" || x.onList) && !x.confirmed.Before(m.since) && len(ids) < int(argInt(a, 0)) {
 					ids = append(ids, x.id)
 				}
 			}
@@ -112,10 +114,10 @@ func welcomeFixture(t *testing.T) (*nlHost, *wmodel) {
 func TestWelcomeOnConfirm(t *testing.T) {
 	h, m := welcomeFixture(t)
 	m.members = []*wMember{
-		{1, "ada@example.com", "form", "active", clock0.Add(-time.Minute)},
-		{2, "old@example.com", "form", "active", clock0.Add(-48 * time.Hour)}, // confirmed before install
-		{3, "admin@example.com", "admin", "active", clock0.Add(-time.Minute)}, // added by an admin
-		{4, "pending@example.com", "form", "pending", clock0.Add(-time.Minute)},
+		{1, "ada@example.com", "form", "active", clock0.Add(-time.Minute), "", false},
+		{2, "old@example.com", "form", "active", clock0.Add(-48 * time.Hour), "", false}, // confirmed before install
+		{3, "admin@example.com", "admin", "active", clock0.Add(-time.Minute), "", false}, // added by an admin
+		{4, "pending@example.com", "form", "pending", clock0.Add(-time.Minute), "", false},
 	}
 	sendWelcomes(testBudget(t))
 	if len(h.mails) != 1 {
@@ -152,8 +154,8 @@ func TestWelcomeWithoutDoubleOptIn(t *testing.T) {
 	// the next tick; an admin-added member does not.
 	h, m := welcomeFixture(t)
 	m.members = []*wMember{
-		{1, "ada@example.com", "form", "active", clock0},
-		{2, "added@example.com", "admin", "active", clock0},
+		{1, "ada@example.com", "form", "active", clock0, "", false},
+		{2, "added@example.com", "admin", "active", clock0, "", false},
 	}
 	sendWelcomes(testBudget(t))
 	if len(h.mails) != 1 || m.welcomes[1] != "sent" {
@@ -164,7 +166,7 @@ func TestWelcomeWithoutDoubleOptIn(t *testing.T) {
 func TestWelcomeOffAndSuppressedAndBudget(t *testing.T) {
 	h, m := welcomeFixture(t)
 	h.settings = `{"welcome_enabled":false}`
-	m.members = []*wMember{{1, "ada@example.com", "form", "active", clock0}}
+	m.members = []*wMember{{1, "ada@example.com", "form", "active", clock0, "", false}}
 	sendWelcomes(testBudget(t))
 	if len(h.mails) != 0 || len(m.welcomes) != 0 {
 		t.Fatalf("welcome_enabled false: %d mails, %v", len(h.mails), m.welcomes)
@@ -172,7 +174,7 @@ func TestWelcomeOffAndSuppressedAndBudget(t *testing.T) {
 
 	h, m = welcomeFixture(t)
 	m.suppress = true
-	m.members = []*wMember{{1, "ada@example.com", "form", "active", clock0}}
+	m.members = []*wMember{{1, "ada@example.com", "form", "active", clock0, "", false}}
 	sendWelcomes(testBudget(t))
 	if len(h.mails) != 0 || m.welcomes[1] != "failed" {
 		t.Fatalf("suppressed: %d mails, %v", len(h.mails), m.welcomes)
@@ -181,7 +183,7 @@ func TestWelcomeOffAndSuppressedAndBudget(t *testing.T) {
 	// Five members, a budget of three a tick: the rest waits for the next tick.
 	h, m = welcomeFixture(t)
 	for i := int64(1); i <= 5; i++ {
-		m.members = append(m.members, &wMember{i, fmt.Sprintf("m%d@example.com", i), "form", "active", clock0})
+		m.members = append(m.members, &wMember{i, fmt.Sprintf("m%d@example.com", i), "form", "active", clock0, "", false})
 	}
 	sendWelcomes(testBudget(t))
 	if len(h.mails) != 3 {
@@ -196,7 +198,7 @@ func TestWelcomeOffAndSuppressedAndBudget(t *testing.T) {
 
 	// A rate limit stops the run and leaves the member queued.
 	h, m = welcomeFixture(t)
-	m.members = []*wMember{{1, "ada@example.com", "form", "active", clock0}}
+	m.members = []*wMember{{1, "ada@example.com", "form", "active", clock0, "", false}}
 	h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
 	sendWelcomes(testBudget(t))
 	if m.welcomes[1] != "queued" {
@@ -245,5 +247,27 @@ func TestWelcomeSubjectBytes(t *testing.T) {
 	subject, _, _ := welcomeMail(s, "https://example.org/u")
 	if len(subject) > 200 || !utf8.ValidString(subject) || subject == "" {
 		t.Errorf("subject %d bytes", len(subject))
+	}
+}
+
+func TestWelcomeSkipsEnrolStudentOffEveryList(t *testing.T) {
+	for _, q := range []string{`m.source <> 'enrol'`, `g.kind = 'list'`, `m.added_by = 'form'`} {
+		if !strings.Contains(sqlWelcomeCandidates, q) {
+			t.Fatalf("candidate SQL lacks %q", q)
+		}
+	}
+	h, m := welcomeFixture(t)
+	m.members = []*wMember{
+		{1, "student@example.com", "form", "active", clock0.Add(-time.Minute), "enrol", false},
+		{2, "ticked@example.com", "form", "active", clock0.Add(-time.Minute), "enrol", true},
+		{3, "signup@example.com", "form", "active", clock0.Add(-time.Minute), "/signin", false},
+	}
+	sendWelcomes(testBudget(t))
+	var to []string
+	for _, mail := range h.mails {
+		to = append(to, mail["to"].([]any)[0].(string))
+	}
+	if strings.Join(to, ",") != "ticked@example.com,signup@example.com" {
+		t.Errorf("welcomed %v", to)
 	}
 }

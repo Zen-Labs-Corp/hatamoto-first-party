@@ -19,8 +19,11 @@ const (
 	// sqlWelcomeCandidates are members who confirmed through the signup form
 	// after the plugin got its newsletter tables and have no welcome yet. Members
 	// added by an admin or imported, and members confirmed earlier, get none.
+	// Students added by a course enrolment get it only when they joined a list.
 	sqlWelcomeCandidates = `SELECT coalesce(jsonb_agg(x.id ORDER BY x.id), '[]'::jsonb) FROM (SELECT m.id FROM members m ` +
 		`WHERE m.status = 'active' AND m.added_by = 'form' ` +
+		`AND (m.source <> 'enrol' OR EXISTS (SELECT 1 FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
+		`WHERE ms.member_id = m.id AND g.kind = 'list')) ` +
 		`AND m.confirmed_at >= (SELECT value::timestamptz FROM newsletter_meta WHERE key = 'welcome_since') ` +
 		`AND NOT EXISTS (SELECT 1 FROM welcomes w WHERE w.member_id = m.id) ORDER BY m.id LIMIT $1::int) x`
 	sqlWelcomeInsert = `INSERT INTO welcomes (member_id, code, state) SELECT (x->>'m')::bigint, x->>'c', 'queued' ` +
