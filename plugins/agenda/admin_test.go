@@ -202,7 +202,7 @@ func TestOtherRoutesAnswer404(t *testing.T) {
 	(&adminHost{settings: `{}`, sessions: `[]`}).install(t)
 	for _, r := range []sdk.HTTPRequest{
 		{Method: "POST", Path: "/cfp", Pattern: "/cfp"},
-		{Method: "GET", Path: "/agenda.ics", Pattern: "/agenda.ics"},
+		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
 		{Method: "GET", Path: "/admin/proposals", Pattern: "/admin/proposals", User: editor},
 		{Method: "POST", Path: "/admin/overview", Pattern: "/admin/overview", User: editor},
 	} {
