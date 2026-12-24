@@ -69,7 +69,7 @@ func TestEmitsSchemas(t *testing.T) {
 		personal = append(personal, walkSchema(t, e.Name, node)...)
 	}
 	sort.Strings(names)
-	want := []string{"cart.purchase", "cart.refunded", "cart.shipped"}
+	want := []string{"cart.purchase", "cart.refunded", "cart.review_requested", "cart.shipped"}
 	if len(names) != len(want) {
 		t.Fatalf("emits %v, want %v", names, want)
 	}
