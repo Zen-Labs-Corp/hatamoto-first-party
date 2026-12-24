@@ -72,6 +72,7 @@ func accountContent(sess *session) map[string]any {
 	accountPlan(c, sess.MemberID)
 	if courses := courseAccountList(sess.MemberID); len(courses) > 0 {
 		c["courses"] = courses
+		c["name"] = courses[0]["member_name"]
 	}
 	if w := courseWithdrawList(sess.MemberID); len(w) > 0 {
 		c["withdrawals"] = w
