@@ -117,7 +117,8 @@ func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 		p.refund()
 		return back(pathCFP, "busy", nil)
 	}
-	p.refund()
+	// A generic error may follow a committed insert (a lost reply), so the
+	// token stays spent: a resend answers "expired" instead of storing twice.
 	return back(pathCFP, "error", nil)
 }
 

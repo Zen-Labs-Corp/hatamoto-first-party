@@ -16,18 +16,19 @@ var routeToken = strings.Repeat("ab", 32)
 
 // routeHost fakes the host for the public CFP routes and records the writes.
 type routeHost struct {
-	t        *testing.T
-	settings string
-	used     string // reply to the token-used statement
-	consume  string // reply to the form-token statement
-	mails    string // reply to the mails-per-hour count
-	insert   string
-	editable string
-	update   string
-	withdraw string
-	dbErr    error
-	writes   []string
-	tokenOps []string // form-token spends and refunds
+	t         *testing.T
+	settings  string
+	used      string // reply to the token-used statement
+	consume   string // reply to the form-token statement
+	mails     string // reply to the mails-per-hour count
+	insert    string
+	editable  string
+	update    string
+	withdraw  string
+	dbErr     error
+	insertErr error // failure of the insert statement alone
+	writes    []string
+	tokenOps  []string // form-token spends and refunds
 }
 
 func newRouteHost(t *testing.T) *routeHost {
@@ -62,6 +63,9 @@ func newRouteHost(t *testing.T) *routeHost {
 				return fakeCell(out, h.editable)
 			case strings.Contains(q, "generate_series"):
 				h.writes = append(h.writes, "insert")
+				if h.insertErr != nil {
+					return h.insertErr
+				}
 				return fakeCell(out, h.insert)
 			case strings.Contains(q, "UPDATE proposals SET title"):
 				h.writes = append(h.writes, "update")
@@ -223,6 +227,12 @@ func TestCFPRejectedPostKeepsToken(t *testing.T) {
 	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=limit")
 	if got := strings.Join(h.tokenOps, ","); got != "consume,release" {
 		t.Errorf("token ops after a limit = %q", got)
+	}
+	h = newRouteHost(t)
+	h.insertErr = errors.New("context deadline exceeded")
+	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=error")
+	if got := strings.Join(h.tokenOps, ","); got != "consume" {
+		t.Errorf("token ops after a generic insert error = %q, want the token kept spent", got)
 	}
 	h = newRouteHost(t)
 	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=sent")
