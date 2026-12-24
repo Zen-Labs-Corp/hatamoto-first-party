@@ -89,7 +89,7 @@ Title "Forms", roles `["owner","editor"]`. Tabs: Inbox, Forms, Send a form, Read
 | `POST forms` | owner | fill | editors read forms, never edit them |
 | `PUT forms/{id}` | owner | fill | |
 | `POST forms/{id}/clone` | owner | fill | |
-| `POST forms/{id}/publish` | owner | fill | refused without `retention_months` |
+| `POST forms/{id}/publish` | owner | fill | refused without `retention_months`, and while a pinned consent text still has a [ blank (409, names the texts) |
 | `POST forms/{id}/archive` | owner | fill | |
 | `GET consent-texts` | owner | fill | |
 | `POST consent-texts` | owner | fill | a new version row; old versions stay |
@@ -152,7 +152,7 @@ Never a value in a log line or mail.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `upkeep` | every 1 h, `on_cron_upkeep` | inbox | seven jobs, batches of 500: send `pti_mail_queue`; delete drafts past `draft_until` (last save + 7 days); delete responses past `keep_until`; delete links past `expires_at`; delete `pti_access_log` rows older than 2 years; delete people with nothing left; delete the previous link key 24 hours after its rotate |
+| `upkeep` | every 1 h, `on_cron_upkeep` | inbox | seven jobs, batches of 500: send what is left in `pti_mail_queue` (a submit sends its receipt and staff notice itself); delete drafts past `draft_until` (last save + 7 days); delete responses past `keep_until`; delete links past `expires_at`; delete `pti_access_log` rows older than 2 years; delete people with nothing left; delete the previous link key 24 hours after its rotate |
 
 ## 12. Hooks
 
@@ -504,7 +504,7 @@ Every step of journeys 1 to 3 and 5 and every owner screen with its page, route,
 | J2 Fill | 2 | `/intake?t=&step=N` | `POST /step` | `pti_step` | `pti_response_steps` | - |
 | J2 Fill | 3 | `/intake?t=&step=N` | `POST /step` | `pti_step` | `pti_response_steps` | - |
 | J2 Fill | 4 | `/intake?t=&step=N` | `POST /sign` | `pti_step` | `pti_consents`, `pti_consent_texts` | - |
-| J2 Fill | 5 | `/intake/done?t=` | cron `upkeep` | `pti_done` | `pti_mail_queue` | `receipt`, `staff_notice` |
+| J2 Fill | 5 | `/intake/done?t=` | `POST /sign` (upkeep retries) | `pti_done` | `pti_mail_queue` | `receipt`, `staff_notice` |
 | J3 Video | 1 | `/appointments?mode=video` | `POST /book/hold` | `sbk_slots` | `sbk_bookings`, `sbk_staff` | `confirmation`, `reminder` |
 | J5 Return | 1 | `/appointments` | page (GET) | `sbk_notice` | `sbk_services` (`requires_mode`) | - |
 | J5 Return | 2 | `/intake?t=&step=1` | `POST /unchanged` | `pti_unchanged` | `pti_responses` | - |
