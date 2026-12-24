@@ -1,6 +1,9 @@
 package main
 
-import "sync"
+import (
+	"runtime"
+	"sync"
+)
 
 const (
 	// membersCacheSlugs is how many collections an instance keeps decoded.
@@ -89,4 +92,13 @@ func dropInstanceCaches() bool {
 	membersCache.m, membersCache.tick = nil, 0
 	membersCache.Unlock()
 	return resetViewCache() || had
+}
+
+// freeInstanceMemory empties the per-instance caches and, when they held
+// anything, runs the GC, so a large or must-not-fail request reuses that memory
+// instead of growing the instance's heap (wasm memory never shrinks).
+func freeInstanceMemory() {
+	if dropInstanceCaches() {
+		runtime.GC()
+	}
 }
