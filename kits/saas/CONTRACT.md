@@ -8,7 +8,7 @@ The kit inlines `contract/feature.json`, `contract/customer.json` and `contract/
 
 ## Decisions
 
-- D1 Plugin ranges: `subscriber-sync` and `ads-conversions` are `^0.2`, the other four `^0.1`. A 0.x caret locks the minor, so each range must name the minor that is published.
+- D1 Plugin ranges: `appointments`, `subscriber-sync` and `ads-conversions` are `^0.2`, the other three `^0.1`. A 0.x caret locks the minor, so each range must name the minor that is published.
 - D2 Update kinds: the stored values are `new`, `improved` and `fixed`. The labels New, Improved and Fixed are the theme's display words; core has no key for enum labels.
 - D3 Period switch: the first entry of `periods` is the one selected on load. Core has no default-period key, so Yearly comes first only if the owner reorders the list.
 - D4 Changelog date: the date shown, sorted and fed is the entry's publish date. The `update` type has no date field.
@@ -33,7 +33,7 @@ Each plugin is listed with `grant: "all"`.
 
 | Plugin | Range | Owner | Notes |
 |---|---|---|---|
-| `appointments` | `^0.1` | saas-kit | scheduler frame on `demo-schedule`; owner ticks `site.scripts` |
+| `appointments` | `^0.2` | saas-kit | scheduler frame on `demo-schedule`; owner ticks `site.scripts` |
 | `crm-sync` | `^0.1` | saas-kit | |
 | `subscriber-sync` | `^0.2` | saas-kit | |
 | `form-alerts` | `^0.1` | saas-kit | |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+Requires appointments ^0.2 (0.2.0 is the line the registry now serves; with ^0.1 the kit could not be applied).
+
 ## 0.1.0
 
 First release: appointments, crm-sync, subscriber-sync (0.2), form-alerts, ads-conversions (0.2) and popups; the

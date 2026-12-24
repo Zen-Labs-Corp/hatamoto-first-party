@@ -1,6 +1,6 @@
 {
   "name": "saas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.35",
   "title": "SaaS product",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "appointments",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {
