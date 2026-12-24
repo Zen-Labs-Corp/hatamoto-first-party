@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 (unreleased)
+
+- The orders export (orders.csv) is built batch by batch instead of holding every order and several copies of the file, so a shop with thousands of orders can download it from a small instance. A list over the row or size limit is still refused with the same message, now as soon as the limit is passed.
+- Placing an order and paying free the memory the instance keeps for collection pages first, so checkout no longer fails when the instance has been busy with browsing. Collection pages rebuild their lists from the stored copy afterwards.
+- The product import dry run frees that memory too and reads only the id and slug of existing products. The import limit of 2000 rows is unchanged.
+- No new permission, setting or migration.
+
 ## 0.4.0 (unreleased)
 
 - Needs Hatamoto core with SDK 0.35 (the manifest asks for ^0.35); a host outside that range refuses the plugin.
