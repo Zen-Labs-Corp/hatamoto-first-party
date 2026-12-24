@@ -381,3 +381,80 @@ func TestBuilderReadsARepeatingEventOnceAndKeepsEachDate(t *testing.T) {
 		}
 	}
 }
+
+const ticketEvent = `{"id":"t1","schema_slug":"calendar-event","slug":"hall","name":"Hall night","status":"published","url":"https://example.com/e/hall",
+ "attributes":{"start_at":"2099-07-01T19:00:00Z","ticket_url":"https://example.com/tickets"%s}}`
+
+func ticketItem(t *testing.T, extra string) sdk.BuilderDataItem {
+	t.Helper()
+	(&fakeHost{entities: []string{strings.Replace(ticketEvent, "%s", extra, 1)}}).install(t)
+	got := runBuilder(t, sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "u", Source: sourceUpcoming}}})
+	if len(got.Results) != 1 || len(got.Results[0].Items) != 1 {
+		t.Fatalf("results = %+v", got.Results)
+	}
+	return got.Results[0].Items[0]
+}
+
+func TestToItemTicketAvailability(t *testing.T) {
+	for value, label := range map[string]string{"on_sale": "On sale", "few_left": "Few left", "sold_out": "Sold out", "not_yet": "Not on sale yet", "free": "Free"} {
+		it := ticketItem(t, `,"ticket_availability":"`+value+`"`)
+		if it.Attrs["ticket_availability"] != value || it.Attrs["availability_label"] != label {
+			t.Errorf("%s: attrs = %v", value, it.Attrs)
+		}
+		_, hasURL := it.Attrs["ticket_url"]
+		if hasURL != (value != "sold_out") {
+			t.Errorf("%s: ticket_url present = %v", value, hasURL)
+		}
+		if it.Title != "Hall night" {
+			t.Errorf("%s: item dropped: %+v", value, it)
+		}
+	}
+}
+
+func TestToItemOnSaleTime(t *testing.T) {
+	it := ticketItem(t, `,"ticket_availability":"not_yet","on_sale_at":"2099-06-01T10:00:00Z"`)
+	if it.Attrs["availability_label"] != "On sale Mon 1 Jun 2099, 10:00 am" || it.Attrs["ticket_availability"] != "not_yet" || it.Attrs["on_sale_at"] != "2099-06-01T10:00:00Z" {
+		t.Errorf("future on-sale attrs = %v", it.Attrs)
+	}
+	it = ticketItem(t, `,"ticket_availability":"not_yet","on_sale_at":"2001-06-01T10:00:00Z"`)
+	if it.Attrs["availability_label"] != "On sale" || it.Attrs["ticket_availability"] != "on_sale" || it.Attrs["ticket_url"] == "" {
+		t.Errorf("passed on-sale attrs = %v", it.Attrs)
+	}
+}
+
+func TestToItemRescheduledAndLineup(t *testing.T) {
+	it := ticketItem(t, `,"event_status":"rescheduled","previous_start_at":"2099-06-02T19:00:00Z","lineup":["Pale Harbour Club","Tin Moth"]`)
+	if it.Attrs["previous_when"] != "Tue 2 Jun 2099" || it.Attrs["lineup"] != "Pale Harbour Club · Tin Moth" {
+		t.Errorf("attrs = %v", it.Attrs)
+	}
+	if _, ok := it.Attrs["status"]; ok {
+		t.Errorf("list items carry no status attr: %v", it.Attrs)
+	}
+	if it = ticketItem(t, `,"event_status":"postponed","previous_start_at":"2099-06-02T19:00:00Z"`); it.Attrs["previous_when"] != "" {
+		t.Errorf("previous_when on a postponed event: %v", it.Attrs)
+	}
+}
+
+func TestToItemKeepsTheAttrBudget(t *testing.T) {
+	loc := time.UTC
+	e := Event{
+		Name: "X", Slug: "x", Start: time.Date(2099, 7, 1, 19, 0, 0, 0, loc), End: time.Date(2099, 7, 1, 21, 0, 0, 0, loc), HasEnd: true,
+		TimeZone: "UTC", Venue: "V", Address: "A", TicketURL: "https://example.com/t", EventStatus: "rescheduled",
+		TicketAvailability: "not_yet", OnSaleAt: time.Date(2099, 6, 1, 10, 0, 0, 0, loc), PreviousStart: time.Date(2099, 6, 2, 19, 0, 0, 0, loc), Lineup: []string{"A", "B"},
+	}
+	it := toItem(e, defaultSettings(), time.Date(2099, 1, 1, 0, 0, 0, 0, loc))
+	if len(it.Attrs) > sdk.MaxBuilderDataAttrs || len(it.Attrs) != 14 {
+		t.Errorf("%d attrs: %v", len(it.Attrs), it.Attrs)
+	}
+}
+
+func TestIndexRowsKeepTheTicketFields(t *testing.T) {
+	full := Event{
+		TicketAvailability: "few_left", OnSaleAt: time.Unix(100, 0), PreviousStart: time.Unix(50, 0), Lineup: []string{"A"},
+	}
+	row := Event{ID: "e1", Name: "X"}
+	got, keep := fillFromEntity(row, defaultSettings(), detailMemo{"e1": {full: full, hasFull: true, keep: true}})
+	if !keep || got.TicketAvailability != "few_left" || got.OnSaleAt.IsZero() || got.PreviousStart.IsZero() || len(got.Lineup) != 1 {
+		t.Errorf("row = %+v", got)
+	}
+}

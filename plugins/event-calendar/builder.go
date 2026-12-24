@@ -138,7 +138,17 @@ func toItem(e Event, s settings, at time.Time) sdk.BuilderDataItem {
 	set("time_zone", e.TimeZone)
 	set("venue_name", e.Venue)
 	set("venue_address", e.Address)
-	set("ticket_url", e.TicketURL)
+	avail := effectiveAvailability(e, at)
+	if avail != "sold_out" {
+		set("ticket_url", e.TicketURL)
+	}
+	set("ticket_availability", avail)
+	set("availability_label", availabilityLabel(e, s, loc, at))
+	if !e.OnSaleAt.IsZero() {
+		set("on_sale_at", e.OnSaleAt.In(loc).Format(time.RFC3339))
+	}
+	set("lineup", lineupText(e))
+	set("previous_when", previousWhen(e, s, loc, at))
 	if e.Slug != "" {
 		set("ics_url", icsPathPrefix+e.Slug+".ics")
 	}
