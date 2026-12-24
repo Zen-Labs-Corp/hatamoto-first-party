@@ -231,6 +231,7 @@ if [ "$name" = photo ]; then
 fi
 # kits/courses: the members course contract entries (plugins/members/courses/schemas), whole entry; members has no entity_schema.
 if [ "$name" = courses ]; then
+  compgen -G 'plugins/members/courses/schemas/*.json' >/dev/null || probs+="plugins/members/courses/schemas has no contract file"$'\n'
   for f in plugins/members/courses/schemas/*.json; do
     [ -f "$f" ] || continue
     s=$(basename "$f" .json)

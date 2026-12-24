@@ -87,6 +87,7 @@ cmutate() { jq "$1" "$r/kits/courses/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits
 coursesfix; coursesout "courses contract equal passes" '^ok    schema parity'
 coursesfix; cmutate '.schemas[0].settings.url_pattern="/x/{slug}"'; coursesout "courses contract drift" 'kit schema hn-story differs'
 coursesfix; echo '{"slug":"other","name":"Other","schema":{},"settings":{}}' >"$r/plugins/members/courses/schemas/other.json"; coursesout "courses contract entry missing" 'kit has no schema other'
+coursesfix; rm "$r"/plugins/members/courses/schemas/*.json; coursesout "courses contract folder empty" 'no contract file'
 coursesfix; cmutate 'del(.pages[] | select(.slug=="reply"))'; coursesout "courses kit still needs its plugin pages" 'FAIL  page parity'
 
 # kit-schemas: a kit type the plugin reads (cart's reference product type, used through the hn fixture)
