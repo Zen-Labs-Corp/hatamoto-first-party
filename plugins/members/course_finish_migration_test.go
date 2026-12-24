@@ -40,7 +40,8 @@ func TestCourseFinishMigrationShape(t *testing.T) {
 		"code text NOT NULL UNIQUE",
 		"CREATE INDEX course_certificates_course_idx",
 		// Same columns erase.go blanks, for the orders of members deleted earlier.
-		"UPDATE course_orders SET email = '', name = '' WHERE member_id IS NULL;",
+		// Open guest orders (no member yet) and recent orders keep their address.
+		"UPDATE course_orders SET email = '', name = '' WHERE member_id IS NULL AND status <> 'open' AND created_at < now() - interval '30 days' AND (email <> '' OR name <> '');",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("missing %q", want)

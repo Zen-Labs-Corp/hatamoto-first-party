@@ -14,4 +14,6 @@ CREATE TABLE course_certificates (
 );
 CREATE INDEX course_certificates_course_idx ON course_certificates (course_id);
 -- Orders of members deleted before this release still hold the buyer's address and name; blank them like erase does.
-UPDATE course_orders SET email = '', name = '' WHERE member_id IS NULL;
+-- An open order of a buyer who is not a member yet has no member_id either, and the access step needs its address, so
+-- only orders that left 'open' and are over 30 days old are touched.
+UPDATE course_orders SET email = '', name = '' WHERE member_id IS NULL AND status <> 'open' AND created_at < now() - interval '30 days' AND (email <> '' OR name <> '');
