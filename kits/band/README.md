@@ -33,8 +33,9 @@ Plugin details: [event-calendar](../../plugins/event-calendar/README.md),
 - Home is the homepage.
 - The seven plugins and the `koi-no-yokan` theme, from the registry.
 
-`social-feeds`, `downloads`, `share-buttons` and `popups` are installed but sit on no page.
-`payment-links` adds one empty button block to Store.
+`payment-links`, `social-feeds`, `downloads`, `share-buttons` and `popups` are installed but sit on no
+page. The page editor has no fields for a payment button, so Store has none: add `payment-links`
+buttons in a template, as its README describes.
 
 Not included: sample releases, videos, shows, photos or links. The pages hold placeholders in
 `[brackets]` or empty lists for you to fill.

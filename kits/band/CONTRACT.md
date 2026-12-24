@@ -57,7 +57,7 @@ Pages (16):
 | `music` | `/music` | band-kit | `release_grid` (the `release` archive) |
 | `tour` | `/tour` | band-kit | `show_list` upcoming and past |
 | `videos` | `/videos` | band-kit | `video_grid` |
-| `store` | `/store` | band-kit | merch and store links, payment-links buttons |
+| `store` | `/store` | band-kit | merch and store links |
 | `press` | `/press` | band-kit | `press_bio`, `press_photos`, `press_contacts` |
 | `about` | `/about` | band-kit | |
 | `links` | `/links` | band-kit | `link_list`, `social_row`, `members_signup` |

@@ -404,12 +404,8 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Tell fans what you sell and where: records, shirts, posters. Link to your store or add a payment button below.]</p>"
+            "body": "<p>[Tell fans what you sell and where: records, shirts, posters. Link to your store.]</p>"
           }
-        },
-        {
-          "type": "payment_button",
-          "props": {}
         }
       ]
     },
