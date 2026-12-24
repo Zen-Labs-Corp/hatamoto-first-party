@@ -207,8 +207,8 @@ func TestManifest(t *testing.T) {
 	}
 
 	p := m.Settings.Properties
-	if len(p) != 23 {
-		t.Errorf("%d settings, want 23", len(p))
+	if len(p) != 24 {
+		t.Errorf("%d settings, want 24", len(p))
 	}
 	// a pattern its own default fails would block saving any other setting
 	for k, c := range p {
@@ -233,6 +233,9 @@ func TestManifest(t *testing.T) {
 	}
 	if c := p["slot_window_days"]; c.Default != float64(180) || *c.Min != 1 || *c.Max != 366 {
 		t.Errorf("slot_window_days = %+v", c)
+	}
+	if c := p["hold_minutes"]; c.Default != float64(5) || c.Min == nil || *c.Min != 1 || c.Max == nil || *c.Max != 30 {
+		t.Errorf("hold_minutes = %+v", c)
 	}
 	if p["alert_email"].Default != "" || p["alert_email"].MaxLen != 254 || p["contact_line"].Default != "" || p["contact_line"].MaxLen != 200 {
 		t.Errorf("alert_email = %+v, contact_line = %+v", p["alert_email"], p["contact_line"])

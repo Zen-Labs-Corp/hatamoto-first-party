@@ -25,6 +25,27 @@ func TestSlotWindowSetting(t *testing.T) {
 	}
 }
 
+func TestHoldMinutesSetting(t *testing.T) {
+	for name, c := range map[string]struct {
+		raw  string
+		want int
+	}{
+		"unset": {`{}`, 5},
+		"12":    {`{"hold_minutes":12}`, 12},
+		"1":     {`{"hold_minutes":1}`, 1},
+		"30":    {`{"hold_minutes":30}`, 30},
+		"0":     {`{"hold_minutes":0}`, 5},
+		"31":    {`{"hold_minutes":31}`, 5},
+		"-1":    {`{"hold_minutes":-1}`, 5},
+		"text":  {`{"hold_minutes":"x"}`, 5},
+	} {
+		fakeSettings(t, c.raw, nil)
+		if got := loadSettings().holdMinutes(); got != c.want {
+			t.Errorf("%s: hold %d, want %d", name, got, c.want)
+		}
+	}
+}
+
 func TestAlertEmailSetting(t *testing.T) {
 	long := strings.Repeat("a", 250) + "@b.cd"
 	for name, c := range map[string]struct{ raw, want string }{
