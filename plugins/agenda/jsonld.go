@@ -80,7 +80,7 @@ func enrichSession(d sdk.JSONLDDoc, s settings) sdk.JSONLDDoc {
 	var venue *entityDTO
 	if s.MainEvent != "" {
 		var e entityDTO
-		if callHost(sdk.FnEntitiesGet, map[string]any{"slug": s.MainEvent}, &e) == nil && e.ID != "" {
+		if callHost(sdk.FnEntitiesGet, map[string]any{"slug": s.MainEvent}, &e) == nil && e.ID != "" && e.Status == "published" && e.ID != d.Entity.ID {
 			if _, isOurs := s.accepts(e.SchemaSlug); !isOurs {
 				venue = &e
 			}

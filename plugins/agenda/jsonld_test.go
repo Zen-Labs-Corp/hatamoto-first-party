@@ -19,6 +19,7 @@ type ldHost struct {
 	entityErr error
 	dbErr     error
 	rows      string
+	entity    string // entities.get reply; the published main event when empty
 }
 
 func (h *ldHost) install() {
@@ -30,7 +31,10 @@ func (h *ldHost) install() {
 			if h.entityErr != nil {
 				return h.entityErr
 			}
-			return json.Unmarshal([]byte(`{"id":"ev1","schema_slug":"event","slug":"main","name":"Main Event","url":"/events/main",
+			if h.entity != "" {
+				return json.Unmarshal([]byte(h.entity), out)
+			}
+			return json.Unmarshal([]byte(`{"id":"ev1","schema_slug":"event","slug":"main","name":"Main Event","url":"/events/main","status":"published",
 				"attributes":{"venue_name":"Town Hall","venue_address":"1 High St"}}`), out)
 		case "db.query":
 			h.queries++
@@ -164,5 +168,26 @@ func TestEnrichOtherUnchanged(t *testing.T) {
 	(&ldHost{dbErr: errors.New("boom")}).install()
 	if out, err := enrich(unknown); err != nil || !reflect.DeepEqual(out.Doc, unknown.Doc) {
 		t.Errorf("db error: %v, %v", out.Doc, err)
+	}
+}
+
+func TestEnrichSuperEventPublishedOnly(t *testing.T) {
+	draft := `{"id":"ev1","schema_slug":"event","slug":"main","name":"Secret","url":"/events/main","status":"draft","attributes":{"venue_name":"Hall"}}`
+	(&ldHost{rows: ldSession, entity: draft}).install()
+	out, _ := enrich(sessionDoc(nil))
+	if out.Doc["superEvent"] != nil || strings.Contains(fmt.Sprint(out.Doc), "Secret") || strings.Contains(fmt.Sprint(out.Doc), "Hall") {
+		t.Errorf("draft leaked: %v", out.Doc)
+	}
+	if out.Doc["startDate"] == nil {
+		t.Error("session data was dropped")
+	}
+}
+
+func TestEnrichSuperEventNeverSelf(t *testing.T) {
+	self := `{"id":"` + testID + `","schema_slug":"event","slug":"main","name":"Itself","url":"/events/main","status":"published"}`
+	(&ldHost{rows: ldSession, entity: self}).install()
+	out, _ := enrich(sessionDoc(nil))
+	if out.Doc["superEvent"] != nil {
+		t.Errorf("superEvent = %v", out.Doc["superEvent"])
 	}
 }
