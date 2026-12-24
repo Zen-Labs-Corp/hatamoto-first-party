@@ -28,7 +28,7 @@ func init() {
 
 // maintain is the upkeep: it prunes carts 30 days after their last change,
 // releases the holds that ran out and anonymises the orders past the retention
-// years. The steps fail on their own. It stops when the budget is used and
+// years, publishes the queued cart events and deletes the ones sent a week ago. The steps fail on their own. It stops when the budget is used and
 // swallows its errors: the next run starts again where this one stopped, and
 // the cron never fails.
 func maintain(budget time.Duration) {
@@ -38,6 +38,10 @@ func maintain(budget time.Duration) {
 	}
 	if err := expireLapsed(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("expire", err)
+	}
+	drainEvents(drainCron) // logs its own failures
+	if err := pruneEvents(); err != nil {
+		logStep("events", err)
 	}
 	if err := cleanCoupons(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("coupons", err)
@@ -82,6 +86,13 @@ DELETE FROM stock_alerts WHERE (consent_at IS NOT NULL AND GREATEST(sent_at, uns
 
 // pruneRecovery deletes the reminder and alert rows that are due for removal.
 func pruneRecovery() error { return dbExec(sqlPruneRecovery, stamp(now())) }
+
+// sqlPruneEvents deletes the queued events the host took more than 7 days
+// before $1 (now). An unsent row stays until it is sent.
+const sqlPruneEvents = `DELETE FROM event_queue WHERE emitted_at < $1::timestamptz - interval '7 days'`
+
+// pruneEvents deletes the emitted events that are due for removal.
+func pruneEvents() error { return dbExec(sqlPruneEvents, stamp(now())) }
 
 // expireLapsed releases lapsed holds in batches until a batch comes back
 // short or over() says the budget is gone, and closes the payment session of
