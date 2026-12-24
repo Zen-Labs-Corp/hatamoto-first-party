@@ -71,8 +71,13 @@ func takeMessage(p sdk.PageContext) (sdk.PageContext, string) {
 
 // placeBlock puts a section on the page: it replaces the cart block of the kit
 // page (the content block with the cart anchor) and keeps its id and title,
-// else it appends one block. p is not changed.
+// else it appends one block. p is not changed. The host treats a block with
+// no content as untouched and restores the original, so an empty content is
+// sent as a one-key marker the templates ignore.
 func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageContext {
+	if len(content) == 0 {
+		content = map[string]any{"placed": true}
+	}
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	for i, b := range blocks {
 		if b.Fields["anchor"] == anchorCart {

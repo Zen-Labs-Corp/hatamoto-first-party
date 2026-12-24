@@ -76,3 +76,18 @@ func TestPageGiftCardExpiryRule(t *testing.T) {
 		t.Errorf("a rule is shown without months:\n%s", html)
 	}
 }
+
+// The host restores the original block when a plugin block has no content
+// after the JSON round trip, so every cart page must send some.
+func TestPagesWithoutACookieSendContent(t *testing.T) {
+	newFakeHost(t)
+	block := []sdk.Block{{ID: "kit1", Type: "content", Fields: map[string]any{"anchor": "cart"}}}
+	for _, path := range []string{pathGiftCard, pathOrders, pathUnsubscribe, pathAlert} {
+		out := runFilter(t, sdk.PageContext{Path: path, Blocks: block})
+		if len(out.Blocks) != 1 || len(out.Blocks[0].Content) == 0 {
+			t.Errorf("%s: blocks = %+v, want a block with content", path, out.Blocks)
+		}
+	}
+	html, _ := giftPageHTML(t, `{"currency":"GBP"}`, "")
+	wantAll(t, html, `action="/p/cart/gift-card"`, `name="code"`, "Check balance")
+}
