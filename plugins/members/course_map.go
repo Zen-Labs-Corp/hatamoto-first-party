@@ -37,6 +37,11 @@ type listedEntity struct {
 	Name       string         `json:"name"`
 	ParentID   string         `json:"parent_id"`
 	Attributes map[string]any `json:"attributes"`
+	Path       string         `json:"path"`
+	// PublishedAt is RFC 3339, so it sorts as text.
+	PublishedAt string `json:"published_at"`
+	// SortOrder is not in core's plugin DTO yet and then stays 0.
+	SortOrder int `json:"sort_order"`
 }
 
 // courseEntityEvent keeps course_map in step with course and lesson entries.
