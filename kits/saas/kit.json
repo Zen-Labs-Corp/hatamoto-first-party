@@ -491,7 +491,375 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "Replace this text",
+            "headline": "Replace this text",
+            "subheadline": "<p>Replace this text.</p>",
+            "primaryCta": "Book a demo",
+            "ctaUrl": "/demo",
+            "secondaryCta": "See pricing",
+            "secondaryCtaUrl": "/pricing"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "waitlist",
+            "heading": "Join the waitlist",
+            "variant": "split"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "static",
+            "logos": [
+              {
+                "name": "Replace this text"
+              },
+              {
+                "name": "Replace this text"
+              },
+              {
+                "name": "Replace this text"
+              }
+            ]
+          }
+        },
+        {
+          "type": "features",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "cards",
+            "columns": 3,
+            "features": [
+              {
+                "title": "Replace this text",
+                "description": "Replace this text."
+              },
+              {
+                "title": "Replace this text",
+                "description": "Replace this text."
+              },
+              {
+                "title": "Replace this text",
+                "description": "Replace this text."
+              }
+            ]
+          }
+        },
+        {
+          "type": "stats",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "simple",
+            "columns": 3,
+            "stats": [
+              {
+                "value": 0,
+                "label": "Replace this text"
+              },
+              {
+                "value": 0,
+                "label": "Replace this text"
+              },
+              {
+                "value": 0,
+                "label": "Replace this text"
+              }
+            ]
+          }
+        },
+        {
+          "type": "testimonials",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "grid",
+            "testimonials": [
+              {
+                "quote": "Replace this text.",
+                "name": "Replace this text",
+                "title": "Replace this text",
+                "company": "Replace this text"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Ready to see it?",
+            "subheadline": "<p>Replace this text.</p>",
+            "buttonText": "Book a demo",
+            "buttonUrl": "/demo"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pricing",
+            "body": "<p>Replace this text.</p>"
+          }
+        },
+        {
+          "type": "pricing",
+          "props": {
+            "heading": "Plans",
+            "variant": "cards",
+            "periods": [
+              {
+                "key": "month",
+                "label": "Monthly"
+              },
+              {
+                "key": "year",
+                "label": "Yearly",
+                "saving": "2 months free"
+              }
+            ],
+            "tiers": [
+              {
+                "name": "Starter",
+                "description": "Replace with your plans"
+              },
+              {
+                "name": "Growth",
+                "description": "Replace with your plans"
+              },
+              {
+                "name": "Scale",
+                "description": "Replace with your plans"
+              }
+            ],
+            "matrix": {
+              "heading": "Compare plans",
+              "rows": [
+                {
+                  "feature": "Replace this text",
+                  "values": [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ]
+                },
+                {
+                  "feature": "Replace this text",
+                  "values": [
+                    "no",
+                    "yes",
+                    "yes"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "faq",
+          "props": {
+            "heading": "Billing questions",
+            "variant": "accordion",
+            "faqs": [
+              {
+                "question": "Can I change plan later?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "How does yearly billing work?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "Which payment methods do you accept?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "Can I cancel at any time?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "Do you offer refunds?",
+                "answer": "<p>Replace this text.</p>"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Not sure which plan fits?",
+            "subheadline": "<p>Replace this text.</p>",
+            "buttonText": "Book a demo",
+            "buttonUrl": "/demo"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "demo",
+      "name": "Book a demo",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book a demo",
+            "body": "<p>Replace this text.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "demo",
+            "heading": "Tell us about your team",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "demo-schedule",
+      "name": "Pick a time",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pick a time",
+            "body": "<p>If the calendar does not show, we email you within one working day to find a time.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {
+            "title": "Pick a time",
+            "link": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "waitlist-thanks",
+      "name": "Thanks for joining",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "You are on the list",
+            "body": "<p>Replace this text. See what is new in the <a href=\"/changelog\">changelog</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Replace this text.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "contact",
+            "heading": "Send a message",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "security",
+      "name": "Security",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Security",
+            "body": "<h2>Data</h2><p>Replace this text.</p><h2>Access</h2><p>Replace this text.</p><h2>Reporting a problem</h2><p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "docs",
+      "name": "Docs",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Docs",
+            "body": "<p>Replace this text with where your documentation lives. Replace this page with a redirect or delete it before you apply a docs kit.</p>"
+          }
+        }
+      ]
+    }
+  ],
   "menus": [],
   "switches": {
     "homepage": "home"
