@@ -368,6 +368,16 @@
       "public": true
     },
     {
+      "method": "GET",
+      "path": "/certificate",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/account/name",
+      "public": true
+    },
+    {
       "method": "POST",
       "path": "/enrol",
       "public": true
