@@ -144,6 +144,22 @@ func TestCourseAdminAutoWithoutCoursesIsNotFound(t *testing.T) {
 	}
 }
 
+func TestCourseAdminAutoWithoutCoursesSyncsOnce(t *testing.T) {
+	a := newCourseAdmin(t, `{}`, false)
+	a.lists["course"] = nil
+	callCourse(t, "GET", "/admin/courses", asOwner, nil, "")
+	a.listed = nil
+	a.h.calls = nil
+	if code, _ := callCourse(t, "GET", "/admin/courses", asOwner, nil, ""); code != 404 || len(a.listed) != 0 {
+		t.Fatalf("%d listed %v", code, a.listed)
+	}
+	for _, c := range a.h.calls {
+		if c.sql != "" {
+			t.Fatalf("second open ran SQL %q", c.sql)
+		}
+	}
+}
+
 func TestCourseAdminOpenToggle(t *testing.T) {
 	newCourseAdmin(t, `{}`, true)
 	if code, _ := callCourse(t, "POST", "/admin/courses/{id}", asEditor, nil, `{"open":false}`); code != 200 {

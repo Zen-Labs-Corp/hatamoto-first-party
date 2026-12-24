@@ -76,9 +76,11 @@ func serveAdminCourses(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("admin: settings " + hostCode(err))
 		return unavailable()
 	}
-	if cfg.coursesMode() != "off" && (first(r.Query["refresh"]) == "1" || !coursesFlagSet()) {
+	if cfg.coursesMode() != "off" && (first(r.Query["refresh"]) == "1" || !coursesFlagSet() && !coursesChecked()) {
 		if err := courseSync(); err != nil {
 			logWarn("admin: course sync " + hostCode(err))
+		} else if err := callHost(sdk.FnKVSet, map[string]any{"key": coursesCheckedKey, "value": "1"}, nil); err != nil {
+			logWarn("admin: course check " + hostCode(err))
 		}
 	}
 	cfg, bad := coursesGuard()
@@ -98,6 +100,15 @@ func serveAdminCourses(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"ok": true, "enabled": true, "mode": cfg.coursesMode(), "stripe_ready": cfg.stripeReady(),
 		"mail": nl.provider(), "sender_set": nl.SenderEmail != "", "courses": rows,
 	})
+}
+
+// coursesChecked reports whether the first sync of the admin page has run, so
+// a site without courses pays for it once, not on every load.
+func coursesChecked() bool {
+	var kv struct {
+		Found bool `json:"found"`
+	}
+	return callHost(sdk.FnKVGet, map[string]any{"key": coursesCheckedKey}, &kv) == nil && kv.Found
 }
 
 // coursesFlagSet reports whether the courses_on flag exists: courseSync has

@@ -3,10 +3,11 @@ package main
 import "hatamoto.dev/sdk"
 
 const (
-	courseSchema = "course"
-	lessonSchema = "lesson"
-	enrolledTier = "enrolled"
-	coursesOnKey = "courses_on" // kv: "1" while course_map holds a published course, written only by courseSync
+	courseSchema      = "course"
+	lessonSchema      = "lesson"
+	enrolledTier      = "enrolled"
+	coursesCheckedKey = "courses_checked" // kv: set once the admin page has run its first course sync
+	coursesOnKey      = "courses_on"      // kv: "1" while course_map holds a published course, written only by courseSync
 )
 
 // courseOn reports whether course features run: off is false, on is true,
