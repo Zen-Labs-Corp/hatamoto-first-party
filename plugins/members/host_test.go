@@ -452,7 +452,7 @@ func (h *fakeHost) useModel() *model {
 		id, at := argInt(a, 0), argTime(a, 1)
 		n := 0
 		for _, c := range m.consents {
-			if c.MemberID == id && c.Kind == "signup" && c.How == "enrol" && !c.Confirmed {
+			if c.MemberID == id && c.Kind == "signup" && c.How == "enrol" && !c.Confirmed && !m.chosenAfter(c) {
 				c.Confirmed, c.ConfirmedAt = true, &at
 				n++
 			}
@@ -785,6 +785,15 @@ func (m *model) deleteMember(id int64) {
 			delete(m.memberSegs, k)
 		}
 	}
+}
+
+// chosenAfter reports a later prefs consent or unsubscribe event for the consent's member.
+func (m *model) chosenAfter(c *consentRow) bool {
+	return slices.ContainsFunc(m.consents, func(p *consentRow) bool {
+		return p.MemberID == c.MemberID && p.Kind == "prefs" && p.Created.After(c.Created)
+	}) || slices.ContainsFunc(m.events, func(e *eventRow) bool {
+		return e.MemberID == c.MemberID && e.Kind == "prefs" && e.Ref == "unsubscribe" && e.Created.After(c.Created)
+	})
 }
 
 // usePruneModel installs the retention deletes. The handlers apply the cutoff
