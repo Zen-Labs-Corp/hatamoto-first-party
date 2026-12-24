@@ -349,6 +349,11 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   SELECT 'gift_card_receipt', o.id, 'gift_card_receipt:' || o.id, $2::timestamptz, $2::timestamptz FROM o WHERE EXISTS (SELECT 1 FROM ga)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evPurchase + `', o.id, 1, '` + evPurchase + `-' || o.id || '-1', $2::timestamptz FROM o
+  ON CONFLICT (key) DO NOTHING
+  RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, CASE WHEN $3 = '' THEN 'system' ELSE 'stripe' END, 'payment',
     CASE WHEN $3 = '' THEN 'paid by gift card ' || o.giftcard_total ELSE 'paid ' || $4::bigint END FROM o
@@ -415,6 +420,11 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   UNION ALL
   SELECT 'gift_card_receipt', o.id, 'gift_card_receipt:' || o.id, $2::timestamptz, $2::timestamptz FROM o WHERE EXISTS (SELECT 1 FROM ga)
   ON CONFLICT (dedupe) DO NOTHING
+  RETURNING 1
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evPurchase + `', o.id, 1, '` + evPurchase + `-' || o.id || '-1', $2::timestamptz FROM o
+  ON CONFLICT (key) DO NOTHING
   RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
@@ -712,6 +722,7 @@ func sellOrder(p paidIn) (string, error) {
 	case res.Outcome == nil:
 		return outcomeNoop, nil
 	}
+	drainEvents(drainInline)
 	return *res.Outcome, nil
 }
 
@@ -722,6 +733,9 @@ func markPaidShort(p paidIn) (bool, error) {
 		Changed bool `json:"changed"`
 	}
 	err := dbJSON(paidShortSQL, &res, p.args(p.mailKinds(true))...)
+	if err == nil && res.Changed {
+		drainEvents(drainInline)
+	}
 	return res.Changed, err
 }
 
