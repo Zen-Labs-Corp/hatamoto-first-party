@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -130,6 +131,13 @@ func applyCourseCompleted(cs courseSession, orderID int64, at time.Time) (grantO
 	if o.Status != "open" {
 		out.Held, out.Granted = o.Status == "held", o.Status == "paid"
 		return out, nil
+	}
+	// Promo codes may lower the price, tax is added on top of it: the net
+	// amount may fall short of the order but never exceed it, and the
+	// currency must be the order's.
+	if net := cs.AmountTotal - cs.TotalDetails.AmountTax; !strings.EqualFold(cs.Currency, o.Currency) || net < 0 || net > o.Amount {
+		logWarn("courses: paid session does not match order " + strconv.FormatInt(orderID, 10))
+		return out, errNotOurs
 	}
 	cfg, err := loadSettings()
 	if err != nil {

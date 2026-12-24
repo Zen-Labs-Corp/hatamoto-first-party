@@ -315,6 +315,35 @@ func TestCourseWebhookRefundedOrderNeverGrants(t *testing.T) {
 	}
 }
 
+func TestCourseWebhookAmountMustMatchOrder(t *testing.T) {
+	body := courseEventBody(t, "checkout_completed")
+	for name, c := range map[string]struct {
+		from, to string
+		ok       bool
+	}{
+		"same":           {"", "", true},
+		"tax on top":     {`"amount_total":8900,"total_details":{"amount_tax":0}`, `"amount_total":10591,"total_details":{"amount_tax":1691}`, true},
+		"promo discount": {`"amount_total":8900`, `"amount_total":4450`, true},
+		"dearer price":   {`"amount_total":8900`, `"amount_total":9900`, false},
+		"other currency": {`"currency":"eur"`, `"currency":"usd"`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newOrderRig(t)
+			r.member(1, "ana@example.com", "active")
+			r.order(func(o *orderView) { o.MemberID = 1 })
+			b := body
+			if c.from != "" {
+				b = strings.Replace(b, c.from, c.to, 1)
+			}
+			status, _ := r.post(t, b)
+			granted := r.orders[1].Status == "paid" && r.enrolled[[2]int64{1, 4}] == "order"
+			if status != 200 || granted != c.ok {
+				t.Errorf("status %d granted %v want %v order %+v", status, granted, c.ok, r.orders[1])
+			}
+		})
+	}
+}
+
 func TestCourseWebhookIgnored(t *testing.T) {
 	// A payment session that is not a course order: the subscription path
 	// ignores it and no course SQL runs.
