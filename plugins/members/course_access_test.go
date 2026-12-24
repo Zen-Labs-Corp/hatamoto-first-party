@@ -278,8 +278,8 @@ func TestCourseOptions(t *testing.T) {
 			t.Fatalf("%+v", res)
 		}
 	})
-	t.Run("courses source answers no items", func(t *testing.T) {
-		setup(t, `{}`, true)
+	t.Run("courses source answers no items while courses are off", func(t *testing.T) {
+		setup(t, `{"courses_enabled":"off"}`, true)
 		res := optionsFor(t, sdk.BuilderDataQuery{ID: "c", Source: "ext.members.courses", Limit: 1000})["c"]
 		if res.Error != "" || len(res.Items) != 0 {
 			t.Fatalf("%+v", res)

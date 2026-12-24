@@ -18,12 +18,12 @@ const accessOptionsSource = "access_options"
 
 // builderData answers the access_options source: Members, Paid subscribers,
 // then one item per tier, then the course items while courses are on. The
-// courses source answers no items yet. A database error answers that request with Error set
+// courses source lists the published courses. A database error answers that request with Error set
 // (the editor then offers Public only); it never fails the whole call.
 func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 	for _, q := range r.Requests {
 		if q.Source == "ext.members."+coursesSource {
-			r.Results = append(r.Results, sdk.BuilderDataResult{ID: q.ID, Items: []sdk.BuilderDataItem{}})
+			r.Results = append(r.Results, coursesResult(q))
 			continue
 		}
 		if q.Source != "ext.members."+accessOptionsSource {
