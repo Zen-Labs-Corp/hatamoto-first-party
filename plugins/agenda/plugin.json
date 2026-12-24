@@ -27,6 +27,7 @@
       "func_speaker_sessions": 250,
       "func_session_info": 250,
       "render.page": 500,
+      "jsonld.enrich": 500,
       "entity.published": 5000,
       "entity.updated": 5000,
       "entity.deleted": 5000,
