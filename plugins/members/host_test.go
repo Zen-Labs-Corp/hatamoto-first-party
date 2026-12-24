@@ -595,6 +595,9 @@ func (h *fakeHost) useSavedModel(m *model) {
 			}
 		}
 		doc["consents"], doc["lists"], doc["labels"], doc["saved"], doc["events"] = consents, lists, labels, saved, events
+		for _, k := range []string{"enrolments", "progress", "orders", "certificates"} {
+			doc[k] = []any{}
+		}
 		return mustJSON(doc), 0, nil
 	}
 }

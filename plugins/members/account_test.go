@@ -233,9 +233,14 @@ func TestExportMe(t *testing.T) {
 	if doc["member"].(map[string]any)["email"] != "ada@example.com" || len(doc["saved"].([]any)) != 3 || len(doc["consents"].([]any)) != 1 {
 		t.Fatalf("doc %s", res.Body)
 	}
-	for _, key := range []string{"member", "consents", "lists", "labels", "saved", "events"} {
+	for _, key := range []string{"member", "consents", "lists", "labels", "saved", "events", "enrolments", "progress", "orders", "certificates"} {
 		if _, ok := doc[key]; !ok {
 			t.Errorf("no %q in the export", key)
+		}
+	}
+	for _, key := range []string{"enrolments", "progress", "orders", "certificates"} {
+		if rows, ok := doc[key].([]any); !ok || len(rows) != 0 {
+			t.Errorf("%q = %v, want an empty array", key, doc[key])
 		}
 	}
 	for _, bad := range []string{"bob@example.com", m.sessions[0].Hash, m.sessions[0].CSRF, m.tokens[0].Hash, "token_hash", "id_hash", "csrf"} {
@@ -245,6 +250,21 @@ func TestExportMe(t *testing.T) {
 	}
 	if res := do(sdkGet("/export/me", nil)); res.Status != 303 || loc(res) != "/signin?from=%2Faccount" {
 		t.Fatalf("no session: %d %q", res.Status, loc(res))
+	}
+}
+
+// The course rows of the export carry the member's certificate code but no
+// Stripe id and no order address.
+func TestExportMeCourseSQL(t *testing.T) {
+	for _, key := range []string{"'enrolments'", "'progress'", "'orders'", "'certificates'", "'code', x.code"} {
+		if !strings.Contains(sqlExportMe, key) {
+			t.Errorf("sqlExportMe lacks %s", key)
+		}
+	}
+	for _, bad := range []string{"stripe_", "payment_intent", "o.email", "o.name"} {
+		if strings.Contains(sqlExportMe, bad) {
+			t.Errorf("sqlExportMe reads %s", bad)
+		}
 	}
 }
 
