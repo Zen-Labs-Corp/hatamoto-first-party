@@ -120,3 +120,89 @@ Personal data. Every form keeps what it lists for 90 days with the visitor's IP 
 | `goal` | to prepare what to show in the demo | 90 days, IP off |
 | `message` | to answer the question asked | 90 days, IP off |
 | `source` | to know which page led to the demo request | 90 days, IP off |
+
+## 6. Pricing
+
+The kit uses core's `pricing` section. Every key below is a core property name; the kit adds none.
+
+| Key | Type | Owner | Notes |
+|---|---|---|---|
+| `heading` | string | core | section heading |
+| `subheading` | string | core | |
+| `variant` | `cards` or `table` | core | the kit uses `cards` |
+| `periods` | array of 2 or 3 `{key, label, saving}` | core | the period switch; the first entry is selected on load (D3) |
+| `key` | string | core | period key, inside `periods` |
+| `label` | string | core | period label, inside `periods` |
+| `saving` | string | core | optional note on a period, inside `periods` |
+| `tiers` | array of tiers | core | |
+| `name` | string | core | tier name |
+| `description` | string | core | tier description |
+| `price` | string | core | empty means custom; also the price inside `prices` |
+| `currency` | string | core | a symbol |
+| `billingPeriod` | string | core | label used when `periods` is absent |
+| `prices` | array of `{period, price, note}` | core | one entry per period, inside a tier |
+| `period` | string | core | a `periods[].key`, inside `prices` |
+| `note` | string | core | small text under a price, inside `prices` |
+| `features` | array of `{text, included, tooltip}` | core | tier feature list |
+| `text` | string | core | feature text |
+| `included` | boolean | core | feature ticked or not |
+| `tooltip` | string | core | feature hint |
+| `ctaText` | string | core | tier button label |
+| `ctaLink` | string | core | tier button link |
+| `isPopular` | boolean | core | highlights the tier |
+| `badgeText` | string | core | badge on the tier |
+| `matrix` | object `{heading, rows}` | core | plan comparison table |
+| `rows` | array of `{feature, values, group}` | core | inside `matrix` |
+| `feature` | string | core | row label, inside `rows` |
+| `values` | array of strings | core | one entry per tier, inside `rows` |
+| `group` | string | core | optional row group title, inside `rows` |
+
+Kit data:
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| period 1 | `month`, "Monthly" | saas-kit | selected on load |
+| period 2 | `year`, "Yearly", saving "2 months free" | saas-kit | |
+| plan names | Starter, Growth, Scale | saas-kit | the kit page shows names without amounts; the seed holds prices |
+| `matrix.heading` | "Compare plans" | saas-kit | |
+| `values` | one entry per tier: text, `yes` or `no` | saas-kit | |
+
+## 7. Feed
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| `settings.feed` | `true` on `update` | saas-kit | needs `archive_path` |
+| RSS | `/changelog/feed.xml` | core | |
+| Atom | `/changelog/atom.xml` | core | |
+| feed title | "<site name>: Changelog" | core | |
+| alternate links | on the archive and on entries | core | core prints them |
+| footer item | "Changelog RSS" `/changelog/feed.xml` | saas-kit | |
+
+## 8. Pages
+
+Eleven pages, in creation order. Forms are created before pages.
+
+| Slug | Path | Blocks | Owner | Notes |
+|---|---|---|---|---|
+| `home` | `/` | `hero`, `contact_form`, `logo_strip`, `features`, `stats`, `testimonials`, `cta` | saas-kit | homepage; the `contact_form` band is `form_slug` `waitlist`, `variant` `split` |
+| `pricing` | `/pricing` | `content`, `pricing`, `faq`, `cta` | saas-kit | plan names without prices; faq answers billing questions |
+| `demo` | `/demo` | `content`, `contact_form` | saas-kit | `form_slug` `demo` |
+| `demo-schedule` | `/demo-schedule` | `content`, `appointments` | saas-kit | `link` empty, so the plugin setting is used; content "Pick a time" and the fallback text "If the calendar does not show, we email you within one working day to find a time" |
+| `waitlist-thanks` | `/waitlist-thanks` | `content` | saas-kit | links to `/changelog` |
+| `contact` | `/contact` | `content`, `contact_form` | saas-kit | `form_slug` `contact` |
+| `about` | `/about` | `content` | saas-kit | |
+| `security` | `/security` | `content` | saas-kit | headings only, no claims |
+| `terms` | `/terms` | `content` | saas-kit | |
+| `privacy` | `/privacy` | `content` | saas-kit | |
+| `docs` | `/docs` | `content` | saas-kit | says where the documentation lives; the owner replaces it with a redirect or deletes it before a docs kit |
+
+All placeholder text says "Replace this text".
+
+## 9. Menus
+
+| Name | Items (label -> path) | Owner |
+|---|---|---|
+| `header` (6) | Product `/features`, Customers `/customers`, Pricing `/pricing`, Changelog `/changelog`, Docs `/docs`, Book a demo `/demo` | saas-kit |
+| `footer` (11) | Features `/features`, Pricing `/pricing`, Changelog `/changelog`, Customers `/customers`, Blog `/blog`, Docs `/docs`, Security `/security`, Contact `/contact`, Terms `/terms`, Privacy `/privacy`, Changelog RSS `/changelog/feed.xml` | saas-kit |
+
+Menu locations are `header` and `footer`. "Book a demo" is a plain item.
