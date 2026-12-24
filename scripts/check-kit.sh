@@ -3,7 +3,7 @@
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
 # optional <slug>.settings.json, a kit's own contract/<slug>.json, kits/courses: the members course contract), block types, repeated page titles, page and menu
-# targets (a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# targets (a public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -131,7 +131,7 @@ done | jq -cs .)
 # also carry their contract sources as flat files, kits/tours carries contract/tour.json and contract/guide.json, and
 # kits/clinic carries contract/condition.json, which `kit pack` leaves out; kits/photo carries CONTRACT.md and
 # contract/<slug>.json, which `kit pack` leaves out; kits/saas carries CONTRACT.md, contract/<slug>.json and
-# contract/forms.json, which `kit pack` leaves out)
+# contract/forms.json, and kits/band carries CONTRACT.md, contract/release.json and contract/video.json, which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
@@ -141,6 +141,7 @@ case $name in
   clinic) allow="$allow|contract/condition\.json|check-contract\.sh" ;;
   photo) allow="$allow|CONTRACT\.md|contract/project\.json|contract/package\.json" ;;
   saas) allow="$allow|CONTRACT\.md|contract/feature\.json|contract/customer\.json|contract/update\.json|contract/forms\.json" ;;
+  band) allow="$allow|CONTRACT\.md|contract/release\.json|contract/video\.json" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')
@@ -224,9 +225,9 @@ for p in "${plugs[@]}"; do
   bad_diff=$(jq -nc --argjson w "$want" --argjson h "$have" --argjson c "$core_attrs" '{extra: ($h - $w), missing: (($w - $h) - $c)}')
   jq -e '.extra == [] and .missing == []' <<<"$bad_diff" >/dev/null || probs+="$p: kit schema $s fields $have, plugin entity_fields $want (only core attribute keys may be missing from the schema)"$'\n'
 done
-# contract/<slug>.json in the kit folder (kits/photo and kits/saas): the contract source the kit inlines verbatim (whole entry:
+# contract/<slug>.json in the kit folder (kits/photo, kits/saas and kits/band): the contract source the kit inlines verbatim (whole entry:
 # slug, name, settings, schema); contract/forms.json is the kit forms array, verbatim. The folder is named contract/, not schemas/: core's kit pack refuses a schemas/ directory.
-case $name in photo|saas)
+case $name in photo|saas|band)
   for f in "$dir"/contract/*.json; do
     [ -f "$f" ] || continue
     s=$(basename "$f" .json)
@@ -329,6 +330,8 @@ report headings "$probs" "no content headline repeats a page title its layout pr
 omit_paths=""
 case $name in
   courses) omit_paths="members:/subscribe" ;;
+  # band: no courses, so no enrol page (members /enrol is the course enrol page)
+  band) omit_paths="members:/enrol" ;;
 esac
 probs=""
 for p in "${plugs[@]}"; do
@@ -371,12 +374,14 @@ probs=$(jq -r '
 report comments "$probs" "comment settings in range"
 
 # 8. menu targets: a kit page, a kit plugin page path or a path prefix of one,
+#    a public GET route without {params} of a kit plugin (/p/<plugin><path>),
 #    a kit content type archive, the RSS/Atom feed (<archive>/feed.xml, /atom.xml) of a kit content type with
 #    settings.feed true, or a path core serves itself; on a url starting with /
 #    a #fragment is ignored (it points into the page), so /#x is the homepage
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
-  paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_paths // [])' <<<"$paths")
+  paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" --arg p "$p" '. + ($m[0].page_paths // [])
+    + [$m[0].routes[]? | objects | select(.method == "GET" and .public == true and ((.path // "") | type == "string") and (.path | contains("{") | not)) | "/p/" + $p + .path]' <<<"$paths")
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
@@ -385,11 +390,11 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
   | ($u0 | if type == "string" then (if startswith("/") then sub("#.*$"; "") else . end) else tostring end) as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-  | "menu \($m): \($u0) is no kit page, plugin page path or prefix, content type archive, feed or core path"' "$k")
-report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a content type archive, a feed or a core path"
+  | "menu \($m): \($u0) is no kit page, plugin page path, public plugin route or prefix, content type archive, feed or core path"' "$k")
+report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a public plugin route, a content type archive, a feed or a core path"
 
 # 8b. forms: a form a page names ([form slug="x"] in a block prop, or a contact_form block
-#     form_slug) is one of the kit forms[], and a form success_redirect_url is a path step 8 accepts
+#     form_slug) is one of the kit forms[], and a form success_redirect_url is a path step 8 accepts (a public plugin route too)
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
   known_paths($core) as $pages
   | [.forms[]? | objects | .slug? | strings] as $fs

@@ -6,6 +6,7 @@
 # Dealer, directory and jobs cases: the contract files pass only in a kit of that name.
 # Feed cases: <archive_path>/feed.xml and /atom.xml of a type with settings.feed true are menu and redirect targets.
 # Saas cases: contract/<slug>.json and contract/forms.json (the kit forms array) must equal the kit's entries.
+# Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -114,6 +115,12 @@ fixture; mutate '.schemas[0].settings.comments.policy.max_depth = 1.5'; expect_f
 fixture; mutate '.schemas[0].settings.comments.order = ""'; (cd "$r" && scripts/check-kit.sh kits/hn >/dev/null) && echo "ok   empty comment order passes" || { echo "FAIL empty comment order was refused"; fails=$((fails + 1)); }
 fixture; mutate '.menus[0].items[0].url = "/nowhere"'; expect_fail "menu target" 'FAIL  menu targets'
 fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; passes "menu to a core path passes"
+fixture; mutate '.menus[0].items[0].url = "/p/hn/rss"'; passes "menu to a public GET route of a kit plugin passes"
+fixture; mutate '.menus[0].items[0].url = "/p/hn/rss#x"'; passes "menu to a public plugin route with a fragment passes"
+fixture; mutate '.menus[0].items[0].url = "/p/hn/api/feed/{name}"'; expect_fail "menu to a plugin route with params" 'FAIL  menu targets'
+fixture; mutate '.menus[0].items[0].url = "/p/hn/admin/queue"'; expect_fail "menu to a non-public plugin route" 'FAIL  menu targets'
+fixture; mutate '.menus[0].items[0].url = "/p/hn/login"'; expect_fail "menu to a POST plugin route" 'FAIL  menu targets'
+fixture; mutate '.menus[0].items[0].url = "/p/other/rss"'; expect_fail "menu to a route of a plugin outside the kit" 'FAIL  menu targets'
 fixture; mutate '.menus[0].items[0].url = "/#top"'; passes "menu to a fragment of the homepage passes"
 fixture; mutate '.menus[0].items[0].url = "/nowhere#x"'; expect_fail "menu fragment of no page" 'FAIL  menu targets'
 fixture; mutate '.menus[0].items[0].url = "#x"'; expect_fail "menu bare fragment" 'FAIL'
@@ -322,7 +329,20 @@ saasfix; jq '.forms[0].name = "X"' "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp
 saasfix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/saas/kit.json"; saasparity "saas schema drift" 'kit schema feature differs'
 saasfix; touch "$r/kits/saas/contract/other.json"; saasparity "saas contract file without a kit schema" 'kit has no schema other'
 saasfix; touch "$r/kits/saas/contract/notes.txt"; saasparity "saas unexpected contract file" 'FAIL  files'
-fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo and saas" 'FAIL  files'
+
+# kits/band: contract/<slug>.json equals the kit schema entry
+bandfix() { fixture; mv "$r/kits/hn" "$r/kits/band"; jq "$fm | .name = \"band\" | .schemas += [.schemas[0] | .slug = \"release\" | .name = \"Releases\"]" "$r/kits/band/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/band/kit.json"
+  mkdir "$r/kits/band/contract"; jq '.schemas[1]' "$r/kits/band/kit.json" >"$r/kits/band/contract/release.json"; touch "$r/kits/band/CONTRACT.md"; }
+bandparity() { # <label> <regex>: the band fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/band 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+bandfix; bandparity "band contract files are allowed" '^ok    files'
+bandfix; bandparity "band contract file equals pass schema parity" '^ok    schema parity'
+bandfix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/band/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/band/kit.json"; bandparity "band schema drift" 'kit schema release differs'
+bandfix; touch "$r/kits/band/contract/notes.txt"; bandparity "band unexpected contract file" 'FAIL  files'
+fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo, saas and band" 'FAIL  files'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"

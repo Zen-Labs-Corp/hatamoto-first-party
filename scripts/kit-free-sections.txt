@@ -17,3 +17,5 @@ table-booking tb_enquire_button
 quotes quotes_coverage
 # patient-intake: CONTRACT.md section 13, a link button to /p/patient-intake/start; renders without render.page
 patient-intake intake_cta
+# members: members_signup is a static form posting to /p/members/signup (no render.page)
+members members_signup

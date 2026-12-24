@@ -76,6 +76,18 @@ koi-no-yokan process_steps
 koi-no-yokan faq
 koi-no-yokan cta
 
+# koi-no-yokan 0.2 (band, its CONTRACT section 6): band section types; props as listed there
+koi-no-yokan release_hero
+koi-no-yokan release_grid
+koi-no-yokan listen_buttons
+koi-no-yokan show_list
+koi-no-yokan video_grid
+koi-no-yokan press_bio
+koi-no-yokan press_photos
+koi-no-yokan press_contacts
+koi-no-yokan link_list
+koi-no-yokan social_row
+
 # murasaki 0.4 (agency kit): the agency kit uses core's default-theme hero,
 # entry_list, features, testimonials, cta, stats, team, process_steps, contact_info and contact_form, which
 # every theme reaches through the lookup chain (murasaki overrides hero and features with the same props). Props: hero: eyebrow, headline, subheadline, primaryCta, ctaUrl,
