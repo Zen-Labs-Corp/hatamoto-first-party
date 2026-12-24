@@ -4,7 +4,7 @@ Sets a site up for a band or solo artist: releases with players and listen links
 ticket status, videos, a press kit, merch links, a booking form and your own mailing list. It
 installs `event-calendar`, `members`, `payment-links`, `social-feeds`, `downloads`, `share-buttons`
 and `popups`, the `koi-no-yokan` theme, two content types, one form, 16 pages and a header and a
-footer menu. It needs a Hatamoto with `kit.forms` (core v1.5.6 or newer, `sdk ^0.32`) and
+footer menu. It needs a Hatamoto with `kit.forms` (core v1.5.5 or newer, `sdk ^0.33`) and
 `koi-no-yokan` 0.2 or newer, the version with the band layouts.
 Plugin details: [event-calendar](../../plugins/event-calendar/README.md),
 [members](../../plugins/members/README.md),

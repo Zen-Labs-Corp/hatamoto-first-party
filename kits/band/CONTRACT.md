@@ -134,7 +134,7 @@ Styled, not defined: event-calendar items and the chips (section 7 of `plugins/e
 | Name | Value | Owner |
 |---|---|---|
 | `kit` | `band` | band-kit |
-| `sdk` | `^0.32` | band-kit |
+| `sdk` | `^0.33` | band-kit |
 | `requires` | `kit.forms` | band-kit |
 | plugins (7) | `event-calendar` `^0.9`, `members` `^0.1`, `payment-links` `^0.1`, `social-feeds` `^0.1`, `downloads` `^0.1`, `share-buttons` `^0.1`, `popups` `^0.1`; grant all | band-kit |
 | `switches.homepage` | `home` | band-kit |

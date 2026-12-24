@@ -2,7 +2,7 @@
   "name": "band",
   "version": "0.1.0",
   "kit": 1,
-  "sdk": "^0.32",
+  "sdk": "^0.33",
   "title": "Band",
   "description": "A band or solo artist site: releases with players and listen links, tour dates with ticket status, videos, a press kit, merch links and your own mailing list.",
   "requires": [
