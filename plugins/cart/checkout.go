@@ -622,8 +622,13 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 			promo = false
 		}
 	}
-	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate, coupon, promo), sessionKey(o.Token, attempt), dl)
+	customer := stripeCustomerFor(f, o, dl)
+	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate, coupon, promo, customer), sessionKey(o.Token, attempt), dl)
 	if err != nil {
+		if customer != "" && errors.Is(err, errProviderRefused) {
+			// The customer may be gone at Stripe: forget it, the next attempt makes a new one.
+			_ = dbExec(sqlDropStripeCustomer, o.Subject, stripeLive(f), customer)
+		}
 		return "", err
 	}
 	if !checkoutURLOK(pageURL) {
