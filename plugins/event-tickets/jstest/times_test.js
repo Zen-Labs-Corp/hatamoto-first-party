@@ -60,6 +60,7 @@ assert.equal(times.flagText({ flag: "" }), "");
 (async () => {
   // open() renders one row per entry and a cell per time
   const calls = [];
+  let extra = {};
   const board = {
     from: "2027-04-05", window_days: 180,
     days: ["Mon 5", "Tue 6", "Wed 7", "Thu 8", "Fri 9", "Sat 10", "Sun 11"].map((label, i) => ({ date: `2027-04-${String(5 + i).padStart(2, "0")}`, label })),
@@ -71,7 +72,7 @@ assert.equal(times.flagText({ flag: "" }), "");
   };
   times.init({
     el, say() {}, confirmButton() {}, editEntry() {}, openGuests() {}, isOwner: () => true,
-    api: async (method, path, body, query) => { calls.push({ method, path, query }); return { ...board, from: query.from }; },
+    api: async (method, path, body, query) => { calls.push({ method, path, query }); return { ...board, ...extra, from: query.from }; },
   });
   await times.open();
   assert.deepEqual([calls[0].method, calls[0].path, calls[0].query.entry], ["GET", "/admin/times", ""]);
@@ -86,6 +87,16 @@ assert.equal(times.flagText({ flag: "" }), "");
   assert.match(text(row), /below min/);
   assert.match(text(els["#tm-rows"].children[1]), /cancelled · 1 left/);
   assert.match(els["#tm-foot"].textContent, /180 days ahead/);
+
+  // the keys notice shows only while client.key is known to be missing
+  assert.equal(els["#tm-keys"].hidden, true, "no hold_keys answer: hidden");
+  extra = { hold_keys: false };
+  await times.open();
+  assert.equal(els["#tm-keys"].hidden, false);
+  extra = { hold_keys: true };
+  await times.open();
+  assert.equal(els["#tm-keys"].hidden, true);
+  extra = {};
 
   // the week buttons reload the board
   const first = calls[0].query.from;

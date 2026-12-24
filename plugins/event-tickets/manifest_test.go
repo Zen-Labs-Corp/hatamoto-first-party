@@ -85,7 +85,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "event-tickets" || m.Version != "0.7.3" {
+	if m.Name != "event-tickets" || m.Version != "0.7.4" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 
@@ -207,8 +207,8 @@ func TestManifest(t *testing.T) {
 	}
 
 	p := m.Settings.Properties
-	if len(p) != 28 {
-		t.Errorf("%d settings, want 28", len(p))
+	if len(p) != 30 {
+		t.Errorf("%d settings, want 30", len(p))
 	}
 	// a pattern its own default fails would block saving any other setting
 	for k, c := range p {
@@ -242,6 +242,8 @@ func TestManifest(t *testing.T) {
 		"client_hold_places":  {8, 1, 1000},
 		"network_holds":       {6, 1, 100},
 		"network_hold_places": {24, 1, 10000},
+		"slot_holds":          {2, 1, 50},
+		"site_holds":          {12, 1, 1000},
 	} {
 		if c := p[key]; c.Type != "integer" || c.Default != want[0] || c.Min == nil || *c.Min != int(want[1]) || c.Max == nil || *c.Max != int(want[2]) {
 			t.Errorf("%s = %+v", key, c)

@@ -117,3 +117,24 @@ func TestClientHoldSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestCoarseHoldSettings(t *testing.T) {
+	for name, c := range map[string]struct {
+		raw  string
+		want [2]int
+	}{
+		"unset":    {`{}`, [2]int{2, 12}},
+		"in range": {`{"slot_holds":3,"site_holds":40}`, [2]int{3, 40}},
+		"minimum":  {`{"slot_holds":1,"site_holds":1}`, [2]int{1, 1}},
+		"maximum":  {`{"slot_holds":50,"site_holds":1000}`, [2]int{50, 1000}},
+		"zero":     {`{"slot_holds":0,"site_holds":0}`, [2]int{2, 12}},
+		"negative": {`{"slot_holds":-1,"site_holds":-1}`, [2]int{2, 12}},
+		"over":     {`{"slot_holds":51,"site_holds":1001}`, [2]int{2, 12}},
+	} {
+		fakeSettings(t, c.raw, nil)
+		s := loadSettings()
+		if got := [2]int{s.slotHolds(), s.siteHolds()}; got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}

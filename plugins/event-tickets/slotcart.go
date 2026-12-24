@@ -273,7 +273,8 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	if q.Total == 0 {
 		provider = "none"
 	}
-	res, capped, err := holdSlotForClient(clientLimits(g, s), holdIn{
+	limits, coarse := holdLimits(g, s, b.Slot)
+	res, capped, err := holdSlotForClient(limits, holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
 		Q: q, Codes: codes, Provider: provider, PayCode: payCode, SlotID: b.Slot, WindowDays: s.slotWindow(), HoldMinutes: s.holdMinutes(),
 	}, places)
@@ -281,6 +282,9 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 		return failReply(http.StatusServiceUnavailable, laterError)
 	}
 	if capped {
+		if coarse {
+			return tooBusy()
+		}
 		return tooManyClientHolds()
 	}
 	if res.OrderID == nil {

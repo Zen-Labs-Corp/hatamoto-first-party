@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -13,11 +14,13 @@ type timesHost struct {
 	times   string // answer of the board times read
 	detail  string // answer of the detail read
 	weekly  string
+	perms   string // answer of the permissions read; empty = the host fails
 	calls   []call
 }
 
 func newTimesHost(t *testing.T) *timesHost {
-	h := &timesHost{entries: `["e1"]`, times: `[]`, detail: `null`, weekly: `[]`}
+	h := &timesHost{entries: `["e1"]`, times: `[]`, detail: `null`, weekly: `[]`,
+		perms: `{"granted":["client.key"],"requested":["client.key"]}`}
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		sql, _ := a["sql"].(string)
@@ -32,6 +35,11 @@ func newTimesHost(t *testing.T) *timesHost {
 				return &sdk.HostError{Code: sdk.ErrNotFound}
 			}
 			return jsonInto(`{"id":"e1","schema_slug":"page","name":"Harbour walk","status":"published","url":"https://example.org/harbour"}`, out)
+		case fn == "permissions":
+			if h.perms == "" {
+				return errors.New("down")
+			}
+			return jsonInto(h.perms, out)
 		case sql == boardEntriesSQL:
 			return cell(h.entries)
 		case sql == boardTimesSQL:
@@ -348,5 +356,22 @@ func TestAddTimeRefusals(t *testing.T) {
 	}
 	if code, _ := post(t, "/admin/times", "", nil, body); code != 403 {
 		t.Errorf("no user: %d", code)
+	}
+}
+
+func TestBoardHoldKeys(t *testing.T) {
+	for name, c := range map[string]struct {
+		perms string
+		want  bool
+	}{
+		"granted":     {`{"granted":["client.key"],"requested":["client.key"]}`, true},
+		"not granted": {`{"granted":["db"],"requested":["db","client.key"]}`, false},
+		"host error":  {``, true},
+	} {
+		h := newTimesHost(t)
+		h.perms = c.perms
+		if got := boardGet(t, "2030-06-03")["hold_keys"]; got != c.want {
+			t.Errorf("%s: hold_keys %v, want %v", name, got, c.want)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 {
   "name": "event-tickets",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "sdk": "^0.36",
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island", "client.key"],
@@ -235,6 +235,8 @@
       "client_hold_places": {"type": "integer", "title": "Held places per visitor", "description": "How many places one visitor's connection may hold in unpaid bookings of times. A first booking is never refused for its size.", "default": 8, "minimum": 1, "maximum": 1000},
       "network_holds": {"type": "integer", "title": "Open bookings per network", "description": "The same for all visitors of one network together (an office or hotel shares one).", "default": 6, "minimum": 1, "maximum": 100},
       "network_hold_places": {"type": "integer", "title": "Held places per network", "description": "Places all visitors of one network may hold in unpaid bookings of times.", "default": 24, "minimum": 1, "maximum": 10000},
+      "slot_holds": {"type": "integer", "title": "Open bookings per time without visitor keys", "description": "How many unpaid bookings one time may have open at once while the Pseudonymous visitor keys permission is not granted.", "default": 2, "minimum": 1, "maximum": 50},
+      "site_holds": {"type": "integer", "title": "Open bookings on the site without visitor keys", "description": "How many unpaid bookings of times all visitors together may have open at once while the Pseudonymous visitor keys permission is not granted. When it is reached every guest is asked to try again in a few minutes.", "default": 12, "minimum": 1, "maximum": 1000},
       "alert_email": {"type": "string", "title": "Below-minimum alert address", "description": "Gets one mail per time when fewer places than the schedule's minimum are taken at its decision time. Empty sends none.", "default": "", "maxLength": 254},
       "review_url": {"type": "string", "title": "Review link", "description": "An https address added as a Leave a review link to the thank-you mail of a booked time. Empty adds none.", "default": "", "maxLength": 300, "pattern": "^$|^https://[^\\s]+$"},
       "cancel_hours": {"type": "integer", "title": "Online change window (hours)", "description": "Guests can cancel or move a booking from the link in the confirmation until this many hours before the start. Empty means they cannot change a booking online.", "minimum": 0, "maximum": 999},

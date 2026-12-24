@@ -538,13 +538,64 @@ func TestSlotCheckoutGivesTheClaimBackWhenTheTimeIsFull(t *testing.T) {
 	}
 }
 
-func TestSlotCheckoutWithoutKeysIsUnchanged(t *testing.T) {
+func TestSlotCheckoutWithoutKeysClaimsTheCoarseLimits(t *testing.T) {
 	h := slotPayHost(t)
 	if code, m := h.checkout(t, slotCheckoutFields(nil)); code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}
+	claims := h.with("INSERT INTO hold_clients")
+	if len(claims) != 2 {
+		t.Fatalf("%d claims, want 2", len(claims))
+	}
+	for i, holds := range []int{2, 12} {
+		if c := claims[i]; !same(c.args[0], "net") || !same(c.args[5], holds) || !same(c.args[6], coarsePlaces) {
+			t.Errorf("claim %d args %v, want kind net, %d holds, no places limit", i, c.args, holds)
+		}
+	}
+	var order []string
+	for _, c := range h.calls {
+		switch {
+		case strings.Contains(c.sql, "INSERT INTO hold_clients"):
+			order = append(order, "claim")
+		case strings.Contains(c.sql, "INSERT INTO orders"):
+			order = append(order, "hold")
+		}
+	}
+	if strings.Join(order, ",") != "claim,claim,hold" {
+		t.Errorf("order of statements: %v", order)
+	}
+}
+
+func TestSlotCheckoutWithoutKeysOverTheCapIsBusy(t *testing.T) {
+	h := slotPayHost(t)
+	h.claim = 0
+	code, m := h.checkout(t, slotCheckoutFields(nil))
+	if code != 429 || m["error"] != "busy" || m["message"] != busyText {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a refused checkout held places or called a provider")
+	}
+}
+
+func TestSlotCheckoutCoarseClaimGivenBackWhenFull(t *testing.T) {
+	h := slotPayHost(t)
+	h.hold = `{"order_id":null,"full":[],"changed":[],"coupon_gone":false,"slot_full":true}`
+	if code, m := h.checkout(t, slotCheckoutFields(nil)); code != 409 || m["error"] != "slot_full" {
+		t.Fatalf("%d %v", code, m)
+	}
+	if n := len(h.with("UPDATE hold_clients")); n != 2 {
+		t.Errorf("%d claims given back, want 2", n)
+	}
+}
+
+func TestCheckoutPlainEventWithoutKeysMakesNoClaims(t *testing.T) {
+	h := newPayHost(t)
+	if code, m := h.checkout(t, nil); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
 	if n := len(h.with("hold_clients")); n != 0 {
-		t.Errorf("%d hold_clients statements without keys", n)
+		t.Errorf("%d hold_clients statements on a plain event", n)
 	}
 }
 

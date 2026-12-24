@@ -77,6 +77,9 @@ type settings struct {
 	// Open unpaid holds of times per connection (client.key). 0 = default.
 	ClientHolds, ClientHoldPlaces, NetworkHolds, NetworkHoldPlaces int
 
+	// Open unpaid holds of times without visitor keys (no client.key). 0 = default.
+	SlotHolds, SiteHolds int
+
 	// Guest manage link. Declared in settings_schema.
 	CancelOn     bool   // cancel_hours is set: guests may cancel or move online
 	CancelHours  int    // 0 to 999; the window closes this many hours before the start
@@ -92,6 +95,9 @@ const (
 	defaultClientHoldPlaces  = 8
 	defaultNetworkHolds      = 6
 	defaultNetworkHoldPlaces = 24
+
+	defaultSlotHolds = 2
+	defaultSiteHolds = 12
 )
 
 func orDefault(v, d int) int {
@@ -111,6 +117,11 @@ func (s settings) networkHolds() int { return orDefault(s.NetworkHolds, defaultN
 func (s settings) networkHoldPlaces() int {
 	return orDefault(s.NetworkHoldPlaces, defaultNetworkHoldPlaces)
 }
+
+// slotHolds and siteHolds are the coarse limits on open unpaid holds of times
+// per time and site-wide, used while visitors carry no keys.
+func (s settings) slotHolds() int { return orDefault(s.SlotHolds, defaultSlotHolds) }
+func (s settings) siteHolds() int { return orDefault(s.SiteHolds, defaultSiteHolds) }
 
 // holdMinutes is how long a checkout holds places while the guest pays.
 func (s settings) holdMinutes() int {
@@ -186,6 +197,8 @@ func loadSettingsErr() (settings, error) {
 		ClientHoldPlaces    int    `json:"client_hold_places"`
 		NetworkHolds        int    `json:"network_holds"`
 		NetworkHoldPlaces   int    `json:"network_hold_places"`
+		SlotHolds           int    `json:"slot_holds"`
+		SiteHolds           int    `json:"site_holds"`
 		AlertEmail          string `json:"alert_email"`
 		ReviewURL           string `json:"review_url"`
 
@@ -259,6 +272,12 @@ func loadSettingsErr() (settings, error) {
 	}
 	if raw.NetworkHoldPlaces >= 1 && raw.NetworkHoldPlaces <= 10000 {
 		s.NetworkHoldPlaces = raw.NetworkHoldPlaces
+	}
+	if raw.SlotHolds >= 1 && raw.SlotHolds <= 50 {
+		s.SlotHolds = raw.SlotHolds
+	}
+	if raw.SiteHolds >= 1 && raw.SiteHolds <= 1000 {
+		s.SiteHolds = raw.SiteHolds
 	}
 	if e := strings.TrimSpace(raw.AlertEmail); validAlertEmail(e) {
 		s.AlertEmail = e

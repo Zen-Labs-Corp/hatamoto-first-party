@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strconv"
 
 	"hatamoto.dev/sdk"
 )
@@ -21,7 +22,8 @@ type clientLimit struct {
 }
 
 // clientLimits is one limit per key the host gave. Without the client.key
-// grant both keys are empty and nothing is limited.
+// grant both keys are empty and nothing is limited; holdLimits then uses the
+// coarse limits instead.
 func clientLimits(g guardedPost, s settings) []clientLimit {
 	var out []clientLimit
 	if g.Addr != "" {
@@ -31,6 +33,30 @@ func clientLimits(g guardedPost, s settings) []clientLimit {
 		out = append(out, clientLimit{"net", codeMAC(g.Key, "client-net", g.Net), s.networkHolds(), s.networkHoldPlaces()})
 	}
 	return out
+}
+
+// coarsePlaces is the places limit of a coarse limit: none, only open holds count.
+const coarsePlaces = 1<<31 - 1
+
+// coarseLimits is the limit without visitor keys (no client.key grant): open
+// holds per time and for the whole site, all clients together. The rows use
+// kind "net" (migration 008 allows addr and net only); the HMAC domains
+// hold-slot and hold-site keep them apart from real network hashes. The time
+// comes first: claimClient gives it back when the site limit refuses.
+func coarseLimits(key []byte, slotID int64, s settings) []clientLimit {
+	return []clientLimit{
+		{"net", codeMAC(key, "hold-slot", strconv.FormatInt(slotID, 10)), s.slotHolds(), coarsePlaces},
+		{"net", codeMAC(key, "hold-site", "all"), s.siteHolds(), coarsePlaces},
+	}
+}
+
+// holdLimits picks the limits of a slot checkout: the per-connection limits
+// when the host gave a key, the coarse ones otherwise (coarse is true).
+func holdLimits(g guardedPost, s settings, slotID int64) (limits []clientLimit, coarse bool) {
+	if g.Addr != "" || g.Net != "" {
+		return clientLimits(g, s), false
+	}
+	return coarseLimits(g.Key, slotID, s), true
 }
 
 // liveLease: the lease has not run out and its order (once visible) is still pending.
