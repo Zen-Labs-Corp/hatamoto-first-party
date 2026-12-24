@@ -15,6 +15,18 @@ func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 //go:wasmexport filter_builder_data
 func filterBuilderData() int32 { return guest.Run(sdk.BuilderData.Export()) }
 
+//go:wasmexport on_entity_updated
+func onEntityUpdatedExport() int32 { return guest.Run(sdk.EntityUpdated.Export()) }
+
+//go:wasmexport on_entity_published
+func onEntityPublishedExport() int32 { return guest.Run(sdk.EntityPublished.Export()) }
+
+//go:wasmexport on_entity_deleted
+func onEntityDeletedExport() int32 { return guest.Run(sdk.EntityDeleted.Export()) }
+
+//go:wasmexport on_cron_index
+func onCronIndexExport() int32 { return guest.Run(guest.CronExport("index")) }
+
 //go:wasmexport on_cron_mail
 func onCronMailExport() int32 { return guest.Run(guest.CronExport("mail")) }
 
