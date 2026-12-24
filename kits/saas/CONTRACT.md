@@ -12,6 +12,7 @@ The kit inlines `contract/feature.json`, `contract/customer.json` and `contract/
 - D2 Update kinds: the stored values are `new`, `improved` and `fixed`. The labels New, Improved and Fixed are the theme's display words; core has no key for enum labels.
 - D3 Period switch: the first entry of `periods` is the one selected on load. Core has no default-period key, so Yearly comes first only if the owner reorders the list.
 - D4 Changelog date: the date shown, sorted and fed is the entry's publish date. The `update` type has no date field.
+- D5 Kit sdk: ^0.35, the highest sdk the D1 plugin ranges need; a lower value lets an older core accept the kit and fail at the plugin install.
 
 ## 1. Kit
 
@@ -20,7 +21,7 @@ The kit inlines `contract/feature.json`, `contract/customer.json` and `contract/
 | `name` | `saas` | saas-kit | |
 | `title` | "SaaS product" | saas-kit | |
 | `kit` | `1` | saas-kit | |
-| `sdk` | `^0.32` | saas-kit | |
+| `sdk` | `^0.35` | saas-kit | the plugin floor: subscriber-sync and ads-conversions 0.2 declare sdk ^0.35 (D1, D5) |
 | `requires` | `kit.forms`, `schema.feed` | saas-kit | core feature names |
 | `description` | "A product site for a software company: feature pages, pricing with a monthly and yearly switch, a changelog with a feed, a waitlist and demo booking." | saas-kit | |
 | `switches.homepage` | `home` | saas-kit | owner tick |

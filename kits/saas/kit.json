@@ -1,0 +1,948 @@
+{
+  "name": "saas",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.35",
+  "title": "SaaS product",
+  "description": "A product site for a software company: feature pages, pricing with a monthly and yearly switch, a changelog with a feed, a waitlist and demo booking.",
+  "requires": [
+    "kit.forms",
+    "schema.feed"
+  ],
+  "plugins": [
+    {
+      "name": "appointments",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "crm-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "ads-conversions",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kyouka-suigetsu",
+      "range": "^0.1",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "feature",
+      "name": "Features",
+      "settings": {
+        "url_pattern": "/features/{slug}",
+        "archive_path": "/features",
+        "archive_title": "Features"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Feature",
+        "description": "One product feature: what it does and the problem it solves.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "maxLength": 200,
+            "x-hm-field": "plaintext"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "x-hm-field": "image"
+          },
+          "screenshot": {
+            "type": "string",
+            "title": "Screenshot",
+            "x-hm-field": "image"
+          },
+          "problem": {
+            "type": "string",
+            "title": "The problem it solves",
+            "maxLength": 300,
+            "x-hm-field": "plaintext"
+          },
+          "how_it_works": {
+            "type": "array",
+            "title": "How it works",
+            "description": "One step per line.",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "maxItems": 6,
+            "x-hm-field": "lines"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "x-hm-order": [
+          "summary",
+          "icon",
+          "screenshot",
+          "problem",
+          "how_it_works"
+        ]
+      }
+    },
+    {
+      "slug": "customer",
+      "name": "Customers",
+      "settings": {
+        "url_pattern": "/customers/{slug}",
+        "archive_path": "/customers",
+        "archive_title": "Customers"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Customer",
+        "description": "One customer story: who they are, a quote and the results.",
+        "properties": {
+          "company": {
+            "type": "string",
+            "title": "Company",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "logo": {
+            "type": "string",
+            "title": "Logo",
+            "x-hm-field": "image"
+          },
+          "industry": {
+            "type": "string",
+            "title": "Industry",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "team_size": {
+            "type": "string",
+            "title": "Team size",
+            "description": "For example 11-50 people",
+            "maxLength": 60,
+            "x-hm-field": "plaintext"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote",
+            "maxLength": 400,
+            "x-hm-field": "plaintext"
+          },
+          "quote_author": {
+            "type": "string",
+            "title": "Quote author",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "quote_role": {
+            "type": "string",
+            "title": "Quote author role",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "results": {
+            "type": "array",
+            "title": "Results",
+            "description": "One result per line, for example 40% fewer late invoices",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 3,
+            "x-hm-field": "lines"
+          }
+        },
+        "required": [
+          "company"
+        ],
+        "x-hm-order": [
+          "company",
+          "logo",
+          "industry",
+          "team_size",
+          "quote",
+          "quote_author",
+          "quote_role",
+          "results"
+        ]
+      }
+    },
+    {
+      "slug": "update",
+      "name": "Changelog",
+      "settings": {
+        "url_pattern": "/changelog/{slug}",
+        "archive_path": "/changelog",
+        "archive_title": "Changelog",
+        "archive_crumb_label": "Changelog",
+        "feed": true,
+        "schema_org_type": "Article"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Update",
+        "description": "One product update. The publish date is the changelog date.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "maxLength": 280,
+            "x-hm-field": "plaintext"
+          },
+          "kinds": {
+            "type": "array",
+            "title": "Kinds",
+            "items": {
+              "type": "string",
+              "enum": [
+                "new",
+                "improved",
+                "fixed"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "maxLength": 20,
+            "x-hm-field": "plaintext"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "feature": {
+            "type": "string",
+            "title": "Feature",
+            "description": "Slug of a feature entry, for example invoices",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "x-hm-order": [
+          "summary",
+          "kinds",
+          "version",
+          "image",
+          "feature"
+        ]
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "waitlist",
+      "name": "Waitlist",
+      "fields": [
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Work email",
+          "name": "email",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "role",
+          "type": "select",
+          "label": "I am a",
+          "name": "role",
+          "required": false,
+          "options": [
+            {
+              "label": "Freelancer",
+              "value": "Freelancer"
+            },
+            {
+              "label": "Founder",
+              "value": "Founder"
+            },
+            {
+              "label": "Finance team",
+              "value": "Finance team"
+            },
+            {
+              "label": "Developer",
+              "value": "Developer"
+            },
+            {
+              "label": "Other",
+              "value": "Other"
+            }
+          ],
+          "position": 1
+        },
+        {
+          "id": "product_news",
+          "type": "consent",
+          "label": "Also send me the monthly product letter",
+          "name": "product_news",
+          "required": false,
+          "link": "/privacy",
+          "position": 2
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Join the waitlist",
+        "success_redirect_url": "/waitlist-thanks",
+        "confirmation_email": false,
+        "store_submissions": true,
+        "retention_days": 90,
+        "no_ip": true,
+        "rate_limit_per_hour": 5
+      }
+    },
+    {
+      "slug": "demo",
+      "name": "Book a demo",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Work email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "company",
+          "type": "text",
+          "label": "Company",
+          "name": "company",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "team_size",
+          "type": "select",
+          "label": "Team size",
+          "name": "team_size",
+          "required": true,
+          "options": [
+            {
+              "label": "1-10",
+              "value": "1-10"
+            },
+            {
+              "label": "11-50",
+              "value": "11-50"
+            },
+            {
+              "label": "51-200",
+              "value": "51-200"
+            },
+            {
+              "label": "201-1000",
+              "value": "201-1000"
+            },
+            {
+              "label": "1000+",
+              "value": "1000+"
+            }
+          ],
+          "position": 3
+        },
+        {
+          "id": "goal",
+          "type": "textarea",
+          "label": "What should we look at?",
+          "name": "goal",
+          "required": false,
+          "validation": {
+            "max_length": 1000
+          },
+          "position": 4
+        },
+        {
+          "id": "product_news",
+          "type": "consent",
+          "label": "Send me product news",
+          "name": "product_news",
+          "required": false,
+          "link": "/privacy",
+          "position": 5
+        },
+        {
+          "id": "source",
+          "type": "hidden",
+          "label": "Source",
+          "name": "source",
+          "required": false,
+          "hidden": {
+            "source": "referrer"
+          },
+          "position": 6
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Pick a time",
+        "success_redirect_url": "/demo-schedule",
+        "notify_subject": "Demo request: {{company}}",
+        "notify_reply_to": "email",
+        "store_submissions": true,
+        "retention_days": 90,
+        "no_ip": true,
+        "rate_limit_per_hour": 5
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "topic",
+          "type": "select",
+          "label": "Topic",
+          "name": "topic",
+          "required": true,
+          "options": [
+            {
+              "label": "Sales",
+              "value": "Sales"
+            },
+            {
+              "label": "Support",
+              "value": "Support"
+            },
+            {
+              "label": "Partnerships",
+              "value": "Partnerships"
+            },
+            {
+              "label": "Press",
+              "value": "Press"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "validation": {
+            "max_length": 2000
+          },
+          "position": 3
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thanks, we will reply within one working day.",
+        "notify_reply_to": "email",
+        "store_submissions": true,
+        "retention_days": 90,
+        "no_ip": true,
+        "rate_limit_per_hour": 5
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "Replace this text",
+            "headline": "Replace this text",
+            "subheadline": "<p>Replace this text.</p>",
+            "primaryCta": "Book a demo",
+            "ctaUrl": "/demo",
+            "secondaryCta": "See pricing",
+            "secondaryCtaUrl": "/pricing"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "waitlist",
+            "heading": "Join the waitlist",
+            "variant": "split"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "static",
+            "logos": [
+              {
+                "name": "Replace this text"
+              },
+              {
+                "name": "Replace this text"
+              },
+              {
+                "name": "Replace this text"
+              }
+            ]
+          }
+        },
+        {
+          "type": "features",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "cards",
+            "columns": 3,
+            "features": [
+              {
+                "title": "Replace this text",
+                "description": "Replace this text."
+              },
+              {
+                "title": "Replace this text",
+                "description": "Replace this text."
+              },
+              {
+                "title": "Replace this text",
+                "description": "Replace this text."
+              }
+            ]
+          }
+        },
+        {
+          "type": "stats",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "simple",
+            "columns": 3,
+            "stats": [
+              {
+                "value": 0,
+                "label": "Replace this text"
+              },
+              {
+                "value": 0,
+                "label": "Replace this text"
+              },
+              {
+                "value": 0,
+                "label": "Replace this text"
+              }
+            ]
+          }
+        },
+        {
+          "type": "testimonials",
+          "props": {
+            "heading": "Replace this text",
+            "variant": "grid",
+            "testimonials": [
+              {
+                "quote": "Replace this text.",
+                "name": "Replace this text",
+                "title": "Replace this text",
+                "company": "Replace this text"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Ready to see it?",
+            "subheadline": "<p>Replace this text.</p>",
+            "buttonText": "Book a demo",
+            "buttonUrl": "/demo"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pricing",
+            "body": "<p>Replace this text.</p>"
+          }
+        },
+        {
+          "type": "pricing",
+          "props": {
+            "heading": "Plans",
+            "variant": "cards",
+            "periods": [
+              {
+                "key": "month",
+                "label": "Monthly"
+              },
+              {
+                "key": "year",
+                "label": "Yearly",
+                "saving": "2 months free"
+              }
+            ],
+            "tiers": [
+              {
+                "name": "Starter",
+                "description": "Replace with your plans"
+              },
+              {
+                "name": "Growth",
+                "description": "Replace with your plans"
+              },
+              {
+                "name": "Scale",
+                "description": "Replace with your plans"
+              }
+            ],
+            "matrix": {
+              "heading": "Compare plans",
+              "rows": [
+                {
+                  "feature": "Replace this text",
+                  "values": [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ]
+                },
+                {
+                  "feature": "Replace this text",
+                  "values": [
+                    "no",
+                    "yes",
+                    "yes"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "faq",
+          "props": {
+            "heading": "Billing questions",
+            "variant": "accordion",
+            "faqs": [
+              {
+                "question": "Can I change plan later?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "How does yearly billing work?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "Which payment methods do you accept?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "Can I cancel at any time?",
+                "answer": "<p>Replace this text.</p>"
+              },
+              {
+                "question": "Do you offer refunds?",
+                "answer": "<p>Replace this text.</p>"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Not sure which plan fits?",
+            "subheadline": "<p>Replace this text.</p>",
+            "buttonText": "Book a demo",
+            "buttonUrl": "/demo"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "demo",
+      "name": "Book a demo",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book a demo",
+            "body": "<p>Replace this text.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "demo",
+            "heading": "Tell us about your team",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "demo-schedule",
+      "name": "Pick a time",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pick a time",
+            "body": "<p>If the calendar does not show, we email you within one working day to find a time.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {
+            "title": "Pick a time",
+            "link": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "waitlist-thanks",
+      "name": "Thanks for joining",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "You are on the list",
+            "body": "<p>Replace this text. See what is new in the <a href=\"/changelog\">changelog</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Replace this text.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "contact",
+            "heading": "Send a message",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "security",
+      "name": "Security",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Security",
+            "body": "<h2>Data</h2><p>Replace this text.</p><h2>Access</h2><p>Replace this text.</p><h2>Reporting a problem</h2><p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "docs",
+      "name": "Docs",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Docs",
+            "body": "<p>Replace this text with where your documentation lives. Replace this page with a redirect or delete it before you apply a docs kit.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Product",
+          "url": "/features"
+        },
+        {
+          "label": "Customers",
+          "url": "/customers"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Changelog",
+          "url": "/changelog"
+        },
+        {
+          "label": "Docs",
+          "url": "/docs"
+        },
+        {
+          "label": "Book a demo",
+          "url": "/demo"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Features",
+          "url": "/features"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Changelog",
+          "url": "/changelog"
+        },
+        {
+          "label": "Customers",
+          "url": "/customers"
+        },
+        {
+          "label": "Blog",
+          "url": "/blog"
+        },
+        {
+          "label": "Docs",
+          "url": "/docs"
+        },
+        {
+          "label": "Security",
+          "url": "/security"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Changelog RSS",
+          "url": "/changelog/feed.xml"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
