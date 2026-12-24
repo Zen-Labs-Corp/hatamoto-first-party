@@ -93,7 +93,7 @@
             "type": "string",
             "title": "Price note",
             "description": "Shown beside the price, for example: by length.",
-            "maxLength": 300,
+            "maxLength": 120,
             "x-hm-field": "plaintext"
           },
           "aftercare": {

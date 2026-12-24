@@ -13,10 +13,10 @@ ok() { printf 'ok    %-4s %s\n' "$1" "$2"; }
 bad() { printf 'FAIL  %-4s %s\n' "$1" "${2//$'\n'/$'\n'            }"; fails=$((fails + 1)); }
 
 # K1: kit schemas are the plugin kit-schemas files (and the condition reference copy), same fields.
-# The kit alone bounds short plain-text fields (maxLength), so that key is ignored in this comparison.
+# The kit alone bounds the service summary and price note (maxLength); only those two keys are ignored here.
 p=""
 while read -r slug file; do
-  diff -q <(jq -S --arg s "$slug" '.schemas[]? | select(.slug == $s) | .schema | del(.properties[]?.maxLength)' "$kj") <(jq -S 'del(.properties[]?.maxLength)' "$file") >/dev/null || p+="schema $slug differs from $file"$'\n'
+  diff -q <(jq -S --arg s "$slug" '.schemas[]? | select(.slug == $s) | .schema | if $s == "service" then del(.properties.summary.maxLength, .properties.price_note.maxLength) else . end' "$kj") <(jq -S . "$file") >/dev/null || p+="schema $slug differs from $file"$'\n'
 done <<'EOF'
 service plugins/service-booking/kit-schemas/service.json
 team-member plugins/service-booking/kit-schemas/team-member.json

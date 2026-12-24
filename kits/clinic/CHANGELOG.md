@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-Summary and price note fields on treatments and conditions are plain text with a 300 character limit,
+Summary fields on treatments and conditions are plain text with a 300 character limit, and the treatment price note is limited to 120,
 so they edit in a plain box and the public pages no longer show literal tags. README: the "Needs a
 test visit" choice means the first visit or assessment, and the pasted link key is only checked by
 Test the link.
