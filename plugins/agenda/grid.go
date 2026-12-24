@@ -59,14 +59,15 @@ func buildGrid(rows []publicRow, s settings, day, track string) map[string]any {
 		roomList = append(roomList, map[string]any{"name": r.name})
 	}
 	return map[string]any{
-		"caption": caption,
-		"empty":   len(rows) == 0,
-		"capped":  false,
-		"days":    dayLinks(days, day, track),
-		"tracks":  trackLinks(trackNames, s, day, track),
-		"rooms":   roomList,
-		"rows":    grid,
-		"items":   items,
+		"caption":   caption,
+		"empty":     len(rows) == 0,
+		"capped":    false,
+		"day_empty": len(visible) == 0,
+		"days":      dayLinks(days, day, track),
+		"tracks":    trackLinks(trackNames, s, day, track),
+		"rooms":     roomList,
+		"rows":      grid,
+		"items":     items,
 	}
 }
 

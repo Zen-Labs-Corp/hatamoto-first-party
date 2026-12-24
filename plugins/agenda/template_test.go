@@ -399,3 +399,19 @@ func TestStyleHasNoFixedTextColours(t *testing.T) {
 		t.Errorf("fixed colour in style partial: %q", strings.TrimSpace(m))
 	}
 }
+
+// A track that has no session on the chosen day says so instead of printing a
+// table with headers and no rows.
+func TestAgendaGridDayEmptyMessage(t *testing.T) {
+	thu, fri := gsess("a", "Main", "Frontend", 570, 630), gsess("b", "Main", "Data", 570, 630)
+	fri.Day = "2026-06-04"
+	rows := []publicRow{thu, fri}
+	out := renderSection(t, "agenda_grid", buildGrid(rows, gridSettings(), "2026-06-03", "Data"))
+	if !strings.Contains(out, "No sessions in this selection.") || strings.Contains(out, "<table") || strings.Contains(out, "<ol") {
+		t.Errorf("empty day:\n%s", out)
+	}
+	out = renderSection(t, "agenda_grid", buildGrid(rows, gridSettings(), "2026-06-03", "Frontend"))
+	if strings.Contains(out, "No sessions in this selection.") || !strings.Contains(out, "<table") {
+		t.Errorf("day with sessions:\n%s", out)
+	}
+}
