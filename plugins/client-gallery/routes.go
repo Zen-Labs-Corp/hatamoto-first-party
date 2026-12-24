@@ -52,6 +52,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveOwnerPicksCSV(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries/{id}/picks/reopen":
 		return serveOwnerReopen(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries/{id}/invite":
+		return serveInvite(r), true
 	case get && r.Pattern == "/admin/folders":
 		return serveFolders(r), true
 	}
