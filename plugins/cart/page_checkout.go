@@ -49,7 +49,8 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		return backToCart(p, text)
 	}
 	// The page fails open: a discount read error shows the prices without it.
-	_ = cartDiscount(f, &b, id)
+	who := lazyVisitor()
+	_ = cartDiscount(f, &b, id, who)
 	zs, err := loadZones()
 	if err != nil {
 		return p
@@ -70,6 +71,9 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		"ticks_invalid": code == "ticks",
 		"test_mode":     f.testMode(),
 		"terms_path":    f.TermsPath,
+	}
+	if v := who(); v.identified() && v.Email != "" {
+		c["account_email"] = v.Email
 	}
 	digital := b.digitalOnly()
 	if !digital {

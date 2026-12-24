@@ -344,3 +344,39 @@ func TestPGRetentionAndEraseDeleteRecoveryRows(t *testing.T) {
 	}
 	assertGuardWords(t, sqlEraseRecovery)
 }
+
+// Retention clears the subject of an old order and drops the member's Stripe
+// customer mapping only when no live order of that member is left.
+func TestPGRetentionSubjectAndStripeCustomer(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"retention_years":6}`
+	old := seedOldOrder(t, e, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "7 years")
+	recent := seedOldOrder(t, e, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "1 year")
+	lone := seedOldOrder(t, e, "cccccccccccccccccccccccccccccccc", "7 years")
+	seed(t, e, `UPDATE orders SET subject = 'sub-kept' WHERE id IN ($1, $2)`, old, recent)
+	seed(t, e, `UPDATE orders SET subject = 'sub-gone' WHERE id = $1`, lone)
+	seed(t, e, `INSERT INTO stripe_customers (subject, live, customer_id, created_at) VALUES
+('sub-kept', false, 'cus_A', now()), ('sub-gone', false, 'cus_B', now())`)
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stripe_customers WHERE subject = 'sub-kept'`); n != 1 {
+		t.Errorf("the mapping of a member with a live order was deleted: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stripe_customers WHERE subject = 'sub-gone'`); n != 0 {
+		t.Errorf("the mapping of a member without a live order stayed: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id IN ($1, $2) AND subject = ''`, old, lone); n != 2 {
+		t.Errorf("anonymised orders with a subject: %d", 2-n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND subject = 'sub-kept'`, recent); n != 1 {
+		t.Error("a live order lost its subject")
+	}
+	// Run again: nothing changes.
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stripe_customers`); n != 1 {
+		t.Errorf("second run left %d mappings, want 1", n)
+	}
+}

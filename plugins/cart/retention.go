@@ -9,7 +9,8 @@ const (
 // of a due CTE (a statement's first part). It clears what identifies the buyer
 // and where the order went, the free text of a withdrawal, the tracking link of
 // each parcel, the text of staff notes and the tags (staff type the buyer's name
-// there), the email typed at checkout and the email hash of a once-per-email
+// there), the member's access subject (and its Stripe customer mapping, unless the member still
+// has an order that is not anonymised), the email typed at checkout and the email hash of a once-per-email
 // discount use (the use row stays: it keeps counting), the recipient address
 // and the message of the gift cards the orders sold (the card rows and their
 // moves stay: they are the ledger), and it deletes (not anonymises) the
@@ -32,13 +33,21 @@ const anonymiseSQL = `, w AS (
   DELETE FROM review_requests WHERE order_id IN (SELECT id FROM due) RETURNING 1
 ), rt AS (
   DELETE FROM review_tokens WHERE order_id IN (SELECT id FROM due) RETURNING 1
+), sc AS (
+  DELETE FROM stripe_customers s WHERE s.subject IN (SELECT subject FROM orders WHERE id IN (SELECT id FROM due) AND subject <> '')
+    AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.subject = s.subject AND x.anonymised_at IS NULL AND x.id NOT IN (SELECT id FROM due)) RETURNING 1
 ), u AS (
-  UPDATE orders SET email = '', checkout_email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
+  UPDATE orders SET subject = '', email = '', checkout_email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
     ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '', tags = '[]'::jsonb,
     anonymised_at = $2::timestamptz, updated_at = $2::timestamptz
   FROM due WHERE orders.id = due.id RETURNING 1
 )
 SELECT jsonb_build_object('count', (SELECT count(*) FROM u))`
+
+// sqlEraseStripeCustomers deletes the Stripe customer mappings of the member
+// subjects of the person with the address $1 (any case). Cart never deletes
+// the customer at Stripe: that side is the owner's.
+const sqlEraseStripeCustomers = `DELETE FROM stripe_customers WHERE subject IN (SELECT subject FROM orders WHERE subject <> '' AND (lower(email) = lower($1::text) OR lower(checkout_email) = lower($1::text)))`
 
 // sqlRetainOrders anonymises one batch of orders created before $1 (the
 // retention cut-off) and stamps them $2. SKIP LOCKED leaves an order that a

@@ -3,12 +3,12 @@
   "version": "0.4.0",
   "sdk": "^0.35",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
-  "permissions": ["entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"],
+  "permissions": ["entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private", "access.read", "access.identity"],
   "allowed_hosts": ["api.stripe.com", "checkout.stripe.com"],
   "redirect_hosts": ["checkout.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card", "/unsubscribe", "/alert"],
+  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card", "/unsubscribe", "/alert", "/account"],
   "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"],
   "page_path_prefixes": ["/products/", "/collections/"],
   "funcs": ["availability"],
@@ -101,7 +101,8 @@
     { "method": "GET", "path": "/admin/reports.csv" },
     { "method": "GET", "path": "/admin/stock.csv" },
     { "method": "POST", "path": "/admin/products/import" },
-    { "method": "GET", "path": "/admin/products/import" }
+    { "method": "GET", "path": "/admin/products/import" },
+    { "method": "POST", "path": "/reorder", "public": true }
   ],
   "runs": [
     {
@@ -210,7 +211,8 @@
       "remind_after_minutes": { "type": "integer", "title": "Reminder delay (minutes)", "description": "How long after a checkout hold ends the one reminder is sent to buyers who ticked the box.", "default": 60, "minimum": 30, "maximum": 1440 },
       "review_requests": { "type": "string", "title": "Review request email", "description": "Off, or opt-in: buyers who tick the box at checkout get one email asking for a review.", "default": "off", "enum": ["off", "opt_in"] },
       "review_after_days": { "type": "integer", "title": "Review request delay (days)", "description": "Days after the order is shipped (plus the grace days) or collected that the review request is sent.", "default": 7, "minimum": 1, "maximum": 60 },
-      "newsletter_tick": { "type": "boolean", "title": "Newsletter tick", "description": "Show a newsletter tick at checkout (unticked).", "default": false }
+      "newsletter_tick": { "type": "boolean", "title": "Newsletter tick", "description": "Show a newsletter tick at checkout (unticked).", "default": false },
+      "stripe_customer": { "type": "boolean", "title": "Stripe customer per member", "description": "Create one Stripe customer for each signed-in member so Stripe can remember their card and Link details. Needs an access provider that shares identity.", "default": false }
     }
   }
 }

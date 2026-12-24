@@ -63,6 +63,9 @@ type fakeHost struct {
 	// with the returned error instead of {"stored":true}.
 	emits   []sdk.EventEmitArgs
 	emitErr func(sdk.EventEmitArgs) error
+	// visitor answers access.visitor with a raw JSON result; nil is a host
+	// without a provider or grant (the call fails, the visitor is public).
+	visitor func() (string, error)
 }
 
 // statements counts the db calls that ran sql.
@@ -142,6 +145,15 @@ func newFakeHost(t *testing.T) *fakeHost {
 			}
 			h.emits = append(h.emits, e)
 			return jsonInto(`{"stored":true}`, out)
+		case sdk.FnAccessVisitor:
+			if h.visitor == nil {
+				return &sdk.HostError{Code: sdk.ErrCapabilityDenied, Message: "capability_denied"}
+			}
+			raw, err := h.visitor()
+			if err != nil {
+				return err
+			}
+			return jsonInto(raw, out)
 		case sdk.FnMailSend:
 			h.mails = append(h.mails, a)
 			return nil

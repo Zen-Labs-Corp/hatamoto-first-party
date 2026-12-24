@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -115,6 +116,68 @@ func stripeCreateCoupon(f flow, o *orderView, attempt int, dl deadline) (string,
 		return "", errProviderBadAnswer
 	}
 	return res.ID, nil
+}
+
+var cusRe = regexp.MustCompile(`^cus_[A-Za-z0-9]{1,250}$`)
+
+const (
+	sqlStripeCustomer      = `SELECT to_jsonb(COALESCE((SELECT customer_id FROM stripe_customers WHERE subject = $1 AND live = $2), ''))`
+	sqlStoreStripeCustomer = `INSERT INTO stripe_customers (subject, live, customer_id, created_at) VALUES ($1, $2, $3, $4::timestamptz) ON CONFLICT (subject, live) DO NOTHING`
+	sqlDropStripeCustomer  = `DELETE FROM stripe_customers WHERE subject = $1 AND live = $2 AND customer_id = $3`
+)
+
+// stripeLive reports a live-mode secret key: test and live customers are
+// separate at Stripe, so the mapping is kept per mode.
+func stripeLive(f flow) bool {
+	return strings.HasPrefix(f.StripeKey, "sk_live_") || strings.HasPrefix(f.StripeKey, "rk_live_")
+}
+
+// customerKey is the idempotency key of the customer of subject: one per
+// subject and mode, so a retry never makes a second customer.
+func customerKey(subject string, live bool) string {
+	h := sha256.Sum256([]byte(subject))
+	k := "cart-cus-" + hex.EncodeToString(h[:])
+	if !live {
+		k += "-test"
+	}
+	return k
+}
+
+// stripeCustomerFor is the Stripe customer of the order's member, made on
+// first use. It returns "" (fail open: the session takes customer_email) when
+// the setting is off, the order has no subject or anything fails. Subject,
+// email and customer id are never logged.
+func stripeCustomerFor(f flow, o *orderView, dl deadline) string {
+	if !f.StripeCustomer || o.Subject == "" {
+		return ""
+	}
+	live := stripeLive(f)
+	var id string
+	if dbJSON(sqlStripeCustomer, &id, o.Subject, live) != nil {
+		return ""
+	}
+	if id != "" {
+		return id
+	}
+	v := url.Values{}
+	if o.CheckoutEmail != "" {
+		v.Set("email", o.CheckoutEmail)
+	}
+	var res struct {
+		ID string `json:"id"`
+	}
+	if stripeCall(f, "POST", "/v1/customers", v, customerKey(o.Subject, live), dl, &res) != nil || !cusRe.MatchString(res.ID) {
+		return ""
+	}
+	if dbExec(sqlStoreStripeCustomer, o.Subject, live, res.ID, stamp(now())) != nil {
+		return ""
+	}
+	// A racing request may have stored another id first: the stored one wins.
+	id = ""
+	if dbJSON(sqlStripeCustomer, &id, o.Subject, live) != nil || !cusRe.MatchString(id) {
+		return ""
+	}
+	return id
 }
 
 // stripeDeleteCoupon deletes a coupon. It is built on fetchJSON because
@@ -227,7 +290,7 @@ func stripeExpireSessionBy(f flow, id string, dl deadline) error {
 // country chosen at checkout only; rate carries the delivery estimate. A
 // coupon is the order's discount; Stripe refuses it together with the
 // promotion code box, so promo is only honoured without one.
-func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon string, promo bool) url.Values {
+func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon string, promo bool, customer string) url.Values {
 	v := url.Values{}
 	cur := strings.ToLower(o.Currency)
 	v.Set("mode", "payment")
@@ -293,7 +356,21 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon 
 	if f.Phone {
 		v.Set("phone_number_collection[enabled]", "true")
 	}
-	if o.CheckoutEmail != "" {
+	// Stripe refuses a customer together with customer_email.
+	if customer != "" {
+		v.Set("customer", customer)
+		// With a customer Stripe saves what the buyer types only when told to, and
+		// refuses automatic tax, tax-ID collection or a shipping address without it.
+		if f.taxMode() == taxStripe {
+			v.Set("customer_update[address]", "auto")
+		}
+		if o.Method == "delivery" {
+			v.Set("customer_update[shipping]", "auto")
+		}
+		if f.TaxIDs {
+			v.Set("customer_update[name]", "auto")
+		}
+	} else if o.CheckoutEmail != "" {
 		v.Set("customer_email", o.CheckoutEmail)
 	}
 	if coupon != "" {

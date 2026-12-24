@@ -13,7 +13,13 @@
 - Saving a collection no longer reads the whole catalogue. Its product count shows once the background job has built the list.
 - The Products tab lists every product (it stopped at 2000), read page by page. A shop over 10000 products, or a read that takes too long, gets a clear message instead of a partial list.
 - The plugin may run 8 instances at once (was 4) with up to 24 MiB of memory each (was 16), at most 384 MiB in total.
-- No new permission.
+- New permissions `access.read` and `access.identity` (a warning permission): existing installs are asked to grant them when they update.
+- The members account page (/account) lists the member's last 10 orders with a Reorder button. It needs an access provider that shares identity; the members plugin in this repository does not share identity yet.
+- Reorder puts the order's available items in the cart at today's prices and says how many could not be added.
+- Checkout fills the email from the member's account.
+- New setting `stripe_customer` (off by default): one Stripe customer per member, so Link and saved cards work.
+- Discounts and automatic offers can be limited to members, paid members or tiers (member prices).
+- The member subject on orders and the Stripe customer map (migration 017).
 
 ## 0.3.2 (2026-12-24)
 

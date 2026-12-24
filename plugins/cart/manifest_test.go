@@ -78,12 +78,12 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("%s = %v, want %v", what, got, want)
 		}
 	}
-	eq("permissions", m.Permissions, []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"})
+	eq("permissions", m.Permissions, []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private", "access.read", "access.identity"})
 	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com", "checkout.stripe.com"})
 	eq("redirect_hosts", m.RedirectHosts, []string{"checkout.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
-	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card", "/unsubscribe", "/alert"})
+	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections", "/gift-card", "/unsubscribe", "/alert", "/account"})
 	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/", "/collections/"})
 	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page", "code"})
 	eq("funcs", m.Funcs, []string{"availability"})
@@ -101,7 +101,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 63 {
+	if len(m.Routes) != 64 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -219,14 +219,14 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 38 {
-		t.Errorf("settings = %v, want 38 keys", keys)
+	if len(keys) != 39 {
+		t.Errorf("settings = %v, want 39 keys", keys)
 	}
 	eq("settings", keys, []string{
 		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "download_days", "download_limit", "feed_enabled", "gift_card_expiry_months", "hold_minutes",
 		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "newsletter_tick", "order_prefix", "oversell_default", "owner_email", "prices_include_tax",
 		"remind_after_minutes", "retention_years", "return_address", "return_days", "review_after_days", "review_requests", "sender_name", "shop_country", "shop_name",
-		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",
+		"stripe_automatic_tax", "stripe_customer", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",
 		"withdrawal", "withdrawal_days", "withdrawal_grace_days",
 	})
 	for k, want := range map[string]uint64{"jsonld.enrich": 1000, "builder.data": 450, "func_availability": 1000} {
@@ -350,7 +350,7 @@ func TestManifestRunsImport(t *testing.T) {
 	for _, p := range m.Permissions {
 		perms = append(perms, string(p))
 	}
-	if want := []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"}; !slices.Equal(perms, want) {
+	if want := []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private", "access.read", "access.identity"}; !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v", perms)
 	}
 }

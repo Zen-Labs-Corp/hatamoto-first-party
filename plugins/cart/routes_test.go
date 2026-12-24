@@ -705,3 +705,18 @@ func TestRouteGiftUpdateKeepsRecipient(t *testing.T) {
 		t.Errorf("execs = %+v", ex)
 	}
 }
+
+func TestRouteReorderGuards(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.visitor = member("sub-1", "", "members")
+	res := send(t, post{pattern: routeReorder, body: form("t", testToken),
+		headers: map[string]string{"content-type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "cross-site"}})
+	if res.Status != 403 || len(res.SetCookies) != 0 || len(h.calls) != 0 {
+		t.Errorf("cross-site = %d %+v, %d calls", res.Status, res.SetCookies, len(h.calls))
+	}
+	res = send(t, post{pattern: routeReorder, body: `{"t":"x"}`, headers: map[string]string{"content-type": "application/json"}})
+	wantSee(t, res, "/cart", "")
+	if len(h.calls) != 0 {
+		t.Errorf("a bad content type ran %d queries", len(h.calls))
+	}
+}

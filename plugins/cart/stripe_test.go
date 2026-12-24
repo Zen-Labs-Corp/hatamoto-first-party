@@ -97,13 +97,13 @@ func checkSessionKeys(t *testing.T, form url.Values) {
 func TestSessionFormDeliveryGolden(t *testing.T) {
 	f := testFlow()
 	f.AutoTax, f.Promo, f.Invoice, f.Phone = true, true, true, true
-	form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo)
+	form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo, "")
 	checkSessionKeys(t, form)
 	formGolden(t, "stripe_session_delivery", form)
 }
 
 func TestSessionFormPickupGolden(t *testing.T) {
-	form := sessionForm(sessionOrder("collection"), testFlow(), "https://shop.example", cartmath.Rate{}, "", false)
+	form := sessionForm(sessionOrder("collection"), testFlow(), "https://shop.example", cartmath.Rate{}, "", false, "")
 	checkSessionKeys(t, form)
 	for k := range form {
 		if strings.Contains(k, "shipping") || strings.Contains(k, "automatic_tax") || strings.Contains(k, "phone") || strings.Contains(k, "invoice") || strings.Contains(k, "promotion") {
@@ -116,7 +116,7 @@ func TestSessionFormPickupGolden(t *testing.T) {
 func TestSessionFormTaxBehaviour(t *testing.T) {
 	f := testFlow()
 	f.AutoTax, f.InclTax = true, false
-	form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo)
+	form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo, "")
 	if form.Get("line_items[0][price_data][tax_behavior]") != "exclusive" ||
 		form.Get("shipping_options[0][shipping_rate_data][tax_behavior]") != "exclusive" {
 		t.Errorf("exclusive prices: %v", form)
@@ -128,7 +128,7 @@ func TestStripeCreateSessionCall(t *testing.T) {
 	h.fetch = func(map[string]any) (string, error) {
 		return `{"status":200,"body":"{\"id\":\"cs_test_1\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_1\"}"}`, nil
 	}
-	form := sessionForm(sessionOrder("delivery"), testFlow(), "https://shop.example", stdRate, "", false)
+	form := sessionForm(sessionOrder("delivery"), testFlow(), "https://shop.example", stdRate, "", false, "")
 	id, page, err := stripeCreateSession(testFlow(), form, sessionKey(testToken, 1), deadline{})
 	if err != nil || id != "cs_test_1" || page != "https://checkout.stripe.com/c/pay/cs_test_1" {
 		t.Fatalf("%q %q %v", id, page, err)
@@ -392,7 +392,7 @@ func exclusiveOrder() orderView {
 func TestSessionFormExclusiveTaxLine(t *testing.T) {
 	f := testFlow()
 	f.InclTax, f.TaxMode = false, taxTable
-	form := sessionForm(exclusiveOrder(), f, "https://shop.example", stdRate, "", f.Promo)
+	form := sessionForm(exclusiveOrder(), f, "https://shop.example", stdRate, "", f.Promo, "")
 	checkSessionKeys(t, form)
 	for k, want := range map[string]string{
 		"line_items[2][quantity]":                               "1",
@@ -418,7 +418,7 @@ func TestSessionFormInclusiveTableKeepsUnits(t *testing.T) {
 	f.TaxMode = taxTable
 	o := sessionOrder("delivery")
 	o.ItemsTotal, o.Total, o.TaxIncluded = 3250, 3250+495, 457
-	form := sessionForm(o, f, "https://shop.example", stdRate, "", f.Promo)
+	form := sessionForm(o, f, "https://shop.example", stdRate, "", f.Promo, "")
 	if form.Has("line_items[2][quantity]") {
 		t.Error("an inclusive order got a Tax line")
 	}
@@ -440,7 +440,7 @@ func TestSessionFormTaxModes(t *testing.T) {
 	} {
 		f := testFlow()
 		f.TaxMode, f.AutoTax = c.mode, c.autoTax
-		form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo)
+		form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo, "")
 		if got := form.Get("automatic_tax[enabled]") == "true"; got != c.wantAuto {
 			t.Errorf("%s: automatic_tax = %v", c.name, got)
 		}
@@ -452,11 +452,11 @@ func TestSessionFormTaxModes(t *testing.T) {
 
 func TestSessionFormTaxIDCollection(t *testing.T) {
 	f := testFlow()
-	if sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo).Has("tax_id_collection[enabled]") {
+	if sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate, "", f.Promo, "").Has("tax_id_collection[enabled]") {
 		t.Error("tax ids collected without the setting")
 	}
 	f.TaxIDs = true
-	form := sessionForm(sessionOrder("collection"), f, "https://shop.example", cartmath.Rate{}, "", f.Promo)
+	form := sessionForm(sessionOrder("collection"), f, "https://shop.example", cartmath.Rate{}, "", f.Promo, "")
 	checkSessionKeys(t, form)
 	if form.Get("tax_id_collection[enabled]") != "true" {
 		t.Errorf("form: %v", form)
@@ -478,14 +478,14 @@ func TestSessionFormDiscountGolden(t *testing.T) {
 	f := testFlow()
 	f.Promo = true
 	coupon := couponID(testToken, 1)
-	form := sessionForm(discountedOrder("delivery"), f, "https://shop.example", stdRate, coupon, false)
+	form := sessionForm(discountedOrder("delivery"), f, "https://shop.example", stdRate, coupon, false, "")
 	checkSessionKeys(t, form)
 	if form.Get("discounts[0][coupon]") != "cart-"+testToken+"-1" || form.Get("customer_email") != "buyer@example.com" || form.Has("allow_promotion_codes") {
 		t.Errorf("form = %v", form)
 	}
 	formGolden(t, "stripe_session_discount", form)
 	// Even asked for, the promotion box never rides along with a coupon.
-	if sessionForm(discountedOrder("delivery"), f, "https://shop.example", stdRate, coupon, true).Has("allow_promotion_codes") {
+	if sessionForm(discountedOrder("delivery"), f, "https://shop.example", stdRate, coupon, true, "").Has("allow_promotion_codes") {
 		t.Error("coupon and promotion box together")
 	}
 }
@@ -495,12 +495,12 @@ func TestSessionFormFreeShippingAndPromo(t *testing.T) {
 	o.ShippingTotal, o.CheckoutEmail = 0, "buyer@example.com"
 	f := testFlow()
 	f.Promo = true
-	form := sessionForm(o, f, "https://shop.example", stdRate, "", false)
+	form := sessionForm(o, f, "https://shop.example", stdRate, "", false, "")
 	if form.Get("shipping_options[0][shipping_rate_data][fixed_amount][amount]") != "0" || form.Has("discounts[0][coupon]") || form.Has("allow_promotion_codes") {
 		t.Errorf("free shipping form = %v", form)
 	}
 	// Without a live code or offer the 0.1 switch still works.
-	if !sessionForm(o, f, "https://shop.example", stdRate, "", true).Has("allow_promotion_codes") {
+	if !sessionForm(o, f, "https://shop.example", stdRate, "", true, "").Has("allow_promotion_codes") {
 		t.Error("the promotion box is gone without any discount")
 	}
 }
@@ -520,7 +520,7 @@ func TestSessionFormAddsUpToTheOrderTotal(t *testing.T) {
 			o.TaxIncluded = c.tax
 			o.Total += c.tax
 		}
-		form := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false)
+		form := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false, "")
 		var sum int64
 		for i := 0; form.Has("line_items[" + strconv.Itoa(i) + "][quantity]"); i++ {
 			p := "line_items[" + strconv.Itoa(i) + "]"
@@ -566,7 +566,7 @@ func TestStripeCreateCouponCall(t *testing.T) {
 func TestSessionFormDigitalGolden(t *testing.T) {
 	o := sessionOrder("digital")
 	o.CheckoutEmail = "buyer@example.com"
-	form := sessionForm(o, testFlow(), "https://shop.example", cartmath.Rate{}, "", false)
+	form := sessionForm(o, testFlow(), "https://shop.example", cartmath.Rate{}, "", false, "")
 	checkSessionKeys(t, form)
 	for k := range form {
 		if strings.Contains(k, "shipping_address_collection") || strings.Contains(k, "shipping_options") {
@@ -585,7 +585,7 @@ func giftcardOrder(method string, card int64) orderView {
 
 func TestSessionFormGiftCardGolden(t *testing.T) {
 	o := giftcardOrder("digital", 1000)
-	form := sessionForm(o, testFlow(), "https://shop.example", cartmath.Rate{}, couponID(testToken, 1), false)
+	form := sessionForm(o, testFlow(), "https://shop.example", cartmath.Rate{}, couponID(testToken, 1), false, "")
 	checkSessionKeys(t, form)
 	formGolden(t, "stripe_session_giftcard", form)
 }
@@ -594,7 +594,7 @@ func TestSessionFormGiftCardDeliveryIsALine(t *testing.T) {
 	o := giftcardOrder("delivery", 3295)
 	o.Total = 3295
 	f := testFlow()
-	form := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false)
+	form := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false, "")
 	checkSessionKeys(t, form)
 	for k := range form {
 		if strings.Contains(k, "shipping_options") {
@@ -607,12 +607,12 @@ func TestSessionFormGiftCardDeliveryIsALine(t *testing.T) {
 	}
 	formGolden(t, "stripe_session_giftcard_delivery", form)
 	f.AutoTax = true
-	if got := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false).Get("line_items[2][price_data][product_data][tax_code]"); got != "txcd_92010001" {
+	if got := sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false, "").Get("line_items[2][price_data][product_data][tax_code]"); got != "txcd_92010001" {
 		t.Errorf("shipping tax code = %q", got)
 	}
 	// Free delivery adds no line.
 	o.ShippingTotal = 0
-	if sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false).Has("line_items[2][quantity]") {
+	if sessionForm(o, f, "https://shop.example", stdRate, couponID(testToken, 1), false, "").Has("line_items[2][quantity]") {
 		t.Error("a free delivery made a line")
 	}
 }
@@ -641,5 +641,165 @@ func TestStripeCreateCouponCoversTheGiftCard(t *testing.T) {
 		if body.Get("amount_off") != c.off || body.Get("name") != c.name {
 			t.Errorf("%+v: coupon = %v", c, body)
 		}
+	}
+}
+
+func TestSessionFormCustomerGolden(t *testing.T) {
+	f := testFlow()
+	o := sessionOrder("delivery")
+	o.CheckoutEmail = "member@example.com"
+	form := sessionForm(o, f, "https://shop.example", stdRate, "", false, "cus_Test123")
+	if form.Get("customer") != "cus_Test123" || form.Has("customer_email") {
+		t.Errorf("customer %q, customer_email %v", form.Get("customer"), form.Has("customer_email"))
+	}
+	formGolden(t, "stripe_session_customer", form)
+	if form := sessionForm(o, f, "https://shop.example", stdRate, "", false, ""); form.Has("customer") || !form.Has("customer_email") {
+		t.Error("without a customer the session keeps customer_email")
+	}
+}
+
+// customerHost answers the mapping read from rows (the stored id, "" for none)
+// and records the Stripe calls.
+func customerHost(t *testing.T, stored *string, fetch func(map[string]any) (string, error)) *fakeHost {
+	h := newFakeHost(t)
+	h.fetch = fetch
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlStripeCustomer:
+			return `"` + *stored + `"`, nil
+		case sqlStoreStripeCustomer:
+			if *stored == "" {
+				*stored = c.args[2].(string)
+			}
+		}
+		return "null", nil
+	}
+	return h
+}
+
+func memberOrder() *orderView {
+	o := sessionOrder("delivery")
+	o.Subject, o.CheckoutEmail = "sub-1", "member@example.com"
+	return &o
+}
+
+func TestStripeCustomerForOffOrAnonymous(t *testing.T) {
+	stored := ""
+	h := customerHost(t, &stored, func(map[string]any) (string, error) { return `{"status":200,"body":"{\"id\":\"cus_A1\"}"}`, nil })
+	f := testFlow()
+	if got := stripeCustomerFor(f, memberOrder(), deadline{}); got != "" {
+		t.Errorf("setting off gave %q", got)
+	}
+	f.StripeCustomer = true
+	o := memberOrder()
+	o.Subject = ""
+	if got := stripeCustomerFor(f, o, deadline{}); got != "" {
+		t.Errorf("no subject gave %q", got)
+	}
+	if len(h.fetches) != 0 || len(h.calls) != 0 {
+		t.Errorf("%d fetches, %d db calls, want none", len(h.fetches), len(h.calls))
+	}
+}
+
+func TestStripeCustomerForCreatesOnce(t *testing.T) {
+	stored := ""
+	h := customerHost(t, &stored, func(map[string]any) (string, error) { return `{"status":200,"body":"{\"id\":\"cus_A1\"}"}`, nil })
+	f := testFlow()
+	f.StripeCustomer = true
+	if got := stripeCustomerFor(f, memberOrder(), deadline{}); got != "cus_A1" {
+		t.Fatalf("first = %q", got)
+	}
+	c := h.fetches[0]
+	hd := c["headers"].(map[string]string)
+	sum := sha256.Sum256([]byte("sub-1"))
+	if c["method"] != "POST" || c["url"] != "https://api.stripe.com/v1/customers" || hd["Idempotency-Key"] != "cart-cus-"+hex.EncodeToString(sum[:])+"-test" {
+		t.Errorf("call = %v", c)
+	}
+	if body, _ := url.ParseQuery(c["body"].(string)); body.Get("email") != "member@example.com" || len(body) != 1 {
+		t.Errorf("body = %v", c["body"])
+	}
+	if got := stripeCustomerFor(f, memberOrder(), deadline{}); got != "cus_A1" || len(h.fetches) != 1 {
+		t.Errorf("second = %q after %d fetches, want the stored one", got, len(h.fetches))
+	}
+	if k := customerKey("sub-1", true); strings.HasSuffix(k, "-test") || !strings.HasPrefix(k, "cart-cus-") || len(k) != len("cart-cus-")+64 {
+		t.Errorf("live key = %q", k)
+	}
+	if !stripeLive(flow{StripeKey: "rk_live_x"}) || !stripeLive(flow{StripeKey: "sk_live_x"}) || stripeLive(flow{StripeKey: "sk_test_x"}) {
+		t.Error("stripeLive is wrong")
+	}
+}
+
+func TestStripeCustomerForFailsOpen(t *testing.T) {
+	for name, fetch := range map[string]func(map[string]any) (string, error){
+		"fetch error": func(map[string]any) (string, error) { return "", errors.New("down") },
+		"refused":     func(map[string]any) (string, error) { return `{"status":402,"body":"{}"}`, nil },
+		"bad id":      func(map[string]any) (string, error) { return `{"status":200,"body":"{\"id\":\"../x\"}"}`, nil },
+	} {
+		stored := ""
+		h := customerHost(t, &stored, fetch)
+		f := testFlow()
+		f.StripeCustomer = true
+		if got := stripeCustomerFor(f, memberOrder(), deadline{}); got != "" {
+			t.Errorf("%s gave %q", name, got)
+		}
+		for _, c := range h.calls {
+			if c.sql == sqlStoreStripeCustomer {
+				t.Errorf("%s stored a customer", name)
+			}
+		}
+	}
+}
+
+func TestSessionFormCustomerUpdate(t *testing.T) {
+	f := testFlow()
+	f.TaxMode, f.TaxIDs = "stripe", true
+	o := sessionOrder("delivery")
+	form := sessionForm(o, f, "https://shop.example", stdRate, "", false, "cus_Test123")
+	for _, k := range []string{"customer_update[address]", "customer_update[shipping]", "customer_update[name]"} {
+		if form.Get(k) != "auto" {
+			t.Errorf("%s = %q, want auto", k, form.Get(k))
+		}
+	}
+	form = sessionForm(sessionOrder("digital"), testFlow(), "https://shop.example", stdRate, "", false, "cus_Test123")
+	for k := range form {
+		if strings.HasPrefix(k, "customer_update") {
+			t.Errorf("plain digital order sends %s", k)
+		}
+	}
+	if form := sessionForm(o, f, "https://shop.example", stdRate, "", false, ""); form.Has("customer_update[address]") {
+		t.Error("customer_update without a customer")
+	}
+}
+
+func TestOpenSessionRefusedCustomerFallsBackToEmail(t *testing.T) {
+	stored := "cus_A1"
+	var sessions []url.Values
+	h := customerHost(t, &stored, func(a map[string]any) (string, error) {
+		body, _ := url.ParseQuery(a["body"].(string))
+		sessions = append(sessions, body)
+		if body.Has("customer") {
+			return `{"status":400,"body":"{}"}`, nil
+		}
+		return `{"status":200,"body":"{\"id\":\"cs_test_1\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_1\"}"}`, nil
+	})
+	h.entities = func(map[string]any) (string, error) { return `{"url":"https://shop.example/checkout"}`, nil }
+	f := testFlow()
+	f.StripeCustomer = true
+	if _, err := openSession(f, memberOrder(), stdRate, 1, deadline{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 2 || sessions[1].Has("customer") || sessions[1].Get("customer_email") != "member@example.com" || sessions[1].Has("customer_update[shipping]") {
+		t.Fatalf("sessions = %v", sessions)
+	}
+	if k := h.fetches[1]["headers"].(map[string]string)["Idempotency-Key"]; k != sessionKey(testToken, 1)+"-e" {
+		t.Errorf("fallback key %q", k)
+	}
+	var dropped, saved bool
+	for _, c := range h.calls {
+		dropped = dropped || c.sql == sqlDropStripeCustomer
+		saved = saved || c.sql == sqlStoreSession
+	}
+	if !dropped || !saved {
+		t.Errorf("dropped=%v stored=%v", dropped, saved)
 	}
 }

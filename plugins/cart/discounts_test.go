@@ -39,7 +39,7 @@ func discountHost(t *testing.T, discounts string) *fakeHost {
 
 func TestDiscountForSettingOff(t *testing.T) {
 	h := discountHost(t, tenOff)
-	a, ok, err := discountFor(flow{}, discountBasket(), "KNIT20", now())
+	a, ok, err := discountFor(flow{}, discountBasket(), "KNIT20", now(), nil)
 	if err != nil || ok || !a.None() || len(h.calls) != 0 {
 		t.Errorf("setting off: %+v %v %v, %d calls", a, ok, err, len(h.calls))
 	}
@@ -47,7 +47,7 @@ func TestDiscountForSettingOff(t *testing.T) {
 
 func TestDiscountForAutomaticOffer(t *testing.T) {
 	h := discountHost(t, tenOff)
-	a, ok, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "", now())
+	a, ok, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "", now(), nil)
 	if err != nil || ok || a.Off != 960 || a.Discount.ID != 1 {
 		t.Errorf("auto offer: %+v %v %v", a, ok, err)
 	}
@@ -61,7 +61,7 @@ func TestDiscountForAutomaticOffer(t *testing.T) {
 func TestDiscountForCodeIsCaseInsensitiveAndScoped(t *testing.T) {
 	h := discountHost(t, tenOff+","+codeKnit)
 	for _, typed := range []string{"knit20", " KNIT20 ", "Knit20"} {
-		a, ok, err := discountFor(flow{DiscountCodes: true}, discountBasket(), typed, now())
+		a, ok, err := discountFor(flow{DiscountCodes: true}, discountBasket(), typed, now(), nil)
 		// 20% of the jumper (in manual collection 7) = 1440 beats the 10% offer's 960.
 		if err != nil || !ok || a.Discount.ID != 2 || a.Off != 1440 || a.Alloc[0] != 1440 || a.Alloc[1] != 0 {
 			t.Errorf("%q: %+v %v %v", typed, a, ok, err)
@@ -82,7 +82,7 @@ func TestDiscountForCodeIsCaseInsensitiveAndScoped(t *testing.T) {
 func TestDiscountForCodeLosesToBetterOffer(t *testing.T) {
 	small := strings.Replace(codeKnit, `"value":2000`, `"value":500`, 1)
 	discountHost(t, tenOff+","+small)
-	a, ok, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "KNIT20", now())
+	a, ok, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "KNIT20", now(), nil)
 	if err != nil || !ok || a.Discount.ID != 1 {
 		t.Errorf("valid but smaller code: %+v %v %v", a, ok, err)
 	}
@@ -90,7 +90,7 @@ func TestDiscountForCodeLosesToBetterOffer(t *testing.T) {
 
 func TestDiscountForCapsTheCode(t *testing.T) {
 	h := discountHost(t, "")
-	_, _, _ = discountFor(flow{DiscountCodes: true}, discountBasket(), strings.Repeat("a", 200), now())
+	_, _, _ = discountFor(flow{DiscountCodes: true}, discountBasket(), strings.Repeat("a", 200), now(), nil)
 	if got := h.calls[0].args[0].(string); len(got) != maxCodeInput {
 		t.Errorf("code argument has %d runes, want %d", len(got), maxCodeInput)
 	}
@@ -99,7 +99,7 @@ func TestDiscountForCapsTheCode(t *testing.T) {
 func TestDiscountForReturnsTheReadError(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "", errors.New("db down") }
-	if _, _, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "", now()); err == nil {
+	if _, _, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "", now(), nil); err == nil {
 		t.Error("a read error must be returned")
 	}
 }
@@ -151,8 +151,86 @@ func TestDiscountForSkipsGiftCardLines(t *testing.T) {
 	b := giftBasket()
 	b.Lines[0].Line.ProductID = "p1"
 	b.Lines[1].Line.ProductID = "p2"
-	a, _, err := discountFor(flow{DiscountCodes: true}, b, "", now())
+	a, _, err := discountFor(flow{DiscountCodes: true}, b, "", now(), nil)
 	if err != nil || a.Off != 600 || len(a.Alloc) != 2 || a.Alloc[0] != 0 || a.Alloc[1] != 600 {
 		t.Errorf("gift basket: %+v %v", a, err)
+	}
+}
+
+// membersOff is tenOff limited to members and to the "friends" tier.
+func membersOff(level, tiers string) string {
+	s := strings.Replace(tenOff, `"active":true`, `"active":true,"access_level":"`+level+`","access_tiers":`+tiers, 1)
+	return s
+}
+
+func visitorCalls(h *fakeHost, answer func() (string, error)) *int {
+	n := new(int)
+	h.visitor = func() (string, error) {
+		*n++
+		return answer()
+	}
+	return n
+}
+
+func TestDiscountForMemberOffer(t *testing.T) {
+	flowOn := flow{DiscountCodes: true}
+	h := discountHost(t, membersOff("members", "[]"))
+	n := visitorCalls(h, member("s1", "a@example.test", "members"))
+	a, _, err := discountFor(flowOn, discountBasket(), "", now(), lazyVisitor())
+	if err != nil || a.Off != 960 || *n != 1 {
+		t.Errorf("member: off %d err %v, %d visitor reads", a.Off, err, *n)
+	}
+	// no who, or a host without a provider: anonymous
+	if a, _, _ := discountFor(flowOn, discountBasket(), "", now(), nil); !a.None() {
+		t.Errorf("nil visitor got %+v", a)
+	}
+	h.visitor = nil
+	if a, _, _ := discountFor(flowOn, discountBasket(), "", now(), lazyVisitor()); !a.None() {
+		t.Errorf("no provider got %+v", a)
+	}
+	// a tier-scoped offer needs the tier
+	h = discountHost(t, membersOff("", `["friends"]`))
+	h.visitor = member("s1", "", "members")
+	if a, _, _ := discountFor(flowOn, discountBasket(), "", now(), lazyVisitor()); !a.None() {
+		t.Errorf("member without the tier got %+v", a)
+	}
+	h.visitor = member("s1", "", "members", "friends")
+	if a, _, _ := discountFor(flowOn, discountBasket(), "", now(), lazyVisitor()); a.Off != 960 {
+		t.Errorf("member with the tier got %+v", a)
+	}
+}
+
+func TestDiscountForMemberCode(t *testing.T) {
+	scoped := strings.Replace(codeKnit, `"active":true`, `"active":true,"access_level":"paid","access_tiers":[]`, 1)
+	scoped = strings.Replace(scoped, `"starts_at":"2027-01-01T00:00:00Z"`, `"starts_at":null`, 1)
+	flowOn := flow{DiscountCodes: true}
+	h := discountHost(t, scoped)
+	h.visitor = member("s1", "", "members")
+	if _, ok, _ := discountFor(flowOn, discountBasket(), "KNIT20", now(), lazyVisitor()); ok {
+		t.Error("a members visitor used a paid-only code")
+	}
+	h.visitor = member("s1", "", "paid")
+	if a, ok, _ := discountFor(flowOn, discountBasket(), "KNIT20", now(), lazyVisitor()); !ok || a.Discount.ID != 2 {
+		t.Errorf("paid visitor: %+v %v", a, ok)
+	}
+}
+
+func TestDiscountForReadsNoVisitorWithoutScope(t *testing.T) {
+	h := discountHost(t, tenOff)
+	n := visitorCalls(h, member("s1", "", "members"))
+	if _, _, err := discountFor(flow{DiscountCodes: true}, discountBasket(), "", now(), lazyVisitor()); err != nil || *n != 0 {
+		t.Errorf("%d visitor reads, want none (err %v)", *n, err)
+	}
+}
+
+// A stored order keeps its member discount at /pay and in the webhook, where
+// there is no visitor.
+func TestDiscountHoldsIgnoresMemberScope(t *testing.T) {
+	h := discountHost(t, membersOff("paid", `["friends"]`))
+	n := visitorCalls(h, member("s1", "", "public"))
+	id := int64(1)
+	o := orderView{DiscountID: &id, DiscountTotal: 960, Lines: []orderLine{{Discount: 720}, {Discount: 240}}}
+	if _, same := discountHolds(o, flow{DiscountCodes: true}, discountBasket()); !same || *n != 0 {
+		t.Errorf("holds = %v with %d visitor reads, want true and none", same, *n)
 	}
 }

@@ -51,6 +51,7 @@ func newToken() (string, error) {
 // orderView is an order row with its lines, as the pages, mails and Stripe
 // form read it. Totals and lines always come from here, never from an event.
 type orderView struct {
+	Subject       string      `json:"subject"`
 	ID            int64       `json:"id"`
 	Number        int64       `json:"number"`
 	Token         string      `json:"token"`

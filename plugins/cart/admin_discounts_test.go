@@ -253,11 +253,44 @@ func TestAdminDiscountsCollectionMustExist(t *testing.T) {
 
 func TestAdminDiscountsRefusesUnknownKeys(t *testing.T) {
 	discountsHost(t, nil)
-	for _, k := range []string{"uses", "access_level", "access_tiers"} {
+	for _, k := range []string{"uses"} {
 		resp, _ := discountsPostAs("owner", saveDiscountBody(with(newDiscount(), k, 1), ""))
 		if resp.Status != 400 {
 			t.Errorf("%s accepted: %d", k, resp.Status)
 		}
+	}
+}
+
+func TestAdminDiscountsAccess(t *testing.T) {
+	h := discountsHost(t, map[string]string{sqlDiscountInsert: `{"id":5,"full":false}`})
+	tiers17 := make([]string, 17)
+	for i := range tiers17 {
+		tiers17[i] = "tier" + strings.Repeat("a", i)
+	}
+	for name, d := range map[string]map[string]any{
+		"unknown level": with(newDiscount(), "access_level", "gold"),
+		"bad slug":      with(newDiscount(), "access_tiers", []string{"Bad_Slug"}),
+		"17 tiers":      with(newDiscount(), "access_tiers", tiers17),
+	} {
+		if resp, _ := discountsPostAs("owner", saveDiscountBody(d, "")); resp.Status != 400 {
+			t.Errorf("%s = %d %s, want 400", name, resp.Status, resp.Body)
+		}
+	}
+	if statementsRun(h, sqlDiscountInsert) != 0 {
+		t.Error("an invalid member scope reached the insert")
+	}
+	d := with(newDiscount(), "access_level", "members", "access_tiers", []string{"friends", "friends"})
+	if resp, _ := discountsPostAs("owner", saveDiscountBody(d, "")); resp.Status != 200 {
+		t.Fatalf("members + friends = %d %s", resp.Status, resp.Body)
+	}
+	var ins call
+	for _, c := range h.calls {
+		if c.sql == sqlDiscountInsert {
+			ins = c
+		}
+	}
+	if ins.args[14] != "members" || ins.args[15] != `["friends"]` {
+		t.Errorf("insert access args = %v %v", ins.args[14], ins.args[15])
 	}
 }
 

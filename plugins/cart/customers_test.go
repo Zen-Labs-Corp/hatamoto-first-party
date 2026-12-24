@@ -228,7 +228,7 @@ func TestPGEraseRoute(t *testing.T) {
 }
 
 func TestCustomerStatementsPassGuardWords(t *testing.T) {
-	for _, s := range []string{sqlCustomers, sqlCustomerOrdersCSV, sqlCustomerNotes, sqlRetainOrders, sqlEraseOrders} {
+	for _, s := range []string{sqlCustomers, sqlCustomerOrdersCSV, sqlCustomerNotes, sqlRetainOrders, sqlEraseOrders, sqlEraseStripeCustomers} {
 		assertGuardWords(t, s)
 	}
 }
@@ -253,5 +253,33 @@ func TestPGEraseAndExportMatchCheckoutEmail(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND checkout_email = '' AND anonymised_at IS NOT NULL`, id); n != 1 {
 		t.Error("the unpaid checkout keeps its address")
+	}
+}
+
+// Erasing a person deletes the Stripe customer mappings of their member subjects
+// and clears the subject, and leaves another person's mapping.
+func TestPGEraseDeletesStripeCustomers(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{Email: "sam@example.org"})
+	k, _ := seedOrder(t, e, seedOrd{Email: "kim@example.org"})
+	seed(t, e, `UPDATE orders SET subject = 'sub-sam' WHERE id = $1`, a)
+	seed(t, e, `UPDATE orders SET subject = 'sub-kim' WHERE id = $1`, k)
+	seed(t, e, `INSERT INTO stripe_customers (subject, live, customer_id, created_at) VALUES
+('sub-sam', true, 'cus_S1', now()), ('sub-sam', false, 'cus_S2', now()), ('sub-kim', true, 'cus_K1', now())`)
+	code, m, _ := adminCall(t, "POST", "/admin/customers/erase", "owner", 0, nil, `{"email":"sam@example.org","confirm":"sam@example.org"}`)
+	if code != 200 || m["count"] != 1.0 {
+		t.Fatalf("erase = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stripe_customers WHERE subject = 'sub-sam'`); n != 0 {
+		t.Errorf("%d mappings left for the erased person", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stripe_customers WHERE subject = 'sub-kim'`); n != 1 {
+		t.Error("another person's mapping was deleted")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND subject = ''`, a); n != 1 {
+		t.Error("the subject stayed on the erased order")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND subject = 'sub-kim'`, k); n != 1 {
+		t.Error("another person's subject was cleared")
 	}
 }

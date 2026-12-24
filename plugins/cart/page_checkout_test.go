@@ -418,3 +418,29 @@ func TestPageCheckoutReviewAndNewsTicks(t *testing.T) {
 		}
 	}
 }
+
+// A signed-in member with a verified address sees it read-only; a guest page is unchanged.
+func TestPageCheckoutAccountEmail(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	noStripe(t, h)
+	h.visitor = member("sub-1", "member@example.com", "members")
+	out := runFilter(t, checkoutIn(nil))
+	html := renderSection(t, "cart_checkout", out.Blocks[0].Content)
+	wantAll(t, html, `<input type="email" name="email" value="member@example.com" maxlength="254" readonly> <span>(from your account)</span>`)
+	if strings.Contains(html, `autocomplete="email"`) {
+		t.Error("the account email field is still the guest field")
+	}
+	golden(t, "cart_checkout_account", html)
+
+	// a member without a shared address, or no provider: the guest field
+	for name, v := range map[string]func() (string, error){
+		"no email": member("sub-1", "", "members"),
+		"guest":    nil,
+	} {
+		h.visitor = v
+		html = renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+		if !strings.Contains(html, `<label class="cart-email">Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>`) {
+			t.Errorf("%s: guest email field changed", name)
+		}
+	}
+}

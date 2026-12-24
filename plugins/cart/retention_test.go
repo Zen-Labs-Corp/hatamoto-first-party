@@ -107,12 +107,12 @@ func TestRetainStatementGuardWords(t *testing.T) {
 			t.Errorf("statement lacks %q", want)
 		}
 	}
-	for _, want := range []string{"checkout_email = ''", "UPDATE discount_uses SET email_hash = NULL", "UPDATE gift_cards SET recipient_email = '', message = ''"} {
+	for _, want := range []string{"checkout_email = ''", "UPDATE orders SET subject = ''", "UPDATE discount_uses SET email_hash = NULL", "UPDATE gift_cards SET recipient_email = '', message = ''"} {
 		if !strings.Contains(sqlRetainOrders, want) || !strings.Contains(sqlEraseOrders, want) {
 			t.Errorf("a statement lacks %q", want)
 		}
 	}
-	if strings.Count(sqlRetainOrders, "DELETE") != 3 || !strings.Contains(sqlRetainOrders, "DELETE FROM reminders WHERE cart_id") ||
+	if strings.Count(sqlRetainOrders, "DELETE") != 4 || !strings.Contains(sqlRetainOrders, "DELETE FROM stripe_customers s WHERE s.subject IN") || !strings.Contains(sqlRetainOrders, "DELETE FROM reminders WHERE cart_id") ||
 		!strings.Contains(sqlRetainOrders, "DELETE FROM review_requests WHERE order_id") || !strings.Contains(sqlRetainOrders, "DELETE FROM review_tokens WHERE order_id") {
 		t.Error("a use row must stay: it keeps counting; only the cart's reminder and the order's review rows are deleted")
 	}

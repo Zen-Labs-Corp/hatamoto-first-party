@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ const (
 	maxDiscountScopeCollections = 20
 	maxDiscountUses             = 1_000_000
 	maxDiscountMinQty           = 9999
+	maxDiscountTiers            = 16
 	discountChangedNotice       = "Changed elsewhere, reload."
 )
 
@@ -34,7 +36,7 @@ const sqlDiscountList = `SELECT jsonb_build_object(
   'discounts', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'code', d.code, 'title', d.title, 'type', d.type,
       'value', d.value, 'scope', d.scope, 'scope_ids', d.scope_ids, 'min_spend', d.min_spend, 'min_qty', d.min_qty,
       'starts_at', d.starts_at, 'ends_at', d.ends_at, 'max_uses', d.max_uses, 'once_per_email', d.once_per_email,
-      'active', d.active, 'used', COALESCE(s.used, 0), 'held', COALESCE(s.held, 0), 'amount_off', COALESCE(s.off, 0),
+      'active', d.active, 'access_level', d.access_level, 'access_tiers', d.access_tiers, 'used', COALESCE(s.used, 0), 'held', COALESCE(s.held, 0), 'amount_off', COALESCE(s.off, 0),
       'updated_at', d.updated_at) ORDER BY d.id)
     FROM discounts d LEFT JOIN (
       SELECT u.discount_id, count(*) FILTER (WHERE o.status <> 'pending') AS used,
@@ -47,18 +49,19 @@ const sqlDiscountList = `SELECT jsonb_build_object(
 // null then and {full} says so. A taken code is the unique index's error.
 const sqlDiscountInsert = `WITH n AS (SELECT count(*) AS c FROM discounts),
 ins AS (INSERT INTO discounts (code, title, type, value, scope, scope_ids, min_spend, min_qty, starts_at, ends_at,
-    max_uses, once_per_email, active, created_at, updated_at)
+    max_uses, once_per_email, active, created_at, updated_at, access_level, access_tiers)
   SELECT NULLIF($1::text, ''), $2, $3, $4::bigint, $5, $6::jsonb, $7::bigint, $8::int, NULLIF($9::text, '')::timestamptz,
-    NULLIF($10::text, '')::timestamptz, $11::int, $12::boolean, $13::boolean, $14::timestamptz, $14::timestamptz
+    NULLIF($10::text, '')::timestamptz, $11::int, $12::boolean, $13::boolean, $14::timestamptz, $14::timestamptz, $15, $16::jsonb
   WHERE (SELECT c FROM n) < 200 RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM ins), 'full', (SELECT c FROM n) >= 200)`
 
 // sqlDiscountUpdate saves discount $1 while its updated_at is still $15.
+// $17 and $18 are the member scope.
 // uses is never written here.
 const sqlDiscountUpdate = `WITH up AS (UPDATE discounts SET code = NULLIF($2::text, ''), title = $3, type = $4, value = $5::bigint,
     scope = $6, scope_ids = $7::jsonb, min_spend = $8::bigint, min_qty = $9::int, starts_at = NULLIF($10::text, '')::timestamptz,
     ends_at = NULLIF($11::text, '')::timestamptz, max_uses = $12::int, once_per_email = $13::boolean, active = $14::boolean,
-    updated_at = $16::timestamptz
+    updated_at = $16::timestamptz, access_level = $17, access_tiers = $18::jsonb
   WHERE id = $1 AND updated_at = $15::timestamptz RETURNING id)
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM up))`
 
@@ -73,8 +76,7 @@ SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM d), 'used', EXISTS (SELE
 // numbers) are collections.
 const sqlCollectionsExist = `SELECT jsonb_build_object('n', count(*)) FROM collections WHERE id IN (SELECT (j)::bigint FROM jsonb_array_elements_text($1::jsonb) j)`
 
-// discountInput is the discount of a save. Uses and the member-offer columns
-// are not accepted.
+// discountInput is the discount of a save. Uses is not accepted.
 type discountInput struct {
 	ID           int64    `json:"id"`
 	Code         string   `json:"code"`
@@ -90,6 +92,8 @@ type discountInput struct {
 	MaxUses      int      `json:"max_uses"`
 	OncePerEmail bool     `json:"once_per_email"`
 	Active       bool     `json:"active"`
+	AccessLevel  string   `json:"access_level"`
+	AccessTiers  []string `json:"access_tiers"`
 }
 
 // discountPost is the body of POST /admin/discounts. UpdatedAt is the token
@@ -184,6 +188,10 @@ func saveDiscount(in discountPost) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
+	tiers, err := json.Marshal(d.AccessTiers)
+	if err != nil {
+		return unavailable()
+	}
 	at := now().UTC().Format("2006-01-02T15:04:05.000000Z")
 	if d.ID == 0 {
 		var res struct {
@@ -191,7 +199,7 @@ func saveDiscount(in discountPost) sdk.HTTPResponse {
 			Full bool   `json:"full"`
 		}
 		err := dbJSON(sqlDiscountInsert, &res, d.Code, d.Title, d.Type, d.Value, d.Scope, string(ids), d.MinSpend, d.MinQty,
-			d.StartsAt, d.EndsAt, d.MaxUses, d.OncePerEmail, d.Active, at)
+			d.StartsAt, d.EndsAt, d.MaxUses, d.OncePerEmail, d.Active, at, d.AccessLevel, string(tiers))
 		if err != nil {
 			return discountSaveError(err)
 		}
@@ -204,7 +212,7 @@ func saveDiscount(in discountPost) sdk.HTTPResponse {
 			Done bool `json:"done"`
 		}
 		err := dbJSON(sqlDiscountUpdate, &res, d.ID, d.Code, d.Title, d.Type, d.Value, d.Scope, string(ids), d.MinSpend, d.MinQty,
-			d.StartsAt, d.EndsAt, d.MaxUses, d.OncePerEmail, d.Active, in.UpdatedAt, at)
+			d.StartsAt, d.EndsAt, d.MaxUses, d.OncePerEmail, d.Active, in.UpdatedAt, at, d.AccessLevel, string(tiers))
 		if err != nil {
 			return discountSaveError(err)
 		}
@@ -269,7 +277,34 @@ func validateDiscount(d *discountInput) string {
 	if d.OncePerEmail && d.Code == "" {
 		return "Once per email needs a code."
 	}
+	if msg := validateDiscountAccess(d); msg != "" {
+		return msg
+	}
 	return validateDiscountDates(d)
+}
+
+// validateDiscountAccess checks the member scope and normalises the tiers to
+// a deduplicated, non-null list.
+func validateDiscountAccess(d *discountInput) string {
+	switch d.AccessLevel {
+	case "", "members", "paid":
+	default:
+		return "Choose who can use this discount."
+	}
+	if len(d.AccessTiers) > maxDiscountTiers {
+		return "A discount takes up to " + strconv.Itoa(maxDiscountTiers) + " tiers."
+	}
+	tiers := []string{}
+	for _, t := range d.AccessTiers {
+		if !tierSlugRe.MatchString(t) {
+			return "Tiers are lower-case slugs, for example friends."
+		}
+		if !slices.Contains(tiers, t) {
+			tiers = append(tiers, t)
+		}
+	}
+	d.AccessTiers = tiers
+	return ""
 }
 
 func validateDiscountScope(d *discountInput) string {

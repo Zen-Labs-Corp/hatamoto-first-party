@@ -125,7 +125,7 @@ func cardShort(f flow, cartID string, balance int64) (bool, error) {
 	if rf.Code != "" {
 		return false, errors.New("cart cannot be priced")
 	}
-	if err := cartDiscount(f, &b, cartID); err != nil {
+	if err := cartDiscount(f, &b, cartID, lazyVisitor()); err != nil {
 		return false, err
 	}
 	return balance < b.Items-b.Discount, nil

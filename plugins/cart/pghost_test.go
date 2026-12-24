@@ -43,6 +43,8 @@ type pgEnvT struct {
 	emitMu  sync.Mutex
 	emits   []sdk.EventEmitArgs
 	emitErr func(sdk.EventEmitArgs) error
+	// visitor answers access.visitor; nil fails the call (public visitor).
+	visitor func() (string, error)
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -168,6 +170,15 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		}
 		e.emits = append(e.emits, ev)
 		return json.Unmarshal([]byte(`{"stored":true}`), out)
+	case sdk.FnAccessVisitor:
+		if e.visitor == nil {
+			return &sdk.HostError{Code: sdk.ErrCapabilityDenied, Message: "capability_denied"}
+		}
+		raw, err := e.visitor()
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnMediaGet, sdk.FnMediaList, sdk.FnMediaSign:
 		if e.media != nil {
 			return e.media.wrap(nil)(fn, args, out)

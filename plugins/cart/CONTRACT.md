@@ -16,7 +16,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 
 ## 2. Permissions
 
-All plain; nothing Handle-with-care. Each part adds its own to `plugin.json`.
+`access.identity` is a warning permission (existing installs are asked to grant it when they update); the rest are plain. Each part adds its own to `plugin.json`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -28,6 +28,8 @@ All plain; nothing Handle-with-care. Each part adds its own to `plugin.json`.
 | `http.fetch` | permission | cart-checkout | Stripe (host in section 3) |
 | `mail.send` | permission | cart-checkout | order emails |
 | `builder.data` | permission | cart-discovery | source `products` |
+| `access.read` | permission | cart-accounts | visitor level and tiers for member prices |
+| `access.identity` | permission | cart-accounts | warning permission; subject and verified email for /account, the checkout email and the Stripe customer; needs an access provider that shares identity, which the in-repo members plugin does not yet |
 
 Never `entity_schema` (it would force `entities.write.own`), never `site.scripts`, `kv` or `http.fetch.any`.
 
@@ -519,7 +521,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.2`, the load fixes of 0.3 |
 | `0.3.1` | `sdk` `^0.33`; no new permission, host, header or cookie; migration `015_feed_copy.sql` | 0.3 | contract | load fixes: collection views decode the member list once per instance; the feed is served from a stored copy |
 | `0.3.2` | `sdk` `^0.33`; no new permission, host, header, cookie or migration | 0.3 | contract | fix: the gift card balance page (`/gift-card`) shows its form without the message cookie |
-| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part); cron `refresh` every `1m` (`on_cron_refresh`, section 13); `limits` `max_instances` 8 and `memory_pages` 384 | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
+| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; permissions `access.read` and `access.identity` (cart-accounts); migration `017_accounts.sql`; cron `refresh` every `1m` (`on_cron_refresh`, section 13); `limits` `max_instances` 8 and `memory_pages` 384 | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
 
 | Owner | Releases | Covers |
 |---|---|---|
@@ -545,7 +547,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), cart-events adds `016_events.sql` (cart 0.4); cart-accounts adds `orders.subject` in 0.4 with the next free number after it. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), cart-events adds `016_events.sql` (cart 0.4); cart-accounts adds `017_accounts.sql` (`orders.subject`, `stripe_customers`, cart 0.4). Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -620,12 +622,14 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `feed_state` columns | `id`, `build`, `head`, `parts`, `settings_key`, `built_at`, `stale`, `gen`, `claimed_at` | 0.3 | cart-discovery | a single row with `id` 1, the stored copy of the public feed, never the source of truth; a request never builds it, `on_cron_refresh` does, one builder at a time through `claimed_at` (a claim older than 30 seconds is taken over); a request with no usable copy answers 503 with `no-store` and `Retry-After: 60` (core does not pass that header yet) and a stale copy is served as it is; `stale` is set with the collection stale mark and `gen` rises with it, so a build that began before a mark leaves the copy stale; a copy older than 60 minutes or built under other feed settings is rebuilt, and the one built under other settings is not served; `build` 0 means no copy yet and `head` is empty when there is no site address |
 | `feed_parts` columns | `build`, `n`, `body` | 0.3 | cart-discovery | the items of one build in order, at most 128 KiB per part, cut at item boundaries; the parts of older builds are deleted at the next build |
 | `016_events.sql` | `event_queue`, `review_requests`, `review_tokens`, `orders.review_consent_at`, `orders.news_consent_at` | 0.4 | cart-events | |
+| `017_accounts.sql` | `orders.subject`, `stripe_customers` | 0.4 | cart-accounts | plus an index on `subject` and one on `lower(checkout_email)`; `lower(email)` is indexed since `009_orders_v2.sql` |
+| `stripe_customers` columns | `subject`, `live`, `customer_id`, `created_at` | 0.4 | cart-accounts | one Stripe customer per member and Stripe mode; deleted by erase and when the last live order of the subject is anonymised |
 | `event_queue` columns | `id`, `name`, `order_id`, `ref_id`, `key`, `created_at`, `emitted_at` | 0.4 | cart-events | the outbox of the four events, no personal data; `ref_id` is 1 for `cart.purchase` and `cart.review_requested`, the fulfilment id for `cart.shipped` and the refund id for `cart.refunded`; `key` is `<name>-<order id>-<ref_id>` and unique; `emitted_at` is NULL until the host took the event; deleted 7 days after `emitted_at` |
 | `review_requests` columns | `order_id`, `due_at`, `sent_at`, `token_hash`, `unsubscribed_at`, `created_at` | 0.4 | cart-events | one row per order that gave the review consent; `token_hash` (hex sha-256) is the unsubscribe token minted at send, never stored in clear; deleted with the order when it is anonymised |
 | `review_tokens` columns | `order_id`, `product_id`, `token_hash`, `expires_at`, `used_at` | 0.4 | cart-events | one row per order and product; only the hex sha-256 of the token is stored; `expires_at` is 60 days after sending; `used_at` stays NULL until a receiver consumes the token; the hashes are passed in `cart.review_requested` |
 | `orders.review_consent_at` | timestamptz | 0.4 | cart-events | the review request tick at checkout |
 | `orders.news_consent_at` | timestamptz | 0.4 | cart-events | the newsletter tick at checkout |
-| `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
+| `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by `017_accounts.sql` |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
 | `max_collections` | 100 | 0.2 | cart-collections | a code limit |
@@ -639,7 +643,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 
 ## 25. Public routes 0.2 to 0.4
 
-Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the code list of section 5 stays): `gcbal` (the gift card balance in minor units, up to 9 digits, shown once then cleared), `gcnone`, `gctax` (a gift card that does not cover the whole order while Stripe Tax is on), `gcdate` (a send date outside the next 365 days), `alertok`, `email` (not a valid address), `option` (an option is missing), `pwyw` (amount outside the allowed range), `consent` (the digital content tick is missing), `dl` (a download link that is used up, expired or revoked). Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below except `POST /stripe/webhook`; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
+Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the code list of section 5 stays): `gcbal` (the gift card balance in minor units, up to 9 digits, shown once then cleared), `gcnone`, `gctax` (a gift card that does not cover the whole order while Stripe Tax is on), `gcdate` (a send date outside the next 365 days), `alertok`, `email` (not a valid address), `option` (an option is missing), `pwyw` (amount outside the allowed range), `consent` (the digital content tick is missing), `dl` (a download link that is used up, expired or revoked), `reorder` (how many lines of a reordered order could not be added). Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below except `POST /stripe/webhook`; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -652,7 +656,7 @@ Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the co
 | `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>` as an absolute `https://` URL (core refuses http and paths) built from the origin of the `/checkout` page entity (the origin every mail link uses); with no `https` origin the header is left out and the body link remains; same answer for every token; the route reads `t` from the query, else from the body; the email body link is the page `/unsubscribe` (section 26), never a route |
 | `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in; one row per (`email_hash`, product, variant), a repeat sends nothing; `stock_alert_confirm` goes from the `mail` cron within `max_alert_mails_hour` and `max_recovery_mails_hour`, oldest pending row first, and the rest wait for the next hour; an address holds at most one unconfirmed row; the pending queue is bounded by `max_alert_pending`, and past it the answer is the `error` notice instead of the thanks; every other case answers the same 303 to the product page |
 | `POST /alert/confirm` | public | 0.3 | cart-recovery | field `t` (token) from the `/alert` page; sets `consent_at`; 303 to the product page; a GET never confirms |
-| `POST /reorder` | public | 0.4 | cart-accounts | field `t` (order token); adds that order's lines to the cart of the signed-in member; 303 to `/cart` |
+| `POST /reorder` | public | 0.4 | cart-accounts | field `t` (order token); adds that order's lines to the cart of the signed-in member, only for an order the visitor owns (subject or verified email); any other token, a visitor who is not signed in and an unknown token change nothing and get the same 303 to `/cart`; lines that cannot be added are counted in msg `reorder` |
 | `POST /pay` | public, section 8 | 0.3 | cart-digital | from 0.3 answers 303 straight to `https://checkout.stripe.com/...` through `redirect_hosts` instead of the pay step page |
 | `POST /stripe/webhook` | public, section 8 | 0.2 | cart-orders-v2, cart-discounts, cart-giftcards, cart-digital | adds the Stripe event `charge.refunded` (dashboard refunds into `refunds`, matched by `stripe_refund_id`, cart-orders-v2); books `discount_uses` (cart-discounts); from 0.3 takes gift card balances and mints `downloads` |
 

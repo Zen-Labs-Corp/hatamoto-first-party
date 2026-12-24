@@ -205,6 +205,10 @@ func serveCustomerErase(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !strings.EqualFold(strings.TrimSpace(body.Confirm), email) {
 		return failReply(400, "Type the address again to confirm.")
 	}
+	// Before the orders: anonymising clears the subject the mapping is found by.
+	if err := dbExec(sqlEraseStripeCustomers, email); err != nil {
+		return unavailable()
+	}
 	at := stamp(now())
 	total := 0
 	for range eraseBatches {
