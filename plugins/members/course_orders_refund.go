@@ -110,6 +110,9 @@ func refundOrder(cfg settings, orderID int64, kind string) error {
 	if memberID > 0 {
 		logEvent(memberID, kind, "order:"+id)
 	}
+	if o.Email == "" {
+		return nil
+	}
 	if kind == "withdraw" {
 		_ = sendCourseMail(o.Email, withdrawalAckMail(o.Title, total, o.Currency), cfg)
 	} else {
@@ -166,7 +169,7 @@ func courseChargeRefunded(ev stripeEvent) sdk.HTTPResponse {
 			cfg, err := loadSettings()
 			if err != nil {
 				logWarn("webhook: course refund settings " + hostCode(err))
-			} else {
+			} else if o.Email != "" {
 				_ = sendCourseMail(o.Email, refundMail(o.Title, refunded, o.Currency, true), cfg)
 			}
 		}
