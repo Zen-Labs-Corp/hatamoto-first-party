@@ -145,6 +145,9 @@ func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 	if msg := decodeBody(r, &b); msg != "" {
 		return failReply(http.StatusBadRequest, msg)
 	}
+	if b.Attendees == nil {
+		b.Attendees = []int64{} // a missing key is "no tickets back": JSON [] not null
+	}
 	if len(b.Attendees) > maxRefundAttendees || slices.ContainsFunc(b.Attendees, func(a int64) bool { return a < 1 }) {
 		return failReply(http.StatusBadRequest, "bad request")
 	}
@@ -207,7 +210,8 @@ func refundRows(id, amount, refunded int64, full bool, which string, mailSlot in
     WHERE id = $1 AND (status = 'paid' OR (status = 'cancelled' AND paid_at IS NOT NULL)) AND refunded_cents = $3 AND refunded_cents + $2 <= total_cents
     RETURNING id, status, refunded_cents),
  a AS (UPDATE attendees SET status = 'refunded' WHERE order_id IN (SELECT id FROM o) AND status = 'active'
-    AND ($4::boolean OR id IN (SELECT jsonb_array_elements_text($5::jsonb)::bigint)) RETURNING type_id, slot_id, places),
+    AND ($4::boolean OR id IN (SELECT jsonb_array_elements_text(
+      CASE WHEN jsonb_typeof($5::jsonb) = 'array' THEN $5::jsonb ELSE '[]'::jsonb END)::bigint)) RETURNING type_id, slot_id, places),
  t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
     FROM (SELECT type_id, count(*)::int AS n FROM a WHERE slot_id IS NULL GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
  s AS (UPDATE slots sl SET taken = sl.taken - x.n

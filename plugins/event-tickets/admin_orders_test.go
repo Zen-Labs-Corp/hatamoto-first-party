@@ -381,3 +381,16 @@ func TestOrderStatementsQueueSlotCancelledMail(t *testing.T) {
 		}
 	}
 }
+
+// A refund without "attendees" must reach the statement as an array: null
+// made jsonb_array_elements_text fail and nothing was written.
+func TestRefundWithoutAttendeesSendsAnArray(t *testing.T) {
+	h := newOrderHost(t)
+	if code, _ := post(t, refundPattern, "42", owner, `{"amount_cents":500}`); code != 200 {
+		t.Fatalf("%d", code)
+	}
+	st := h.stmt("WITH o AS (UPDATE orders SET refunded_cents")
+	if st == nil || !same(st.args[4], "[]") || !strings.Contains(st.sql, "jsonb_typeof($5::jsonb) = 'array'") {
+		t.Fatalf("statement %+v", st)
+	}
+}
