@@ -42,6 +42,7 @@ func expiryJob(sdk.CronEvent) error {
 	purgeExpired()
 	purgeSessions(over)
 	closeDue(over)
+	sendReminders(over)
 	return nil
 }
 

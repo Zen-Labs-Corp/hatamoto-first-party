@@ -42,10 +42,15 @@ func serviceMail(to, subject, text string, headers map[string]string) string {
 	return code
 }
 
+// addressHash is the sha256 of the lower-case address in hex; the mail log keeps only this.
+func addressHash(to string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(to)))
+	return hex.EncodeToString(sum[:])
+}
+
 // logMail stores the kind and the hash of the address of a mail that went out.
 func logMail(gallery, visitor int64, kind, to string) {
-	sum := sha256.Sum256([]byte(strings.ToLower(to)))
-	if err := dbExec(sqlMailLogKind, gallery, visitor, kind, hex.EncodeToString(sum[:])); err != nil {
+	if err := dbExec(sqlMailLogKind, gallery, visitor, kind, addressHash(to)); err != nil {
 		warnLog("mail log failed", err)
 	}
 }

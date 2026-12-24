@@ -131,7 +131,7 @@ func TestExpiryBudget(t *testing.T) {
 	now = func() time.Time { t := clock; clock = clock.Add(expiryBudget); return t }
 	runExpiry(t)
 	for _, c := range h.calls {
-		if c.sql == sqlCloseDue || c.sql == sqlPurgeSessionsBatch {
+		if c.sql == sqlCloseDue || c.sql == sqlPurgeSessionsBatch || c.sql == sqlReminderGalleries {
 			t.Errorf("batch ran after the budget: %.40s", c.sql)
 		}
 	}
