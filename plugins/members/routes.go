@@ -74,6 +74,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if resp, ok := importRoute(r); ok {
 		return resp, nil
 	}
+	if resp, ok := coursesRoute(r); ok {
+		return resp, nil
+	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
 

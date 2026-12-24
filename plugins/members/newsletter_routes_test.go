@@ -43,6 +43,12 @@ func TestNewsletterRoutesCoverManifest(t *testing.T) {
 				}
 				continue
 			}
+			if _, course := coursesRoute(sdk.HTTPRequest{Method: method, Pattern: r.Path}); course {
+				if ok || scaffold[method+" "+r.Path] {
+					t.Errorf("%s %s is answered twice", method, r.Path)
+				}
+				continue
+			}
 			switch {
 			case ok && scaffold[method+" "+r.Path]:
 				t.Errorf("%s %s is answered twice", method, r.Path)
