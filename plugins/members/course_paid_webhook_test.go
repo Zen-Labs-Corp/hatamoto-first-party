@@ -474,3 +474,38 @@ func TestCourseReceiptUntilDate(t *testing.T) {
 		t.Errorf("waiver receipt %q", text)
 	}
 }
+
+func TestCourseWebhookNewAddressEmptyName(t *testing.T) {
+	r := newOrderRig(t)
+	r.order(func(o *orderView) { o.Name = ""; o.Newsletter = false })
+	status, _ := r.post(t, courseEventBody(t, "checkout_completed"))
+	if status != 200 {
+		t.Fatalf("status %d", status)
+	}
+	m := r.m.byEmail("ana@example.com")
+	if m == nil || m.Name != "" || r.orders[1].Status != "paid" {
+		t.Fatalf("member %+v order %+v", m, r.orders[1])
+	}
+}
+
+func TestCourseWebhookFailedNewStudentSettlesOnRetry(t *testing.T) {
+	r := newOrderRig(t)
+	r.order(func(o *orderView) { o.Name = ""; o.Newsletter = false })
+	inner := r.h.db[sqlInsertStudent]
+	fail := true
+	r.h.db[sqlInsertStudent] = func(a []any) (string, int64, error) {
+		if fail {
+			return "", 0, &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "null value"}
+		}
+		return inner(a)
+	}
+	body := courseEventBody(t, "checkout_completed")
+	if status, _ := r.post(t, body); status != 503 || r.seen["evt_c1"] || r.orders[1].Status != "open" {
+		t.Fatalf("first delivery: %d seen %v order %+v", status, r.seen, r.orders[1])
+	}
+	fail = false
+	if status, _ := r.post(t, body); status != 200 || r.orders[1].Status != "paid" || r.m.byEmail("ana@example.com") == nil {
+		t.Fatalf("retry: %d order %+v", status, r.orders[1])
+	}
+	assertNoSecrets(t, r.h.logs)
+}
