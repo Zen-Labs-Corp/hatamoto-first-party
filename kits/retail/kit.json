@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Small shop",
@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "cart",
-      "range": "^0.4.0",
+      "range": "^0.4.1",
       "grant": "all"
     },
     {
@@ -26,7 +26,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.2",
+      "range": "^0.2.1",
       "grant": "all"
     },
     {
@@ -41,7 +41,12 @@
     },
     {
       "name": "ratings",
-      "range": "^0.2",
+      "range": "^0.3.0",
+      "grant": "all"
+    },
+    {
+      "name": "members",
+      "range": "^0.1",
       "grant": "all"
     }
   ],
@@ -392,12 +397,67 @@
       "schema": "page",
       "blocks": [
         {
+          "type": "members_account",
+          "props": {}
+        },
+        {
           "type": "content",
           "props": {
             "anchor": "cart",
             "headline": "Your orders",
             "body": "<p>Sign in to see your orders and order again.</p>"
           }
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Enter your email and we send you a link to sign in.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining. Choose what we send you below.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Join",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Choose a membership.</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
         }
       ]
     },

@@ -1,10 +1,10 @@
 # retail kit
 
 Sets a site up for a small independent shop (up to a few hundred products): a catalogue, a cart and
-Stripe checkout with the `cart` plugin, plus `reviews`, `ratings`, `social-feeds`, `subscriber-sync`,
-`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 19 pages and a header
+Stripe checkout with the `cart` plugin, plus `members`, `reviews`, `ratings`, `social-feeds`, `subscriber-sync`,
+`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 22 pages and a header
 and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, the `media.private` feature); the review screen lists it as Private media files. Plugin details:
-[cart](../../plugins/cart/README.md), [reviews](../../plugins/reviews/README.md), [ratings](../../plugins/ratings/README.md),
+[cart](../../plugins/cart/README.md), [members](../../plugins/members/README.md), [reviews](../../plugins/reviews/README.md), [ratings](../../plugins/ratings/README.md),
 [social-feeds](../../plugins/social-feeds/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [popups](../../plugins/popups/README.md),
@@ -15,7 +15,7 @@ and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, 
 - Content type **Products** (`product`), addressed as `/products/<slug>`, with the list of published
   products at `/shop`. Its fields (price, photos, stock, categories and more) are the `cart`
   plugin's own.
-- 19 pages:
+- 22 pages:
   - **Home**: a welcome text, a "New in" grid of your newest products, category tiles, your
     reviews and a visit-us text. The grid, the tiles and the reviews show nothing until you have
     products, categories and a reviews place.
@@ -27,7 +27,11 @@ and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, 
     available until it does.
   - **Your account** (`/account`): the `cart` plugin adds the signed-in member's last orders with a
     Reorder button to this page, when the site has an access provider that shares identity. Without
-    one, or for a visitor who is not signed in, only the short text is shown.
+    one, or for a visitor who is not signed in, only the short text is shown. The `members` plugin
+    fills the same page with the member's plan and email lists.
+  - **Sign in** (`/signin`), **Join** (`/subscribe`) and **Welcome** (`/welcome`): the pages the
+    `members` plugin needs for email sign-in and for membership levels. Join lists the levels you
+    add in Members > Tiers and shows nothing to buy until you add one and connect Stripe.
   - **Gift card** (`/gift-card`): the form where anyone checks a gift card balance. **Unsubscribe**
     (`/unsubscribe`) and **Back in stock** (`/alert`): the pages behind the links in checkout
     reminder and back in stock emails. All three are filled by the `cart` plugin and say that the
@@ -35,10 +39,10 @@ and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, 
   - **Delivery and returns**, **Terms of sale**, **Privacy** and **Withdrawal**: templates for you
     to replace; they are not legal advice.
   - **Visit us**, **About**, **Contact**, **Trade** and **FAQ**, with placeholder text you replace.
-- Header menu: Shop, Collections, New in (the new-in grid on Home), Visit us, About, Cart. Footer menu: Delivery
+- Header menu: Shop, Collections, New in (the new-in grid on Home), Visit us, About, Account, Cart. Footer menu: Delivery
   and returns, FAQ, Contact, Trade, Terms of sale, Privacy, Withdrawal, Gift card balance. A location that already
   holds a menu is kept: add the items by hand.
-- The seven plugins and the `ichi-go-ichi-e` theme, from the registry.
+- The eight plugins and the `ichi-go-ichi-e` theme, from the registry.
 
 Not included: sample products, stock, photos, prices, or contact, trade and newsletter forms (you
 build the forms yourself in the form builder). The legal text depends on who runs the shop: write it
@@ -52,13 +56,19 @@ yourself or have it checked.
 
 ## Permissions
 
-`grant: "all"` covers all seven plugins. Every permission the review screen marks "Handle with care"
+`grant: "all"` covers all eight plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick.
 
 - `cart`: `entities.read`, `terms.read`, `db`, `settings`, `http.fetch`, `mail.send`,
   `builder.data`, `media.read`, `media.private` and `log`, the web addresses `api.stripe.com` and
   `checkout.stripe.com` (Stripe Checkout and refunds; buyers are sent on to the second one). The
   plugin's README says what each one is for.
+- `members`: `db`, `kv`, `settings`, `mail.send`, `entities.read`, `terms.read`, `http.fetch`,
+  `builder.data` and `log`, and the web addresses `api.stripe.com`, the mail providers you may
+  choose (Postmark, Amazon SES, Mailgun) and the Amazon SNS hosts. The plugin's README says what
+  each one is for. The cart plugin also holds `access.read` (to apply member prices) and
+  `access.identity` (a warning permission, a separate tick: it reads a signed-in member's id and
+  verified email to list their orders and keep one Stripe customer per member).
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
   `places.googleapis.com` and `api.trustpilot.com`.
 - `ratings`: `db` and `settings`. It makes no outbound requests.
@@ -125,6 +135,28 @@ community package there, and ticking it stops the apply.
 23. Stripe webhook: besides the events you added at step 2, enable `charge.refunded`, so a refund
     made in the Stripe dashboard is recorded in the shop. A restricted key needs the permission
     Refunds: read.
+24. Member accounts: open Settings > Plugins > Members and set the sender name and address and your
+    postal address. Sign-in is by a link sent by email, with no password. Under Members > Tiers add
+    your levels, for example a free "Friends" tier (name `Friends`, price 0) or a paid one with
+    its own benefits; paid levels need a Stripe restricted key in the members settings (Stripe test
+    mode first). Visitors then join on `/subscribe` and sign in on `/signin`. The header menu has an
+    Account item that opens `/account`.
+25. Member prices: in Shop / Discounts add an offer, set its Members field to members or to chosen
+    tiers (slugs), and the shop applies it to signed-in members only. A code limited to members
+    answers like an unknown code for everyone else.
+26. Orders and Stripe customer per member: the cart shows a member's last orders with a Reorder
+    button on `/account`, fills the checkout email and, with the `stripe_customer` switch in the cart
+    settings on, keeps one Stripe customer per member. All three need an access provider that shares
+    identity and the `access.identity` tick. The `members` plugin does not share identity yet, so
+    until it does the switch has no effect and `/account` shows the member's plan only. Leave
+    `stripe_customer` off.
+27. Purchase connections: each of these sends a paid order, and every one is off until you switch it
+    on, after the shop is live (Stripe test orders are sent too). Install the plugin, then in
+    Settings > Plugins switch on Send shop purchases in `ads-conversions` (to the ad platforms you
+    connect there), the purchase event in `meta-capi` (the event ID is the order number, so a pixel
+    Purchase with the same ID is not counted twice), and Send shop purchases in `subscriber-sync`
+    (only buyers who ticked the newsletter box at checkout are added). `subscriber-sync` comes with
+    the kit; `ads-conversions` and `meta-capi` are separate installs and need cart 0.4 or later.
 
 The products feed for shopping listings is at `/p/cart/feed.xml`. It is on from the start and lists
 published products only; switch it off with the `feed_enabled` setting.
@@ -138,7 +170,7 @@ By `cart`, in the plugin's own database:
 - Carts: removed 30 days after their last change.
 - Card data: only at Stripe. The site never receives, stores or logs it.
 
-`reviews`, `social-feeds`, `subscriber-sync` and `form-alerts` keep what their own READMEs list. If a
+`members`, `reviews`, `social-feeds`, `subscriber-sync` and `form-alerts` keep what their own READMEs list. If a
 number here differs from the cart README, the plugin README wins.
 
 ## Updating an existing site
@@ -146,7 +178,7 @@ number here differs from the cart README, the plugin README wins.
 Update the plugins first, then apply the kit again. Pages and menus that already exist are kept as
 they are: new pages (Find your orders, Collections, Gift card, Unsubscribe, Back in stock) are created, and new menu items go in by hand.
 A site that applied 0.1 gets the Collections page on apply but not its header menu item: add
-`Collections` linking to `/collections` yourself. A site that applied 0.2 gets the Gift card page on apply; add `Gift card balance` linking to `/gift-card` to the footer menu by hand.
+`Collections` linking to `/collections` yourself. A site that applied 0.2 gets the Gift card page on apply; add `Gift card balance` linking to `/gift-card` to the footer menu by hand. A site that applied 0.3 gets the Sign in, Join and Welcome pages on apply (the Your account page it already has gains the member block only if you add a members section to it: add the `members_account` section above the orders text); add `Account` linking to `/account` to the header menu by hand, and see steps 24 to 27.
 
 ## Apply
 
