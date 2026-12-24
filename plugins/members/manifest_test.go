@@ -247,7 +247,7 @@ var contractRoutes = []string{
 	"POST /complete",
 	// courses paid, 0.1.9
 	"GET /admin/courses/offers", "POST /admin/courses/offers",
-	"POST /admin/courses/offers/{id}/sync", "POST /enrol",
+	"POST /admin/courses/offers/{id}/sync", "POST /enrol", "POST /withdraw",
 	"GET /admin/courses/orders", "POST /admin/courses/orders/{id}/refund",
 }
 

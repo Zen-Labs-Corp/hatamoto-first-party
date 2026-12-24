@@ -27,6 +27,13 @@
 {{else}}<p><a class="hm-crs-continue" href="{{.continue_url}}">Continue: {{.continue_title}}</a></p>
 {{end}}</div>
 {{end}}</section>
+{{end}}{{if $c.withdrawals}}<section class="hm-crs hm-crs-account">
+<h3>Withdraw from a course</h3>
+{{range $c.withdrawals}}<details><summary>{{.title}}: you can withdraw until {{.until}}</summary>
+<form method="post" action="/p/members/withdraw"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="order" value="{{.id}}">
+<label><input type="checkbox" name="confirm" value="1" required> Yes, withdraw from {{.title}}. My access ends and I get {{.amount}} back.</label>
+<p><button type="submit">Withdraw and get a refund</button></p></form></details>
+{{end}}</section>
 {{end}}{{if $c.lists}}<h3>Emails</h3>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account">
 {{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" aria-labelledby="hm-ln-{{.slug}}" aria-describedby="hm-ld-{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}" aria-labelledby="hm-ln-{{.slug}}" aria-describedby="hm-ld-{{.slug}}">{{end}} <span><span id="hm-ln-{{.slug}}">{{.name}}</span>{{if .description}} <small id="hm-ld-{{.slug}}">{{.description}}</small>{{end}}</span></label>
