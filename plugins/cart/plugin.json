@@ -128,6 +128,11 @@
       "stages": ["fetch", "transform"]
     }
   ],
+  "emits": [
+    { "name": "cart.purchase", "schema": {"type":"object","required":["event_key","order_ref","currency","total","lines","newsletter_consent"],"properties":{"event_key":{"type":"string","maxLength":120},"order_ref":{"type":"string","maxLength":64},"currency":{"type":"string","maxLength":3},"total":{"type":"integer"},"discount_total":{"type":"integer"},"shipping_total":{"type":"integer"},"tax_total":{"type":"integer"},"lines":{"type":"array","items":{"type":"object","required":["product_id","variant_key","qty","unit"],"properties":{"product_id":{"type":"string","maxLength":128},"variant_key":{"type":"string","maxLength":128},"sku":{"type":"string","maxLength":128},"title":{"type":"string","maxLength":300},"qty":{"type":"integer"},"unit":{"type":"integer"}}}},"email":{"type":"string","maxLength":254,"x-personal":true},"newsletter_consent":{"type":"boolean"}}} },
+    { "name": "cart.shipped", "schema": {"type":"object","required":["event_key","order_ref","lines"],"properties":{"event_key":{"type":"string","maxLength":120},"order_ref":{"type":"string","maxLength":64},"lines":{"type":"array","items":{"type":"object","required":["product_id","variant_key","qty","unit"],"properties":{"product_id":{"type":"string","maxLength":128},"variant_key":{"type":"string","maxLength":128},"sku":{"type":"string","maxLength":128},"title":{"type":"string","maxLength":300},"qty":{"type":"integer"},"unit":{"type":"integer"}}}},"tracking_url":{"type":"string","maxLength":2048}}} },
+    { "name": "cart.refunded", "schema": {"type":"object","required":["event_key","order_ref","currency","amount","lines","source"],"properties":{"event_key":{"type":"string","maxLength":120},"order_ref":{"type":"string","maxLength":64},"currency":{"type":"string","maxLength":3},"amount":{"type":"integer"},"lines":{"type":"array","items":{"type":"object","required":["product_id","variant_key","qty","unit"],"properties":{"product_id":{"type":"string","maxLength":128},"variant_key":{"type":"string","maxLength":128},"sku":{"type":"string","maxLength":128},"title":{"type":"string","maxLength":300},"qty":{"type":"integer"},"unit":{"type":"integer"}}}},"source":{"type":"string","enum":["admin","dashboard"]}}} }
+  ],
   "cron": [
     { "name": "maintain", "every": "5m" },
     { "name": "mail", "every": "5m" },
