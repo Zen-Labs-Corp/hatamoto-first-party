@@ -5,5 +5,9 @@
 {{with $c.next_href}}<a rel="next" href="{{.}}">Next</a>{{end}}
 </nav>
 <figure class="cg-photo"><img src="{{$c.src}}" alt="{{$c.name}}"><figcaption>{{$c.name}}</figcaption></figure>
+{{if $c.can_pick}}<form class="cg-heart-form" method="post" action="{{$c.pick_action}}"><input type="hidden" name="file" value="{{$c.id}}"><input type="hidden" name="set" value="{{$c.set_key}}"><input type="hidden" name="at" value="file">{{if $c.picked}}<button class="cg-heart" type="submit" name="on" value="0" aria-pressed="true">Favourite</button>{{else}}{{if $c.full}}<button class="cg-heart" type="submit" aria-pressed="false" disabled>Limit reached</button>{{else}}<button class="cg-heart" type="submit" name="on" value="1" aria-pressed="false">Favourite</button>{{end}}{{end}}</form>
+<form class="cg-note" method="post" action="{{$c.note_action}}"><input type="hidden" name="file" value="{{$c.id}}"><input type="hidden" name="set" value="{{$c.set_key}}"><input type="hidden" name="at" value="file"><label for="cg-note">Note</label> <input id="cg-note" type="text" name="note" maxlength="500" value="{{$c.note}}"> <button type="submit">Save note</button></form>
+{{else}}{{if $c.picked}}<p class="cg-faved">In favourites</p>{{end}}{{with $c.note}}<p class="cg-note-read">Note: {{.}}</p>{{end}}{{end}}
+{{if $c.favourites_href}}<p class="cg-picks-bar">{{if $c.limit}}<a class="cg-count" href="{{$c.favourites_href}}">{{$c.picked}} of {{$c.limit}}</a>{{else}}<a class="cg-count" href="{{$c.favourites_href}}">{{$c.picked}} chosen</a>{{end}} <a class="cg-send" href="{{$c.send_href}}">Send your picks</a></p>{{end}}
 <p class="cg-hint" data-cg-hint hidden>Swipe or use the arrow keys.</p>
 </div>{{end}}
