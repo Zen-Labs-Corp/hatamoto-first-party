@@ -185,6 +185,12 @@ func TestAdminTiers(t *testing.T) {
 				t.Errorf("slug %q: %d %v", slug, code, body)
 			}
 		}
+		for _, slug := range []string{"enrolled", "course-art"} {
+			code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{"slug": slug, "name": "X", "monthly": "5"}))
+			if code != 400 || body["error"] != "reserved slug" {
+				t.Errorf("slug %q: %d %v", slug, code, body)
+			}
+		}
 		for _, slug := range []string{"pro", "founding-2026"} {
 			code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{"slug": slug, "name": "X", "monthly": "5"}))
 			if code != 200 {

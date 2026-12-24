@@ -56,6 +56,13 @@ func TestCourseEnrolledPG(t *testing.T) {
 			t.Errorf("key %s: %v, %v, want %v", c.name, ok, err, c.want)
 		}
 	}
+	// A course key that is also an owner tier slug grants nothing.
+	seed(t, e, `INSERT INTO tiers (slug, name) VALUES ('course-basics', 'Owner tier')`)
+	var shadowed bool
+	if err := dbJSON(sqlCourseKeyEnrolled, &shadowed, m1, `["basics"]`, stamp); err != nil || shadowed {
+		t.Errorf("key shadowed by a tier: %v, %v", shadowed, err)
+	}
+	seed(t, e, `DELETE FROM tiers WHERE slug = 'course-basics'`)
 	var opts []struct{ Key, Title string }
 	if err := dbJSON(sqlCourseOptions, &opts); err != nil || len(opts) != 2 || opts[0].Title != "Advanced" || opts[1].Key != "basics" {
 		t.Errorf("options %+v %v", opts, err)

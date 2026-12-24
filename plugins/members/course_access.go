@@ -21,7 +21,8 @@ const (
 		`WHERE e.member_id = $1::bigint AND ($2::text = '' OR c.entity_id = $2::text) AND e.revoked_at IS NULL ` +
 		`AND e.starts_at <= $3::timestamptz AND (e.ends_at IS NULL OR e.ends_at > $3::timestamptz)))`
 	sqlCourseKeyEnrolled = `SELECT to_jsonb(EXISTS (SELECT 1 FROM course_enrolments e JOIN course_map c ON c.id = e.course_id ` +
-		`WHERE e.member_id = $1::bigint AND c.key = ANY(SELECT jsonb_array_elements_text($2::jsonb)) AND e.revoked_at IS NULL ` +
+		`WHERE e.member_id = $1::bigint AND c.key = ANY(SELECT jsonb_array_elements_text($2::jsonb)) ` +
+		`AND NOT EXISTS (SELECT 1 FROM tiers t WHERE t.slug = 'course-' || c.key) AND e.revoked_at IS NULL ` +
 		`AND e.starts_at <= $3::timestamptz AND (e.ends_at IS NULL OR e.ends_at > $3::timestamptz)))`
 	sqlCourseOptions = `SELECT coalesce(jsonb_agg(jsonb_build_object('key', key, 'title', title) ORDER BY title, id), '[]'::jsonb) ` +
 		`FROM course_map WHERE published`
