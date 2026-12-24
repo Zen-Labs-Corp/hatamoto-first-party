@@ -353,6 +353,9 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if len(lines) == 0 {
 		return see303(pathCart)
 	}
+	// The instance may hold collection lists from earlier pages; free them so the
+	// order and the payment session never wait on a heap that cannot grow.
+	freeInstanceMemory()
 	b, rf := loadBasket(lines, f.Currency)
 	if rf.Code != "" {
 		return refuse(pathCart, rf.Code, rf.N)
@@ -670,6 +673,7 @@ func pay(form url.Values) sdk.HTTPResponse {
 	if o.Status == "pending" && o.HoldState == "held" && o.HoldUntil.After(now()) {
 		return see303(payStepPath(o.Token))
 	}
+	freeInstanceMemory()
 	f, err := readFlow()
 	if err != nil {
 		return refuse(pathCart, "error", 0)
