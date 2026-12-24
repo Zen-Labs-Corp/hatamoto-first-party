@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,9 @@ type hostCallRec struct {
 type fakeHost struct {
 	settings string
 	dup      bool
+	settled  bool  // db.query answer for purchaseSettled
+	queryErr error // returned by db.query
+	execErr  error // returned by db.exec
 	calls    []hostCallRec
 }
 
@@ -34,6 +38,9 @@ func (h *fakeHost) install(t *testing.T) {
 		case "db.exec":
 			m := a.(map[string]any)
 			h.calls = append(h.calls, hostCallRec{fn: fn, sql: m["sql"].(string), args: m["args"].([]any)})
+			if h.execErr != nil {
+				return h.execErr
+			}
 			if out != nil {
 				n := 1
 				if h.dup {
@@ -41,6 +48,11 @@ func (h *fakeHost) install(t *testing.T) {
 				}
 				return json.Unmarshal([]byte(`{"rows_affected":`+string(rune('0'+n))+`}`), out)
 			}
+		case "db.query":
+			if h.queryErr != nil {
+				return h.queryErr
+			}
+			return json.Unmarshal([]byte(`{"rows":[[`+strconv.FormatBool(h.settled)+`]]}`), out)
 		case "log":
 			h.calls = append(h.calls, hostCallRec{fn: fn, msg: a.(map[string]string)["message"]})
 		default:

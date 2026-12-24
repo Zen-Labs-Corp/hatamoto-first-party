@@ -12,6 +12,9 @@ import (
 //go:wasmexport on_form_submitted
 func onFormSubmittedExport() int32 { return guest.Run(sdk.FormSubmitted.Export()) }
 
+//go:wasmexport on_event_cart_purchase
+func onCartPurchaseExport() int32 { return guest.Run(sdk.EventExport(evPurchase)) }
+
 //go:wasmexport http_handle
 func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 

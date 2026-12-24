@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 type manifest struct {
@@ -71,6 +73,21 @@ func TestManifestPermissionsAndHosts(t *testing.T) {
 	slices.Sort(hosts)
 	if !slices.Equal(hosts, []string{"*.api.mailchimp.com", "api.brevo.com", "api.kit.com", "connect.mailerlite.com"}) {
 		t.Fatalf("allowed_hosts %v", m.AllowedHosts)
+	}
+}
+
+func TestSubscribesHaveExports(t *testing.T) {
+	m := loadManifest(t)
+	exports, _ := os.ReadFile("exports_wasip1.go")
+	plugin, _ := os.ReadFile("plugin.go")
+	if !strings.Contains(string(plugin), "guest.OnEvent(") {
+		t.Error("plugin.go never calls guest.OnEvent")
+	}
+	for _, name := range m.Subscribes {
+		want := "//go:wasmexport " + sdk.EventExport(name)
+		if !strings.Contains(string(exports), want) {
+			t.Errorf("exports_wasip1.go lacks %q", want)
+		}
 	}
 }
 
