@@ -14,7 +14,7 @@ import (
 // membersCSVHead is the header of GET /admin/members.csv. The README lists
 // the same columns.
 var membersCSVHead = []string{"id", "email", "name", "note", "subscribed_to_emails", "complimentary_plan", "stripe_customer_id",
-	"created_at", "deleted_at", "labels", "tiers"}
+	"created_at", "deleted_at", "labels", "tiers", "courses", "courses_finished"}
 
 const (
 	csvPage     = 500       // the host caps a result at 1000 rows and 1 MiB
@@ -24,12 +24,16 @@ const (
 const sqlMembersCSV = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'email', x.email, 'name', x.name, 'note', x.note, 'status', x.status, ` +
 	`'created_at', x.created_at, 'comp_until', x.comp_until, 'comp_tier', coalesce(x.comp_tier, ''), 'stripe_customer_id', coalesce(x.stripe_customer_id, ''), ` +
 	`'tier_slug', coalesce(x.tier_slug, ''), 'plan_status', coalesce(x.plan_status, ''), 'current_period_end', x.current_period_end, 'past_due_since', x.past_due_since, ` +
-	`'lists_on', x.lists_on, 'labels', x.labels) ORDER BY x.id), '[]'::jsonb) ` +
+	`'lists_on', x.lists_on, 'labels', x.labels, 'courses', x.courses, 'courses_finished', x.courses_finished) ORDER BY x.id), '[]'::jsonb) ` +
 	`FROM (SELECT m.id, m.email, m.name, m.note, m.status, m.created_at, m.comp_until, m.comp_tier, m.stripe_customer_id, m.tier_slug, m.plan_status, ` +
 	`m.current_period_end, m.past_due_since, ` +
 	`(SELECT count(*) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id WHERE ms.member_id = m.id AND g.kind = 'list') AS lists_on, ` +
 	`coalesce((SELECT jsonb_agg(g.name ORDER BY g.name) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
-	`WHERE ms.member_id = m.id AND g.kind = 'label'), '[]'::jsonb) AS labels ` +
+	`WHERE ms.member_id = m.id AND g.kind = 'label'), '[]'::jsonb) AS labels, ` +
+	`coalesce((SELECT jsonb_agg(c.key ORDER BY c.key) FROM course_enrolments e JOIN course_map c ON c.id = e.course_id ` +
+	`WHERE e.member_id = m.id AND e.revoked_at IS NULL AND (e.ends_at IS NULL OR e.ends_at > $2::timestamptz)), '[]'::jsonb) AS courses, ` +
+	`coalesce((SELECT jsonb_agg(c.key ORDER BY c.key) FROM course_certificates k JOIN course_map c ON c.id = k.course_id ` +
+	`WHERE k.member_id = m.id), '[]'::jsonb) AS courses_finished ` +
 	`FROM members m WHERE m.id > $1::bigint ORDER BY m.id LIMIT 500) x`
 
 // csvMember is one row of the export query.
@@ -43,6 +47,8 @@ type csvMember struct {
 	CompUntil *time.Time `json:"comp_until"`
 	ListsOn   int        `json:"lists_on"`
 	Labels    []string   `json:"labels"`
+	Courses   []string   `json:"courses"`
+	Finished  []string   `json:"courses_finished"`
 
 	CompTier     string     `json:"comp_tier"`
 	CustomerID   string     `json:"stripe_customer_id"`
@@ -76,6 +82,7 @@ func (m csvMember) record(at time.Time, graceDays int) []string {
 		strconv.FormatInt(m.ID, 10), csvCell(m.Email), csvCell(m.Name), csvCell(m.Note),
 		strconv.FormatBool(m.Status == "active" && m.ListsOn > 0), strconv.FormatBool(comp), csvCell(m.CustomerID),
 		m.Created.UTC().Format(time.RFC3339), "", csvCell(strings.Join(m.Labels, ",")), strings.Join(grantedTiers(m.plan(), at, graceDays), ","),
+		csvCell(strings.Join(m.Courses, ",")), csvCell(strings.Join(m.Finished, ",")),
 	}
 }
 
@@ -95,7 +102,7 @@ func serveMembersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 		var after int64
 		for {
 			var rows []csvMember
-			if err := dbJSON(sqlMembersCSV, &rows, after); err != nil {
+			if err := dbJSON(sqlMembersCSV, &rows, after, timeArg(at)); err != nil {
 				logWarn("csv: members " + hostCode(err))
 				return unavailable()
 			}

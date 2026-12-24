@@ -243,6 +243,8 @@ Owners and editors can open `/api/v1/p/members/admin/members.csv`. The admin pag
 - `deleted_at`: empty in this version.
 - `labels`: the labels, joined with commas.
 - `tiers`: the tier slugs the member holds now (plan or complimentary), joined with commas.
+- `courses`: the keys of the courses the member is enrolled in now, joined with commas.
+- `courses_finished`: the keys of the courses the member has a certificate for, joined with commas.
 
 A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spreadsheet does not run it. The file is limited to about 900 KiB; a bigger list is refused with an "export too large" answer.
 
