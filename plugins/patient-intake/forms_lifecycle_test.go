@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -95,7 +96,7 @@ func publishAnswers(keys string) func(c call) (string, error) {
 		switch {
 		case strings.HasPrefix(c.sql, "WITH v AS"):
 			return `{"version":2}`, nil
-		case strings.Contains(c.sql, "position('['"):
+		case strings.Contains(c.sql, "lower(t.body)"):
 			return `{"keys":` + keys + `}`, nil
 		case strings.Contains(c.sql, "jsonb_object_agg"):
 			return `{"v":{"privacy":5}}`, nil
@@ -171,5 +172,25 @@ func TestCopyNames(t *testing.T) {
 	}
 	if got := copyTitle(strings.Repeat("é", 120)); len([]rune(got)) != 120 || !strings.HasSuffix(got, " (copy)") {
 		t.Errorf("long copyTitle has %d runes", len([]rune(got)))
+	}
+}
+
+// Only the starter blanks block a publish: a bracket in the owner's own text
+// does not.
+func TestBlankPatternMatchesStarterBlanksOnly(t *testing.T) {
+	_, texts, err := loadStarters()
+	if err != nil || len(texts) == 0 {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(blankPattern)
+	for _, x := range texts {
+		if !re.MatchString(strings.ToLower(x.Body)) {
+			t.Errorf("starter %s: blank not matched", x.Key)
+		}
+	}
+	for _, own := range []string{"Data Protection Act 2018 [s. 45] applies.", "See note [1] and [optional] wording."} {
+		if re.MatchString(strings.ToLower(own)) {
+			t.Errorf("%q matched", own)
+		}
 	}
 }

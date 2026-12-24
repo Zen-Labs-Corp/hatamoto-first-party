@@ -95,6 +95,8 @@ func TestPGPublishGuards(t *testing.T) {
 		t.Fatal("a form with blank consent texts went live")
 	}
 	fillBlanks(t, e)
+	// A bracket that is not a starter blank, like a citation, does not block.
+	seed(t, e, `UPDATE pti_consent_texts SET body = body || ' Data Protection Act 2018 [s. 45].'`)
 	code, body := publish(t, copyID)
 	if code != http.StatusOK || body["version"] != float64(1) {
 		t.Fatalf("publish = %d %v", code, body)

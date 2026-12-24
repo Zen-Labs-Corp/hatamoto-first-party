@@ -146,9 +146,14 @@ const publishSQL = `WITH v AS (UPDATE pti_form_versions SET published_at = now()
 SELECT jsonb_build_object('version', (SELECT current_version FROM u))`
 
 const blanksSQL = `SELECT jsonb_build_object('keys', COALESCE((SELECT jsonb_agg(t.key ORDER BY t.key) FROM pti_consent_texts t
- WHERE (t.key, t.version) IN (SELECT p.key, p.value::int FROM jsonb_each_text($1::jsonb) p) AND position('[' in t.body) > 0), '[]'::jsonb))`
+ WHERE (t.key, t.version) IN (SELECT p.key, p.value::int FROM jsonb_each_text($1::jsonb) p) AND lower(t.body) ~ $2), '[]'::jsonb))`
 
-// consentBlanks lists the pinned texts that still hold a "[" blank.
+// blankPattern matches, in a lower-cased text, the blanks of the starter
+// texts: a bracket opening a clinic-name or question placeholder. Other
+// brackets, like a citation "[s. 45]", are the owner's text.
+const blankPattern = `\[(your clinic name\]|anything else|before you publish|how[ ?]|say |what |who )`
+
+// consentBlanks lists the pinned texts that still hold a starter blank.
 func consentBlanks(pins map[string]int) ([]string, error) {
 	raw, err := json.Marshal(pins)
 	if err != nil {
@@ -157,7 +162,7 @@ func consentBlanks(pins map[string]int) ([]string, error) {
 	var out struct {
 		Keys []string `json:"keys"`
 	}
-	if err := dbJSON(blanksSQL, &out, string(raw)); err != nil {
+	if err := dbJSON(blanksSQL, &out, string(raw), blankPattern); err != nil {
 		return nil, err
 	}
 	return out.Keys, nil
@@ -166,7 +171,7 @@ func consentBlanks(pins map[string]int) ([]string, error) {
 // serveFormPublish is POST /admin/forms/{id}/publish: the draft becomes the
 // next live version, with the consent text versions it uses pinned. A starter,
 // an archived form, a form without a retention period and a draft whose
-// consent texts still hold a [ blank are refused.
+// consent texts still hold a starter blank are refused.
 func serveFormPublish(r sdk.HTTPRequest) sdk.HTTPResponse {
 	id, refused := lifecycleStart(r)
 	if refused != nil {
