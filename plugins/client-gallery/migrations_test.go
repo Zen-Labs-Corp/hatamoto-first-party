@@ -96,7 +96,7 @@ func migrationText(t *testing.T) string {
 	return b.String()
 }
 
-var contractTables = []string{"cg_galleries", "cg_sets", "cg_files", "cg_visitors", "cg_sessions", "cg_picks", "cg_notes", "cg_sends", "cg_downloads", "cg_mail_log", "cg_find_limits", "cg_door_fails"}
+var contractTables = []string{"cg_galleries", "cg_sets", "cg_files", "cg_visitors", "cg_sessions", "cg_picks", "cg_notes", "cg_sends", "cg_downloads", "cg_mail_log", "cg_find_limits", "cg_door_fails", "cg_visits"}
 
 // TestContractTables checks every contract table is created, in one file.
 func TestContractTables(t *testing.T) {
@@ -133,7 +133,7 @@ func TestGalleryRowsCascade(t *testing.T) {
 // TestKeyConstraints pins the constraints the routes rely on.
 func TestKeyConstraints(t *testing.T) {
 	text := migrationText(t)
-	for _, want := range []string{"^[a-z0-9]{10}$", "folder_key text NOT NULL UNIQUE", "('password','email','both','link')"} {
+	for _, want := range []string{"^[a-z0-9]{10}$", "folder_key text NOT NULL UNIQUE", "('password','email','both','link')", "('all','favourites','none')", "WHERE kind = 'reminder'"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("001_init.sql lacks %q", want)
 		}
@@ -164,4 +164,17 @@ func TestPGPickCapConstraint(t *testing.T) {
 			t.Errorf("count %d cap %d: err = %v, want cg_visitors_pick_cap", c[0], c[1], err)
 		}
 	}
+}
+
+// TestPGDeliverConstraints checks the favourites mode is stored and a reminder is unique per gallery, recipient, day and closing date.
+func TestPGDeliverConstraints(t *testing.T) {
+	e := openPG(t)
+	gid := seedLockGallery(t, e, "delivchk01")
+	seed(t, e, `UPDATE cg_galleries SET downloads = 'favourites' WHERE id = $1`, gid)
+	const ins = `INSERT INTO cg_mail_log (gallery_id, kind, recipient_hash, reminder_days, closes_on) VALUES ($1, 'reminder', 'h1', 7, $2::date)`
+	seed(t, e, ins, gid, "2027-01-10")
+	if err := dbExec(ins, gid, "2027-01-10"); err == nil || !strings.Contains(err.Error(), "cg_mail_log_reminder_once_idx") {
+		t.Errorf("repeat reminder: err = %v, want cg_mail_log_reminder_once_idx", err)
+	}
+	seed(t, e, ins, gid, "2027-02-10")
 }

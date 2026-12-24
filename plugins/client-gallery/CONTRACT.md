@@ -165,7 +165,7 @@ Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases 
 
 | Name | Holds | Phase | Notes |
 |---|---|---|---|
-| `cg_galleries` | gallery, client name and email, entry id and entry address (`entry_url`), access, PIN hash, limits, dates, message | scaffold | |
+| `cg_galleries` | gallery, client name and email, entry id and entry address (`entry_url`), access, PIN hash, limits, dates, invite time, message | scaffold | |
 | `cg_sets` | ordered private folders of a gallery | scaffold | one folder belongs to one gallery |
 | `cg_files` | files of each set in order, file name | view | refreshed at save |
 | `cg_visitors` | visitor email or link visitor, first and last seen, unsubscribed, `pick_count`, `pick_cap` (in 001) | scaffold | used from view |
@@ -173,7 +173,8 @@ Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases 
 | `cg_picks` | picks per list | scaffold | used from proof |
 | `cg_notes` | notes per file | scaffold | used from proof |
 | `cg_sends` | sent picks with message and time | scaffold | used from proof |
-| `cg_downloads` | downloads log: visitor, file or bundle, size, time | scaffold | used from deliver |
+| `cg_downloads` | downloads log: visitor, file or bundle, what (file, favourites, all, set), size, time | scaffold | used from deliver |
+| `cg_visits` | days a visitor entered or downloaded, one row per visitor and day | deliver | activity view; deleted with the visitor |
 | `cg_mail_log` | mails sent, kept 90 days | scaffold | used from view |
 | `cg_find_limits` | one row per address hash, one find mail per hour by atomic upsert, purged after 1 h | view | used from view (find) |
 | `cg_door_fails` | per-gallery wrong password and PIN counter, 24 h | scaffold | used from view |

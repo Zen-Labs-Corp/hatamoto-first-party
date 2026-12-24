@@ -54,7 +54,7 @@ This is everything the plugin stores, with the retention below.
 
 | Field | Why | Kept |
 |---|---|---|
-| Gallery (`cg_galleries`): title, client name, client email, date, message, entry address | identify and run the gallery | until the gallery is deleted (deleting a gallery deletes all its rows and its entry) |
+| Gallery (`cg_galleries`): title, client name, client email, date, message, entry address, invite time | identify and run the gallery | until the gallery is deleted (deleting a gallery deletes all its rows and its entry) |
 | Password and PIN (`cg_galleries`) | open the gallery, full-size downloads | argon2id slow hashes only; until changed or the gallery is deleted |
 | Sets (`cg_sets`): folder name, order, file count | which files the gallery shows | until the gallery is deleted; files stay in Media |
 | Set files (`cg_files`): file id, file name, order | show the sets in order without listing Media on every page | until the gallery is deleted or the set is saved again |
@@ -63,7 +63,8 @@ This is everything the plugin stores, with the retention below.
 | Picks (`cg_picks`), notes (`cg_notes`), sends (`cg_sends`) | proofing: favourites, file notes, the message and the time of each send | same as visitors |
 | Pick counter (`cg_visitors`): number of picks and the limit applied | keep the list inside the limit when two phones pick at once | same as visitors |
 | Visitor rows for password and link doors | a password or link list lives with the browser session (up to 30 days); a new session starts an empty list: clearing cookies, a changed password, or opening a preview | same as visitors |
-| Downloads log (`cg_downloads`): visitor, file or bundle, size, bytes, time | limits and the owner's activity view | same as visitors |
+| Downloads log (`cg_downloads`): visitor, file or bundle, what, size, bytes, time | limits and the owner's activity view | same as visitors |
+| Visits (`cg_visits`): visitor and day | the owner's activity view | same as visitors |
 | Mail log (`cg_mail_log`): kind, recipient hash (never the address), time | one mail per address per hour, reminders once | 90 days |
 | Find limit (`cg_find_limits`): address hash (never the address), time of the last find mail | one find mail per address per hour, also under parallel posts | 1 hour |
 | Door failures (`cg_door_fails`): per-gallery and per pseudonymous visitor key counter | slow down wrong passwords and PINs | 24 hours |
