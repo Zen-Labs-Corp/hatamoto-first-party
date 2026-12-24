@@ -188,3 +188,40 @@ func TestPGSendMessageCap(t *testing.T) {
 		t.Error("a 2000-character message was not sent")
 	}
 }
+
+// TestPGSendSkipsRemovedFiles checks a picked file that left the gallery is not counted in the send, even before the save prunes it.
+func TestPGSendSkipsRemovedFiles(t *testing.T) {
+	e := openPG(t)
+	gid := seedPickGallery(t, e, "sendgone01", "client@example.com", 5, 4)
+	p := pickerFor(t, "sendgone01", sessionFor(t, gid, "client@example.com"))
+	pickSome(t, p, 3)
+	seed(t, e, `DELETE FROM cg_files WHERE gallery_id = $1 AND media_id = 'm1'`, gid)
+	l, err := sendPicks(p, "")
+	if err != nil || l == nil {
+		t.Fatalf("send: %+v %v", l, err)
+	}
+	if l.Count != 2 || len(l.Rows) != 2 {
+		t.Errorf("count %d rows %d, want 2 and 2", l.Count, len(l.Rows))
+	}
+}
+
+// TestPGSavePrunesRemovedPicks checks the gallery save drops the picks of removed files and fixes pick_count, so the limit frees up.
+func TestPGSavePrunesRemovedPicks(t *testing.T) {
+	e := openPG(t)
+	gid := seedPickGallery(t, e, "prune00001", "client@example.com", 3, 4)
+	p := pickerFor(t, "prune00001", sessionFor(t, gid, "client@example.com"))
+	pickSome(t, p, 3)
+	seed(t, e, `DELETE FROM cg_files WHERE gallery_id = $1 AND media_id IN ('m0', 'm1')`, gid)
+	if err := dbExec(sqlPicksPrune, gid); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cg_picks WHERE gallery_id = $1`, gid); n != 1 {
+		t.Errorf("picks left = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT pick_count FROM cg_visitors WHERE id = $1`, p.Visitor); n != 1 {
+		t.Errorf("pick_count = %d, want 1", n)
+	}
+	if res, err := pickFile(p, "m3", true); err != nil || !res.Changed {
+		t.Errorf("pick after prune: %+v %v", res, err)
+	}
+}

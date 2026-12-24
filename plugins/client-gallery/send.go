@@ -22,7 +22,7 @@ const (
 const sqlSend = `WITH upd AS (UPDATE cg_galleries g SET picks_open = false
     FROM cg_visitors v WHERE g.id = $1::bigint AND v.id = $2::bigint AND v.gallery_id = g.id
     AND g.picks_open AND g.closed_at IS NULL AND (g.closes_on IS NULL OR g.closes_on >= $4::date)
-    AND ` + sqlCounts + ` AND EXISTS (SELECT 1 FROM cg_picks p WHERE p.visitor_id = v.id)
+    AND ` + sqlCounts + ` AND EXISTS (SELECT 1 FROM cg_picks p JOIN cg_files f ON f.gallery_id = p.gallery_id AND f.media_id = p.media_id WHERE p.visitor_id = v.id)
     RETURNING g.id),
   s AS (INSERT INTO cg_sends (gallery_id, visitor_id, pick_count, message)
     SELECT id, $2::bigint, 0, $3::text FROM upd RETURNING id)
@@ -30,7 +30,7 @@ SELECT to_jsonb((SELECT id FROM s))`
 
 // sqlSentList fixes the size of a send and reads what the mails need. $1 send
 // id. It runs after sqlSend, in a fresh snapshot: the picks are shut by then.
-var sqlSentList = `WITH s AS (UPDATE cg_sends x SET pick_count = (SELECT count(*) FROM cg_picks p WHERE p.visitor_id = x.visitor_id)
+var sqlSentList = `WITH s AS (UPDATE cg_sends x SET pick_count = (SELECT count(*) FROM cg_picks p JOIN cg_files f ON f.gallery_id = p.gallery_id AND f.media_id = p.media_id WHERE p.visitor_id = x.visitor_id)
     WHERE x.id = $1::bigint RETURNING x.id, x.gallery_id, x.visitor_id, x.pick_count, x.message, x.sent_at)
 SELECT jsonb_build_object('gallery', s.gallery_id, 'visitor', s.visitor_id,
   'title', g.title, 'client_name', g.client_name, 'client_email', g.client_email, 'visitor_email', v.email,
