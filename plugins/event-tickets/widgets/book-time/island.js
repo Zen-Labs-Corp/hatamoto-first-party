@@ -8,6 +8,9 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LATER = "Could not load the times. Try again later.";
 const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
+const BUSY = "This event is taking many bookings right now. Try again in a few minutes.";
+const LOADING = "Loading times.";
+const UPDATING = "Updating the total.";
 const NONE = "No times to book right now.";
 const FULL_NOW = "This time is full now. Pick another time.";
 const CLOSED_NOW = "This time is no longer open.";
@@ -141,6 +144,7 @@ function mount(box, env) {
     const mine = ++seq;
     const span = monthSpan(y, m);
     const url = api + "/" + encodeURIComponent(entry) + "?from=" + span.from + "&to=" + span.to + (day ? "&day=" + day : "");
+    live.textContent = LOADING;
     let body = null;
     try {
       const r = await env.fetch(url, { headers: { Accept: "application/json" } });
@@ -292,6 +296,7 @@ function mount(box, env) {
     let priv = false;
     let quoteOK = false;
     let quoteSeq = 0;
+    let onDetails = false;
     const per = (x) => Math.max(x.seats_each || 1, 1);
     const tickets = () => rows.reduce((n, x) => n + (qty[x.id] || 0), 0);
     const places = () => rows.reduce((n, x) => n + (qty[x.id] || 0) * per(x), 0);
@@ -332,9 +337,10 @@ function mount(box, env) {
     party.replaceChildren(...kids);
     focusOn(heading);
 
+    const placesLine = () => (priv ? time.places_left : places()) + " of the " + time.places_left + " places left.";
+
     function say() {
-      const n = priv ? time.places_left : places();
-      live.textContent = n + " of the " + time.places_left + " places left.";
+      live.textContent = placesLine();
     }
 
     function refresh() {
@@ -345,7 +351,7 @@ function mount(box, env) {
         c.plus.disabled = priv || places() + per(x) > time.places_left || tickets() >= time.max_party;
       }
       if (toggle) toggle.setAttribute("aria-pressed", priv ? "true" : "false");
-      left.textContent = (priv ? time.places_left : places()) + " of the " + time.places_left + " places left.";
+      left.textContent = placesLine();
       const n = priv ? 1 : tickets();
       go.disabled = !(quoteOK && n >= (priv ? 1 : time.min_party));
     }
@@ -361,6 +367,7 @@ function mount(box, env) {
       quoteOK = false;
       total.textContent = "";
       problem.textContent = text;
+      live.textContent = text;
       refresh();
     }
 
@@ -375,6 +382,7 @@ function mount(box, env) {
       problem.textContent = "";
       refresh();
       if (!cart().length || !quoteApi) return;
+      live.textContent = UPDATING;
       env.delay(async () => {
         if (my !== quoteSeq || mine !== seat) return;
         let r = null;
@@ -392,6 +400,7 @@ function mount(box, env) {
           quoteOK = true;
           total.textContent = "Total " + body.display.total;
           problem.textContent = couponInput && couponInput.value.trim() && body.coupon_ok === false ? COUPON_BAD : "";
+          live.textContent = (onDetails ? "" : placesLine() + " ") + total.textContent + (problem.textContent ? ". " + problem.textContent : "");
           refresh();
         } else if (r && r.status === 409) {
           const e = body && body.error;
@@ -464,6 +473,8 @@ function mount(box, env) {
       const act = make(doc, "div", "row");
       const back = button(doc, "back", "Back", "", () => {
         details.replaceChildren();
+        onDetails = false;
+        left.hidden = false;
         view.hidden = false;
         party.hidden = false;
         party.replaceChildren(...kids);
@@ -487,6 +498,9 @@ function mount(box, env) {
       kids2.push(trapWrap, paid ? make(doc, "p", "note", "Your places are held for 15 minutes while you pay.") : make(doc, "p", "note", ""), total, problem, act);
       view.hidden = true;
       party.hidden = true;
+      onDetails = true;
+      left.hidden = true;
+      live.textContent = "";
       details.replaceChildren(...kids2);
       focusOn(heading);
 
@@ -574,6 +588,8 @@ function mount(box, env) {
             live.textContent = CLOSED;
           } else if (r.status === 429 && err === "holds") {
             live.textContent = HOLDS;
+          } else if (r.status === 429 && err === "busy") {
+            live.textContent = BUSY;
           } else {
             live.textContent = r.status === 400 || r.status === 422 ? CHECK : LATER;
           }
@@ -636,4 +652,4 @@ if (typeof document !== "undefined") {
   for (const box of document.querySelectorAll(".hm-event-tickets_book-time")) mount(box, env);
 }
 
-if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
+if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, BUSY, LOADING, UPDATING, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };

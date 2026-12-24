@@ -211,9 +211,11 @@ async function main() {
     for (let i = 0; i < 3; i++) plus.click();
     assert.equal(p.party.byClass("count")[0].textContent, "3");
     assert.equal(plus.disabled, true);
-    assert.equal(p.live.textContent, "3 of the 3 places left.");
+    assert.equal(p.live.textContent, b.UPDATING);
     assert.equal(p.party.byClass("private").length, 0, "no private option when whole_ok is false");
     assert.equal(p.party.byClass("continue")[0].disabled, true, "no total yet");
+    await h.advance(500);
+    assert.equal(p.live.textContent, "3 of the 3 places left. Total \u20ac83.00", "places and total in one announcement");
   }
 
   // quote: payload, display total, Continue gated by min_party
@@ -248,6 +250,7 @@ async function main() {
     byLabel(p.party, "More Adult").click();
     await h.advance(500);
     assert.equal(p.party.byClass("problem")[0].textContent, text);
+    assert.equal(p.live.textContent, text, "the refusal is announced too");
     assert.equal(p.party.byClass("continue")[0].disabled, true);
   }
 
@@ -310,13 +313,36 @@ async function main() {
   }
 
   // too many open bookings for the email says so; any other 429 stays generic
-  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false }, b.LATER]]) {
+  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false, error: "busy" }, b.BUSY], [{ ok: false }, b.LATER]]) {
     const { p } = await toDetails({ post: () => answer(429, body) });
     fill(p, "Ana Example", "ana@example.com");
     p.details.byClass("pay")[0].click();
     await flush();
     await flush();
     assert.equal(p.live.textContent, text);
+  }
+
+  // the details step shows no stale places-left line or announcement; Back brings the line back
+  {
+    const { p } = await toDetails();
+    assert.equal(p.party.byClass("left-line")[0].hidden, true);
+    assert.equal(p.live.textContent, "");
+    p.details.byClass("back")[0].click();
+    assert.equal(p.party.byClass("left-line")[0].hidden, false);
+  }
+
+  // loading the times is announced until they arrive
+  {
+    let release;
+    const gate = new Promise((res) => { release = res; });
+    const h = setup(async () => { await gate; return answer(200, SLOTS); });
+    const p = b.mount(h.box, h.env);
+    await flush();
+    assert.equal(p.live.textContent, b.LOADING);
+    release();
+    await flush();
+    await flush();
+    assert.equal(p.live.textContent, "Times for Thu 9 April loaded");
   }
 
   // a full time goes back to the times, reloaded
