@@ -52,7 +52,7 @@ const sqlCertExists = `SELECT EXISTS (SELECT 1 FROM course_certificates k JOIN c
 // sqlCertInsert is idempotent: a second insert for the same member and course,
 // or a code that is taken, inserts nothing and the result is null.
 const sqlCertInsert = `WITH i AS (INSERT INTO course_certificates (code, member_id, course_id, name, title, lessons, minutes, issued_at) ` +
-	`SELECT $3::text, m.id, c.id, m.name, c.title, $4::int, $5::int, $6::timestamptz FROM members m, course_map c WHERE m.id = $1::bigint AND c.entity_id = $2::text ` +
+	`SELECT $3::text, m.id, c.id, left(m.name, 120), c.title, $4::int, $5::int, $6::timestamptz FROM members m, course_map c WHERE m.id = $1::bigint AND c.entity_id = $2::text ` +
 	`ON CONFLICT DO NOTHING RETURNING code, title) SELECT coalesce((SELECT jsonb_build_object('code', i.code, 'title', i.title, 'email', m.email, 'name', m.name) FROM i, members m WHERE m.id = $1::bigint), 'null'::jsonb)`
 
 const sqlCertByCode = `SELECT coalesce((SELECT jsonb_build_object('code', code, 'name', name, 'title', title, 'lessons', lessons, 'minutes', minutes, 'issued_at', issued_at) FROM course_certificates WHERE code = $1::text), 'null'::jsonb)`
