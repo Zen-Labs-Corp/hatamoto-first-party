@@ -270,3 +270,73 @@ All mails are sent with `private: true`; no personal data in subjects.
 | `speaker_retention_months` | integer, default 24 | agenda-decisions | `speakers_map` rows |
 | `sender_name` | string | agenda-cfp | |
 | `site_url` | string | agenda-cfp | fallback for links in mails sent by cron |
+
+## 13. Entry attributes read
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `attrs.day` | date | agenda-schedule | session type (`session_type`) |
+| `attrs.start` | `HH:MM`, local to `time_zone` | agenda-schedule | session type |
+| `attrs.end` | `HH:MM`, local to `time_zone` | agenda-schedule | session type |
+| `attrs.room` | text, matched to the setting `rooms` | agenda-schedule | session type |
+| `attrs.track` | text, matched to the setting `tracks` | agenda-schedule | session type |
+| `attrs.format` | text, matched to the setting `formats` | agenda-schedule | session type |
+| `attrs.level` | text, matched to the setting `levels` | agenda-schedule | session type |
+| `attrs.kind` | `session` or `break` | agenda-schedule | session type; a break spans all rooms |
+| `attrs.speakers` | list of published speaker entry ids | agenda-schedule | session type; never source keys (section 8) |
+| `attrs.abstract` | rich text | agenda-schedule | session type |
+| `attrs.video_url` | uri | agenda-schedule | session type |
+| `attrs.slides_url` | uri | agenda-schedule | session type |
+| `attrs.source_uid` | text, same value as the run's source key | agenda-decisions | session type and speaker type |
+| `attrs.photo` | image | agenda-schedule | speaker type (`speaker_type`) |
+| `attrs.role` | text | agenda-schedule | speaker type |
+| `attrs.company` | text | agenda-schedule | speaker type |
+| `attrs.bio` | text | agenda-schedule | speaker type |
+| `attrs.links` | list of uri | agenda-schedule | speaker type |
+
+## 14. JSON-LD
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `jsonld.enrich` | adds `performer` (a Person with name and url per speaker), `startDate` and `endDate` (day plus start and end in `time_zone`, ISO 8601 with offset), `location` (the room as a Place name; plus the venue of `main_event` when set) | agenda-schedule | decision D6: a reference field prints ids, so these are added by the hook, not by schema annotations |
+
+## 15. Other uses
+
+- A festival with stages as rooms.
+- An association's annual meeting with one room.
+- A monthly talk series: one day per entry, no call for proposals.
+
+## 16. Decisions
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `D2` | `sdk` `^0.36` | contract | `mail.send` `private` keeps speaker mails out of the site's email log (SDK 0.36); it also covers changeset `status` (0.28.1); same as listings |
+| `D5` | no JavaScript: cookie `mine`, route `POST /mine`, no `builder.island` | contract | core serves `island.js` only for builder widgets; day and track filters are server links; the personal agenda is the cookie (at most 50 ids within the 2 KiB limit); the proposal form is a plain HTML POST with the form token rendered by `render.page` |
+| `D6` | JSON-LD root `Event` with `performer`, dates and location added by `jsonld.enrich` | contract | the session schema carries `x-schema-org-site-org: ["organizer"]` and annotates only `abstract` |
+
+Decisions D0, D1 and D3 are in `plugins/event-tickets/CONTRACT-sales.md`. Decision D4: the shape
+check of the three schema files wraps them in a throwaway `kits/xc/kit.json` (`"kit": 1`,
+`"sdk": "^0.35"`) and runs `scripts/check-kit.sh kits/xc`; check-kit needs a name of 2 or more
+characters, and the wrapper is deleted after the run.
+
+## 17. Kit-owned names
+
+Names below belong to the conference kit; vertical words are allowed here and only here.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `session` | content type, `/sessions/{slug}` | conference-kit | file `kits/conference/contract/session.json`, copied verbatim into `kit.json` by the kit; kit-owned, never in `plugins/agenda/schemas/` because a plugin's schemas install everywhere |
+| `speaker` | content type, `/speakers/{slug}` | conference-kit | file `kits/conference/contract/speaker.json`; no email field |
+| `sponsor` | content type, `/sponsors/{slug}` | conference-kit | file `kits/conference/contract/sponsor.json` |
+| `agenda` | kit page, `/agenda` | conference-kit | check-kit rule 6: one kit page per page path |
+| `my-agenda` | kit page, `/my-agenda` | conference-kit | |
+| `call-for-proposals` | kit page, `/call-for-proposals` | conference-kit | |
+| `cfp-edit` | kit page, `/cfp-edit` | conference-kit | |
+| `cfp-confirm` | kit page, `/cfp-confirm` | conference-kit | |
+| `range:agenda` | `^0.1.0` | conference-kit | |
+| `range:event-calendar` | `>=0.8.0 <1.0.0` | conference-kit | |
+| `range:event-tickets` | `>=0.8.0 <1.0.0` | conference-kit | decision D1, see `plugins/event-tickets/CONTRACT-sales.md` |
+| `range:form-alerts` | `>=0.1.1 <1.0.0` | conference-kit | |
+| `range:subscriber-sync` | `>=0.1.0 <1.0.0` | conference-kit | |
+| `range:downloads` | `>=0.1.0 <1.0.0` | conference-kit | |
+| `range:share-buttons` | `>=0.1.0 <1.0.0` | conference-kit | |
