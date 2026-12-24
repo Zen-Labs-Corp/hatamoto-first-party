@@ -1,0 +1,150 @@
+package main
+
+import (
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func validPost() url.Values {
+	return url.Values{
+		"title": {"Shipping view transitions"}, "abstract": {"What we learned."},
+		"name": {"Ada Example"}, "email": {"Ada@Example.org"}, "consent": {"on"},
+	}
+}
+
+func listedSettings() settings {
+	s := defaultSettings()
+	s.Formats = []format{{"Talk", 30}, {"Workshop", 90}}
+	s.Levels = []string{"Beginner", "Advanced"}
+	s.Tracks = []track{{Name: "Frontend"}, {Name: "Backend"}}
+	return s
+}
+
+func TestCleanProposalMinimal(t *testing.T) {
+	in, ok := cleanProposal(validPost(), defaultSettings(), false)
+	want := proposalInput{Title: "Shipping view transitions", Abstract: "What we learned.", Name: "Ada Example",
+		Email: "ada@example.org", Links: []string{}}
+	if !ok || !reflect.DeepEqual(in, want) {
+		t.Errorf("in = %+v, ok = %v", in, ok)
+	}
+}
+
+func TestCleanProposalCaps(t *testing.T) {
+	for _, c := range []struct {
+		key string
+		max int
+	}{{"title", maxTitle}, {"abstract", maxAbstract}, {"notes", maxNotes}, {"name", maxName}, {"bio", maxBio}} {
+		v := validPost()
+		v.Set(c.key, strings.Repeat("é", c.max))
+		if _, ok := cleanProposal(v, defaultSettings(), false); !ok {
+			t.Errorf("%s at the cap: ok = %v", c.key, ok)
+		}
+		v.Set(c.key, strings.Repeat("é", c.max+1))
+		if _, ok := cleanProposal(v, defaultSettings(), false); ok {
+			t.Errorf("%s over the cap accepted", c.key)
+		}
+	}
+	v := validPost()
+	v.Set("email", strings.Repeat("a", maxEmail)+"@example.org")
+	if _, ok := cleanProposal(v, defaultSettings(), false); ok {
+		t.Error("email over the cap accepted")
+	}
+}
+
+func TestCleanProposalRequired(t *testing.T) {
+	for _, key := range []string{"title", "abstract", "name", "email", "consent"} {
+		v := validPost()
+		v.Set(key, "   ")
+		if _, ok := cleanProposal(v, defaultSettings(), false); ok {
+			t.Errorf("empty %s accepted", key)
+		}
+	}
+	// Optional fields may be empty.
+	v := validPost()
+	v.Set("bio", "")
+	v.Set("notes", "")
+	if _, ok := cleanProposal(v, defaultSettings(), false); !ok {
+		t.Error("empty bio and notes refused")
+	}
+}
+
+func TestCleanProposalLists(t *testing.T) {
+	s := listedSettings()
+	v := validPost()
+	v.Set("format", "talk")
+	v.Set("level", "ADVANCED")
+	v.Set("track", " frontend ")
+	in, ok := cleanProposal(v, s, false)
+	if !ok || in.Format != "Talk" || in.Level != "Advanced" || in.Track != "Frontend" {
+		t.Errorf("canonical = %+v, ok = %v", in, ok)
+	}
+	for _, bad := range [][2]string{{"track", "Hardware"}, {"track", ""}, {"format", "Keynote"}, {"level", ""}} {
+		v := url.Values{"format": {"Talk"}, "level": {"Beginner"}, "track": {"Backend"}}
+		for k, val := range validPost() {
+			v[k] = val
+		}
+		v.Set(bad[0], bad[1])
+		if _, ok := cleanProposal(v, s, false); ok {
+			t.Errorf("%s = %q accepted", bad[0], bad[1])
+		}
+	}
+	// Empty lists: the fields do not exist, whatever is posted is dropped.
+	v = validPost()
+	v.Set("track", "Anything")
+	if in, ok := cleanProposal(v, defaultSettings(), false); !ok || in.Track != "" {
+		t.Errorf("empty list: track = %q, ok = %v", in.Track, ok)
+	}
+}
+
+func TestCleanProposalEmail(t *testing.T) {
+	for _, bad := range []string{"Ada <a@example.org>", "a@example.org, b@example.org", "no-at-sign", "a@example.org\nBcc: x@example.org"} {
+		v := validPost()
+		v.Set("email", bad)
+		if _, ok := cleanProposal(v, defaultSettings(), false); ok {
+			t.Errorf("email %q accepted", bad)
+		}
+	}
+}
+
+func TestCleanProposalLinks(t *testing.T) {
+	v := validPost()
+	v.Set("links", " https://example.org/a \n http://example.org/b ")
+	in, ok := cleanProposal(v, defaultSettings(), false)
+	if !ok || !reflect.DeepEqual(in.Links, []string{"https://example.org/a", "http://example.org/b"}) {
+		t.Errorf("links = %v, ok = %v", in.Links, ok)
+	}
+	v.Set("links", "https://e.org/1 https://e.org/2 https://e.org/3 https://e.org/4 https://e.org/5")
+	if _, ok := cleanProposal(v, defaultSettings(), false); !ok {
+		t.Error("5 links refused")
+	}
+	for _, bad := range []string{
+		"https://e.org/1 https://e.org/2 https://e.org/3 https://e.org/4 https://e.org/5 https://e.org/6",
+		"javascript:alert(1)", "ftp://example.org/x", "example.org", "https://", "https://example.org/" + strings.Repeat("x", maxLinkLen),
+	} {
+		v.Set("links", bad)
+		if _, ok := cleanProposal(v, defaultSettings(), false); ok {
+			t.Errorf("links %.40q accepted", bad)
+		}
+	}
+}
+
+func TestCleanProposalControlCharacters(t *testing.T) {
+	v := validPost()
+	v.Set("title", "Line\none\x00two")
+	in, ok := cleanProposal(v, defaultSettings(), false)
+	if !ok || in.Title != "Line one two" {
+		t.Errorf("title = %q, ok = %v", in.Title, ok)
+	}
+}
+
+func TestCleanProposalForEdit(t *testing.T) {
+	v := validPost()
+	v.Del("consent")
+	v.Set("email", "not an address")
+	in, ok := cleanProposal(v, defaultSettings(), true)
+	if !ok || in.Email != "" {
+		t.Errorf("edit: email = %q, ok = %v", in.Email, ok)
+	}
+}
