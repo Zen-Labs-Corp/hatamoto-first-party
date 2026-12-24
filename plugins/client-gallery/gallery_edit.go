@@ -63,8 +63,10 @@ FROM u, jsonb_to_recordset($14::jsonb) AS s(folder text, folder_key text, set_ke
 func notFound() sdk.HTTPResponse { return failReply(http.StatusNotFound, "not found") }
 
 // pathID reads the id path value: digits only, 1 to 2^53.
-func pathID(r sdk.HTTPRequest) (int64, bool) {
-	s := r.PathValues["id"]
+func pathID(r sdk.HTTPRequest) (int64, bool) { return digitsID(r.PathValues["id"]) }
+
+// digitsID parses s as an id: digits only, 1 to 2^53.
+func digitsID(s string) (int64, bool) {
 	if s == "" || len(s) > 16 {
 		return 0, false
 	}

@@ -58,12 +58,12 @@ func remindFake(t *testing.T, entryURL string, to []reminderRecipient) (*fakeHos
 	return h, &claims
 }
 
-func visitorID(n int64) *int64 { return &n }
+func visitorPtr(n int64) *int64 { return &n }
 
 // TestSendRemindersHeaders checks https reminders to a visitor carry the unsubscribe headers and link, the client's has none,
 // and the query asks for the days from the fake clock.
 func TestSendRemindersHeaders(t *testing.T) {
-	h, _ := remindFake(t, "https://site.test/g/abc", []reminderRecipient{{Email: "client@example.com"}, {Visitor: visitorID(7), Email: "v@example.com"}})
+	h, _ := remindFake(t, "https://site.test/g/abc", []reminderRecipient{{Email: "client@example.com"}, {Visitor: visitorPtr(7), Email: "v@example.com"}})
 	sendReminders(func() bool { return false })
 	list := h.fnCalls(sdk.FnDBQuery)
 	if a := list[0].args; a[0] != "2026-05-02" || a[1] != "2026-05-09" {
@@ -106,7 +106,7 @@ func strPtr(s string) *string { return &s }
 
 // TestSendRemindersHTTPNoHeaders checks an http address gets the link in the text but no headers.
 func TestSendRemindersHTTPNoHeaders(t *testing.T) {
-	h, _ := remindFake(t, "http://site.test/g/abc", []reminderRecipient{{Visitor: visitorID(7), Email: "v@example.com"}})
+	h, _ := remindFake(t, "http://site.test/g/abc", []reminderRecipient{{Visitor: visitorPtr(7), Email: "v@example.com"}})
 	sendReminders(func() bool { return false })
 	m := h.mails()
 	if len(m) != 1 || m[0]["headers"] != nil || !strings.Contains(m[0]["text"].(string), "http://site.test/p/client-gallery/unsubscribe/") {

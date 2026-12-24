@@ -62,6 +62,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveClose(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries/{id}/reopen":
 		return serveReopenGallery(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries/{id}/visitors/{visitor}/delete":
+		return serveDeleteVisitor(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries/{id}/data/delete":
+		return serveDeleteData(r), true
 	case get && r.Pattern == "/admin/folders":
 		return serveFolders(r), true
 	}
