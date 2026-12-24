@@ -33,6 +33,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveProposals(r), nil
 	case "GET /admin/proposal/{id}":
 		return serveProposal(r), nil
+	case "GET /admin/proposals.csv":
+		return serveProposalsCSV(r), nil
 	case "GET /agenda.ics":
 		return serveAgendaICS(), nil
 	case "GET /session/{file}":
