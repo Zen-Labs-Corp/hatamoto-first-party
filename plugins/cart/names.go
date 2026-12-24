@@ -205,6 +205,9 @@ const (
 	sDownloadDays   = "download_days"
 	sGiftExpiry     = "gift_card_expiry_months"
 	sRemindAfter    = "remind_after_minutes"
+	sReviewRequests = "review_requests"
+	sReviewDays     = "review_after_days"
+	sNewsletterTick = "newsletter_tick"
 	sFeedEnabled    = "feed_enabled"
 
 	// tax_mode values.

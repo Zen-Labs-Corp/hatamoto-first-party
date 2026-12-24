@@ -744,12 +744,15 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `tax_id_collection` | false | 0.2 | cart-shipping-tax | Stripe Checkout tax id field |
 | `gift_card_expiry_months` | 0 | 0.3 | cart-giftcards | 0 is never |
 | `remind_after_minutes` | 60 | 0.3 | cart-recovery | after the hold expires |
+| `review_requests` | `off` | 0.4 | cart-events | `off` or `opt_in`; opt_in shows the review tick at checkout and sends one review request mail per ticked order; any other value is `off` |
+| `review_after_days` | 7 | 0.4 | cart-events | 1 to 60; days after shipped plus grace days, or after collection |
+| `newsletter_tick` | false | 0.4 | cart-events | shows the unticked newsletter tick at checkout |
 | `download_limit` | 5 | 0.3 | cart-digital | downloads per file |
 | `download_days` | 30 | 0.3 | cart-digital | days after payment |
 | `stripe_customer` | false | 0.4 | cart-accounts | one Stripe customer per member |
 | `low_stock_hour` | `08:00` | 0.3 | cart-reports-import | from 0.3 in the site time zone from `site.info`, UTC when the host refuses it; this replaces the note of section 16.1 |
 
-36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
+39 settings keys after 0.4 (27 plus 12; `variants_cap` is not one).
 
 Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is true, else `tax_mode`.
 

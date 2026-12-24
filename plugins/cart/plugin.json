@@ -204,7 +204,10 @@
       "download_limit": { "type": "integer", "title": "Downloads per file", "description": "How many times a buyer can download each file.", "default": 5, "minimum": 1, "maximum": 100 },
       "download_days": { "type": "integer", "title": "Download days", "description": "Days after payment the downloads stay open.", "default": 30, "minimum": 1, "maximum": 3650 },
       "gift_card_expiry_months": { "type": "integer", "title": "Gift card validity (months)", "description": "0 means gift cards never expire.", "default": 0, "minimum": 0, "maximum": 120 },
-      "remind_after_minutes": { "type": "integer", "title": "Reminder delay (minutes)", "description": "How long after a checkout hold ends the one reminder is sent to buyers who ticked the box.", "default": 60, "minimum": 30, "maximum": 1440 }
+      "remind_after_minutes": { "type": "integer", "title": "Reminder delay (minutes)", "description": "How long after a checkout hold ends the one reminder is sent to buyers who ticked the box.", "default": 60, "minimum": 30, "maximum": 1440 },
+      "review_requests": { "type": "string", "title": "Review request email", "description": "Off, or opt-in: buyers who tick the box at checkout get one email asking for a review.", "default": "off", "enum": ["off", "opt_in"] },
+      "review_after_days": { "type": "integer", "title": "Review request delay (days)", "description": "Days after the order is shipped (plus the grace days) or collected that the review request is sent.", "default": 7, "minimum": 1, "maximum": 60 },
+      "newsletter_tick": { "type": "boolean", "title": "Newsletter tick", "description": "Show a newsletter tick at checkout (unticked).", "default": false }
     }
   }
 }

@@ -755,6 +755,18 @@
       "stripe_customer": {
         "type": "boolean",
         "default": false
+      },
+      "review_requests": {
+        "type": "string",
+        "default": "off"
+      },
+      "review_after_days": {
+        "type": "integer",
+        "default": 7
+      },
+      "newsletter_tick": {
+        "type": "boolean",
+        "default": false
       }
     }
   }

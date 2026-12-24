@@ -728,8 +728,8 @@ func TestContractSettingsMatchFixture(t *testing.T) {
 			t.Errorf("fixture setting %s is in neither section 16 nor section 28", key)
 		}
 	}
-	if len(schema.Properties) != 36 {
-		t.Errorf("%d settings in the fixture, section 28 says 36", len(schema.Properties))
+	if len(schema.Properties) != 39 {
+		t.Errorf("%d settings in the fixture, section 28 says 39", len(schema.Properties))
 	}
 }
 
