@@ -557,6 +557,445 @@
       }
     }
   ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "[Your studio]: photography you will keep",
+            "subheadline": "<p><p>Weddings, portraits and commercial work. [Say where you work.] Replace this text with your own.</p></p>",
+            "primaryCta": "Check your date",
+            "ctaUrl": "/enquire",
+            "secondaryCta": "See the work",
+            "secondaryCtaUrl": "/work"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Recent work",
+            "schema": "project",
+            "order": "newest",
+            "limit": 6,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "moreLabel": "See all work",
+            "moreUrl": "/work",
+            "emptyText": "No stories yet."
+          }
+        },
+        {
+          "type": "features",
+          "props": {
+            "heading": "What we photograph",
+            "variant": "cards",
+            "columns": 3,
+            "features": [
+              {
+                "title": "Weddings",
+                "description": "[One line about your wedding work.]",
+                "link": "/weddings",
+                "linkText": "See weddings"
+              },
+              {
+                "title": "Portraits",
+                "description": "[One line about your portrait work.]",
+                "link": "/portraits",
+                "linkText": "See portraits"
+              },
+              {
+                "title": "Commercial",
+                "description": "[One line about your commercial work.]",
+                "link": "/commercial",
+                "linkText": "See commercial work"
+              }
+            ]
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Investment",
+            "schema": "package",
+            "order": "newest",
+            "limit": 3,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "moreLabel": "See all packages",
+            "moreUrl": "/investment",
+            "emptyText": "No packages yet."
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Is your date free?",
+            "subheadline": "<p>Tell us the date and we will reply within two working days.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "work",
+      "name": "Work",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Work",
+            "subheadline": "<p>[One line about the kind of stories you tell.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "project",
+            "order": "newest",
+            "limit": 24,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No stories yet."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "weddings",
+      "name": "Weddings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Weddings",
+            "subheadline": "<p>[One line about your wedding work.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "project",
+            "filterAttr": "category",
+            "filterValue": "Weddings",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No stories here yet."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "About weddings photography",
+            "body": "<p>[Describe how you work on this kind of job.] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Planning something?",
+            "subheadline": "<p>Tell us the date and we will tell you if it is free.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "portraits",
+      "name": "Portraits",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Portraits",
+            "subheadline": "<p>[One line about your portrait work.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "project",
+            "filterAttr": "category",
+            "filterValue": "Portraits",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No stories here yet."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "About portraits photography",
+            "body": "<p>[Describe how you work on this kind of job.] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Planning something?",
+            "subheadline": "<p>Tell us the date and we will tell you if it is free.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "commercial",
+      "name": "Commercial",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Commercial",
+            "subheadline": "<p>[One line about your commercial work.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "project",
+            "filterAttr": "category",
+            "filterValue": "Commercial",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No stories here yet."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "About commercial photography",
+            "body": "<p>[Describe how you work on this kind of job.] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Planning something?",
+            "subheadline": "<p>Tell us the date and we will tell you if it is free.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "investment",
+      "name": "Investment",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Investment",
+            "subheadline": "<p>[One line about how you price your work.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "package",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No packages yet."
+          }
+        },
+        {
+          "type": "process_steps",
+          "props": {
+            "heading": "How booking works",
+            "layout": "cards",
+            "steps": [
+              {
+                "title": "Enquire",
+                "description": "[Say how a person gets in touch.]"
+              },
+              {
+                "title": "Reserve the date",
+                "description": "[Say how a booking is confirmed.]"
+              },
+              {
+                "title": "Photograph",
+                "description": "[Say what happens on the day.]"
+              },
+              {
+                "title": "Receive your pictures",
+                "description": "[Say when and how pictures arrive.]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "faq",
+          "props": {
+            "variant": "accordion",
+            "faqs": [
+              {
+                "question": "[Question one?]",
+                "answer": "<p>[Answer one.] Replace this text with your own.</p>"
+              },
+              {
+                "question": "[Question two?]",
+                "answer": "<p>[Answer two.] Replace this text with your own.</p>"
+              },
+              {
+                "question": "[Question three?]",
+                "answer": "<p>[Answer three.] Replace this text with your own.</p>"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Ready to book?",
+            "subheadline": "<p>Check that your date is free.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "process",
+      "name": "Process",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Process",
+            "subheadline": "<p>[One line about how you work with people.]</p>"
+          }
+        },
+        {
+          "type": "process_steps",
+          "props": {
+            "heading": "From first message to finished pictures",
+            "layout": "cards",
+            "steps": [
+              {
+                "title": "[Step 1]",
+                "description": "[Say what happens. Replace this text with your own.]"
+              },
+              {
+                "title": "[Step 2]",
+                "description": "[Say what happens. Replace this text with your own.]"
+              },
+              {
+                "title": "[Step 3]",
+                "description": "[Say what happens. Replace this text with your own.]"
+              },
+              {
+                "title": "[Step 4]",
+                "description": "[Say what happens. Replace this text with your own.]"
+              },
+              {
+                "title": "[Step 5]",
+                "description": "[Say what happens. Replace this text with your own.]"
+              },
+              {
+                "title": "[Step 6]",
+                "description": "[Say what happens. Replace this text with your own.]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Start with your date",
+            "subheadline": "<p>Tell us the date and we will reply within two working days.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "About",
+            "subheadline": "<p>[One line about you and your studio.]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Who we are",
+            "body": "<p>[Your studio] is [say who you are, where you are and what you do best]. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Let's talk",
+            "subheadline": "<p>Tell us about your day, your family or your brand.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "reviews",
+      "name": "Reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Reviews",
+            "subheadline": "<p>[One line about what clients say.]</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Join them",
+            "subheadline": "<p>Check that your date is free.</p>",
+            "buttonText": "Check your date",
+            "buttonUrl": "/enquire"
+          }
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
