@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4
+- Without the `client.key` permission, unpaid holds of times now have a coarse limit for all visitors together: by default 2 open bookings per time and 12 on the whole site (new settings `slot_holds`, `site_holds`). A guest over it is told "This event is taking many bookings right now. Try again in a few minutes." and no payment page is opened. With `client.key` the per-visitor limit of 0.7.3 applies as before.
+- The Times tab warns while `client.key` is not granted.
+
 ## 0.7.3
 - Unpaid holds of times are limited per visitor and per network: by default a visitor's connection may have 2 open bookings holding 8 places together, and one network 6 bookings and 24 places (new settings `client_holds`, `client_hold_places`, `network_holds`, `network_hold_places`). A first booking is never refused for its size. A guest over the limit is told "Too many open bookings from your connection. Finish or wait a few minutes." and no payment page is opened.
 - New permission `client.key` (pseudonymous visitor keys) and migration 008 (`hold_clients`). Updating asks the owner to confirm and to tick the permissions again; until `client.key` is granted the limit is off.
