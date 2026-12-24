@@ -82,3 +82,37 @@ func TestCoursePrunePG(t *testing.T) {
 		t.Errorf("orders after the orders step %d, %v", orders, err)
 	}
 }
+
+// TestPruneUnpaidOrdersPG proves the orders step drops a Checkout nobody paid
+// after the unpaid window and keeps every order that has a payment date.
+func TestPruneUnpaidOrdersPG(t *testing.T) {
+	e := openPG(t)
+	at := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	seed(t, e, `INSERT INTO course_map (entity_id, key, slug, title) VALUES ('e1', 'basics', 'basics', 'Basics')`)
+	seed(t, e, `INSERT INTO course_offers (kind, title, courses, amount) SELECT 'course', 'Basics', ARRAY[id], 1000 FROM course_map WHERE key = 'basics'`)
+	order := func(status string, ageDays int, paid bool) {
+		created := at.AddDate(0, 0, -ageDays)
+		var paidAt *time.Time
+		if paid {
+			paidAt = &created
+		}
+		seed(t, e, `INSERT INTO course_orders (offer_id, email, name, courses, amount, currency, status, paid_at, created_at) `+
+			`SELECT f.id, 'buyer@example.com', 'Name', f.courses, 1000, 'EUR', $1, $2, $3 FROM course_offers f`, status, paidAt, created)
+	}
+	order("expired", 40, false)
+	order("open", 40, false)
+	order("expired", 10, false)
+	order("paid", 40, true)
+	order("held", 40, true)
+	order("refunded", 40, true)
+	if err := dbExec(sqlPruneOrders, timeArg(at.AddDate(-10, 0, 0)), 100, timeArg(at.Add(-unpaidOrderTTL))); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	if err := dbJSON(`SELECT coalesce(jsonb_agg(status ORDER BY id), '[]'::jsonb) FROM course_orders`, &left); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"expired", "paid", "held", "refunded"}; !slices.Equal(left, want) {
+		t.Errorf("orders left %v, want %v", left, want)
+	}
+}
