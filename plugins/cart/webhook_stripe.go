@@ -401,7 +401,7 @@ func bookPayment(f flow, ev stripeEvent, o *orderView) (string, error) {
 		}
 		p.AddressCheck = cartmath.AddressCheck(cartmath.ParseRegions(raw), p.State, p.Postal)
 	}
-	outcome, err := sellOrder(p)
+	outcome, err := bookSale(p)
 	if err == errShort {
 		changed, err := markPaidShort(p)
 		if err != nil {
@@ -419,9 +419,11 @@ func bookPayment(f flow, ev stripeEvent, o *orderView) (string, error) {
 	switch outcome {
 	case outcomeSold:
 		closeOtherSession(f, ev, o)
+		drainEvents(drainInline)
 		return "paid", nil
 	case outcomeLateSold:
 		closeOtherSession(f, ev, o)
+		drainEvents(drainInline)
 		return "late_paid", nil
 	}
 	return flagSecondPayment(p, o)

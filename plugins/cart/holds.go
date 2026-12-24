@@ -718,6 +718,17 @@ const (
 // sellOrder books a payment. errShort means the hold had lapsed and the units
 // or the card balance are gone: the caller then calls markPaidShort.
 func sellOrder(p paidIn) (string, error) {
+	outcome, err := bookSale(p)
+	if err == nil && outcome != outcomeNoop {
+		drainEvents(drainInline)
+	}
+	return outcome, err
+}
+
+// bookSale is sellOrder without the drain, for a caller that still has a host
+// call to make: an emit is dropped when the call fails after it, so the drain
+// goes last.
+func bookSale(p paidIn) (string, error) {
 	var res struct {
 		Outcome *string `json:"outcome"`
 	}
@@ -730,7 +741,6 @@ func sellOrder(p paidIn) (string, error) {
 	case res.Outcome == nil:
 		return outcomeNoop, nil
 	}
-	drainEvents(drainInline)
 	return *res.Outcome, nil
 }
 

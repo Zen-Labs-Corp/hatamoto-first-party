@@ -435,3 +435,32 @@ func TestMaintainDrainsAndPrunesEvents(t *testing.T) {
 		t.Fatalf("prune calls %v", prunes)
 	}
 }
+
+// The drain is the last step: a call that fails after it would lose emits whose
+// rows are already marked sent.
+func TestMaintainDrainsLast(t *testing.T) {
+	h := eventsHost(t, pendingRows(2), false)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlPruneCarts:
+			return `{"rows_affected":0}`, nil
+		case sqlRetainOrders:
+			return `{"count":0}`, nil
+		case sqlCouponsDue, sqlCollectionsAll:
+			return `[]`, nil
+		case sqlFeedState:
+			return freshFeedCell(), nil
+		case sqlMembersFreshList:
+			return `["all"]`, nil
+		}
+		return inner(c)
+	}
+	maintain(maintainBudget)
+	if len(h.emits) != 2 {
+		t.Fatalf("%d emits, want 2", len(h.emits))
+	}
+	if last := h.calls[len(h.calls)-1].sql; last != sqlMarkEmitted {
+		t.Errorf("the last statement is %q, want the mark of the drain", last)
+	}
+}

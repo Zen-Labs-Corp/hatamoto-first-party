@@ -28,7 +28,8 @@ func init() {
 
 // maintain is the upkeep: it prunes carts 30 days after their last change,
 // releases the holds that ran out and anonymises the orders past the retention
-// years, publishes the queued cart events and deletes the ones sent a week ago. The steps fail on their own. It stops when the budget is used and
+// years, deletes the cart events sent a week ago and, as its last step,
+// publishes the queued ones. The steps fail on their own. It stops when the budget is used and
 // swallows its errors: the next run starts again where this one stopped, and
 // the cron never fails.
 func maintain(budget time.Duration) {
@@ -39,7 +40,6 @@ func maintain(budget time.Duration) {
 	if err := expireLapsed(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("expire", err)
 	}
-	drainEvents(drainCron) // logs its own failures
 	if err := pruneEvents(); err != nil {
 		logStep("events", err)
 	}
@@ -67,6 +67,9 @@ func maintain(budget time.Duration) {
 	if err := refreshFeed(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("feed", err)
 	}
+	// Last: the host drops the emits of a call that fails afterwards, and the
+	// rows would already be marked sent.
+	drainEvents(drainCron) // logs its own failures
 }
 
 // sqlPruneRecovery deletes the reminder and alert rows that are done, at $1

@@ -11,8 +11,10 @@ import (
 // The cart events. A statement that books a payment, adds a parcel or adds a
 // refund queues one event_queue row in the same statement; drainEvents then
 // builds the payload from the stored order and publishes it. The queue holds
-// no personal data, and a row stays unsent until the host took it, so a crash
-// or a refusal loses nothing: the maintain cron drains what is left. The host
+// no personal data, and a row stays unsent until the host took it, so a refusal
+// loses nothing: the maintain cron drains what is left. A drain is the last
+// host call of a request, because the host drops the emits of a call that
+// fails afterwards while the rows would already be marked sent. The host
 // drops a repeated key, so two drains racing never deliver twice.
 
 // evLine is one order line in a payload. Title is the name copied to the order.
