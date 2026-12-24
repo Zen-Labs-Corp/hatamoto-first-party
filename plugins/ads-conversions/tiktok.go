@@ -25,21 +25,30 @@ func buildTikTok(s settings, j job, test bool) request {
 	if v := j.IDs["ttclid"]; v != "" {
 		user["ttclid"] = v
 	}
+	name, eventID := s.TikTok.Event, j.SubmissionID
+	if j.Purchase != nil {
+		name, eventID = tiktokPurchaseEvent, j.Purchase.OrderRef
+	}
 	ev := map[string]any{
-		"event":      s.TikTok.Event,
+		"event":      name,
 		"event_time": t.Unix(),
-		"event_id":   j.SubmissionID,
+		"event_id":   eventID,
 		"user":       user,
 	}
 	if s.PublicURL != "" {
 		ev["page"] = map[string]any{"url": s.PublicURL + j.PagePath}
 	}
 	props := map[string]any{}
-	if s.Value != nil {
-		props["value"] = *s.Value
-	}
-	if s.Currency != "" {
-		props["currency"] = s.Currency
+	if j.Purchase != nil {
+		props["value"] = json.Number(j.Purchase.Value)
+		props["currency"] = j.Purchase.Currency
+	} else {
+		if s.Value != nil {
+			props["value"] = *s.Value
+		}
+		if s.Currency != "" {
+			props["currency"] = s.Currency
+		}
 	}
 	if len(props) > 0 {
 		ev["properties"] = props

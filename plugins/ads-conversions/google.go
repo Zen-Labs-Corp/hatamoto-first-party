@@ -13,7 +13,7 @@ func googleAccount(id string) map[string]any {
 }
 
 // buildGoogle is the Data Manager events:ingest request for one conversion.
-// transactionId is the submission id, so Google deduplicates it with the
+// transactionId is the submission id (the order ref for a purchase), so Google deduplicates it with the
 // browser tag. With validateOnly Google checks the request and records
 // nothing. The access token travels only in the header.
 func buildGoogle(s settings, j job, token string, validateOnly bool) request {
@@ -21,15 +21,19 @@ func buildGoogle(s settings, j job, token string, validateOnly bool) request {
 	if t.IsZero() {
 		t = now()
 	}
+	action, txID := s.Google.ConversionActionID, j.SubmissionID
+	if j.Purchase != nil {
+		action, txID = s.googlePurchaseAction(), j.Purchase.OrderRef
+	}
 	dest := map[string]any{
 		"operatingAccount":     googleAccount(s.Google.CustomerID),
-		"productDestinationId": s.Google.ConversionActionID,
+		"productDestinationId": action,
 	}
 	if s.Google.LoginCustomerID != "" {
 		dest["loginAccount"] = googleAccount(s.Google.LoginCustomerID)
 	}
 	ev := map[string]any{
-		"transactionId":  j.SubmissionID,
+		"transactionId":  txID,
 		"eventTimestamp": t.UTC().Format(time.RFC3339),
 		"eventSource":    "WEB",
 	}
@@ -50,11 +54,16 @@ func buildGoogle(s settings, j job, token string, validateOnly bool) request {
 			break
 		}
 	}
-	if s.Value != nil {
-		ev["conversionValue"] = *s.Value
-	}
-	if s.Currency != "" {
-		ev["currency"] = s.Currency
+	if j.Purchase != nil {
+		ev["conversionValue"] = json.Number(j.Purchase.Value)
+		ev["currency"] = j.Purchase.Currency
+	} else {
+		if s.Value != nil {
+			ev["conversionValue"] = *s.Value
+		}
+		if s.Currency != "" {
+			ev["currency"] = s.Currency
+		}
 	}
 	body := map[string]any{
 		"destinations": []any{dest},

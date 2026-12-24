@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -184,5 +185,150 @@ func TestPurchaseLeaksNothingToLogs(t *testing.T) {
 	}
 	if scanned == 0 {
 		t.Fatal("no log calls were scanned")
+	}
+}
+
+// --- send path ----------------------------------------------------------------
+
+func purchaseSettings(t *testing.T, extra ...string) settings {
+	t.Helper()
+	h := newHost(t)
+	h.configure(extra...)
+	s, err := loadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+var testPurchase = &purchaseInfo{OrderRef: "HL-1042", Value: "32.95", Currency: "GBP"}
+
+func purchaseJob(platform string) job {
+	return job{SubmissionID: "order:HL-1042", Form: purchaseForm, Platform: platform, EmHash: sha("jane.doe@example.com"),
+		EmGoogleHash: sha("janedoe@example.com"), Purchase: testPurchase}
+}
+
+func decode(t *testing.T, r request) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(r.Body, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestBuildGooglePurchase(t *testing.T) {
+	s := purchaseSettings(t, `"value":5`, `"currency":"EUR"`)
+	for _, purchaseAction := range []string{"", "555"} {
+		s.Google.PurchaseActionID = purchaseAction
+		req := buildGoogle(s, purchaseJob(platGoogle), "tok", false)
+		if !strings.Contains(string(req.Body), `"conversionValue":32.95`) {
+			t.Fatalf("value is not the JSON number 32.95: %s", req.Body)
+		}
+		body := decode(t, req)
+		ev := body["events"].([]any)[0].(map[string]any)
+		if ev["transactionId"] != "HL-1042" || ev["currency"] != "GBP" {
+			t.Fatalf("event = %v", ev)
+		}
+		want := "987"
+		if purchaseAction != "" {
+			want = purchaseAction
+		}
+		if got := body["destinations"].([]any)[0].(map[string]any)["productDestinationId"]; got != want {
+			t.Fatalf("productDestinationId = %v, want %s", got, want)
+		}
+		if _, ok := body["consent"]; ok {
+			t.Fatal("a purchase carries no consent block")
+		}
+	}
+}
+
+func TestBuildTikTokPurchase(t *testing.T) {
+	s := purchaseSettings(t, `"tiktok_event":"Lead"`, `"value":5`)
+	req := buildTikTok(s, purchaseJob(platTikTok), false)
+	if !strings.Contains(string(req.Body), `"value":32.95`) {
+		t.Fatalf("value is not the JSON number 32.95: %s", req.Body)
+	}
+	ev := decode(t, req)["data"].([]any)[0].(map[string]any)
+	props := ev["properties"].(map[string]any)
+	if ev["event"] != "CompletePayment" || ev["event_id"] != "HL-1042" || props["currency"] != "GBP" {
+		t.Fatalf("event = %v", ev)
+	}
+}
+
+func TestBuildLinkedInPurchase(t *testing.T) {
+	s := purchaseSettings(t, `"value":5`, `"currency":"EUR"`)
+	body := decode(t, buildLinkedIn(s, purchaseJob(platLinkedIn), "tok"))
+	if body["eventId"] != "HL-1042" || body["conversion"] != "urn:lla:llaPartnerConversion:5" {
+		t.Fatalf("body = %v", body)
+	}
+	if v := body["conversionValue"].(map[string]any); v["amount"] != "32.95" || v["currencyCode"] != "GBP" {
+		t.Fatalf("conversionValue = %v", v)
+	}
+	s.LinkedIn.PurchaseRuleID = "77"
+	body = decode(t, buildLinkedIn(s, purchaseJob(platLinkedIn), "tok"))
+	if body["conversion"] != "urn:lla:llaPartnerConversion:77" {
+		t.Fatalf("conversion = %v", body["conversion"])
+	}
+}
+
+const purchaseRow = `{"id":%d,"submission_id":"order:HL-1042","form_slug":"cart","platform":%q,"em_hash":%q,"em_google_hash":%q,"page_path":"","attempts":0,"submitted_at":"2026-11-05T09:59:00Z","created_at":"2026-11-05T09:58:00Z"}`
+
+func purchaseRowJSON(id int, platform string) string {
+	return fmt.Sprintf(purchaseRow, id, platform, sha("jane.doe@example.com"), sha("janedoe@example.com"))
+}
+
+func TestDeliverPurchaseSendsOrderData(t *testing.T) {
+	h := deliveryHost(t, purchaseRowJSON(1, "tiktok"))
+	h.kv["purchase:HL-1042"] = testPurchase
+	seen := platformHTTP(t, map[string]fetched{"business-api.tiktok.com": {Status: 200, Body: `{"code":0}`}})
+	runDeliver(t)
+	if len(*seen) != 1 || !strings.Contains(string((*seen)[0].Body), `"event_id":"HL-1042"`) {
+		t.Fatalf("requests = %+v", *seen)
+	}
+	if n := len(logRows(h, "sent")); n != 1 || len(deletes(h)) != 1 {
+		t.Fatalf("sent rows %d", n)
+	}
+	for _, c := range h.execs("INSERT INTO log") {
+		if strings.Contains(c.args, "32.95") || strings.Contains(c.args, sha("jane.doe@example.com")) {
+			t.Fatalf("log row leaks: %s", c.args)
+		}
+	}
+}
+
+func TestDeliverPurchaseWithoutEmailIsSkipped(t *testing.T) {
+	h := deliveryHost(t, `{"id":1,"submission_id":"order:HL-1042","form_slug":"cart","platform":"google","em_hash":null,"em_google_hash":null,"page_path":"","attempts":0}`)
+	h.kv["purchase:HL-1042"] = testPurchase
+	seen := platformHTTP(t, map[string]fetched{})
+	runDeliver(t)
+	skipped := logRows(h, "skipped")
+	if len(*seen) != 0 || len(skipped) != 1 || argsOf(skipped[0])[5] != "no_identifier" {
+		t.Fatalf("skipped %+v", skipped)
+	}
+}
+
+func TestDeliverPurchaseWithoutKVEntryFails(t *testing.T) {
+	h := deliveryHost(t, purchaseRowJSON(1, "tiktok"))
+	seen := platformHTTP(t, map[string]fetched{})
+	runDeliver(t)
+	failed := logRows(h, "failed")
+	if len(*seen) != 0 || len(failed) != 1 || argsOf(failed[0])[5] != "purchase_data" || len(deletes(h)) != 1 {
+		t.Fatalf("failed %+v", failed)
+	}
+}
+
+func TestDeliverPurchaseKVErrorReleasesRow(t *testing.T) {
+	h := deliveryHost(t, purchaseRowJSON(1, "tiktok"))
+	seen := platformHTTP(t, map[string]fetched{})
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == "kv.get" && args.(map[string]string)["key"] == "purchase:HL-1042" {
+			return errors.New("kv down")
+		}
+		return inner(fn, args, out)
+	}
+	runDeliver(t)
+	if len(*seen) != 0 || len(h.execs("UPDATE queue SET lease_until = NULL")) != 1 || len(deletes(h)) != 0 {
+		t.Fatalf("row not released: %+v", h.calls)
 	}
 }

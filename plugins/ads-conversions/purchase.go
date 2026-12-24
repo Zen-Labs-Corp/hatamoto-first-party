@@ -16,6 +16,8 @@ const (
 	purchaseKVTTL    = 48 * 3600   // longer than the 24 h queue age
 	purchaseForm     = "cart"      // form_slug of purchase rows
 	maxOrderRef      = 64
+
+	tiktokPurchaseEvent = "CompletePayment"
 )
 
 // purchasePayload is the part of the cart.purchase payload this plugin reads.
@@ -144,3 +146,21 @@ ON CONFLICT (submission_id, platform) DO NOTHING`,
 }
 
 func isPurchase(j job) bool { return strings.HasPrefix(j.SubmissionID, purchaseIDPrefix) }
+
+// loadPurchase fills j.Purchase from kv. ok is false when the row was settled
+// (its data is gone) or released (kv failed), so the caller stops.
+func loadPurchase(j *job) (ok bool) {
+	var info purchaseInfo
+	found, err := kvGet(purchaseKVPrefix+strings.TrimPrefix(j.SubmissionID, purchaseIDPrefix), &info)
+	if err != nil {
+		logf("warn", "ads-conversions: could not read the purchase data")
+		release(*j)
+		return false
+	}
+	if !found {
+		settleFailed(*j, "purchase_data", "", "")
+		return false
+	}
+	j.Purchase = &info
+	return true
+}
