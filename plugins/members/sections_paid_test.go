@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +70,7 @@ func TestGateSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range regexp.MustCompile(`\.Content\.(\w+)`).FindAllStringSubmatch(string(src), -1) {
-		if m[1] != "level" {
+		if !slices.Contains([]string{"level", "tiers", "signup_action", "plans"}, m[1]) {
 			t.Errorf("gate reads .Content.%s", m[1])
 		}
 	}

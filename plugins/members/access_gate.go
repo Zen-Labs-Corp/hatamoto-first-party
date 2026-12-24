@@ -29,6 +29,8 @@ const (
 // the input unchanged, which the core treats as "no gate data" and shows the
 // plain gate. The core drops a broken answer whole, so owner-typed tier text is
 // cleaned per item and a tier that cannot be shown is skipped.
+//
+// A lesson locked to its course gets one course plan instead (course_gate.go).
 func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 	defer func() {
 		if recover() != nil {
@@ -39,6 +41,9 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 	if e != nil {
 		logWarn("gate: settings " + hostCode(e))
 		return v, nil
+	}
+	if cv, ok := courseGate(v, cfg); ok {
+		return cv, nil
 	}
 	if !cfg.stripeReady() {
 		return v, nil // /subscribe shows no checkout either: nothing to buy
