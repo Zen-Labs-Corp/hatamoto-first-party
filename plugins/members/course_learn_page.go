@@ -107,3 +107,34 @@ func placeCourseBlock(p sdk.PageContext, typ string, content map[string]any) sdk
 	p.Blocks = append(blocks, sdk.Block{ID: courseBlockID, Type: typ, Content: content})
 	return p
 }
+
+// coursePageFilter fills a course or lesson page. While courses are off it
+// returns after the settings read (and the flag read in auto mode). A signed-out
+// visitor still gets the outline. It never fails a render.
+func coursePageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
+	out = p
+	defer func() {
+		if recover() != nil {
+			out, err = p, nil
+		}
+	}()
+	cfg, err := loadSettings()
+	if err != nil {
+		return p, nil
+	}
+	if on, err := courseOn(cfg); err != nil || !on {
+		return p, nil
+	}
+	if p.Entity == nil || (p.Entity.SchemaSlug != courseSchema && p.Entity.SchemaSlug != lessonSchema) {
+		return p, nil
+	}
+	sess, cookies, ok := currentSession(p.Cookies[sessionCookie])
+	if !ok {
+		return p, nil
+	}
+	if typ, content, ok := coursePage(p, sess); ok {
+		out = placeCourseBlock(p, typ, content)
+	}
+	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
+	return out, nil
+}

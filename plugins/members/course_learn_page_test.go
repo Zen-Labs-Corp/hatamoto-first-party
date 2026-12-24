@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -192,5 +194,104 @@ func TestPlaceCourseBlock(t *testing.T) {
 	in = sdk.PageContext{Blocks: []sdk.Block{{ID: "h", Type: "hero"}}}
 	if out := placeCourseBlock(in, outlineType, content); ids(out) != "h:hero,members-course:members_course_outline" || len(in.Blocks) != 1 {
 		t.Fatalf("append: %s", ids(out))
+	}
+}
+
+func learnPage(path, schema, id string, cookies map[string]string) sdk.PageContext {
+	return sdk.PageContext{Path: path, Cookies: cookies, Entity: &sdk.EntitySummary{ID: id, SchemaSlug: schema},
+		Blocks: []sdk.Block{{ID: "b1", Type: "hero"}}}
+}
+
+func callNames(h *fakeHost) []string {
+	var s []string
+	for _, c := range h.calls {
+		s = append(s, c.fn)
+	}
+	return s
+}
+
+func TestCoursePageFilterOffAndAuto(t *testing.T) {
+	for name, c := range map[string]struct {
+		settings string
+		want     []string
+	}{
+		"off":  {`{"courses_enabled":"off"}`, []string{sdk.FnSettingsGet}},
+		"auto": {`{}`, []string{sdk.FnSettingsGet, sdk.FnKVGet}},
+	} {
+		h, cookies := learnHost(t, "{}")
+		h.settings = c.settings
+		h.calls = nil
+		in := learnPage("/courses/c1", "course", "c1", cookies)
+		out, err := pageFilter(in)
+		if err != nil || !reflect.DeepEqual(out, in) {
+			t.Errorf("%s: page changed: %+v %v", name, out, err)
+		}
+		if got := callNames(h); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: host calls %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+func TestCoursePageFilterOn(t *testing.T) {
+	h, cookies := learnHost(t, `{"enrolled":true,"done":[]}`)
+	h.settings = `{"courses_enabled":"on"}`
+	out, err := pageFilter(learnPage("/courses/c1", "course", "c1", cookies))
+	if err != nil || blockOf(t, out, outlineType).Content["progress"] != "0 of 3 lessons done" {
+		t.Fatalf("course page: %+v %v", out.Blocks, err)
+	}
+	out, _ = pageFilter(learnPage("/courses/c1/a2", "lesson", "a2", cookies))
+	if blockOf(t, out, playerType).Content["can_complete"] != true {
+		t.Fatalf("lesson page: %+v", out.Blocks)
+	}
+	// Signed out: the outline is still there.
+	out, _ = pageFilter(learnPage("/courses/c1", "course", "c1", nil))
+	if blockOf(t, out, outlineType).Content["progress"] != nil {
+		t.Fatalf("visitor: %+v", out.Blocks)
+	}
+	// A session that slid has its cookie renewed.
+	useClock(t, t0.Add(3*time.Hour))
+	out, _ = pageFilter(learnPage("/courses/c1", "course", "c1", cookies))
+	if len(out.SetCookies) != 1 || out.SetCookies[0].Name != sessionCookie {
+		t.Fatalf("cookies %+v", out.SetCookies)
+	}
+}
+
+func TestCoursePageFilterFailsOpen(t *testing.T) {
+	h, cookies := learnHost(t, "{}")
+	h.settings = `{"courses_enabled":"on"}`
+	in := learnPage("/courses/c1", "course", "c1", cookies)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			return errors.New("boom")
+		}
+		return inner(fn, args, out)
+	}
+	if out, err := pageFilter(in); err != nil || !reflect.DeepEqual(out, in) {
+		t.Fatalf("list error: %+v %v", out, err)
+	}
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			panic("boom")
+		}
+		return inner(fn, args, out)
+	}
+	if out, err := pageFilter(in); err != nil || !reflect.DeepEqual(out, in) {
+		t.Fatalf("panic: %+v %v", out, err)
+	}
+	callHost = inner
+}
+
+func TestCoursePageFilterIgnoresNearPrefixes(t *testing.T) {
+	h, cookies := learnHost(t, "{}")
+	h.calls = nil
+	for _, path := range []string{"/courses", "/coursesx/a"} {
+		in := learnPage(path, "course", "c1", cookies)
+		if out, _ := pageFilter(in); !reflect.DeepEqual(out, in) {
+			t.Errorf("%s changed", path)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Fatalf("host calls %v", callNames(h))
 	}
 }
