@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Needs Hatamoto core with SDK 0.35 (the manifest asks for ^0.35); a host outside that range refuses the plugin.
+- Three events other plugins and core webhooks can use: `cart.purchase` (an order is paid), `cart.shipped` (a parcel is sent) and `cart.refunded` (a refund is made). Each carries an `event_key` to dedupe on. The buyer's email is only passed to receivers that were granted personal data.
+- A review request email, off by default (setting `review_requests`, then `opt_in`): buyers who tick the box at checkout get one email, `review_after_days` (default 7) after the order shipped plus the grace days, or after it was collected, with a link per product. It has an unsubscribe link and counts toward the hourly recovery mail limit. The email text is editable under Shop / Emails.
+- Two optional checkout ticks, never pre-ticked: the review request tick (with `review_requests` on) and a newsletter tick (setting `newsletter_tick`, default off) whose answer is passed in `cart.purchase`.
+- Three new settings: `review_requests`, `review_after_days` and `newsletter_tick`.
+- New tables for the event queue and the review requests (migration 016).
+- No new permission.
+
 ## 0.3.2 (2026-12-24)
 
 - The gift card balance page (/gift-card) shows the balance form on a plain visit. Before, it fell back to "Gift cards are not available on this page right now" except for the one view right after a code was checked. Shops with a gift card validity period set were not affected.

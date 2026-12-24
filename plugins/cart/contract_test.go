@@ -295,7 +295,7 @@ var newHeadings = []string{
 	"## 22. SDK surface", "## 23. Releases and SDK", "## 24. Tables 005 onwards", "## 25. Public routes 0.2 to 0.4",
 	"## 26. Page paths, prefix and `page_query` 0.2 to 0.4", "## 27. Admin tabs and routes 0.2 to 0.4",
 	"## 28. Settings keys 0.2 to 0.4", "## 29. Emails 0.2 to 0.4", "## 30. Markup classes and sample markup 0.2 to 0.4",
-	"## 31. Builder source params and item attrs 0.2 to 0.4", "## 32. Events (0.4, reserved now)",
+	"## 31. Builder source params and item attrs 0.2 to 0.4", "## 32. Events (0.4)",
 	"## 33. Kit names 0.2 to 0.4", "## Appendix: product schema",
 }
 

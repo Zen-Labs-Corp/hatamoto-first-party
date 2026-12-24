@@ -517,7 +517,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.2`, the load fixes of 0.3 |
 | `0.3.1` | `sdk` `^0.33`; no new permission, host, header or cookie; migration `015_feed_copy.sql` | 0.3 | contract | load fixes: collection views decode the member list once per instance; the feed is served from a stored copy |
 | `0.3.2` | `sdk` `^0.33`; no new permission, host, header, cookie or migration | 0.3 | contract | fix: the gift card balance page (`/gift-card`) shows its form without the message cookie |
-| `0.4.0` | `sdk` `^0.33`, or the later SDK that adds plugin events (not in 0.33.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
+| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); permissions `access.read`, `access.identity`; `emits` of section 32; migration `016_events.sql`; no other new permission | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
 
 | Owner | Releases | Covers |
 |---|---|---|
@@ -790,7 +790,7 @@ Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is tr
 | `checkout_reminder` | customer | 0.3 | cart-recovery | one reminder, sent from the `mail` cron within `max_recovery_mails_hour`; `List-Unsubscribe` header |
 | `stock_alert_confirm` | customer | 0.3 | cart-recovery | double opt-in link to the page `/alert` |
 | `stock_alert_back` | customer | 0.3 | cart-recovery | back in stock; `List-Unsubscribe` header |
-| `review_request` | customer | 0.4 | cart-events | after delivery or collection |
+| `review_request` | customer | 0.4 | cart-events | opt in (setting `review_requests` and the buyer's tick); sent `review_after_days` after shipped plus the grace days, or after collection; `List-Unsubscribe` header; one link per product (`/products/<slug>?rate=<token>`) |
 
 ## 30. Markup classes and sample markup 0.2 to 0.4
 
@@ -980,15 +980,15 @@ Appended to section 11 (source `products`). Core sends a text param of at most 2
 | `compare_text` | item `attrs` key | 0.2 | cart-variants | compare-at price text, '' when none |
 | `rating` | item `attrs` key | 0.4 | cart-events | reserved; absent until cart can read ratings |
 
-## 32. Events (0.4, reserved now)
+## 32. Events (0.4)
 
-Names `<plugin>.<event>`. Needs core plugin events (core part plugin-events, not released); the manifest fields that declare them are not pinned yet. Amounts are minor units; `lines` items are `{"product_id", "variant_key", "sku", "qty", "unit"}`; `email` only reaches subscribers that declared consent at install.
+Names `<plugin>.<event>`, declared in the manifest `emits` (name and JSON schema). Amounts are minor units. Each event carries `event_key`, the same string as the `events.emit` key: `<event>-<order id>-<seq>`, where `<seq>` is `1` for `cart.purchase` and the fulfilment or refund id for the other two. Delivery is at least once and not ordered: a receiver dedupes on `event_key`. Events are queued in `event_queue` in the statement that books the change and emitted right after it, or by the `maintain` cron. `lines` items are `{"product_id", "variant_key", "sku", "title", "qty", "unit"}` (`title` is the line name at purchase, `unit` the unit price). `email` is `x-personal`: it only reaches receivers that hold `events.personal`. No address, phone, name or token is in any event.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
-| `cart.purchase` | `order`, `currency`, `subtotal`, `discount`, `shipping`, `tax`, `total`, `lines`, `email` | 0.4 | cart-events | after an order is paid |
-| `cart.shipped` | `order`, `lines`, `tracking_url` | 0.4 | cart-events | per fulfilment |
-| `cart.refunded` | `order`, `currency`, `amount`, `lines`, `source` | 0.4 | cart-events | per refund, `source` `admin` or `dashboard` |
+| `cart.purchase` | `event_key`, `order_ref`, `currency`, `total`, `discount_total`, `shipping_total`, `tax_total`, `lines`, `email`, `newsletter_consent` | 0.4 | cart-events | once per paid order, including `paid_short`; `email` is absent when empty; `newsletter_consent` is the checkout tick |
+| `cart.shipped` | `event_key`, `order_ref`, `lines`, `tracking_url` | 0.4 | cart-events | per fulfilment (`lines` are the parcel's quantities); none for a collection order |
+| `cart.refunded` | `event_key`, `order_ref`, `currency`, `amount`, `lines`, `source` | 0.4 | cart-events | per refund row, `source` `admin` (`lines` are the restocked lines) or `dashboard` (`lines` is empty); none for a gift card only refund or a cancel without money |
 
 ## 33. Kit names 0.2 to 0.4
 
