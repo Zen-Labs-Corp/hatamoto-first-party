@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 (2026-12-24)
+
+- The gift card balance page (/gift-card) shows the balance form when you open it directly; before, it showed "Gift cards are not available on this page right now" until a code had been checked.
+- No new permission, setting or migration.
+
 ## 0.3.1 (2026-12-24)
 
 - Collection pages stay fast on large catalogues: each plugin instance keeps the decoded member list and only checks that it is current, and the in-stock filter reads stock only for the products that pass the other filters.
