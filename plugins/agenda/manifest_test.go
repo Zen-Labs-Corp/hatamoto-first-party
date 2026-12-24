@@ -103,3 +103,30 @@ func TestManifestSettingsDescribed(t *testing.T) {
 		}
 	}
 }
+
+// TestReadmeListsTheRequestedPermissions keeps the README bullets in step with
+// the manifest: one bullet per requested permission, none for others.
+func TestReadmeListsTheRequestedPermissions(t *testing.T) {
+	m, _ := loadManifest(t)
+	raw, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := regexp.MustCompile(`(?s)## Permissions\n(.*?)\n## `).FindSubmatch(raw)
+	if section == nil {
+		t.Fatal("README has no Permissions section")
+	}
+	var got []string
+	for _, b := range regexp.MustCompile("(?m)^- `([^`]+)`").FindAllSubmatch(section[1], -1) {
+		got = append(got, string(b[1]))
+	}
+	var want []string
+	for _, p := range m.Permissions {
+		want = append(want, string(p))
+	}
+	sort.Strings(got)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("README permissions %v, manifest %v", got, want)
+	}
+}

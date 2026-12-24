@@ -30,9 +30,8 @@ The page reads the day, start, end, room and speakers from each session page. It
 - `settings`: reads the settings (type slugs, rooms, time zone, and later the call dates and mail texts).
 - `mail.send`: used from later 0.1 versions, to send receipts, decisions and reminders for proposals. Version 0.1.0 sends no mail.
 - `builder.data`: used from later 0.1 versions, to give theme bands a list of sessions.
-- `builder.island`: a warning permission that the owner ticks. Used from later 0.1 versions for the track filter, the stars and the proposal form.
 
-Nothing else: no `http.fetch`, no `forms.read`, no `entities.write.own`, no `kv` and no `site.scripts`.
+Nothing else: no `builder.island`, no `http.fetch`, no `forms.read`, no `entities.write.own`, no `kv` and no `site.scripts`.
 
 ## Data kept
 
