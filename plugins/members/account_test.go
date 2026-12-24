@@ -336,8 +336,20 @@ func accountContentOf(t *testing.T, cookies map[string]string) map[string]any {
 	return blockOf(t, out, "members_account").Content
 }
 
+func TestAccountPlanKeptWithoutPlansWhenCoursesOff(t *testing.T) {
+	h, _, cookies := accountSetup(t)
+	h.db[sqlListTiers] = func([]any) (string, int64, error) { return "[]", 0, nil }
+	c := accountContentOf(t, cookies)
+	if c["no_plan"] != nil || c["plans_href"] != "/subscribe" || c["plan"] != "Free member" {
+		t.Fatalf("content %v", c)
+	}
+}
+
 func TestAccountPlanHiddenWithoutPlans(t *testing.T) {
 	h, _, cookies := accountSetup(t)
+	h.settings = `{"courses_enabled":"on"}`
+	empty := func([]any) (string, int64, error) { return "[]", 0, nil }
+	h.db[sqlMyCourses], h.db[sqlWithdrawable] = empty, empty
 	h.db[sqlListTiers] = func([]any) (string, int64, error) { return "[]", 0, nil }
 	c := accountContentOf(t, cookies)
 	if c["no_plan"] != true || c["plans_href"] != nil {
