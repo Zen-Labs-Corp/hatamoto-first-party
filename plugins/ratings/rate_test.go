@@ -35,6 +35,15 @@ func post(body string, hdr map[string]string, cookies map[string]string) sdk.HTT
 	return sdk.HTTPRequest{Method: "POST", Pattern: "/rate", Path: "/rate", Body: body, Headers: hdr, Cookies: cookies}
 }
 
+// withToken adds the Referer of a review link page carrying rt.
+func withToken(hdr map[string]string, rt string) map[string]string {
+	out := map[string]string{refererHdr: "https://example.test/blog/a?rate=" + rt}
+	for k, v := range hdr {
+		out[k] = v
+	}
+	return out
+}
+
 func votes(f *fakeHost) []hostCall {
 	var out []hostCall
 	for _, c := range f.calls {
@@ -311,7 +320,7 @@ func TestRateSendsTheTokenHashAndConsumesInOneStatement(t *testing.T) {
 	for _, settings := range []string{`{}`, `{"allow_change":true}`} {
 		f := &fakeHost{settings: settings}
 		f.install(t)
-		handleRate(post(okForm("rt", testToken), nil, map[string]string{"voter": testVoter}))
+		handleRate(post(okForm(), withToken(nil, testToken), map[string]string{"voter": testVoter}))
 		v := votes(f)
 		if len(v) != 1 || len(v[0].args) != 4 || v[0].args[3] != tokenHash(testToken) {
 			t.Fatalf("votes %+v", v)
@@ -328,7 +337,7 @@ func TestRateMalformedTokensSendNoHash(t *testing.T) {
 	for _, rt := range []string{"", testToken[:31], testToken + "0", strings.ToUpper("aabbccddeeff00112233445566778899"), "zz112233445566778899aabbccddeeff"} {
 		f := &fakeHost{settings: `{}`}
 		f.install(t)
-		handleRate(post(okForm("rt", rt), nil, map[string]string{"voter": testVoter}))
+		handleRate(post(okForm(), withToken(nil, rt), map[string]string{"voter": testVoter}))
 		if v := votes(f); len(v) != 1 || v[0].args[3] != "" {
 			t.Errorf("rt %q: %+v", rt, v)
 		}
@@ -347,7 +356,7 @@ func TestRateResponseDoesNotDependOnTheToken(t *testing.T) {
 				return nil
 			}}
 			f.install(t)
-			got := handleRate(post(okForm("rt", rt), nil, nil))
+			got := handleRate(post(okForm(), withToken(nil, rt), nil))
 			if first {
 				want, first = got, false
 				continue
@@ -367,14 +376,14 @@ func TestRateResponseDoesNotDependOnTheToken(t *testing.T) {
 
 func TestRateRejectedVotesNeverTouchTheToken(t *testing.T) {
 	for name, body := range map[string]string{
-		"bad stars":  okForm("rt", testToken, "stars", "9"),
-		"bad schema": okForm("rt", testToken, "schema", "event"),
-		"bad entity": okForm("rt", testToken, "entity_id", "nope"),
-		"cross-site": okForm("rt", testToken),
+		"bad stars":  okForm("stars", "9"),
+		"bad schema": okForm("schema", "event"),
+		"bad entity": okForm("entity_id", "nope"),
+		"cross-site": okForm(),
 	} {
 		f := &fakeHost{settings: `{}`}
 		f.install(t)
-		hdr := map[string]string{}
+		hdr := withToken(nil, testToken)
 		if name == "cross-site" {
 			hdr["sec-fetch-site"] = "cross-site"
 		}
@@ -390,7 +399,7 @@ func TestRateRejectedVotesNeverTouchTheToken(t *testing.T) {
 func TestRateNeverSendsTheRawToken(t *testing.T) {
 	f := &fakeHost{settings: `{"allow_change":true}`}
 	f.install(t)
-	resp := handleRate(post(okForm("rt", testToken), nil, nil))
+	resp := handleRate(post(okForm(), withToken(nil, testToken), nil))
 	for _, c := range f.calls {
 		for _, a := range c.args {
 			if a == testToken {
@@ -403,5 +412,21 @@ func TestRateNeverSendsTheRawToken(t *testing.T) {
 	}
 	if b, _ := json.Marshal(resp); strings.Contains(string(b), testToken) {
 		t.Fatalf("raw token in response %s", b)
+	}
+}
+
+func TestTokenFromReferer(t *testing.T) {
+	for ref, want := range map[string]string{
+		"https://x.test/products/a?rate=" + testToken: testToken,
+		"/products/a?utm=1&rate=" + testToken:         testToken,
+		"https://x.test/products/a":                   "",
+		"":                                            "",
+		"https://x.test/a?rate=" + strings.ToUpper(testToken): "",
+		"https://x.test/a?rate=" + testToken + "0":            "",
+		"https://x.test/a?rate=%zz":                           "",
+	} {
+		if got := tokenFromReferer(ref); got != want {
+			t.Errorf("referer %q: %q, want %q", ref, got, want)
+		}
 	}
 }

@@ -16,6 +16,7 @@ const (
 	voterMaxAge  = 31536000 // one year, the most the host allows
 	voterCookie  = "voter"
 	fetchSiteHdr = "sec-fetch-site"
+	refererHdr   = "referer"
 )
 
 // tokenCTE consumes the review token (if it matches this product and has not
@@ -42,6 +43,22 @@ func tokenHashOf(rt string) string {
 	}
 	sum := sha256.Sum256([]byte(rt))
 	return hex.EncodeToString(sum[:])
+}
+
+// tokenFromReferer is the review link token of the page the form was posted
+// from: the "rate" parameter of the Referer's query ("" when absent or not a
+// well-formed token). A plugin template cannot read the query, and the page
+// cache is shared, so the browser's own Referer carries it to the route.
+func tokenFromReferer(referer string) string {
+	u, err := url.Parse(referer)
+	if err != nil {
+		return ""
+	}
+	rt := u.Query().Get("rate")
+	if !reviewTokenRe.MatchString(rt) {
+		return ""
+	}
+	return rt
 }
 
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
@@ -76,8 +93,8 @@ func see(back string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
 // handleRate records one vote. It never returns an error: invalid input, a
 // cross-site post and database errors all end in a redirect without a vote
 // (only a body over maxBody is refused). Nothing about the visitor is stored:
-// the voter key is a random cookie value and the only request header read is
-// sec-fetch-site. The one other fact kept is whether a valid review link token
+// the voter key is a random cookie value and the only request headers read are
+// sec-fetch-site and the rate parameter of the referer. The one other fact kept is whether a valid review link token
 // came with the vote; the token is consumed and only its hash is sent on. The
 // response is the same for any token.
 func handleRate(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -116,7 +133,7 @@ func handleRate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		query = sqlVoteChange
 	}
 	// A vote that changed nothing (an error or a duplicate) stores no path.
-	if n, err := dbExecN(query, id, voter, int(stars[0]-'0'), tokenHashOf(form.Get("rt"))); err != nil || n == 0 {
+	if n, err := dbExecN(query, id, voter, int(stars[0]-'0'), tokenHashOf(tokenFromReferer(r.Headers[refererHdr]))); err != nil || n == 0 {
 		return see(back, cookies...)
 	}
 	if p, ok := cleanPath(form.Get("path")); ok {
