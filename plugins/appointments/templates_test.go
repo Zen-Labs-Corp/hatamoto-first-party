@@ -100,11 +100,13 @@ func realFuncs(t *testing.T, fixture string) template.FuncMap {
 	t.Helper()
 	fakeSettings(t, fixture, nil)
 	return template.FuncMap{
-		"plugin_appointments_embed_url":     call(embedURL),
-		"plugin_appointments_booking_url":   call(bookingURL),
-		"plugin_appointments_button_label":  call(buttonLabel),
-		"plugin_appointments_height":        call(height),
-		"plugin_appointments_provider_name": call(providerName),
+		"plugin_appointments_embed_url":        call(embedURL),
+		"plugin_appointments_booking_url":      call(bookingURL),
+		"plugin_appointments_button_label":     call(buttonLabel),
+		"plugin_appointments_height":           call(height),
+		"plugin_appointments_provider_name":    call(providerName),
+		"plugin_appointments_link_url":         call(linkURL),
+		"plugin_appointments_label_or_default": call(labelOrDefault),
 	}
 }
 
@@ -241,7 +243,7 @@ func TestParsesWithOnlyManifestFuncs(t *testing.T) {
 
 func TestManifest(t *testing.T) {
 	m := readManifest(t)
-	if m.Name != "appointments" || m.Version != "0.1.1" {
+	if m.Name != "appointments" || m.Version != "0.2.0" {
 		t.Errorf("name/version = %q %q", m.Name, m.Version)
 	}
 	gomod := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+)\.(\d+)\.\d+`).FindStringSubmatch(readFile(t, "go.mod"))
@@ -254,7 +256,7 @@ func TestManifest(t *testing.T) {
 	if !reflect.DeepEqual(m.Permissions, []string{"settings", "site.scripts"}) {
 		t.Errorf("permissions = %v", m.Permissions)
 	}
-	if !reflect.DeepEqual(m.Funcs, []string{"embed_url", "booking_url", "button_label", "height", "provider_name"}) {
+	if !reflect.DeepEqual(m.Funcs, []string{"embed_url", "booking_url", "button_label", "height", "provider_name", "link_url", "label_or_default"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
 	wantCSP := map[string][]string{"frame_src": {"https://cal.com", "https://*.cal.com", "https://calendly.com"}}
