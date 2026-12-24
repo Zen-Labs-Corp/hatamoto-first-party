@@ -1,0 +1,827 @@
+{
+  "name": "band",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Band",
+  "description": "A band or solo artist site: releases with players and listen links, tour dates with ticket status, videos, a press kit, merch links and your own mailing list.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "members",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "payment-links",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "social-feeds",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "downloads",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "koi-no-yokan",
+      "range": "^0.2",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "release",
+      "name": "Releases",
+      "settings": {
+        "url_pattern": "/music/{slug}",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Release",
+        "description": "An album, EP or single.",
+        "x-schema-org-type": "MusicAlbum",
+        "properties": {
+          "cover": {
+            "type": "string",
+            "title": "Cover",
+            "description": "Square cover art.",
+            "x-hm-field": "image",
+            "x-schema-org-property": "image"
+          },
+          "release_type": {
+            "type": "string",
+            "title": "Type",
+            "enum": [
+              "album",
+              "ep",
+              "single"
+            ],
+            "default": "album",
+            "x-schema-org-property": "albumReleaseType",
+            "x-schema-org-enum": {
+              "album": "AlbumRelease",
+              "ep": "EPRelease",
+              "single": "SingleRelease"
+            }
+          },
+          "release_date": {
+            "type": "string",
+            "title": "Release date",
+            "format": "date",
+            "x-schema-org-property": "datePublished"
+          },
+          "listen_spotify": {
+            "type": "string",
+            "title": "Spotify",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on Spotify. Leave empty to hide the button."
+          },
+          "listen_apple_music": {
+            "type": "string",
+            "title": "Apple Music",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on Apple Music. Leave empty to hide the button."
+          },
+          "listen_youtube_music": {
+            "type": "string",
+            "title": "YouTube Music",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on YouTube Music. Leave empty to hide the button."
+          },
+          "listen_bandcamp": {
+            "type": "string",
+            "title": "Bandcamp",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on Bandcamp. Leave empty to hide the button."
+          },
+          "listen_tidal": {
+            "type": "string",
+            "title": "Tidal",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on Tidal. Leave empty to hide the button."
+          },
+          "listen_deezer": {
+            "type": "string",
+            "title": "Deezer",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on Deezer. Leave empty to hide the button."
+          },
+          "listen_amazon": {
+            "type": "string",
+            "title": "Amazon Music",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on Amazon Music. Leave empty to hide the button."
+          },
+          "listen_soundcloud": {
+            "type": "string",
+            "title": "SoundCloud",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Link to the release on SoundCloud. Leave empty to hide the button."
+          },
+          "buy_url": {
+            "type": "string",
+            "title": "Buy link",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Store page for the physical or download release."
+          },
+          "buy_label": {
+            "type": "string",
+            "title": "Buy button text",
+            "maxLength": 80,
+            "description": "For example: Get the vinyl · £24."
+          },
+          "presave_url": {
+            "type": "string",
+            "title": "Pre-save link",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Shown until the release date."
+          },
+          "player_url": {
+            "type": "string",
+            "title": "Player address",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "The address from the service's Share > Embed dialog. Shown as a player when the service is enabled in Settings > Embeds, otherwise as a text link."
+          },
+          "tracks": {
+            "type": "array",
+            "title": "Tracks",
+            "maxItems": 60,
+            "x-schema-org-property": "track",
+            "items": {
+              "type": "object",
+              "x-schema-org-type": "MusicRecording",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "title": "Title",
+                  "maxLength": 200,
+                  "x-hm-field": "plaintext",
+                  "x-schema-org-property": "name"
+                },
+                "length": {
+                  "type": "string",
+                  "title": "Length",
+                  "maxLength": 10,
+                  "description": "For example 3:41."
+                },
+                "lyrics": {
+                  "type": "string",
+                  "title": "Lyrics",
+                  "x-hm-field": "textarea"
+                },
+                "credits": {
+                  "type": "string",
+                  "title": "Credits",
+                  "maxLength": 1000,
+                  "x-hm-field": "textarea"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "slug": "video",
+      "name": "Videos",
+      "settings": {
+        "url_pattern": "/videos/{slug}",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Video",
+        "description": "A music video or live clip.",
+        "x-schema-org-type": "VideoObject",
+        "properties": {
+          "video_url": {
+            "type": "string",
+            "title": "Video address",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "A YouTube or Vimeo watch address.",
+            "x-schema-org-property": "embedUrl"
+          },
+          "video_date": {
+            "type": "string",
+            "title": "Date",
+            "format": "date",
+            "x-schema-org-property": "uploadDate"
+          },
+          "thumbnail": {
+            "type": "string",
+            "title": "Thumbnail",
+            "x-hm-field": "image",
+            "x-schema-org-property": "thumbnailUrl"
+          },
+          "release": {
+            "type": "string",
+            "title": "From release",
+            "maxLength": 200,
+            "description": "Slug of a release, optional. Shows 'from the album'."
+          }
+        }
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "[Your band name]",
+            "subheadline": "<p>New music, tour dates and videos. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "release_hero",
+          "props": {
+            "heading": "New release",
+            "release": "",
+            "showListen": true,
+            "showPresave": true
+          }
+        },
+        {
+          "type": "show_list",
+          "props": {
+            "heading": "Tour dates",
+            "scope": "upcoming",
+            "limit": 5,
+            "moreLabel": "All dates",
+            "moreUrl": "/tour",
+            "emptyText": "No dates announced yet. Join the list to hear first."
+          }
+        },
+        {
+          "type": "video_grid",
+          "props": {
+            "heading": "Videos",
+            "limit": 3
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {
+            "heading": "Tour dates and new music, first",
+            "text": "One or two emails a month. Leave any time. By joining you confirm you are 16 or over.",
+            "button": "Join"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "music",
+      "name": "Music",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Music"
+          }
+        },
+        {
+          "type": "release_grid",
+          "props": {
+            "heading": "Releases",
+            "limit": 24,
+            "type": "all"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tour",
+      "name": "Tour",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Tour"
+          }
+        },
+        {
+          "type": "show_list",
+          "props": {
+            "heading": "Upcoming",
+            "scope": "upcoming",
+            "limit": 50,
+            "moreLabel": "",
+            "moreUrl": "",
+            "emptyText": "No dates announced yet."
+          }
+        },
+        {
+          "type": "show_list",
+          "props": {
+            "heading": "Past shows",
+            "scope": "past",
+            "limit": 20,
+            "moreLabel": "",
+            "moreUrl": "",
+            "emptyText": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "videos",
+      "name": "Videos",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Videos"
+          }
+        },
+        {
+          "type": "video_grid",
+          "props": {
+            "heading": "",
+            "limit": 24
+          }
+        }
+      ]
+    },
+    {
+      "slug": "store",
+      "name": "Store",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Store"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Tell fans what you sell and where: records, shirts, posters. Link to your store.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "press",
+      "name": "Press kit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Press kit"
+          }
+        },
+        {
+          "type": "press_bio",
+          "props": {
+            "heading": "Biography",
+            "short": "",
+            "long": ""
+          }
+        },
+        {
+          "type": "press_photos",
+          "props": {
+            "heading": "Photos",
+            "photos": []
+          }
+        },
+        {
+          "type": "press_contacts",
+          "props": {
+            "heading": "Contacts",
+            "contacts": []
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "About"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Tell your story: who is in the band, where you are from, what you sound like.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "links",
+      "name": "Links",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "link_list",
+          "props": {
+            "links": []
+          }
+        },
+        {
+          "type": "social_row",
+          "props": {
+            "heading": "Follow"
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {
+            "heading": "Tour dates and new music, first",
+            "text": "One or two emails a month. Leave any time. By joining you confirm you are 16 or over.",
+            "button": "Join"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Contact"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[form slug=\"booking\"]</p>",
+            "anchor": "booking",
+            "headline": "Book the band"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Subscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Subscribe"
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {
+            "heading": "Tour dates and new music, first",
+            "text": "One or two emails a month. Leave any time. By joining you confirm you are 16 or over.",
+            "button": "Join"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Sign in"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Sign in to manage your emails from the band.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Welcome"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining. Choose what we send you below.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Account"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Manage the emails you get from us.</p>"
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Privacy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your privacy notice here before you publish: what you collect from fans and subscribers, why, how long you keep it, and how to reach you about it. Name the player services this site embeds: YouTube, Vimeo, Spotify, Apple Music, Bandcamp and SoundCloud. Booking enquiries are kept for 365 days and no IP address is stored.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Terms"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your terms here before you publish: what you sell, shipping, and how refunds work.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "email-policy",
+      "name": "Email policy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Email policy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your email policy here before you publish: how often you send email, what it contains, and how people unsubscribe.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Music",
+          "url": "/music"
+        },
+        {
+          "label": "Tour",
+          "url": "/tour"
+        },
+        {
+          "label": "Videos",
+          "url": "/videos"
+        },
+        {
+          "label": "Store",
+          "url": "/store"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Join",
+          "url": "/subscribe"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Press kit",
+          "url": "/press"
+        },
+        {
+          "label": "Book the band",
+          "url": "/contact#booking"
+        },
+        {
+          "label": "Links",
+          "url": "/links"
+        },
+        {
+          "label": "Tour calendar",
+          "url": "/p/event-calendar/events.ics"
+        },
+        {
+          "label": "Account",
+          "url": "/account"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        }
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "slug": "booking",
+      "name": "Booking enquiry",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "date",
+          "type": "date",
+          "label": "Date",
+          "name": "date",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "city",
+          "type": "text",
+          "label": "City",
+          "name": "city",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "venue",
+          "type": "text",
+          "label": "Venue",
+          "name": "venue",
+          "required": false,
+          "position": 4
+        },
+        {
+          "id": "capacity",
+          "type": "number",
+          "label": "Capacity",
+          "name": "capacity",
+          "required": false,
+          "validation": {
+            "min": 0
+          },
+          "position": 5
+        },
+        {
+          "id": "offer",
+          "type": "text",
+          "label": "Offer",
+          "name": "offer",
+          "required": false,
+          "help_text": "Fee or door deal",
+          "position": 6
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 7
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to the privacy policy",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 8
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will reply as soon as we can.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}

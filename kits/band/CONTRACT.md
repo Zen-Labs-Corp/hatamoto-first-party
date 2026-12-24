@@ -14,7 +14,7 @@ Folder: `contract/release.json` and `contract/video.json` are each one kit `sche
 |---|---|---|---|
 | `release` | name "Releases", title "Release", `url_pattern` `/music/{slug}`, no `archive_path`, comments `hidden`, `x-schema-org-type` `MusicAlbum` | band-kit | page `music` is the archive (hotel precedent) |
 | `video` | name "Videos", title "Video", `url_pattern` `/videos/{slug}`, no `archive_path`, comments `hidden`, `x-schema-org-type` `VideoObject` | band-kit | page `videos` is the archive |
-| `calendar-event` | settings only: `url_pattern` `/events/{slug}`, no `archive_path`; the schema is the plugin's, unchanged | band-kit | page `tour` lists the shows |
+| `calendar-event` | not in the kit; the owner sets `url_pattern` `/events/{slug}` (section 2); the schema is the plugin's, unchanged | owner | page `tour` lists the shows |
 
 `release` fields (annotation in the last column):
 
@@ -43,9 +43,9 @@ Folder: `contract/release.json` and `contract/video.json` are each one kit `sche
 | `thumbnail` | string, `x-hm-field` `image` | | `thumbnailUrl` |
 | `release` | string, at most 200 | slug of a release, optional, shows "from the album" | none |
 
-## 2. calendar-event settings the kit applies
+## 2. calendar-event setup (owner)
 
-`url_pattern` `/events/{slug}`; no `archive_path`. Plugin settings (`event_type`, `performer_name`, `performer_type`, `bandsintown_key`) are owner setup: a kit cannot set plugin settings, so the README tells the owner to choose "Music event" in the plugin settings (default stays `Event`).
+The kit carries no calendar-event entry: the type is created by `event-calendar` at install, and a kit entry for it would be applied only on a second apply. The owner sets the URL pattern `/events/{slug}` (README, After applying). Plugin settings (`event_type`, `performer_name`, `performer_type`, `bandsintown_key`) are owner setup: a kit cannot set plugin settings, so the README tells the owner to choose "Music event" in the plugin settings (default stays `Event`).
 
 ## 3. Pages and menus
 
@@ -57,7 +57,7 @@ Pages (16):
 | `music` | `/music` | band-kit | `release_grid` (the `release` archive) |
 | `tour` | `/tour` | band-kit | `show_list` upcoming and past |
 | `videos` | `/videos` | band-kit | `video_grid` |
-| `store` | `/store` | band-kit | merch and store links, payment-links buttons |
+| `store` | `/store` | band-kit | merch and store links |
 | `press` | `/press` | band-kit | `press_bio`, `press_photos`, `press_contacts` |
 | `about` | `/about` | band-kit | |
 | `links` | `/links` | band-kit | `link_list`, `social_row`, `members_signup` |
@@ -77,7 +77,7 @@ Menus:
 | `header` (6) | Music `/music`, Tour `/tour`, Videos `/videos`, Store `/store`, About `/about`, Join `/subscribe` | band-kit |
 | `footer` (7) | Press kit `/press`, Book the band `/contact#booking`, Links `/links`, Tour calendar `/p/event-calendar/events.ics`, Account `/account`, Privacy `/privacy`, Terms `/terms` | band-kit |
 
-`/contact#booking` and the `.ics` feed address need a checker change (`band-kit`: `check-kit.sh` ignores a `#section` ending and accepts a kit plugin's public feed address).
+`check-kit.sh` ignores the `#section` ending of `/contact#booking` and accepts a kit plugin's public GET route without parameters, such as the `.ics` feed address.
 
 ## 4. Forms
 
@@ -134,7 +134,7 @@ Styled, not defined: event-calendar items and the chips (section 7 of `plugins/e
 | Name | Value | Owner |
 |---|---|---|
 | `kit` | `band` | band-kit |
-| `sdk` | `^0.32` | band-kit |
+| `sdk` | `^0.33` | band-kit |
 | `requires` | `kit.forms` | band-kit |
 | plugins (7) | `event-calendar` `^0.9`, `members` `^0.1`, `payment-links` `^0.1`, `social-feeds` `^0.1`, `downloads` `^0.1`, `share-buttons` `^0.1`, `popups` `^0.1`; grant all | band-kit |
 | `switches.homepage` | `home` | band-kit |

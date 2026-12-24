@@ -1,0 +1,6 @@
+# kit-public-routes.txt - public GET plugin routes a kit may link to, read by scripts/check-kit.sh
+# step 8 (menu urls) and 8b (form success_redirect_url). One "<plugin> <path>" per line, path as in
+# the plugin's plugin.json routes[] (served at /p/<plugin><path>). A listed route must still be a public
+# GET route without {params}. Only list routes a visitor can open as a plain page or file: never an
+# OAuth callback, a token or verify link, an unsubscribe link or a session endpoint.
+event-calendar /events.ics

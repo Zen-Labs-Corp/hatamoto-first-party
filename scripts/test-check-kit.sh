@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # test-check-kit.sh - prove scripts/check-kit.sh refuses broken kits: copies
-# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt into a
+# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt and scripts/kit-public-routes.txt into a
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Dealer, directory and jobs cases: the contract files pass only in a kit of that name.
 # Feed cases: <archive_path>/feed.xml and /atom.xml of a type with settings.feed true are menu and redirect targets.
 # Saas cases: contract/<slug>.json and contract/forms.json (the kit forms array) must equal the kit's entries.
+# Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -22,7 +23,7 @@ r=$tmp/r
 fixture() { # a fresh throwaway repo at $r
   rm -rf "$r"
   mkdir -p "$r/scripts" "$r/plugins/hn" "$r/kits"
-  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt scripts/kit-planned-sections.txt "$r/scripts/"
+  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt scripts/kit-planned-sections.txt scripts/kit-public-routes.txt "$r/scripts/"
   cp .hatamoto-core "$r/"
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
@@ -31,6 +32,7 @@ fixture() { # a fresh throwaway repo at $r
 }
 mutate() { jq "$1" "$r/kits/hn/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/hn/kit.json"; }
 pmutate() { jq "$1" "$r/plugins/hn/plugin.json" >"$tmp/m" && mv "$tmp/m" "$r/plugins/hn/plugin.json"; }
+listroute() { echo "$1" >>"$r/scripts/kit-public-routes.txt"; } # allow a public route in the fixture
 passes() { # <label>: the mutated fixture must pass
   if (cd "$r" && scripts/check-kit.sh kits/hn >/dev/null 2>&1); then echo "ok   $1"; else echo "FAIL $1: refused"; fails=$((fails + 1)); fi
 }
@@ -114,6 +116,18 @@ fixture; mutate '.schemas[0].settings.comments.policy.max_depth = 1.5'; expect_f
 fixture; mutate '.schemas[0].settings.comments.order = ""'; (cd "$r" && scripts/check-kit.sh kits/hn >/dev/null) && echo "ok   empty comment order passes" || { echo "FAIL empty comment order was refused"; fails=$((fails + 1)); }
 fixture; mutate '.menus[0].items[0].url = "/nowhere"'; expect_fail "menu target" 'FAIL  menu targets'
 fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; passes "menu to a core path passes"
+# public plugin routes are menu and redirect targets only when scripts/kit-public-routes.txt lists them
+fixture; mutate '.menus[0].items[0].url = "/p/hn/rss"'; expect_fail "menu to an unlisted public GET route" 'FAIL  menu targets'
+fixture; listroute "hn /rss"; mutate '.menus[0].items[0].url = "/p/hn/rss"'; passes "menu to a listed public GET route passes"
+fixture; listroute "hn /rss"; mutate '.menus[0].items[0].url = "/p/hn/rss#x"'; passes "menu to a listed public route with a fragment passes"
+fixture; listroute "hn /api/feed/{name}"; mutate '.menus[0].items[0].url = "/p/hn/api/feed/{name}"'; expect_fail "menu to a listed route with params" 'FAIL  menu targets'
+fixture; listroute "hn /admin/queue"; mutate '.menus[0].items[0].url = "/p/hn/admin/queue"'; expect_fail "menu to a listed non-public route" 'FAIL  menu targets'
+fixture; listroute "hn /login"; mutate '.menus[0].items[0].url = "/p/hn/login"'; expect_fail "menu to a listed POST route" 'FAIL  menu targets'
+fixture; listroute "hn /rss"; mutate '.menus[0].items[0].url = "/p/other/rss"'; expect_fail "menu to a route of a plugin outside the kit" 'FAIL  menu targets'
+fixture; mkdir -p "$r/plugins/other"; jq -n '{routes: [{method: "GET", path: "/rss", public: true}]}' >"$r/plugins/other/plugin.json"; listroute "other /rss"
+mutate '.menus[0].items[0].url = "/p/other/rss"'; expect_fail "menu to a listed route of a repo plugin outside the kit" 'FAIL  menu targets'
+fixture; listroute "hn /rss"; pmutate '.routes += [{"method":"GET","public":true}, {"method":"GET","path":"nopath","public":true}]'; mutate '.menus[0].items[0].url = "/p/hn/rss"'
+passes "a route without a path or a leading slash does not abort the check"
 fixture; mutate '.menus[0].items[0].url = "/#top"'; passes "menu to a fragment of the homepage passes"
 fixture; mutate '.menus[0].items[0].url = "/nowhere#x"'; expect_fail "menu fragment of no page" 'FAIL  menu targets'
 fixture; mutate '.menus[0].items[0].url = "#x"'; expect_fail "menu bare fragment" 'FAIL'
@@ -300,6 +314,9 @@ fixture; mutate "$fm"; passes "a kit form with a redirect to a kit page passes"
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug=\\\"ask\\\"]</p>\""; passes "a page naming a kit form passes"
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug=\\\"nope\\\"]</p>\""; expect_fail "a page naming a form the kit lacks" 'FAIL  forms .*page faq: names form nope'
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks += [{\"type\":\"contact_form\",\"props\":{\"form_slug\":\"nope\"}}]"; expect_fail "a contact_form block naming a form the kit lacks" 'FAIL  forms'
+fixture; mutate "$fm | .forms[0].settings.success_redirect_url = \"/p/hn/rss\""; expect_fail "a success redirect to an unlisted plugin route" 'FAIL  forms .*success_redirect_url /p/hn/rss .*listed public plugin route'
+fixture; listroute "hn /rss"; mutate "$fm | .forms[0].settings.success_redirect_url = \"/p/hn/rss\""; passes "a success redirect to a listed plugin route passes"
+fixture; listroute "hn /login"; mutate "$fm | .forms[0].settings.success_redirect_url = \"/p/hn/login\""; expect_fail "a success redirect to a listed POST route" 'FAIL  forms'
 fixture; mutate "$fm | .forms[0].settings.success_redirect_url = \"\""; passes "an empty success redirect (no redirect) passes"
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form  slug = 'ask' ]</p>\""; passes "a single quoted form shortcode with extra spaces naming a kit form passes"
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug = 'nope' ]</p>\""; expect_fail "a single quoted shortcode naming a form the kit lacks" 'FAIL  forms .*page faq: names form nope'
@@ -322,7 +339,20 @@ saasfix; jq '.forms[0].name = "X"' "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp
 saasfix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/saas/kit.json"; saasparity "saas schema drift" 'kit schema feature differs'
 saasfix; touch "$r/kits/saas/contract/other.json"; saasparity "saas contract file without a kit schema" 'kit has no schema other'
 saasfix; touch "$r/kits/saas/contract/notes.txt"; saasparity "saas unexpected contract file" 'FAIL  files'
-fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo and saas" 'FAIL  files'
+
+# kits/band: contract/<slug>.json equals the kit schema entry
+bandfix() { fixture; mv "$r/kits/hn" "$r/kits/band"; jq "$fm | .name = \"band\" | .schemas += [.schemas[0] | .slug = \"release\" | .name = \"Releases\"]" "$r/kits/band/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/band/kit.json"
+  mkdir "$r/kits/band/contract"; jq '.schemas[1]' "$r/kits/band/kit.json" >"$r/kits/band/contract/release.json"; touch "$r/kits/band/CONTRACT.md"; }
+bandparity() { # <label> <regex>: the band fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/band 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+bandfix; bandparity "band contract files are allowed" '^ok    files'
+bandfix; bandparity "band contract file equals pass schema parity" '^ok    schema parity'
+bandfix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/band/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/band/kit.json"; bandparity "band schema drift" 'kit schema release differs'
+bandfix; touch "$r/kits/band/contract/notes.txt"; bandparity "band unexpected contract file" 'FAIL  files'
+fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo, saas and band" 'FAIL  files'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"
