@@ -23,6 +23,7 @@ type settings struct {
 	NameField     string   `json:"name_field"`
 	ConsentField  string   `json:"consent_field"`
 	TestEventCode string   `json:"test_event_code"`
+	SendPurchases bool     `json:"send_purchases"`
 }
 
 // loadSettings reads the settings, trims them and fills the defaults the host
