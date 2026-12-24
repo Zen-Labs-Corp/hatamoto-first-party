@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -76,6 +77,10 @@ func onEntityDeleted(ev sdk.EntityEvent) error {
 // entries that are gone. A listing that is cut short (page cap, time, an
 // error) deletes nothing. Running it again repeats the same writes.
 func reconcileOnce(s settings, until time.Time) error {
+	if s.unread {
+		// the default type slugs may be the wrong types: list and delete nothing
+		return errors.New("settings not read")
+	}
 	started := clock()
 	var firstErr error
 	for _, kind := range []string{"session", "speaker"} {

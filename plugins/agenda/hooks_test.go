@@ -14,15 +14,16 @@ import (
 
 // hookHost fakes the host for the hooks: settings, entities.list/get and db.
 type hookHost struct {
-	settings string
-	docs     map[string]string   // entities.get by id
-	listing  map[string][]string // entities.list by schema slug: docs
-	more     bool                // the listing never ends
-	missing  map[string]bool     // entities.list of these types is not_found
-	indexed  map[string]string   // db.query answer per table: JSON object
-	failAll  bool
-	calls    []string
-	execs    []dbCall
+	settings     string
+	docs         map[string]string   // entities.get by id
+	listing      map[string][]string // entities.list by schema slug: docs
+	more         bool                // the listing never ends
+	missing      map[string]bool     // entities.list of these types is not_found
+	indexed      map[string]string   // db.query answer per table: JSON object
+	failAll      bool
+	failSettings bool // only settings.get fails
+	calls        []string
+	execs        []dbCall
 }
 
 func (h *hookHost) install(t *testing.T) {
@@ -35,6 +36,9 @@ func (h *hookHost) install(t *testing.T) {
 		a, _ := args.(map[string]any)
 		switch fn {
 		case "settings.get":
+			if h.failSettings {
+				return errors.New("down")
+			}
 			return json.Unmarshal([]byte(h.settings), out)
 		case "entities.list":
 			slug := a["schema_slug"].(string)
@@ -263,5 +267,20 @@ func TestSessionIndexKeepsLocale(t *testing.T) {
 	ups := h.with("INSERT INTO idx_sessions")
 	if len(ups) != 1 || !strings.Contains(ups[0].args[0].(string), `"locale":"de"`) || !strings.Contains(ups[0].sql, "locale") {
 		t.Errorf("upserts = %+v", ups)
+	}
+}
+
+func TestReconcileUnreadSettingsDeletesNothing(t *testing.T) {
+	h := &hookHost{settings: `{"session_type":"talk"}`, failSettings: true, missing: map[string]bool{"session": true, "speaker": true},
+		indexed: map[string]string{
+			"idx_sessions": `{"t1":"2020-01-01T00:00:00Z"}`,
+			"idx_speakers": `{"p1":"2020-01-01T00:00:00Z"}`,
+		}}
+	h.install(t)
+	if err := reconcileOnce(loadSettings(), clock().Add(time.Minute)); err == nil {
+		t.Error("reconcile ran without settings")
+	}
+	if len(h.execs) != 0 {
+		t.Errorf("writes = %+v", h.execs)
 	}
 }

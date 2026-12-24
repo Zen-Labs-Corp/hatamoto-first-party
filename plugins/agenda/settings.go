@@ -26,6 +26,7 @@ type settings struct {
 	SessionType, SpeakerType string   // content type slugs
 	TimeZone                 string   // IANA name
 	Rooms                    []string // in the order they are shown
+	unread                   bool     // the settings could not be read: the values are defaults
 }
 
 func defaultSettings() settings {
@@ -33,6 +34,8 @@ func defaultSettings() settings {
 }
 
 // loadSettings never fails: an unreadable or invalid setting yields its default.
+// When the read itself fails, unread is set; a caller that would delete data
+// on the strength of the type slugs must check it.
 func loadSettings() settings {
 	s := defaultSettings()
 	var raw struct {
@@ -42,6 +45,7 @@ func loadSettings() settings {
 		Rooms       []string `json:"rooms"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
+		s.unread = true
 		return s
 	}
 	if v := strings.TrimSpace(raw.SessionType); slugRe.MatchString(v) {
