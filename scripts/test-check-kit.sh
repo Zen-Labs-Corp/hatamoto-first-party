@@ -4,6 +4,7 @@
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Dealer, directory and jobs cases: the contract files pass only in a kit of that name.
+# Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
@@ -73,6 +74,21 @@ photoparity() { # <label> <regex>: the photo fixture's check output must match
 photofix; photoparity "kit-local contract file equal passes" '^ok    schema parity'
 photofix; jq '.schemas[0].settings.url_pattern="/x/{slug}"' "$r/kits/photo/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/photo/kit.json"
 photoparity "kit-local contract file drift" 'kit schema hn-story differs'
+
+# kits/courses: the whole kit entry equals each plugins/members/courses/schemas/<slug>.json
+coursesfix() { fixture; mv "$r/kits/hn" "$r/kits/courses"; jq '.name = "courses"' "$r/kits/courses/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/courses/kit.json"
+  mkdir -p "$r/plugins/members/courses/schemas"; jq '.schemas[0]' kits/hn/kit.json >"$r/plugins/members/courses/schemas/hn-story.json"; }
+coursesout() { # <label> <regex>: the courses fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/courses 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+cmutate() { jq "$1" "$r/kits/courses/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/courses/kit.json"; }
+coursesfix; coursesout "courses contract equal passes" '^ok    schema parity'
+coursesfix; cmutate '.schemas[0].settings.url_pattern="/x/{slug}"'; coursesout "courses contract drift" 'kit schema hn-story differs'
+coursesfix; echo '{"slug":"other","name":"Other","schema":{},"settings":{}}' >"$r/plugins/members/courses/schemas/other.json"; coursesout "courses contract entry missing" 'kit has no schema other'
+coursesfix; rm "$r"/plugins/members/courses/schemas/*.json; coursesout "courses contract folder empty" 'no contract file'
+coursesfix; cmutate 'del(.pages[] | select(.slug=="reply"))'; coursesout "courses kit still needs its plugin pages" 'FAIL  page parity'
 
 # kit-schemas: a kit type the plugin reads (cart's reference product type, used through the hn fixture)
 ksp='.schemas += [{"slug":"product","name":"Products","schema":$s[0],"settings":{"url_pattern":"/products/{slug}","archive_path":"/shop"}}]'

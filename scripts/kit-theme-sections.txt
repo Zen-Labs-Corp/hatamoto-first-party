@@ -43,6 +43,9 @@ hinata featured_entries
 # entry_list: schema, order, limit, display, showImage, showExcerpt, emptyText
 kazahana hero
 kazahana entry_list
+# kazahana 1.6+ (courses kit): the FAQ page uses core's default-theme faq section through the lookup chain
+# (kazahana bundles core's section CSS). Props: heading, subheading, faqs ({question, answer})
+kazahana faq
 # omotenashi 0.1 (the shared charity theme; parish and museum extend it): sections/story_hero.html and
 # sections/card_grid.html; the charity kit home also uses core's default-theme stats section through the lookup chain.
 # Props the theme must honour: story_hero: headline, line, image, image_alt, caption, button_label, button_url,
