@@ -18,6 +18,15 @@
 {{if $c.plan_meta}}<p><small>{{$c.plan_meta}}</small></p>
 {{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>
 {{end}}{{if $c.plans_href}}<p><a href="{{$c.plans_href}}">See plans</a></p>
+{{end}}{{if $c.courses}}<section class="hm-crs hm-crs-account">
+<h3>My courses</h3>
+{{range $c.courses}}<div>
+<p><strong>{{.title}}</strong></p>
+<p class="hm-crs-progress"><progress max="{{.total}}" value="{{.done}}">{{.done}} of {{.total}}</progress> <small>{{.done}} of {{.total}} lessons</small></p>
+{{if .finished}}<p>Finished · <a class="hm-crs-continue" href="{{.continue_url}}">Review the course</a></p>
+{{else}}<p><a class="hm-crs-continue" href="{{.continue_url}}">Continue: {{.continue_title}}</a></p>
+{{end}}</div>
+{{end}}</section>
 {{end}}{{if $c.lists}}<h3>Emails</h3>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account">
 {{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" aria-labelledby="hm-ln-{{.slug}}" aria-describedby="hm-ld-{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}" aria-labelledby="hm-ln-{{.slug}}" aria-describedby="hm-ld-{{.slug}}">{{end}} <span><span id="hm-ln-{{.slug}}">{{.name}}</span>{{if .description}} <small id="hm-ld-{{.slug}}">{{.description}}</small>{{end}}</span></label>

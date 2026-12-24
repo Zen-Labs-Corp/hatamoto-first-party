@@ -70,6 +70,9 @@ func accountContent(sess *session) map[string]any {
 		"lists": []map[string]any{}, "saved": []map[string]any{}, "saved_count": 0,
 	}
 	accountPlan(c, sess.MemberID)
+	if courses := courseAccountList(sess.MemberID); len(courses) > 0 {
+		c["courses"] = courses
+	}
 	if lists, err := listsFor(sess.MemberID); err != nil {
 		logWarn("account: lists " + hostCode(err))
 	} else if len(lists) > 0 {
