@@ -122,14 +122,11 @@ func TestPGMembersContainingSkipsNonMatchesOfAnyStock(t *testing.T) {
 	}
 }
 
-func TestPGMembersClaimIsSingleFlight(t *testing.T) {
+func TestPGMembersPlaceholderIsNoRow(t *testing.T) {
 	openPG(t)
-	var res struct {
-		Claimed bool `json:"claimed"`
-	}
-	for i, want := range []bool{true, false, false} {
-		if err := dbJSON(sqlMembersClaim, &res, "knit"); err != nil || res.Claimed != want {
-			t.Fatalf("claim %d = %v %v, want %v", i, res.Claimed, err, want)
+	for range 2 {
+		if err := dbJSON(sqlMembersBegin, &map[string]int64{}, `["knit"]`); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if _, _, ok, err := readMembersRaw("knit"); err != nil || ok {
@@ -262,7 +259,7 @@ func TestMembersVersionPG(t *testing.T) {
 		}
 		return v
 	}
-	if err := dbJSON(sqlMembersClaim, &struct{}{}, "knit"); err != nil {
+	if err := dbJSON(sqlMembersBegin, &map[string]int64{}, `["knit"]`); err != nil {
 		t.Fatal(err)
 	}
 	if v := version(); v != nil {

@@ -145,6 +145,12 @@ func preFilter(items []memberSummary, v collectionView) []memberSummary {
 // shown page, the number of products that passed the filters and the number
 // of pages (at least 1). A page past the last is clamped to the last.
 func applyView(items []memberSummary, v collectionView, stock map[string]map[string]int, newStock string) (page []memberSummary, total, pages int) {
+	return pageOf(filterSort(items, v, stock, newStock), v.Page)
+}
+
+// filterSort returns the members that pass the filters of v, sorted by its
+// sort, in a new slice. items is not touched.
+func filterSort(items []memberSummary, v collectionView, stock map[string]map[string]int, newStock string) []memberSummary {
 	kept := make([]memberSummary, 0, len(items))
 	for _, s := range items {
 		switch {
@@ -156,11 +162,18 @@ func applyView(items []memberSummary, v collectionView, stock map[string]map[str
 		}
 	}
 	sortMembers(kept, v.Sort)
-	total = len(kept)
+	return kept
+}
+
+// pageOf returns page n of items (collectionPageSize each), the number of
+// items and the number of pages (at least 1). A page past the last is clamped
+// to the last.
+func pageOf[T any](items []T, n int) (page []T, total, pages int) {
+	total = len(items)
 	pages = max(1, (total+collectionPageSize-1)/collectionPageSize)
-	n := min(max(v.Page, 1), pages)
+	n = min(max(n, 1), pages)
 	from := (n - 1) * collectionPageSize
-	return kept[from:min(from+collectionPageSize, total)], total, pages
+	return items[from:min(from+collectionPageSize, total)], total, pages
 }
 
 // sortMembers sorts in place. The sorts are stable, so ties keep the order

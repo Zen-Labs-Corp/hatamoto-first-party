@@ -270,8 +270,8 @@ func TestBuilderCollectionMissingCacheNeverWalks(t *testing.T) {
 	if len(out.Results) != 2 || len(out.Results[0].Items) != 0 {
 		t.Errorf("results %+v", out.Results)
 	}
-	if h.statements(sqlMembersClaim) != 0 || h.statements(sqlMembersUpsert) != 0 {
-		t.Errorf("builder walked: claims %d, writes %d", h.statements(sqlMembersClaim), h.statements(sqlMembersUpsert))
+	if h.statements(sqlMembersBegin) != 0 || h.statements(sqlMembersUpsert) != 0 {
+		t.Errorf("builder walked: begins %d, writes %d", h.statements(sqlMembersBegin), h.statements(sqlMembersUpsert))
 	}
 }
 
