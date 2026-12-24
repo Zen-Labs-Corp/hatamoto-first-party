@@ -86,7 +86,7 @@ review screen marks "Handle with care" stays a separate tick.
    the reviews (Home, for example). No kit page has one, so nothing shows until you place it.
    `share-buttons` is the same: no kit page or the `murasaki` theme shows share links by itself. Add a
    `share_buttons` block to a page, or have a theme call its partial.
-6. Open Settings > Business details and fill in the organisation name and address, so the JobPosting
+6. Open Settings > Locales > Business details and fill in the organisation name and address, so the JobPosting
    and organisation markup are valid.
 7. Replace the draft Privacy, Applicant privacy (it states 180 days), Terms and Accessibility text, and
    have a lawyer check it.
@@ -103,7 +103,7 @@ item.
 
 ## Data kept
 
-- Brief: 365 days, the longest core allows (export to keep longer). It stores the visitor's IP address
+- Brief: 365 days, the longest fixed period core offers (export to keep longer). It stores the visitor's IP address
   with each brief (turn this off with Don't store the visitor's IP in the form settings).
 - Application: 180 days, with no IP address. The CV is private (no public URL) and is deleted with
   the submission.
@@ -127,6 +127,7 @@ hatamoto kit apply agency --grant appointments:site.scripts                     
 hatamoto kit apply agency --activate-theme --homepage --grant appointments:site.scripts    # existing site
 ```
 
-Add `--dry-run` to print the steps and change nothing. On a site that already has a page at `/work`,
-`/services` or `/careers`, rename or move it before you apply: the page and the list would claim the
-same address.
+Add `--dry-run` to print the steps and change nothing. On a site that already has a page at `/work`
+or `/services`, rename or move it before you apply: the page and the list would claim the same
+address. An existing `/careers` page is kept as yours, so the kit's Careers page, with its list of
+roles, is not created.
