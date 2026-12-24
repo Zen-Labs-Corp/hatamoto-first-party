@@ -580,6 +580,10 @@ var shipPartsSQL = `WITH o AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT '` + mailOrderShipped + `', f.order_id, '` + mailOrderShipped + `:' || f.order_id || ':' || f.id, $2::timestamptz, $2::timestamptz FROM f
   ON CONFLICT (dedupe) DO NOTHING RETURNING 1
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evShipped + `', f.order_id, f.id, '` + evShipped + `-' || f.order_id || '-' || f.id, $2::timestamptz FROM f
+  ON CONFLICT (key) DO NOTHING RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT u.id, $2::timestamptz, $5::text, 'status', u.status || ' parcel ' || f.id FROM u, f RETURNING 1
 )
@@ -676,6 +680,7 @@ func serveShip(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !res.Done {
 		return failReply(409, "Those quantities cannot be shipped (already shipped or refunded): reload the order.")
 	}
+	drainEvents(drainInline)
 	return jsonReply(200, map[string]any{"ok": true, "status": res.Status})
 }
 
@@ -784,6 +789,9 @@ func serveBulkShip(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if failed != nil && len(shippedIDs) == 0 {
 		return unavailable()
+	}
+	if len(shippedIDs) > 0 {
+		drainEvents(drainInline) // the cron publishes the rest
 	}
 	return jsonReply(200, map[string]any{"ok": true, "shipped": shippedIDs, "skipped": skipped})
 }

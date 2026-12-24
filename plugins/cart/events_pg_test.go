@@ -123,3 +123,60 @@ func TestPGPurchaseEmitRefusedStaysQueued(t *testing.T) {
 		t.Fatalf("after the drain: sent rows %d, emits %d", n, len(e.emitted()))
 	}
 }
+
+func shipOrder(t *testing.T, id int64, body string) {
+	t.Helper()
+	if code, _, raw := adminCall(t, "POST", "/admin/orders/{id}/ship", "editor", id, nil, body); code != 200 {
+		t.Fatalf("ship = %d %s", code, raw)
+	}
+}
+
+func TestPGShippedQueuesOneEventPerParcel(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	shipOrder(t, id, `{"tracking_url":"https://track.example/t/1","lines":[{"pos":1,"qty":1}]}`)
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE order_id = $1 AND name = 'cart.shipped'`, id); n != 1 {
+		t.Fatalf("rows after one parcel = %d, want 1", n)
+	}
+	shipOrder(t, id, `{"tracking_url":"https://track.example/t/2"}`)
+	if n := count(t, e, `SELECT count(DISTINCT key) FROM event_queue WHERE order_id = $1 AND name = 'cart.shipped' AND emitted_at IS NOT NULL`, id); n != 2 {
+		t.Fatalf("emitted rows after two parcels = %d, want 2", n)
+	}
+	em := e.emitted()
+	if len(em) != 2 || em[0].Key == em[1].Key {
+		t.Fatalf("emits %+v", em)
+	}
+	var first, second shippedPayload
+	_ = json.Unmarshal(em[0].Payload, &first)
+	_ = json.Unmarshal(em[1].Payload, &second)
+	if len(first.Lines) != 1 || first.Lines[0].Qty != 1 || first.TrackingURL != "https://track.example/t/1" || first.EventKey != em[0].Key {
+		t.Errorf("first parcel %+v", first)
+	}
+	if len(second.Lines) != 2 || second.Lines[0].Qty != 1 || second.Lines[1].Qty != 1 || second.TrackingURL != "https://track.example/t/2" {
+		t.Errorf("second parcel %+v", second)
+	}
+}
+
+// A bulk ship drains once: at most drainInline emits in the call, the rest
+// stays queued for the cron.
+func TestPGBulkShipDrainsOnce(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	var list []int64
+	for i := 0; i < 20; i++ {
+		id, _ := seedOrder(t, e, seedOrd{})
+		list = append(list, id)
+	}
+	// Only 20 orders fit in the budget of one request; 50 is the cap.
+	if code, m := bulkShip(t, "editor", ids(list...)); code != 200 || len(m["shipped"].([]any)) != 20 {
+		t.Fatalf("bulk = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE name = 'cart.shipped'`); n != 20 {
+		t.Fatalf("rows = %d, want 20", n)
+	}
+	if n := len(e.emitted()); n != drainInline {
+		t.Fatalf("emits in the call = %d, want %d", n, drainInline)
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE emitted_at IS NULL`); n != 20-drainInline {
+		t.Fatalf("unsent = %d", n)
+	}
+}
