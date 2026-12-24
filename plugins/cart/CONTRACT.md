@@ -543,7 +543,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), so `016` is the next free number; cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), cart-events adds `016_events.sql` (cart 0.4); cart-accounts adds `orders.subject` in 0.4 with the next free number after it. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -617,6 +617,12 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `015_feed_copy.sql` | `feed_state`, `feed_parts` | 0.3 | cart-discovery | cart 0.3.1 |
 | `feed_state` columns | `id`, `build`, `head`, `parts`, `settings_key`, `built_at`, `stale`, `gen`, `claimed_at` | 0.3 | cart-discovery | a single row with `id` 1, the stored copy of the public feed, never the source of truth; one builder at a time through `claimed_at`, a claim older than 30 seconds is taken over; `stale` is set with the collection stale mark and `gen` rises with it, so a build that began before a mark leaves the copy stale; a copy older than 60 minutes or built under other feed settings is rebuilt; `build` 0 means no copy yet and `head` is empty when there is no site address |
 | `feed_parts` columns | `build`, `n`, `body` | 0.3 | cart-discovery | the items of one build in order, at most 128 KiB per part, cut at item boundaries; the parts of older builds are deleted at the next build |
+| `016_events.sql` | `event_queue`, `review_requests`, `review_tokens`, `orders.review_consent_at`, `orders.news_consent_at` | 0.4 | cart-events | |
+| `event_queue` columns | `id`, `name`, `order_id`, `ref_id`, `key`, `created_at`, `emitted_at` | 0.4 | cart-events | the outbox of the three events, no personal data; `ref_id` is 1 for `cart.purchase`, the fulfilment id for `cart.shipped` and the refund id for `cart.refunded`; `key` is `<name>-<order id>-<ref_id>` and unique; `emitted_at` is NULL until the host took the event; deleted 7 days after `emitted_at` |
+| `review_requests` columns | `order_id`, `due_at`, `sent_at`, `token_hash`, `unsubscribed_at`, `created_at` | 0.4 | cart-events | one row per order that gave the review consent; `token_hash` (hex sha-256) is the unsubscribe token minted at send, never stored in clear; deleted with the order when it is anonymised |
+| `review_tokens` columns | `order_id`, `product_id`, `token_hash`, `expires_at`, `used_at` | 0.4 | cart-events | one row per order and product; only the hex sha-256 of the token is stored; `expires_at` is 60 days after sending; `used_at` stays NULL until a receiver consumes the token |
+| `orders.review_consent_at` | timestamptz | 0.4 | cart-events | the review request tick at checkout |
+| `orders.news_consent_at` | timestamptz | 0.4 | cart-events | the newsletter tick at checkout |
 | `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
