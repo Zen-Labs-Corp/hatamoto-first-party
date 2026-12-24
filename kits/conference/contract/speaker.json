@@ -1,0 +1,20 @@
+{
+  "slug": "speaker",
+  "name": "Speakers",
+  "settings": { "url_pattern": "/speakers/{slug}", "archive_path": "/speakers", "archive_title": "Speakers" },
+  "schema": {
+    "type": "object",
+    "title": "Speaker",
+    "description": "A person who gives one or more sessions. No email address is kept here.",
+    "x-schema-org-type": "Person",
+    "x-hm-order": ["photo", "role", "company", "bio", "links", "source_uid"],
+    "properties": {
+      "photo": { "type": "string", "title": "Photo", "x-hm-field": "image", "x-hm-group": "Speaker", "x-schema-org-property": "image" },
+      "role": { "type": "string", "title": "Role", "maxLength": 120, "x-hm-field": "plaintext", "x-hm-group": "Speaker", "x-schema-org-property": "jobTitle" },
+      "company": { "type": "string", "title": "Company or organisation", "maxLength": 120, "x-hm-field": "plaintext", "x-hm-group": "Speaker" },
+      "bio": { "type": "string", "title": "Bio", "maxLength": 2000, "format": "textarea", "x-hm-field": "plaintext", "x-hm-group": "Speaker", "x-schema-org-property": "description" },
+      "links": { "type": "array", "title": "Links", "items": { "type": "string", "format": "uri", "maxLength": 300 }, "maxItems": 6, "x-hm-field": "lines", "x-hm-group": "Speaker", "x-schema-org-property": "sameAs" },
+      "source_uid": { "type": "string", "title": "Source ID", "description": "Set by the agenda plugin when it creates this page. Leave it as it is.", "maxLength": 80, "x-hm-group": "Source" }
+    }
+  }
+}
