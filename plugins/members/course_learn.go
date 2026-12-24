@@ -1,6 +1,12 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+
+	"hatamoto.dev/sdk"
+)
 
 // sqlCourseViewer says whether the member is actively enrolled in the course
 // (same predicate as sqlCourseEnrolled) and which of its lessons they ticked.
@@ -32,4 +38,84 @@ func courseViewer(sess *session, courseID string) (viewer, error) {
 // progressText is "6 of 14 lessons done".
 func progressText(done, total int) string {
 	return fmt.Sprintf("%d of %d lessons done", done, total)
+}
+
+// sqlProgressInsert ticks a lesson once. It writes only while the member is
+// actively enrolled in the course (the same predicate as sqlCourseEnrolled)
+// and does nothing when the lesson is already ticked.
+const sqlProgressInsert = `INSERT INTO course_progress (member_id, lesson, course_id, completed_at) ` +
+	`SELECT $1::bigint, $2::text, c.id, $4::timestamptz FROM course_map c WHERE c.entity_id = $3::text AND EXISTS (` +
+	`SELECT 1 FROM course_enrolments e WHERE e.member_id = $1::bigint AND e.course_id = c.id AND e.revoked_at IS NULL ` +
+	`AND e.starts_at <= $4::timestamptz AND (e.ends_at IS NULL OR e.ends_at > $4::timestamptz)) ON CONFLICT (member_id, lesson) DO NOTHING`
+
+// serveComplete answers POST /complete (Mark complete): a signed-in, actively
+// enrolled student ticks a published lesson of the course. Doing it twice
+// changes nothing. It answers 404 before any session lookup while courses are
+// off and sends the student back to the lesson's own path.
+func serveComplete(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if _, res := coursesGuard(); res != nil {
+		return *res
+	}
+	form, sess, res := memberForm(r, true, false)
+	if res != nil {
+		return *res
+	}
+	id := form.Get("lesson")
+	if !validEntityID(id) {
+		return plain(http.StatusBadRequest, "bad request")
+	}
+	var e struct {
+		SchemaSlug string `json:"schema_slug"`
+		Status     string `json:"status"`
+		ParentID   string `json:"parent_id"`
+		Path       string `json:"path"`
+		URL        string `json:"url"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]string{"id": id}, &e); err != nil {
+		if hostCode(err) == sdk.ErrNotFound {
+			return plain(http.StatusNotFound, "not found")
+		}
+		logWarn("complete: lesson " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	back := pathOrEmpty(e.Path)
+	if e.SchemaSlug != lessonSchema || e.Status != "published" || e.ParentID == "" || back == "" {
+		return plain(http.StatusNotFound, "not found")
+	}
+	if !sameSite(r, e.URL) {
+		return plain(http.StatusForbidden, "forbidden")
+	}
+	var enrolled bool
+	if err := dbJSON(sqlCourseEnrolled, &enrolled, sess.MemberID, e.ParentID, timeArg(now())); err != nil {
+		logWarn("complete: enrolment " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if !enrolled {
+		return plain(http.StatusForbidden, "forbidden")
+	}
+	n, err := dbExecN(sqlProgressInsert, sess.MemberID, id, e.ParentID, timeArg(now()))
+	if err != nil {
+		logWarn("complete: insert " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if n == 1 {
+		logEvent(sess.MemberID, "complete", id)
+	}
+	return see(back)
+}
+
+// sameSite reports whether the request comes from the site's own host. With no
+// Origin and no Referer, or when core gives the entry no absolute URL (no
+// public origin to compare with), the check cannot run and passes: the CSRF
+// token and the SameSite session cookie still hold.
+func sameSite(r sdk.HTTPRequest, entityURL string) bool {
+	from := selfHostOf(r)
+	if from == "" {
+		return true
+	}
+	u, err := url.Parse(entityURL)
+	if err != nil || u.Host == "" {
+		return true
+	}
+	return bareHost(u.Host) == from
 }
