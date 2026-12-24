@@ -8,7 +8,7 @@ import (
 
 // sqlOwnerPicks reads the owner's picks view of a gallery. $1 gallery id. It
 // answers null for an unknown id. sent is the latest send, with who sent it
-// (the client name when that list is the client's, else the visitor's email);
+// (the visitor's email, else the client name, else "A visitor", as in the owner mail);
 // rows and notes are the current list of that send's visitor, so after a
 // reopen they follow the changes. Without a send, sent is null and the lists
 // are empty.
@@ -16,7 +16,7 @@ var sqlOwnerPicks = `WITH g AS (SELECT * FROM cg_galleries WHERE id = $1::bigint
   last AS (SELECT s.* FROM cg_sends s WHERE s.gallery_id = $1::bigint ORDER BY s.sent_at DESC, s.id DESC LIMIT 1),
   v AS (SELECT v.* FROM cg_visitors v JOIN last ON last.visitor_id = v.id)
 SELECT (SELECT jsonb_build_object('title', g.title, 'picks_open', g.picks_open, 'pick_limit', g.pick_limit,
-  'sent', (SELECT jsonb_build_object('by', CASE WHEN ` + sqlCounts + ` AND g.client_name <> '' THEN g.client_name ELSE COALESCE(v.email, '') END,
+  'sent', (SELECT jsonb_build_object('by', COALESCE(NULLIF(v.email, ''), NULLIF(g.client_name, ''), 'A visitor'),
       'at', to_char(last.sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'message', last.message, 'count', last.pick_count)
     FROM last, v),
   ` + listParts("(SELECT id FROM v)") + `) FROM g)`

@@ -53,4 +53,5 @@ const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${S
 assert.equal(sentLabel(null), "No picks sent yet.");
 assert.equal(sentLabel({ by: "Ana", count: 3, at, message: "Thanks" }), `Ana sent 3 picks on ${day}: "Thanks"`);
 assert.equal(sentLabel({ by: "Ana", count: 1, at, message: "" }), `Ana sent 1 pick on ${day}.`);
+assert.equal(sentLabel({ by: "", count: 2, at, message: "" }), `A visitor sent 2 picks on ${day}.`);
 assert.equal(picksTitle({ title: "Wedding" }), "Picks: Wedding");

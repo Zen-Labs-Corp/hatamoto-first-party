@@ -31,7 +31,7 @@ func TestPGOwnerPicksListsTheSentList(t *testing.T) {
 	if code != 200 || body["names"] != "F0.jpg\nF1.jpg" || body["filter"] != "F0 OR F1" || body["picks_open"] != false {
 		t.Fatalf("view = %d %v", code, body)
 	}
-	if sent, _ := body["sent"].(map[string]any); sent["by"] != "Hartley Sam" || sent["count"] != float64(2) || sent["message"] != "Ours" {
+	if sent, _ := body["sent"].(map[string]any); sent["by"] != "client@example.com" || sent["count"] != float64(2) || sent["message"] != "Ours" {
 		t.Errorf("sent = %v", body["sent"])
 	}
 	res, _ := serve(picksAdminReq("GET", "/admin/galleries/{id}/picks.csv", idString(gid), asOwner))
@@ -82,8 +82,12 @@ func TestPGOwnerPicksLatestSend(t *testing.T) {
 	if err != nil || p == nil || p.Sent == nil || p.Sent.Message != "second" || len(p.Rows) != 3 {
 		t.Fatalf("latest send: %+v %v", p, err)
 	}
-	if p.Sent.By != "" {
-		t.Errorf("by = %q for a visitor without an email", p.Sent.By)
+	if p.Sent.By != "A visitor" {
+		t.Errorf("by = %q for a visitor without an email or client name", p.Sent.By)
+	}
+	seed(t, e, `UPDATE cg_galleries SET client_name = 'Hartley Sam' WHERE id = $1`, gid)
+	if p, _ = loadOwnerPicks(gid); p.Sent.By != "Hartley Sam" {
+		t.Errorf("by = %q, want the client name", p.Sent.By)
 	}
 }
 

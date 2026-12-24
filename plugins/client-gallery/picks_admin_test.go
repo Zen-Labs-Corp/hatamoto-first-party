@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -104,5 +105,16 @@ func TestPicksAdminHasNoPickEditing(t *testing.T) {
 		if strings.Contains(rt.pattern, "{file}") || strings.Contains(rt.pattern, "{media}") {
 			t.Errorf("route %s names a file", rt.pattern)
 		}
+	}
+}
+
+// TestAdminUILabelsCopyFields checks the copy fields get a real aria-label: a quoted "aria-label" key only sets a script property.
+func TestAdminUILabelsCopyFields(t *testing.T) {
+	b, err := os.ReadFile("ui/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `"aria-label":`) || strings.Count(string(b), "ariaLabel:") < 2 {
+		t.Error("the filter and names fields need ariaLabel")
 	}
 }

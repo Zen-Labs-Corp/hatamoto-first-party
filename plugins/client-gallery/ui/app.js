@@ -23,7 +23,7 @@ const STRINGS = {
   invite: "Send invite", inviteHint: "Comes with the delivery update",
   del: "Delete gallery", delArmed: "Confirm delete", delHint: "Click Confirm delete to remove this gallery and its sets.",
   deleted: "Gallery deleted.", back: "Back to list",
-  picks: "Picks", picksOf: "Picks:", noSend: "No picks sent yet.", notes: "Notes",
+  picks: "Picks", picksOf: "Picks:", noSend: "No picks sent yet.", visitor: "A visitor", notes: "Notes",
   copyLabel: "Copy filter for your editing tool", copyFilter: "Copy filter", copyNames: "Copy file names",
   csv: "CSV", reopen: "Reopen picks", reopenArmed: "Confirm reopen",
   reopenHint: "Click Confirm reopen to let the client change the picks again.", reopened: "Picks are open again.",
@@ -68,7 +68,7 @@ function localDate(iso) {
 // sentLabel describes the latest send: who, how many, when and the client's message.
 function sentLabel(sent) {
   if (!sent) return STRINGS.noSend;
-  const head = `${sent.by} ${STRINGS.sent} ${sent.count} ${sent.count === 1 ? "pick" : "picks"} on ${localDate(sent.at)}`;
+  const head = `${sent.by || STRINGS.visitor} ${STRINGS.sent} ${sent.count} ${sent.count === 1 ? "pick" : "picks"} on ${localDate(sent.at)}`;
   return sent.message ? `${head}: "${sent.message}"` : `${head}.`;
 }
 
@@ -185,9 +185,9 @@ async function openPicks(id) {
     button(STRINGS.back, () => { say(""); openList(); }),
     el("p", { textContent: sentLabel(g.sent) }));
   if (!g.sent) return;
-  const filter = el("input", { id: "p-filter", className: "copy", readOnly: true, value: g.filter || "", "aria-label": STRINGS.copyLabel });
+  const filter = el("input", { id: "p-filter", className: "copy", readOnly: true, value: g.filter || "", ariaLabel: STRINGS.copyLabel });
   filter.addEventListener("click", () => filter.select());
-  const names = el("textarea", { id: "p-names", readOnly: true, rows: 6, value: g.names || "", "aria-label": STRINGS.namesLabel });
+  const names = el("textarea", { id: "p-names", readOnly: true, rows: 6, value: g.names || "", ariaLabel: STRINGS.namesLabel });
   const out = el("pre", { id: "p-csv", hidden: true });
   const actions = el("div", { className: "row" },
     button(STRINGS.copyFilter, () => copyText(filter)),
@@ -384,7 +384,7 @@ function drawEdit(g) {
   const months = monthsSelect();
   const closes = el("input", { id: "f-closes", type: "date", value: g.closes_on || "" });
   months.addEventListener("change", () => { closes.value = closesFromMonths(new Date().toISOString().slice(0, 10), Number(months.value)); });
-  const address = el("input", { id: "f-address", className: "copy", readOnly: true, hidden: true, "aria-label": "Gallery address" });
+  const address = el("input", { id: "f-address", className: "copy", readOnly: true, hidden: true, ariaLabel: "Gallery address" });
   address.addEventListener("click", () => address.select());
   const invite = button(STRINGS.invite, () => {}, { disabled: true, title: STRINGS.inviteHint });
   const buttons = el("div", { className: "row" }, button(STRINGS.saveBtn, save, { className: "primary" }), invite);
