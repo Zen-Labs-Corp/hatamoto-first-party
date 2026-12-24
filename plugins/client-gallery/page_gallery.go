@@ -257,6 +257,9 @@ func (s pickState) addPickProps(c map[string]any, code string) {
 
 // insideContent builds the single file page or the tile page for a visitor who is in.
 func insideContent(g *pageGallery, code string, query map[string]string) (string, map[string]any) {
+	if view := query["view"]; view == "favourites" || view == "send" {
+		return sectionPicks, picksContent(g, code, view)
+	}
 	cur := 0
 	for i, s := range g.Sets {
 		if s.Key == query["set"] {

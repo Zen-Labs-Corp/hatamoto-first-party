@@ -54,4 +54,8 @@ func TestPGPagePickProps(t *testing.T) {
 	if err := dbJSON(sqlFileAt, &f, count(t, e, `SELECT id FROM cg_sets WHERE gallery_id = $1`, gid), "m1", 0); err != nil || f == nil || f.Picked || f.Note != "" {
 		t.Errorf("no visitor: %+v: %v", f, err)
 	}
+	var list pickedTiles
+	if err := dbJSON(sqlPickedTiles, &list, gid, p.Visitor); err != nil || len(list.Files) != 1 || list.Files[0].ID != "m1" || list.Files[0].Set != "main" || list.Files[0].Name != "F1.jpg" {
+		t.Errorf("picked tiles %+v: %v", list, err)
+	}
 }

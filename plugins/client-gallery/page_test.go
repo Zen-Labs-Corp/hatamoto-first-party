@@ -21,6 +21,8 @@ type pageFake struct {
 	files  int
 	picked map[string]bool // media ids the visitor picked
 	note   string
+	// pickedOrder is the answer of the favourites query.
+	pickedOrder []string
 }
 
 func newPageFake(t *testing.T, files int, g map[string]any) *pageFake {
@@ -44,6 +46,13 @@ func (h *pageFake) respond(c call) (string, error) {
 	switch {
 	case c.sql == sqlPageGallery:
 		b, _ := json.Marshal(h.g)
+		return string(b), nil
+	case c.sql == sqlPickedTiles:
+		var files []map[string]any
+		for _, id := range h.pickedOrder {
+			files = append(files, map[string]any{"id": id, "name": id + ".jpg", "set": "party"})
+		}
+		b, _ := json.Marshal(map[string]any{"files": files})
 		return string(b), nil
 	case strings.Contains(c.sql, "pos >= $2::int"):
 		offset := int(c.args[1].(float64))
