@@ -425,8 +425,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Tours just for your group",
-            "body": "<p>Any of our tours can run privately for your group, family or company, at a time that suits you. Tell us the tour you like, the date you have in mind and how many of you there will be, and we will come back with what is possible. Replace this text with your own.</p>"
+            "body": "<h1>Tours just for your group</h1><p>Any of our tours can run privately for your group, family or company, at a time that suits you. Tell us the tour you like, the date you have in mind and how many of you there will be, and we will come back with what is possible. Replace this text with your own.</p>"
           }
         },
         {
@@ -446,8 +445,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "What our guests say",
-            "body": "<p>Ratings and quotes from people who joined one of our tours. Replace this text with your own.</p>"
+            "body": "<h1>What our guests say</h1><p>Ratings and quotes from people who joined one of our tours. Replace this text with your own.</p>"
           }
         },
         {
@@ -464,8 +462,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "About us",
-            "body": "<p>Tell guests who you are: how the tours started, who guides them and what makes your way of showing the place different. Replace this text with your own.</p>"
+            "body": "<h1>About us</h1><p>Tell guests who you are: how the tours started, who guides them and what makes your way of showing the place different. Replace this text with your own.</p>"
           }
         }
       ]
@@ -478,8 +475,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Frequently asked questions",
-            "body": "<h3>Where do we meet?</h3><p>Each tour page names its meeting point, and the booking email repeats it with directions. All of them are also on the <a href=\"/meeting-points\">meeting points</a> page.</p><h3>Can I cancel or change my booking?</h3><p>Yes, with the manage link in your confirmation email. See the <a href=\"/cancellation-policy\">cancellation policy</a> for the deadline.</p><h3>What if it rains?</h3><p>Say here which tours run in the rain and what happens when one is called off.</p><h3>Is the tour accessible?</h3><p>Each tour page lists what to expect on the way. Write here how guests can ask for help.</p><h3>Can children join?</h3><p>Each tour page shows the ages it suits. Write here how you treat children and families. Replace this text with your own.</p>"
+            "body": "<h1>Frequently asked questions</h1><h2>Where do we meet?</h2><p>Each tour page names its meeting point, and the booking email repeats it with directions. All of them are also on the <a href=\"/meeting-points\">meeting points</a> page.</p><h2>Can I cancel or change my booking?</h2><p>Yes, with the manage link in your confirmation email. See the <a href=\"/cancellation-policy\">cancellation policy</a> for the deadline.</p><h2>What if it rains?</h2><p>Say here which tours run in the rain and what happens when one is called off.</p><h2>Is the tour accessible?</h2><p>Each tour page lists what to expect on the way. Write here how guests can ask for help.</p><h2>Can children join?</h2><p>Each tour page shows the ages it suits. Write here how you treat children and families. Replace this text with your own.</p>"
           }
         }
       ]
@@ -492,8 +488,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Where we meet",
-            "body": "<p>Each tour page shows its own meeting point, and the booking email adds directions and a map link. List your meeting points here, with a short description of how to recognise your guide. Replace this text with your own.</p>"
+            "body": "<h1>Where we meet</h1><p>Each tour page shows its own meeting point, and the booking email adds directions and a map link. List your meeting points here, with a short description of how to recognise your guide. Replace this text with your own.</p>"
           }
         }
       ]
@@ -506,8 +501,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Contact us",
-            "body": "<p>Give a phone number, an email address and the hours you answer, and where your office is if guests can visit. Add your licence number here if the law of your country asks for it. Replace this text with your own.</p>"
+            "body": "<h1>Contact us</h1><p>Give a phone number, an email address and the hours you answer, and where your office is if guests can visit. Add your licence number here if the law of your country asks for it. Replace this text with your own.</p>"
           }
         }
       ]
@@ -520,8 +514,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Terms of booking",
-            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Have it checked against the law of your country and what you really offer.</p><p>A booking is made when you pay and receive a confirmation email. Tours run in small groups at the set date and time. Please arrive at the meeting point a few minutes before the start. A guest who arrives late may not be able to join, and the price is not refunded. We may change the route or cancel a tour for safety or weather, and if we cancel we refund the full price or offer another date. Say here what guests must do to take part (fitness, age, equipment) and what you are not responsible for.</p>"
+            "body": "<h1>Terms of booking</h1><p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Have it checked against the law of your country and what you really offer.</p><p>A booking is made when you pay and receive a confirmation email. Tours run in small groups at the set date and time. Please arrive at the meeting point a few minutes before the start. A guest who arrives late may not be able to join, and the price is not refunded. We may change the route or cancel a tour for safety or weather, and if we cancel we refund the full price or offer another date. Say here what guests must do to take part (fitness, age, equipment) and what you are not responsible for.</p>"
           }
         }
       ]
@@ -534,8 +527,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Cancelling or changing a booking",
-            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Set the cancellation window in the booking settings and write the same window here.</p><p>Tours booked for a set date and time are leisure services for a specific date. In the EU this means the 14-day right of withdrawal does not apply (Consumer Rights Directive 2011/83/EU, Article 16(l)). Our own rules apply instead.</p><p>Free cancellation up to [24] hours before the start. After that the price is not refunded. You can cancel or move your booking to another time with the manage link in your confirmation email. If we cancel a tour, we refund the full price.</p>"
+            "body": "<h1>Cancelling or changing a booking</h1><p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Set the cancellation window in the booking settings and write the same window here.</p><p>Tours booked for a set date and time are leisure services for a specific date. In the EU this means the 14-day right of withdrawal does not apply (Consumer Rights Directive 2011/83/EU, Article 16(l)). Our own rules apply instead.</p><p>Free cancellation up to [24] hours before the start. After that the price is not refunded. You can cancel or move your booking to another time with the manage link in your confirmation email. If we cancel a tour, we refund the full price.</p>"
           }
         }
       ]
@@ -548,8 +540,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Privacy notice",
-            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Write the notice for your own business.</p><p>When you book we keep your name, your email address and your answers to the booking questions, to run the tour and to send you the confirmation. We erase these details after the number of months set in the booking settings (24 by default). Card data stays with Stripe or PayPal: this site never receives or stores it. The reviews on this site are public Google and Trustpilot reviews. Say here who you are, how people can ask to see or erase their data, and which cookies you use.</p>"
+            "body": "<h1>Privacy notice</h1><p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Write the notice for your own business.</p><p>When you book we keep your name, your email address and your answers to the booking questions, to run the tour and to send you the confirmation. We erase these details after the number of months set in the booking settings (24 by default). Card data stays with Stripe or PayPal: this site never receives or stores it. The reviews on this site are public Google and Trustpilot reviews. Say here who you are, how people can ask to see or erase their data, and which cookies you use.</p>"
           }
         }
       ]

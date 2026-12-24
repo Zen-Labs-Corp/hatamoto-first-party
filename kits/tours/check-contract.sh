@@ -76,6 +76,17 @@ p=$(jq -r '
     (if .schemas[0].schema | has("required") then "tour must not require a field (kit pages carry no field data)" else empty end)' "$kj")
 [ -z "$p" ] && ok K8 "2 sample tours last, labelled, one Book a time widget each, tour requires no field" || bad K8 "$p"
 
+# K9: every starter page (schema page, not home) has one h1, at the start of its first block, which has no headline; home has none in a body
+p=$(jq -r '
+  (.pages[] | select(.schema == "page" and .slug != "home") | . as $p
+    | ([$p.blocks[] | .props.body? // "" | [scan("<h1[ >]")] | length] | add) as $n
+    | (if $n == 1 then empty else "page \($p.slug): \($n) h1, want 1" end),
+      (if ($p.blocks[0].props.body? // "") | startswith("<h1>") then empty else "page \($p.slug): first block body does not start with <h1>" end),
+      (if ($p.blocks[0].props? // {}) | has("headline") then "page \($p.slug): first block keeps a headline (an h2 above the h1)" else empty end),
+      (if ($p.blocks[0].props.body? // "") | test("<h[3-6][ >]") then "page \($p.slug): first block skips from h1 to h3 or lower" else empty end)),
+  (if [.pages[] | select(.slug == "home") | .blocks[] | .props.body? // "" | select(test("<h1[ >]"))] | length == 0 then empty else "home: an h1 in a body (the hero is the h1)" end)' "$kj")
+[ -z "$p" ] && ok K9 "9 starter pages: one h1 each, first block, no headline above it; home h1 is the hero" || bad K9 "$p"
+
 # R1: README sections, setup steps, care permission, licence
 p=""
 [ "$(grep '^## ' $d/README.md | tr '\n' '|')" = "## What it creates|## What the owner ticks on the review screen|## Permissions|## After applying|## Data kept|## Updating an existing site|## Apply|" ] \
