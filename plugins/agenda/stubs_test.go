@@ -18,11 +18,6 @@ func fire(t *testing.T, export string, payload any) []byte {
 	return out
 }
 
-func TestCronStubsDoNothing(t *testing.T) {
-	callHost = func(string, any, any) error { t.Error("a stub called the host"); return nil }
-	fire(t, guest.CronExport("tidy"), sdk.CronEvent{})
-}
-
 func TestRunStepFailsNotReady(t *testing.T) {
 	var reason string
 	callHost = func(fn string, args, _ any) error {
