@@ -29,6 +29,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveOverview(r.User), nil
 	case "GET /admin/clashes":
 		return serveClashes(r.User), nil
+	case "GET /admin/proposals":
+		return serveProposals(r), nil
+	case "GET /admin/proposal/{id}":
+		return serveProposal(r), nil
 	case "GET /agenda.ics":
 		return serveAgendaICS(), nil
 	case "GET /session/{file}":
