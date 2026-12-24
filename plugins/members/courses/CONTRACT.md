@@ -2,7 +2,7 @@
 
 Canonical names for the course additions to the `members` plugin, for the site type, the theme and the kit that build against them. Names only: no course code exists yet. Later releases may append; never rename or renumber.
 
-The phase column names the members release part that ships each item: `members-courses` (courses, enrolment, gating), `members-learn` (lessons, progress), `members-paid` (offers, Stripe), `members-finish` (certificates, overview, keep rules). "members today" is the exact name already in `plugins/members` (reused as is); `—` marks a new name. Every new name was checked absent from `plugins/members` (see section 22).
+The phase column names the members release part that ships each item: `members-courses` (courses, enrolment, gating), `members-learn` (lessons, progress), `members-paid` (offers, Stripe), `members-finish` (certificates, overview, keep rules). "members today" is the exact name already in `plugins/members` (reused as is); `—` marks a new name. Every new name was checked absent from `plugins/members` on main (a search of the whole folder, plus the `page_query` manifest keys and the event and mail kinds).
 
 Nothing in this folder is packaged: `scripts/build-plugin.sh` copies only `migrations ui assets partials sections schemas widgets` from the plugin root, so `courses/` never ships in the `.hmp`.
 
@@ -257,3 +257,188 @@ Run on a fresh local site: core built from source at tag `backend/v1.5.10` plus 
 | A4 `access.check` finds the course | PASS | In `access.check` the entry is `schema_slug=lesson` and `entities.get {id}` returns `parent_id` of the course |
 
 Core files of the A2 gap: `backend/internal/server/public_resolve.go` (`resolveEntity`) and `backend/internal/entity/public_repository.go` (`GetPublishedBySlugAndSchemas`). Observation: the gate section is not drawn on a site with no plan or tier (core needs at least one plan in the gate answer), so the `enrolled` gate branch is checked when built.
+
+## Journey table
+
+Every step of the four student journeys (A browse, B enrol, C learn and finish, D hit a locked lesson) and the owner screens. Tables are the `course_` tables of section 11 and the reused `members` ones.
+
+| Journey | Step | Page | Route | Section | Table |
+|---|---|---|---|---|---|
+| A | See the course page | `/courses/{slug}` | `GET` page | `members_course_enrol`, `members_course_outline` | `course_map` |
+| A | Open a free preview lesson | `/courses/{parent}/{slug}` | `GET` page | `members_course_player` | `course_map` |
+| A | Read the outline | `/courses/{slug}` | `GET` page | `members_course_outline` | `course_map` |
+| A | See the price card | `/courses/{slug}` | `GET` page | `members_course_enrol` | `course_offers` |
+| A | Browse the catalogue | `/courses` | `GET` page | `members_course_catalogue` | `course_map`, `course_offers` |
+| B | Open the enrol form and tick the waiver | `/enrol?course=` or `?offer=` | `GET` page | `members_course_enrol_form` | `course_offers` |
+| B | Enrol in a free course | `/enrol` | `POST /p/members/enrol` | `members_course_enrol_form` | `course_enrolments`, `consents`, `events` |
+| B | Pay through Stripe Checkout | Stripe, then `/welcome?session_id=` | `POST /p/members/checkout`, `POST /p/members/hooks/stripe` | `members_welcome` | `course_orders`, `course_enrolments`, `stripe_events` |
+| B | Land signed in after paying | `/welcome?session_id=` | `GET` page | `members_welcome` | `sessions`, `course_orders` |
+| B | Withdraw inside 14 days | `/account` | `POST /p/members/withdraw` | `members_account` | `course_orders`, `events` |
+| C | See My courses and Continue | `/account` | `GET` page | `members_account` | `course_enrolments`, `course_progress` |
+| C | Read a lesson with outline, previous and next | `/courses/{parent}/{slug}` | `GET` page | `members_course_player` | `course_progress` |
+| C | Mark a lesson complete | `/courses/{parent}/{slug}` | `POST /p/members/complete` | `members_course_player` | `course_progress`, `events` |
+| C | Set the name for the certificate | `/account` | `POST /p/members/account/name` | `members_account` | `members` |
+| C | Open the certificate | `/certificate?c=` | `GET` page | `members_certificate` | `course_certificates` |
+| D | Meet a locked lesson (teaser) | `/courses/{parent}/{slug}` | `GET` page | `members_gate` | `course_enrolments` |
+| D | Read the `enrolled` gate and enrol or sign in | `/courses/{parent}/{slug}` | `GET` page, then `/enrol` or `/signin` | `members_gate` | `course_map`, `course_offers` |
+| Owner | Courses list and New offer | Members, Courses tab | `GET /admin/courses`, `GET\|POST /admin/courses/offers` | | `course_map`, `course_offers` |
+| Owner | Per-course Overview | Members, Courses tab | `GET /admin/courses/overview` | | `course_enrolments`, `course_progress` |
+| Owner | Students: progress, enrol by hand, revoke | Members, Courses tab | `GET /admin/courses/students`, `POST /admin/courses/enrol`, `POST /admin/courses/enrolments/{id}/revoke` | | `course_enrolments`, `course_progress` |
+| Owner | Orders and refund | Members, Courses tab | `GET /admin/courses/orders`, `POST /admin/courses/orders/{id}/refund` | | `course_orders` |
+| Owner | Course settings | Members, Courses tab | `POST /admin/courses/{id}` | | `course_map` |
+
+## Appendix: markup
+
+Skeletons the theme styles before the plugin code exists. They use only the classes of section 18 and, inside the gate, members' `.hm-members-gate`, `.hm-gate-title` and `.hm-gate-btn`. Each section is `{{define "section-<type>"}}...{{end}}`, as members' own sections.
+
+### members_course_outline
+
+```html
+{{define "section-members_course_outline"}}<nav class="hm-crs hm-crs-outline" aria-label="Course outline">
+{{range .Content.modules}}<section class="hm-crs-outline__module">
+<h3>{{.title}}</h3>
+<ol>{{range .lessons}}<li class="hm-crs-outline__item{{if .done}} hm-crs-outline__item--done{{end}}{{if .current}} hm-crs-outline__item--current{{end}}{{if .locked}} hm-crs-outline__item--locked{{end}}{{if .preview}} hm-crs-outline__item--preview{{end}}"><a href="{{.url}}">{{.title}}</a></li>{{end}}</ol>
+</section>{{end}}
+</nav>{{end}}
+```
+
+### members_course_enrol
+
+```html
+{{define "section-members_course_enrol"}}<aside class="hm-crs hm-crs-enrol">
+<div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
+<p class="hm-crs-progress">{{.Content.lessons}} lessons</p>
+<a class="hm-gate-btn" href="/enrol?course={{.Content.course}}">Enrol now</a>
+</aside>{{end}}
+```
+
+### members_course_player
+
+```html
+{{define "section-members_course_player"}}<div class="hm-crs hm-crs-player">
+{{template "section-members_course_outline" .}}
+<div class="hm-crs-player__body">
+<p class="hm-crs-progress">{{.Content.progress}}</p>
+<form class="hm-crs-complete" method="post" action="/p/members/complete">
+<input type="hidden" name="lesson" value="{{.Content.lesson}}">
+<button type="submit">Mark complete</button>
+</form>
+<p class="hm-crs-player__nav"><a href="{{.Content.prev}}">Previous</a> <a href="{{.Content.next}}">Next</a></p>
+</div>
+</div>{{end}}
+```
+
+### members_course_catalogue
+
+```html
+{{define "section-members_course_catalogue"}}<div class="hm-crs">
+{{range .Content.items}}<article class="hm-crs-enrol">
+<h3><a href="{{.url}}">{{.title}}</a></h3>
+<div class="hm-crs-price"><span class="hm-crs-price__amount">{{.price}}</span></div>
+<p class="hm-crs-progress">{{.lessons}} lessons</p>
+</article>{{end}}
+</div>{{end}}
+```
+
+### members_course_enrol_form
+
+```html
+{{define "section-members_course_enrol_form"}}<form class="hm-crs hm-crs-enrol" method="post" action="/p/members/enrol">
+<ol class="hm-crs-steps"><li>Your email</li><li>Confirm</li><li>Start</li></ol>
+<input type="hidden" name="course" value="{{.Content.course}}">
+<div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
+<label class="hm-crs-waiver"><input type="checkbox" name="waiver" value="1"> I agree the course starts now and I lose the 14 day withdrawal right once I begin.</label>
+<p class="hm-crs-notice">{{.Content.notice}}</p>
+<button type="submit" class="hm-gate-btn">Enrol</button>
+</form>{{end}}
+```
+
+### members_certificate
+
+```html
+{{define "section-members_certificate"}}<article class="hm-crs hm-crs-certificate">
+<h1>Certificate of completion</h1>
+<p>{{.Content.name}}</p>
+<p>{{.Content.course}}</p>
+<p>{{.Content.issuer}}, {{.Content.issued_at}}</p>
+<p class="hm-crs-notice">Code {{.Content.code}}</p>
+</article>{{end}}
+```
+
+### members_account: My courses block
+
+Added inside `members_account` when `state` is `member` and `courses` is not empty.
+
+```html
+{{if .Content.courses}}<section class="hm-crs hm-crs-account">
+<h2>My courses</h2>
+{{range .Content.courses}}<div>
+<p>{{.title}}</p>
+<p class="hm-crs-progress">{{.done}} of {{.total}} lessons</p>
+<a class="hm-crs-continue" href="{{.continue_url}}">Continue</a>
+</div>{{end}}
+</section>{{end}}
+```
+
+### members_gate: the `enrolled` branch
+
+Chosen when the required level is `tiers` and `tiers` contains `enrolled`; the existing `members` and paid branches stay as they are.
+
+```html
+{{else if eq (print .Content.level) "enrolled"}}<div class="hm-crs-gate">
+<p class="hm-gate-title">This lesson is part of {{.Content.course}}.</p>
+<p>{{.Content.lessons}} lessons. {{.Content.price}}</p>
+<p><a class="hm-gate-btn" href="/enrol?course={{.Content.course_key}}">Enrol now</a></p>
+</div>
+```
+
+## Appendix: course schema
+
+```json
+{
+  "slug": "course",
+  "name": "Courses",
+  "schema": {
+    "type": "object",
+    "title": "Course",
+    "description": "A course students can enrol in.",
+    "properties": {
+      "subtitle": {"type": "string", "title": "Subtitle", "x-hm-field": "plaintext"},
+      "level": {"type": "string", "title": "Level", "enum": ["Beginner", "Intermediate", "Advanced"]},
+      "length_text": {"type": "string", "title": "Length", "x-hm-field": "plaintext"},
+      "outcomes": {"type": "array", "title": "What students learn", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "audience": {"type": "string", "title": "Who it is for", "x-hm-field": "plaintext"},
+      "instructor": {"type": "string", "title": "Instructor", "description": "Slug of a person entry.", "x-hm-field": "plaintext"},
+      "cover": {"type": "string", "title": "Cover", "x-hm-field": "image"},
+      "order": {"type": "integer", "title": "Order", "minimum": 0}
+    },
+    "x-hm-order": ["subtitle", "level", "length_text", "outcomes", "audience", "instructor", "cover", "order"]
+  },
+  "settings": {"url_pattern": "/courses/{slug}", "archive_path": "/courses", "schema_org_type": "Course", "author_from": "instructor", "comments": {"mode": "hidden"}}
+}
+```
+
+## Appendix: lesson schema
+
+Slug rule and the core gap that causes it: sections 7 and 22. Core refuses `editor: post` without the string property `content`, so it is declared. The settings do not carry the prefix rule: it is applied by the seed, the kit pages and `entity.before_save`, not by the schema; the URL pattern stays `/courses/{parent}/{slug}`. Until core looks a `{parent}` entry up by parent as well, a lesson slug repeated under two courses serves only under the oldest row's course.
+
+```json
+{
+  "slug": "lesson",
+  "name": "Lessons",
+  "schema": {
+    "type": "object",
+    "title": "Lesson",
+    "description": "One lesson of a course. Set the course as its parent.",
+    "properties": {
+      "content": {"type": "string", "title": "Content"},
+      "module": {"type": "string", "title": "Module", "x-hm-field": "plaintext"},
+      "duration_minutes": {"type": "integer", "title": "Duration (minutes)", "minimum": 1, "maximum": 600},
+      "preview": {"type": "boolean", "title": "Free preview", "default": false},
+      "summary": {"type": "string", "title": "Summary", "x-hm-field": "plaintext"}
+    },
+    "x-hm-order": ["content", "module", "duration_minutes", "preview", "summary"]
+  },
+  "settings": {"url_pattern": "/courses/{parent}/{slug}", "editor": "post"}
+}
+```
