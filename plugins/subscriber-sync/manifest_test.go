@@ -60,7 +60,7 @@ func TestManifestPermissionsAndHosts(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("permissions %v", m.Permissions)
 	}
-	if m.Version != "0.2.0" || m.SDK != "^0.35" {
+	if m.Version != "0.2.1" || m.SDK != "^0.35" {
 		t.Fatalf("version %q sdk %q", m.Version, m.SDK)
 	}
 	if !slices.Equal(m.Subscribes, []string{"cart.purchase"}) {

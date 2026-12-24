@@ -54,7 +54,7 @@ func loadManifest(t *testing.T) manifest {
 
 func TestManifestIdentityAndPermissions(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "meta-capi" || m.Version != "0.2.0" || m.SDK != "^0.35" {
+	if m.Name != "meta-capi" || m.Version != "0.2.1" || m.SDK != "^0.35" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	perms := slices.Clone(m.Permissions)

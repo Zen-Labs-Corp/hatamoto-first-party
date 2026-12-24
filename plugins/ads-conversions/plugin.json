@@ -1,8 +1,8 @@
 {
   "name": "ads-conversions",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "sdk": "^0.35",
-  "description": "Sends a server-side conversion to Google Ads, TikTok and LinkedIn for each form submission and, when switched on, each shop purchase, with hashed contact details and the ad click ID.",
+  "description": "Sends a server-side conversion to Google Ads, TikTok and LinkedIn for each form submission and shop purchase, with hashed contact details and the click ID.",
   "permissions": ["forms.read", "settings", "http.fetch", "db", "kv", "mail.send", "site.scripts", "log", "events.personal"],
   "subscribes": ["cart.purchase"],
   "allowed_hosts": [

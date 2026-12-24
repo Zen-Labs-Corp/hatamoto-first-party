@@ -1,8 +1,8 @@
 {
   "name": "subscriber-sync",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "sdk": "^0.35",
-  "description": "Adds people who submit your forms, and shop buyers who ticked the newsletter box, to Mailchimp, Brevo, MailerLite or Kit, with field mapping, an optional consent field and retries.",
+  "description": "Adds people who submit your forms, and shop buyers who ticked the newsletter box, to Mailchimp, Brevo, MailerLite or Kit, with field mapping and retries.",
   "permissions": ["forms.read", "settings", "http.fetch", "db", "log", "events.personal"],
   "subscribes": ["cart.purchase"],
   "allowed_hosts": ["*.api.mailchimp.com", "api.brevo.com", "connect.mailerlite.com", "api.kit.com"],

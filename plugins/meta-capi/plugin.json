@@ -1,8 +1,8 @@
 {
   "name": "meta-capi",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "sdk": "^0.35",
-  "description": "Meta Conversions API: sends a server-side Lead event for each form submission and, when switched on, a Purchase event for each shop purchase, with hashed contact details, to back up the browser pixel.",
+  "description": "Meta Conversions API: sends a server-side Lead event per form submission and a Purchase event per shop purchase, with hashed contact details.",
   "permissions": ["forms.read", "settings", "http.fetch", "db", "log", "events.personal"],
   "subscribes": ["cart.purchase"],
   "allowed_hosts": ["graph.facebook.com"],
