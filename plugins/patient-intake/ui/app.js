@@ -32,6 +32,7 @@ const MORE_ON = [["none", "never"], ["yes", "when the answer is yes"], ["no", "w
 const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
   unavailable: "Unavailable right now.",
+  pairingOk: "The link is working.",
   loading: "Loading...",
   keyHead: "Link key", keyHelp: "Paste this key once into Bookings > Settings > Form link key.",
   makeKey: "Make a key", newKey: "Make a new key", newKeyArmed: "Make a new key: the old one keeps working for 24 hours",
@@ -127,7 +128,9 @@ function keyLine(state, prefix) {
 // or the failure.
 function pairingResult(out, err) {
   if (err) return { text: err.message || STRINGS.unavailable, error: true };
-  return { text: (out && out.message) || STRINGS.unavailable, error: !out || out.paired === false };
+  if (!out) return { text: STRINGS.unavailable, error: true };
+  const paired = out.paired !== false;
+  return { text: out.message || (paired ? STRINGS.pairingOk : STRINGS.unavailable), error: !paired };
 }
 
 // sendable keeps the live forms, the only ones that can be sent.

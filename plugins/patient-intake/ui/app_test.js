@@ -84,6 +84,8 @@ assert.match(keyLine("unreadable", ""), /cannot be read any more/);
 assert.deepEqual(pairingResult({ ok: true, paired: true, message: "Working" }), { text: "Working", error: false });
 assert.deepEqual(pairingResult({ ok: true, paired: false, message: "Not paired" }), { text: "Not paired", error: true });
 assert.deepEqual(pairingResult(undefined, new Error("Owner only")), { text: "Owner only", error: true });
+assert.deepEqual(pairingResult({ ok: true, paired: true }), { text: "The link is working.", error: false });
+assert.deepEqual(pairingResult({ ok: true, paired: false }), { text: "Unavailable right now.", error: true });
 
 // sendable keeps live forms only
 assert.deepEqual(sendable([{ slug: "a", status: "live" }, { slug: "b", status: "draft" }, { slug: "c", status: "archived" }]), [{ slug: "a", status: "live" }]);
