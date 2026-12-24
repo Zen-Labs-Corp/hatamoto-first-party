@@ -114,7 +114,7 @@ The cart publishes three events after the order state is stored, for other plugi
 - `cart.shipped`: a parcel is sent, once per parcel. A collection order has no parcel and gives no `cart.shipped`.
 - `cart.refunded`: a refund is made in the admin or on the Stripe dashboard, once per refund. A refund onto a gift card only, and a cancel with no money returned, give none.
 
-Every payload has an `event_key` (`<event>-<order id>-<number>`, also the delivery key). Delivery is at least once and not ordered, so a receiver dedupes on `event_key`. `email` and nothing else personal is in `cart.purchase`, and only receivers that hold `events.personal` see it.
+Every payload has an `event_key` (`<event>-<order id>-<number>`, also the delivery key). Delivery is at least once and not ordered, so a receiver dedupes on `event_key`. The only personal fields are `email` in `cart.purchase` and `tracking_url` in `cart.shipped` (a carrier link can hold a postcode), and only receivers that hold `events.personal` see them.
 
 ```json
 {"event_key":"cart.purchase-42-1","order_ref":"HL-1042","currency":"GBP","total":3295,"discount_total":0,"shipping_total":395,"tax_total":549,

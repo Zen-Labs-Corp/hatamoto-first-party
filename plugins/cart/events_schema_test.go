@@ -78,7 +78,8 @@ func TestEmitsSchemas(t *testing.T) {
 			t.Fatalf("emits %v, want %v", names, want)
 		}
 	}
-	if len(personal) != 1 || personal[0] != "cart.purchase.email" {
-		t.Fatalf("x-personal fields %v, want only cart.purchase.email", personal)
+	sort.Strings(personal)
+	if len(personal) != 2 || personal[0] != "cart.purchase.email" || personal[1] != "cart.shipped.tracking_url" {
+		t.Fatalf("x-personal fields %v, want cart.purchase.email and cart.shipped.tracking_url", personal)
 	}
 }
