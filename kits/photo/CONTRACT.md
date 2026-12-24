@@ -4,16 +4,16 @@ Canonical names for the `photo` kit, the `photo` site type and the photo theme. 
 
 The Owner column names the part that ships each item: `photo-kit` (`kit.json`, README), `site-type-photo` (seed), `new-photo-theme` (theme), `client-gallery` (the plugin phases).
 
-This folder has no `kit.json` yet, so `scripts/changed-kits.sh` and the kit gate ignore it until `photo-kit` adds one. `photo-kit` decides whether `CONTRACT.md` and `schemas/` stay (adding them to the `scripts/check-kit.sh` step 1 allow list, as for `dealer` and `tours`) or move into the README before the first release.
+`kit.json` inlines `contract/project.json` and `contract/package.json` verbatim; `scripts/check-kit.sh` compares them (step 4) and allows `CONTRACT.md` and `contract/` in this folder (step 1). The folder is `contract/` and not `schemas/` because core's `kit pack` refuses a directory named `schemas/` in a kit. `kit pack` leaves both out.
 
 ## 1. Content types
 
-`schemas/project.json` and `schemas/package.json` are each one kit `schemas[]` entry (`slug`, `name`, `settings`, `schema`). `photo-kit` inlines them verbatim; `site-type-photo` copies `.schema.properties`. The third type, `gallery`, belongs to client-gallery: the kit copies `plugins/client-gallery/schemas/gallery.json` unchanged (`scripts/check-kit.sh` step 4 parity) and applies only settings.
+`contract/project.json` and `contract/package.json` are each one kit `schemas[]` entry (`slug`, `name`, `settings`, `schema`). `photo-kit` inlines them verbatim; `site-type-photo` copies `.schema.properties`. The third type, `gallery`, belongs to client-gallery: the kit copies `plugins/client-gallery/schemas/gallery.json` unchanged (`scripts/check-kit.sh` step 4 parity) and applies only settings.
 
 | Name | Value | Owner | Notes |
 |---|---|---|---|
-| `project` | name "Work", title "Story", `url_pattern` `/work/{slug}`, `archive_path` `/work` | photo-kit | `schemas/project.json` |
-| `package` | name "Packages", title "Package", `url_pattern` `/investment/{slug}`, `archive_path` `/investment` | photo-kit | `schemas/package.json` |
+| `project` | name "Work", title "Story", `url_pattern` `/work/{slug}`, `archive_path` `/work` | photo-kit | `contract/project.json` |
+| `package` | name "Packages", title "Package", `url_pattern` `/investment/{slug}`, `archive_path` `/investment` | photo-kit | `contract/package.json` |
 | `gallery` | settings `{"url_pattern":"/g/{slug}","sitemap":{"exclude":true},"comments":{"mode":"hidden"}}`, no `archive_path` | photo-kit | schema from client-gallery; entries made by the plugin, never indexed |
 
 `project` fields:
@@ -49,7 +49,7 @@ This folder has no `kit.json` yet, so `scripts/changed-kits.sh` and the kit gate
 | `enquiry` | Check my date | `date`: date (required); `venue_area`: text; `type`: select `Wedding`, `Portrait`, `Commercial`, `Other` (required); `guests`: number; `budget`: text; `how_heard`: text; `message`: textarea; `name`: text (required); `email`: email (required); `consent`: consent (required); `newsletter`: checkbox, unticked | photo-kit | `/enquire` |
 | `quote-request` | Quote request | `company`: text; `name`: text (required); `email`: email (required); `use`: textarea (required); `territory`: text; `duration`: text; `deadline`: date; `budget`: text; `files_link`: url; `message`: textarea; `consent`: consent (required) | photo-kit | `/enquire#quote` |
 | `contact` | Contact | `name`: text (required); `email`: email (required); `message`: textarea (required); `consent`: consent (required) | photo-kit | `/enquire#contact` |
-| `newsletter` | Newsletter | `email`: email (required); `consent`: consent (required) | photo-kit | footer section |
+| `newsletter` | Newsletter | `email`: email (required); `consent`: consent (required) | photo-kit | `/journal` |
 
 ## 3. Pages, menus, switches, requires
 

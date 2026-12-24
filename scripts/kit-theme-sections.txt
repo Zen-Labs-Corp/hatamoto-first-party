@@ -59,3 +59,16 @@ hearth hero
 hearth entry_list
 hearth cta
 hearth faq
+
+# koi-no-yokan 0.1 (the photo theme, shared with band): no own section types; the photo kit uses core's
+# default-theme hero, entry_list, features, process_steps, faq and cta, which the theme draws (it overrides hero:
+# heroImage -> full-bleed). Props as the photo site type seed: hero: headline, subheadline, primaryCta, ctaUrl,
+# secondaryCta, secondaryCtaUrl; entry_list: heading, schema, filterAttr, filterValue, order, limit, display,
+# showImage, showExcerpt, showDate, moreLabel, moreUrl, emptyText. A content block's anchor prop (quote, contact
+# on /enquire) is meant as the element id: the theme does not render it yet (follow-up).
+koi-no-yokan hero
+koi-no-yokan entry_list
+koi-no-yokan features
+koi-no-yokan process_steps
+koi-no-yokan faq
+koi-no-yokan cta
