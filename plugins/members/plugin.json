@@ -350,6 +350,11 @@
     },
     {
       "method": "POST",
+      "path": "/complete",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/prefs",
       "public": true
     },

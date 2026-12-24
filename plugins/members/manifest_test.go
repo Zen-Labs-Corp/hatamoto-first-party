@@ -240,6 +240,8 @@ var contractRoutes = []string{
 	// courses, 0.1.7
 	"GET /admin/courses", "POST /admin/courses/{id}", "GET /admin/courses/students",
 	"POST /admin/courses/enrol", "POST /admin/courses/enrolments/{id}/revoke",
+	// courses learn, 0.1.8
+	"POST /complete",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {
