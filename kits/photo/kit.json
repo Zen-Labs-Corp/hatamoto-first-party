@@ -1,0 +1,258 @@
+{
+  "name": "photo",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.32",
+  "title": "Photography studio",
+  "description": "Portfolio, investment, enquiries and private client galleries for wedding, portrait and commercial photographers.",
+  "requires": [
+    "plugin.entity-write",
+    "media.private",
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "client-gallery",
+      "range": "^0.1",
+      "grant": [
+        "db",
+        "settings",
+        "mail.send",
+        "media.read"
+      ]
+    },
+    {
+      "name": "appointments",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "payment-links",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "social-feeds",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "koi-no-yokan",
+      "range": ">=0.1.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "project",
+      "name": "Work",
+      "settings": {
+        "url_pattern": "/work/{slug}",
+        "archive_path": "/work",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Story",
+        "description": "One wedding, portrait or commercial project, told with photos.",
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "enum": [
+              "Weddings",
+              "Portraits",
+              "Commercial"
+            ],
+            "default": "Weddings"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date",
+            "format": "date"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "description": "Town or area, for example Lake District.",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "venue": {
+            "type": "string",
+            "title": "Venue",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "story": {
+            "type": "string",
+            "title": "Story",
+            "x-hm-field": "richtext"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "description": "Public photos only, in the order shown.",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 60
+          },
+          "vendors": {
+            "type": "array",
+            "title": "Vendors",
+            "description": "Credits shown under the story.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Name",
+                  "maxLength": 120,
+                  "x-hm-field": "plaintext"
+                },
+                "url": {
+                  "type": "string",
+                  "title": "Website",
+                  "format": "uri",
+                  "maxLength": 2048
+                }
+              }
+            },
+            "maxItems": 30
+          },
+          "consent_on_file": {
+            "type": "boolean",
+            "title": "Consent on file",
+            "description": "Owner only, never shown: the people in these photos agreed to their use.",
+            "default": false
+          },
+          "consent_date": {
+            "type": "string",
+            "title": "Consent date",
+            "description": "Owner only, never shown.",
+            "format": "date"
+          }
+        },
+        "x-hm-order": [
+          "category",
+          "date",
+          "location",
+          "venue",
+          "story",
+          "gallery",
+          "vendors",
+          "consent_on_file",
+          "consent_date"
+        ]
+      }
+    },
+    {
+      "slug": "package",
+      "name": "Packages",
+      "settings": {
+        "url_pattern": "/investment/{slug}",
+        "archive_path": "/investment",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Package",
+        "description": "A photography package with a from price.",
+        "properties": {
+          "specialty": {
+            "type": "string",
+            "title": "Specialty",
+            "enum": [
+              "Weddings",
+              "Portraits",
+              "Commercial"
+            ],
+            "default": "Weddings"
+          },
+          "from_price": {
+            "type": "integer",
+            "title": "From price",
+            "description": "Whole currency units.",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Three-letter code, for example GBP or EUR.",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "hours": {
+            "type": "number",
+            "title": "Hours",
+            "description": "Hours of coverage. 0 when it does not apply.",
+            "minimum": 0,
+            "maximum": 24
+          },
+          "includes": {
+            "type": "array",
+            "title": "Includes",
+            "description": "One item per line.",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "maxItems": 12,
+            "x-hm-field": "lines"
+          }
+        },
+        "x-hm-order": [
+          "specialty",
+          "from_price",
+          "currency",
+          "hours",
+          "includes"
+        ]
+      }
+    },
+    {
+      "slug": "gallery",
+      "name": "Galleries",
+      "settings": {
+        "url_pattern": "/g/{slug}",
+        "sitemap": {
+          "exclude": true
+        },
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Gallery",
+        "description": "A private gallery made by the client-gallery plugin. The entry holds no names and is never indexed.",
+        "properties": {}
+      }
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
