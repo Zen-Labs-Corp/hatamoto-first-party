@@ -6,7 +6,7 @@ ALTER TABLE orders ADD COLUMN review_consent_at timestamptz, ADD COLUMN news_con
 
 CREATE TABLE event_queue (
   id bigserial PRIMARY KEY,
-  name text NOT NULL CHECK (name IN ('cart.purchase', 'cart.shipped', 'cart.refunded')),
+  name text NOT NULL CHECK (name IN ('cart.purchase', 'cart.shipped', 'cart.refunded', 'cart.review_requested')),
   order_id bigint NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
   ref_id bigint NOT NULL,
   key text NOT NULL UNIQUE CHECK (char_length(key) <= 120),
