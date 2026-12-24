@@ -27,7 +27,8 @@ SELECT jsonb_build_object('id', (SELECT id FROM ins), 'full', (SELECT c FROM n) 
 // sqlCollectionUpdate saves collection $1 when its updated_at is still $12
 // and no other collection has the slug; a renamed collection drops the cache
 // row of its old slug and the row of the slug it keeps goes stale, so the old
-// members are not served as fresh when the refresh after the save fails. The answer tells which of the checks failed.
+// members are not served as fresh until the refresh cron rebuilds them. The
+// answer tells which of the checks failed.
 const sqlCollectionUpdate = `WITH cur AS (SELECT id, slug FROM collections WHERE id = $1),
 dup AS (SELECT 1 FROM collections o WHERE o.slug = $2 AND o.id <> $1),
 up AS (UPDATE collections SET slug = $2, title = $3, description = $4, kind = $5, match = $6, rules = $7::jsonb,
@@ -188,19 +189,7 @@ func saveCollection(in collectionsPost) sdk.HTTPResponse {
 		}
 	}
 	c.UpdatedAt = at
-	body := map[string]any{"ok": true, "id": c.ID, "updated_at": at, "count": nil}
-	// The cache is best effort: the collection is saved either way.
-	if s, err := readSettings(); err != nil {
-		logStep("collection cache", err)
-	} else if all, err := refreshMembers([]collection{c}, s.Currency, now(), nil); all != nil {
-		if err != nil {
-			logStep("collection cache", err)
-		}
-		if !hasStockRule(c) {
-			body["count"] = len(all[c.Slug])
-		}
-	} else if err != nil {
-		logStep("collection cache", err)
-	}
-	return jsonReply(200, body)
+	// The member cache is built by the refresh cron: an update already marked
+	// the slug's row stale (sqlCollectionUpdate), a new collection has none yet.
+	return jsonReply(200, map[string]any{"ok": true, "id": c.ID, "updated_at": at, "count": nil})
 }
