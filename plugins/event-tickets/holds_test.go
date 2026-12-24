@@ -374,10 +374,25 @@ func TestCountEventIgnoresLapsedHoldsInTheHourlyCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql := h.dbCalls()[0].sql
-	for _, want := range []string{"NOT (status IN ('expired', 'cancelled') AND paid_at IS NULL)"} {
+	for _, want := range []string{"NOT (status IN ('expired', 'cancelled') AND paid_at IS NULL)", "(status <> 'pending' OR lower(email) = lower($2))"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("counts lack %q", want)
 		}
+	}
+}
+
+// Other addresses' open holds are not orders of this buyer: the hourly cap
+// counts pending orders of the same address only.
+func TestCountEventIgnoresOthersPendingInTheHourlyCap(t *testing.T) {
+	h := newHoldHost(t)
+	if _, err := countEvent("e1", "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	sql := h.dbCalls()[0].sql
+	i := strings.Index(sql, "'hour'")
+	j := strings.Index(sql, "'waiting'")
+	if i < 0 || j < i || !strings.Contains(sql[i:j], "status <> 'pending' OR lower(email) = lower($2)") {
+		t.Error("the hourly count must skip pending orders of other addresses")
 	}
 }
 

@@ -195,7 +195,7 @@ func loadCartEnv(eventID, email string) (cartEnv, *sdk.HTTPResponse) {
 		return env, replyPtr(failReply(http.StatusServiceUnavailable, laterError))
 	}
 	if env.Counts.Hour >= maxOrdersPerHour {
-		return env, replyPtr(failReply(http.StatusTooManyRequests, tooManyError))
+		return env, replyPtr(tooBusy())
 	}
 	return env, nil
 }

@@ -85,7 +85,7 @@ func loadSlotCart(entryID string, slotID int64, email string) (slotCart, *sdk.HT
 		return c, replyPtr(failReply(http.StatusServiceUnavailable, laterError))
 	}
 	if c.Counts.Hour >= maxOrdersPerHour {
-		return c, replyPtr(failReply(http.StatusTooManyRequests, tooManyError))
+		return c, replyPtr(tooBusy())
 	}
 	return c, nil
 }

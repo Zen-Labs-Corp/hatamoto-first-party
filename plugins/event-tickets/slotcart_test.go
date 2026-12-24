@@ -274,6 +274,18 @@ func TestSlotCheckoutHoldRefusals(t *testing.T) {
 	}
 }
 
+func TestSlotCheckoutRefusesWhenTheEventIsBusy(t *testing.T) {
+	h := slotPayHost(t)
+	h.counts = `{"by_email":0,"hour":200,"waiting":0,"pending_by_email":0}`
+	code, m := h.checkout(t, slotCheckoutFields(nil))
+	if code != 429 || m["error"] != "busy" || m["message"] != busyText {
+		t.Errorf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a busy refusal held places or called a provider")
+	}
+}
+
 func TestSlotCheckoutRefusesTooManyOpenHolds(t *testing.T) {
 	h := slotPayHost(t)
 	h.counts = `{"by_email":0,"hour":0,"waiting":0,"pending_by_email":2}`

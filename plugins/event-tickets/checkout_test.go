@@ -351,8 +351,11 @@ func TestCheckoutCaps(t *testing.T) {
 		t.Errorf("two open holds: %d %v", code, m)
 	}
 	h.counts = `{"by_email":0,"hour":200,"waiting":0,"pending_by_email":0}`
-	if code, m := h.checkout(t, nil); code != 429 || m["error"] != tooManyError {
+	if code, m := h.checkout(t, nil); code != 429 || m["error"] != "busy" || m["message"] != busyText {
 		t.Errorf("orders per hour: %d %v", code, m)
+	}
+	if len(h.fetches) != 0 {
+		t.Error("a busy refusal called a provider")
 	}
 	if len(h.with("INSERT INTO orders")) != 0 {
 		t.Fatal("a capped post held seats")
