@@ -65,3 +65,11 @@ func TestReadmeMemoryPages(t *testing.T) {
 		t.Error("README does not explain memory_pages 512")
 	}
 }
+
+// TestReadmeListLivesWithSession checks the README says a password or link list is tied to the browser session.
+func TestReadmeListLivesWithSession(t *testing.T) {
+	s := readme(t)
+	if strings.Contains(s, "one list per gallery") || !strings.Contains(s, "lives with the browser session") {
+		t.Error("README must say a password or link list lives with the browser session")
+	}
+}

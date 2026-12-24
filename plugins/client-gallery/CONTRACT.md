@@ -137,7 +137,7 @@ Admin (roles owner and editor unless marked owner):
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| cookie | `s` | contract | browser name `hmp_client-gallery_s`, HttpOnly, Lax; one random token, sessions server-side per (token, gallery), 30 days or gallery close; every successful door post mints a fresh token, so unlocking a second gallery in the same browser signs the visitor out of the first (they enter it again) |
+| cookie | `s` | contract | browser name `hmp_client-gallery_s`, HttpOnly, Lax; one random token, sessions server-side per (token, gallery), 30 days or gallery close; every successful door post mints a fresh token, so unlocking a second gallery in the same browser signs the visitor out of the first (they enter it again). A password or link list belongs to the session that made it: a new session (cleared cookies, a changed password, 30 days gone, a preview) starts an empty list |
 | cron `expiry` | every `1h`, export `on_cron_expiry` | contract | view purges expired sessions, door failures after 24 h and the mail log after 90 days; deliver adds reminders and closing |
 | cron `retention` | every `24h`, export `on_cron_retention` | contract | stub by scaffold; deletion by deliver |
 | hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view (door, closed notice, grid, single file, owner preview, find) |

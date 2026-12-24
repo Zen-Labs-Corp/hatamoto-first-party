@@ -62,7 +62,7 @@ This is everything the plugin stores, with the retention below.
 | Sessions (`cg_sessions`): token hash, expiry, owner preview flag | stay signed in to the gallery | 30 days or gallery close; previews 15 minutes |
 | Picks (`cg_picks`), notes (`cg_notes`), sends (`cg_sends`) | proofing: favourites, file notes, the message and the time of each send | same as visitors |
 | Pick counter (`cg_visitors`): number of picks and the limit applied | keep the list inside the limit when two phones pick at once | same as visitors |
-| Visitor rows for password and link doors | one list per gallery for a password or link door, so picks have an owner | same as visitors |
+| Visitor rows for password and link doors | a password or link list lives with the browser session (up to 30 days); a new session starts an empty list: clearing cookies, a changed password, or opening a preview | same as visitors |
 | Downloads log (`cg_downloads`): visitor, file or bundle, size, bytes, time | limits and the owner's activity view | same as visitors |
 | Mail log (`cg_mail_log`): kind, recipient hash (never the address), time | one mail per address per hour, reminders once | 90 days |
 | Find limit (`cg_find_limits`): address hash (never the address), time of the last find mail | one find mail per address per hour, also under parallel posts | 1 hour |
