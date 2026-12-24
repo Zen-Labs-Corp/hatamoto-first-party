@@ -149,9 +149,9 @@ const blanksSQL = `SELECT jsonb_build_object('keys', COALESCE((SELECT jsonb_agg(
  WHERE (t.key, t.version) IN (SELECT p.key, p.value::int FROM jsonb_each_text($1::jsonb) p) AND lower(t.body) ~ $2), '[]'::jsonb))`
 
 // blankPattern matches, in a lower-cased text, the blanks of the starter
-// texts: a bracket opening a clinic-name or question placeholder. Other
+// texts: a bracket opening a "[your ...]" or question placeholder. Other
 // brackets, like a citation "[s. 45]", are the owner's text.
-const blankPattern = `\[(your clinic name\]|anything else|before you publish|how[ ?]|say |what |who )`
+const blankPattern = `\[(your [a-z ]+\]|anything else|before you publish|how[ ?]|say |what |who )`
 
 // consentBlanks lists the pinned texts that still hold a starter blank.
 func consentBlanks(pins map[string]int) ([]string, error) {
