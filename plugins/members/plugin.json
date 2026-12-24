@@ -653,6 +653,10 @@
     {
       "method": "POST",
       "path": "/admin/courses/offers"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/offers/{id}/sync"
     }
   ],
   "cron": [

@@ -181,7 +181,8 @@ func (in offerInput) toOffer(published []offerCourse) (offer, string) {
 
 func serveAdminSaveOffer(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return ownerRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
-		if _, bad := coursesGuard(); bad != nil {
+		cfg, bad := coursesGuard()
+		if bad != nil {
 			return *bad
 		}
 		var in offerInput
@@ -232,7 +233,11 @@ func serveAdminSaveOffer(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logWarn("admin: reload offer")
 			return unavailable()
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "offer": offerViewOf(*saved)})
+		sync := runOfferSync(cfg, *saved)
+		if again, err := offerByID(id); err == nil && again != nil {
+			saved = again // shows the synced state
+		}
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "offer": offerViewOf(*saved), "sync": sync})
 	})
 }
 
