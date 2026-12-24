@@ -52,6 +52,21 @@ fixture; mutate '.requires += ["comment.sigin"]'; expect_fail "unknown requires 
 fixture; mutate '.schemas[0].schema.properties.kind.enum=["story"]'; expect_fail "schema drift" 'FAIL  schema parity'
 fixture; mutate 'del(.schemas[0].schema.properties.kind)'; expect_fail "field set drift" 'FAIL  schema parity'
 
+# entity_fields vs schema properties: core attribute keys may be missing from the schema, nothing else
+parity_ok() { # <label>: the schema parity line of the mutated fixture is ok
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
+  if grep -q '^ok    schema parity' <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: $out"; fails=$((fails + 1)); fi
+}
+fixture; pmutate '.entity_fields += ["no_index","seo"]'; parity_ok "core attribute keys missing from the schema pass"
+fixture; pmutate '.entity_fields += ["bogus"]'; expect_fail "entity_field that is no core key and not in the schema" 'FAIL  schema parity'
+fixture; pmutate '.entity_fields -= ["kind"]'; expect_fail "schema property not in entity_fields" 'FAIL  schema parity'
+
+# kit-local schemas/<slug>.json: the whole kit entry equals the file
+fixture; mkdir "$r/kits/hn/schemas"; jq '.schemas[0]' kits/hn/kit.json >"$r/kits/hn/schemas/hn-story.json"; parity_ok "kit-local schemas file equal passes"
+fixture; mkdir "$r/kits/hn/schemas"; jq '.schemas[0]' kits/hn/kit.json >"$r/kits/hn/schemas/hn-story.json"; mutate '.schemas[0].settings.url_pattern="/x/{slug}"'
+expect_fail "kit-local schemas file drift" 'kit schema hn-story differs'
+
 # kit-schemas: a kit type the plugin reads (cart's reference product type, used through the hn fixture)
 ksp='.schemas += [{"slug":"product","name":"Products","schema":$s[0],"settings":{"url_pattern":"/products/{slug}","archive_path":"/shop"}}]'
 kitschema() { mkdir -p "$r/plugins/hn/kit-schemas" && cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/product.json"; }
@@ -97,6 +112,7 @@ touch "$r/kits/dealer/"{CONTRACT.md,listing.schema.json,forms.json,check-contrac
 if (cd "$r" && scripts/check-kit.sh kits/dealer >/dev/null 2>&1); then echo "ok   dealer contract files pass"; else echo "FAIL dealer contract files refused"; fails=$((fails + 1)); fi
 touch "$r/kits/dealer/notes.md"
 if out=$(cd "$r" && scripts/check-kit.sh kits/dealer 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL dealer extra file passed"; fails=$((fails + 1)); else echo "ok   dealer other file refused"; fi
+fixture; mkdir "$r/kits/hn/schemas"; touch "$r/kits/hn/schemas/project.json"; expect_fail "schemas folder outside kits/photo" 'FAIL  files'
 fixture; touch "$r/kits/hn/forms.md"; expect_fail "forms.md outside kits/directory" 'FAIL  files'
 fixture; mv "$r/kits/hn" "$r/kits/directory"; jq '.name = "directory"' "$r/kits/directory/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/directory/kit.json"
 touch "$r/kits/directory/"{CONTRACT.md,forms.md,listing.schema.json,category.schema.json,area.schema.json,check-contract.sh}
