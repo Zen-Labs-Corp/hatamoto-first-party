@@ -101,11 +101,12 @@ type agendaData struct {
 func loadAgenda() (agendaData, error) {
 	var d agendaData
 	err := dbJSON(`SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]'::jsonb) FROM (
- SELECT entry_id, title, url, day, start_min, end_min, room, track, kind, speaker_ids
+ SELECT entry_id, title, url, day, start_min, end_min, room, track, kind, speaker_ids, locale
  FROM idx_sessions ORDER BY day, start_min, entry_id LIMIT 2001) t`, &d.rows)
 	if err != nil {
 		return agendaData{}, err
 	}
+	d.rows = oneLocale(d.rows)
 	if len(d.rows) > maxOverviewSessions {
 		d.rows, d.capped = d.rows[:maxOverviewSessions], true
 	}
@@ -113,6 +114,34 @@ func loadAgenda() (agendaData, error) {
 		d.names = nil
 	}
 	return d, nil
+}
+
+// oneLocale keeps the rows of one locale, so a session that exists in several
+// languages shows once: the locale with the most rows, the smaller name on a
+// tie. Rows without a locale always stay.
+func oneLocale(rows []sessionRow) []sessionRow {
+	count := map[string]int{}
+	for _, r := range rows {
+		if r.Locale != "" {
+			count[r.Locale]++
+		}
+	}
+	if len(count) < 2 {
+		return rows
+	}
+	best := ""
+	for l, n := range count {
+		if best == "" || n > count[best] || (n == count[best] && l < best) {
+			best = l
+		}
+	}
+	out := rows[:0:0]
+	for _, r := range rows {
+		if r.Locale == "" || r.Locale == best {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // serveOverview answers the sessions by day and room with the clash list. The

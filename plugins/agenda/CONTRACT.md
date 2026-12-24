@@ -162,6 +162,7 @@ part may add a column, never rename or drop one.
 | `idx_sessions.kind` | text | agenda-schedule | `session` or `break` |
 | `idx_sessions.speaker_ids` | text[] | agenda-schedule | speaker entry ids |
 | `idx_sessions.updated_at` | timestamptz | agenda-schedule | |
+| `idx_sessions.locale` | text | agenda-schedule | locale of the entry, empty on a one-language site; each translation is its own entry, so readers group or filter by it |
 | `idx_speakers` | table | agenda-schedule | index of speaker entries |
 | `idx_speakers.entry_id` | text, primary key | agenda-schedule | |
 | `idx_speakers.slug` | text | agenda-schedule | |

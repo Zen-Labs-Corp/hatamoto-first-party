@@ -51,14 +51,18 @@ func scheduled(r sessionRow) bool {
 // a speaker entry id to a display name. The result is sorted and holds at
 // most maxClashes entries.
 func findClashes(rows []sessionRow, s settings, speakerNames map[string]string) []clash {
-	byDay := map[string][]sessionRow{}
+	// Each translation of a session is its own entry; compare within one locale only.
+	type dayLocale struct{ day, locale string }
+	byDay := map[dayLocale][]sessionRow{}
 	for _, r := range rows {
 		if scheduled(r) {
-			byDay[*r.Day] = append(byDay[*r.Day], r)
+			k := dayLocale{*r.Day, r.Locale}
+			byDay[k] = append(byDay[k], r)
 		}
 	}
 	out := []clash{}
-	for day, list := range byDay {
+	for key, list := range byDay {
+		day := key.day
 		for i := range list {
 			for j := i + 1; j < len(list); j++ {
 				a, b := list[i], list[j]

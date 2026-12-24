@@ -254,3 +254,14 @@ func TestReconcileMissingTypePurgesTable(t *testing.T) {
 		t.Errorf("deletes = %+v", d)
 	}
 }
+
+func TestSessionIndexKeepsLocale(t *testing.T) {
+	h := &hookHost{settings: `{}`, docs: map[string]string{
+		"s1": `{"id":"s1","schema_slug":"session","status":"published","locale":"de","attributes":{}}`}}
+	h.install(t)
+	_ = onEntity(entityEv("s1", "session"))
+	ups := h.with("INSERT INTO idx_sessions")
+	if len(ups) != 1 || !strings.Contains(ups[0].args[0].(string), `"locale":"de"`) || !strings.Contains(ups[0].sql, "locale") {
+		t.Errorf("upserts = %+v", ups)
+	}
+}

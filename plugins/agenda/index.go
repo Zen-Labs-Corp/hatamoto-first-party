@@ -31,6 +31,7 @@ type entityDTO struct {
 	Name       string         `json:"name"`
 	Status     string         `json:"status"`
 	URL        string         `json:"url"`
+	Locale     string         `json:"locale"`
 	Attributes map[string]any `json:"attributes"`
 }
 
@@ -49,6 +50,7 @@ type sessionRow struct {
 	Level      string   `json:"level"`
 	Kind       string   `json:"kind"`
 	SpeakerIDs []string `json:"speaker_ids"`
+	Locale     string   `json:"locale"`
 }
 
 // speakerRow mirrors idx_speakers. SourceUID is only used to link the speaker
@@ -109,6 +111,7 @@ func sessionFrom(e entityDTO) sessionRow {
 		Level:      capBytes(attrString(a, "level"), maxTextBytes),
 		Kind:       "session",
 		SpeakerIDs: attrStrings(a, "speakers"),
+		Locale:     capBytes(strings.TrimSpace(e.Locale), maxTextBytes),
 	}
 	if attrString(a, "kind") == "break" {
 		r.Kind = "break"
@@ -174,14 +177,14 @@ func upsertSessions(rows []sessionRow) error {
 	if err != nil {
 		return err
 	}
-	return dbExec(`INSERT INTO idx_sessions (entry_id, slug, title, url, day, start_min, end_min, room, track, format, level, kind, speaker_ids)
+	return dbExec(`INSERT INTO idx_sessions (entry_id, slug, title, url, day, start_min, end_min, room, track, format, level, kind, speaker_ids, locale)
 SELECT entry_id, slug, title, url, day, start_min, end_min, room, track, format, level, kind,
-       ARRAY(SELECT jsonb_array_elements_text(speaker_ids))
+       ARRAY(SELECT jsonb_array_elements_text(speaker_ids)), locale
 FROM jsonb_to_recordset($1::jsonb) AS r(entry_id text, slug text, title text, url text, day date, start_min integer, end_min integer,
-     room text, track text, format text, level text, kind text, speaker_ids jsonb)
+     room text, track text, format text, level text, kind text, speaker_ids jsonb, locale text)
 ON CONFLICT (entry_id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, url = EXCLUDED.url, day = EXCLUDED.day,
  start_min = EXCLUDED.start_min, end_min = EXCLUDED.end_min, room = EXCLUDED.room, track = EXCLUDED.track,
- format = EXCLUDED.format, level = EXCLUDED.level, kind = EXCLUDED.kind, speaker_ids = EXCLUDED.speaker_ids, updated_at = now()`, doc)
+ format = EXCLUDED.format, level = EXCLUDED.level, kind = EXCLUDED.kind, speaker_ids = EXCLUDED.speaker_ids, locale = EXCLUDED.locale, updated_at = now()`, doc)
 }
 
 // upsertSpeakers writes the rows with one statement.

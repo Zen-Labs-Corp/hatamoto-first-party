@@ -123,3 +123,26 @@ func TestDayLabel(t *testing.T) {
 		t.Errorf("dayLabel = %q", got)
 	}
 }
+
+func TestFindClashesIgnoresTranslations(t *testing.T) {
+	en := sess("a-en", "2026-06-03", "10:00", "11:00", "Room 1", "p1")
+	de := sess("a-de", "2026-06-03", "10:00", "11:00", "Room 1", "p1")
+	en.Locale, de.Locale = "en", "de"
+	if got := findClashes([]sessionRow{en, de}, settings{}, nil); len(got) != 0 {
+		t.Errorf("translations of one session clash: %+v", got)
+	}
+	other := sess("b-en", "2026-06-03", "10:30", "11:30", "Room 1")
+	other.Locale = "en"
+	if got := findClashes([]sessionRow{en, de, other}, settings{}, nil); len(got) != 1 {
+		t.Errorf("want the one real clash, got %+v", got)
+	}
+}
+
+func TestOneLocale(t *testing.T) {
+	a, b, c, plain := sess("a", "", "", "", ""), sess("b", "", "", "", ""), sess("c", "", "", "", ""), sess("n", "", "", "", "")
+	a.Locale, b.Locale, c.Locale = "de", "en", "en"
+	got := oneLocale([]sessionRow{a, b, c, plain})
+	if len(got) != 3 || got[0].EntryID != "b" || got[2].EntryID != "n" {
+		t.Errorf("oneLocale = %+v", got)
+	}
+}

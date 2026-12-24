@@ -15,7 +15,8 @@ CREATE TABLE idx_sessions (
     level       text NOT NULL DEFAULT '',
     kind        text NOT NULL DEFAULT 'session' CHECK (kind IN ('session', 'break')),
     speaker_ids text[] NOT NULL DEFAULT '{}',
-    updated_at  timestamptz NOT NULL DEFAULT now()
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    locale      text NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_sessions_day_idx ON idx_sessions (day, start_min);
 
