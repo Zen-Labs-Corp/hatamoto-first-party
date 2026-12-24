@@ -68,6 +68,7 @@ func TestInviteRefusals(t *testing.T) {
 	}
 	for name, g := range cases {
 		h := inviteFake(t, g)
+		h.entities = func(string, map[string]any) (string, error) { return `{"url":"/g/x"}`, nil }
 		if res, _ := serve(invitePost("3", `{}`, asEditor)); res.Status != http.StatusUnprocessableEntity {
 			t.Errorf("%s = %d", name, res.Status)
 		}
@@ -184,5 +185,24 @@ func TestGalleryOrigin(t *testing.T) {
 	}
 	if mailFooter("", "") != "" || mailFooter("", "o@example.com") != "\nQuestions? Write to o@example.com.\n" {
 		t.Error("footer")
+	}
+}
+
+// TestInviteRefreshesRelativeEntryURL checks a gallery stored without a site address gets its address re-derived.
+func TestInviteRefreshesRelativeEntryURL(t *testing.T) {
+	h := inviteFake(t, map[string]any{"entry_url": nil})
+	if res, _ := serve(invitePost("3", `{}`, asOwner)); res.Status != http.StatusOK {
+		t.Fatalf("invite = %d", res.Status)
+	}
+	if len(h.fnCalls(sdk.FnEntitiesUpdate)) != 1 || len(dbSQL(h, "UPDATE cg_galleries SET entry_url")) != 1 {
+		t.Errorf("calls: %+v", h.calls)
+	}
+	if m := h.mails(); len(m) != 1 || !strings.Contains(m[0]["text"].(string), "Open it: https://example.test/g/") {
+		t.Errorf("mails = %v", m)
+	}
+	h = inviteFake(t, map[string]any{"entry_url": nil})
+	h.entities = func(string, map[string]any) (string, error) { return `{"url":"/g/x"}`, nil }
+	if res, _ := serve(invitePost("3", `{}`, asOwner)); res.Status != http.StatusUnprocessableEntity || len(h.mails()) != 0 {
+		t.Errorf("still relative = %d", res.Status)
 	}
 }

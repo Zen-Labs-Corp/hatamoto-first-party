@@ -68,6 +68,9 @@ func serveInvite(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err := dbJSON(sqlInviteGallery, &g, id, today()); err != nil {
 		return unavailable()
 	}
+	if g != nil && g.EntryID != nil && !isAbsoluteURL(g.EntryURL) {
+		g.EntryURL = refreshEntryURL(id, *g.EntryID)
+	}
 	switch {
 	case g == nil:
 		return notFound()

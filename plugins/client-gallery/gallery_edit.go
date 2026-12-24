@@ -206,5 +206,6 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if syncFiles(id, items) != nil || dbExec(sqlPicksPrune, id) != nil {
 		return unavailable()
 	}
+	refreshStaleEntryURL(id)
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": id})
 }
