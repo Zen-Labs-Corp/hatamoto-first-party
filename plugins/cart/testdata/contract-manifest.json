@@ -4,8 +4,8 @@
   "sdk": "^0.35",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "limits": {
-    "memory_pages": 256,
-    "max_instances": 4
+    "memory_pages": 384,
+    "max_instances": 8
   },
   "permissions": [
     "entities.read",

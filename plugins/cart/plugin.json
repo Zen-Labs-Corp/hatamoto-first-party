@@ -140,8 +140,8 @@
     { "name": "refresh", "every": "1m" }
   ],
   "limits": {
-    "memory_pages": 256,
-    "max_instances": 4,
+    "memory_pages": 384,
+    "max_instances": 8,
     "max_output_bytes": 4194304,
     "hook_timeouts_ms": {
       "render.page": 2000,

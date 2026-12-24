@@ -354,3 +354,23 @@ func TestManifestRunsImport(t *testing.T) {
 		t.Errorf("permissions = %v", perms)
 	}
 }
+
+// TestManifestLimits pins the instance pool and the guest memory cap, which the
+// wasip1 build also uses for the Go memory limit.
+func TestManifestLimits(t *testing.T) {
+	for _, path := range []string{"plugin.json", fixturePath} {
+		m := loadManifest(t, path)
+		if m.Limits.MemoryPages != 384 {
+			t.Errorf("%s memory_pages = %d, want 384", path, m.Limits.MemoryPages)
+		}
+		if m.Limits.MemoryPages != guestMemoryPages {
+			t.Errorf("%s memory_pages = %d, want guestMemoryPages (%d)", path, m.Limits.MemoryPages, guestMemoryPages)
+		}
+		if m.Limits.MaxInstances != 8 {
+			t.Errorf("%s max_instances = %d, want 8", path, m.Limits.MaxInstances)
+		}
+		if m.Limits.MemoryPages < 64 || m.Limits.MemoryPages > 1024 || m.Limits.MaxInstances < 1 || m.Limits.MaxInstances > 16 {
+			t.Errorf("%s limits outside the host ranges: %+v", path, m.Limits)
+		}
+	}
+}
