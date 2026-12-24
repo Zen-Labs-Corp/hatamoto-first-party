@@ -16,9 +16,8 @@ func init() { guest.OnHTTP(serve) }
 const maxBodyBytes = 16 << 10
 
 // serve answers the routes. It never returns a Go error and never puts host
-// or database error text in a body. The door and find routes are public; other
-// public routes and admin routes that a later part builds answer 404 without a
-// host call.
+// or database error text in a body. The door, find, pick, note and send routes
+// are public; any other pattern answers 404 without a host call.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if res, ok := serveAdmin(r); ok {
 		return res, nil
@@ -29,7 +28,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	return plain(http.StatusNotFound, "not found"), nil
 }
 
-// serveAdmin answers the scaffold admin routes; each case calls a handler that
+// serveAdmin answers the admin routes; each case calls a handler that
 // refuses a request without a user before any host call. It returns false for
 // any other pattern.
 func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
@@ -47,6 +46,12 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveGalleryUpdate(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries":
 		return serveGalleryCreate(r), true
+	case get && r.Pattern == "/admin/galleries/{id}/picks":
+		return serveOwnerPicks(r), true
+	case get && r.Pattern == "/admin/galleries/{id}/picks.csv":
+		return serveOwnerPicksCSV(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries/{id}/picks/reopen":
+		return serveOwnerReopen(r), true
 	case get && r.Pattern == "/admin/folders":
 		return serveFolders(r), true
 	}

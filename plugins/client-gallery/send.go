@@ -30,23 +30,30 @@ SELECT to_jsonb((SELECT id FROM s))`
 
 // sqlSentList fixes the size of a send and reads what the mails need. $1 send
 // id. It runs after sqlSend, in a fresh snapshot: the picks are shut by then.
-const sqlSentList = `WITH s AS (UPDATE cg_sends x SET pick_count = (SELECT count(*) FROM cg_picks p WHERE p.visitor_id = x.visitor_id)
+var sqlSentList = `WITH s AS (UPDATE cg_sends x SET pick_count = (SELECT count(*) FROM cg_picks p WHERE p.visitor_id = x.visitor_id)
     WHERE x.id = $1::bigint RETURNING x.id, x.gallery_id, x.visitor_id, x.pick_count, x.message, x.sent_at)
 SELECT jsonb_build_object('gallery', s.gallery_id, 'visitor', s.visitor_id,
   'title', g.title, 'client_name', g.client_name, 'client_email', g.client_email, 'visitor_email', v.email,
   'sent_at', to_char(s.sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
   'message', s.message, 'count', s.pick_count,
-  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', f.filename, 'set', st.label, 'note', COALESCE(n.body, ''))
+  ` + listParts("s.visitor_id") + `)
+FROM s JOIN cg_galleries g ON g.id = s.gallery_id JOIN cg_visitors v ON v.id = s.visitor_id`
+
+// listParts is the "rows" and "notes" members of a list document: the picked
+// files of the visitor expression with their notes, and the visitor's notes,
+// both in set and file order.
+func listParts(visitor string) string {
+	return `  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', f.filename, 'set', st.label, 'note', COALESCE(n.body, ''))
       ORDER BY st.position, f.pos)
     FROM cg_picks p JOIN cg_files f ON f.gallery_id = p.gallery_id AND f.media_id = p.media_id
     JOIN cg_sets st ON st.id = f.set_id
     LEFT JOIN cg_notes n ON n.visitor_id = p.visitor_id AND n.media_id = p.media_id
-    WHERE p.visitor_id = s.visitor_id), '[]'::jsonb),
+    WHERE p.visitor_id = ` + visitor + `), '[]'::jsonb),
   'notes', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', f.filename, 'body', n.body) ORDER BY st.position, f.pos)
     FROM cg_notes n JOIN cg_files f ON f.gallery_id = n.gallery_id AND f.media_id = n.media_id
     JOIN cg_sets st ON st.id = f.set_id
-    WHERE n.visitor_id = s.visitor_id), '[]'::jsonb))
-FROM s JOIN cg_galleries g ON g.id = s.gallery_id JOIN cg_visitors v ON v.id = s.visitor_id`
+    WHERE n.visitor_id = ` + visitor + `), '[]'::jsonb)`
+}
 
 // sentList is what one send holds, as sqlSentList answers it.
 type sentList struct {
@@ -60,10 +67,13 @@ type sentList struct {
 	Message      string    `json:"message"`
 	Count        int       `json:"count"`
 	Rows         []pickRow `json:"rows"`
-	Notes        []struct {
-		Name string `json:"name"`
-		Body string `json:"body"`
-	} `json:"notes"`
+	Notes        []noteRow `json:"notes"`
+}
+
+// noteRow is a visitor's note with the name of its file.
+type noteRow struct {
+	Name string `json:"name"`
+	Body string `json:"body"`
 }
 
 // sendPicks sends the list of p once. It answers nil when nothing was sent:
