@@ -403,3 +403,13 @@ func TestAccountPlanKeptForPaidAndCompOnNoPlanSite(t *testing.T) {
 		}
 	}
 }
+
+// Orders never linked to the member are exported only for an address that has
+// been proven by a sign-in (no pending checkout_ref).
+func TestExportMeOrdersByVerifiedAddress(t *testing.T) {
+	for _, want := range []string{"lower(u.email) = lower(m.email)", "m.checkout_ref IS NULL", "u.member_id IS NULL"} {
+		if !strings.Contains(sqlExportMe, want) {
+			t.Errorf("sqlExportMe lacks %s", want)
+		}
+	}
+}
