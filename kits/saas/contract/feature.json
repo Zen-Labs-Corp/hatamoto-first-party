@@ -1,0 +1,59 @@
+{
+  "slug": "feature",
+  "name": "Features",
+  "settings": {
+    "url_pattern": "/features/{slug}",
+    "archive_path": "/features",
+    "archive_title": "Features"
+  },
+  "schema": {
+    "type": "object",
+    "title": "Feature",
+    "description": "One product feature: what it does and the problem it solves.",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "title": "Summary",
+        "maxLength": 200,
+        "x-hm-field": "plaintext"
+      },
+      "icon": {
+        "type": "string",
+        "title": "Icon",
+        "x-hm-field": "image"
+      },
+      "screenshot": {
+        "type": "string",
+        "title": "Screenshot",
+        "x-hm-field": "image"
+      },
+      "problem": {
+        "type": "string",
+        "title": "The problem it solves",
+        "maxLength": 300,
+        "x-hm-field": "plaintext"
+      },
+      "how_it_works": {
+        "type": "array",
+        "title": "How it works",
+        "description": "One step per line.",
+        "items": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "maxItems": 6,
+        "x-hm-field": "lines"
+      }
+    },
+    "required": [
+      "summary"
+    ],
+    "x-hm-order": [
+      "summary",
+      "icon",
+      "screenshot",
+      "problem",
+      "how_it_works"
+    ]
+  }
+}

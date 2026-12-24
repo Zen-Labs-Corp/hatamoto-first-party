@@ -1,0 +1,82 @@
+{
+  "slug": "customer",
+  "name": "Customers",
+  "settings": {
+    "url_pattern": "/customers/{slug}",
+    "archive_path": "/customers",
+    "archive_title": "Customers"
+  },
+  "schema": {
+    "type": "object",
+    "title": "Customer",
+    "description": "One customer story: who they are, a quote and the results.",
+    "properties": {
+      "company": {
+        "type": "string",
+        "title": "Company",
+        "maxLength": 120,
+        "x-hm-field": "plaintext"
+      },
+      "logo": {
+        "type": "string",
+        "title": "Logo",
+        "x-hm-field": "image"
+      },
+      "industry": {
+        "type": "string",
+        "title": "Industry",
+        "maxLength": 120,
+        "x-hm-field": "plaintext"
+      },
+      "team_size": {
+        "type": "string",
+        "title": "Team size",
+        "description": "For example 11-50 people",
+        "maxLength": 60,
+        "x-hm-field": "plaintext"
+      },
+      "quote": {
+        "type": "string",
+        "title": "Quote",
+        "maxLength": 400,
+        "x-hm-field": "plaintext"
+      },
+      "quote_author": {
+        "type": "string",
+        "title": "Quote author",
+        "maxLength": 120,
+        "x-hm-field": "plaintext"
+      },
+      "quote_role": {
+        "type": "string",
+        "title": "Quote author role",
+        "maxLength": 120,
+        "x-hm-field": "plaintext"
+      },
+      "results": {
+        "type": "array",
+        "title": "Results",
+        "description": "One result per line, for example 40% fewer late invoices",
+        "items": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "maxItems": 3,
+        "x-hm-field": "lines"
+      }
+    },
+    "required": [
+      "company"
+    ],
+    "x-hm-order": [
+      "company",
+      "logo",
+      "industry",
+      "team_size",
+      "quote",
+      "quote_author",
+      "quote_role",
+      "results"
+    ]
+  }
+}
