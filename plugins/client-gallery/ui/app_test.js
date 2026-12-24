@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 
 globalThis.document = { createElement: () => ({}), querySelector: () => ({}) };
-const { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, previewAddress, sentLabel, picksTitle } = require("./app.js");
+const { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, previewAddress, sentLabel, picksTitle, activityLine, dataText } = require("./app.js");
 
 // closesLabel
 assert.equal(closesLabel("", "2026-03-01"), "never");
@@ -55,3 +55,20 @@ assert.equal(sentLabel({ by: "Ana", count: 3, at, message: "Thanks" }), `Ana sen
 assert.equal(sentLabel({ by: "Ana", count: 1, at, message: "" }), `Ana sent 1 pick on ${day}.`);
 assert.equal(sentLabel({ by: "", count: 2, at, message: "" }), `A visitor sent 2 picks on ${day}.`);
 assert.equal(picksTitle({ title: "Wedding" }), "Picks: Wedding");
+
+// activityLine
+assert.equal(activityLine({ at: "2026-08-02T10:00:00Z", kind: "send", who: "sam@example.com", n: 38 }), "2 Aug: sam@example.com sent 38 picks");
+assert.equal(activityLine({ at: "2026-08-02T10:00:00Z", kind: "send", who: "sam@example.com", n: 1 }), "2 Aug: sam@example.com sent 1 pick");
+assert.equal(activityLine({ at: "2026-08-01", kind: "visits", n: 3, who: ["a", "b", "c"] }), "1 Aug: 3 visitors entered");
+assert.equal(activityLine({ at: "2026-08-01", kind: "visits", n: 1, who: ["link visitor"] }), "1 Aug: link visitor entered");
+assert.equal(activityLine({ at: "2026-07-31T09:00:00Z", kind: "download", who: "sam@example.com", bundle: true, what: "all", size: "large" }), "31 Jul: sam@example.com downloaded All (web)");
+assert.equal(activityLine({ at: "2026-07-31T09:00:00Z", kind: "download", who: "sam@example.com", bundle: true, what: "favourites", size: "original" }), "31 Jul: sam@example.com downloaded Favourites (full)");
+assert.equal(activityLine({ at: "2026-07-31T09:00:00Z", kind: "download", who: "link visitor", bundle: true, what: "set", set: "party", size: "medium" }), "31 Jul: link visitor downloaded Set party (web)");
+assert.equal(activityLine({ at: "2026-07-31T09:00:00Z", kind: "download", who: "link visitor", bundle: false, what: "IMG_1.jpg", size: "original" }), "31 Jul: link visitor downloaded IMG_1.jpg (full)");
+assert.equal(activityLine({ at: "2026-07-30T08:00:00Z", kind: "mail", what: "invite", who: "client" }), "30 Jul: invite sent");
+assert.equal(activityLine({ at: "2026-07-30T08:00:00Z", kind: "mail", what: "reminder", who: "visitor" }), "30 Jul: reminder sent");
+assert.equal(activityLine({ at: "2026-07-30T08:00:00Z", kind: "mail", what: "closed", who: "client" }), "30 Jul: closing notice sent");
+
+// dataText
+assert.equal(dataText(12, null), "Visitor emails, picks and logs are deleted 12 months after the gallery closes.");
+assert.equal(dataText(1, "2028-06-14"), "Visitor emails, picks and logs are deleted 1 month after the gallery closes. Planned for 14 June 2028.");
