@@ -26,7 +26,10 @@ type courseSession struct {
 	PaymentIntent string `json:"payment_intent"`
 	Currency      string `json:"currency"`
 	AmountTotal   int64  `json:"amount_total"`
-	TotalDetails  struct {
+	// ClientRef is the member id the server put on a Checkout it started for a
+	// signed-in member; the buyer cannot set it.
+	ClientRef    string `json:"client_reference_id"`
+	TotalDetails struct {
 		AmountTax int64 `json:"amount_tax"`
 	} `json:"total_details"`
 	Metadata struct {
@@ -73,7 +76,8 @@ const (
 	sqlOrderByID = `SELECT coalesce((SELECT jsonb_build_object('id', o.id, 'offer_id', o.offer_id, 'member_id', coalesce(o.member_id, 0), 'email', o.email, ` +
 		`'name', o.name, 'courses', o.courses, 'amount', o.amount, 'currency', o.currency, 'status', o.status, 'newsletter', o.newsletter, ` +
 		`'stripe_session_id', coalesce(o.stripe_session_id, ''), 'payment_intent_id', coalesce(o.payment_intent_id, ''), 'waiver_at', o.waiver_at, ` +
-		`'paid_at', o.paid_at, 'amount_total', o.amount_total, 'tax', o.tax, 'title', f.title) ` +
+		`'paid_at', o.paid_at, 'amount_total', o.amount_total, 'tax', o.tax, 'title', f.title, ` +
+		`'entity_id', coalesce((SELECT c.entity_id FROM course_map c WHERE c.id = o.courses[1] AND cardinality(o.courses) = 1), '')) ` +
 		`FROM course_orders o JOIN course_offers f ON f.id = o.offer_id WHERE o.id = $1::bigint), 'null'::jsonb)`
 
 	// sqlAttachHeld grants the held orders of a member who just verified their
@@ -92,7 +96,10 @@ const (
 type grantOutcome struct {
 	OrderID, MemberID int64
 	Held, Granted     bool
+	Waiver            bool // the buyer asked to start at once
 	Title, Email      string
+	EntityID          string // the course entry of a one-course order
+	PaidAt            time.Time
 }
 
 func orderByID(id int64) (*orderView, error) {
@@ -116,7 +123,10 @@ func applyCourseCompleted(cs courseSession, orderID int64, at time.Time) (grantO
 	if o == nil || (o.SessionID != "" && o.SessionID != cs.ID) {
 		return out, errNotOurs
 	}
-	out = grantOutcome{OrderID: o.ID, MemberID: o.MemberID, Title: o.Title, Email: o.Email}
+	out = grantOutcome{OrderID: o.ID, MemberID: o.MemberID, Title: o.Title, Email: o.Email, EntityID: o.EntityID, Waiver: o.WaiverAt != nil, PaidAt: at}
+	if o.PaidAt != nil {
+		out.PaidAt = *o.PaidAt
+	}
 	if o.Status != "open" {
 		out.Held, out.Granted = o.Status == "held", o.Status == "paid"
 		return out, nil

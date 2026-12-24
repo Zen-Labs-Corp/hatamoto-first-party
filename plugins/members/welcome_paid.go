@@ -35,6 +35,7 @@ type returnOutcome struct {
 	Cookie   *sdk.SetCookie
 	TierName string
 	Note     string
+	Course   *courseReturn // set when the session was a course order
 }
 
 // completeCheckoutReturn handles /welcome?session_id=...: the payer comes back
@@ -76,6 +77,9 @@ func completeCheckoutReturn(sessionID string, at time.Time, current *session) re
 	paid := head.PaymentStatus == "paid" || head.PaymentStatus == "no_payment_required"
 	if head.Status != "complete" || !paid || age > returnWindow || age < -5*time.Minute {
 		return none
+	}
+	if cs, orderID, ok := courseOrderOf(raw); ok {
+		return courseCheckoutReturn(sessionID, cs, orderID, at, current)
 	}
 	ev := stripeEvent{Type: "checkout.session.completed", Created: head.Created}
 	ev.Data.Object = raw
@@ -138,6 +142,9 @@ func hashHex(s string) string {
 // paidWelcome adds the paid lines to the welcome content: the plan line for a
 // payer who is signed in, or the note when the return could not be confirmed.
 func paidWelcome(c map[string]any, ret returnOutcome) map[string]any {
+	if ret.Course != nil {
+		return courseWelcome(c, ret)
+	}
 	if ret.Session != nil && ret.TierName != "" {
 		c["paid_line"] = ret.TierName + " starts today."
 	} else if ret.Session != nil {

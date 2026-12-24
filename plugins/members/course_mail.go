@@ -33,6 +33,7 @@ type orderView struct {
 	AmountTotal     *int64     `json:"amount_total"`
 	Tax             *int64     `json:"tax"`
 	Title           string     `json:"title"`
+	EntityID        string     `json:"entity_id"`
 }
 
 // courseMail is one course mail: text lines, an optional link with its lead
