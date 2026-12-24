@@ -161,7 +161,7 @@ function showTab(tab) {
   }
   say("");
   if (tab === "tiers") return membersTiers.mount($("#panel-tiers"), api, say);
-  if (tab === "courses") return membersCourses.mount($("#panel-courses"), { api, el, say, run });
+  if (tab === "courses") return membersCourses.mount($("#panel-courses"), { api, el, say, run, confirmButton, owner: canDelete(state.me) });
   if (tab === "dashboard") return membersDashboard.mount($("#panel-dashboard"), { api, el, say, run });
   if (tab === "import") return membersImport.mount($("#panel-import"), { api, el, say, run, confirmButton, copyField, tiers: state.tiers });
   if (tab === "members") {
