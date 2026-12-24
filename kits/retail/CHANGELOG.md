@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+Needs cart 0.4.1 (`^0.4.1`), ratings 0.3 (`^0.3.0`) and subscriber-sync 0.2.1 (`^0.2.1`), and adds the `members` plugin (`^0.1`) for email sign-in, levels and member prices. Adds the Sign in (`/signin`), Join (`/subscribe`) and Welcome (`/welcome`) pages the plugin needs, puts the members account block on the Your account page above the cart's orders, and adds an Account item to the header menu. The kit has 8 plugins and 22 pages. The cart permissions line adds `access.read` and `access.identity`, and the README lists the members permissions.
+
+The README has new steps for membership levels (with a free Friends level as an example), member prices, the Stripe customer switch and the purchase connections in `ads-conversions`, `meta-capi` and `subscriber-sync` (all off until you switch them on). The `members` plugin does not share identity yet, so order history on the account page and the Stripe customer per member need a later `members` version; the README says so.
+
+On a site that applied 0.3, update the plugins, then apply the kit again: the three new pages are added. The Account menu item and the members block on the account page go in by hand.
+
 ## 0.3.1
 
 Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
