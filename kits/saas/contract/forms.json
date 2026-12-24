@@ -43,11 +43,10 @@
       },
       {
         "id": "product_news",
-        "type": "consent",
+        "type": "checkbox",
         "label": "Also send me the monthly product letter",
         "name": "product_news",
         "required": false,
-        "link": "/privacy",
         "position": 2
       }
     ],
@@ -132,11 +131,10 @@
       },
       {
         "id": "product_news",
-        "type": "consent",
+        "type": "checkbox",
         "label": "Send me product news",
         "name": "product_news",
         "required": false,
-        "link": "/privacy",
         "position": 5
       },
       {
