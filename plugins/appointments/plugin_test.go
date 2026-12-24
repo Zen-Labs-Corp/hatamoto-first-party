@@ -187,6 +187,89 @@ func TestButtonLabel(t *testing.T) {
 	}
 }
 
+func TestLinkURL(t *testing.T) {
+	const setting = "https://cal.com/acme/30min"
+	const partner = "https://cal.com/partner/consult"
+	fakeSettings(t, `{"link":"`+setting+`"}`, nil)
+	for _, valid := range []string{partner, "https://calendly.com/partner/x"} {
+		if got, _ := linkURL(args(t, valid)); got != valid {
+			t.Errorf("valid %q: %q", valid, got)
+		}
+	}
+	if got, _ := linkURL(args(t, partner+"#x")); got != partner {
+		t.Errorf("fragment: %q", got)
+	}
+	long := "https://cal.com/" + strings.Repeat("a", 501-len("https://cal.com/"))
+	for name, a := range map[string][]json.RawMessage{
+		"http":     args(t, "http://cal.com/x"),
+		"foreign":  args(t, "https://evil.example/x"),
+		"upper":    args(t, "https://Cal.com/x"),
+		"userinfo": args(t, "https://u@cal.com/x"),
+		"port":     args(t, "https://cal.com:8443/x"),
+		"bare":     args(t, "https://cal.com/"),
+		"long":     args(t, long),
+		"js":       args(t, "javascript:alert(1)"),
+		"empty":    args(t, ""),
+		"null":     args(t, nil),
+		"number":   args(t, 7),
+		"bool":     args(t, true),
+		"array":    args(t, []any{"a"}),
+		"none":     nil,
+	} {
+		if got, _ := linkURL(a); got != setting {
+			t.Errorf("%s: %q, want the setting link", name, got)
+		}
+	}
+	for _, fixture := range []string{`{}`, `{"link":""}`, `{"link":"https://evil.example/x"}`, `{"link":7}`} {
+		fakeSettings(t, fixture, nil)
+		if got, _ := linkURL(args(t, "http://cal.com/x")); got != "" {
+			t.Errorf("%s: %q, want empty", fixture, got)
+		}
+	}
+	fakeSettings(t, "", errors.New("denied"))
+	if got, _ := linkURL(args(t, partner)); got != partner {
+		t.Errorf("host error, valid arg: %q", got)
+	}
+	if got, _ := linkURL(args(t, "http://cal.com/x")); got != "" {
+		t.Errorf("host error, invalid arg: %q", got)
+	}
+}
+
+func TestLabelOrDefault(t *testing.T) {
+	fakeSettings(t, `{"button_label":"Meet us"}`, nil)
+	for name, c := range map[string]struct {
+		a    []json.RawMessage
+		want string
+	}{
+		"plain":    {args(t, "Book with our partner"), "Book with our partner"},
+		"trimmed":  {args(t, "  Book  "), "Book"},
+		"empty":    {args(t, ""), "Meet us"},
+		"blank":    {args(t, "   "), "Meet us"},
+		"null":     {args(t, nil), "Meet us"},
+		"number":   {args(t, 5), "Meet us"},
+		"nul":      {args(t, "a\u0000b"), "Meet us"},
+		"newline":  {args(t, "a\nb"), "Meet us"},
+		"none":     {nil, "Meet us"},
+		"long":     {args(t, strings.Repeat("é", 80)), strings.Repeat("é", maxLabel)},
+		"not html": {args(t, "<b>"), "<b>"},
+	} {
+		if got, _ := labelOrDefault(c.a); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	fakeSettings(t, `{}`, nil)
+	if got, _ := labelOrDefault(args(t, "")); got != defaultLabel {
+		t.Errorf("no setting: %q", got)
+	}
+	fakeSettings(t, "", errors.New("denied"))
+	if got, _ := labelOrDefault(args(t, "")); got != defaultLabel {
+		t.Errorf("host error: %q", got)
+	}
+	if got, _ := labelOrDefault(args(t, "X")); got != "X" {
+		t.Errorf("host error, label: %q", got)
+	}
+}
+
 func TestHeightClamp(t *testing.T) {
 	for fixture, want := range map[string]string{
 		`{}`:                "700",
@@ -231,6 +314,13 @@ func TestFuncRoundTrip(t *testing.T) {
 	}
 	if string(out) != "https://cal.com/acme/30min?embed=true" {
 		t.Fatalf("embed_url = %q", out)
+	}
+	out, err = guest.Handle(guest.FuncExport("link_url"), []byte(`["https://cal.com/partner/consult"]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != "https://cal.com/partner/consult" {
+		t.Fatalf("link_url = %q", out)
 	}
 }
 
