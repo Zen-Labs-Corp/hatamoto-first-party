@@ -51,6 +51,13 @@ UPDATE review_requests SET token_hash = NULL, sent_at = NULL WHERE order_id = $1
 	sqlReviewTokens = `INSERT INTO review_tokens (order_id, product_id, token_hash, expires_at)
 SELECT $1::bigint, x->>'product_id', x->>'token_hash', $3::timestamptz FROM jsonb_array_elements($2::jsonb) x
 ON CONFLICT DO NOTHING`
+
+	// sqlQueueReviewEvent queues cart.review_requested for a sent review mail;
+	// the key makes a repeat a no-op. $1 order id, $2 now.
+	sqlQueueReviewEvent = `INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+SELECT '` + evReviewRequested + `', $1::bigint, 1, '` + evReviewRequested + `-' || $1::bigint || '-1', $2::timestamptz
+WHERE EXISTS (SELECT 1 FROM review_tokens WHERE order_id = $1::bigint)
+ON CONFLICT (key) DO NOTHING`
 )
 
 // claimedReview is what sqlClaimReview answers.
@@ -87,7 +94,8 @@ func reviewDoc(f flow, links []reviewLink, unsubURL string) mailDoc {
 // time is spent. It follows the rules of sendReminders: a claim the host does
 // not take is undone and the run stops, any other failure leaves the row
 // marked so a request is never sent twice. Each link carries its own random
-// token; only its sha-256 is stored.
+// token; only its sha-256 is stored. A sent mail queues cart.review_requested
+// with those hashes; the maintain cron publishes it.
 func sendReviews(f flow, b *recoveryBudget, over func() bool) {
 	if f.ReviewRequests != "opt_in" {
 		return
@@ -165,6 +173,10 @@ func sendReviews(f flow, b *recoveryBudget, over func() bool) {
 		case err == nil:
 			b.Mails--
 			_ = dbExec(sqlMailEvent, c.OrderID, stamp(now()), mailReviewRequest)
+			// Queued only now: a claim undone before the send deletes its tokens.
+			if err := dbExec(sqlQueueReviewEvent, c.OrderID, stamp(now())); err != nil {
+				logLine("cart review event failed: " + hostCode(err) + " (order " + strconv.FormatInt(c.OrderID, 10) + ")")
+			}
 		case stopsRecovery(err):
 			_ = dbExec(sqlUnclaimReview, c.OrderID)
 			return

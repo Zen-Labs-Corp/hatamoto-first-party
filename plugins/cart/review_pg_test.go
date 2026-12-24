@@ -1,10 +1,15 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // These tests need a real Postgres (CART_TEST_DATABASE_URL, see pghost_test.go)
@@ -72,6 +77,137 @@ func TestPGReviewMailOffOrWithoutTick(t *testing.T) {
 	recoverMail(never)
 	if len(*sent) != 0 {
 		t.Errorf("mails without the tick: %d", len(*sent))
+	}
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE name = 'cart.review_requested'`); n != 0 {
+		t.Errorf("%d review events without a mail", n)
+	}
+}
+
+// reviewEvents are the cart.review_requested emits so far.
+func reviewEvents(e *pgEnvT) []sdk.EventEmitArgs {
+	var out []sdk.EventEmitArgs
+	for _, m := range e.emitted() {
+		if m.Name == evReviewRequested {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func TestPGReviewMailQueuesOneEvent(t *testing.T) {
+	e, sent := reviewHost(t, `{"review_requests":"opt_in"}`)
+	id := reviewOrder(t, e, "shipped", 30*day, true)
+	recoverMail(never)
+	if len(*sent) != 1 {
+		t.Fatalf("%d mails, want 1", len(*sent))
+	}
+	key := fmt.Sprintf("cart.review_requested-%d-1", id)
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE name = 'cart.review_requested' AND ref_id = 1 AND key = $1`, key); n != 1 {
+		t.Fatalf("%d queued review events, want 1", n)
+	}
+	drainEvents(drainCron)
+	got := reviewEvents(e)
+	if len(got) != 1 || got[0].Key != key {
+		t.Fatalf("emits %+v", got)
+	}
+	raw := string(got[0].Payload)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(got[0].Payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if fmt.Sprint(keys) != "[event_key expires_at items order_ref]" {
+		t.Errorf("payload keys %v", keys)
+	}
+	var p reviewRequestedPayload
+	if err := json.Unmarshal(got[0].Payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := (*sent)[0]["text"].(string)
+	const link = "https://shop.example.test/products/clay-pot?rate="
+	i := strings.Index(text, link)
+	if i < 0 {
+		t.Fatalf("no review link in:\n%s", text)
+	}
+	token := text[i+len(link) : i+len(link)+32]
+	if len(p.Items) != 1 || p.Items[0].ProductID != "pp" || p.Items[0].TokenHash != tokenHash(token) {
+		t.Errorf("items %+v", p.Items)
+	}
+	if n := count(t, e, `SELECT count(*) FROM review_tokens WHERE order_id = $1 AND token_hash = $2`, id, p.Items[0].TokenHash); n != 1 {
+		t.Error("the event hash is not the stored token hash")
+	}
+	if p.ExpiresAt != stamp(now().AddDate(0, 0, 60)) {
+		t.Errorf("expires_at %q", p.ExpiresAt)
+	}
+	hdr, _ := (*sent)[0]["headers"].(map[string]string)
+	u, err := url.Parse(strings.Trim(hdr["List-Unsubscribe"], "<>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsub := u.Query().Get("t")
+	for _, bad := range []string{"@example", token, "Clay pot", unsub, tokenHash(unsub)} {
+		if strings.Contains(raw, bad) {
+			t.Errorf("payload holds %q: %s", bad, raw)
+		}
+	}
+}
+
+func TestPGReviewEventOnce(t *testing.T) {
+	e, _ := reviewHost(t, `{"review_requests":"opt_in"}`)
+	id := reviewOrder(t, e, "shipped", 30*day, true)
+	recoverMail(never)
+	drainEvents(drainCron)
+	recoverMail(never)
+	if err := dbExec(sqlQueueReviewEvent, id, stamp(now())); err != nil {
+		t.Fatal(err)
+	}
+	drainEvents(drainCron)
+	drainEvents(drainCron)
+	if n := count(t, e, `SELECT count(*) FROM event_queue WHERE name = 'cart.review_requested'`); n != 1 {
+		t.Errorf("%d queued review events, want 1", n)
+	}
+	if n := len(reviewEvents(e)); n != 1 {
+		t.Errorf("%d review emits, want 1", n)
+	}
+}
+
+// A mail the host did not take queues no event; a later send queues exactly one.
+func TestPGReviewEventNotWithoutMail(t *testing.T) {
+	e, sent := reviewHost(t, `{"review_requests":"opt_in"}`)
+	var fail error
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == "mail.send" && fail != nil {
+			return fail
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	queued := func() int64 {
+		return count(t, e, `SELECT count(*) FROM event_queue WHERE name = 'cart.review_requested'`)
+	}
+	reviewOrder(t, e, "shipped", 30*day, true)
+
+	fail = &sdk.HostError{Code: sdk.ErrRateLimited} // the claim is undone
+	recoverMail(never)
+	if queued() != 0 || len(*sent) != 0 {
+		t.Fatalf("event after a refused mail: %d queued, %d sent", queued(), len(*sent))
+	}
+	fail = nil
+	recoverMail(never)
+	if queued() != 1 || len(*sent) != 1 {
+		t.Fatalf("after the resend: %d queued, %d sent", queued(), len(*sent))
+	}
+
+	reviewOrder(t, e, "shipped", 30*day, true)
+	fail = &sdk.HostError{Code: sdk.ErrInvalidArgument} // marked, never sent
+	recoverMail(never)
+	if queued() != 1 {
+		t.Errorf("event after a failed send: %d queued", queued())
 	}
 }
 
