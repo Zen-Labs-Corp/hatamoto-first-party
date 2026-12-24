@@ -12,7 +12,7 @@ Nothing in this folder is packaged: `scripts/build-plugin.sh` copies only `migra
 |---|---|---|---|---|
 | name | `members` | all | `members` | no new plugin; courses extend members |
 | `sdk` | `^0.33` | all | `^0.33` | course phases need nothing above it (`page_path_prefixes` needs 0.27, `entities.filter` 0.23) |
-| version | `0.1.7` | all | `0.1.6` | patch release, never 0.2.0 (the publisher kit pins `members ^0.1`); see section 21 |
+| version | `0.1.x` | all | `0.1.6` | each phase is its own patch release: members-courses takes the next patch after the maximum of the last tag and main (`0.1.7` today), each later phase the next one; never 0.2.0 (the publisher kit pins `members ^0.1`); see section 21 |
 | description | "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard." | members-courses | — | 157 characters, no `"` `\` `\|` `&`; today's text lacks courses |
 | UI title | `Members` | all | `Members` | unchanged |
 
@@ -21,7 +21,7 @@ Nothing in this folder is packaged: `scripts/build-plugin.sh` copies only `migra
 | Name | Value | Phase | members today | Notes |
 |---|---|---|---|---|
 | `courses_enabled` | setting, enum `auto` \| `on` \| `off`, default `auto` | members-courses | — | `auto` is on once the site has a published entry of type `course` (kept in `course_map` by the `entity.published` hook, with a one-time `entities.list` check while the map is empty); `on` and `off` are the owner's override |
-| while off | behaviour | members-courses | — | every course path returns at once before any host call (`render.page` on `/courses/`, `/enrol`, `/certificate`); the `courses` builder source answers no items; course routes answer 404; the Courses tab is hidden; `access_options` lists no course items; `accessCheck` behaves exactly as 0.1.6 |
+| while off | behaviour | members-courses | — | every course path returns after one settings read (cached per call; `auto` also reads `course_map`) and before any other host call (`render.page` on `/courses/`, `/enrol`, `/certificate`); the `courses` builder source answers no items; course routes answer 404; the Courses tab is hidden; `access_options` lists no course items; `accessCheck` behaves exactly as 0.1.6 |
 
 A kit cannot set a plugin setting (`plugins[]` carries only `name`, `range`, `grant`), so the site type turns courses on through its upfront question "Courses on".
 
@@ -75,9 +75,8 @@ A kit cannot set a plugin setting (`plugins[]` carries only `name`, `range`, `gr
 | `course` | query key | members-courses | — | course key on `/enrol` |
 | `offer` | query key | members-paid | — | offer id on `/enrol` |
 | `c` | query key | members-finish | — | certificate code on `/certificate` |
-| `next` | query key | members-learn | — | the lesson to open after sign-in |
 
-`page_query` count: 7 today + 4 new = 11 of 16.
+`page_query` count: 7 today + 3 new = 10 of 16. The lesson to open after sign-in travels in the existing `from` (`/signin?from=<path>`, members' own return path), so no `next` key.
 
 ## 7. Access rule
 
@@ -91,8 +90,10 @@ A kit cannot set a plugin setting (`plugins[]` carries only `name`, `range`, `gr
 
 **Lesson slugs are unique per site.** Core serves a `/courses/{parent}/{slug}` URL by looking the entry up by slug only, so a slug repeated under two courses serves only under the course of its oldest row (section 22, A2). Until that is fixed in core, every lesson slug is prefixed with its course slug: `<course-slug>-<lesson-slug>`, for example course `basics` and lesson `welcome` give slug `basics-welcome` at `/courses/basics/basics-welcome`. The URL pattern stays `/courses/{parent}/{slug}`. Where the rule is applied:
 
-- the site-type seed and the kit pages write the prefixed slug;
-- `entity.before_save` for schema `lesson`, once it ships and "Lesson lock" is "Automatic on save", checks and prefixes the slug. The draft carries no parent (`EntityDraft` has none), so it finds the course through `entities.get {id}` and `course_map`; on `create` there is no id yet, so the editor or the seed supplies the prefixed slug and the first `update` completes it;
+- the invariant is the check: a lesson slug must not equal another lesson's slug (`entities.list`, schema `lesson`). The prefix only makes that likely; it does not guarantee it (course `web` with lesson `design-intro` and course `web-design` with lesson `intro` both give `web-design-intro`), so the check decides and refuses to prefix into a duplicate;
+- the prefix is idempotent and defined against `course_map`: the course slug at first sight, kept when the course is renamed. A slug that already starts with `<that slug>-` is left alone. A slug rewrite never happens on a published lesson;
+- the site-type seed and the kit pages write the prefixed slug and run the same check;
+- `entity.before_save` for schema `lesson`, once it ships and "Lesson lock" is "Automatic on save", applies the check and the prefix to a draft only. The draft carries no parent (`EntityDraft` has none), so it finds the course through `entities.get {id}` and `course_map`; on `create` there is no id yet, so the editor or the seed supplies the prefixed slug and the first `update` completes it, if the lesson is still a draft;
 - access never depends on the slug: the check uses the entry id and `parent_id`.
 
 The rule is to be relaxed, not kept, once core looks the entry up by parent as well; the `<course-slug>-` prefix is then optional and existing prefixed slugs keep working.
@@ -145,12 +146,12 @@ Append only; one file per phase so `-learn` and `-paid` never collide. Numbers f
 
 | Name | Value | Phase | members today | Notes |
 |---|---|---|---|---|
-| `008_courses.sql` | file | members-courses | — | `course_map` (entity id, key, slug, title, open); `course_enrolments` (member_id FK cascade, course_id, source `comp` \| `free` \| `order`, order id, starts_at, ends_at, revoked_at; index `(member_id, course_id)`); widens the `events.kind` CHECK with `enrol` |
-| `009_course_learn.sql` | file | members-learn | — | `course_progress` (member_id, lesson entity id, course_id, completed_at; unique `(member_id, lesson)`); `events.kind` + `complete` |
-| `010_course_paid.sql` | file | members-paid | — | `course_offers` (kind `course` \| `bundle`, courses, amount, currency, Stripe product and price ids, open); `course_orders` (member_id nullable, Stripe session and payment intent ids, amount, currency, tax, status, waiver_at, withdrawn_at, refunded_at); `events.kind` + `withdraw`, `refund`; `consents.how` + `enrol` |
-| `011_course_finish.sql` | file | members-finish | — | `course_certificates` (code unique, member_id, course_id, name as issued, issued_at); `events.kind` + `certificate` |
+| `008_courses.sql` | file | members-courses | — | `course_map` (entity id, key, slug, title, open); `course_enrolments` (member_id FK cascade, course_id, source `comp` \| `free` \| `order`, order id, starts_at, ends_at, revoked_at; index `(member_id, course_id)`); re-creates the CHECKs with the full union (below), which adds `enrol` to `events.kind` and `enrol` to `consents.how` (free enrolment records `how='enrol'`) |
+| `009_course_learn.sql` | file | members-learn | — | `course_progress` (member_id, lesson entity id, course_id, completed_at; unique `(member_id, lesson)`); re-creates the CHECKs with the full union |
+| `010_course_paid.sql` | file | members-paid | — | `course_offers` (kind `course` \| `bundle`, courses, amount, currency, Stripe product and price ids, open); `course_orders` (member_id nullable, Stripe session and payment intent ids, amount, currency, tax, status, waiver_at, withdrawn_at, refunded_at); re-creates the CHECKs with the full union |
+| `011_course_finish.sql` | file | members-finish | — | `course_certificates` (code unique, member_id, course_id, name as issued, issued_at); re-creates the CHECKs with the full union |
 
-`-learn` and `-paid` take 009 and 010 in this order whichever merges first. Every new table starts with `course_`. `stripe_events` is reused for idempotency.
+`-learn` and `-paid` take 009 and 010 in this order whichever merges first. Plugin migrations may run out of order (goose `WithAllowOutofOrder`), and a CHECK change is a drop and re-create, so each of 008 to 011 re-creates `events_kind_check` and `consents_how_check` with the full union, whatever phase it belongs to: `events.kind` is today's ten (`signup`, `confirmed`, `signin`, `signout`, `prefs`, `saved`, `unsaved`, `export`, `comp`, `labels`) plus `enrol`, `complete`, `withdraw`, `refund`, `certificate`; `consents.how` is `form`, `admin`, `import`, `checkout`, `enrol`. The order then does not matter. Every new table starts with `course_`. `stripe_events` is reused for idempotency.
 
 ## 12. Cron
 
@@ -170,16 +171,16 @@ None new. `prune` (finish) gets keep rules: never delete a member with a live en
 
 ## 14. Sections
 
-Parameters are the `content` keys listed; skeletons are in the Markup appendix.
+Parameters are exactly the `content` keys the skeleton in the Markup appendix reads; `course_key` is always the course key (`course_map`) and `course_title` always its title.
 
 | Name | Value | Phase | members today | Notes |
 |---|---|---|---|---|
-| `members_course_outline` | modules and lessons list | members-courses | — | `state`, `course`, `modules` |
-| `members_course_enrol` | price card | members-courses | — | `state`, `course`, `price`, `lessons` |
-| `members_course_player` | outline rail, prev/next, Mark complete | members-learn | — | `state`, `course`, `lesson`, `modules`, `prev`, `next`, `csrf` |
+| `members_course_outline` | modules and lessons list | members-courses | — | `modules` |
+| `members_course_enrol` | price card | members-courses | — | `course_key`, `price`, `lessons` |
+| `members_course_player` | outline rail, prev/next, Mark complete | members-learn | — | `modules`, `progress`, `lesson`, `prev`, `next`, `csrf` |
 | `members_course_catalogue` | course list | members-courses | — | `items` from the `courses` source |
-| `members_course_enrol_form` | the `/enrol` page | members-courses | — | `state`, `course`, `offer`, `waiver`, `csrf` |
-| `members_certificate` | the certificate | members-finish | — | `name`, `course`, `issuer`, `issued_at`, `code` |
+| `members_course_enrol_form` | the `/enrol` page | members-courses | — | `course_key`, `offer`, `price`, `notice`, `waiver`, `csrf` |
+| `members_certificate` | the certificate | members-finish | — | `name`, `course_title`, `issuer`, `issued_at`, `code` |
 | `members_gate` | gains an `enrolled` branch | members-courses | `members_gate` | reads only what core supplies: `level`, `tiers` and the `plans` of the `access.gate` answer (section 13); shows each plan's name, lessons count and price text or "Free", an Enrol now link, sign in |
 | `members_account` | gains a My courses block | members-learn | `members_account` | `state` member plus a `courses` list (`csrf` is already a key of the section); themes that override `members_account` do not show it (README) |
 
@@ -221,7 +222,7 @@ Sign-in mails are members' own. Event kinds added to `events.kind`: `enrol`, `co
 
 The theme styles only these; skeletons are in the Markup appendix. Members uses `.hm-mb` and `.hm-members-gate`; course hooks use `.hm-crs`.
 
-`.hm-crs`, `.hm-crs-outline`, `.hm-crs-outline__module`, `.hm-crs-outline__item` (modifiers `--done`, `--current`, `--locked`, `--preview`), `.hm-crs-player`, `.hm-crs-player__nav`, `.hm-crs-complete`, `.hm-crs-gate` (inside `.hm-members-gate`), `.hm-crs-price`, `.hm-crs-price__amount`, `.hm-crs-enrol`, `.hm-crs-steps`, `.hm-crs-waiver`, `.hm-crs-account`, `.hm-crs-progress`, `.hm-crs-continue`, `.hm-crs-certificate` (with print rules), `.hm-crs-notice`.
+`.hm-crs`, `.hm-crs-outline`, `.hm-crs-outline__module`, `.hm-crs-outline__item` (modifiers `--done`, `--current`, `--locked`, `--preview`), `.hm-crs-player`, `.hm-crs-player__nav`, `.hm-crs-complete`, `.hm-crs-gate` (inside `.hm-members-gate`), `.hm-crs-price`, `.hm-crs-price__amount`, `.hm-crs-enrol`, `.hm-crs-steps`, `.hm-crs-waiver`, `.hm-crs-account`, `.hm-crs-progress`, `.hm-crs-continue`, `.hm-crs-certificate` (with print rules), `.hm-crs-notice`, `.hm-crs-btn` (the button of the enrol card, the enrol form and the gate branch; `.hm-gate-btn` is styled only inside `.hm-members-gate`).
 
 ## 19. Schemas
 
@@ -240,21 +241,21 @@ None. Members names are not renamed; later releases append and never renumber.
 
 | Name | Value | Notes |
 |---|---|---|
-| members version | `0.1.7` | next after the maximum of the last tag and the version on main |
+| members-courses version | `0.1.7` | next after the maximum of the last tag and the version on main; members-learn, members-paid and members-finish take the next patch each, in merge order, all `0.1.x` |
 | last tag | `members/v0.1.5` | `git ls-remote --tags origin 'members/v*'` |
 | main today | `0.1.6` | `git show origin/main:plugins/members/plugin.json \| jq -r .version`; not yet tagged |
 | migrations | `008` to `011` | `git ls-tree --name-only origin/main plugins/members/migrations/` ends at `007_send_checks.sql` |
 
-Re-check all four at lock time: if `0.1.6` is never released alone, the phases may take it.
+Re-check all four at lock time: if `0.1.6` is never released alone, members-courses may take it and the later phases shift down by one.
 
 ## 22. Checks
 
-Run on a fresh local site: core built from source at tag `backend/v1.5.10` plus 240 commits (`703fa29cb`), members `0.1.6` from main loaded as a development copy (a scratch copy with a probe added to `render.page` and `access.check`; nothing patched in members or core). The two content types were applied from `schemas/*.json`.
+Run on a fresh local site: core built from source at tag `backend/v1.5.10` plus 240 commits (`703fa29cb`), members `0.1.6` from main loaded as a development copy (members on main unchanged; a patched scratch copy with a probe added to the manifest, `render.page` and `access.check`; core unpatched. an unpatched run of members on its own was not done). The two content types were applied from `schemas/*.json`.
 
 | Check | Result | Behaviour |
 |---|---|---|
 | A2 cross-type child URL and order | BLOCKED (core gap) | A lesson with `parent_id` set to a `course` entry is created (201) and served at `/courses/<course>/<lesson>` (200); two lessons with the same slug under two courses are both created. But only the one under the course of the oldest row serves: `/courses/<second-course>/<shared-slug>` is 404. `resolveEntity` (`backend/internal/server/public_resolve.go`) loads the entry by slug only for a `{parent}` pattern through `GetPublishedBySlugAndSchemas` (`backend/internal/entity/public_repository.go`, `ORDER BY locale, created_at, id LIMIT 1`) and then rejects it when that one row's parent differs; the second row is never a candidate. Unique lesson slugs serve fine. Reorder passes: moving a lesson (`position`, the call behind the admin Reorder page) renumbers only the siblings of the same parent, 1-based. Consequence: the binding slug rule in section 7 |
-| A3 plugin blocks on a gated post-editor entry | PASS | With `page_path_prefixes: ["/courses/"]` a block appended by `render.page` is in the HTML of a gated lesson for a visitor with no session, with another cookie (teaser only) and with a granted session (teaser and body) |
+| A3 plugin blocks on a gated post-editor entry | PASS | With `page_path_prefixes: ["/courses/"]` a block appended by `render.page` is in the HTML of a gated lesson for a visitor with no session, with another cookie (teaser only) and with a harness-granted cookie (teaser and body; not a members session) |
 | A4 `access.check` finds the course | PASS | In `access.check` the entry is `schema_slug=lesson` and `entities.get {id}` returns `parent_id` of the course |
 
 Core files of the A2 gap: `backend/internal/server/public_resolve.go` (`resolveEntity`) and `backend/internal/entity/public_repository.go` (`GetPublishedBySlugAndSchemas`). Observation: with the probe's gate answer refused (no plan), core fell open to the plain gate; it did not stop drawing the gate section. The `enrolled` gate branch, with its `access.gate` answer (section 13), is checked when built.
@@ -290,7 +291,7 @@ Every step of the four student journeys (A browse, B enrol, C learn and finish, 
 
 ## Appendix: markup
 
-Skeletons the theme styles before the plugin code exists. They use only the classes of section 18 and, inside the gate, members' `.hm-members-gate`, `.hm-gate-title` and `.hm-gate-btn`. Each section is `{{define "section-<type>"}}...{{end}}`, as members' own sections.
+Skeletons the theme styles before the plugin code exists. They use only the classes of section 18 and, inside the gate, members' `.hm-members-gate` and `.hm-gate-title`. Each section is `{{define "section-<type>"}}...{{end}}`, as members' own sections.
 
 ### members_course_outline
 
@@ -309,7 +310,7 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 {{define "section-members_course_enrol"}}<aside class="hm-crs hm-crs-enrol">
 <div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
 <p class="hm-crs-progress">{{.Content.lessons}} lessons</p>
-<a class="hm-gate-btn" href="/enrol?course={{.Content.course}}">Enrol now</a>
+<a class="hm-crs-btn" href="/enrol?course={{.Content.course_key}}">Enrol now</a>
 </aside>{{end}}
 ```
 
@@ -325,7 +326,7 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 <input type="hidden" name="lesson" value="{{.Content.lesson}}">
 <button type="submit">Mark complete</button>
 </form>
-<p class="hm-crs-player__nav"><a href="{{.Content.prev}}">Previous</a> <a href="{{.Content.next}}">Next</a></p>
+<p class="hm-crs-player__nav">{{with .Content.prev}}<a href="{{.}}">Previous</a>{{end}} {{with .Content.next}}<a href="{{.}}">Next</a>{{end}}</p>
 </div>
 </div>{{end}}
 ```
@@ -348,11 +349,13 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 {{define "section-members_course_enrol_form"}}<form class="hm-crs hm-crs-enrol" method="post" action="/p/members/enrol">
 <ol class="hm-crs-steps"><li>Your email</li><li>Confirm</li><li>Start</li></ol>
 {{with .Content.csrf}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
-<input type="hidden" name="course" value="{{.Content.course}}">
+<input type="hidden" name="course" value="{{.Content.course_key}}">
+{{with .Content.offer}}<input type="hidden" name="offer" value="{{.}}">{{end}}
+<label>Your email <input type="email" name="email" required></label>
 <div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
-<label class="hm-crs-waiver"><input type="checkbox" name="waiver" value="1"> I agree the course starts now and I lose the 14 day withdrawal right once I begin.</label>
+{{if .Content.waiver}}<label class="hm-crs-waiver"><input type="checkbox" name="waiver" value="1"> I agree the course starts now and I lose the 14 day withdrawal right once I begin.</label>{{end}}
 <p class="hm-crs-notice">{{.Content.notice}}</p>
-<button type="submit" class="hm-gate-btn">Enrol</button>
+<button type="submit" class="hm-crs-btn">Enrol</button>
 </form>{{end}}
 ```
 
@@ -362,7 +365,7 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 {{define "section-members_certificate"}}<article class="hm-crs hm-crs-certificate">
 <h1>Certificate of completion</h1>
 <p>{{.Content.name}}</p>
-<p>{{.Content.course}}</p>
+<p>{{.Content.course_title}}</p>
 <p>{{.Content.issuer}}, {{.Content.issued_at}}</p>
 <p class="hm-crs-notice">Code {{.Content.code}}</p>
 </article>{{end}}
@@ -397,7 +400,7 @@ The branch:
 {{else if $enrolled}}<div class="hm-crs-gate">
 {{range .Content.plans}}<p class="hm-gate-title">This lesson is part of {{.name}}.</p>
 <p>{{range .features}}{{.}}. {{end}}{{.summary}}</p>
-<p><a class="hm-gate-btn" href="/enrol?course={{slice .id 7}}">Enrol now</a></p>
+<p><a class="hm-crs-btn" href="/enrol?course={{slice .id 7}}">Enrol now</a></p>
 {{end}}</div>
 ```
 
