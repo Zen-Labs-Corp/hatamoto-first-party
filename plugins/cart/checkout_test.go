@@ -420,7 +420,7 @@ func TestCheckoutRemindConsent(t *testing.T) {
 		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
 		postCheckout(t, payForm(append([]string{"confirm_0", "1", "price", "1", "total", "1"}, tc.remind...)...))
 		a := reserveArgs(h)
-		if a == nil || len(a) != 31 {
+		if a == nil || len(a) != 32 {
 			t.Fatalf("%s: reserve args = %#v", tc.name, a)
 		}
 		if got := a[28] != ""; got != tc.want {
@@ -448,7 +448,7 @@ func TestCheckoutReviewAndNewsConsent(t *testing.T) {
 		h.settings = `{"currency":"GBP","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `",` + tc.settings[1:]
 		postCheckout(t, payForm(append([]string{"confirm_0", "1", "price", "1", "total", "1"}, tc.fields...)...))
 		a := reserveArgs(h)
-		if len(a) != 31 {
+		if len(a) != 32 {
 			t.Fatalf("%s: reserve args = %#v", tc.name, a)
 		}
 		if got := a[29] != ""; got != tc.review {
@@ -1408,5 +1408,32 @@ func TestCheckoutReleasesPendingOrderBeforeReadingTheCard(t *testing.T) {
 	}
 	if release < 0 || card < 0 || release > card {
 		t.Errorf("release at %d, card read at %d: the release must come first", release, card)
+	}
+}
+
+// A signed-in member's verified address wins over the posted one and the
+// access subject is stored; a guest is unchanged.
+func TestCheckoutAccountEmailAndSubject(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		visitor          func() (string, error)
+		wantEmail, wantS string
+	}{
+		{"member", member("sub-1", "member@example.com", "members"), "member@example.com", "sub-1"},
+		{"member without email", member("sub-2", "", "paid"), "other@example.com", "sub-2"},
+		{"guest", nil, "other@example.com", ""},
+		{"provider error", func() (string, error) { return "", errors.New("boom") }, "other@example.com", ""},
+	} {
+		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+		h.visitor = c.visitor
+		posted := "other@example.com" // only a verified address may replace it
+		res := postCheckout(t, form("do", "pay", "email", posted, "method", "rate:3:t48", "terms", "1", "confirm_0", "1"))
+		a := reserveArgs(h)
+		if res.Headers["Location"] != stripePage || len(a) != 32 {
+			t.Fatalf("%s: location %q, %d args", c.name, res.Headers["Location"], len(a))
+		}
+		if a[23] != c.wantEmail || a[31] != c.wantS {
+			t.Errorf("%s: email %v subject %v, want %s %q", c.name, a[23], a[31], c.wantEmail, c.wantS)
+		}
 	}
 }

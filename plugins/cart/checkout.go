@@ -370,12 +370,17 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		return refuse(pathCheckout, "error", 0)
 	}
 	country := chooseCountry(f, zs, stored)
+	who := lazyVisitor()
+	v := who()
 	email := strings.TrimSpace(form.Get(fieldEmail))
+	if v.identified() && v.Email != "" {
+		email = v.Email // the verified address wins over the form
+	}
 	if !validEmail(email) {
 		return refuse(pathCheckout, "email", 0)
 	}
 	// A discount that cannot be read refuses: charging more than the page showed is worse (plan D16).
-	if err := cartDiscount(f, &b, id, lazyVisitor()); err != nil {
+	if err := cartDiscount(f, &b, id, who); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
 	var c choice
@@ -433,6 +438,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	pr := priceOrder(f, b, c, table, taxCountry, region)
 	o.Shipping, o.TaxIncl, o.Total = pr.Shipping, pr.Tax, pr.Total
 	o.CheckoutEmail = email
+	o.Subject = v.Subject
 	// An earlier pending order of this cart gives its units and its card part back first, so the card is priced on its full balance.
 	old, err := releaseCartPending(id)
 	if err != nil {

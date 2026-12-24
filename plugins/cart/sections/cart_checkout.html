@@ -7,8 +7,9 @@
 {{end}}{{if $c.delivery_hint}}<p class="cart-notice">{{$c.delivery_hint}}</p>
 {{end}}{{if $c.digital_only}}<p>{{$c.digital_only}}</p>
 {{end}}{{if or $c.methods $c.digital_only}}<form action="/p/cart/checkout" method="post">
-<label class="cart-email">Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
-<label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
+{{if $c.account_email}}<label class="cart-email">Email <input type="email" name="email" value="{{$c.account_email}}" maxlength="254" readonly> <span>(from your account)</span></label>
+{{else}}<label class="cart-email">Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+{{end}}<label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
 {{if $c.review_tick}}<label class="cart-review"><input type="checkbox" name="review" value="1"> Email me once to ask for a review</label>
 {{end}}{{if $c.news_tick}}<label class="cart-news"><input type="checkbox" name="news" value="1"> Send me the newsletter</label>
 {{end}}{{range $c.methods}}{{if .checked}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}" checked> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{else}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}"> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{end}}
