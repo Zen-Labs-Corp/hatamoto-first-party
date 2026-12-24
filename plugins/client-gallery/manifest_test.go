@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -175,5 +176,27 @@ func TestUIAndLimits(t *testing.T) {
 	}
 	if raw.Limits.MemoryPages != 512 || raw.Limits.HookTimeouts["http_handle"] != 10000 || raw.Limits.HookTimeouts["render.page"] != 2000 || len(raw.Limits.HookTimeouts) != 2 {
 		t.Errorf("limits = %+v", raw.Limits)
+	}
+}
+
+// TestOwnerEmailDescription checks the setting text does not promise a fallback the code lacks: an empty owner_email sends no picks mail.
+func TestOwnerEmailDescription(t *testing.T) {
+	b, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw struct {
+		Settings struct {
+			Properties map[string]struct {
+				Description string `json:"description"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	d := raw.Settings.Properties["owner_email"].Description
+	if strings.Contains(d, "site admin") || !strings.Contains(d, "no picks mail") {
+		t.Errorf("owner_email description = %q", d)
 	}
 }

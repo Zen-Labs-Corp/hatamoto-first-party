@@ -110,17 +110,17 @@ func TestPGPageQueries(t *testing.T) {
 	}
 
 	var f *fileAt
-	if err := dbJSON(sqlFileAt, &f, setID, "m130"); err != nil || f == nil || f.Pos != 130 || f.Total != 250 || f.Prev == nil || *f.Prev != "m129" || *f.Next != "m131" {
+	if err := dbJSON(sqlFileAt, &f, setID, "m130", 0); err != nil || f == nil || f.Pos != 130 || f.Total != 250 || f.Prev == nil || *f.Prev != "m129" || *f.Next != "m131" {
 		t.Fatalf("file: %+v %v", f, err)
 	}
-	if err := dbJSON(sqlFileAt, &f, setID, "nope"); err != nil || f != nil {
+	if err := dbJSON(sqlFileAt, &f, setID, "nope", 0); err != nil || f != nil {
 		t.Fatalf("unknown file: %+v %v", f, err)
 	}
 	var page tilePage
-	if err := dbJSON(sqlTilePage, &page, setID, 240); err != nil || page.Total != 250 || len(page.Files) != 10 || page.Files[0].ID != "m240" {
+	if err := dbJSON(sqlTilePage, &page, setID, 240, 0); err != nil || page.Total != 250 || len(page.Files) != 10 || page.Files[0].ID != "m240" {
 		t.Fatalf("tiles: %+v %v", page, err)
 	}
-	if err := dbJSON(sqlTilePage, &page, setID, 0); err != nil || len(page.Files) != 120 {
+	if err := dbJSON(sqlTilePage, &page, setID, 0, 0); err != nil || len(page.Files) != 120 {
 		t.Fatalf("tiles: %d %v", len(page.Files), err)
 	}
 }

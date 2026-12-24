@@ -26,6 +26,14 @@ const sqlGalleryRead = `SELECT COALESCE((SELECT jsonb_build_object(
 // sqlSetsDelete removes the sets of one gallery. $1 gallery id.
 const sqlSetsDelete = `DELETE FROM cg_sets WHERE gallery_id = $1`
 
+// sqlPicksPrune deletes the picks of files that left the gallery and takes them
+// off the pick_count of their visitors. $1 gallery id.
+const sqlPicksPrune = `WITH del AS (DELETE FROM cg_picks p WHERE p.gallery_id = $1::bigint
+    AND NOT EXISTS (SELECT 1 FROM cg_files f WHERE f.gallery_id = p.gallery_id AND f.media_id = p.media_id)
+    RETURNING p.visitor_id),
+  gone AS (SELECT visitor_id, count(*)::int AS n FROM del GROUP BY visitor_id)
+UPDATE cg_visitors v SET pick_count = GREATEST(v.pick_count - gone.n, 0) FROM gone WHERE v.id = gone.visitor_id`
+
 // sqlSetsInsert puts sets back. $1 gallery id, $2 sets as JSON text.
 const sqlSetsInsert = `INSERT INTO cg_sets (gallery_id, folder, folder_key, set_key, label, position, file_count)
 SELECT $1::bigint, s.folder, s.folder_key, s.set_key, s.label, s.position, s.file_count
@@ -193,7 +201,7 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		return unavailable()
 	}
-	if syncFiles(id, items) != nil {
+	if syncFiles(id, items) != nil || dbExec(sqlPicksPrune, id) != nil {
 		return unavailable()
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": id})

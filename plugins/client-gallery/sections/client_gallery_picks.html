@@ -1,0 +1,14 @@
+{{define "section-client_gallery_picks"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark"><section class="cg-picks">
+<p><a class="cg-back" href="{{$c.back_href}}">Back to {{$c.title}}</a></p>
+{{if eq (print $c.view) "send"}}<h1>Send your picks</h1>{{else}}<h1>Your favourites</h1>{{end}}
+{{if $c.limit}}<p class="cg-count">{{$c.count}} of {{$c.limit}}</p>{{else}}<p class="cg-count">{{$c.count}} chosen</p>{{end}}
+<p class="cg-status" role="status">{{$c.message}}</p>
+{{with $c.error}}<p class="cg-error" role="alert">{{.}}</p>{{end}}
+{{if eq (print $c.view) "send"}}
+{{if $c.can_send}}<form class="cg-send-form" method="post" action="{{$c.action}}"><label for="cg-message">Message</label> <input id="cg-message" type="text" name="message" maxlength="2000"> <button type="submit">Send my picks</button></form>{{else}}<p><button type="button" disabled>Send my picks</button></p>{{end}}
+<p><a class="cg-favs" href="{{$c.favourites_href}}">See your favourites</a></p>
+{{else}}
+{{if $c.tiles}}<ul class="cg-grid">{{range $c.tiles}}<li><a class="cg-tile" href="{{.href}}"><img src="{{.thumb}}" alt="{{.name}}" loading="lazy" decoding="async" width="150" height="150"></a>{{if $c.can_pick}}<form class="cg-heart-form" method="post" action="{{$c.pick_action}}"><input type="hidden" name="file" value="{{.id}}"><input type="hidden" name="set" value="{{.set}}"><input type="hidden" name="at" value="favourites"><button class="cg-heart" type="submit" name="on" value="0" aria-pressed="true">Favourite</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="cg-empty">No favourites yet.</p>{{end}}
+<p><a class="cg-send" href="{{$c.send_href}}">Send your picks</a></p>
+{{end}}
+</section></div>{{end}}

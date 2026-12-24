@@ -60,6 +60,10 @@ CREATE TABLE cg_visitors (
   last_seen timestamptz NOT NULL DEFAULT now(),
   unsubscribed_at timestamptz,
   unsub_token_hash text UNIQUE,
+  -- pick_count is the visitor's list size; pick_cap is the limit applied at the last pick (0 = none); the CHECK keeps concurrent picks inside the limit.
+  pick_count int NOT NULL DEFAULT 0,
+  pick_cap int NOT NULL DEFAULT 0,
+  CONSTRAINT cg_visitors_pick_cap CHECK (pick_count >= 0 AND (pick_cap = 0 OR pick_count <= pick_cap)),
   UNIQUE (gallery_id, email)
 );
 CREATE INDEX cg_visitors_gallery_id_idx ON cg_visitors (gallery_id);

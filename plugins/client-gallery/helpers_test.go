@@ -46,7 +46,11 @@ type fakeHost struct {
 	entities func(fn string, args map[string]any) (string, error)
 	created  int
 	mailErr  error // mail.send error
-	signErr  error // media.sign error
+	// siteTitle is the site.info title; siteErr makes site.info fail.
+	siteTitle string
+	siteErr   error
+	logs      []string // messages of log calls
+	signErr   error    // media.sign error
 }
 
 // newFakeHost installs a fake callHost for the test.
@@ -69,7 +73,16 @@ func (h *fakeHost) host(fn string, args, out any) error {
 	case sdk.FnSettingsGet:
 		return jsonInto(h.settings, out)
 	case sdk.FnLog:
+		if m, ok := raw["message"].(string); ok {
+			h.logs = append(h.logs, m)
+		}
 		return nil
+	case sdk.FnSiteInfo:
+		h.calls = append(h.calls, c)
+		if h.siteErr != nil {
+			return h.siteErr
+		}
+		return jsonInto(`{"title":`+jsonString(h.siteTitle)+`}`, out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		c.sql, _ = raw["sql"].(string)
 		c.args, _ = raw["args"].([]any)
@@ -98,6 +111,9 @@ func (h *fakeHost) host(fn string, args, out any) error {
 		h.calls = append(h.calls, c)
 		if h.mailErr != nil {
 			return h.mailErr
+		}
+		if out == nil {
+			return nil
 		}
 		return jsonInto(`{"sent":1}`, out)
 	case sdk.FnMediaSign:

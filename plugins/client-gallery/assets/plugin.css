@@ -30,6 +30,27 @@
 .cg-photo img { max-width: 100%; max-height: 85vh; height: auto; }
 .cg-photo figcaption { margin: .5rem 0 0; font-size: .875rem; opacity: .75; }
 .cg-hint { text-align: center; font-size: .875rem; opacity: .75; }
+.cg .cg-grid li { position: relative; }
+.cg .cg-heart-form { margin: 0; position: absolute; top: 0; right: 0; }
+.cg .cg-heart { font: inherit; display: inline-flex; align-items: center; gap: .35rem; min-width: 44px; min-height: 44px; padding: .4rem .6rem; border: 0; border-radius: 4px; background: rgba(17, 17, 17, .85); color: #eee; cursor: pointer; }
+.cg .cg-heart::before { content: "\2661"; font-size: 1.25rem; line-height: 1; }
+.cg .cg-heart[aria-pressed="true"] { background: #eee; color: #111; }
+.cg .cg-heart[aria-pressed="true"]::before { content: "\2665"; color: #b3002d; }
+.cg .cg-heart:disabled { opacity: .6; cursor: not-allowed; }
+.cg .cg-heart:focus-visible, .cg .cg-note button:focus-visible, .cg .cg-picks button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.cg .cg-faved { position: absolute; top: 0; right: 0; margin: 0; padding: .3rem .5rem; border-radius: 4px; background: #eee; color: #111; font-size: .875rem; }
+.cg .cg-photo ~ .cg-faved { position: static; display: inline-block; margin: .5rem 0; }
+.cg .cg-picks-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 0 0 1rem; }
+.cg .cg-count { display: inline-block; min-height: 44px; padding: .6rem .9rem; border: 1px solid #888; border-radius: 999px; text-decoration: none; }
+.cg .cg-picks > .cg-count { min-height: 0; margin: 0 0 .75rem; }
+.cg .cg-send, .cg .cg-favs, .cg .cg-back { display: inline-block; padding: .6rem .25rem; }
+.cg .cg-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-width: 36rem; margin: .75rem auto; }
+.cg .cg-note label, .cg .cg-send-form label { display: block; }
+.cg .cg-note input[type="text"], .cg .cg-send-form input[type="text"] { flex: 1 1 14rem; min-height: 44px; font: inherit; padding: .5rem .6rem; border-radius: 4px; border: 1px solid #666; background: #fff; color: #111; }
+.cg .cg-note button, .cg .cg-send-form button, .cg .cg-picks button[type="button"] { font: inherit; min-height: 44px; padding: .6rem 1rem; border: 0; border-radius: 4px; background: #eee; color: #111; cursor: pointer; }
+.cg .cg-picks button:disabled { opacity: .6; cursor: not-allowed; }
+.cg .cg-send-form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-width: 36rem; margin: 0 0 1rem; }
+.cg .cg-note-read, .cg .cg-empty { margin: .75rem 0; }
 @media (min-width: 768px) {
   .cg { padding: 2rem; }
   .cg-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }

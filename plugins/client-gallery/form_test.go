@@ -70,3 +70,40 @@ func TestSee303(t *testing.T) {
 		}
 	}
 }
+
+// TestParseFormLimit checks the body cap is the one given, and parseForm keeps 4 KiB.
+func TestParseFormLimit(t *testing.T) {
+	body := "a=" + strings.Repeat("x", 6<<10)
+	if _, got := parseFormLimit(formReq(body, nil), 8<<10); got != 0 {
+		t.Errorf("6 KiB under an 8 KiB cap: status %d", got)
+	}
+	if _, got := parseFormLimit(formReq(body, nil), 4<<10); got != 413 {
+		t.Errorf("6 KiB under a 4 KiB cap: status %d", got)
+	}
+	if _, got := parseForm(formReq(body, nil)); got != 413 {
+		t.Errorf("parseForm 6 KiB: status %d", got)
+	}
+}
+
+// TestCleanText checks whitespace, control and invisible characters and the rune cap.
+func TestCleanText(t *testing.T) {
+	cases := []struct {
+		in   string
+		max  int
+		want string
+		ok   bool
+	}{
+		{"  hello  ", 500, "hello", true},
+		{"a\r\nb\u200b", 500, "a  b", true},
+		{"a\x00b\x07c\u202e", 500, "abc", true},
+		{strings.Repeat("a", 501), 500, strings.Repeat("a", 501), false},
+		{strings.Repeat("é", 500), 500, strings.Repeat("é", 500), true},
+		{"", 500, "", true},
+	}
+	for _, c := range cases {
+		got, ok := cleanText(c.in, c.max)
+		if got != c.want || ok != c.ok {
+			t.Errorf("cleanText(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}

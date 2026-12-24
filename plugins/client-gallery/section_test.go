@@ -35,7 +35,7 @@ func renderSection(t *testing.T, name string, content map[string]any) string {
 // so every section is checked against the same banned list here.
 func TestSectionsAvoidBannedMarkup(t *testing.T) {
 	files, err := filepath.Glob("sections/*.html")
-	if err != nil || len(files) != 4 {
+	if err != nil || len(files) != 5 {
 		t.Fatalf("sections found: %v %v", files, err)
 	}
 	for _, file := range files {
@@ -199,9 +199,157 @@ func TestPluginCSSIsSelfContained(t *testing.T) {
 			t.Errorf("plugin.css contains %q", bad)
 		}
 	}
-	for _, want := range []string{"repeat(auto-fill, minmax(110px, 1fr))", "object-fit: cover", "overflow-x: auto", ":focus-visible", "[hidden]"} {
+	for _, line := range strings.Split(css, "\n") {
+		if sel, _, ok := strings.Cut(line, "{"); ok && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "@") {
+			for _, one := range strings.Split(sel, ",") {
+				if one = strings.TrimSpace(one); !strings.HasPrefix(one, ".cg") {
+					t.Errorf("rule outside .cg: %q", one)
+				}
+			}
+		}
+	}
+	for _, want := range []string{"repeat(auto-fill, minmax(110px, 1fr))", "object-fit: cover", "overflow-x: auto", ":focus-visible", "[hidden]", `.cg .cg-heart[aria-pressed="true"]`, ".cg .cg-count", ".cg .cg-note", ".cg .cg-picks", "min-height: 44px"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("plugin.css lacks %q", want)
 		}
+	}
+}
+
+// pickTiles is tiles with the pick flags every second tile.
+func pickTiles(n int) []map[string]any {
+	out := tiles(n)
+	for i := range out {
+		out[i]["picked"], out[i]["full"] = i%2 == 0, false
+	}
+	return out
+}
+
+// pickGrid is the grid content of a visitor who can pick.
+func pickGrid(n int) map[string]any {
+	return map[string]any{
+		"title": "Spring", "tiles": pickTiles(n), "more_href": "?view=2", "can_pick": true, "pick_action": "/p/client-gallery/pick/abc1234567",
+		"set_key": "ceremony", "page": 2, "count": 38, "limit": 60,
+		"favourites_href": "/g/abc1234567?view=favourites", "send_href": "/g/abc1234567?view=send",
+	}
+}
+
+// TestGridHearts checks the heart forms: labelled buttons with aria-pressed, a no-JS form per tile, the counter and the 100 KB budget (ISC-11).
+func TestGridHearts(t *testing.T) {
+	out := renderSection(t, "client_gallery_grid", pickGrid(120))
+	if len(out) >= 100<<10 {
+		t.Errorf("grid with hearts is %d bytes, want under 100 KB", len(out))
+	}
+	if n := strings.Count(out, `<form class="cg-heart-form" method="post" action="/p/client-gallery/pick/abc1234567">`); n != 120 {
+		t.Errorf("%d heart forms, want 120", n)
+	}
+	if strings.Count(out, `aria-pressed="true">Favourite</button>`) != 60 || strings.Count(out, `name="on" value="1" aria-pressed="false">Favourite</button>`) != 60 {
+		t.Error("pressed and unpressed hearts are not split 60/60")
+	}
+	for _, want := range []string{`name="at" value="grid"`, `name="set" value="ceremony"`, `name="page" value="2"`,
+		`<a class="cg-count" href="/g/abc1234567?view=favourites">38 of 60</a>`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks</a>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("grid lacks %q", want)
+		}
+	}
+	// A full list disables the unpressed hearts with a visible reason; no limit means no "of".
+	c := pickGrid(2)
+	c["tiles"] = []map[string]any{{"id": "a", "thumb": "/t", "name": "n", "href": "?photo=a", "picked": false, "full": true}}
+	delete(c, "limit")
+	delete(c, "page")
+	out = renderSection(t, "client_gallery_grid", c)
+	if !strings.Contains(out, `aria-pressed="false" disabled>Limit reached</button>`) || strings.Contains(out, " of ") || !strings.Contains(out, "38 chosen") || strings.Contains(out, `name="page"`) {
+		t.Errorf("full grid = %s", out)
+	}
+	// Read-only (sent or preview): no form, picked tiles keep a text mark.
+	c = pickGrid(2)
+	c["can_pick"] = false
+	out = renderSection(t, "client_gallery_grid", c)
+	if strings.Contains(out, "<form") || strings.Count(out, `class="cg-faved">In favourites`) != 1 {
+		t.Errorf("read-only grid = %s", out)
+	}
+	delete(c, "favourites_href")
+	if out := renderSection(t, "client_gallery_grid", c); strings.Contains(out, "cg-picks-bar") {
+		t.Error("preview grid has the picks bar")
+	}
+}
+
+// TestFileHeartAndNote checks the file page heart, the note field with its label and the read-only state (ISC-11).
+func TestFileHeartAndNote(t *testing.T) {
+	c := map[string]any{
+		"set_label": "A", "back_href": "?set=a", "src": "/s", "name": "n", "id": "m1", "set_key": "a", "can_pick": true,
+		"pick_action": "/p/client-gallery/pick/abc1234567", "note_action": "/p/client-gallery/note/abc1234567", "picked": true, "note": `a "quoted" <b>`,
+		"favourites_href": "/f", "send_href": "/s2", "picked_count": 1, "limit": 5,
+	}
+	out := renderSection(t, "client_gallery_photo", c)
+	for _, want := range []string{`name="at" value="file"`, `name="file" value="m1"`, `name="on" value="0" aria-pressed="true">Favourite</button>`,
+		`<label for="cg-note">Note</label>`, `id="cg-note" type="text" name="note" maxlength="500" value="a &#34;quoted&#34; &lt;b&gt;"`,
+		`action="/p/client-gallery/note/abc1234567"`, `>Save note</button>`, "cg-count"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("file page lacks %q in %s", want, out)
+		}
+	}
+	if strings.Contains(out, "<textarea") || strings.Contains(out, "<script") {
+		t.Error("banned markup")
+	}
+	c["picked"] = false
+	if out := renderSection(t, "client_gallery_photo", c); !strings.Contains(out, `name="on" value="1" aria-pressed="false">Favourite</button>`) {
+		t.Errorf("unpressed heart missing: %s", out)
+	}
+	c["full"] = true
+	if out := renderSection(t, "client_gallery_photo", c); !strings.Contains(out, `aria-pressed="false" disabled>Limit reached</button>`) {
+		t.Errorf("full heart missing: %s", out)
+	}
+	c["can_pick"], c["picked"] = false, true
+	out = renderSection(t, "client_gallery_photo", c)
+	if strings.Contains(out, "<form") || !strings.Contains(out, "In favourites") || !strings.Contains(out, "Note: a &#34;quoted&#34;") {
+		t.Errorf("read-only file page = %s", out)
+	}
+}
+
+// TestPicksSection renders the favourites and send views in their states (ISC-11, ISC-13, ISC-14).
+func TestPicksSection(t *testing.T) {
+	base := func() map[string]any {
+		return map[string]any{
+			"title": "Spring", "back_href": "/g/abc1234567", "count": 2, "message": "2 files chosen, 3 left in your package.",
+			"can_pick": true, "can_send": true, "pick_action": "/p/client-gallery/pick/abc1234567", "action": "/p/client-gallery/send/abc1234567",
+			"favourites_href": "/g/abc1234567?view=favourites", "send_href": "/g/abc1234567?view=send", "limit": 5, "left": 3,
+		}
+	}
+	// Send view with the form.
+	c := base()
+	c["view"] = "send"
+	out := renderSection(t, "client_gallery_picks", c)
+	for _, want := range []string{"<h1>Send your picks</h1>", `<p class="cg-count">2 of 5</p>`, `role="status">2 files chosen, 3 left`, `<form class="cg-send-form" method="post" action="/p/client-gallery/send/abc1234567">`,
+		`<label for="cg-message">Message</label>`, `name="message" maxlength="2000"`, ">Send my picks</button>", `href="/g/abc1234567?view=favourites">See your favourites`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("send view lacks %q in %s", want, out)
+		}
+	}
+	// Send view that cannot send: a disabled button, the reason in the status line, no form, no "of" without a limit.
+	c["can_send"], c["message"] = false, "Sent. Your 2 picks are in."
+	delete(c, "limit")
+	out = renderSection(t, "client_gallery_picks", c)
+	if strings.Contains(out, "<form") || !strings.Contains(out, "<button type=\"button\" disabled>Send my picks</button>") || !strings.Contains(out, "2 chosen") || strings.Contains(out, " of ") || !strings.Contains(out, "Sent. Your 2 picks are in.") {
+		t.Errorf("closed send view = %s", out)
+	}
+	// Favourites with tiles: pressed hearts that remove, the send link.
+	c = base()
+	c["view"] = "favourites"
+	c["tiles"] = []map[string]any{{"id": "m1", "set": "party", "thumb": "/t1", "name": "F1.jpg", "href": "/g/abc1234567?photo=m1&set=party", "picked": true}}
+	out = renderSection(t, "client_gallery_picks", c)
+	for _, want := range []string{"<h1>Your favourites</h1>", `src="/t1" alt="F1.jpg"`, `name="set" value="party"`, `name="at" value="favourites"`, `name="on" value="0" aria-pressed="true">Favourite</button>`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("favourites lacks %q in %s", want, out)
+		}
+	}
+	// Read-only favourites, empty favourites and the error notice.
+	c["can_pick"] = false
+	if out := renderSection(t, "client_gallery_picks", c); strings.Contains(out, "<form") || !strings.Contains(out, "cg-tile") {
+		t.Errorf("read-only favourites = %s", out)
+	}
+	delete(c, "tiles")
+	c["error"] = "These files cannot be shown right now."
+	if out := renderSection(t, "client_gallery_picks", c); !strings.Contains(out, "No favourites yet.") || !strings.Contains(out, `role="alert">These files`) {
+		t.Errorf("empty favourites = %s", out)
 	}
 }

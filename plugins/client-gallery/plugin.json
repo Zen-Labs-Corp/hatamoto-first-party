@@ -54,7 +54,7 @@
       "retention_months": { "type": "integer", "title": "Keep visitor data for (months after closing)", "description": "Visitor emails, picks, notes and logs are deleted this many months after a gallery closes.", "default": 12, "minimum": 1, "maximum": 120 },
       "reminder_days": { "type": "array", "title": "Closing reminders (days before)", "description": "Days before a gallery closes when the client and visitors who entered with an email get a reminder.", "items": { "type": "integer", "minimum": 1, "maximum": 60 }, "maxItems": 4, "default": [7, 1] },
       "downloads_per_day": { "type": "integer", "title": "ZIP downloads per visitor and day", "description": "Single files are not limited but are logged.", "default": 5, "minimum": 1, "maximum": 50 },
-      "owner_email": { "type": "string", "title": "Owner email", "description": "Where picks and gallery notices go, and the address printed in gallery emails. Leave empty to use the site admin email.", "default": "", "format": "email", "maxLength": 254 }
+      "owner_email": { "type": "string", "title": "Owner email", "description": "Where picks mails go, and the address printed in gallery emails. Empty: no picks mail to you; see the Picks panel.", "default": "", "format": "email", "maxLength": 254 }
     }
   }
 }

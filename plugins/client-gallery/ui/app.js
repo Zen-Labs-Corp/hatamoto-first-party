@@ -23,6 +23,11 @@ const STRINGS = {
   invite: "Send invite", inviteHint: "Comes with the delivery update",
   del: "Delete gallery", delArmed: "Confirm delete", delHint: "Click Confirm delete to remove this gallery and its sets.",
   deleted: "Gallery deleted.", back: "Back to list",
+  picks: "Picks", picksOf: "Picks:", noSend: "No picks sent yet.", visitor: "A visitor", notes: "Notes",
+  copyLabel: "Copy filter for your editing tool", copyFilter: "Copy filter", copyNames: "Copy file names",
+  csv: "CSV", reopen: "Reopen picks", reopenArmed: "Confirm reopen",
+  reopenHint: "Click Confirm reopen to let the client change the picks again.", reopened: "Picks are open again.",
+  copied: "Copied.", pressCopy: "Press Ctrl+C to copy.", namesLabel: "File names, one per line",
   footer: "Only private folders can be sets. Upload files in Media into a private folder first.",
 };
 
@@ -52,6 +57,24 @@ function closesLabel(date, today) {
 function picksLabel(n, limit) {
   if (n > 0) return `${n} ${STRINGS.sent}`;
   return limit === 0 ? "-" : STRINGS.noneYet;
+}
+
+// localDate shows an ISO timestamp as the viewer's local date (YYYY-MM-DD).
+function localDate(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+// sentLabel describes the latest send: who, how many, when and the client's message.
+function sentLabel(sent) {
+  if (!sent) return STRINGS.noSend;
+  const head = `${sent.by || STRINGS.visitor} ${STRINGS.sent} ${sent.count} ${sent.count === 1 ? "pick" : "picks"} on ${localDate(sent.at)}`;
+  return sent.message ? `${head}: "${sent.message}"` : `${head}.`;
+}
+
+// picksTitle is the heading of the picks panel.
+function picksTitle(g) {
+  return `${STRINGS.picksOf} ${g.title}`;
 }
 
 // moveSet returns a copy of list with item i moved by dir (-1 up, 1 down); out of range keeps the order.
@@ -136,6 +159,64 @@ function confirmButton(label, armedLabel, hint, act) {
 function show(panel) {
   $("#panel-list").hidden = panel !== "list";
   $("#panel-edit").hidden = panel !== "edit";
+  $("#panel-picks").hidden = panel !== "picks";
+}
+
+// copyText puts the text of a read-only field on the clipboard; without clipboard access it selects the text.
+async function copyText(input) {
+  try {
+    await navigator.clipboard.writeText(input.value);
+    say(STRINGS.copied);
+  } catch {
+    input.select();
+    say(STRINGS.pressCopy);
+  }
+}
+
+// openPicks loads and draws the picks a client sent for gallery id. The owner can read, copy and reopen; not change.
+async function openPicks(id) {
+  say("");
+  const g = await run(() => api("GET", `/admin/galleries/${id}/picks`));
+  if (!g) return;
+  show("picks");
+  const panel = $("#panel-picks");
+  panel.replaceChildren(
+    el("h2", { textContent: picksTitle(g) }),
+    button(STRINGS.back, () => { say(""); openList(); }),
+    el("p", { textContent: sentLabel(g.sent) }));
+  if (!g.sent) return;
+  const filter = el("input", { id: "p-filter", className: "copy", readOnly: true, value: g.filter || "", ariaLabel: STRINGS.copyLabel });
+  filter.addEventListener("click", () => filter.select());
+  const names = el("textarea", { id: "p-names", readOnly: true, rows: 6, value: g.names || "", ariaLabel: STRINGS.namesLabel });
+  const out = el("pre", { id: "p-csv", hidden: true });
+  const actions = el("div", { className: "row" },
+    button(STRINGS.copyFilter, () => copyText(filter)),
+    button(STRINGS.copyNames, () => copyText(names)),
+    button(STRINGS.csv, () => downloadCSV(id, out)));
+  if (!g.picks_open) {
+    actions.append(confirmButton(STRINGS.reopen, STRINGS.reopenArmed, STRINGS.reopenHint, async () => {
+      if (await run(() => api("POST", `/admin/galleries/${id}/picks/reopen`, {}))) { await openPicks(id); say(STRINGS.reopened); }
+    }));
+  }
+  panel.append(field(STRINGS.copyLabel, filter), actions, field(STRINGS.namesLabel, names), out);
+  if ((g.notes || []).length) {
+    const ul = el("ul", { className: "notes" });
+    for (const n of g.notes) ul.append(el("li", { textContent: `${n.name}: ${n.body}` }));
+    panel.append(el("div", { className: "field" }, el("span", { className: "label", textContent: STRINGS.notes }), ul));
+  }
+}
+
+// downloadCSV saves the picks CSV through the host; without a download bridge it shows the text.
+async function downloadCSV(id, out) {
+  const path = `/admin/galleries/${id}/picks.csv`;
+  if (typeof hatamoto.download === "function") {
+    await run(() => hatamoto.download({ path }));
+    return;
+  }
+  const res = await run(() => hatamoto.route("GET", path, null));
+  if (!res) return;
+  out.textContent = res.body || "";
+  out.hidden = false;
 }
 
 // openList loads and draws the gallery list.
@@ -153,7 +234,8 @@ async function openList() {
       el("td", { textContent: statusLabel(g.status) }),
       el("td", { textContent: closesLabel(g.closes_on, state.today) }),
       el("td", { textContent: picksLabel(g.picks_in, g.pick_limit) }),
-      el("td", { textContent: `${g.downloads} ${STRINGS.zips}` }));
+      el("td", { textContent: `${g.downloads} ${STRINGS.zips}` }),
+      el("td", {}, button(STRINGS.picks, (e) => { e.stopPropagation(); openPicks(g.id); })));
     tr.addEventListener("click", () => openEdit(g.id));
     rows.append(tr);
   }
@@ -302,11 +384,12 @@ function drawEdit(g) {
   const months = monthsSelect();
   const closes = el("input", { id: "f-closes", type: "date", value: g.closes_on || "" });
   months.addEventListener("change", () => { closes.value = closesFromMonths(new Date().toISOString().slice(0, 10), Number(months.value)); });
-  const address = el("input", { id: "f-address", className: "copy", readOnly: true, hidden: true, "aria-label": "Gallery address" });
+  const address = el("input", { id: "f-address", className: "copy", readOnly: true, hidden: true, ariaLabel: "Gallery address" });
   address.addEventListener("click", () => address.select());
   const invite = button(STRINGS.invite, () => {}, { disabled: true, title: STRINGS.inviteHint });
   const buttons = el("div", { className: "row" }, button(STRINGS.saveBtn, save, { className: "primary" }), invite);
   if (state.editing !== null) {
+    buttons.append(button(STRINGS.picks, () => openPicks(state.editing)));
     buttons.append(confirmButton(STRINGS.del, STRINGS.delArmed, STRINGS.delHint, async () => {
       if (await run(() => api("POST", `/admin/galleries/${state.editing}/delete`, {}))) { await openList(); say(STRINGS.deleted); }
     }));
@@ -342,5 +425,5 @@ const started = typeof hatamoto === "undefined" ? Promise.resolve() : hatamoto.r
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress };
+  module.exports = { closesLabel, picksLabel, moveSet, closesFromMonths, statusLabel, started, previewAddress, sentLabel, picksTitle };
 }
