@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
-	"encoding/json"
 	"math"
 	"net/http"
 	"strings"
@@ -69,6 +68,23 @@ type csvOrder struct {
 	AddressCheck bool      `json:"address_check"`
 }
 
+// csvRecord is one order as a CSV record.
+func csvRecord(prefix string, r csvOrder) []string {
+	check := "no"
+	if r.AddressCheck {
+		check = "yes"
+	}
+	return []string{
+		csvCell(orderRef(prefix, r.Number)), r.Created.UTC().Format(time.RFC3339), csvCell(r.Status), csvCell(r.Method),
+		csvCell(r.Name), csvCell(r.Email), csvCell(r.Phone),
+		csvCell(r.Line1), csvCell(r.Line2), csvCell(r.City), csvCell(r.State), csvCell(r.Postal), csvCell(r.Country),
+		csvCell(r.Items),
+		cartmath.Decimal(r.Subtotal, r.Currency), cartmath.Decimal(r.Discount, r.Currency), cartmath.Decimal(r.Delivery, r.Currency), cartmath.Decimal(r.Tax, r.Currency),
+		cartmath.Decimal(r.Total, r.Currency), cartmath.Decimal(r.Refunded, r.Currency), csvCell(r.Currency),
+		csvCell(r.Note), csvCell(r.Region), check,
+	}
+}
+
 // ordersCSV renders the BOM, the header and the rows. It reports false when
 // the file would pass maxBytes. Text cells go through csvCell; money is
 // written with the order's currency exponent.
@@ -80,19 +96,7 @@ func ordersCSV(prefix string, rows []csvOrder, maxBytes int) (string, bool, erro
 		return "", false, err
 	}
 	for _, r := range rows {
-		check := "no"
-		if r.AddressCheck {
-			check = "yes"
-		}
-		rec := []string{
-			csvCell(orderRef(prefix, r.Number)), r.Created.UTC().Format(time.RFC3339), csvCell(r.Status), csvCell(r.Method),
-			csvCell(r.Name), csvCell(r.Email), csvCell(r.Phone),
-			csvCell(r.Line1), csvCell(r.Line2), csvCell(r.City), csvCell(r.State), csvCell(r.Postal), csvCell(r.Country),
-			csvCell(r.Items),
-			cartmath.Decimal(r.Subtotal, r.Currency), cartmath.Decimal(r.Discount, r.Currency), cartmath.Decimal(r.Delivery, r.Currency), cartmath.Decimal(r.Tax, r.Currency),
-			cartmath.Decimal(r.Total, r.Currency), cartmath.Decimal(r.Refunded, r.Currency), csvCell(r.Currency),
-			csvCell(r.Note), csvCell(r.Region), check,
-		}
+		rec := csvRecord(prefix, r)
 		if err := w.Write(rec); err != nil {
 			return "", false, err
 		}
@@ -125,6 +129,12 @@ const sqlOrdersCSV = csvSelectSQL + ` AND o.number IS NOT NULL` + csvTailSQL
 
 const csvBatchText = "500"
 
+const (
+	// csvStartBytes is the first size of the export buffer.
+	csvStartBytes = 64 << 10
+	tooManyOrders = "Too many orders for one file."
+)
+
 // serveOrdersCSV answers GET /admin/orders.csv (owner) as a file the download
 // bridge can save. A list that does not fit is refused with 413, as a cut file
 // would look complete.
@@ -132,33 +142,53 @@ func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ownerOnly(r.User) {
 		return forbidden()
 	}
-	var rows []csvOrder
-	for len(rows) <= maxCSVRows {
-		var after int64
-		if len(rows) > 0 {
-			after = rows[len(rows)-1].ID
-		}
-		var batch []csvOrder
-		if err := dbJSON(sqlOrdersCSV, &batch, after); err != nil {
-			return unavailable()
-		}
-		rows = append(rows, batch...)
-		if len(batch) < csvBatch {
-			break
-		}
-	}
-	if len(rows) > maxCSVRows {
-		return csvTooLarge()
-	}
+	freeInstanceMemory()
 	f, err := readFlow()
 	if err != nil {
 		return unavailable()
 	}
-	body, _, err := ordersCSV(f.OrderPrefix, rows, noLimit)
-	if err != nil {
+	// Each batch is written into the file and dropped, so the export holds the
+	// file and one batch, never the whole list.
+	var b strings.Builder
+	b.Grow(csvStartBytes)
+	b.WriteString(csvBOM)
+	w := csv.NewWriter(&b)
+	if err := w.Write(csvHeader); err != nil {
 		return unavailable()
 	}
-	return csvAnswer("orders.csv", body, "Too many orders for one file.")
+	w.Flush()
+	encoded := 2 + jsonEscapedLen(b.String())
+	var after int64
+	rows := 0
+	for {
+		var batch []csvOrder
+		if err := dbJSON(sqlOrdersCSV, &batch, after); err != nil {
+			return unavailable()
+		}
+		start := b.Len()
+		for _, o := range batch {
+			if err := w.Write(csvRecord(f.OrderPrefix, o)); err != nil {
+				return unavailable()
+			}
+		}
+		w.Flush()
+		if err := w.Error(); err != nil {
+			return unavailable()
+		}
+		rows += len(batch)
+		encoded += jsonEscapedLen(b.String()[start:]) // a batch ends on a record, never inside a rune
+		switch {
+		case rows > maxCSVRows:
+			return csvTooLarge()
+		case encoded > maxAnswerBytes:
+			return failReply(http.StatusRequestEntityTooLarge, tooManyOrders)
+		}
+		if len(batch) < csvBatch {
+			break
+		}
+		after = batch[len(batch)-1].ID
+	}
+	return csvAnswer("orders.csv", b.String(), tooManyOrders)
 }
 
 // maxAnswerBytes is the largest JSON-encoded body a CSV answer may have: the 4 MiB
@@ -168,7 +198,7 @@ const maxAnswerBytes = 4<<20 - 64<<10
 // csvAnswer is a CSV download answer, or a 413 with the text tooBig when the
 // JSON-encoded body would not fit. A file is never cut short.
 func csvAnswer(filename, body, tooBig string) sdk.HTTPResponse {
-	if enc, err := json.Marshal(body); err != nil || len(enc) > maxAnswerBytes {
+	if 2+jsonEscapedLen(body) > maxAnswerBytes {
 		return failReply(http.StatusRequestEntityTooLarge, tooBig)
 	}
 	return sdk.HTTPResponse{Status: http.StatusOK, Body: body, Headers: map[string]string{

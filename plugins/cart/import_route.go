@@ -68,9 +68,15 @@ func listProductSlugs() (map[string]string, error) {
 		if cursor != "" {
 			args["cursor"] = cursor
 		}
+		// Only the id and slug are needed: decoding whole entries (attributes,
+		// terms) for every product cost the dry run most of its memory.
 		var res struct {
-			Items      []entry `json:"items"`
-			NextCursor string  `json:"next_cursor"`
+			Items []struct {
+				ID         string `json:"id"`
+				SchemaSlug string `json:"schema_slug"`
+				Slug       string `json:"slug"`
+			} `json:"items"`
+			NextCursor string `json:"next_cursor"`
 		}
 		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
 			return nil, err
@@ -196,6 +202,7 @@ func listFailed(err error) sdk.HTTPResponse {
 }
 
 func importDry(in importPart, cur string) sdk.HTTPResponse {
+	freeInstanceMemory()
 	ps, skips := mapImport(in.Source, in.Header, in.Rows, in.Lines, cur)
 	existing, err := listProductSlugs()
 	if err != nil {
