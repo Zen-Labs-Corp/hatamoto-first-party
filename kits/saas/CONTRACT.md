@@ -120,6 +120,7 @@ Personal data. Every form keeps what it lists for 90 days with the visitor's IP 
 | `goal` | to prepare what to show in the demo | 90 days, IP off |
 | `message` | to answer the question asked | 90 days, IP off |
 | `source` | to know which page led to the demo request | 90 days, IP off |
+| `product_news` | to record that the visitor asked for product email (`waitlist`, `demo`); the email provider keeps its own opt-in record | 90 days, IP off |
 
 ## 6. Pricing
 
@@ -137,7 +138,7 @@ The kit uses core's `pricing` section. Every key below is a core property name; 
 | `tiers` | array of tiers | core | |
 | `name` | string | core | tier name |
 | `description` | string | core | tier description |
-| `price` | string | core | empty means custom; also the price inside `prices` |
+| `price` | number | core | a tier without `price` shows "Custom"; inside `prices`, an absent `price` falls back to the tier `price`; an empty string shows a blank amount, not "Custom" |
 | `currency` | string | core | a symbol |
 | `billingPeriod` | string | core | label used when `periods` is absent |
 | `prices` | array of `{period, price, note}` | core | one entry per period, inside a tier |
@@ -163,7 +164,7 @@ Kit data:
 |---|---|---|---|
 | period 1 | `month`, "Monthly" | saas-kit | selected on load |
 | period 2 | `year`, "Yearly", saving "2 months free" | saas-kit | |
-| plan names | Starter, Growth, Scale | saas-kit | the kit page shows names without amounts; the seed holds prices |
+| plan names | Starter, Growth, Scale | saas-kit | the kit page shows names without `price` or `prices`, so every plan shows "Custom" and the period switch has nothing to switch; the seed holds the prices |
 | `matrix.heading` | "Compare plans" | saas-kit | |
 | `values` | one entry per tier: text, `yes` or `no` | saas-kit | |
 
@@ -174,7 +175,7 @@ Kit data:
 | `settings.feed` | `true` on `update` | saas-kit | needs `archive_path` |
 | RSS | `/changelog/feed.xml` | core | |
 | Atom | `/changelog/atom.xml` | core | |
-| feed title | "<site name>: Changelog" | core | |
+| feed title | "<site name>: Changelogs" | core | core pluralises the type name | |
 | alternate links | on the archive and on entries | core | core prints them |
 | footer item | "Changelog RSS" `/changelog/feed.xml` | saas-kit | |
 
