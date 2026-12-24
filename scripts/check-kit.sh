@@ -3,7 +3,7 @@
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
 # optional <slug>.settings.json, a kit's own contract/<slug>.json, kits/courses: the members course contract), block types, repeated page titles, page and menu
-# targets (a public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# targets (a listed public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -113,6 +113,9 @@ anchor_plugins=$({ [ ! -f scripts/kit-anchor-plugins.txt ] || awk '!/^#/ && NF =
 
 # a JSON array of "<plugin> <section>" that render without render.page (scripts/kit-free-sections.txt)
 free_sections=$({ [ ! -f scripts/kit-free-sections.txt ] || awk '!/^#/ && NF == 2 {print $1 " " $2}' scripts/kit-free-sections.txt; } | jq -R . | jq -cs .)
+
+# a JSON array of "<plugin> <path>" public GET routes a kit may link to (scripts/kit-public-routes.txt)
+public_routes=$({ [ ! -f scripts/kit-public-routes.txt ] || awk '!/^#/ && NF == 2 {print $1 " " $2}' scripts/kit-public-routes.txt; } | jq -R . | jq -cs .)
 
 # a JSON array of {p, s, f}: free sections ('<p> <s>' in scripts/kit-free-sections.txt) and planned
 # sections (scripts/kit-planned-sections.txt, f is the file) of the kit's repo
@@ -374,14 +377,15 @@ probs=$(jq -r '
 report comments "$probs" "comment settings in range"
 
 # 8. menu targets: a kit page, a kit plugin page path or a path prefix of one,
-#    a public GET route without {params} of a kit plugin (/p/<plugin><path>),
+#    a listed public GET route without {params} of a kit plugin (scripts/kit-public-routes.txt, /p/<plugin><path>),
 #    a kit content type archive, the RSS/Atom feed (<archive>/feed.xml, /atom.xml) of a kit content type with
 #    settings.feed true, or a path core serves itself; on a url starting with /
 #    a #fragment is ignored (it points into the page), so /#x is the homepage
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
-  paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" --arg p "$p" '. + ($m[0].page_paths // [])
-    + [$m[0].routes[]? | objects | select(.method == "GET" and .public == true and ((.path // "") | type == "string") and (.path | contains("{") | not)) | "/p/" + $p + .path]' <<<"$paths")
+  paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" --arg p "$p" --argjson ok "$public_routes" '. + ($m[0].page_paths // [])
+    + [$m[0].routes[]? | objects | select(.method == "GET" and .public == true and (.path | type == "string") and (.path | startswith("/")) and (.path | contains("{") | not))
+       | select(($p + " " + .path) as $r | $ok | index($r)) | "/p/" + $p + .path]' <<<"$paths")
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
@@ -390,11 +394,11 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
   | ($u0 | if type == "string" then (if startswith("/") then sub("#.*$"; "") else . end) else tostring end) as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-  | "menu \($m): \($u0) is no kit page, plugin page path, public plugin route or prefix, content type archive, feed or core path"' "$k")
-report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a public plugin route, a content type archive, a feed or a core path"
+  | "menu \($m): \($u0) is no kit page, plugin page path, listed public plugin route or prefix, content type archive, feed or core path"' "$k")
+report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a listed public plugin route, a content type archive, a feed or a core path"
 
 # 8b. forms: a form a page names ([form slug="x"] in a block prop, or a contact_form block
-#     form_slug) is one of the kit forms[], and a form success_redirect_url is a path step 8 accepts (a public plugin route too)
+#     form_slug) is one of the kit forms[], and a form success_redirect_url is a path step 8 accepts (a listed public plugin route too)
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
   known_paths($core) as $pages
   | [.forms[]? | objects | .slug? | strings] as $fs
@@ -408,7 +412,7 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
       | sub("[?#].*$"; "") as $u
       | select(($pages | index($u)) == null and ($paths | index($u)) == null
                and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-      | "form \($f): success_redirect_url \($u0) is no kit page, plugin page path or prefix, content type archive, feed or core path"))' "$k")
+      | "form \($f): success_redirect_url \($u0) is no kit page, plugin page path, listed public plugin route or prefix, content type archive, feed or core path"))' "$k")
 report forms "$probs" "every form a page names is a kit form; every success redirect is a kit path"
 
 # 9. grants: care permissions are the owner's own ticks, never in a grant list
