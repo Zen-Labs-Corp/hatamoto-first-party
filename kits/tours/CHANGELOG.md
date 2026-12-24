@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
 
 The kit now installs event-tickets 0.7.3 or later, which caps the unpaid bookings one visitor connection and one
 network can hold (2 bookings and 8 places, 6 and 24 by default) when you tick its new `client.key` permission. The
