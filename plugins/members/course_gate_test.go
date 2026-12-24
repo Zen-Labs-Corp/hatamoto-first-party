@@ -36,13 +36,18 @@ func courseGateHost(t *testing.T, cfg string) (*fakeHost, *model) {
 	useClock(t, t0)
 	h.kv[coursesOnKey] = "1"
 	h.entities = []map[string]any{{"id": "les1", "parent_id": "c1"}}
-	h.db[sqlCourseByEntity] = func(a []any) (string, int64, error) {
+	h.db[sqlCoursePrice] = func(a []any) (string, int64, error) {
 		if a[0] != "c1" {
 			return "null", 0, nil
 		}
-		return `{"key":"basics","title":"Basics","lessons":3,"previews":1}`, 0, nil
+		return gateCourseRow(`{"id":7,"amount":0,"currency":"EUR","open":true}`), 0, nil
 	}
 	return h, m
+}
+
+// gateCourseRow is the course price row of course c1 with the given open offer.
+func gateCourseRow(offer string) string {
+	return `{"id":4,"entity_id":"c1","key":"basics","title":"Basics","open":true,"lessons":3,"previews":1,"offer":` + offer + `,"enrolled":false}`
 }
 
 func lessonGate(cookie string) sdk.AccessGateValue {
@@ -78,7 +83,7 @@ func TestCourseGateAnswer(t *testing.T) {
 				t.Fatalf("plans %+v", got.Plans)
 			}
 			p := got.Plans[0]
-			if p.ID != "course-basics" || p.Name != "Basics" || p.Summary != "" || !p.Free || p.Recommended ||
+			if p.ID != "course-basics" || p.Name != "Basics" || p.Summary != "Free" || !p.Free || p.Recommended ||
 				strings.Join(p.Features, "|") != "3 lessons|1 free preview" {
 				t.Fatalf("plan %+v", p)
 			}
@@ -90,6 +95,31 @@ func TestCourseGateAnswer(t *testing.T) {
 			}
 			assertCourseGateReadOnly(t, h)
 			assertNoSecrets(t, h.logs, cookie)
+		})
+	}
+}
+
+func TestCourseGateSummary(t *testing.T) {
+	synced := `{"id":7,"amount":8900,"currency":"EUR","open":true,"stripe_price_id":"price_1","price_amount":8900,"price_currency":"EUR"}`
+	keys := `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	for name, c := range map[string]struct{ cfg, offer, want string }{
+		"paid and ready":    {keys, synced, "EUR 89"},
+		"paid, half a euro": {keys, strings.Replace(strings.Replace(synced, "8900", "8950", 1), `"price_amount":8900`, `"price_amount":8950`, 1), "EUR 89.50"},
+		"free":              {`{}`, `{"id":7,"amount":0,"currency":"EUR","open":true}`, "Free"},
+		"paid without keys": {`{}`, synced, "Enrolment opens soon"},
+		"paid, unsynced":    {keys, `{"id":7,"amount":8900,"currency":"EUR","open":true}`, "Enrolment opens soon"},
+		"no offer":          {keys, `null`, "Enrolment opens soon"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := courseGateHost(t, c.cfg)
+			h.db[sqlCoursePrice] = func([]any) (string, int64, error) { return gateCourseRow(c.offer), 0, nil }
+			got := askGate(t, h, lessonGate(""))
+			if err := coreAcceptsGate(got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Plans) != 1 || got.Plans[0].Summary != c.want || !got.Plans[0].Free {
+				t.Fatalf("plans %+v", got.Plans)
+			}
 		})
 	}
 }
@@ -107,10 +137,10 @@ func TestCourseGateFallsBackToTheOldGate(t *testing.T) {
 		"database error": func(h *fakeHost, in *sdk.AccessGateValue) { h.hostErr[sdk.FnDBQuery] = errors.New("down") },
 		"kv error":       func(h *fakeHost, in *sdk.AccessGateValue) { h.hostErr[sdk.FnKVGet] = errors.New("down") },
 		"panic": func(h *fakeHost, in *sdk.AccessGateValue) {
-			h.db[sqlCourseByEntity] = func([]any) (string, int64, error) { panic("boom") }
+			h.db[sqlCoursePrice] = func([]any) (string, int64, error) { panic("boom") }
 		},
 		"unusable course": func(h *fakeHost, in *sdk.AccessGateValue) {
-			h.db[sqlCourseByEntity] = func([]any) (string, int64, error) { return `{"key":"b","title":"","lessons":1,"previews":0}`, 0, nil }
+			h.db[sqlCoursePrice] = func([]any) (string, int64, error) { return `{"key":"b","title":"","lessons":1,"previews":0}`, 0, nil }
 		},
 	}
 	for name, mod := range cases {
@@ -152,16 +182,16 @@ func TestCourseGateSection(t *testing.T) {
 	page := map[string]any{"Path": "/courses/c/l"}
 	course := map[string]any{
 		"level": "tiers", "tiers": []any{"enrolled"}, "signup_action": "/p/members/enrol",
-		"plans": []any{map[string]any{"id": "course-basics", "name": "Basics", "features": []any{"3 lessons", "1 free preview"}}},
+		"plans": []any{map[string]any{"id": "course-basics", "name": "Basics", "summary": "EUR 89", "features": []any{"3 lessons", "1 free preview"}}},
 	}
 	out := renderData(t, "members_gate", map[string]any{"Content": course, "Page": page})
 	noScript(t, out)
-	for _, w := range []string{`class="hm-crs-gate"`, "This lesson is part of Basics.", "3 lessons. 1 free preview. ", `href="/signin?from=%2fcourses%2fc%2fl"`} {
+	for _, w := range []string{`class="hm-crs-gate"`, "This lesson is part of Basics.", "3 lessons. 1 free preview. EUR 89", `class="hm-crs-btn"`, `href="/enrol?course=basics"`, ">Enrol now</a>", `href="/signin?from=%2fcourses%2fc%2fl"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("missing %q in %s", w, out)
 		}
 	}
-	for _, w := range []string{"See plans", "Join free", "Enrol now", "paying subscribers", "no value"} {
+	for _, w := range []string{"See plans", "Join free", "paying subscribers", "no value"} {
 		if strings.Contains(out, w) {
 			t.Errorf("unexpected %q in %s", w, out)
 		}
