@@ -1,8 +1,8 @@
 {
   "name": "members",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "sdk": "^0.33",
-  "description": "Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, posts sent as email, member import and a growth dashboard.",
+  "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
     "db",
     "kv",
@@ -230,6 +230,17 @@
         "default": "dry",
         "title": "Match paid members in Stripe during the dry run",
         "description": "Read only: the import never changes anything in Stripe."
+      },
+      "courses_enabled": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "on",
+          "off"
+        ],
+        "default": "auto",
+        "title": "Courses",
+        "description": "Auto turns courses on once the site has a published course. On or Off overrides it."
       }
     }
   },
@@ -239,6 +250,18 @@
       "name": "access_options",
       "label": "Access options",
       "kind": "items"
+    },
+    {
+      "name": "courses",
+      "label": "Courses",
+      "kind": "items",
+      "params": [
+        {
+          "name": "course",
+          "label": "Course",
+          "type": "text"
+        }
+      ]
     }
   ],
   "allowed_hosts": [
@@ -267,7 +290,11 @@
     "/subscribe",
     "/signin",
     "/welcome",
-    "/account"
+    "/account",
+    "/enrol"
+  ],
+  "page_path_prefixes": [
+    "/courses/"
   ],
   "page_query": [
     "from",
@@ -276,7 +303,8 @@
     "e",
     "t",
     "session_id",
-    "claim"
+    "claim",
+    "course"
   ],
   "ui": {
     "title": "Members",
@@ -561,6 +589,46 @@
     {
       "method": "POST",
       "path": "/admin/members/{id}/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/courses",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/courses/students",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/enrol",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/courses/enrolments/{id}/revoke",
+      "roles": [
+        "owner",
+        "editor"
+      ]
     }
   ],
   "cron": [

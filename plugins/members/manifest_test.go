@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.6" {
+	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.7" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -88,8 +88,11 @@ func TestManifestPermissions(t *testing.T) {
 	if !m.AccessProvider {
 		t.Fatal("access_provider is not true")
 	}
-	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "access_options" || m.BuilderSources[0].Kind != sdk.BuilderSourceItems {
+	if len(m.BuilderSources) != 2 || m.BuilderSources[0].Name != "access_options" || m.BuilderSources[0].Kind != sdk.BuilderSourceItems {
 		t.Fatalf("builder sources %+v", m.BuilderSources)
+	}
+	if c := m.BuilderSources[1]; c.Name != "courses" || c.Kind != sdk.BuilderSourceItems || len(c.Params) != 1 || c.Params[0].Name != "course" {
+		t.Fatalf("courses source %+v", c)
 	}
 	hosts := []string{"api.stripe.com", "api.postmarkapp.com", "api.mailgun.net", "api.eu.mailgun.net"}
 	for _, prefix := range []string{"email", "sns"} {
@@ -154,11 +157,14 @@ func TestManifestRoles(t *testing.T) {
 
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
-	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
+	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account", "/enrol"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim", "course"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
+	}
+	if !slices.Equal(m.PagePathPrefixes, []string{"/courses/"}) {
+		t.Fatalf("page_path_prefixes %v", m.PagePathPrefixes)
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
 		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" {
@@ -231,6 +237,9 @@ var contractRoutes = []string{
 	"POST /admin/import/chunk", "POST /admin/import/dry-run", "GET /admin/import/dry-run.csv",
 	"POST /admin/import/commit", "GET /admin/import/runs",
 	"GET /admin/insights", "GET /admin/insights/posts", "GET /admin/insights/sources",
+	// courses, 0.1.7
+	"GET /admin/courses", "POST /admin/courses/{id}", "GET /admin/courses/students",
+	"POST /admin/courses/enrol", "POST /admin/courses/enrolments/{id}/revoke",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {
@@ -341,5 +350,25 @@ func TestManifestPaid(t *testing.T) {
 	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions %v", m.Permissions)
+	}
+}
+
+func TestManifestCoursesSetting(t *testing.T) {
+	m := loadManifest(t)
+	var schema struct {
+		Properties map[string]struct {
+			Enum    []string        `json:"enum"`
+			Default json.RawMessage `json:"default"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(m.SettingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	p, ok := schema.Properties["courses_enabled"]
+	if !ok || !slices.Equal(p.Enum, []string{"auto", "on", "off"}) || string(p.Default) != `"auto"` {
+		t.Fatalf("courses_enabled %+v (declared %v)", p, ok)
+	}
+	if slices.Contains(m.Permissions, "entities.filter") {
+		t.Error("entities.filter belongs to a later release")
 	}
 }
