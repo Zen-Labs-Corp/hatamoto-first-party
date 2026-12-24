@@ -1,0 +1,233 @@
+[
+  {
+    "slug": "waitlist",
+    "name": "Waitlist",
+    "fields": [
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Work email",
+        "name": "email",
+        "required": true,
+        "position": 0
+      },
+      {
+        "id": "role",
+        "type": "select",
+        "label": "I am a",
+        "name": "role",
+        "required": false,
+        "options": [
+          {
+            "label": "Freelancer",
+            "value": "Freelancer"
+          },
+          {
+            "label": "Founder",
+            "value": "Founder"
+          },
+          {
+            "label": "Finance team",
+            "value": "Finance team"
+          },
+          {
+            "label": "Developer",
+            "value": "Developer"
+          },
+          {
+            "label": "Other",
+            "value": "Other"
+          }
+        ],
+        "position": 1
+      },
+      {
+        "id": "product_news",
+        "type": "consent",
+        "label": "Also send me the monthly product letter",
+        "name": "product_news",
+        "required": false,
+        "link": "/privacy",
+        "position": 2
+      }
+    ],
+    "settings": {
+      "submit_button_text": "Join the waitlist",
+      "success_redirect_url": "/waitlist-thanks",
+      "confirmation_email": false,
+      "store_submissions": true,
+      "retention_days": 90,
+      "no_ip": true,
+      "rate_limit_per_hour": 5
+    }
+  },
+  {
+    "slug": "demo",
+    "name": "Book a demo",
+    "fields": [
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 0
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Work email",
+        "name": "email",
+        "required": true,
+        "position": 1
+      },
+      {
+        "id": "company",
+        "type": "text",
+        "label": "Company",
+        "name": "company",
+        "required": true,
+        "position": 2
+      },
+      {
+        "id": "team_size",
+        "type": "select",
+        "label": "Team size",
+        "name": "team_size",
+        "required": true,
+        "options": [
+          {
+            "label": "1-10",
+            "value": "1-10"
+          },
+          {
+            "label": "11-50",
+            "value": "11-50"
+          },
+          {
+            "label": "51-200",
+            "value": "51-200"
+          },
+          {
+            "label": "201-1000",
+            "value": "201-1000"
+          },
+          {
+            "label": "1000+",
+            "value": "1000+"
+          }
+        ],
+        "position": 3
+      },
+      {
+        "id": "goal",
+        "type": "textarea",
+        "label": "What should we look at?",
+        "name": "goal",
+        "required": false,
+        "validation": {
+          "max_length": 1000
+        },
+        "position": 4
+      },
+      {
+        "id": "product_news",
+        "type": "consent",
+        "label": "Send me product news",
+        "name": "product_news",
+        "required": false,
+        "link": "/privacy",
+        "position": 5
+      },
+      {
+        "id": "source",
+        "type": "hidden",
+        "label": "Source",
+        "name": "source",
+        "required": false,
+        "hidden": {
+          "source": "referrer"
+        },
+        "position": 6
+      }
+    ],
+    "settings": {
+      "submit_button_text": "Pick a time",
+      "success_redirect_url": "/demo-schedule",
+      "notify_subject": "Demo request: {{company}}",
+      "notify_reply_to": "email",
+      "store_submissions": true,
+      "retention_days": 90,
+      "no_ip": true,
+      "rate_limit_per_hour": 5
+    }
+  },
+  {
+    "slug": "contact",
+    "name": "Contact",
+    "fields": [
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 0
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 1
+      },
+      {
+        "id": "topic",
+        "type": "select",
+        "label": "Topic",
+        "name": "topic",
+        "required": true,
+        "options": [
+          {
+            "label": "Sales",
+            "value": "Sales"
+          },
+          {
+            "label": "Support",
+            "value": "Support"
+          },
+          {
+            "label": "Partnerships",
+            "value": "Partnerships"
+          },
+          {
+            "label": "Press",
+            "value": "Press"
+          }
+        ],
+        "position": 2
+      },
+      {
+        "id": "message",
+        "type": "textarea",
+        "label": "Message",
+        "name": "message",
+        "required": true,
+        "validation": {
+          "max_length": 2000
+        },
+        "position": 3
+      }
+    ],
+    "settings": {
+      "submit_button_text": "Send",
+      "success_message": "Thanks, we will reply within one working day.",
+      "notify_reply_to": "email",
+      "store_submissions": true,
+      "retention_days": 90,
+      "no_ip": true,
+      "rate_limit_per_hour": 5
+    }
+  }
+]

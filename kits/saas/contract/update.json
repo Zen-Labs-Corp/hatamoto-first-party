@@ -1,0 +1,67 @@
+{
+  "slug": "update",
+  "name": "Changelog",
+  "settings": {
+    "url_pattern": "/changelog/{slug}",
+    "archive_path": "/changelog",
+    "archive_title": "Changelog",
+    "archive_crumb_label": "Changelog",
+    "feed": true,
+    "schema_org_type": "Article"
+  },
+  "schema": {
+    "type": "object",
+    "title": "Update",
+    "description": "One product update. The publish date is the changelog date.",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "title": "Summary",
+        "maxLength": 280,
+        "x-hm-field": "plaintext"
+      },
+      "kinds": {
+        "type": "array",
+        "title": "Kinds",
+        "items": {
+          "type": "string",
+          "enum": [
+            "new",
+            "improved",
+            "fixed"
+          ]
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "version": {
+        "type": "string",
+        "title": "Version",
+        "maxLength": 20,
+        "x-hm-field": "plaintext"
+      },
+      "image": {
+        "type": "string",
+        "title": "Image",
+        "x-hm-field": "image"
+      },
+      "feature": {
+        "type": "string",
+        "title": "Feature",
+        "description": "Slug of a feature entry, for example invoices",
+        "maxLength": 80,
+        "x-hm-field": "plaintext"
+      }
+    },
+    "required": [
+      "summary"
+    ],
+    "x-hm-order": [
+      "summary",
+      "kinds",
+      "version",
+      "image",
+      "feature"
+    ]
+  }
+}
