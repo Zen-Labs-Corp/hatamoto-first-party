@@ -23,6 +23,20 @@ const sqlStockMany = `SELECT COALESCE(jsonb_object_agg(product_id, m), '{}'::jso
   SELECT product_id, jsonb_object_agg(variant_key, CASE WHEN tracked THEN on_hand - reserved ELSE -1 END) AS m FROM stock
   WHERE product_id IN (SELECT jsonb_array_elements_text($1::jsonb)) GROUP BY product_id) s`
 
+// sqlStockVersion names the state of the whole stock table in one text: any
+// stock write changes a count, a sum or the newest updated_at (every writer
+// sets it; nothing deletes stock rows). Views that read stock key their cache
+// on it.
+const sqlStockVersion = `SELECT to_jsonb(concat_ws(':', count(*), COALESCE(sum(on_hand), 0), COALESCE(sum(reserved), 0),
+  count(*) FILTER (WHERE tracked), COALESCE(max(updated_at)::text, ''))) FROM stock`
+
+// stockVersion reads sqlStockVersion.
+func stockVersion() (string, error) {
+	var v string
+	err := dbJSON(sqlStockVersion, &v)
+	return v, err
+}
+
 // listQuery narrows listProducts to one term.
 type listQuery struct{ TermKind, TermSlug string }
 

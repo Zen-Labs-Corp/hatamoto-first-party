@@ -289,3 +289,33 @@ func TestMembersVersionPG(t *testing.T) {
 		t.Fatalf("a stale mark kept version %v", third)
 	}
 }
+
+func TestStockVersionPG(t *testing.T) {
+	e := openPG(t)
+	version := func() string {
+		t.Helper()
+		v, err := stockVersion()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	empty := version()
+	if version() != empty {
+		t.Fatal("no write changed the version")
+	}
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at) VALUES ('pv', '', 5, 0, now())`)
+	inserted := version()
+	if inserted == empty {
+		t.Fatal("an insert kept the version")
+	}
+	seed(t, e, `UPDATE stock SET reserved = reserved + 1`)
+	reserved := version()
+	if reserved == inserted {
+		t.Fatal("a reservation kept the version")
+	}
+	seed(t, e, `UPDATE stock SET tracked = false`)
+	if version() == reserved {
+		t.Fatal("a tracked flip kept the version")
+	}
+}

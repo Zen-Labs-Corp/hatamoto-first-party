@@ -121,6 +121,7 @@ func TestStockForChunks(t *testing.T) {
 		t.Fatalf("calls %d, stock %d", len(h.calls), len(got))
 	}
 	assertGuardWords(t, sqlStockMany)
+	assertGuardWords(t, sqlStockVersion)
 	if h.calls[0].sql != sqlStockMany {
 		t.Error("wrong statement")
 	}
