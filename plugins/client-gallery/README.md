@@ -2,7 +2,7 @@
 
 Private galleries on your own domain: sets from private media folders, a door with password or email, picks with a limit, downloads and closing dates.
 
-This version shows galleries (the door, sets as tabs, a light grid, single files and the find page) and lets clients pick: they mark favourites, add a note to a file and send the list to you. Downloads come in a later update.
+This version shows galleries (the door, sets as tabs, a light grid, single files and the find page), lets clients pick (they mark favourites, add a note to a file and send the list to you) and delivers: clients download one file, their favourites or the whole gallery, at web or full size, as single files or ZIPs. Full size asks for the gallery PIN. A ZIP over 4 GiB comes in parts. ZIP downloads are limited per visitor and day (`downloads_per_day`); single files are not limited but logged.
 
 ## Use
 
@@ -23,6 +23,18 @@ You get the picks in a mail to `owner_email` (set it under Settings; the mail na
 - **Reopen picks** lets the client change the list and send again.
 
 You cannot add or remove a client's picks; reopen the picks and the client changes them.
+
+## Deliver
+
+On the plugin page, press **Manage** on a gallery:
+
+- **Send invite** mails the client the gallery address and your address (`owner_email`) from the mail body. The password goes in the mail only when you tick **Include the password** and type it; it is not stored by the page.
+- **Extend 30 days** or **Or extend until** a date moves the closing date. **Close now** closes the gallery at once (two clicks).
+- **Reopen** opens a closed gallery with a new date (default 30 days); reminders start again for the new date.
+- **Activity** lists who entered, sent picks and downloaded, and which invite, reminder and closing mails went out, newest first.
+- Reminders go out `reminder_days` before the closing date, once each, to the client (after the invite) and to visitors who entered with an email. Each visitor's reminder has its own unsubscribe link. A closing notice goes to an invited client when the gallery closes.
+- **Delete visitor** and **Delete this gallery's data** (owner only, two clicks each) remove a visitor's picks, notes, sends, downloads, visits and mail log rows, or all of those for the gallery. The gallery, its sets and its files stay. An editor does not see these buttons.
+- Private folders and their files stay in Media; delete them there.
 
 Type folder names as they are shown in Media. Only private folders can be sets, and one folder belongs to one gallery.
 
@@ -63,12 +75,15 @@ This is everything the plugin stores, with the retention below.
 | Picks (`cg_picks`), notes (`cg_notes`), sends (`cg_sends`) | proofing: favourites, file notes, the message and the time of each send | same as visitors |
 | Pick counter (`cg_visitors`): number of picks and the limit applied | keep the list inside the limit when two phones pick at once | same as visitors |
 | Visitor rows for password and link doors | a password or link list lives with the browser session (up to 30 days); a new session starts an empty list: clearing cookies, a changed password, or opening a preview | same as visitors |
-| Downloads log (`cg_downloads`): visitor, file or bundle, what, size, bytes, time | limits and the owner's activity view | same as visitors |
+| Downloads log (`cg_downloads`): visitor, file or bundle, what (file, favourites, all, set), set, size (web or full), bytes, time | the daily ZIP limit and the owner's activity view; single files are logged too | same as visitors |
 | Visits (`cg_visits`): visitor and day | the owner's activity view | same as visitors |
-| Mail log (`cg_mail_log`): kind, recipient hash (never the address), time | one mail per address per hour, reminders once | 90 days |
+| Invite time (`cg_galleries`) | tell invited clients from others, start reminders after the invite | until the gallery is deleted |
+| Mail log (`cg_mail_log`): kind, recipient hash (never the address), reminder round and closing date, time | one mail per address per hour, each reminder once per closing date, the activity view | 90 days (rows of a gallery past retention go with its visitor data) |
 | Find limit (`cg_find_limits`): address hash (never the address), time of the last find mail | one find mail per address per hour, also under parallel posts | 1 hour |
 | Door failures (`cg_door_fails`): per-gallery and per pseudonymous visitor key counter | slow down wrong passwords and PINs | 24 hours |
 | Gallery entry (site content): name "Private gallery", random 10-character address, noindex | makes `/g/<code>` resolve | deleted with the gallery; holds no names |
+
+Retention: visitor data (visitors, sessions, picks, notes, sends, downloads, visits and the mail log of the gallery) is deleted `retention_months` after the gallery closes. Galleries that never close keep it until deleted. The gallery itself, its sets and its files stay.
 
 No IP addresses and no files are stored by the plugin. Uninstalling keeps the data unless you choose to delete it.
 
@@ -83,7 +98,13 @@ No IP addresses and no files are stored by the plugin. Uninstalling keeps the da
 - The owner mail names the admin path (the admin address is private), not a link.
 - Picks mails carry file names, notes and the client's message and are kept in the site's email log, like find mails.
 - The owner cannot change picks, only reopen them.
-- Downloads, reminders and the closing notice are not active yet (the cron jobs only clean up expired sessions, door failures and the mail log).
+- A ZIP holds at most 10,000 files: a larger gallery offers a ZIP per set. Favourites over 10,000 cannot be zipped.
+- A ZIP over 4 GiB comes in parts, each its own download.
+- A busy site may make a visitor wait: a site streams two ZIPs at a time, and the page says to try again.
+- A reminder's unsubscribe link stops working once a newer reminder went out for the same gallery.
+- Visits count entries through the email door and downloads; a link or password entry without an email is not a visit.
+- The invite and reminders need an absolute gallery address (the site address set in Settings).
+- The owner preview cannot download.
 - Gallery pages carry a robots noindex meta. Core cannot send the `X-Robots-Tag` header on them yet; signed file links already send it.
 - Find mails need the site address to be set, so the links are absolute. They are kept in the site's email log with their links.
 - Only image files are shown (not SVG or other types).

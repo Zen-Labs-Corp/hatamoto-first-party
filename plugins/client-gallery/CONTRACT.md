@@ -52,6 +52,8 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 | `page_query` key `set` | set key (slug of the folder name, `[a-z0-9-]`) | view | missing or unknown: the first set |
 | `page_query` key `photo` | file id (media UUID) inside the current set | view | the single file page; unknown: the set grid |
 | `page_query` key `view` | `2`..`n` (tile page, 120 tiles each), `favourites`, `send`, `download` | view | `favourites` and `send` by proof, `download` by deliver; anything else: first tile page |
+| `view` values of downloads | `download`, `download-wrong`, `download-wait`, `download-off`, `download-error`, `download-preview`, `download-limit-<h>`, `download-parts-<size>-<what>` | deliver | set by the download route on its 303 answer; `<h>` is the hours to wait, `<size>` `web` or `full`, `<what>` `all`, `favourites` or `set` |
+| `view` values of unsubscribe | `unsubscribe-<token>`, `unsubscribed` | deliver | the confirm view and its done view, on the door section |
 | `page_query` key `preview` | 64 hex, the owner preview token | view | a live preview row of the gallery opens it without the door |
 | `view` values `wrong`, `wait`, `sent` | door: wrong answer, locked for now; find: reply | view | set by the routes on their 303 answer; nothing is rendered by a route |
 | noindex | `/g/*` by the entry `no_index`; `/galleries` by a `render.head` robots meta | view | `render.page` cannot set headers, so no `X-Robots-Tag` |
@@ -62,9 +64,9 @@ Shipped by the plugin as section packs (`sections/<type>.html`, defining `sectio
 
 | Name | Props | Phase | Notes |
 |---|---|---|---|
-| `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `password` and `email` (booleans set from `mode`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door; `mode` empty means an error only, no form |
-| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed`, `error`, `can_pick`, `pick_action`, `favourites_href`, `send_href` (and `tiles[].full`) | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
-| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `back_href`, `src`, `name`, `picked`, `count`, `limit`, `full`, `set_key`, `id` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
+| `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `password` and `email` (booleans set from `mode`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door; `mode` empty means an error only, no form; deliver adds `notice` and `unsubscribe_action` for the unsubscribe confirm view |
+| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed`, `error`, `can_pick`, `pick_action`, `favourites_href`, `send_href` (and `tiles[].full`) | view | proof adds `can_pick`; deliver adds `download` (`{action, back, modes, sizes, pin, parts, file, hint, busy, error}`) for `view=download`, and `download_href` on tiles |
+| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `back_href`, `src`, `name`, `picked`, `count`, `limit`, `full`, `set_key`, `id` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` (the single-file download view) |
 | `client_gallery_picks` | `count`, `limit`, `left`, `sent`, `sent_at`, `message`, `action`, `tiles`, `view`, `can_send`, `title`, `back_href` | proof | renders `view=favourites` and `view=send` |
 | `client_gallery_find` | `heading`, `intro`, `action`, `sent` | view | `heading` and `intro` are set by the kit page; one reply for every address |
 
@@ -108,7 +110,7 @@ Public (`"public": true`):
 | send | `POST /send/{code}` | proof | once; reopened only by the owner |
 | download | `POST /download/{code}` | deliver | PIN check, then 303 to a signed link; `Location` is the path of the minted URL (`/-/pm/<token>`), never the absolute URL |
 | find | `POST /find` | view | same reply for every address; one mail per address per hour |
-| unsubscribe confirm | `GET /unsubscribe/{token}` | deliver | shows a confirm page, changes nothing (mail link scanners fetch it) |
+| unsubscribe confirm | `GET /unsubscribe/{token}` | deliver | 303 to the confirm view (`view=unsubscribe-<token>`); changes nothing (mail link scanners fetch it) |
 | unsubscribe | `POST /unsubscribe/{token}` | deliver | stops reminders for that visitor only; the one-click target of `List-Unsubscribe-Post` |
 
 Admin (roles owner and editor unless marked owner):
@@ -139,7 +141,7 @@ Admin (roles owner and editor unless marked owner):
 |---|---|---|---|
 | cookie | `s` | contract | browser name `hmp_client-gallery_s`, HttpOnly, Lax; one random token, sessions server-side per (token, gallery), 30 days or gallery close; every successful door post mints a fresh token, so unlocking a second gallery in the same browser signs the visitor out of the first (they enter it again). A password or link list belongs to the session that made it: a new session (cleared cookies, a changed password, 30 days gone, a preview) starts an empty list |
 | cron `expiry` | every `1h`, export `on_cron_expiry` | contract | view purges expired sessions, door failures after 24 h and the mail log after 90 days; deliver adds reminders and closing |
-| cron `retention` | every `24h`, export `on_cron_retention` | contract | stub by scaffold; deletion by deliver |
+| cron `retention` | every `24h`, export `on_cron_retention` | contract | deliver deletes visitors (with their picks, notes, sends, downloads, visits, sessions and mail log rows), then the downloads and mail log rows left, of galleries closed more than `retention_months` ago, in batches of 200; the gallery, sets and files stay |
 | hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view (door, closed notice, grid, single file, owner preview, find) |
 | hook `render.head` | `/galleries` and `/g/*` | view | adds `<meta name="robots" content="noindex, nofollow">`; no host call |
 | manifest `render_page.full_blocks` | `true` | view | keeps the kit's find heading and intro when the plugin fills the block |
@@ -160,6 +162,8 @@ Settings keys (`settings_schema`; no secrets, no `writeOnly`):
 | `reminder_days` | `[7, 1]` | contract | days before close, at most 4 |
 | `downloads_per_day` | `5` | contract | ZIP downloads per visitor per day; single files are not limited but logged |
 | `owner_email` | `""` | contract | where the picks mails go and the address printed in mails; empty: no picks mail to the owner (the Picks panel still lists them) |
+
+Gallery column `downloads` (`cg_galleries`) takes `all`, `favourites` or `none`.
 
 Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases add no migration:
 
