@@ -29,7 +29,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 | `mail.send` | permission | cart-checkout | order emails |
 | `builder.data` | permission | cart-discovery | source `products` |
 | `access.read` | permission | cart-accounts | visitor level and tiers for member prices |
-| `access.identity` | permission | cart-accounts | warning permission; subject and verified email for /account, the checkout email and the Stripe customer |
+| `access.identity` | permission | cart-accounts | warning permission; subject and verified email for /account, the checkout email and the Stripe customer; needs an access provider that shares identity, which the in-repo members plugin does not yet |
 
 Never `entity_schema` (it would force `entities.write.own`), never `site.scripts`, `kv` or `http.fetch.any`.
 

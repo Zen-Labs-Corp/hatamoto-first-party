@@ -19,7 +19,7 @@ Requires a Hatamoto core with SDK 0.35 (the manifest asks for `^0.35`). An older
 - `mail.send`: the order confirmation and the notices to the owner.
 - `builder.data`: answers the page builder's `products` source (product cards).
 - `access.read`: asks core for the visitor's access level and tiers (from the site's access provider) to apply member prices.
-- `access.identity` (a warning permission, existing installs are asked to grant it when they update): with an access provider that shares identity, reads the signed-in member's per-plugin id and verified email, to list their orders on /account, fill the checkout email and keep one Stripe customer per member. Nothing is read for visitors who are not signed in.
+- `access.identity` (a warning permission, existing installs are asked to grant it when they update): needs an access provider that shares identity (the members plugin in this repository does not yet); with one, reads the signed-in member's per-plugin id and verified email, to list their orders on /account, fill the checkout email and keep one Stripe customer per member. Nothing is read for visitors who are not signed in.
 - `log`: one warning line when an upkeep or mail step fails (step and error code only, never a key or a body).
 
 ## Settings
@@ -39,7 +39,7 @@ Requires a Hatamoto core with SDK 0.35 (the manifest asks for `^0.35`). An older
 - **Product feed** (`feed_enabled`): serves `/p/cart/feed.xml`.
 - **Review request email** (`review_requests`, `off` or `opt_in`, default `off`) and **Review request delay (days)** (`review_after_days`, 1 to 60, default 7): with `opt_in`, checkout shows an unticked "Email me once to ask for a review" box. A buyer who ticks it gets one email after the delay, counted from shipping plus the grace days, or from collection. It has one link per product (`/products/<slug>?rate=<token>`) and a one-click unsubscribe. The link tokens are random, kept only as a hash and valid for 60 days; the plugin does not use them itself, a ratings plugin can.
 - **Newsletter tick** (`newsletter_tick`, default off): shows an unticked "Send me the newsletter" box at checkout. The answer is passed to other plugins as `newsletter_consent` in `cart.purchase`; the cart sends no newsletter itself.
-- **Stripe customer per member** (`stripe_customer`, default off): creates one Stripe customer for each signed-in member, per Stripe mode (test and live), and uses it in place of the customer email, so Link and saved cards work. Needs an access provider that shares identity. If anything fails, checkout falls back to the customer email.
+- **Stripe customer per member** (`stripe_customer`, default off): creates one Stripe customer for each signed-in member, per Stripe mode (test and live), and uses it in place of the customer email, so Link and saved cards work. Needs an access provider that shares identity (the members plugin in this repository does not share identity yet). If anything fails, checkout falls back to the customer email.
 
 ## Product data for search and cards
 
