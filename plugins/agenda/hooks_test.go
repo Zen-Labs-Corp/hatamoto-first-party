@@ -209,7 +209,7 @@ func TestReconcileAddsMissingAndRemovesStale(t *testing.T) {
 	if d := h.with("DELETE FROM idx_speakers"); len(d) != 1 || d[0].args[0] != "old" {
 		t.Errorf("speaker deletes = %+v", d)
 	}
-	if l := h.with("UPDATE speakers_map"); len(l) != 1 || l[0].args[1] != int64(7) {
+	if l := h.with("UPDATE speakers_map SET entry_id = $1"); len(l) != 1 || l[0].args[1] != int64(7) {
 		t.Errorf("links = %+v", l)
 	}
 }
@@ -282,5 +282,24 @@ func TestReconcileUnreadSettingsDeletesNothing(t *testing.T) {
 	}
 	if len(h.execs) != 0 {
 		t.Errorf("writes = %+v", h.execs)
+	}
+}
+
+func TestHookLinkKeepsLiveLink(t *testing.T) {
+	h := &hookHost{settings: `{}`, docs: map[string]string{"p1": doc("p1", "speaker", "published", `{"source_uid":"speaker-7"}`)}}
+	h.install(t)
+	_ = onEntity(entityEv("p1", "speaker"))
+	got := h.with("UPDATE speakers_map")
+	if len(got) != 1 || !strings.Contains(got[0].sql, "entry_id IS NULL OR NOT EXISTS (SELECT 1 FROM idx_speakers") {
+		t.Errorf("the link is not guarded: %+v", got)
+	}
+}
+
+func TestHookSpeakerDeletedClearsLink(t *testing.T) {
+	h := &hookHost{settings: `{}`}
+	h.install(t)
+	_ = onEntityDeleted(entityEv("p1", "speaker"))
+	if got := h.with("UPDATE speakers_map SET entry_id = NULL"); len(got) != 1 || got[0].args[0] != "p1" {
+		t.Errorf("execs = %+v", h.execs)
 	}
 }

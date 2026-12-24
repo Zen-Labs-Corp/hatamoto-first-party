@@ -120,10 +120,13 @@ func TestDeleteIndexed(t *testing.T) {
 	calls := recordHost(t, "", nil)
 	_ = deleteIndexed("idx_sessions", "s1")
 	_ = deleteIndexed("idx_speakers", "p1")
-	if len(*calls) != 2 || (*calls)[0].sql != `DELETE FROM idx_sessions WHERE entry_id = $1` || (*calls)[1].args[0] != "p1" {
+	// a speaker delete first clears the speakers_map link to the entry
+	if len(*calls) != 3 || (*calls)[0].sql != `DELETE FROM idx_sessions WHERE entry_id = $1` ||
+		(*calls)[1].sql != `UPDATE speakers_map SET entry_id = NULL WHERE entry_id = $1` || (*calls)[1].args[0] != "p1" ||
+		(*calls)[2].sql != `DELETE FROM idx_speakers WHERE entry_id = $1` || (*calls)[2].args[0] != "p1" {
 		t.Errorf("calls = %+v", *calls)
 	}
-	if err := deleteIndexed("users; DROP", "x"); err == nil || len(*calls) != 2 {
+	if err := deleteIndexed("users; DROP", "x"); err == nil || len(*calls) != 3 {
 		t.Error("unknown table accepted")
 	}
 }

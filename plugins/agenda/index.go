@@ -209,6 +209,9 @@ func deleteIndexed(table, id string) error {
 	case tableSessions:
 		return dbExec(`DELETE FROM idx_sessions WHERE entry_id = $1`, id)
 	case tableSpeakers:
+		if err := dbExec(`UPDATE speakers_map SET entry_id = NULL WHERE entry_id = $1`, id); err != nil {
+			return err
+		}
 		return dbExec(`DELETE FROM idx_speakers WHERE entry_id = $1`, id)
 	}
 	return errors.New("unknown index table")
@@ -243,7 +246,10 @@ func linkSpeaker(r speakerRow) error {
 	if err != nil {
 		return nil
 	}
-	return dbExec(`UPDATE speakers_map SET entry_id = $1 WHERE id = $2 AND entry_id IS DISTINCT FROM $1`, r.EntryID, id)
+	// The first live entry keeps the link: a copy of the page with the same
+	// source_uid does not take it over. A link to an entry that is gone is replaced.
+	return dbExec(`UPDATE speakers_map SET entry_id = $1 WHERE id = $2 AND entry_id IS DISTINCT FROM $1
+ AND (entry_id IS NULL OR NOT EXISTS (SELECT 1 FROM idx_speakers s WHERE s.entry_id = speakers_map.entry_id))`, r.EntryID, id)
 }
 
 // indexEmpty reports that neither index table has a row.
