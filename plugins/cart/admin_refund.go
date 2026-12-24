@@ -104,6 +104,7 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !res.Done {
 		return failReply(409, msgOrderChanged)
 	}
+	drainEvents(drainInline)
 	return jsonReply(200, map[string]any{"ok": true, "status": res.Status, "refunded_amount": res.RefundedAmount, "restocked": res.Restocked})
 }
 
@@ -270,5 +271,6 @@ func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPRespo
 	if !res.Done {
 		return failReply(409, msgOrderChanged)
 	}
+	drainEvents(drainInline)
 	return jsonReply(200, map[string]any{"ok": true, "status": res.Status, "refunded_amount": res.RefundedAmount, "restocked": res.Restocked})
 }

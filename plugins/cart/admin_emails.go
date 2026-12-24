@@ -143,7 +143,7 @@ func mailSampleDoc(name string, f flow) (mailDoc, error) {
 		at := now().UTC()
 		o.SoldCards = []soldCard{{Pos: 1, Initial: 5000, RecipientEmail: "friend@example.com", SendAt: at.Add(24 * time.Hour)}, {Pos: 2, Initial: 2500, SendAt: at}}
 		d = giftReceiptDoc(o, ref)
-	case mailCheckoutReminder, mailStockAlertConfirm, mailStockAlertBack:
+	case mailCheckoutReminder, mailStockAlertConfirm, mailStockAlertBack, mailReviewRequest:
 		vars.Order, vars.Name = "", ""
 		origin := siteOrigin()
 		if origin == "" {
@@ -154,6 +154,8 @@ func mailSampleDoc(name string, f flow) (mailDoc, error) {
 			d = reminderDoc(f, []reminderItem{{Name: "Sample product", VariantLabel: "Blue", Qty: 2}}, origin+"/cart?t=sample", origin+"/unsubscribe?t=sample")
 		case mailStockAlertConfirm:
 			d = confirmDoc(f, "Sample product (Blue)", origin+"/alert?t=sample")
+		case mailReviewRequest:
+			d = reviewDoc(f, []reviewLink{{Name: "Sample product", URL: origin + "/products/sample?rate=sample"}}, origin+"/unsubscribe?t=sample")
 		default:
 			d = backDoc(f, "Sample product (Blue)", origin+"/products/sample", origin+"/unsubscribe?t=sample")
 		}

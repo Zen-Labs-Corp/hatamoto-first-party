@@ -84,6 +84,7 @@ type newOrder struct {
 	Untracked                                        bool
 	DigitalConsent                                   bool // the buyer ticked the digital content consent
 	RemindConsent                                    bool // the buyer ticked the one reminder box
+	ReviewConsent, NewsConsent                       bool // the review request and newsletter ticks
 	Lines                                            []holdLine
 }
 
@@ -151,11 +152,11 @@ const (
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at,
-    discount_id, discount_code, discount_total, checkout_email, digital_consent_at, giftcard_id, giftcard_total, remind_consent_at)
+    discount_id, discount_code, discount_total, checkout_email, digital_consent_at, giftcard_id, giftcard_total, remind_consent_at, review_consent_at, news_consent_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz,
     $21::bigint, $22, $23::bigint, $24, NULLIF($26, '')::timestamptz,
-    $27::bigint, COALESCE($28::bigint, 0), NULLIF($29, '')::timestamptz
+    $27::bigint, COALESCE($28::bigint, 0), NULLIF($29, '')::timestamptz, NULLIF($30, '')::timestamptz, NULLIF($31, '')::timestamptz
   WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
@@ -349,6 +350,11 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   SELECT 'gift_card_receipt', o.id, 'gift_card_receipt:' || o.id, $2::timestamptz, $2::timestamptz FROM o WHERE EXISTS (SELECT 1 FROM ga)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evPurchase + `', o.id, 1, '` + evPurchase + `-' || o.id || '-1', $2::timestamptz FROM o
+  ON CONFLICT (key) DO NOTHING
+  RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, CASE WHEN $3 = '' THEN 'system' ELSE 'stripe' END, 'payment',
     CASE WHEN $3 = '' THEN 'paid by gift card ' || o.giftcard_total ELSE 'paid ' || $4::bigint END FROM o
@@ -415,6 +421,11 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   UNION ALL
   SELECT 'gift_card_receipt', o.id, 'gift_card_receipt:' || o.id, $2::timestamptz, $2::timestamptz FROM o WHERE EXISTS (SELECT 1 FROM ga)
   ON CONFLICT (dedupe) DO NOTHING
+  RETURNING 1
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evPurchase + `', o.id, 1, '` + evPurchase + `-' || o.id || '-1', $2::timestamptz FROM o
+  ON CONFLICT (key) DO NOTHING
   RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, 'stripe', 'payment', 'paid ' || $4::bigint FROM o
@@ -577,6 +588,13 @@ func reserveOrder(o newOrder) (int64, error) {
 	if o.RemindConsent {
 		remindAt = stamp(now())
 	}
+	reviewAt, newsAt := "", ""
+	if o.ReviewConsent {
+		reviewAt = stamp(now())
+	}
+	if o.NewsConsent {
+		newsAt = stamp(now())
+	}
 	var res struct {
 		ID       *int64 `json:"id"`
 		Discount *bool  `json:"discount"`
@@ -586,7 +604,7 @@ func reserveOrder(o newOrder) (int64, error) {
 		return dbJSON(reserveSQL, &res, o.Token, o.CartID, o.Method, o.ZoneID, o.RateKey, o.RateName, o.PickupID, string(pickupJSON),
 			o.Country, o.Region, o.Currency, o.Items, o.Shipping, o.Total, o.TaxIncl, string(confirmsJSON),
 			stamp(o.HoldUntil), stamp(now()), o.Untracked, string(linesJSON),
-			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt, o.GiftcardID, o.GiftcardTotal, remindAt)
+			o.DiscountID, o.DiscountCode, o.DiscountTotal, o.CheckoutEmail, o.EmailHash, consentAt, o.GiftcardID, o.GiftcardTotal, remindAt, reviewAt, newsAt)
 	})
 	switch {
 	case discountOnceRefused(err):
@@ -700,6 +718,17 @@ const (
 // sellOrder books a payment. errShort means the hold had lapsed and the units
 // or the card balance are gone: the caller then calls markPaidShort.
 func sellOrder(p paidIn) (string, error) {
+	outcome, err := bookSale(p)
+	if err == nil && outcome != outcomeNoop {
+		drainEvents(drainInline)
+	}
+	return outcome, err
+}
+
+// bookSale is sellOrder without the drain, for a caller that still has a host
+// call to make: an emit is dropped when the call fails after it, so the drain
+// goes last.
+func bookSale(p paidIn) (string, error) {
 	var res struct {
 		Outcome *string `json:"outcome"`
 	}
@@ -722,6 +751,9 @@ func markPaidShort(p paidIn) (bool, error) {
 		Changed bool `json:"changed"`
 	}
 	err := dbJSON(paidShortSQL, &res, p.args(p.mailKinds(true))...)
+	if err == nil && res.Changed {
+		drainEvents(drainInline)
+	}
 	return res.Changed, err
 }
 
@@ -849,7 +881,11 @@ const settleSQL = `WITH want AS (
   INSERT INTO refunds (order_id, amount, stripe_refund_id, source, lines, restocked)
   SELECT o.id, $3::bigint, NULLIF($8::text, ''), 'admin', $5::jsonb, (SELECT COALESCE(sum(qty), 0) FROM rl) FROM o WHERE $3::bigint > 0
   ON CONFLICT (stripe_refund_id) DO NOTHING
-  RETURNING 1
+  RETURNING id, order_id
+), eq AS (
+  INSERT INTO event_queue (name, order_id, ref_id, key, created_at)
+  SELECT '` + evRefunded + `', rf.order_id, rf.id, '` + evRefunded + `-' || rf.order_id || '-' || rf.id, $4::timestamptz FROM rf
+  ON CONFLICT (key) DO NOTHING RETURNING 1
 ), ev AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
   SELECT o.id, $4::timestamptz, $9::text, CASE WHEN $6::boolean THEN 'status' ELSE 'refund' END,

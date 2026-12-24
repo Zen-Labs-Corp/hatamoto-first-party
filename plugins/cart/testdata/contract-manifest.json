@@ -1,7 +1,7 @@
 {
   "name": "cart",
-  "version": "0.3.2",
-  "sdk": "^0.33",
+  "version": "0.4.0",
+  "sdk": "^0.35",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "limits": {
     "memory_pages": 256,
@@ -753,6 +753,18 @@
         "default": 30
       },
       "stripe_customer": {
+        "type": "boolean",
+        "default": false
+      },
+      "review_requests": {
+        "type": "string",
+        "default": "off"
+      },
+      "review_after_days": {
+        "type": "integer",
+        "default": 7
+      },
+      "newsletter_tick": {
         "type": "boolean",
         "default": false
       }

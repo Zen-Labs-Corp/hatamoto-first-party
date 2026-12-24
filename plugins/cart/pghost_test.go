@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,6 +38,11 @@ type pgEnvT struct {
 	entities func(args map[string]any) (string, error)
 	// media answers the media calls; nil fails them as an unsupported call.
 	media *fakeMedia
+	// emits records each events.emit call; emitErr, when it returns an error,
+	// refuses the call. Both are guarded by emitMu.
+	emitMu  sync.Mutex
+	emits   []sdk.EventEmitArgs
+	emitErr func(sdk.EventEmitArgs) error
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -151,6 +157,17 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return json.Unmarshal([]byte(cell), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
+	case sdk.FnEventsEmit:
+		ev, _ := args.(sdk.EventEmitArgs)
+		e.emitMu.Lock()
+		defer e.emitMu.Unlock()
+		if e.emitErr != nil {
+			if err := e.emitErr(ev); err != nil {
+				return err
+			}
+		}
+		e.emits = append(e.emits, ev)
+		return json.Unmarshal([]byte(`{"stored":true}`), out)
 	case sdk.FnMediaGet, sdk.FnMediaList, sdk.FnMediaSign:
 		if e.media != nil {
 			return e.media.wrap(nil)(fn, args, out)

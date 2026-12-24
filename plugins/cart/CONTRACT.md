@@ -11,7 +11,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 | name | `cart` | contract | manifest `name` |
 | DB schema | `plugin_cart` | contract | one schema per plugin |
 | version | `0.2.0` | contract | 0.2.0 is being built (CHANGELOG "0.2.0 (unreleased)"); 0.1.2 was the last 0.1 release |
-| `sdk` | `^0.30` | contract | no 0.31 feature needed; 0.31 adds only `access_provider` |
+| `sdk` | `^0.35` | contract | `^0.30` up to 0.3.x; 0.4.0 needs 0.35 for `emits` (section 32) |
 | description | `Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.` | contract | 138 characters |
 
 ## 2. Permissions
@@ -517,7 +517,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.2`, the load fixes of 0.3 |
 | `0.3.1` | `sdk` `^0.33`; no new permission, host, header or cookie; migration `015_feed_copy.sql` | 0.3 | contract | load fixes: collection views decode the member list once per instance; the feed is served from a stored copy |
 | `0.3.2` | `sdk` `^0.33`; no new permission, host, header, cookie or migration | 0.3 | contract | fix: the gift card balance page (`/gift-card`) shows its form without the message cookie |
-| `0.4.0` | `sdk` `^0.33`, or the later SDK that adds plugin events (not in 0.33.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
+| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part) | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
 
 | Owner | Releases | Covers |
 |---|---|---|
@@ -543,7 +543,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), so `016` is the next free number; cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds `014_reports.sql` (`refunds.created_at`, `import_items`), `015_feed_copy.sql` (cart 0.3.1, the stored feed), cart-events adds `016_events.sql` (cart 0.4); cart-accounts adds `orders.subject` in 0.4 with the next free number after it. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -617,6 +617,12 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `015_feed_copy.sql` | `feed_state`, `feed_parts` | 0.3 | cart-discovery | cart 0.3.1 |
 | `feed_state` columns | `id`, `build`, `head`, `parts`, `settings_key`, `built_at`, `stale`, `gen`, `claimed_at` | 0.3 | cart-discovery | a single row with `id` 1, the stored copy of the public feed, never the source of truth; one builder at a time through `claimed_at`, a claim older than 30 seconds is taken over; `stale` is set with the collection stale mark and `gen` rises with it, so a build that began before a mark leaves the copy stale; a copy older than 60 minutes or built under other feed settings is rebuilt; `build` 0 means no copy yet and `head` is empty when there is no site address |
 | `feed_parts` columns | `build`, `n`, `body` | 0.3 | cart-discovery | the items of one build in order, at most 128 KiB per part, cut at item boundaries; the parts of older builds are deleted at the next build |
+| `016_events.sql` | `event_queue`, `review_requests`, `review_tokens`, `orders.review_consent_at`, `orders.news_consent_at` | 0.4 | cart-events | |
+| `event_queue` columns | `id`, `name`, `order_id`, `ref_id`, `key`, `created_at`, `emitted_at` | 0.4 | cart-events | the outbox of the three events, no personal data; `ref_id` is 1 for `cart.purchase`, the fulfilment id for `cart.shipped` and the refund id for `cart.refunded`; `key` is `<name>-<order id>-<ref_id>` and unique; `emitted_at` is NULL until the host took the event; deleted 7 days after `emitted_at` |
+| `review_requests` columns | `order_id`, `due_at`, `sent_at`, `token_hash`, `unsubscribed_at`, `created_at` | 0.4 | cart-events | one row per order that gave the review consent; `token_hash` (hex sha-256) is the unsubscribe token minted at send, never stored in clear; deleted with the order when it is anonymised |
+| `review_tokens` columns | `order_id`, `product_id`, `token_hash`, `expires_at`, `used_at` | 0.4 | cart-events | one row per order and product; only the hex sha-256 of the token is stored; `expires_at` is 60 days after sending; `used_at` stays NULL until a receiver consumes the token |
+| `orders.review_consent_at` | timestamptz | 0.4 | cart-events | the review request tick at checkout |
+| `orders.news_consent_at` | timestamptz | 0.4 | cart-events | the newsletter tick at checkout |
 | `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
@@ -655,6 +661,8 @@ Form fields that the samples of section 30 use, so parts and themes agree:
 | `field o1` | option value of `POST /add`, also `o2` and `o3` | 0.2 | cart-variants | position 1 to 3; the value is the option value text |
 | `field email` | address on `POST /checkout` | 0.2 | cart-discounts | stored as `orders.checkout_email`; also the field of `POST /orders` and `POST /alert` |
 | `field remind` | `1` on `POST /checkout` | 0.3 | cart-recovery | the reminder consent tick |
+| `field review` | `1` on `POST /checkout` | 0.4 | cart-events | the review request tick; only shown with `review_requests` `opt_in`, stored as `orders.review_consent_at` |
+| `field news` | `1` on `POST /checkout` | 0.4 | cart-events | the newsletter tick; only shown with `newsletter_tick`, stored as `orders.news_consent_at` |
 | `field pwyw` | amount on `POST /add` in whole currency units, up to 2 decimals | 0.3 | cart-digital | for a pay what you want variant, within `pwyw_min` and the maximum the site allows |
 | `field gc_to` | recipient email of a gift card line on `POST /add` | 0.3 | cart-giftcards | optional: empty sends to the buyer |
 | `field gc_msg` | message of a gift card line on `POST /add` | 0.3 | cart-giftcards | up to 500 characters, a longer value is cut |
@@ -738,12 +746,15 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `tax_id_collection` | false | 0.2 | cart-shipping-tax | Stripe Checkout tax id field |
 | `gift_card_expiry_months` | 0 | 0.3 | cart-giftcards | 0 is never |
 | `remind_after_minutes` | 60 | 0.3 | cart-recovery | after the hold expires |
+| `review_requests` | `off` | 0.4 | cart-events | `off` or `opt_in`; opt_in shows the review tick at checkout and sends one review request mail per ticked order; any other value is `off` |
+| `review_after_days` | 7 | 0.4 | cart-events | 1 to 60; days after shipped plus grace days, or after collection |
+| `newsletter_tick` | false | 0.4 | cart-events | shows the unticked newsletter tick at checkout |
 | `download_limit` | 5 | 0.3 | cart-digital | downloads per file |
 | `download_days` | 30 | 0.3 | cart-digital | days after payment |
 | `stripe_customer` | false | 0.4 | cart-accounts | one Stripe customer per member |
 | `low_stock_hour` | `08:00` | 0.3 | cart-reports-import | from 0.3 in the site time zone from `site.info`, UTC when the host refuses it; this replaces the note of section 16.1 |
 
-36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
+39 settings keys after 0.4 (27 plus 12; `variants_cap` is not one).
 
 Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is true, else `tax_mode`.
 
@@ -779,7 +790,7 @@ Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is tr
 | `checkout_reminder` | customer | 0.3 | cart-recovery | one reminder, sent from the `mail` cron within `max_recovery_mails_hour`; `List-Unsubscribe` header |
 | `stock_alert_confirm` | customer | 0.3 | cart-recovery | double opt-in link to the page `/alert` |
 | `stock_alert_back` | customer | 0.3 | cart-recovery | back in stock; `List-Unsubscribe` header |
-| `review_request` | customer | 0.4 | cart-events | after delivery or collection |
+| `review_request` | customer | 0.4 | cart-events | opt in (setting `review_requests` and the buyer's tick); sent `review_after_days` after shipped plus the grace days, or after collection; `List-Unsubscribe` header; one link per product (`/products/<slug>?rate=<token>`) |
 
 ## 30. Markup classes and sample markup 0.2 to 0.4
 
@@ -810,6 +821,8 @@ Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is tr
 | `cart-lookup` | order lookup form on `/orders` | 0.2 | cart-emails | |
 | `cart-postcode` | postcode field on `/checkout` | 0.2 | cart-shipping-tax | |
 | `cart-remind` | reminder tick on `/checkout` | 0.3 | cart-recovery | unticked by default |
+| `cart-review` | review request tick on `/checkout` | 0.4 | cart-events | only with `review_requests` `opt_in`; unticked |
+| `cart-news` | newsletter tick on `/checkout` | 0.4 | cart-events | only with `newsletter_tick`; unticked |
 | `cart-alert` | back-in-stock form in `cart_buy` | 0.3 | cart-recovery | |
 | `cart-dl` | downloads list on `/order` | 0.3 | cart-digital | |
 | `cart-gc` | gift card form | 0.3 | cart-giftcards | `/gift-card` and `/cart` |
@@ -892,6 +905,8 @@ Samples follow the section 19 rules.
   <form method="post" action="/p/cart/checkout">
     <label class="cart-email">Email <input type="email" name="email" maxlength="254"></label>
     <label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
+    <label class="cart-review"><input type="checkbox" name="review" value="1"> Email me once to ask for a review</label>
+    <label class="cart-news"><input type="checkbox" name="news" value="1"> Send me the newsletter</label>
     <button class="cart-button" type="submit">Review and pay</button>
   </form>
 </div>
@@ -965,15 +980,15 @@ Appended to section 11 (source `products`). Core sends a text param of at most 2
 | `compare_text` | item `attrs` key | 0.2 | cart-variants | compare-at price text, '' when none |
 | `rating` | item `attrs` key | 0.4 | cart-events | reserved; absent until cart can read ratings |
 
-## 32. Events (0.4, reserved now)
+## 32. Events (0.4)
 
-Names `<plugin>.<event>`. Needs core plugin events (core part plugin-events, not released); the manifest fields that declare them are not pinned yet. Amounts are minor units; `lines` items are `{"product_id", "variant_key", "sku", "qty", "unit"}`; `email` only reaches subscribers that declared consent at install.
+Names `<plugin>.<event>`, declared in the manifest `emits` (name and JSON schema). Amounts are minor units. Each event carries `event_key`, the same string as the `events.emit` key: `<event>-<order id>-<seq>`, where `<seq>` is `1` for `cart.purchase` and the fulfilment or refund id for the other two. Delivery is at least once and not ordered: a receiver dedupes on `event_key`. Events are queued in `event_queue` in the statement that books the change and emitted right after it, or by the `maintain` cron. `lines` items are `{"product_id", "variant_key", "sku", "title", "qty", "unit"}` (`title` is the line name at purchase, `unit` the unit price). `email` (`cart.purchase`) and `tracking_url` (`cart.shipped`) are `x-personal`: they only reach receivers that hold `events.personal`. No address, phone, name or token is in any event.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
-| `cart.purchase` | `order`, `currency`, `subtotal`, `discount`, `shipping`, `tax`, `total`, `lines`, `email` | 0.4 | cart-events | after an order is paid |
-| `cart.shipped` | `order`, `lines`, `tracking_url` | 0.4 | cart-events | per fulfilment |
-| `cart.refunded` | `order`, `currency`, `amount`, `lines`, `source` | 0.4 | cart-events | per refund, `source` `admin` or `dashboard` |
+| `cart.purchase` | `event_key`, `order_ref`, `currency`, `total`, `discount_total`, `shipping_total`, `tax_total`, `lines`, `email`, `newsletter_consent` | 0.4 | cart-events | once per paid order, including `paid_short`; `email` is absent when empty; `newsletter_consent` is the checkout tick |
+| `cart.shipped` | `event_key`, `order_ref`, `lines`, `tracking_url` | 0.4 | cart-events | per fulfilment (`lines` are the parcel's quantities); none for a collection order |
+| `cart.refunded` | `event_key`, `order_ref`, `currency`, `amount`, `lines`, `source` | 0.4 | cart-events | per refund row, `source` `admin` (`lines` are the restocked lines) or `dashboard` (`lines` is empty); none for a gift card only refund or a cancel without money |
 
 ## 33. Kit names 0.2 to 0.4
 

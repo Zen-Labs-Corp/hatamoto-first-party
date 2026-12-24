@@ -3,6 +3,14 @@ package main
 // Every string the cart consumes from the contract (CONTRACT.md) lives here,
 // so a rename is one edit.
 const (
+	// The events the cart emits, and how many of them one call drains: after
+	// a route statement, and in the maintain cron (the host takes 16 per call).
+	evPurchase  = "cart.purchase"
+	evShipped   = "cart.shipped"
+	evRefunded  = "cart.refunded"
+	drainInline = 8
+	drainCron   = 16
+
 	pluginName     = "cart"
 	pathCart       = "/cart"
 	pathCheckout   = "/checkout"
@@ -74,6 +82,8 @@ const (
 	fieldGiftOn         = "gc_on"
 	fieldConsentDigital = "consent_digital"
 	fieldRemind         = "remind"
+	fieldReview         = "review"
+	fieldNews           = "news"
 
 	cookieCart   = "cart"
 	cookieMsg    = "msg"
@@ -197,6 +207,9 @@ const (
 	sDownloadDays   = "download_days"
 	sGiftExpiry     = "gift_card_expiry_months"
 	sRemindAfter    = "remind_after_minutes"
+	sReviewRequests = "review_requests"
+	sReviewDays     = "review_after_days"
+	sNewsletterTick = "newsletter_tick"
 	sFeedEnabled    = "feed_enabled"
 
 	// tax_mode values.
@@ -265,6 +278,9 @@ const (
 	mailCheckoutReminder   = "checkout_reminder"
 	mailStockAlertConfirm  = "stock_alert_confirm"
 	mailStockAlertBack     = "stock_alert_back"
+	mailReviewRequest      = "review_request"
+
+	reviewTokenDays = 60 // life of a review token, from the send
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.

@@ -4,7 +4,7 @@ Sell products from your own site: buy box with variants and live stock, cart, St
 
 The buy box with variants and live stock on product pages, the cart page with its lines, subtotal and note, and the routes behind them (`/p/cart/add`, `/update`, `/remove`, `/note`). Prices, purchase rules and links always come from the product entry, never from a form. Checkout, payment, the order page and the order emails are described below. The shared names are in [CONTRACT.md](CONTRACT.md). `kit-schemas/product.json` is the reference product content type: kits create the type and must ship this file's schema unchanged (it is not packed with the plugin).
 
-Requires Hatamoto core v1.5.6 or later (SDK 0.33). An older host refuses the manifest.
+Requires a Hatamoto core with SDK 0.35 (the manifest asks for `^0.35`). An older host refuses the manifest.
 
 ## Permissions
 
@@ -35,6 +35,8 @@ Requires Hatamoto core v1.5.6 or later (SDK 0.33). An older host refuses the man
 - **Download limit** (`download_limit`, default 5) and **Download days** (`download_days`, default 30): how many times each file of a digital line can be downloaded and for how many days after payment. See Digital downloads.
 - **Gift card expiry (months)** (`gift_card_expiry_months`, default 0): how long a new gift card is valid. 0 means it never expires. See Gift cards.
 - **Product feed** (`feed_enabled`): serves `/p/cart/feed.xml`.
+- **Review request email** (`review_requests`, `off` or `opt_in`, default `off`) and **Review request delay (days)** (`review_after_days`, 1 to 60, default 7): with `opt_in`, checkout shows an unticked "Email me once to ask for a review" box. A buyer who ticks it gets one email after the delay, counted from shipping plus the grace days, or from collection. It has one link per product (`/products/<slug>?rate=<token>`) and a one-click unsubscribe. The link tokens are random, kept only as a hash and valid for 60 days; the plugin does not use them itself, a ratings plugin can.
+- **Newsletter tick** (`newsletter_tick`, default off): shows an unticked "Send me the newsletter" box at checkout. The answer is passed to other plugins as `newsletter_consent` in `cart.purchase`; the cart sends no newsletter itself.
 
 ## Product data for search and cards
 
@@ -89,11 +91,11 @@ The **Shop** page in the admin has eleven tabs (Discounts, Gift cards, Tax, Emai
 - **Delivery** (owner): zones (at most 10) with countries, up to 5 rates and an optional "Only these regions" list of up to 50 state codes or postcode starts, each included or excluded; up to 3 pickup places. A rate is priced flat, by the total weight of the order (grams) or by the order value, in up to 8 bands: the first band starts at 0, each starts where the one before ends and the last has no upper limit. Weight rates need a weight on the product or variant; Stock flags lines without one. A rate with postcode starts is local delivery: it is offered only when the buyer's postcode begins with one of them (spaces and case are ignored), and a minimum order hides any rate below that subtotal, with a "Local delivery from" hint at checkout. The postcode is checked at checkout only, not against the address Stripe collects.
 - **Tax** (owner): the tax table, one row per country or per state with a standard and a reduced rate and whether shipping is taxed. It is used when the tax mode is `table`. With an empty table the one-rate setting is shown as a row you can save. The mode and the VAT number switch are changed in Settings. In table mode prices that include tax keep their amounts and the tax is the part inside the total; prices that exclude tax get the tax added to the total, shown as a Tax line in Stripe Checkout, on the order page and in the emails. A place missing from the table is not taxed.
 
-The Customers tab lists one row per email address, from the orders that are not yet anonymised: orders, amount spent and last order. The consent column reads "none recorded" because the shop stores no newsletter consent in 0.2. The owner can export one person's data as JSON and CSV, to copy from boxes, or erase it, which anonymises all of that person's orders now in the way the retention job does. The address is sent in the request body and is never part of a URL.
+The Customers tab lists one row per email address, from the orders that are not yet anonymised: orders, amount spent and last order. The consent column reads "none recorded": the list does not show the review and newsletter ticks, which are stored on each order. The owner can export one person's data as JSON and CSV, to copy from boxes, or erase it, which anonymises all of that person's orders now in the way the retention job does. The address is sent in the request body and is never part of a URL.
 
 ## Emails
 
-The owner edits the text of the 21 shop emails in **Shop / Emails**: 14 sent to buyers (order confirmed, downloads ready, gift card sent to the recipient, gift card receipt for the buyer, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, the order lookup mail, the checkout reminder, the back in stock confirmation and the back in stock mail) and 7 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock, gift card alarm). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
+The owner edits the text of the 22 shop emails in **Shop / Emails**: 15 sent to buyers (order confirmed, downloads ready, gift card sent to the recipient, gift card receipt for the buyer, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, the order lookup mail, the checkout reminder, the review request, the back in stock confirmation and the back in stock mail) and 7 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock, gift card alarm). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
 
 - Placeholders: `{order}` (the order number), `{name}` (the buyer's name) and `{shop}` (the shop name). Any other text in braces stays as typed.
 - Rules: the subject is one line of at most 150 characters; the intro and footer are at most 2000 characters each. Text is plain. Text with `://`, `www.` or `mailto:` is refused in every field. Each line break starts a new paragraph.
@@ -103,6 +105,49 @@ The owner edits the text of the 21 shop emails in **Shop / Emails**: 14 sent to 
 - "Send a test" mails the email on the sample order to the owner email, with "Test:" before the subject, at most 5 an hour. It needs the owner email set in Settings.
 
 Only the owner can see or change any of this. Emails sent to the owner and the test mails are not added to an order's timeline.
+
+## Events
+
+The cart publishes three events after the order state is stored, for other plugins and for core webhooks (forwarded as `plugin.cart.<event>`). Amounts are minor units. No address, phone, name or token is ever sent.
+
+- `cart.purchase`: an order is paid. This includes an order paid with no card charge (zero total, a gift card covering it) and a paid order whose stock ran out (`paid_short`).
+- `cart.shipped`: a parcel is sent, once per parcel. A collection order has no parcel and gives no `cart.shipped`.
+- `cart.refunded`: a refund is made in the admin or on the Stripe dashboard, once per refund. A refund onto a gift card only, and a cancel with no money returned, give none.
+
+Every payload has an `event_key` (`<event>-<order id>-<number>`, also the delivery key). Delivery is at least once and not ordered, so a receiver dedupes on `event_key`. The only personal fields are `email` in `cart.purchase` and `tracking_url` in `cart.shipped` (a carrier link can hold a postcode), and only receivers that hold `events.personal` see them.
+
+```json
+{"event_key":"cart.purchase-42-1","order_ref":"HL-1042","currency":"GBP","total":3295,"discount_total":0,"shipping_total":395,"tax_total":549,
+ "lines":[{"product_id":"p-1","variant_key":"m","sku":"POT-M","title":"Clay pot","qty":2,"unit":1450}],
+ "email":"buyer@example.com","newsletter_consent":false}
+```
+
+```json
+{"event_key":"cart.shipped-42-7","order_ref":"HL-1042","lines":[{"product_id":"p-1","variant_key":"m","sku":"POT-M","title":"Clay pot","qty":2,"unit":1450}],"tracking_url":"https://tracking.example.com/abc"}
+```
+
+```json
+{"event_key":"cart.refunded-42-3","order_ref":"HL-1042","currency":"GBP","amount":1450,"lines":[],"source":"dashboard"}
+```
+
+Example receiver, in a separate plugin (`"subscribes": ["cart.purchase"]` in its `plugin.json`):
+
+```go
+func init() {
+	guest.OnEvent("cart.purchase", func(ev sdk.EventDelivery) error {
+		var p struct {
+			EventKey string `json:"event_key"`
+			OrderRef string `json:"order_ref"`
+			Total    int64  `json:"total"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil
+		}
+		// dedupe on p.EventKey, then act
+		return nil
+	})
+}
+```
 
 ## Variants
 
@@ -198,6 +243,8 @@ Email texts you save are kept in `mail_texts` (the texts, the id of the person w
 A gift card has one `gift_cards` row with the hash of its code, the last four characters, the balance, the recipient's email and message and the dates, and a ledger row in `gift_card_moves` for every change. The recipient's email is cleared by the retention job. Failed code counters in `gift_card_fails` are deleted after 2 hours.
 
 A buyer who ticks the box on the checkout page gets one reminder: the plugin keeps the cart id, the address, the time of the tick and the send and unsubscribe times in `reminders`. A visitor who asks to hear when a sold out variant is back keeps an address, the time of the confirmation and the send and unsubscribe times in `stock_alerts`. An alert that is not confirmed is deleted after 7 days (a day if its confirm mail was never sent). Both are deleted 12 months after they were sent or unsubscribed, when the cart is pruned or its order is anonymised (reminders), and when the owner erases the customer. A paid order deletes the reminder of its cart.
+
+The event queue (`event_queue`) holds one row per event: its name, the order, a reference row and the key, and no personal data (the payload is built from the order when the event is sent). Sent rows are deleted after 7 days. A buyer who ticked the review box has one row in `review_requests` (the send and unsubscribe times and the hash of the unsubscribe token) and one row per product in `review_tokens` (the hash of the link token, its end date and a use time); both are deleted when the order is anonymised. The two checkout ticks are stored on the order as times (`review_consent_at`, `news_consent_at`).
 
 A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
 

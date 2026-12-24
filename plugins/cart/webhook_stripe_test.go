@@ -593,3 +593,29 @@ func TestWebhookChargeRefundedStripeDown(t *testing.T) {
 		t.Errorf("Stripe refused = %d, want 503 and no record", status)
 	}
 }
+
+// The events of the sale are published after the call to Stripe that can still
+// fail: the host drops the emits of a failed call, the rows would be marked sent.
+func TestWebhookDrainsEventsAfterClosingTheOtherSession(t *testing.T) {
+	h := newHookHost(t)
+	var order []string
+	h.fetch = func(map[string]any) (string, error) {
+		order = append(order, "fetch")
+		return `{"status":200,"body":"{}"}`, nil
+	}
+	h.emitErr = func(sdk.EventEmitArgs) error {
+		order = append(order, "emit")
+		return nil
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlPendingEvents {
+			return `[{"id":1,"name":"cart.purchase","order_id":42,"ref_id":1,"key":"cart.purchase-42-1"}]`, nil
+		}
+		return inner(c)
+	}
+	postHook(t, signedHook(earlierSession("checkout.session.completed")))
+	if strings.Join(order, ",") != "fetch,emit" {
+		t.Errorf("host calls in order: %v, want fetch then emit", order)
+	}
+}

@@ -30,6 +30,9 @@ type flow struct {
 	DownloadLimit, DownloadDays                           int
 	GiftExpiryMonths                                      int
 	RemindAfterMinutes                                    int
+	ReviewRequests                                        string
+	ReviewAfterDays                                       int
+	NewsletterTick                                        bool
 }
 
 var (
@@ -46,6 +49,7 @@ const (
 	maxHoldMinutes  = 60
 
 	defRemindMinutes = 60
+	defReviewDays    = 7
 	defDownloadLimit = 5
 	defDownloadDays  = 30
 	maxDownloadLimit = 100
@@ -60,6 +64,7 @@ func readFlow() (flow, error) {
 		settings: base, Country: "GB", InclTax: true, TermsPath: "/terms-of-sale", HoldMinutes: minHoldMinutes,
 		TaxMode: taxFlat, WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true, DiscountCodes: true,
 		DownloadLimit: defDownloadLimit, DownloadDays: defDownloadDays, RemindAfterMinutes: defRemindMinutes,
+		ReviewRequests: "off", ReviewAfterDays: defReviewDays,
 	}
 	if err != nil {
 		return f, err
@@ -130,6 +135,11 @@ func readFlow() (flow, error) {
 	whole(sDownloadDays, 1, maxDownloadDays, &f.DownloadDays)
 	whole(sGiftExpiry, 0, 120, &f.GiftExpiryMonths)
 	whole(sRemindAfter, 30, 1440, &f.RemindAfterMinutes)
+	whole(sReviewDays, 1, 60, &f.ReviewAfterDays)
+	if str(sReviewRequests) == "opt_in" {
+		f.ReviewRequests = "opt_in"
+	}
+	f.NewsletterTick = flag(sNewsletterTick, false)
 	f.ReturnAddress = capRunes(plainText(str(sReturnAddress), false), 300)
 	f.FeedEnabled = flag(sFeedEnabled, true)
 	return f, nil

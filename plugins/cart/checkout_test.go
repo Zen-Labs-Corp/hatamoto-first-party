@@ -420,12 +420,59 @@ func TestCheckoutRemindConsent(t *testing.T) {
 		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
 		postCheckout(t, payForm(append([]string{"confirm_0", "1", "price", "1", "total", "1"}, tc.remind...)...))
 		a := reserveArgs(h)
-		if a == nil || len(a) != 29 {
+		if a == nil || len(a) != 31 {
 			t.Fatalf("%s: reserve args = %#v", tc.name, a)
 		}
 		if got := a[28] != ""; got != tc.want {
 			t.Errorf("%s: consent stored = %v, want %v (%v)", tc.name, got, tc.want, a[28])
 		}
+	}
+}
+
+// The review and newsletter ticks are stored only when their setting is on and
+// the box is ticked ($30 and $31 of the hold statement).
+func TestCheckoutReviewAndNewsConsent(t *testing.T) {
+	const on = `{"review_requests":"opt_in","newsletter_tick":true}`
+	for _, tc := range []struct {
+		name, settings string
+		fields         []string
+		review, news   bool
+	}{
+		{"on, unticked", on, nil, false, false},
+		{"on, both ticked", on, []string{"review", "1", "news", "1"}, true, true},
+		{"on, other value", on, []string{"review", "yes", "news", "on"}, false, false},
+		{"off, both posted", `{"x":0}`, []string{"review", "1", "news", "1"}, false, false},
+		{"only review on", `{"review_requests":"opt_in"}`, []string{"review", "1", "news", "1"}, true, false},
+	} {
+		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+		h.settings = `{"currency":"GBP","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `",` + tc.settings[1:]
+		postCheckout(t, payForm(append([]string{"confirm_0", "1", "price", "1", "total", "1"}, tc.fields...)...))
+		a := reserveArgs(h)
+		if len(a) != 31 {
+			t.Fatalf("%s: reserve args = %#v", tc.name, a)
+		}
+		if got := a[29] != ""; got != tc.review {
+			t.Errorf("%s: review consent = %v, want %v", tc.name, got, tc.review)
+		}
+		if got := a[30] != ""; got != tc.news {
+			t.Errorf("%s: news consent = %v, want %v", tc.name, got, tc.news)
+		}
+	}
+}
+
+// The hold statement stores both consents on the order (real Postgres).
+func TestPGReserveStoresReviewAndNewsConsent(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO variants (product_id, key, option1) VALUES ('pp', 'v', 'v')`)
+	seedStock(t, e, "pp", "v", 10)
+	o := orderFor(t, line("pp", "v", 1))
+	o.ReviewConsent = true
+	id, err := reserveOrder(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND review_consent_at IS NOT NULL AND news_consent_at IS NULL`, id); n != 1 {
+		t.Errorf("consents not stored as ticked: %d", n)
 	}
 }
 

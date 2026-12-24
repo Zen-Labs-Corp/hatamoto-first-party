@@ -8,11 +8,12 @@ import (
 // request and the button of the /unsubscribe page both POST here. A GET never
 // unsubscribes: mail link scanners open every link.
 
-// sqlUnsubscribe stamps the row that holds the token, whether it is a reminder
-// or a stock alert; the stamp is kept when it is already set. For a stock alert
+// sqlUnsubscribe stamps the row that holds the token, whether it is a reminder,
+// a review request or a stock alert; the stamp is kept when it is already set. For a stock alert
 // it stamps every alert of the same address, so none is mailed afterwards.
 // $1 token hash, $2 now.
-const sqlUnsubscribe = `WITH r AS (UPDATE reminders SET unsubscribed_at = COALESCE(unsubscribed_at, $2::timestamptz) WHERE token_hash = $1 RETURNING 1)
+const sqlUnsubscribe = `WITH r AS (UPDATE reminders SET unsubscribed_at = COALESCE(unsubscribed_at, $2::timestamptz) WHERE token_hash = $1 RETURNING 1),
+rr AS (UPDATE review_requests SET unsubscribed_at = COALESCE(unsubscribed_at, $2::timestamptz) WHERE token_hash = $1 RETURNING 1)
 UPDATE stock_alerts SET unsubscribed_at = COALESCE(unsubscribed_at, $2::timestamptz)
   WHERE email_hash IN (SELECT email_hash FROM stock_alerts WHERE token_hash = $1)`
 

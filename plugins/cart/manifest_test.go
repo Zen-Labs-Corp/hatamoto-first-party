@@ -36,10 +36,10 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if ok, err := sdk.Satisfies("0.33.0", m.SDK); !ok || err != nil {
-		t.Fatalf("Satisfies(0.33.0, %q) = %v, %v", m.SDK, ok, err)
+	if ok, err := sdk.Satisfies("0.35.0", m.SDK); !ok || err != nil {
+		t.Fatalf("Satisfies(0.35.0, %q) = %v, %v", m.SDK, ok, err)
 	}
-	if m.Name != "cart" || m.SDK != "^0.33" || m.Version != "0.3.2" {
+	if m.Name != "cart" || m.SDK != "^0.35" || m.Version != "0.4.0" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	if m.Description != wantDescription || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -49,8 +49,8 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^(require\s+|\s+)hatamoto\.dev/sdk v0\.33\.\d+$`).Match(mod) {
-		t.Fatal("go.mod must require hatamoto.dev/sdk v0.33.x")
+	if !regexp.MustCompile(`(?m)^(require\s+|\s+)hatamoto\.dev/sdk v0\.36\.\d+$`).Match(mod) {
+		t.Fatal("go.mod must require hatamoto.dev/sdk v0.36.x")
 	}
 }
 
@@ -219,13 +219,13 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 35 {
-		t.Errorf("settings = %v, want 35 keys", keys)
+	if len(keys) != 38 {
+		t.Errorf("settings = %v, want 38 keys", keys)
 	}
 	eq("settings", keys, []string{
 		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "download_days", "download_limit", "feed_enabled", "gift_card_expiry_months", "hold_minutes",
-		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "order_prefix", "oversell_default", "owner_email", "prices_include_tax",
-		"remind_after_minutes", "retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
+		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "newsletter_tick", "order_prefix", "oversell_default", "owner_email", "prices_include_tax",
+		"remind_after_minutes", "retention_years", "return_address", "return_days", "review_after_days", "review_requests", "sender_name", "shop_country", "shop_name",
 		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",
 		"withdrawal", "withdrawal_days", "withdrawal_grace_days",
 	})
@@ -250,8 +250,8 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("%s must be writeOnly", k)
 		}
 	}
-	if m.Version != "0.3.2" {
-		t.Errorf("version = %q, want 0.3.2", m.Version)
+	if m.Version != "0.4.0" {
+		t.Errorf("version = %q, want 0.4.0", m.Version)
 	}
 	for _, banned := range []string{"site.scripts", "kv", "data.seal", "entities.write.own", "http.fetch.any"} {
 		if slices.Contains(m.Permissions, sdk.Permission(banned)) {

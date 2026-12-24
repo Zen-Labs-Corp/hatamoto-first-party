@@ -1,7 +1,7 @@
 {
   "name": "cart",
-  "version": "0.3.2",
-  "sdk": "^0.33",
+  "version": "0.4.0",
+  "sdk": "^0.35",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "permissions": ["entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"],
   "allowed_hosts": ["api.stripe.com", "checkout.stripe.com"],
@@ -128,6 +128,11 @@
       "stages": ["fetch", "transform"]
     }
   ],
+  "emits": [
+    { "name": "cart.purchase", "schema": {"type":"object","required":["event_key","order_ref","currency","total","lines","newsletter_consent"],"properties":{"event_key":{"type":"string","maxLength":120},"order_ref":{"type":"string","maxLength":64},"currency":{"type":"string","maxLength":3},"total":{"type":"integer"},"discount_total":{"type":"integer"},"shipping_total":{"type":"integer"},"tax_total":{"type":"integer"},"lines":{"type":"array","items":{"type":"object","required":["product_id","variant_key","qty","unit"],"properties":{"product_id":{"type":"string","maxLength":128},"variant_key":{"type":"string","maxLength":128},"sku":{"type":"string","maxLength":128},"title":{"type":"string","maxLength":300},"qty":{"type":"integer"},"unit":{"type":"integer"}}}},"email":{"type":"string","maxLength":254,"x-personal":true},"newsletter_consent":{"type":"boolean"}}} },
+    { "name": "cart.shipped", "schema": {"type":"object","required":["event_key","order_ref","lines"],"properties":{"event_key":{"type":"string","maxLength":120},"order_ref":{"type":"string","maxLength":64},"lines":{"type":"array","items":{"type":"object","required":["product_id","variant_key","qty","unit"],"properties":{"product_id":{"type":"string","maxLength":128},"variant_key":{"type":"string","maxLength":128},"sku":{"type":"string","maxLength":128},"title":{"type":"string","maxLength":300},"qty":{"type":"integer"},"unit":{"type":"integer"}}}},"tracking_url":{"type":"string","maxLength":2048,"x-personal":true}}} },
+    { "name": "cart.refunded", "schema": {"type":"object","required":["event_key","order_ref","currency","amount","lines","source"],"properties":{"event_key":{"type":"string","maxLength":120},"order_ref":{"type":"string","maxLength":64},"currency":{"type":"string","maxLength":3},"amount":{"type":"integer"},"lines":{"type":"array","items":{"type":"object","required":["product_id","variant_key","qty","unit"],"properties":{"product_id":{"type":"string","maxLength":128},"variant_key":{"type":"string","maxLength":128},"sku":{"type":"string","maxLength":128},"title":{"type":"string","maxLength":300},"qty":{"type":"integer"},"unit":{"type":"integer"}}}},"source":{"type":"string","enum":["admin","dashboard"]}}} }
+  ],
   "cron": [
     { "name": "maintain", "every": "5m" },
     { "name": "mail", "every": "5m" },
@@ -199,7 +204,10 @@
       "download_limit": { "type": "integer", "title": "Downloads per file", "description": "How many times a buyer can download each file.", "default": 5, "minimum": 1, "maximum": 100 },
       "download_days": { "type": "integer", "title": "Download days", "description": "Days after payment the downloads stay open.", "default": 30, "minimum": 1, "maximum": 3650 },
       "gift_card_expiry_months": { "type": "integer", "title": "Gift card validity (months)", "description": "0 means gift cards never expire.", "default": 0, "minimum": 0, "maximum": 120 },
-      "remind_after_minutes": { "type": "integer", "title": "Reminder delay (minutes)", "description": "How long after a checkout hold ends the one reminder is sent to buyers who ticked the box.", "default": 60, "minimum": 30, "maximum": 1440 }
+      "remind_after_minutes": { "type": "integer", "title": "Reminder delay (minutes)", "description": "How long after a checkout hold ends the one reminder is sent to buyers who ticked the box.", "default": 60, "minimum": 30, "maximum": 1440 },
+      "review_requests": { "type": "string", "title": "Review request email", "description": "Off, or opt-in: buyers who tick the box at checkout get one email asking for a review.", "default": "off", "enum": ["off", "opt_in"] },
+      "review_after_days": { "type": "integer", "title": "Review request delay (days)", "description": "Days after the order is shipped (plus the grace days) or collected that the review request is sent.", "default": 7, "minimum": 1, "maximum": 60 },
+      "newsletter_tick": { "type": "boolean", "title": "Newsletter tick", "description": "Show a newsletter tick at checkout (unticked).", "default": false }
     }
   }
 }

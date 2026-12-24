@@ -22,6 +22,7 @@ var mailInfos = []mailInfo{
 	{mailGiftCardSent, "Gift card", "customer"},
 	{mailGiftCardReceipt, "Gift card receipt", "customer"},
 	{mailCheckoutReminder, "Checkout reminder", "customer"},
+	{mailReviewRequest, "Review request", "customer"},
 	{mailStockAlertConfirm, "Back in stock: confirm", "customer"},
 	{mailStockAlertBack, "Back in stock", "customer"},
 	{mailOwnerNewOrder, "New order", "owner"},

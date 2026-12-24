@@ -295,7 +295,7 @@ var newHeadings = []string{
 	"## 22. SDK surface", "## 23. Releases and SDK", "## 24. Tables 005 onwards", "## 25. Public routes 0.2 to 0.4",
 	"## 26. Page paths, prefix and `page_query` 0.2 to 0.4", "## 27. Admin tabs and routes 0.2 to 0.4",
 	"## 28. Settings keys 0.2 to 0.4", "## 29. Emails 0.2 to 0.4", "## 30. Markup classes and sample markup 0.2 to 0.4",
-	"## 31. Builder source params and item attrs 0.2 to 0.4", "## 32. Events (0.4, reserved now)",
+	"## 31. Builder source params and item attrs 0.2 to 0.4", "## 32. Events (0.4)",
 	"## 33. Kit names 0.2 to 0.4", "## Appendix: product schema",
 }
 
@@ -424,7 +424,9 @@ func TestContractPinnedNames(t *testing.T) {
 		{24, "0.3", "cart-recovery", "013_reminders.sql reminders stock_alerts orders.remind_consent_at"},
 		{24, "0.3", "cart-reports-import", "014_reports.sql refunds.created_at import_items"},
 		{24, "0.3", "cart-discovery", "015_feed_copy.sql feed_state feed_parts"},
+		{24, "0.4", "cart-events", "016_events.sql event_queue review_requests review_tokens orders.review_consent_at orders.news_consent_at"},
 		{25, "0.3", "cart-digital", "POST_/pay"},
+		{25, "0.4", "cart-events", "field_review field_news"},
 		{25, "0.2", "cart-orders-v2", "POST_/stripe/webhook"},
 		{28, "0.2", "cart-variants", "variants_cap"},
 		{29, "0.2", "cart-emails", "order_confirmed order_shipped order_ready order_collected order_refunded order_cancelled withdrawal_received owner_new_order owner_paid_short owner_address_check owner_double_paid owner_withdrawal owner_low_stock orders_lookup"},
@@ -441,6 +443,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{30, "0.2", "cart-discounts", "cart-code cart-code__applied cart-email"},
 		{30, "0.2", "cart-emails", "cart-lookup"},
 		{30, "0.3", "cart-recovery", "cart-remind cart-alert"},
+		{30, "0.4", "cart-events", "cart-review cart-news"},
 		{30, "0.3", "cart-digital", "cart-dl"},
 		{30, "0.3", "cart-giftcards", "cart-gc cart-gc__balance"},
 		{30, "0.4", "cart-accounts", "cart-account"},
@@ -456,7 +459,7 @@ func TestContractPinnedNames(t *testing.T) {
 			tables[p.sec] = mdTables(docSection(t, doc, p.sec))
 		}
 		for _, name := range strings.Fields(p.names) {
-			name = strings.Replace(name, "POST_", "POST ", 1)
+			name = strings.Replace(strings.Replace(name, "POST_", "POST ", 1), "field_", "field ", 1)
 			var row []string
 			var head []string
 			for _, exact := range []bool{true, false} {
@@ -727,8 +730,8 @@ func TestContractSettingsMatchFixture(t *testing.T) {
 			t.Errorf("fixture setting %s is in neither section 16 nor section 28", key)
 		}
 	}
-	if len(schema.Properties) != 36 {
-		t.Errorf("%d settings in the fixture, section 28 says 36", len(schema.Properties))
+	if len(schema.Properties) != 39 {
+		t.Errorf("%d settings in the fixture, section 28 says 39", len(schema.Properties))
 	}
 }
 

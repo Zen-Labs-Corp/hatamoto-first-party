@@ -43,6 +43,20 @@ func TestFlowDefaults(t *testing.T) {
 	}
 }
 
+func TestFlowReviewSettings(t *testing.T) {
+	f := readFlowFrom(t, `{}`)
+	if f.ReviewRequests != "off" || f.ReviewAfterDays != 7 || f.NewsletterTick {
+		t.Errorf("defaults = %+v", f)
+	}
+	f = readFlowFrom(t, `{"review_requests":"opt_in","review_after_days":90,"newsletter_tick":true}`)
+	if f.ReviewRequests != "opt_in" || f.ReviewAfterDays != 60 || !f.NewsletterTick {
+		t.Errorf("values = %+v", f)
+	}
+	if f = readFlowFrom(t, `{"review_requests":"always","review_after_days":0}`); f.ReviewRequests != "off" || f.ReviewAfterDays != 1 {
+		t.Errorf("bad values = %+v", f)
+	}
+}
+
 func TestFlowReadsValues(t *testing.T) {
 	f := readFlowFrom(t, `{"shop_name":"Acme","shop_country":"DE","prices_include_tax":false,"tax_rate_percent":19,
 		"stripe_automatic_tax":true,"allow_promotion_codes":true,"invoice_creation":true,"collect_phone":true,

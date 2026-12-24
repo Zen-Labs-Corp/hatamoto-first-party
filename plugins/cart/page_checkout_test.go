@@ -49,6 +49,9 @@ func TestPageCheckoutDelivery(t *testing.T) {
 	if strings.Contains(html, `name="remind" value="1" required`) || strings.Contains(html, `name="remind" value="1" checked`) {
 		t.Error("the reminder tick is required or ticked")
 	}
+	if strings.Contains(html, "cart-review") || strings.Contains(html, "cart-news") {
+		t.Error("review or newsletter tick shown by default")
+	}
 	golden(t, "cart_checkout_delivery", html)
 }
 
@@ -392,5 +395,26 @@ func TestPageCheckoutConsentOnlyWhereWithdrawalApplies(t *testing.T) {
 	html = renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
 	if !strings.Contains(html, "consent_digital") || !strings.Contains(html, `name="method"`) || strings.Contains(html, "Nothing to deliver") {
 		t.Errorf("mixed html = %s", html)
+	}
+}
+
+func TestPageCheckoutReviewAndNewsTicks(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	noStripe(t, h)
+	h.settings = `{"currency":"GBP","review_requests":"opt_in","newsletter_tick":true,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	out := runFilter(t, checkoutIn(nil))
+	html := renderSection(t, "cart_checkout", out.Blocks[0].Content)
+	for _, want := range []string{
+		`<label class="cart-review"><input type="checkbox" name="review" value="1"> Email me once to ask for a review</label>`,
+		`<label class="cart-news"><input type="checkbox" name="news" value="1"> Send me the newsletter</label>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	for _, bad := range []string{`name="review" value="1" checked`, `name="news" value="1" checked`, `name="review" value="1" required`, `name="news" value="1" required`} {
+		if strings.Contains(html, bad) {
+			t.Errorf("tick is not optional and unticked: %s", bad)
+		}
 	}
 }
