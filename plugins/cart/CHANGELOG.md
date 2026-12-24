@@ -2,7 +2,7 @@
 
 ## 0.3.2 (2026-12-24)
 
-- The gift card balance page (/gift-card) shows the balance form when you open it directly; before, it showed "Gift cards are not available on this page right now" until a code had been checked.
+- The gift card balance page (/gift-card) shows the balance form on a plain visit. Before, it fell back to "Gift cards are not available on this page right now" except for the one view right after a code was checked. Shops with a gift card validity period set were not affected.
 - No new permission, setting or migration.
 
 ## 0.3.1 (2026-12-24)
