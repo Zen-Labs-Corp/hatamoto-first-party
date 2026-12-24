@@ -22,3 +22,6 @@ input.wide, textarea, input.copy { width: 100%; max-width: 480px; box-sizing: bo
 .sets li { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
 .sets .name { flex: 1; }
 .warn { color: var(--color-danger, #b3261e); }
+pre { white-space: pre-wrap; max-width: 480px; }
+.notes { margin: 0; padding-left: 18px; }
+textarea[readonly] { width: 100%; max-width: 480px; box-sizing: border-box; }
