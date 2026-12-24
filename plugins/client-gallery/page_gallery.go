@@ -408,7 +408,7 @@ func fillTiles(c map[string]any, g *pageGallery, code string, set pageSet, query
 		ps := pickStateOf(g)
 		tiles := make([]map[string]any, len(page.Files))
 		for i, f := range page.Files {
-			tiles[i] = map[string]any{"id": f.ID, "thumb": links[f.ID], "name": f.Name, "picked": f.Picked,
+			tiles[i] = map[string]any{"id": f.ID, "anchor": fileAnchor(f.ID), "thumb": links[f.ID], "name": f.Name, "picked": f.Picked,
 				"full": ps.full(f.Picked), "href": pageHref(code, set.Key, url.Values{"photo": {f.ID}})}
 		}
 		c["tiles"] = tiles

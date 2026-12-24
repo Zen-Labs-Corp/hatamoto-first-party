@@ -182,6 +182,9 @@ func TestPageTileBudget(t *testing.T) {
 	if len(tiles) != 120 || b.Content["more_href"] != "/g/"+pageCodeFixture+"?view=2" || b.Content["cover"] == nil {
 		t.Fatalf("tiles %d, content %+v", len(tiles), b.Content)
 	}
+	if tiles[0]["anchor"] != fileAnchor(tiles[0]["id"].(string)) || !strings.HasPrefix(tiles[0]["anchor"].(string), "f-") {
+		t.Errorf("anchor %v for %v", tiles[0]["anchor"], tiles[0]["id"])
+	}
 	if h.count(sdk.FnMediaList) != 0 || h.count(sdk.FnMediaSign) != 2 {
 		t.Fatalf("list %d sign %d", h.count(sdk.FnMediaList), h.count(sdk.FnMediaSign))
 	}

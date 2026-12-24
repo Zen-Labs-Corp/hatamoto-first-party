@@ -109,8 +109,17 @@ func picksContent(g *pageGallery, code, view string) map[string]any {
 	}
 	tiles := make([]map[string]any, len(list.Files))
 	for i, f := range list.Files {
-		tiles[i] = map[string]any{"id": f.ID, "thumb": links[f.ID], "name": f.Name, "set": f.Set, "picked": true,
-			"href": pageHref(code, f.Set, url.Values{"photo": {f.ID}})}
+		tiles[i] = map[string]any{"id": f.ID, "anchor": fileAnchor(f.ID), "thumb": links[f.ID], "name": f.Name,
+			"set": f.Set, "picked": true, "near": "", "href": pageHref(code, f.Set, url.Values{"photo": {f.ID}})}
+	}
+	// near is the tile that takes the focus when this one leaves the list.
+	for i := range tiles {
+		switch {
+		case i+1 < len(tiles):
+			tiles[i]["near"] = tiles[i+1]["id"]
+		case i > 0:
+			tiles[i]["near"] = tiles[i-1]["id"]
+		}
 	}
 	c["tiles"] = tiles
 	return c

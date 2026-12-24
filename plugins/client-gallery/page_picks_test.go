@@ -21,8 +21,21 @@ func TestPageFavourites(t *testing.T) {
 	if len(tiles) != 2 || tiles[0]["href"] != "/g/"+pageCodeFixture+"?photo=m1&set=party" || tiles[0]["picked"] != true {
 		t.Fatalf("tiles: %+v", tiles)
 	}
+	if tiles[0]["anchor"] != "f-m1" || tiles[0]["near"] != "m3" || tiles[1]["near"] != "m1" {
+		t.Errorf("anchor/near: %+v", tiles)
+	}
 	if h.count(sdk.FnDBQuery) != 2 || h.count(sdk.FnMediaSign) != 1 || h.fnCalls(sdk.FnMediaSign)[0].raw["size"] != "thumbnail" {
 		t.Errorf("calls: %+v", h.calls)
+	}
+}
+
+// TestPageFavouritesSingle checks a lone picked tile has no near file.
+func TestPageFavouritesSingle(t *testing.T) {
+	h := newPageFake(t, 5, map[string]any{"session": true, "pick_limit": 5, "me": pickMe(1, true)})
+	h.pickedOrder = []string{"m1"}
+	tiles := tilesOf(blockOf(t, h.render(map[string]string{"view": "favourites"}, nil)))
+	if len(tiles) != 1 || tiles[0]["near"] != "" {
+		t.Errorf("tiles: %+v", tiles)
 	}
 }
 
