@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -103,10 +104,23 @@ func validFileID(id string) bool {
 	return !strings.ContainsFunc(id, unicode.IsControl)
 }
 
+// anchorShape is what a file anchor may hold without escaping.
+var anchorShape = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+
+// fileAnchor is the HTML id of a file's tile and the fragment a post returns to:
+// "f-"+id for a plain id (media ids are UUIDs), else "h-"+hex of the id.
+func fileAnchor(id string) string {
+	if anchorShape.MatchString(id) {
+		return "f-" + id
+	}
+	return "h-" + hex.EncodeToString([]byte(id))
+}
+
 // backTo is the page a list post returns to, built only from checked values:
 // the file page (at=file), the tile page (at=grid, with its page number from
-// 2), the favourites view, else the gallery's first page. A set key that does
-// not match the stored shape is dropped.
+// 2, at the pressed tile), the favourites view (at the tile named by near, when
+// valid), else the gallery's first page. A set key that does not match the
+// stored shape is dropped.
 func backTo(code string, form url.Values, id string) sdk.HTTPResponse {
 	set := form.Get("set")
 	if !setKeyShape.MatchString(set) {
@@ -123,9 +137,17 @@ func backTo(code string, form url.Values, id string) sdk.HTTPResponse {
 		if n, err := strconv.Atoi(form.Get("page")); err == nil && n >= 2 && n <= 100000 {
 			extra.Set("view", strconv.Itoa(n))
 		}
-		return see303(home, withSet(set, extra))
+		frag := ""
+		if validFileID(id) {
+			frag = fileAnchor(id)
+		}
+		return see303At(home, withSet(set, extra), frag)
 	case "favourites":
-		return see303(home, url.Values{"view": {"favourites"}})
+		frag := ""
+		if near := form.Get("near"); validFileID(near) {
+			frag = fileAnchor(near)
+		}
+		return see303At(home, url.Values{"view": {"favourites"}}, frag)
 	}
 	return see303(home, nil)
 }

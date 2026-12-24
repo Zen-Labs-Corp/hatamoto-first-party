@@ -80,4 +80,24 @@ var here = [heart('a'), heart('b'), heart('z')];
 pure.refreshHearts(here, [heart('a'), heart('b')], function (n) { return 'new-' + n.file; });
 assert.deepStrictEqual(here.map(function (f) { return f.replaced; }), ['new-a', 'new-b', null]);
 
+// focusHeart focuses the enabled heart of the matching file only.
+var focused = null;
+var focusArgs = null;
+function focusForm(file, disabled) {
+  var btn = { disabled: disabled, focus: function (o) { focused = this; focusArgs = o; } };
+  var form = {
+    btn: btn,
+    querySelector: function (sel) { return sel === 'input[name=file]' ? { value: file } : sel === '.cg-heart' ? btn : null; },
+  };
+  return form;
+}
+var forms = [focusForm('a', false), focusForm('b', false), focusForm('c', true)];
+assert.strictEqual(pure.focusHeart(forms, 'b'), true);
+assert.strictEqual(focused, forms[1].btn);
+assert.strictEqual(focusArgs.preventScroll, true);
+focused = null;
+assert.strictEqual(pure.focusHeart(forms, 'c'), false);
+assert.strictEqual(pure.focusHeart(forms, 'zz'), false);
+assert.strictEqual(focused, null);
+
 console.log('ok');

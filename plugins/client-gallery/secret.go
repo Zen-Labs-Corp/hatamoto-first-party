@@ -13,7 +13,9 @@ import (
 )
 
 // Parameters: about 124 ms per hash in wasm (wazero) with 8 MiB of memory;
-// the manifest sets memory_pages 512 to leave room for the block.
+// the manifest sets memory_pages 1024 (64 MiB, the host maximum) because at 512
+// the 8 MiB block could not always be allocated once the heap had grown on big
+// grid pages.
 const (
 	hashMemKiB  = 8192
 	hashTime    = 3
@@ -21,7 +23,8 @@ const (
 	hashKeyLen  = 32
 	hashSaltLen = 16
 
-	maxVerifyMemKiB = 65536
+	// A larger block cannot fit in the 64 MiB linear memory next to the heap.
+	maxVerifyMemKiB = 16384
 	maxVerifyTime   = 10
 )
 
@@ -42,7 +45,7 @@ func hashSecret(secret string) (string, error) {
 var checkSecret = verifySecret
 
 // verifySecret reports whether secret matches stored. It refuses an unknown
-// prefix or version, m above 65536, t above 10, p other than 1 and a salt or
+// prefix or version, m above 16384, t above 10, p other than 1 and a salt or
 // key of the wrong length, and compares in constant time.
 func verifySecret(stored, secret string) bool {
 	parts := strings.Split(stored, "$")

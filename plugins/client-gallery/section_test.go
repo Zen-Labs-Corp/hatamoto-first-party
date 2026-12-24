@@ -73,7 +73,7 @@ func tiles(n int) []map[string]any {
 	for i := range out {
 		id := fmt.Sprintf("0b8d3a52-0000-4000-8000-%012d", i)
 		out[i] = map[string]any{
-			"id": id, "name": fmt.Sprintf("IMG_%04d.jpg", i), "href": "?photo=" + id,
+			"id": id, "anchor": fmt.Sprintf("f-m%d", i), "name": fmt.Sprintf("IMG_%04d.jpg", i), "href": "?photo=" + id,
 			"thumb": "/-/pm/t-" + id + "-" + strings.Repeat("x", 200-len("/-/pm/t--")-len(id)),
 		}
 	}
@@ -259,10 +259,13 @@ func TestGridHearts(t *testing.T) {
 		t.Error("pressed and unpressed hearts are not split 60/60")
 	}
 	for _, want := range []string{`name="at" value="grid"`, `name="set" value="ceremony"`, `name="page" value="2"`,
-		`<a class="cg-count" href="/g/abc1234567?view=favourites">38 of 60</a>`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks</a>`} {
+		`<span class="cg-live" role="status"><a class="cg-count" href="/g/abc1234567?view=favourites">38 of 60</a></span>`, `<li id="f-m0">`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks</a>`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("grid lacks %q", want)
 		}
+	}
+	if n := strings.Count(out, `<li id="f-`); n != 120 {
+		t.Errorf("%d tile anchors, want 120", n)
 	}
 	// A full list disables the unpressed hearts with a visible reason; no limit means no "of".
 	c := pickGrid(2)
@@ -291,12 +294,12 @@ func TestFileHeartAndNote(t *testing.T) {
 	c := map[string]any{
 		"set_label": "A", "back_href": "?set=a", "src": "/s", "name": "n", "id": "m1", "set_key": "a", "can_pick": true,
 		"pick_action": "/p/client-gallery/pick/abc1234567", "note_action": "/p/client-gallery/note/abc1234567", "picked": true, "note": `a "quoted" <b>`,
-		"favourites_href": "/f", "send_href": "/s2", "picked_count": 1, "limit": 5,
+		"favourites_href": "/f", "send_href": "/s2", "picked_count": 1, "count": 1, "limit": 5,
 	}
 	out := renderSection(t, "client_gallery_photo", c)
 	for _, want := range []string{`name="at" value="file"`, `name="file" value="m1"`, `name="on" value="0" aria-pressed="true">Favourite</button>`,
 		`<label for="cg-note">Note</label>`, `id="cg-note" type="text" name="note" maxlength="500" value="a &#34;quoted&#34; &lt;b&gt;"`,
-		`action="/p/client-gallery/note/abc1234567"`, `>Save note</button>`, "cg-count"} {
+		`action="/p/client-gallery/note/abc1234567"`, `>Save note</button>`, `<span class="cg-live" role="status"><a class="cg-count" href="/f">1 of 5</a></span>`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("file page lacks %q in %s", want, out)
 		}
@@ -348,9 +351,9 @@ func TestPicksSection(t *testing.T) {
 	// Favourites with tiles: pressed hearts that remove, the send link.
 	c = base()
 	c["view"] = "favourites"
-	c["tiles"] = []map[string]any{{"id": "m1", "set": "party", "thumb": "/t1", "name": "F1.jpg", "href": "/g/abc1234567?photo=m1&set=party", "picked": true}}
+	c["tiles"] = []map[string]any{{"id": "m1", "set": "party", "thumb": "/t1", "name": "F1.jpg", "href": "/g/abc1234567?photo=m1&set=party", "picked": true, "anchor": "f-m1", "near": "m2"}}
 	out = renderSection(t, "client_gallery_picks", c)
-	for _, want := range []string{"<h1>Your favourites</h1>", `src="/t1" alt="F1.jpg"`, `name="set" value="party"`, `name="at" value="favourites"`, `name="on" value="0" aria-pressed="true">Favourite</button>`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks`} {
+	for _, want := range []string{"<h1>Your favourites</h1>", `src="/t1" alt="F1.jpg"`, `name="set" value="party"`, `name="at" value="favourites"`, `<li id="f-m1">`, `name="near" value="m2"`, `name="on" value="0" aria-pressed="true">Favourite</button>`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("favourites lacks %q in %s", want, out)
 		}

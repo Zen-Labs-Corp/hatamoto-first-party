@@ -174,7 +174,7 @@ func TestUIAndLimits(t *testing.T) {
 	if err := json.Unmarshal(b, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw.Limits.MemoryPages != 512 || raw.Limits.HookTimeouts["http_handle"] != 10000 || raw.Limits.HookTimeouts["render.page"] != 2000 || len(raw.Limits.HookTimeouts) != 2 {
+	if raw.Limits.MemoryPages != 1024 || raw.Limits.HookTimeouts["http_handle"] != 10000 || raw.Limits.HookTimeouts["render.page"] != 2000 || len(raw.Limits.HookTimeouts) != 2 {
 		t.Errorf("limits = %+v", raw.Limits)
 	}
 }

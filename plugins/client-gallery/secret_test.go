@@ -31,14 +31,15 @@ func TestSecretVerify(t *testing.T) {
 		t.Fatal("verify gave a wrong answer")
 	}
 	for name, bad := range map[string]string{
-		"memory":  strings.Replace(h, "m=8192", "m=999999", 1),
-		"time":    strings.Replace(h, "t=3", "t=11", 1),
-		"threads": strings.Replace(h, "p=1", "p=2", 1),
-		"prefix":  strings.Replace(h, "argon2id", "argon2i", 1),
-		"version": strings.Replace(h, "v=19", "v=16", 1),
-		"short":   h[:len(h)-4],
-		"garbage": "not a hash",
-		"empty":   "",
+		"memory":           strings.Replace(h, "m=8192", "m=999999", 1),
+		"memory-just-over": strings.Replace(h, "m=8192", "m=16385", 1),
+		"time":             strings.Replace(h, "t=3", "t=11", 1),
+		"threads":          strings.Replace(h, "p=1", "p=2", 1),
+		"prefix":           strings.Replace(h, "argon2id", "argon2i", 1),
+		"version":          strings.Replace(h, "v=19", "v=16", 1),
+		"short":            h[:len(h)-4],
+		"garbage":          "not a hash",
+		"empty":            "",
 	} {
 		if verifySecret(bad, "correct horse") {
 			t.Errorf("%s: accepted", name)

@@ -55,6 +55,8 @@ type fakeHost struct {
 	siteErr   error
 	logs      []string // messages of log calls
 	signErr   error    // media.sign error
+	// signMissing are ids media.sign refuses with invalid_argument, like core does for an unknown or no longer private file.
+	signMissing map[string]bool
 	// signURL is the prefix of media.sign URLs, default "/-/pm/t-"; set "https://site.test/-/pm/t-" to test absolute links.
 	signURL string
 	// bundle answers media.bundle; nil gives one part {"/-/pm/b1", 1000}.
@@ -139,6 +141,11 @@ func (h *fakeHost) host(fn string, args, out any) error {
 		prefix := h.signURL
 		if prefix == "" {
 			prefix = "/-/pm/t-"
+		}
+		for _, id := range ids {
+			if h.signMissing[id.(string)] {
+				return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "media.sign: unknown media id " + id.(string)}
+			}
 		}
 		for _, id := range ids {
 			links = append(links, map[string]any{"id": id, "url": prefix + id.(string), "expires_at": "2030-01-01T00:00:00Z"})

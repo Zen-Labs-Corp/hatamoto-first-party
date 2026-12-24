@@ -92,9 +92,9 @@ No IP addresses and no files are stored by the plugin. Uninstalling keeps the da
 - Folders are typed by name: the plugin cannot list folders yet.
 - Up to 20 sets per gallery and 10000 files per folder.
 - Wrong passwords and PINs are counted per visitor (5 in 15 minutes) and also for the whole gallery under the `gallery` lockout scope (10 in 15 minutes). The `gallery` scope counts every visitor, so visitors who share a network, or a burst of wrong tries, can lock the gallery for everyone for 15 minutes.
-- The plugin asks for 512 memory pages (32 MiB) so the 8 MiB argon2id block for passwords and PINs fits next to the Go heap. Do not lower it. At four instances that is at most 256 MiB.
+- The plugin asks for 1024 memory pages (64 MiB, the host maximum) so the 8 MiB argon2id block for passwords and PINs fits next to the Go heap, also after large gallery pages. Do not lower it. At four instances that is at most 512 MiB.
 - A note holds up to 500 characters and the message with a send up to 2000, both plain text.
-- The favourites view shows the first 120 files.
+- The favourites view shows the first 120 files. A picked file that was moved out of the gallery's folder or deleted is left out of the favourites view; the others still show.
 - The copied filter is made for the text filter of catalogue tools (checked with Lightroom Classic). Very long lists may be too long for a tool's filter box; use the CSV then.
 - The owner mail names the admin path (the admin address is private), not a link.
 - Picks mails carry file names, notes and the client's message and are kept in the site's email log, like find mails.

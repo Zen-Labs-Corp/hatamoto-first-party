@@ -61,8 +61,8 @@ func TestReadmeSetupStep(t *testing.T) {
 
 // TestReadmeMemoryPages checks the README explains the memory_pages value of the manifest.
 func TestReadmeMemoryPages(t *testing.T) {
-	if !strings.Contains(readme(t), "512 memory pages") {
-		t.Error("README does not explain memory_pages 512")
+	if !strings.Contains(readme(t), "1024 memory pages") {
+		t.Error("README does not explain memory_pages 1024")
 	}
 }
 

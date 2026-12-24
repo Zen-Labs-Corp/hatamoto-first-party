@@ -43,7 +43,7 @@
     { "method": "POST", "path": "/admin/galleries/{id}/data/delete" }
   ],
   "ui": { "title": "Client galleries", "roles": ["owner", "editor"] },
-  "limits": { "memory_pages": 512, "max_instances": 4, "hook_timeouts_ms": { "http_handle": 10000, "render.page": 2000 } },
+  "limits": { "memory_pages": 1024, "max_instances": 4, "hook_timeouts_ms": { "http_handle": 10000, "render.page": 2000 } },
   "settings_schema": {
     "type": "object",
     "properties": {
