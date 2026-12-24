@@ -46,11 +46,17 @@ type fakeHost struct {
 	entities func(fn string, args map[string]any) (string, error)
 	created  int
 	mailErr  error // mail.send error
+	// mailErrs are the mail.send errors in call order (nil entries succeed); mailErr answers once they are used up.
+	mailErrs []error
 	// siteTitle is the site.info title; siteErr makes site.info fail.
 	siteTitle string
 	siteErr   error
 	logs      []string // messages of log calls
 	signErr   error    // media.sign error
+	// signURL is the prefix of media.sign URLs, default "/-/pm/t-"; set "https://site.test/-/pm/t-" to test absolute links.
+	signURL string
+	// bundle answers media.bundle; nil gives one part {"/-/pm/b1", 1000}.
+	bundle func(args map[string]any) (sdk.MediaBundle, error)
 }
 
 // newFakeHost installs a fake callHost for the test.
@@ -108,8 +114,13 @@ func (h *fakeHost) host(fn string, args, out any) error {
 		}
 		return jsonInto(h.mediaPage(raw), out)
 	case sdk.FnMailSend:
+		sent := len(h.fnCalls(sdk.FnMailSend))
 		h.calls = append(h.calls, c)
-		if h.mailErr != nil {
+		if sent < len(h.mailErrs) {
+			if err := h.mailErrs[sent]; err != nil {
+				return err
+			}
+		} else if h.mailErr != nil {
 			return h.mailErr
 		}
 		if out == nil {
@@ -123,11 +134,26 @@ func (h *fakeHost) host(fn string, args, out any) error {
 		}
 		links := []map[string]any{}
 		ids, _ := raw["ids"].([]any)
+		prefix := h.signURL
+		if prefix == "" {
+			prefix = "/-/pm/t-"
+		}
 		for _, id := range ids {
-			links = append(links, map[string]any{"id": id, "url": "/-/pm/t-" + id.(string), "expires_at": "2030-01-01T00:00:00Z"})
+			links = append(links, map[string]any{"id": id, "url": prefix + id.(string), "expires_at": "2030-01-01T00:00:00Z"})
 		}
 		b, _ := json.Marshal(links)
 		return jsonInto(string(b), out)
+	case sdk.FnMediaBundle:
+		h.calls = append(h.calls, c)
+		b := sdk.MediaBundle{Parts: []sdk.MediaBundlePart{{URL: "/-/pm/b1", Bytes: 1000}}}
+		if h.bundle != nil {
+			var err error
+			if b, err = h.bundle(raw); err != nil {
+				return err
+			}
+		}
+		raw, _ := json.Marshal(b)
+		return jsonInto(string(raw), out)
 	case sdk.FnEntitiesCreate, sdk.FnEntitiesUpdate, sdk.FnEntitiesDelete:
 		h.calls = append(h.calls, c)
 		answer := h.entities
@@ -202,6 +228,25 @@ func (h *fakeHost) fnCalls(fn string) []call {
 
 // count returns how many times fn was called.
 func (h *fakeHost) count(fn string) int { return len(h.fnCalls(fn)) }
+
+// mails returns the raw arguments (to, subject, text, headers) of each mail.send call in order.
+func (h *fakeHost) mails() []map[string]any {
+	var out []map[string]any
+	for _, c := range h.fnCalls(sdk.FnMailSend) {
+		out = append(out, c.raw)
+	}
+	return out
+}
+
+// publicGet runs a public GET through serve.
+func publicGet(t *testing.T, pattern string, pathValues map[string]string, cookies map[string]string) sdk.HTTPResponse {
+	t.Helper()
+	res, err := serve(sdk.HTTPRequest{Method: http.MethodGet, Path: pattern, Pattern: pattern, PathValues: pathValues, Cookies: cookies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
 
 // publicPost runs a public form post through serve.
 func publicPost(t *testing.T, pattern string, pathValues map[string]string, body string, cookies map[string]string, addrKey string) sdk.HTTPResponse {
@@ -318,5 +363,38 @@ func TestFakeHostEntitiesDefault(t *testing.T) {
 	}
 	if got := len(h.fnCalls(sdk.FnEntitiesCreate)); got != 1 || len(h.calls) != 3 {
 		t.Errorf("calls = %d create, %d total", got, len(h.calls))
+	}
+}
+
+// TestFakeHostBundleAndMail checks the default bundle answer, a custom one, the absolute sign prefix and mail errors by call order.
+func TestFakeHostBundleAndMail(t *testing.T) {
+	h := newFakeHost(t)
+	var b sdk.MediaBundle
+	if err := callHost(sdk.FnMediaBundle, sdk.MediaBundleArgs{IDs: []string{"a"}, Size: "large", Name: "x", TTLSeconds: 60}, &b); err != nil || len(b.Parts) != 1 || b.Parts[0].URL != "/-/pm/b1" {
+		t.Fatalf("default bundle: %+v %v", b, err)
+	}
+	h.bundle = func(map[string]any) (sdk.MediaBundle, error) {
+		return sdk.MediaBundle{}, &sdk.HostError{Code: sdk.ErrRateLimited}
+	}
+	if err := callHost(sdk.FnMediaBundle, sdk.MediaBundleArgs{IDs: []string{"a"}}, &b); hostCode(err) != sdk.ErrRateLimited {
+		t.Errorf("bundle error code = %q", hostCode(err))
+	}
+	h.signURL = "https://site.test/-/pm/t-"
+	var links []sdk.MediaLink
+	if err := callHost(sdk.FnMediaSign, sdk.MediaSignArgs{IDs: []string{"m1"}}, &links); err != nil || links[0].URL != "https://site.test/-/pm/t-m1" {
+		t.Errorf("sign: %+v %v", links, err)
+	}
+	h.mailErrs = []error{nil, &sdk.HostError{Code: sdk.ErrRateLimited}}
+	h.mailErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	args := sdk.MailSendArgs{To: []string{"a@example.com"}, Subject: "s", Text: "t", Headers: map[string]string{sdk.HeaderListUnsubscribe: "<https://x.test/u>"}}
+	want := []string{"", sdk.ErrRateLimited, sdk.ErrUnavailable}
+	for i, w := range want {
+		err := callHost(sdk.FnMailSend, args, nil)
+		if (w == "") != (err == nil) || (err != nil && hostCode(err) != w) {
+			t.Errorf("mail %d: err %v, want code %q", i, err, w)
+		}
+	}
+	if m := h.mails(); len(m) != 3 || m[0]["subject"] != "s" || m[0]["headers"] == nil {
+		t.Errorf("mails = %v", m)
 	}
 }
