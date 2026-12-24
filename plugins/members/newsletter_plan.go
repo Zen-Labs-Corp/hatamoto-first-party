@@ -172,6 +172,7 @@ func sendable(entityID string, s nlSettings) (issueBody, int, string) {
 // publish event, so it starts an issue only while it is planned: the second
 // event finds none. It sends nothing itself; the send tick does (D12).
 func handleEntityPublished(ev sdk.EntityEvent) error {
+	courseEntityEvent(ev)
 	n, err := dbExecN(sqlStartPlanned, ev.ID, timeArg(now()))
 	if err != nil {
 		logWarn("publish: start " + hostCode(err))
@@ -186,6 +187,7 @@ func handleEntityPublished(ev sdk.EntityEvent) error {
 // handleEntityUpdated takes back a planned issue when its post goes back to a draft
 // or is archived. An issue that has started finishes.
 func handleEntityUpdated(ev sdk.EntityEvent) error {
+	courseEntityEvent(ev)
 	if ev.Status != "draft" && ev.Status != "archived" {
 		return nil
 	}
@@ -197,6 +199,7 @@ func handleEntityUpdated(ev sdk.EntityEvent) error {
 
 // handleEntityDeleted takes back a planned issue of a deleted post.
 func handleEntityDeleted(ev sdk.EntityEvent) error {
+	courseEntityEvent(ev)
 	if err := dbExec(sqlCancelPlanned, ev.ID, timeArg(now())); err != nil {
 		logWarn("delete: cancel " + hostCode(err))
 	}
