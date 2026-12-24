@@ -74,7 +74,7 @@ func TestPaidEnrolSignedOut(t *testing.T) {
 	got := calls[0].form()
 	want := url.Values{
 		"mode": {"payment"}, "line_items[0][price]": {"price_1"}, "line_items[0][quantity]": {"1"}, "payment_method_types[0]": {"card"},
-		"allow_promotion_codes": {"true"}, "metadata[hm_course_order]": {"11"}, "metadata[hm_course_offer]": {"7"},
+		"allow_promotion_codes": {"true"}, "adaptive_pricing[enabled]": {"false"}, "metadata[hm_course_order]": {"11"}, "metadata[hm_course_offer]": {"7"},
 		"payment_intent_data[metadata][hm_course_order]": {"11"},
 		"success_url":    {enrolOrigin + "/welcome?session_id={CHECKOUT_SESSION_ID}"},
 		"cancel_url":     {enrolOrigin + "/enrol?course=basics"},

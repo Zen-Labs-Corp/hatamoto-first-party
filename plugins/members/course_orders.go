@@ -136,7 +136,7 @@ func applyCourseCompleted(cs courseSession, orderID int64, at time.Time) (grantO
 	// amount may fall short of the order but never exceed it, and the
 	// currency must be the order's.
 	if net := cs.AmountTotal - cs.TotalDetails.AmountTax; !strings.EqualFold(cs.Currency, o.Currency) || net < 0 || net > o.Amount {
-		logWarn("courses: paid session does not match order " + strconv.FormatInt(orderID, 10))
+		logWarn("courses: PAID SESSION MISMATCH, nothing granted, order " + strconv.FormatInt(orderID, 10) + " session " + cs.ID + " currency " + strings.ToLower(cs.Currency) + " expected " + strings.ToLower(o.Currency))
 		return out, errNotOurs
 	}
 	cfg, err := loadSettings()

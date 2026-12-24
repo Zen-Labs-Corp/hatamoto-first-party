@@ -94,11 +94,13 @@ func enrolPaid(form url.Values, sess *session, cfg settings, c *coursePrice, ori
 	order := strconv.FormatInt(orderID, 10)
 
 	f := url.Values{
-		"mode":                                           {"payment"},
-		"line_items[0][price]":                           {o.PriceID},
-		"line_items[0][quantity]":                        {"1"},
-		"payment_method_types[0]":                        {"card"},
-		"allow_promotion_codes":                          {"true"},
+		"mode":                    {"payment"},
+		"line_items[0][price]":    {o.PriceID},
+		"line_items[0][quantity]": {"1"},
+		"payment_method_types[0]": {"card"},
+		"allow_promotion_codes":   {"true"},
+		// The session stays in the Price's currency, which the order records.
+		"adaptive_pricing[enabled]":                      {"false"},
 		"metadata[hm_course_order]":                      {order},
 		"metadata[hm_course_offer]":                      {strconv.FormatInt(o.ID, 10)},
 		"payment_intent_data[metadata][hm_course_order]": {order},
