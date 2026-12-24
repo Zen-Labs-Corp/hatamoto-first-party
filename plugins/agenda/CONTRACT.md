@@ -49,6 +49,7 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `day` | page query key | agenda-schedule | filter links `?day=` on the grid |
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
+| `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `busy`, `invalid`, `expired`, `error` |
 | `mine` | cookie | agenda-mine | session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
 | `filter_builder_data` | hook `builder.data` | agenda-schedule | serves the builder source `ext.agenda.sessions` |
@@ -143,12 +144,13 @@ not a run on a site. So the run is used twice, about 15 talks per click:
 |---|---|---|---|
 | `index` | cron, every hour | agenda-schedule | reconciles `idx_sessions` and `idx_speakers` with the entries |
 | `mail` | cron, every 5 minutes | agenda-cfp | sends the `outbox` |
-| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders |
+| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders; retention of withdrawn and declined proposals, token and form-token expiry ship with agenda-cfp |
 
 ## 10. Tables and columns
 
 All tables are created in `001_init.sql`. Columns are an author decision and append-only: a later
 part may add a column, never rename or drop one.
+`002_cfp.sql` (agenda-cfp) adds `meta`, `proposals.slot` and the reveal columns of `decisions`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -189,6 +191,7 @@ part may add a column, never rename or drop one.
 | `proposals.session_entry_id` | text, null | agenda-decisions | set once the session page is published |
 | `proposals.created_at` | timestamptz | agenda-cfp | |
 | `proposals.updated_at` | timestamptz | agenda-cfp | |
+| `proposals.slot` | smallint, null | agenda-cfp | 1 to `cfp_per_email`; unique per speaker among proposals not withdrawn (`002_cfp.sql`) |
 | `scores` | table | agenda-cfp | |
 | `scores.proposal_id` | bigint | agenda-cfp | primary key with `reviewer` and `criterion` |
 | `scores.reviewer` | text | agenda-cfp | user id |
@@ -236,6 +239,10 @@ part may add a column, never rename or drop one.
 | `outbox.sent_at` | timestamptz, null | agenda-cfp | |
 | `outbox.tries` | integer | agenda-cfp | |
 | `outbox.last_error` | text, null | agenda-cfp | |
+| `meta` | table | agenda-cfp | signing key and used form tokens; no personal data (`002_cfp.sql`) |
+| `meta.key` | text, primary key | agenda-cfp | |
+| `meta.value` | text | agenda-cfp | |
+| `meta.expires_at` | timestamptz, null | agenda-cfp | the `tidy` cron deletes expired rows |
 
 ## 11. Mails
 

@@ -2,7 +2,7 @@
 
 Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.
 
-Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. Later 0.1 versions add personal agendas, the call for proposals, review and decisions.
+Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in. Later 0.1 versions add personal agendas and decisions.
 
 The content types are named by settings (`session_type` and `speaker_type`). All times are local to the `time_zone` setting.
 
@@ -49,12 +49,33 @@ The funcs behind them are `plugin_agenda_session_when`, `plugin_agenda_session_s
 
 Each session page gets an Event with its performers (name and link only), dates, and room. When the `main_event` setting names a page, the session has that page as `superEvent` and that page lists the sessions as `subEvent`.
 
+## Call for proposals
+
+Add two pages: `/call-for-proposals` holding the sections `cfp_status` and `cfp_form`, and `/cfp-edit` holding `cfp_form`.
+
+- The call is open between `cfp_opens_at` and `cfp_closes_at` (local to the time zone). Leave both dates empty and the call stays closed.
+- One speaker per proposal. `cfp_per_email` is how many proposals one email may have; a withdrawn proposal does not count.
+- Each proposal gets a receipt mail with a private edit link. The link works until the call closes and never after. Moving the close later does not extend links already mailed; the next edit mail carries a new one. A speaker can change the proposal or withdraw it on that page.
+- If a mail has no link, set Settings > Site address.
+- Spam guard: a hidden field, a signed form token (valid from 3 seconds to 24 hours, single use), the host's limit of 10 requests a second per address, and at most 5 receipt or edit mails per email per hour.
+- The fields are single-line: plugin sections cannot hold multi-line boxes, so line breaks in an abstract or bio are lost. Links go in one field, up to 5, separated by spaces.
+
+## Review
+
+Open Plugins > agenda > Agenda > Proposals. Owners and editors see the views All, To review (fewer than 2 reviewers), Shortlist (2 or more, best mean first), Accepted and Waitlist, and filters for track, format and status.
+
+- Under "Your review" score each criterion from 1 to 5 and press "Save and next". There is one score per criterion per reviewer; saving again replaces it. If you change the criteria in settings, old scores are left out of the means.
+- Add a comment for the team. Speakers never see comments. They are kept and erased with the proposal.
+- With anonymous review on (the default) names, emails, bios and links are hidden everywhere, the CSV included. Free text such as a title or notes may still name the speaker. An owner can press "Show speaker" on one proposal: that shows the speaker to every reviewer, records who did it and when, and cannot be undone.
+- The CSV never has speaker columns while anonymous review is on, even for a shown speaker. It holds at most 1,000 rows.
+- Accept, waitlist and decline come with a later version.
+
 ## Permissions
 
 - `entities.read`: reads your session and speaker pages, to build the index, and the main event for search engine data.
 - `db`: keeps the index and the tables listed under Data kept in the plugin's own database schema.
-- `settings`: reads the settings (type slugs, rooms, time zone, and later the call dates and mail texts).
-- `mail.send`: used from later 0.1 versions, to send receipts, decisions and reminders for proposals. Version 0.1.0 sends no mail.
+- `settings`: reads the settings (type slugs, rooms, time zone, the call dates, review criteria and the mail sender).
+- `mail.send`: sends the receipt and edit mails for proposals (later: decisions and reminders), always as private mail.
 - `builder.data`: gives theme bands a list of sessions.
 
 Nothing else: no `builder.island`, no `http.fetch`, no `forms.read`, no `entities.write.own`, no `kv` and no `site.scripts`.
@@ -66,22 +87,34 @@ All of it lives in the plugin's own database schema:
 - `idx_sessions`: one row per session page (title, day, times, room, track, format, speakers). Derived and rebuilt hourly. No personal data.
 - `idx_speakers`: one row per speaker page. Derived and rebuilt hourly.
 - `speakers_map`: one row per speaker email (lower-cased), with name, role, company, bio and links, and the date of the last talk.
-- `proposals`: talks sent in through the call for proposals.
+- `proposals`: talks sent in through the call for proposals, with a slot number that enforces the limit per email.
 - `scores`: reviewers' scores of a proposal.
 - `comments`: reviewers' comments on a proposal.
-- `decisions`: the decision on a proposal.
+- `decisions`: the decision on a proposal, and who showed its speaker and when.
 - `tokens`: the hash of each private link sent to a speaker, never the link itself.
 - `outbox`: mails waiting to be sent.
+- `meta`: the key that signs form tokens and the form tokens already used. No personal data.
 
-Version 0.1.0 fills only the two index tables; the others are created now and used by later 0.1 versions.
+Personal data of a proposal:
+
+| Data | Why | Kept until |
+|---|---|---|
+| Name, email | matching and mail only; never on a page | the speaker rows are erased by the retention rules below |
+| Bio, links | review, and later the speaker page | same |
+| Notes for reviewers | review; reviewers only | with the proposal |
+| Time of consent | proof of agreement | with the proposal |
+| Scores, comments | the team only; the reviewer is a staff user id | with the proposal |
+| Who showed the speaker, and when | audit of who lifted anonymity; a staff user id | with the proposal |
 
 ### Retention
 
-The tidy job of later 0.1 versions enforces these rules:
+The tidy job enforces these rules:
 
-- Declined and withdrawn proposals are deleted `retention_months` after the last agenda day, or after the call closes when the agenda is empty.
-- `speakers_map` rows are erased `speaker_retention_months` after the speaker's last talk.
-- Tokens are deleted when they expire.
+- Declined and withdrawn proposals are deleted `retention_months` after the last agenda day, or after the call closes when the agenda is empty. Their scores, comments, links and queued mails go with them. With neither date known nothing is deleted.
+- `speakers_map` rows with no proposal and no speaker page are deleted.
+- Tokens, used form tokens and mails sent more than 30 days ago are deleted.
+
+Erasing speakers `speaker_retention_months` after their last talk comes with a later version.
 
 Uninstalling the plugin with "delete its data too" drops everything.
 

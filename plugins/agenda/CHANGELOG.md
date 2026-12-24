@@ -8,8 +8,13 @@ First version: the index and the admin overview.
 - The Agenda admin page (owners and editors) shows the sessions by day and room, with a button per day, breaks across all rooms and rooms missing from the settings flagged.
 - Lists clashes: two sessions in one room at once, or a speaker in two places at once. Back-to-back sessions are fine.
 - Says how many sessions have no day or time yet, and warns while the time zone is still UTC.
-- Creates the tables for the call for proposals, review and decisions. Later 0.1 versions add personal agendas, the call for proposals, review and decisions.
+- Creates the tables for the call for proposals, review and decisions. Later 0.1 versions add personal agendas and decisions.
 - The public agenda on `/agenda`: by day, room and track, a list on phones, no JavaScript needed.
 - Calendar files for the whole agenda and for each session, at `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`.
 - Session and speaker page blocks, and the `sessions` source for theme bands.
 - Search engine data: Event with performers, dates and room, linked to the main event.
+- A call for proposals on `/call-for-proposals`: a form that works without JavaScript, open between two dates, with a limit of proposals per email.
+- A receipt mail with a private edit link that works until the call closes, an edit page `/cfp-edit` and a withdraw button.
+- The Proposals tab for owners and editors: views, filters, proposal detail and a CSV download, with anonymous review on by default.
+- Scores per criterion, comments for the team and the owner's "Show speaker", recorded with who and when.
+- A daily job that deletes withdrawn and declined proposals after the retention period and clears expired links.
