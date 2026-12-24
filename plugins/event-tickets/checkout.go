@@ -166,6 +166,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	g.Addr, g.Net = r.AddrKey, r.NetKey
 	if b.Slot != 0 {
 		return serveSlotCheckout(b, g)
 	}
