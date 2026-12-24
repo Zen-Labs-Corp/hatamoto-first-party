@@ -2,7 +2,7 @@
 # check-kit.sh - check one kit (kits/<name>): core's own checker (the core
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
-# optional <slug>.settings.json, a kit's own schemas/<slug>.json), block types, repeated page titles, page and menu
+# optional <slug>.settings.json, a kit's own contract/<slug>.json), block types, repeated page titles, page and menu
 # targets, form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
@@ -127,7 +127,7 @@ done | jq -cs .)
 # 1. files: only what core allows in a kit directory (core packs only kit.json and docs; kits/dealer, kits/directory and kits/jobs
 # also carry their contract sources as flat files, kits/tours carries contract/tour.json and contract/guide.json, and
 # kits/clinic carries contract/condition.json, which `kit pack` leaves out; kits/photo carries CONTRACT.md and
-# schemas/<slug>.json, which `kit pack` leaves out)
+# contract/<slug>.json, which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
@@ -135,7 +135,7 @@ case $name in
   jobs) allow="$allow|CONTRACT\.md|listing\.schema\.json|company\.schema\.json|forms\.json|check-contract\.sh" ;;
   tours) allow="$allow|contract/tour\.json|contract/guide\.json|check-contract\.sh" ;;
   clinic) allow="$allow|contract/condition\.json|check-contract\.sh" ;;
-  photo) allow="$allow|CONTRACT\.md|schemas/project\.json|schemas/package\.json" ;;
+  photo) allow="$allow|CONTRACT\.md|contract/project\.json|contract/package\.json" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')
@@ -219,14 +219,16 @@ for p in "${plugs[@]}"; do
   bad=$(jq -nc --argjson w "$want" --argjson h "$have" --argjson c "$core_attrs" '{extra: ($h - $w), missing: (($w - $h) - $c)}')
   jq -e '.extra == [] and .missing == []' <<<"$bad" >/dev/null || probs+="$p: kit schema $s fields $have, plugin entity_fields $want (only core attribute keys may be missing from the schema)"$'\n'
 done
-# schemas/<slug>.json in the kit folder: the contract source the kit inlines verbatim (whole entry:
-# slug, name, settings, schema)
-for f in "$dir"/schemas/*.json; do
-  [ -f "$f" ] || continue
-  s=$(basename "$f" .json)
-  jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null || { probs+="kit has no schema $s ($f)"$'\n'; continue; }
-  diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s)' "$k") <(jq -S . "$f") >/dev/null || probs+="kit schema $s differs from $f"$'\n'
-done
+# contract/<slug>.json in the kit folder (kits/photo only): the contract source the kit inlines verbatim (whole entry:
+# slug, name, settings, schema). The folder is named contract/, not schemas/: core's kit pack refuses a schemas/ directory.
+if [ "$name" = photo ]; then
+  for f in "$dir"/contract/*.json; do
+    [ -f "$f" ] || continue
+    s=$(basename "$f" .json)
+    jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null || { probs+="kit has no schema $s ($f)"$'\n'; continue; }
+    diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s)' "$k") <(jq -S . "$f") >/dev/null || probs+="kit schema $s differs from $f"$'\n'
+  done
+fi
 # kit-schemas/<slug>.json: a type the kit owns and the plugin reads (never packed);
 # every kit that lists the plugin ships it unchanged. An optional
 # kit-schemas/<slug>.settings.json holds settings the kit entry must carry
