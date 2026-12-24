@@ -19,10 +19,10 @@ else bad K1 "kit.json schemas differ from contract/tour.json and contract/guide.
 # K3: plugins, theme, page slugs, switches, requires kit.forms and kit.page-doc, the sample tours, the private-tour form, no unexpected key
 p=$(jq -r '
   (if .plugins | map(.name) == ["event-tickets","reviews","form-alerts","share-buttons"] then empty else "plugin names" end),
-  (if .plugins | map(.range) == ["^0.7","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
+  (if .plugins | map(.range) == [">=0.7.2 <0.8.0","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end),
-  (if .themes == [{"name":"yuugen","range":">=0.3.0 <1.0.0","activate":true}] then empty else "theme" end),
+  (if .themes == [{"name":"yuugen","range":">=0.3.2 <1.0.0","activate":true}] then empty else "theme" end),
   (if .pages | map(.slug) == ["home","private-tours","reviews","about","faq","meeting-points","contact","booking-terms","cancellation-policy","privacy","sample-old-town-walk","sample-food-tasting"] then empty else "page slugs" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if .sdk == "^0.36" then empty else "sdk must be ^0.36" end),
