@@ -1,7 +1,7 @@
 {
   "name": "cart",
   "version": "0.3.2",
-  "sdk": "^0.33",
+  "sdk": "^0.35",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "permissions": ["entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"],
   "allowed_hosts": ["api.stripe.com", "checkout.stripe.com"],

@@ -36,10 +36,10 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if ok, err := sdk.Satisfies("0.33.0", m.SDK); !ok || err != nil {
-		t.Fatalf("Satisfies(0.33.0, %q) = %v, %v", m.SDK, ok, err)
+	if ok, err := sdk.Satisfies("0.35.0", m.SDK); !ok || err != nil {
+		t.Fatalf("Satisfies(0.35.0, %q) = %v, %v", m.SDK, ok, err)
 	}
-	if m.Name != "cart" || m.SDK != "^0.33" || m.Version != "0.3.2" {
+	if m.Name != "cart" || m.SDK != "^0.35" || m.Version != "0.3.2" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	if m.Description != wantDescription || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -49,8 +49,8 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^(require\s+|\s+)hatamoto\.dev/sdk v0\.33\.\d+$`).Match(mod) {
-		t.Fatal("go.mod must require hatamoto.dev/sdk v0.33.x")
+	if !regexp.MustCompile(`(?m)^(require\s+|\s+)hatamoto\.dev/sdk v0\.36\.\d+$`).Match(mod) {
+		t.Fatal("go.mod must require hatamoto.dev/sdk v0.36.x")
 	}
 }
 
