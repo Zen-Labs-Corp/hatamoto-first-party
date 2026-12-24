@@ -241,6 +241,18 @@
         "default": "auto",
         "title": "Courses",
         "description": "Auto turns courses on once the site has a published course. On or Off overrides it."
+      },
+      "eu_waiver": {
+        "type": "boolean",
+        "default": true,
+        "title": "EU withdrawal waiver",
+        "description": "Course order form: a box (unticked) to start at once and give up the 14-day right of withdrawal. Buyers who do not tick it can withdraw from their account for 14 days. Off: no box and no withdrawal button."
+      },
+      "stripe_tax": {
+        "type": "boolean",
+        "default": false,
+        "title": "Stripe Tax on course sales",
+        "description": "Let Stripe work out VAT or sales tax at Checkout. Needs Stripe Tax set up in your Stripe account."
       }
     }
   },
