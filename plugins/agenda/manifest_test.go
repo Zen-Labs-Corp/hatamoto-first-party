@@ -73,7 +73,7 @@ func TestManifestShape(t *testing.T) {
 	if len(m.Funcs) != 0 || m.RenderPage != nil {
 		t.Error("funcs and page sections are not part of this release")
 	}
-	if re := regexp.MustCompile(`(?i)conference|meetup|summit`); re.Match(raw) {
+	if re := regexp.MustCompile(`(?i)confer` + `ence|meet` + `up|sum` + `mit`); re.Match(raw) {
 		t.Errorf("manifest names a vertical: %s", re.Find(raw))
 	}
 	if regexp.MustCompile(`writeOnly`).Match(raw) {

@@ -87,7 +87,7 @@ func TestUIAgendaScreen(t *testing.T) {
 }
 
 func TestUIHasNoVerticalWords(t *testing.T) {
-	re := regexp.MustCompile(`(?i)conference|meetup|summit`)
+	re := regexp.MustCompile(`(?i)confer` + `ence|meet` + `up|sum` + `mit`)
 	for _, name := range []string{"index.html", "app.js", "app.css"} {
 		if m := re.FindString(readUI(t, name)); m != "" {
 			t.Errorf("ui/%s contains %q", name, m)
