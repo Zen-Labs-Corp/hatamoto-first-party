@@ -17,10 +17,15 @@ func init() {
 const accessOptionsSource = "access_options"
 
 // builderData answers the access_options source: Members, Paid subscribers,
-// then one item per tier. A database error answers that request with Error set
+// then one item per tier, then the course items while courses are on. The
+// courses source answers no items yet. A database error answers that request with Error set
 // (the editor then offers Public only); it never fails the whole call.
 func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 	for _, q := range r.Requests {
+		if q.Source == "ext.members."+coursesSource {
+			r.Results = append(r.Results, sdk.BuilderDataResult{ID: q.ID, Items: []sdk.BuilderDataItem{}})
+			continue
+		}
 		if q.Source != "ext.members."+accessOptionsSource {
 			continue
 		}
@@ -39,7 +44,7 @@ func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 // sort order, then the archived ones titled "<name> (archived)" so a post that
 // is already gated by one keeps a label. The answer is cut at limit, never
 // above sdk.MaxBuilderDataItems (the host fails a longer one whole), so the
-// archived tiers are the first to go. It reads the database only.
+// course items, then the archived tiers are the first to go. It reads the database only.
 func accessOptions(limit int) ([]sdk.BuilderDataItem, error) {
 	if limit <= 0 || limit > sdk.MaxBuilderDataItems {
 		limit = sdk.MaxBuilderDataItems
@@ -64,6 +69,7 @@ func accessOptions(limit int) ([]sdk.BuilderDataItem, error) {
 			items = append(items, sdk.BuilderDataItem{Title: title, Attrs: map[string]string{"level": sdk.AccessTiers, "tier": t.Slug}})
 		}
 	}
+	items = append(items, courseOptionItems()...)
 	return items[:min(len(items), limit)], nil
 }
 
@@ -75,7 +81,10 @@ func accessOptions(limit int) ([]sdk.BuilderDataItem, error) {
 // An active session always answers Level members (what the visitor holds, for
 // display); Granted is true only when the entry requires exactly members.
 // A paid or tiers requirement is decided from the plan columns (access_paid.go):
-// the database only, never a call to Stripe.
+// the database only, never a call to Stripe. While courses are on, a lesson
+// that requires the tier "enrolled" is also granted to a member with an active
+// enrolment in its course, and any entry that requires a tier "course-<key>"
+// to one enrolled in that course (course_access.go); the other slugs decide as before.
 func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 	out = c
 	out.Granted, out.Level = false, ""
@@ -104,7 +113,12 @@ func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 			return out, nil
 		}
 		at, grace := now(), cfg.graceDays()
-		out.Granted = paidGrant(plan, c.Required.Level, c.Required.Tiers, at, grace)
+		granted, e := courseAccess(c, cfg, s.MemberID, at)
+		if e != nil {
+			logWarn("access: course " + hostCode(e))
+			return out, nil
+		}
+		out.Granted = granted || paidGrant(plan, c.Required.Level, c.Required.Tiers, at, grace)
 		if paid, _ := holdsPaid(plan, at, grace); paid {
 			out.Level = sdk.AccessPaid
 		}
