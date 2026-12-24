@@ -1,0 +1,5 @@
+{{define "section-appointments_button"}}
+{{- $link := "" -}}{{- $label := "" -}}
+{{- with .Content -}}{{- $link = .link -}}{{- $label = .label -}}{{- end -}}
+{{- with plugin_appointments_link_url $link -}}<a class="appointments__button" href="{{.}}" rel="noopener">{{plugin_appointments_label_or_default $label}}</a>{{- end -}}
+{{end}}

@@ -272,7 +272,7 @@ func structureFuncs(t *testing.T) texttemplate.FuncMap {
 }
 
 func TestStructureRealTemplates(t *testing.T) {
-	for _, file := range []string{buttonFile, buttonSiteFile, sectionFile} {
+	for _, file := range []string{buttonFile, buttonSiteFile, sectionFile, linkButtonFile} {
 		if err := checkStructure(file, readFile(t, file), structureFuncs(t)); err != nil {
 			t.Errorf("%s: %v", file, err)
 		}
@@ -293,7 +293,7 @@ func TestSectionSourceMarkup(t *testing.T) {
 			t.Errorf("iframe tag lacks %s", want)
 		}
 	}
-	for _, file := range []string{buttonFile, buttonSiteFile, sectionFile} {
+	for _, file := range []string{buttonFile, buttonSiteFile, sectionFile, linkButtonFile} {
 		low := strings.ToLower(readFile(t, file))
 		for _, bad := range []string{"<script", "srcdoc", "javascript:", "data:", "vbscript:", "<style", "<object", "<embed", "<form", "<svg"} {
 			if strings.Contains(low, bad) {

@@ -1,10 +1,10 @@
 {
   "name": "appointments",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "sdk": "^0.18",
   "description": "Booking from your Cal or Calendly scheduling link: an embedded scheduler section and a booking button.",
   "permissions": ["settings", "site.scripts"],
-  "funcs": ["embed_url", "booking_url", "button_label", "height", "provider_name"],
+  "funcs": ["embed_url", "booking_url", "button_label", "height", "provider_name", "link_url", "label_or_default"],
   "csp": {
     "frame_src": ["https://cal.com", "https://*.cal.com", "https://calendly.com"]
   },
