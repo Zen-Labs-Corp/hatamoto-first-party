@@ -319,13 +319,21 @@ func TestManifestScheduledImport(t *testing.T) {
 	if len(m.AllowedHosts) == 0 || m.AllowedHosts[0] != "nominatim.openstreetmap.org" || !slices.Contains(m.AllowedHosts, "www.eventbriteapi.com") || len(m.AllowedHosts)-1 > 32 {
 		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
 	}
-	for _, key := range []string{"eventbrite_token", "import_sources"} {
+	for _, key := range []string{"eventbrite_token", "bandsintown_key", "import_sources", "event_type", "performer_name", "performer_type"} {
 		if _, ok := m.Settings.Properties[key]; !ok {
 			t.Errorf("setting %s missing", key)
 		}
 	}
-	if tok := m.Settings.Properties["eventbrite_token"]; !tok.WriteOnly {
-		t.Errorf("eventbrite_token must be writeOnly (sealed): %+v", tok)
+	for _, key := range []string{"eventbrite_token", "bandsintown_key"} {
+		if tok := m.Settings.Properties[key]; !tok.WriteOnly || tok.MaxLen != 200 {
+			t.Errorf("%s must be writeOnly (sealed): %+v", key, tok)
+		}
+	}
+	if !slices.Equal(m.Settings.Properties["event_type"].Enum, eventTypes) || m.Settings.Properties["event_type"].Default != "Event" {
+		t.Errorf("event_type = %+v", m.Settings.Properties["event_type"])
+	}
+	if !slices.Equal(m.Settings.Properties["performer_type"].Enum, performerTypes) || m.Settings.Properties["performer_type"].Default != "PerformingGroup" {
+		t.Errorf("performer_type = %+v", m.Settings.Properties["performer_type"])
 	}
 }
 
@@ -379,5 +387,41 @@ func TestImportSourceURLPatternAllowsAnEmptyAddress(t *testing.T) {
 		if re.MatchString(in) != want {
 			t.Errorf("address %q: match %v, want %v", in, !want, want)
 		}
+	}
+}
+
+func TestImportSourceTakesTheBandsintownKind(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Settings struct {
+			Properties struct {
+				Sources struct {
+					Items struct {
+						Properties struct {
+							Kind struct {
+								Enum []string `json:"enum"`
+							} `json:"kind"`
+							Account struct {
+								Title  string `json:"title"`
+								MaxLen int    `json:"maxLength"`
+							} `json:"account_name"`
+						} `json:"properties"`
+					} `json:"items"`
+				} `json:"import_sources"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	p := m.Settings.Properties.Sources.Items.Properties
+	if want := []string{"bandsintown", "eventbrite", "google", "ical", "meetup", "outlook"}; !slices.Equal(slices.Sorted(slices.Values(p.Kind.Enum)), want) {
+		t.Errorf("source kinds = %v, want %v", p.Kind.Enum, want)
+	}
+	if p.Account.Title != "Profile name (bandsintown kind)" || p.Account.MaxLen != 100 {
+		t.Errorf("account_name = %+v", p.Account)
 	}
 }

@@ -383,6 +383,48 @@
         "description": "Show an OpenStreetMap map on event pages. Looks up venue addresses with Nominatim (cached, one request per second).",
         "default": false
       },
+      "event_type": {
+        "type": "string",
+        "title": "Event type",
+        "description": "The schema.org type event pages print. A typed event from an imported feed keeps its own type.",
+        "enum": [
+          "Event",
+          "MusicEvent",
+          "TheaterEvent",
+          "ComedyEvent",
+          "DanceEvent",
+          "Festival",
+          "LiteraryEvent",
+          "ScreeningEvent",
+          "SportsEvent",
+          "BusinessEvent",
+          "EducationEvent",
+          "SocialEvent",
+          "ExhibitionEvent",
+          "ChildrensEvent",
+          "FoodEvent"
+        ],
+        "default": "Event"
+      },
+      "performer_name": {
+        "type": "string",
+        "title": "Performer name",
+        "description": "Printed as the performer of events without a lineup. Empty: the site name.",
+        "maxLength": 200,
+        "default": ""
+      },
+      "performer_type": {
+        "type": "string",
+        "title": "Performer type",
+        "description": "The schema.org type of the performer.",
+        "enum": [
+          "PerformingGroup",
+          "MusicGroup",
+          "Person",
+          "Organization"
+        ],
+        "default": "PerformingGroup"
+      },
       "geocode_contact": {
         "type": "string",
         "title": "Nominatim contact",
@@ -418,10 +460,17 @@
         "writeOnly": true,
         "maxLength": 200
       },
+      "bandsintown_key": {
+        "type": "string",
+        "title": "Bandsintown key",
+        "description": "For calendar sources of the bandsintown kind: the read-only key from the service's settings. Stored sealed; never shown again.",
+        "writeOnly": true,
+        "maxLength": 200
+      },
       "import_sources": {
         "type": "array",
         "title": "Calendar sources",
-        "description": "Calendars for the Imports tab, at most 8. Sources set to daily are read twice a day and publish up to 100 new events each time (200 a day) once you allow automatic updates. Scheduled reading works for Google, Outlook, Meetup and Eventbrite addresses only; other addresses are imported with Run now.",
+        "description": "Calendars for the Imports tab, at most 8. Sources set to daily are read twice a day and publish up to 100 new events each time (200 a day) once you allow automatic updates. Scheduled reading works for Google, Outlook, Meetup, Eventbrite and Bandsintown sources only; other addresses are imported with Run now.",
         "default": [],
         "maxItems": 8,
         "items": {
@@ -444,7 +493,8 @@
                 "outlook",
                 "meetup",
                 "ical",
-                "eventbrite"
+                "eventbrite",
+                "bandsintown"
               ]
             },
             "url": {
@@ -477,6 +527,13 @@
               "title": "Eventbrite organization ID",
               "description": "For the eventbrite kind: the number in your organization's API address.",
               "pattern": "^([0-9]{1,20})?$",
+              "default": ""
+            },
+            "account_name": {
+              "type": "string",
+              "title": "Profile name (bandsintown kind)",
+              "description": "For the bandsintown kind: the name exactly as the service lists it.",
+              "maxLength": 100,
               "default": ""
             }
           }

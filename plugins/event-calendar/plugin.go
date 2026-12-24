@@ -45,10 +45,24 @@ type settings struct {
 	PublicFilterFields string // comma list
 	// SubmissionsEnabled opens the public submission routes; off by default.
 	SubmissionsEnabled bool
+	// EventType is the schema.org type event pages print; PerformerName and
+	// PerformerType describe the performer of events without a lineup.
+	EventType, PerformerName, PerformerType string
 }
 
+// eventTypes are the schema.org types the event_type setting offers.
+var eventTypes = []string{
+	"Event", "MusicEvent", "TheaterEvent", "ComedyEvent", "DanceEvent", "Festival", "LiteraryEvent", "ScreeningEvent",
+	"SportsEvent", "BusinessEvent", "EducationEvent", "SocialEvent", "ExhibitionEvent", "ChildrensEvent", "FoodEvent",
+}
+
+// performerTypes are the schema.org types the performer_type setting offers.
+var performerTypes = []string{"PerformingGroup", "MusicGroup", "Person", "Organization"}
+
+const maxPerformerName = 200
+
 func defaultSettings() settings {
-	return settings{TimeZone: defaultTimeZone, DateFormat: defaultDateFormat, WeekStartsOn: defaultWeekStart}
+	return settings{TimeZone: defaultTimeZone, DateFormat: defaultDateFormat, WeekStartsOn: defaultWeekStart, EventType: "Event", PerformerType: "PerformingGroup"}
 }
 
 // slugs are the content types events are read from.
@@ -79,6 +93,9 @@ func loadSettings() settings {
 		Contact    string `json:"geocode_contact"`
 		Submit     bool   `json:"submissions_enabled"`
 		Public     string `json:"public_filter_fields"`
+		EventType  string `json:"event_type"`
+		Performer  string `json:"performer_name"`
+		PerfType   string `json:"performer_type"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return s
@@ -99,6 +116,13 @@ func loadSettings() settings {
 	case "short", "us", "iso":
 		s.DateFormat = raw.DateFormat
 	}
+	if slices.Contains(eventTypes, raw.EventType) {
+		s.EventType = raw.EventType
+	}
+	if slices.Contains(performerTypes, raw.PerfType) {
+		s.PerformerType = raw.PerfType
+	}
+	s.PerformerName = capBytes(strings.TrimSpace(raw.Performer), maxPerformerName)
 	if raw.WeekStarts == "sunday" {
 		s.WeekStartsOn = "sunday"
 	}

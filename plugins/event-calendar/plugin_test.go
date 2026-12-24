@@ -46,6 +46,19 @@ func TestSettingsBadSlugAndFormat(t *testing.T) {
 	}
 }
 
+func TestSettingsEventTypeAndPerformer(t *testing.T) {
+	fakeSettings(t, `{"event_type":"MusicEvent","performer_name":" Harbour Club ","performer_type":"MusicGroup"}`, nil)
+	got := loadSettings()
+	if got.EventType != "MusicEvent" || got.PerformerName != "Harbour Club" || got.PerformerType != "MusicGroup" {
+		t.Fatalf("settings = %+v", got)
+	}
+	fakeSettings(t, `{"event_type":"Concert","performer_type":"Band","performer_name":"`+strings.Repeat("a", 300)+`"}`, nil)
+	got = loadSettings()
+	if got.EventType != "Event" || got.PerformerType != "PerformingGroup" || len(got.PerformerName) != maxPerformerName {
+		t.Fatalf("bad values: settings = %+v", got)
+	}
+}
+
 func TestSettingsMapAndContact(t *testing.T) {
 	fakeSettings(t, `{"show_map":true,"geocode_contact":" `+strings.Repeat("a", 300)+` "}`, nil)
 	got := loadSettings()
