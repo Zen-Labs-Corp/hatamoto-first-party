@@ -48,8 +48,8 @@ from what you enter in `event-tickets`.
   JavaScript to book a time". You can tick it later (see step 3).
 - `event-tickets` also declares `client.key`, which the review screen marks "Handle with care": it is
   your own tick. The plugin uses it to limit how many unpaid bookings one connection can hold at a
-  time, so one visitor cannot fill every departure. No address is stored. Leave it unticked and the
-  limit is off.
+  time, so one visitor cannot fill every departure. No address is stored. Leave it unticked and the plugin
+  still limits open unpaid holds, with a coarser cap that is not per connection.
 - Comments stay off: the kit does not use them.
 
 ## Permissions
@@ -79,8 +79,10 @@ stays a separate tick.
    From event-tickets 0.7.3 unpaid bookings of times are capped per visitor connection and per network:
    2 bookings and 8 places per visitor, 6 and 24 per network (`client_holds`, `client_hold_places`,
    `network_holds`, `network_hold_places`), each held for `hold_minutes` (5 by default). Raise the network
-   values for a hotel or office where many guests book from one connection. The cap needs the `client.key`
-   tick; without it the cap is off. A first booking is never refused for its size, so a large group can still book.
+   values for a hotel or office where many guests book from one connection. A first booking is never refused for its size, so a large group can still book.
+   From event-tickets 0.7.4 the number of open unpaid holds is limited even without `client.key`, but only coarsely.
+   Tick `client.key` (Settings > Plugins > Event tickets > Permissions) to get the stronger per-connection cap
+   described above. A kit cannot grant that permission for you, so the tick is always yours.
 3. For each tour (the two sample tours too): open the Times tab, choose "Make an entry bookable" and set
    its schedule. Save the schedule before anything else: the price categories of a new tour cannot be saved
    until it has a schedule (saving them first fails with Not found). Then set the price categories, the
@@ -144,6 +146,10 @@ block (keep its text); set the group size message under Forms.
 From 0.1.3: 0.1.4 changes no page, form or content type. It needs event-tickets 0.7.3, which adds the hold
 cap and the `client.key` permission: update event-tickets, confirm the update, and tick `client.key`
 under Settings > Plugins > Event tickets > Permissions (applying the kit again does not grant it). Then apply.
+
+From 0.1.4: 0.1.5 changes no page, form or content type. It needs event-tickets 0.7.4, which limits open unpaid
+holds even without `client.key`. Update event-tickets and confirm the update. To get the stronger per-connection cap,
+tick `client.key` under Settings > Plugins > Event tickets > Permissions (applying the kit does not grant it).
 
 ## Apply
 
