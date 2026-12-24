@@ -159,7 +159,7 @@ Settings keys (`settings_schema`; no secrets, no `writeOnly`):
 | `retention_months` | `12` | contract | visitor data deleted this many months after close |
 | `reminder_days` | `[7, 1]` | contract | days before close, at most 4 |
 | `downloads_per_day` | `5` | contract | ZIP downloads per visitor per day; single files are not limited but logged |
-| `owner_email` | `""` | contract | where picks and notices go and the address printed in mails; empty: the site admin email |
+| `owner_email` | `""` | contract | where the picks mails go and the address printed in mails; empty: no picks mail to the owner (the Picks panel still lists them) |
 
 Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases add no migration:
 
