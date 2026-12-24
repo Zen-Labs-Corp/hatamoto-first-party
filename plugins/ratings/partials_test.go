@@ -39,7 +39,13 @@ func readPartial(t *testing.T) string {
 
 func renderPartial(t *testing.T, dot pageDot, enabled, summary string) string {
 	t.Helper()
+	return renderPartialWithRate(t, dot, enabled, summary, "")
+}
+
+func renderPartialWithRate(t *testing.T, dot pageDot, enabled, summary, rate string) string {
+	t.Helper()
 	funcs := template.FuncMap{
+		"queryParam":             func(any, string) string { return rate },
 		"plugin_ratings_enabled": func(string) string { return enabled },
 		"plugin_ratings_summary": func(string) string { return summary },
 	}
@@ -152,7 +158,7 @@ func TestPartialRendersWithTheRealFuncsWhenTheDatabaseFails(t *testing.T) {
 			return out
 		}
 	}
-	funcs := template.FuncMap{"plugin_ratings_enabled": call(funcEnabled), "plugin_ratings_summary": call(funcSummary)}
+	funcs := template.FuncMap{"queryParam": func(any, string) string { return "" }, "plugin_ratings_enabled": call(funcEnabled), "plugin_ratings_summary": call(funcSummary)}
 	tpl, err := template.New("p").Funcs(funcs).Parse(readPartial(t))
 	if err != nil {
 		t.Fatal(err)
@@ -432,7 +438,7 @@ func (c *structureCheck) found(s string) []occurrence {
 }
 
 func TestPartialStructure(t *testing.T) {
-	fm := texttemplate.FuncMap{}
+	fm := texttemplate.FuncMap{"queryParam": func(...any) string { return "" }}
 	for _, name := range loadManifest(t).Funcs {
 		fm["plugin_ratings_"+name] = func(...any) string { return "" }
 	}
@@ -468,6 +474,23 @@ func TestStructureRuleRejectsWhatCoreRejects(t *testing.T) {
 	} {
 		if err := checkStructure("good", src, funcs); err != nil {
 			t.Errorf("rejected %s: %v", src, err)
+		}
+	}
+}
+
+func TestPartialPassesTheReviewTokenOn(t *testing.T) {
+	var rt []element
+	for _, e := range elements(t, renderPartialWithRate(t, goodDot, "1", "", "abc")) {
+		if e.attrs["name"] == "rt" {
+			rt = append(rt, e)
+		}
+	}
+	if len(rt) != 1 || rt[0].attrs["type"] != "hidden" || rt[0].attrs["value"] != "abc" {
+		t.Fatalf("rt inputs %+v", rt)
+	}
+	for _, e := range elements(t, renderPartial(t, goodDot, "1", "")) {
+		if e.attrs["name"] == "rt" {
+			t.Fatalf("rt input without a rate parameter: %+v", e)
 		}
 	}
 }

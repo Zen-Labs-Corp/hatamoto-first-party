@@ -1,9 +1,12 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -170,8 +173,8 @@ func TestRateVoterCookie(t *testing.T) {
 
 func TestRateAllowChange(t *testing.T) {
 	for settings, want := range map[string]string{
-		`{"allow_change":false}`: "DO NOTHING",
-		`{}`:                     "DO NOTHING",
+		`{"allow_change":false}`: "DO UPDATE SET verified",
+		`{}`:                     "DO UPDATE SET verified",
 		`{"allow_change":true}`:  "DO UPDATE SET stars",
 	} {
 		f := &fakeHost{settings: settings}
@@ -201,7 +204,7 @@ func TestRateStoresOnlyIdVoterStarsAndPath(t *testing.T) {
 					t.Errorf("arg %v", v)
 				}
 			case string:
-				if v != testID && v != testVoter && v != "/blog/a" {
+				if v != testID && v != testVoter && v != "/blog/a" && v != "" {
 					t.Errorf("unexpected arg %q in %s", v, c.sql)
 				}
 			default:
@@ -294,5 +297,111 @@ func TestServeRoutes(t *testing.T) {
 	r, err = serve(sdk.HTTPRequest{Method: "GET", Pattern: "/nope"})
 	if err != nil || r.Status != 404 {
 		t.Fatalf("%v %d", err, r.Status)
+	}
+}
+
+const testToken = "00112233445566778899aabbccddeeff"
+
+func tokenHash(rt string) string {
+	sum := sha256.Sum256([]byte(rt))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestRateSendsTheTokenHashAndConsumesInOneStatement(t *testing.T) {
+	for _, settings := range []string{`{}`, `{"allow_change":true}`} {
+		f := &fakeHost{settings: settings}
+		f.install(t)
+		handleRate(post(okForm("rt", testToken), nil, map[string]string{"voter": testVoter}))
+		v := votes(f)
+		if len(v) != 1 || len(v[0].args) != 4 || v[0].args[3] != tokenHash(testToken) {
+			t.Fatalf("votes %+v", v)
+		}
+		for _, want := range []string{"DELETE FROM purchase_tokens", "product_id = $1::uuid", "expires_at > now()"} {
+			if !strings.Contains(v[0].sql, want) {
+				t.Errorf("sql lacks %q", want)
+			}
+		}
+	}
+}
+
+func TestRateMalformedTokensSendNoHash(t *testing.T) {
+	for _, rt := range []string{"", testToken[:31], testToken + "0", strings.ToUpper("aabbccddeeff00112233445566778899"), "zz112233445566778899aabbccddeeff"} {
+		f := &fakeHost{settings: `{}`}
+		f.install(t)
+		handleRate(post(okForm("rt", rt), nil, map[string]string{"voter": testVoter}))
+		if v := votes(f); len(v) != 1 || v[0].args[3] != "" {
+			t.Errorf("rt %q: %+v", rt, v)
+		}
+	}
+}
+
+func TestRateResponseDoesNotDependOnTheToken(t *testing.T) {
+	var want sdk.HTTPResponse
+	first := true
+	for _, rt := range []string{"", testToken, "garbage"} {
+		for _, affected := range []string{`{"rows_affected":0}`, `{"rows_affected":1}`} {
+			f := &fakeHost{settings: `{}`, db: func(c hostCall, out any) error {
+				if c.fn == "db.exec" && out != nil {
+					return json.Unmarshal([]byte(affected), out)
+				}
+				return nil
+			}}
+			f.install(t)
+			got := handleRate(post(okForm("rt", rt), nil, nil))
+			if first {
+				want, first = got, false
+				continue
+			}
+			// the voter cookie value is random per request; everything else must match
+			if len(got.SetCookies) != len(want.SetCookies) || got.SetCookies[0].Name != want.SetCookies[0].Name {
+				t.Fatalf("rt %q: cookies %+v vs %+v", rt, got.SetCookies, want.SetCookies)
+			}
+			g, w := got, want
+			g.SetCookies, w.SetCookies = nil, nil
+			if !reflect.DeepEqual(g, w) {
+				t.Fatalf("rt %q (%s): %+v vs %+v", rt, affected, g, w)
+			}
+		}
+	}
+}
+
+func TestRateRejectedVotesNeverTouchTheToken(t *testing.T) {
+	for name, body := range map[string]string{
+		"bad stars":  okForm("rt", testToken, "stars", "9"),
+		"bad schema": okForm("rt", testToken, "schema", "event"),
+		"bad entity": okForm("rt", testToken, "entity_id", "nope"),
+		"cross-site": okForm("rt", testToken),
+	} {
+		f := &fakeHost{settings: `{}`}
+		f.install(t)
+		hdr := map[string]string{}
+		if name == "cross-site" {
+			hdr["sec-fetch-site"] = "cross-site"
+		}
+		handleRate(post(body, hdr, nil))
+		for _, c := range f.calls {
+			if c.fn == "db.exec" {
+				t.Errorf("%s: db call %+v", name, c)
+			}
+		}
+	}
+}
+
+func TestRateNeverSendsTheRawToken(t *testing.T) {
+	f := &fakeHost{settings: `{"allow_change":true}`}
+	f.install(t)
+	resp := handleRate(post(okForm("rt", testToken), nil, nil))
+	for _, c := range f.calls {
+		for _, a := range c.args {
+			if a == testToken {
+				t.Fatalf("raw token in %+v", c)
+			}
+		}
+		if strings.Contains(c.sql, testToken) {
+			t.Fatalf("raw token in sql %s", c.sql)
+		}
+	}
+	if b, _ := json.Marshal(resp); strings.Contains(string(b), testToken) {
+		t.Fatalf("raw token in response %s", b)
 	}
 }
