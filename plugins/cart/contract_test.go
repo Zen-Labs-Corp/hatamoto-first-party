@@ -424,6 +424,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{24, "0.3", "cart-recovery", "013_reminders.sql reminders stock_alerts orders.remind_consent_at"},
 		{24, "0.3", "cart-reports-import", "014_reports.sql refunds.created_at import_items"},
 		{24, "0.3", "cart-discovery", "015_feed_copy.sql feed_state feed_parts"},
+		{24, "0.4", "cart-accounts", "017_accounts.sql stripe_customers"},
 		{24, "0.4", "cart-events", "016_events.sql event_queue review_requests review_tokens orders.review_consent_at orders.news_consent_at"},
 		{25, "0.3", "cart-digital", "POST_/pay"},
 		{25, "0.4", "cart-events", "field_review field_news"},
