@@ -10,8 +10,8 @@ import (
 
 // heapProbe tracks the highest live heap seen while a test body runs, above the
 // heap before it. It is sampled by the caller at every host call and by a
-// goroutine every 100µs, with a low GC percent so the live heap follows the
-// real one. A proxy only: native tests have no wasm memory cap.
+// goroutine every 100µs, with a low GC percent so the heap follows the
+// real one; each sample runs a GC first, so it reads live data, not garbage. A proxy only: native tests have no wasm memory cap.
 type heapProbe struct {
 	base, peak atomic.Uint64
 	stop, done chan struct{}
@@ -41,6 +41,7 @@ func startHeapProbe(t *testing.T) *heapProbe {
 }
 
 func (p *heapProbe) sample() {
+	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	for {

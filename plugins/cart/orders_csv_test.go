@@ -3,9 +3,12 @@ package main
 import (
 	"encoding/csv"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 func TestCSVCell(t *testing.T) {
@@ -138,7 +141,13 @@ func TestAdminOrdersCSVBatches(t *testing.T) {
 
 // TestAdminOrdersCSV3000 exports 3000 realistic orders (names, addresses, notes,
 // 1-3 lines each, mixed status, 120 days) in one file, and checks the peak heap
-// of the export stays near the size of the file.
+// of the export stays near the size of the file. The probe reads the live heap
+// after a GC, in the same process as the fake host and pgx, which add about
+// 1.5 MB of their own. Measured on a 665314-byte file, peak live heap above the
+// start (lowest of three exports, repeated): the export that kept every order
+// and made three copies of the file 3.2-3.3 MB (4.7-5.0x); the streaming export
+// 2.2-2.5 MB (3.4-3.7x). The bound sits between the two. It is a proxy: the
+// native run has no wasm memory cap.
 func TestAdminOrdersCSV3000(t *testing.T) {
 	e, _ := adminShop(t, nil)
 	seed(t, e, `INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, currency, items_total, shipping_total, total, number, created_at, updated_at,
@@ -151,8 +160,8 @@ func TestAdminOrdersCSV3000(t *testing.T) {
 	seed(t, e, `INSERT INTO order_lines (order_id, pos, product_id, name, sku, unit_amount, qty, tracked)
   SELECT o.id, p, 'prod-' || p, 'Product ' || p || ' in a long descriptive name', 'SKU-' || o.id || '-' || p, 800 + p, 1 + p % 2, false
   FROM orders o, generate_series(1, 3) p WHERE p <= 1 + o.id % 3`)
-	probe := startHeapProbe(t)
 	inner := callHost
+	var probe *heapProbe
 	callHost = func(fn string, args, out any) error {
 		probe.sample()
 		err := inner(fn, args, out)
@@ -160,8 +169,16 @@ func TestAdminOrdersCSV3000(t *testing.T) {
 		return err
 	}
 	t.Cleanup(func() { callHost = inner })
-	resp, _ := serve(adminRequest("GET", "/admin/orders.csv", "owner"))
-	peak := probe.end()
+	// The lowest of three runs: one run now and then catches a transient peak
+	// of the fake host.
+	var resp sdk.HTTPResponse
+	peak := uint64(math.MaxUint64)
+	for i := 0; i < 3; i++ {
+		probe = startHeapProbe(t)
+		resp, _ = serve(adminRequest("GET", "/admin/orders.csv", "owner"))
+		peak = min(peak, probe.end())
+	}
+	t.Logf("file %d bytes, peak live heap +%d bytes (%.1fx)", len(resp.Body), peak, float64(peak)/float64(len(resp.Body)))
 	recs, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(resp.Body, csvBOM))).ReadAll()
 	if resp.Status != 200 || err != nil || len(recs) != 3001 {
 		t.Fatalf("status %d, %d records, err %v", resp.Status, len(recs), err)
@@ -173,8 +190,7 @@ func TestAdminOrdersCSV3000(t *testing.T) {
 		}
 		seen[r[0]] = true
 	}
-	t.Logf("file %d bytes, peak live heap +%d bytes (%.1fx)", len(resp.Body), peak, float64(peak)/float64(len(resp.Body)))
-	if bound := 3*len(resp.Body) + 1<<20; peak > uint64(bound) {
+	if bound := len(resp.Body) * 44 / 10; peak > uint64(bound) {
 		t.Errorf("peak live heap +%d bytes, want at most %d", peak, bound)
 	}
 }
