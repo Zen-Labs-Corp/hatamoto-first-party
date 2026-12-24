@@ -43,6 +43,9 @@ const sqlDownloadGallery = `SELECT (SELECT jsonb_build_object('title', g.title, 
   'total', (SELECT count(*) FROM cg_files f WHERE f.gallery_id = g.id))
 FROM cg_galleries g JOIN cg_visitors v ON v.id = $2::bigint AND v.gallery_id = g.id WHERE g.id = $1::bigint)`
 
+// sqlVisit records the day a visitor downloaded, one row per visitor and day. $1 gallery, $2 visitor, $3 today (UTC).
+const sqlVisit = `INSERT INTO cg_visits (gallery_id, visitor_id, day) VALUES ($1::bigint, $2::bigint, $3::date) ON CONFLICT DO NOTHING`
+
 // sqlDownloadFile answers the file name of media id $2 in gallery $1, or null
 // when it is not a file of the gallery (or, with $4 true, not on visitor $3's list).
 const sqlDownloadFile = `SELECT to_jsonb((SELECT f.filename FROM cg_files f
@@ -176,6 +179,7 @@ func serveDownload(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case refuseUnavailable:
 		return back("download-error")
 	}
+	_ = dbExec(sqlVisit, p.Gallery, p.Visitor, today()) // fail open: the activity view is not worth a refused download
 	reply := func(view string) sdk.HTTPResponse { return p.reply(back(view)) }
 
 	size, ok := sizeOf(form.Get("size"))

@@ -46,6 +46,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveGalleryUpdate(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/galleries":
 		return serveGalleryCreate(r), true
+	case get && r.Pattern == "/admin/galleries/{id}/activity":
+		return serveActivity(r), true
 	case get && r.Pattern == "/admin/galleries/{id}/picks":
 		return serveOwnerPicks(r), true
 	case get && r.Pattern == "/admin/galleries/{id}/picks.csv":

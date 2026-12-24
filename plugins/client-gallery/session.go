@@ -46,12 +46,13 @@ func sessionExpiry(closesOn *string) time.Time {
 }
 
 // sqlSessionUpsert stores a door session. $1 token_hash, $2 gallery id, $3
-// email (” = no visitor), $4 expires_at. With an email it first upserts the
-// visitor row. The session keeps the gallery's password_version, so a
+// email (” = no visitor), $4 expires_at, $5 today (UTC). With an email it first
+// upserts the visitor row and records the visit of the day. The session keeps the gallery's password_version, so a
 // password change ends it.
 const sqlSessionUpsert = `WITH v AS (
   INSERT INTO cg_visitors (gallery_id, email) SELECT $2::bigint, $3::text WHERE $3::text <> ''
-  ON CONFLICT (gallery_id, email) DO UPDATE SET last_seen = now() RETURNING id)
+  ON CONFLICT (gallery_id, email) DO UPDATE SET last_seen = now() RETURNING id),
+vis AS (INSERT INTO cg_visits (gallery_id, visitor_id, day) SELECT $2::bigint, id, $5::date FROM v ON CONFLICT DO NOTHING)
 INSERT INTO cg_sessions (token_hash, gallery_id, visitor_id, password_version, expires_at)
 SELECT $1::text, g.id, (SELECT id FROM v), g.password_version, $4::timestamptz FROM cg_galleries g WHERE g.id = $2::bigint
 ON CONFLICT (token_hash, gallery_id) DO UPDATE SET visitor_id = EXCLUDED.visitor_id,
@@ -59,5 +60,5 @@ ON CONFLICT (token_hash, gallery_id) DO UPDATE SET visitor_id = EXCLUDED.visitor
 
 // saveSession stores the session of token for gallery id.
 func saveSession(token string, id int64, email string, expires time.Time) error {
-	return dbExec(sqlSessionUpsert, tokenHash(token), id, email, expires.UTC().Format(time.RFC3339))
+	return dbExec(sqlSessionUpsert, tokenHash(token), id, email, expires.UTC().Format(time.RFC3339), today())
 }
