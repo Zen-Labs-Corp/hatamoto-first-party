@@ -1,0 +1,18 @@
+{
+  "slug": "lesson",
+  "name": "Lessons",
+  "schema": {
+    "type": "object",
+    "title": "Lesson",
+    "description": "One lesson of a course. Set the course as its parent.",
+    "properties": {
+      "content": {"type": "string", "title": "Content"},
+      "module": {"type": "string", "title": "Module", "x-hm-field": "plaintext"},
+      "duration_minutes": {"type": "integer", "title": "Duration (minutes)", "minimum": 1, "maximum": 600},
+      "preview": {"type": "boolean", "title": "Free preview", "default": false},
+      "summary": {"type": "string", "title": "Summary", "x-hm-field": "plaintext"}
+    },
+    "x-hm-order": ["content", "module", "duration_minutes", "preview", "summary"]
+  },
+  "settings": {"url_pattern": "/courses/{parent}/{slug}", "editor": "post"}
+}
