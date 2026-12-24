@@ -16,6 +16,12 @@ func certSite(t *testing.T, cell string) *fakeHost {
 	t.Helper()
 	h, _ := site(t)
 	h.settings = `{"courses_enabled":"on","sender_name":"The School"}`
+	before := 0
+	for _, c := range h.calls {
+		if c.fn == sdk.FnSiteInfo {
+			before++
+		}
+	}
 	h.db[sqlCertByCode] = func(a []any) (string, int64, error) {
 		if a[0] == "7KQ29MXD" {
 			return cell, 0, nil
@@ -149,8 +155,23 @@ func TestCertificateIssuerIsTheSiteName(t *testing.T) {
 	}
 	// The owner's sender name wins.
 	h.settings = `{"courses_enabled":"on","sender_name":"The School"}`
+	before := 0
+	for _, c := range h.calls {
+		if c.fn == sdk.FnSiteInfo {
+			before++
+		}
+	}
 	if res := certGet("7KQ29MXD"); !strings.Contains(res.Body, "The School certifies") || strings.Contains(res.Body, "Northlight") {
 		t.Errorf("sender name not first: %s", res.Body)
+	}
+	after := 0
+	for _, c := range h.calls {
+		if c.fn == sdk.FnSiteInfo {
+			after++
+		}
+	}
+	if after != before {
+		t.Errorf("site.info called %d times with a sender name", after-before)
 	}
 }
 
@@ -170,7 +191,7 @@ func TestCertIssuer(t *testing.T) {
 		{"", "", "https://a.example", "a.example"},
 		{"", "", "", "This site"},
 	} {
-		if got := certIssuer(settings{SenderName: c.sender}, c.title, c.base); got != c.want {
+		if got := certIssuer(settings{SenderName: c.sender}, func() string { return c.title }, c.base); got != c.want {
 			t.Errorf("%+v: %q", c, got)
 		}
 	}

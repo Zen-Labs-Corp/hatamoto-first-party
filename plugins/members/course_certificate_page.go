@@ -77,7 +77,7 @@ func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	base, _ := siteBase()
 	d := certData{
-		Issuer: certIssuer(cfg, siteTitle(), base),
+		Issuer: certIssuer(cfg, siteTitle, base),
 		Name:   oneLine(c.Name),
 		Title:  oneLine(c.Title),
 		Check:  base + "/p/members/verify?c=" + showCode(code),
@@ -116,11 +116,11 @@ func siteTitle() string {
 // certIssuer names who issues the certificate: the sender name (the owner's
 // override), else the site name, else the site host, else a neutral word. It
 // is read at view time, not stored.
-func certIssuer(cfg settings, title, base string) string {
+func certIssuer(cfg settings, title func() string, base string) string {
 	if n := oneLine(cfg.SenderName); n != "" {
 		return n
 	}
-	if n := oneLine(title); n != "" {
+	if n := oneLine(title()); n != "" {
 		return n
 	}
 	if u, err := url.Parse(base); err == nil && u.Host != "" {
