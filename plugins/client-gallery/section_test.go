@@ -157,6 +157,19 @@ func TestDoorForms(t *testing.T) {
 	}
 }
 
+// TestDoorUnsubscribeNotice checks the notice and the one-button form, and no door fields without a mode.
+func TestDoorUnsubscribeNotice(t *testing.T) {
+	out := renderSection(t, "client_gallery_door", map[string]any{"title": "Spring", "notice": "Stop them?", "unsubscribe_action": "/p/client-gallery/unsubscribe/abc"})
+	if !strings.Contains(out, `<p class="cg-message">Stop them?</p>`) || !strings.Contains(out, `method="post" action="/p/client-gallery/unsubscribe/abc"`) ||
+		!strings.Contains(out, "Stop reminders") || strings.Contains(out, `name="password"`) || strings.Contains(out, `name="email"`) {
+		t.Errorf("unsubscribe door = %s", out)
+	}
+	done := renderSection(t, "client_gallery_door", map[string]any{"title": "Spring", "notice": "Done."})
+	if strings.Contains(done, "<form") || !strings.Contains(done, "Done.") {
+		t.Errorf("done door = %s", done)
+	}
+}
+
 // TestFileNav checks the links and that missing neighbours leave no empty link.
 func TestFileNav(t *testing.T) {
 	out := renderSection(t, "client_gallery_photo", map[string]any{

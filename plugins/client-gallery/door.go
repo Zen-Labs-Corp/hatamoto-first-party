@@ -16,10 +16,15 @@ var codeShape = regexp.MustCompile(`^[a-z0-9]{10}$`)
 // servePublic answers the public routes this part builds. It returns false for
 // any other pattern.
 func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
+	if r.Method == http.MethodGet && r.Pattern == "/unsubscribe/{token}" {
+		return serveUnsubConfirm(r), true
+	}
 	if r.Method != http.MethodPost {
 		return sdk.HTTPResponse{}, false
 	}
 	switch r.Pattern {
+	case "/unsubscribe/{token}":
+		return serveUnsub(r), true
 	case "/door/{code}":
 		return serveDoor(r), true
 	case "/find":

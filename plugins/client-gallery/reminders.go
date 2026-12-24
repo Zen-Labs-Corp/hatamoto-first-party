@@ -6,9 +6,6 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// unsubAction is the public path of the unsubscribe routes; the token follows.
-const unsubAction = "/p/client-gallery/unsubscribe/"
-
 // Statements of the reminders. Every address is matched by the sha256 of its lower-case form, as the mail log keeps it.
 const (
 	// sqlReminderGalleries lists open, invited-by-link galleries closing within the window. $1 today, $2 today + the largest reminder day.

@@ -135,7 +135,12 @@ func galleryPage(p sdk.PageContext) sdk.PageContext {
 		return p
 	}
 	var out sdk.PageContext
+	view := p.Query["view"]
 	switch {
+	case strings.HasPrefix(view, viewUnsubPrefix) && tokenShape.MatchString(view[len(viewUnsubPrefix):]):
+		out = appendBlock(p, sectionDoor, map[string]any{"title": g.Title, "notice": textUnsubAsk, "unsubscribe_action": unsubAction + view[len(viewUnsubPrefix):]})
+	case view == viewUnsubscribed:
+		out = appendBlock(p, sectionDoor, map[string]any{"title": g.Title, "notice": textUnsubDone})
 	case g.Closed:
 		out = appendBlock(p, sectionGrid, map[string]any{"title": g.Title, "closed": true})
 	case g.Access != "link" && !g.Session && g.PreviewLeft == nil:
