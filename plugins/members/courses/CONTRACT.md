@@ -161,6 +161,7 @@ None new. `prune` (finish) gets keep rules: never delete a member with a live en
 | Name | Value | Phase | members today | Notes |
 |---|---|---|---|---|
 | `access.check` | grows the `enrolled` case | members-courses | `access.check` | section 7 |
+| `access.gate` | grows the `enrolled` case | members-courses | `access.gate` (`accessGate`) | core builds the gate content (`entity_id`, `level`, `tiers`, `remainder_minutes`) and merges the `access.gate` answer (`plans`, `signed_in`, `viewer_plan`, `checkout_action`, `signup_action`); the plugin cannot add other keys. When `level` is `tiers` and `tiers` contains `enrolled`, the answer is one plan per course offer of the lesson's course, id `course-<key>` (the `course_map` key), `name` the course title, `free` true for a free course, `summary` the price text or "Free", `features` the lessons count, and `checkout_action` and `signup_action` both `/p/members/enrol`; no subscription plans are offered on an `enrolled` lesson. When `tiers` lacks `enrolled`, or the course or its offer is unknown, the input is returned unchanged (today's behaviour). Members' existing answer is not changed for other requirements |
 | `render.page` | grows course cases | members-courses | `render.page` | appends blocks on `/courses/` paths and fills `/enrol`, `/certificate` |
 | `builder.data` | grows the `courses` source | members-courses | `builder.data` | |
 | `entity.before_save` | schema `lesson` only | members-courses | — | only with "Lesson lock" automatic; writes `access` from `preview` and applies the slug prefix (section 7); never refuses a save, on error leaves the draft and logs |
@@ -179,7 +180,7 @@ Parameters are the `content` keys listed; skeletons are in the Markup appendix.
 | `members_course_catalogue` | course list | members-courses | — | `items` from the `courses` source |
 | `members_course_enrol_form` | the `/enrol` page | members-courses | — | `state`, `course`, `offer`, `waiver` |
 | `members_certificate` | the certificate | members-finish | — | `name`, `course`, `issuer`, `issued_at`, `code` |
-| `members_gate` | gains an `enrolled` branch | members-courses | `members_gate` | "This lesson is part of <course>", lessons count, price or Free, Enrol now, sign in |
+| `members_gate` | gains an `enrolled` branch | members-courses | `members_gate` | reads only what core supplies: `level`, `tiers` and the `plans` of the `access.gate` answer (section 13); shows each plan's name, lessons count and price text or "Free", an Enrol now link, sign in |
 | `members_account` | gains a My courses block | members-learn | `members_account` | `state` member plus a `courses` list; themes that override `members_account` do not show it (README) |
 
 Kit pages carry `content` plus one `members_*` block. On course and lesson pages the plugin appends its blocks with `render.page`; a block of type `members_course_outline` or `members_course_enrol` already in the page marks where it goes, otherwise they go after the body. Course pages stay section-built.
@@ -256,7 +257,7 @@ Run on a fresh local site: core built from source at tag `backend/v1.5.10` plus 
 | A3 plugin blocks on a gated post-editor entry | PASS | With `page_path_prefixes: ["/courses/"]` a block appended by `render.page` is in the HTML of a gated lesson for a visitor with no session, with another cookie (teaser only) and with a granted session (teaser and body) |
 | A4 `access.check` finds the course | PASS | In `access.check` the entry is `schema_slug=lesson` and `entities.get {id}` returns `parent_id` of the course |
 
-Core files of the A2 gap: `backend/internal/server/public_resolve.go` (`resolveEntity`) and `backend/internal/entity/public_repository.go` (`GetPublishedBySlugAndSchemas`). Observation: the gate section is not drawn on a site with no plan or tier (core needs at least one plan in the gate answer), so the `enrolled` gate branch is checked when built.
+Core files of the A2 gap: `backend/internal/server/public_resolve.go` (`resolveEntity`) and `backend/internal/entity/public_repository.go` (`GetPublishedBySlugAndSchemas`). Observation: with the probe's gate answer refused (no plan), core fell open to the plain gate; it did not stop drawing the gate section. The `enrolled` gate branch, with its `access.gate` answer (section 13), is checked when built.
 
 ## Journey table
 
@@ -382,14 +383,20 @@ Added inside `members_account` when `state` is `member` and `courses` is not emp
 
 ### members_gate: the `enrolled` branch
 
-Chosen when the required level is `tiers` and `tiers` contains `enrolled`; the existing `members` and paid branches stay as they are.
+Chosen when `.Content.level` is `tiers` and `.Content.tiers` contains `enrolled`. Core never sets `level` to `enrolled`, and the gate content has no course keys: the course comes from the `plans` of the `access.gate` answer (section 13), plan id `course-<key>`, so the link uses the id without its 7-character `course-` prefix. The test goes before the existing `{{if}}` chain of the section, which stays as it is:
 
 ```html
-{{else if eq (print .Content.level) "enrolled"}}<div class="hm-crs-gate">
-<p class="hm-gate-title">This lesson is part of {{.Content.course}}.</p>
-<p>{{.Content.lessons}} lessons. {{.Content.price}}</p>
-<p><a class="hm-gate-btn" href="/enrol?course={{.Content.course_key}}">Enrol now</a></p>
-</div>
+{{$enrolled := false}}{{if eq (print .Content.level) "tiers"}}{{range .Content.tiers}}{{if eq . "enrolled"}}{{$enrolled = true}}{{end}}{{end}}{{end}}
+```
+
+The branch:
+
+```html
+{{else if $enrolled}}<div class="hm-crs-gate">
+{{range .Content.plans}}<p class="hm-gate-title">This lesson is part of {{.name}}.</p>
+<p>{{range .features}}{{.}}. {{end}}{{.summary}}</p>
+<p><a class="hm-gate-btn" href="/enrol?course={{slice .id 7}}">Enrol now</a></p>
+{{end}}</div>
 ```
 
 ## Appendix: course schema
