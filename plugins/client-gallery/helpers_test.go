@@ -40,7 +40,9 @@ type fakeHost struct {
 	settings string // settings.get answer, default {}
 	// media answers media.list by lower-case folder without a leading slash:
 	// items {id, filename, public_url?, access?}.
-	media    map[string][]map[string]any
+	media map[string][]map[string]any
+	// mediaMax, when above 0, clamps a media.list page to that many items like core.
+	mediaMax int
 	mediaErr error
 	// entities answers entities.create|update|delete; nil uses the default stub.
 	entities func(fn string, args map[string]any) (string, error)
@@ -183,6 +185,9 @@ func (h *fakeHost) mediaPage(args map[string]any) string {
 	}
 	if v, ok := args["offset"].(float64); ok && v > 0 {
 		offset = int(v)
+	}
+	if h.mediaMax > 0 {
+		limit = min(limit, h.mediaMax)
 	}
 	page := []map[string]any{}
 	if offset < len(items) {

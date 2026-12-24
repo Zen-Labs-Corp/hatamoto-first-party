@@ -64,7 +64,7 @@ func TestFolderRefused(t *testing.T) {
 	}
 }
 
-// TestFolderPaging checks 250 files take two media.list calls and the picker gets 200.
+// TestFolderPaging checks 250 files take three media.list calls of 100 and the picker gets 200.
 func TestFolderPaging(t *testing.T) {
 	h := newFakeHost(t)
 	h.media = map[string][]map[string]any{"big": privateFiles(250)}
@@ -73,8 +73,30 @@ func TestFolderPaging(t *testing.T) {
 	if code != 200 || len(files) != 200 || body["folder"].(map[string]any)["count"] != float64(250) {
 		t.Fatalf("%d %v", code, body)
 	}
-	if n := len(h.fnCalls(sdk.FnMediaList)); n != 2 {
+	if n := len(h.fnCalls(sdk.FnMediaList)); n != 3 {
 		t.Errorf("media.list calls = %d", n)
+	}
+}
+
+// TestCheckFolderClampedPages checks every file comes back once when the host clamps pages to 50 or 100.
+func TestCheckFolderClampedPages(t *testing.T) {
+	for _, clamp := range []int{50, 100} {
+		for _, n := range []int{297, 600} {
+			h := newFakeHost(t)
+			h.mediaMax = clamp
+			h.media = map[string][]map[string]any{"big": privateFiles(n)}
+			info, items, err := checkFolder("big")
+			if err != nil || info.Count != n || len(items) != n {
+				t.Fatalf("clamp %d, %d files: count %d, items %d, %v", clamp, n, info.Count, len(items), err)
+			}
+			seen := map[string]bool{}
+			for _, it := range items {
+				if seen[it.ID] {
+					t.Fatalf("clamp %d, %d files: %s twice", clamp, n, it.ID)
+				}
+				seen[it.ID] = true
+			}
+		}
 	}
 }
 
