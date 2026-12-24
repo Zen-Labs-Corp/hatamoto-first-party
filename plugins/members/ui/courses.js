@@ -11,6 +11,7 @@
     revokedOk: "Enrolment revoked.", enrolled: "Member enrolled.", enrolHeading: "Enrol by hand", email: "Email", until: "Until (optional)",
     enrol: "Enrol", noCourseToEnrol: "Publish a course first.", openOk: "Saved.",
     coursesOn: "Courses: on", coursesAuto: "Courses: on (automatic)",
+    price: "Price", enrolment: "Enrolment", free: "Free", none: "\u2014", certificate: "Certificate",
     stripeOn: "Stripe: keys saved", stripeOff: "Stripe: no keys yet", senderNeeded: "set a sender email",
   };
 
@@ -41,7 +42,27 @@
     return row.active ? "" : STR.ended;
   }
 
-  const helpers = { summaryLine, statusLine, studentLabel, enrolmentState, STR };
+  // lessonWarning flags lessons that are public without being a free preview;
+  // "" when there are none or the count is unknown.
+  function lessonWarning(n) {
+    const c = Number(n) || 0;
+    if (c < 1) return "";
+    return c === 1 ? "! 1 lesson is public without being a preview" : `! ${c} lessons are public without being previews`;
+  }
+
+  // priceText is the open course offer's price: "Free", "EUR 89" or a dash.
+  function priceText(price) {
+    if (!price) return STR.none;
+    if (!Number(price.amount)) return STR.free;
+    return root.membersCoursesOverview.fmtMoney(price.amount, price.currency);
+  }
+
+  // progressLabel is "6 of 14", the lessons a student has ticked.
+  function progressLabel(row) {
+    return `${Number(row.done) || 0} of ${Number(row.lessons) || 0}`;
+  }
+
+  const helpers = { lessonWarning, priceText, progressLabel, summaryLine, statusLine, studentLabel, enrolmentState, STR };
 
   function mount(panel, deps) {
     const { api, el, say, run, confirmButton } = deps;
@@ -90,7 +111,7 @@
       if (!state.courses.length) {
         out.push(el("p", { className: "muted", textContent: STR.noCourses }));
       } else {
-        const head = el("tr", {}, ...[STR.course, STR.lessons, STR.students, ""].map((x) => el("th", { textContent: x })));
+        const head = el("tr", {}, ...[STR.course, STR.lessons, STR.price, STR.enrolment, STR.students].map((x) => el("th", { textContent: x })));
         const body = el("tbody");
         for (const c of state.courses) {
           const toggle = button(c.open ? STR.open : STR.closed, async () => {
@@ -98,8 +119,11 @@
             say(STR.openOk);
             if (await loadCourses(false)) drawCourses();
           });
-          body.append(el("tr", {}, el("td", { textContent: c.title }), el("td", { textContent: summaryLine(c.lessons, c.previews) }),
-            el("td", { textContent: String(c.students || 0) }), el("td", { className: "actions" }, toggle)));
+          const lessons = el("td", { textContent: summaryLine(c.lessons, c.previews) });
+          const warning = lessonWarning(c.public_lessons);
+          if (warning) lessons.append(el("div", { className: "muted", textContent: warning }));
+          body.append(el("tr", {}, el("td", { textContent: c.title }), lessons, el("td", { textContent: priceText(c.price) }),
+            el("td", { className: "actions" }, toggle), el("td", { textContent: String(c.students || 0) })));
         }
         out.push(el("div", { className: "table-scroll" }, el("table", {}, el("thead", {}, head), body)));
         out.push(el("p", { className: "muted", textContent: STR.openHelp }));
@@ -149,8 +173,9 @@
               if (await loadStudents()) drawStudents();
             }));
           }
+          const progress = progressLabel(s) + (s.certified ? ` \u00b7 ${STR.certificate}` : "");
           body.append(el("tr", {}, el("td", { textContent: s.email }), el("td", { textContent: studentLabel(s) }),
-            el("td", { textContent: end }), actions));
+            el("td", { textContent: progress }), el("td", { textContent: end }), actions));
         }
         out.push(el("div", { className: "table-scroll" }, el("table", {}, body)));
       }
