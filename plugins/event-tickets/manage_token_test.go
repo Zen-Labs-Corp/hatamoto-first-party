@@ -42,6 +42,7 @@ func TestManageSig(t *testing.T) {
 		"fresh":    {10 * time.Second, "ok"},
 		"too new":  {time.Second, "stale"},
 		"too old":  {61 * time.Minute, "stale"},
+		"30 min":   {30 * time.Minute, "ok"},
 		"an hour":  {time.Hour, "ok"},
 		"3 second": {3 * time.Second, "ok"},
 	} {

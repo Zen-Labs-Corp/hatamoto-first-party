@@ -11,9 +11,9 @@
 // Two slashes, spelled so the install lint does not read them as a URL start.
 const SLASHES = "/".repeat(2);
 // The route drops a post whose token is younger than 3 seconds or older than an
-// hour; the form waits and renews so a real visitor is never dropped.
+// ten minutes; the form waits and renews so a real visitor is never dropped.
 const TOKEN_MIN_MS = 3100;
-const TOKEN_RENEW_MS = 50 * 60 * 1000;
+const TOKEN_RENEW_MS = 8 * 60 * 1000;
 const MAX_TICKETS = 10;
 
 const BOOKED = "Booked. Check your email.";

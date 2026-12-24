@@ -111,6 +111,8 @@ func TestTokenFresh(t *testing.T) {
 		"too fast":   {issue(base.Add(-time.Second)), false},
 		"ok":         {issue(base.Add(-10 * time.Second)), true},
 		"too old":    {issue(base.Add(-2 * time.Hour)), false},
+		"nine min":   {issue(base.Add(-9 * time.Minute)), true},
+		"eleven min": {issue(base.Add(-11 * time.Minute)), false},
 		"forged":     {itoa(base.Add(-time.Minute).UnixMilli()) + ".00", false},
 		"no dot":     {"123", false},
 		"not hex":    {"123.zz", false},

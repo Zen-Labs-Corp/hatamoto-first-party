@@ -15,7 +15,11 @@ import (
 const (
 	secretKey   = "signing-key"
 	tokenMinAge = 3 * time.Second
-	tokenMaxAge = time.Hour
+	tokenMaxAge = time.Hour // manage confirm values (manageSigCheck)
+
+	// formTokenMaxAge is how long a form token from GET /token is accepted: long
+	// enough to fill a form, short enough that one token cannot feed a burst for an hour.
+	formTokenMaxAge = 10 * time.Minute
 
 	kindTicket = "ticket"
 	kindWait   = "wait"
@@ -60,7 +64,7 @@ func tokenMAC(key []byte, issued string) string {
 }
 
 // tokenFresh reports whether token was issued by this plugin between three
-// seconds and an hour ago.
+// seconds and ten minutes ago.
 func tokenFresh(key []byte, token string) bool {
 	issued, mac, ok := strings.Cut(token, ".")
 	if !ok {
@@ -76,7 +80,7 @@ func tokenFresh(key []byte, token string) bool {
 		return false
 	}
 	age := now().Sub(time.UnixMilli(ms))
-	return age >= tokenMinAge && age <= tokenMaxAge
+	return age >= tokenMinAge && age <= formTokenMaxAge
 }
 
 // newCode is a 128-bit random code as 32 lowercase hex characters.

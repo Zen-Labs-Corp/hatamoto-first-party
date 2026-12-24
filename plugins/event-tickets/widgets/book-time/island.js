@@ -12,11 +12,11 @@ const NONE = "No times to book right now.";
 const FULL_NOW = "This time is full now. Pick another time.";
 const CLOSED_NOW = "This time is no longer open.";
 
-// The route drops a post whose token is younger than 3 seconds or older than an
-// hour; the token is renewed before that. Totals are asked for once the buyer
+// The route drops a post whose token is younger than 3 seconds or older than
+// ten minutes; the token is renewed before that. Totals are asked for once the buyer
 // stops clicking.
 const TOKEN_MIN_MS = 3100;
-const TOKEN_RENEW_MS = 50 * 60 * 1000;
+const TOKEN_RENEW_MS = 8 * 60 * 1000;
 const QUOTE_MS = 400;
 
 const CHECK = "Please check the highlighted fields.";
