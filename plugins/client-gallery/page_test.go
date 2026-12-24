@@ -17,8 +17,10 @@ const pageCodeFixture = "abc1234567"
 // second set "party" (set 8).
 type pageFake struct {
 	*fakeHost
-	g     map[string]any
-	files int
+	g      map[string]any
+	files  int
+	picked map[string]bool // media ids the visitor picked
+	note   string
 }
 
 func newPageFake(t *testing.T, files int, g map[string]any) *pageFake {
@@ -27,7 +29,8 @@ func newPageFake(t *testing.T, files int, g map[string]any) *pageFake {
 		"id": 1, "title": "Smith wedding", "date": "2026-06-20", "access": "password", "closes_on": nil,
 		"closed": false, "cover": "cover-1", "message": "Enjoy", "count": files,
 		"sets":    []map[string]any{{"id": 7, "key": "ceremony", "label": "Ceremony"}, {"id": 8, "key": "party", "label": "Party"}},
-		"session": false, "preview_left": nil,
+		"session": false, "preview_left": nil, "pick_limit": 0, "picks_open": true, "client_list": false,
+		"preview": false, "me": nil, "sent": nil,
 	}
 	for k, v := range g {
 		h.g[k] = v
@@ -46,7 +49,8 @@ func (h *pageFake) respond(c call) (string, error) {
 		offset := int(c.args[1].(float64))
 		var files []map[string]any
 		for i := offset; i < min(offset+120, h.files); i++ {
-			files = append(files, map[string]any{"id": fmt.Sprintf("m%d", i), "name": fmt.Sprintf("f%d.jpg", i)})
+			id := fmt.Sprintf("m%d", i)
+			files = append(files, map[string]any{"id": id, "name": fmt.Sprintf("f%d.jpg", i), "picked": h.picked[id]})
 		}
 		b, _ := json.Marshal(map[string]any{"total": h.files, "files": files})
 		return string(b), nil
@@ -55,7 +59,8 @@ func (h *pageFake) respond(c call) (string, error) {
 		if _, err := fmt.Sscanf(c.args[1].(string), "m%d", &pos); err != nil || pos >= h.files {
 			return "null", nil
 		}
-		f := map[string]any{"pos": pos, "name": fmt.Sprintf("f%d.jpg", pos), "total": h.files, "prev": nil, "next": nil}
+		f := map[string]any{"pos": pos, "name": fmt.Sprintf("f%d.jpg", pos), "total": h.files, "prev": nil, "next": nil,
+			"picked": h.picked[c.args[1].(string)], "note": h.note}
 		if pos > 0 {
 			f["prev"] = fmt.Sprintf("m%d", pos-1)
 		}
@@ -233,7 +238,7 @@ func TestPagePreview(t *testing.T) {
 		t.Fatalf("cookies: %+v", out.SetCookies)
 	}
 	for _, c := range h.calls {
-		if strings.Contains(c.sql, "cg_visitors") || strings.Contains(c.sql, "INSERT") {
+		if c.sql != sqlPageGallery && (strings.Contains(c.sql, "cg_visitors") || strings.Contains(c.sql, "INSERT")) {
 			t.Errorf("preview wrote: %s", c.sql)
 		}
 	}
@@ -315,4 +320,104 @@ func TestFindPage(t *testing.T) {
 		t.Errorf("no block: %+v", out.Blocks)
 	}
 	h.noCalls()
+}
+
+// TestSQLPageGuardWords checks the page queries pass the host's SQL guard.
+func TestSQLPageGuardWords(t *testing.T) {
+	for _, q := range []string{sqlPageGallery, sqlTilePage, sqlFileAt} {
+		assertGuardWords(t, q)
+	}
+}
+
+// pickMe is a session visitor of the page fake.
+func pickMe(count int, counts bool) map[string]any {
+	return map[string]any{"visitor": 5, "count": count, "counts": counts}
+}
+
+// TestPagePicks checks the picked flags, the counter, the limit and full tiles on the grid (ISC-11, ISC-13, ISC-14).
+func TestPagePicks(t *testing.T) {
+	h := newPageFake(t, 4, map[string]any{"session": true, "pick_limit": 2, "me": pickMe(2, true)})
+	h.picked = map[string]bool{"m1": true, "m2": true}
+	b := blockOf(t, h.render(nil, nil))
+	c := b.Content
+	if c["can_pick"] != true || c["limit"] != float64(2) && c["limit"] != 2 || c["picked"] != 2 || c["full"] != true ||
+		c["pick_action"] != "/p/client-gallery/pick/"+pageCodeFixture || c["set_key"] != "ceremony" ||
+		c["favourites_href"] != "/g/"+pageCodeFixture+"?view=favourites" || c["send_href"] != "/g/"+pageCodeFixture+"?view=send" {
+		t.Fatalf("grid props: %+v", c)
+	}
+	var got []string
+	for _, tl := range tilesOf(b) {
+		got = append(got, fmt.Sprintf("%v/%v/%v", tl["id"], tl["picked"], tl["full"]))
+	}
+	if strings.Join(got, " ") != "m0/false/true m1/true/false m2/true/false m3/false/true" {
+		t.Errorf("tiles: %v", got)
+	}
+	if last := h.fnCalls(sdk.FnDBQuery); last[1].args[2] != float64(5) {
+		t.Errorf("visitor arg: %v", last[1].args)
+	}
+	// No limit: no limit key. A guest list of a client-list gallery is not limited either.
+	for name, g := range map[string]map[string]any{
+		"unlimited": {"pick_limit": 0},
+		"guest":     {"pick_limit": 2, "client_list": true, "me": pickMe(9, false)},
+	} {
+		g["session"] = true
+		h := newPageFake(t, 2, g)
+		c := blockOf(t, h.render(nil, nil)).Content
+		if _, has := c["limit"]; has || c["can_pick"] != true {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+}
+
+// TestPageCanPick checks preview, a sent list and a link gallery (ISC-6, ISC-11).
+func TestPageCanPick(t *testing.T) {
+	cases := map[string]struct {
+		g   map[string]any
+		can bool
+	}{
+		"session":   {map[string]any{"session": true}, true},
+		"link":      {map[string]any{"access": "link"}, true},
+		"preview":   {map[string]any{"preview_left": 600}, false},
+		"previewed": {map[string]any{"session": true, "preview": true}, false},
+		"sent":      {map[string]any{"session": true, "picks_open": false}, false},
+	}
+	for name, tc := range cases {
+		h := newPageFake(t, 2, tc.g)
+		c := blockOf(t, h.render(nil, nil)).Content
+		if c["can_pick"] != tc.can {
+			t.Errorf("%s: can_pick %v", name, c["can_pick"])
+		}
+		if name == "preview" || name == "previewed" {
+			if _, has := c["pick_action"]; has {
+				t.Errorf("%s: pick_action shown", name)
+			}
+		}
+		for _, tl := range tilesOf(blockOf(t, h.render(nil, nil))) {
+			if tl["picked"] != false {
+				t.Errorf("%s: picked tile %v", name, tl)
+			}
+		}
+	}
+}
+
+// TestPageFilePicks checks the file page props: picked, note, actions and a full list (ISC-11).
+func TestPageFilePicks(t *testing.T) {
+	h := newPageFake(t, 3, map[string]any{"session": true, "pick_limit": 1, "me": pickMe(1, true)})
+	h.picked, h.note = map[string]bool{"m1": true}, "warmer"
+	c := blockOf(t, h.render(map[string]string{"set": "ceremony", "photo": "m1"}, nil)).Content
+	if c["picked"] != true || c["note"] != "warmer" || c["can_pick"] != true || c["id"] != "m1" || c["set_key"] != "ceremony" ||
+		c["pick_action"] != "/p/client-gallery/pick/"+pageCodeFixture || c["note_action"] != "/p/client-gallery/note/"+pageCodeFixture ||
+		c["full"] != false || c["count"] != 1 {
+		t.Fatalf("file props: %+v", c)
+	}
+	if c := blockOf(t, h.render(map[string]string{"photo": "m2"}, nil)).Content; c["picked"] != false || c["full"] != true {
+		t.Errorf("other file: %+v", c)
+	}
+	if n := h.count(sdk.FnDBQuery); n != 4 {
+		t.Errorf("db calls %d", n)
+	}
+	h.g["preview_left"] = 600
+	if c := blockOf(t, h.render(map[string]string{"photo": "m1"}, nil)).Content; c["can_pick"] != false || c["note_action"] != nil {
+		t.Errorf("preview file: %+v", c)
+	}
 }
