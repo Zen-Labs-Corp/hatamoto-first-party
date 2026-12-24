@@ -860,7 +860,88 @@
       ]
     }
   ],
-  "menus": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Product",
+          "url": "/features"
+        },
+        {
+          "label": "Customers",
+          "url": "/customers"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Changelog",
+          "url": "/changelog"
+        },
+        {
+          "label": "Docs",
+          "url": "/docs"
+        },
+        {
+          "label": "Book a demo",
+          "url": "/demo"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Features",
+          "url": "/features"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Changelog",
+          "url": "/changelog"
+        },
+        {
+          "label": "Customers",
+          "url": "/customers"
+        },
+        {
+          "label": "Blog",
+          "url": "/blog"
+        },
+        {
+          "label": "Docs",
+          "url": "/docs"
+        },
+        {
+          "label": "Security",
+          "url": "/security"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Changelog RSS",
+          "url": "/changelog/feed.xml"
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
