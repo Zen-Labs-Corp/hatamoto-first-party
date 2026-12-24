@@ -199,7 +199,16 @@ func TestPluginCSSIsSelfContained(t *testing.T) {
 			t.Errorf("plugin.css contains %q", bad)
 		}
 	}
-	for _, want := range []string{"repeat(auto-fill, minmax(110px, 1fr))", "object-fit: cover", "overflow-x: auto", ":focus-visible", "[hidden]"} {
+	for _, line := range strings.Split(css, "\n") {
+		if sel, _, ok := strings.Cut(line, "{"); ok && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "@") {
+			for _, one := range strings.Split(sel, ",") {
+				if one = strings.TrimSpace(one); !strings.HasPrefix(one, ".cg") {
+					t.Errorf("rule outside .cg: %q", one)
+				}
+			}
+		}
+	}
+	for _, want := range []string{"repeat(auto-fill, minmax(110px, 1fr))", "object-fit: cover", "overflow-x: auto", ":focus-visible", "[hidden]", `.cg .cg-heart[aria-pressed="true"]`, ".cg .cg-count", ".cg .cg-note", ".cg .cg-picks", "min-height: 44px"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("plugin.css lacks %q", want)
 		}
