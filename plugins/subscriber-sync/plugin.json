@@ -30,7 +30,7 @@
       "consent_field": { "type": "string", "title": "Consent field", "description": "Optional. When set, only submissions where this field is ticked or yes are sent.", "maxLength": 100 },
       "double_opt_in": { "type": "boolean", "title": "Double opt-in", "description": "Mailchimp: new contacts get a confirmation email first. Kit: new contacts are added inactive, so the chosen form's own confirmation applies (only if that form has double opt-in turned on). Brevo and MailerLite follow their own account setting.", "default": true },
       "tags": { "type": "array", "title": "Tags", "description": "Tag names, one per line. Mailchimp and Kit only.", "items": { "type": "string", "maxLength": 100 }, "maxItems": 10, "x-hm-field": "lines" },
-      "send_purchases": { "type": "boolean", "title": "Send shop purchases", "description": "Needs the cart plugin 0.4 or later. Adds buyers who ticked the newsletter box at checkout to the list; buyers who did not tick it are never sent or stored.", "default": false }
+      "send_purchases": { "type": "boolean", "title": "Send shop purchases", "description": "Needs the cart plugin 0.4 or later. Adds buyers who ticked the newsletter box at checkout to the list; buyers who did not tick it are never sent or stored. Orders paid with Stripe test keys are sent too; switch this on after the shop is live.", "default": false }
     }
   }
 }

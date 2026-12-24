@@ -22,7 +22,7 @@ The plugin page shows the provider, list and forms, and the last 100 deliveries.
 
 ### Shop purchases
 
-Switch on **Send shop purchases** (off by default) to add buyers from the cart plugin to the list. It needs the cart plugin 0.4 or later and the cart -> subscriber-sync link switched on in the plugin's Events tab.
+Switch on **Send shop purchases** (off by default) to add buyers from the cart plugin to the list. It needs the cart plugin 0.4 or later and the cart -> subscriber-sync link switched on in the plugin's Events tab. Orders paid with Stripe test keys are sent too, so switch this on after the shop is live.
 
 - Only buyers who ticked the newsletter box at checkout are added. The others are neither sent nor stored and get no log row.
 - The same provider, list, tags and double opt-in as for forms apply. No names are sent, because the order has none.
