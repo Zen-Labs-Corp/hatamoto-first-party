@@ -127,11 +127,14 @@ func TestCourseAdminAutoSyncsOnFirstOpen(t *testing.T) {
 	// With the flag set the next open does not list entries again, ?refresh=1 does.
 	a.listed = nil
 	callCourse(t, "GET", "/admin/courses", asOwner, nil, "")
-	if len(a.listed) != 0 {
-		t.Fatal("synced again")
+	for _, schema := range a.listed { // only the lesson check reads entries
+		if schema != lessonSchema {
+			t.Fatalf("synced again: %v", a.listed)
+		}
 	}
+	a.listed = nil
 	callCourse(t, "GET", "/admin/courses", asOwner, map[string][]string{"refresh": {"1"}}, "")
-	if len(a.listed) == 0 {
+	if len(a.listed) <= 1 {
 		t.Fatal("refresh did not sync")
 	}
 }
@@ -265,5 +268,39 @@ func TestCourseAdminSyncErrorStillServes(t *testing.T) {
 	a.listErr = errors.New("down")
 	if code, _ := callCourse(t, "GET", "/admin/courses", asOwner, nil, ""); code != 200 {
 		t.Fatalf("%d", code)
+	}
+}
+
+func lessonWith(id string, attrs map[string]any) map[string]any {
+	return map[string]any{"id": id, "slug": id, "name": id, "parent_id": "c1", "path": "/courses/basics/" + id, "attributes": attrs}
+}
+
+func TestCourseAdminLessonCheck(t *testing.T) {
+	a := newCourseAdmin(t, `{}`, true)
+	a.h.db[sqlAdminCourses] = func([]any) (string, int64, error) {
+		return `[{"id":4,"key":"basics","title":"Basics","entity_id":"c1","price":{"amount":8900,"currency":"EUR"}}]`, 0, nil
+	}
+	a.lists["lesson"] = []map[string]any{
+		lessonWith("open", map[string]any{}),                       // public, not a preview: counted
+		lessonWith("null", map[string]any{"access": nil}),          // public: counted
+		lessonWith("preview", map[string]any{"preview": true}),     // preview: not counted
+		lessonWith("members", map[string]any{"access": "members"}), // gated: not counted
+		{"id": "x", "slug": "x", "name": "x", "parent_id": "other", "path": "/courses/o/x", "attributes": map[string]any{}},
+	}
+	_, out := callCourse(t, "GET", "/admin/courses", asEditor, nil, "")
+	row := out["courses"].([]any)[0].(map[string]any)
+	if row["public_lessons"] != float64(2) || row["price"].(map[string]any)["amount"] != float64(8900) {
+		t.Fatalf("row %v", row)
+	}
+}
+
+func TestCourseAdminLessonCheckHostErrorLeavesFieldOut(t *testing.T) {
+	a := newCourseAdmin(t, `{}`, true)
+	a.h.db[sqlAdminCourses] = func([]any) (string, int64, error) { return `[{"id":4,"entity_id":"c1"}]`, 0, nil }
+	a.listErr = errors.New("host down")
+	code, out := callCourse(t, "GET", "/admin/courses", asEditor, nil, "")
+	row := out["courses"].([]any)[0].(map[string]any)
+	if _, has := row["public_lessons"]; code != 200 || has {
+		t.Fatalf("%d %v", code, row)
 	}
 }

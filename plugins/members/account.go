@@ -47,7 +47,20 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'saved', (SELECT coalesce(jsonb_agg(jsonb_build_object('entity_id', entity_id, 'created_at', created_at) ORDER BY created_at DESC), '[]'::jsonb) ` +
 	`FROM (SELECT entity_id, created_at FROM saved WHERE member_id = $1::bigint ORDER BY created_at DESC LIMIT 1000) sv), ` +
 	`'events', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'ref', ref, 'created_at', created_at) ORDER BY id DESC), '[]'::jsonb) ` +
-	`FROM (SELECT id, kind, ref, created_at FROM events WHERE member_id = $1::bigint ORDER BY id DESC LIMIT 500) ev))`
+	`FROM (SELECT id, kind, ref, created_at FROM events WHERE member_id = $1::bigint ORDER BY id DESC LIMIT 500) ev), ` +
+	`'enrolments', (SELECT coalesce(jsonb_agg(jsonb_build_object('course', x.title, 'source', x.source, 'starts_at', x.starts_at, ` +
+	`'ends_at', x.ends_at, 'revoked_at', x.revoked_at) ORDER BY x.id), '[]'::jsonb) FROM (SELECT e.id, c.title, e.source, e.starts_at, e.ends_at, e.revoked_at ` +
+	`FROM course_enrolments e JOIN course_map c ON c.id = e.course_id WHERE e.member_id = $1::bigint ORDER BY e.id LIMIT 1000) x), ` +
+	`'progress', (SELECT coalesce(jsonb_agg(jsonb_build_object('lesson', x.lesson, 'course', x.title, 'completed_at', x.completed_at) ORDER BY x.id), '[]'::jsonb) ` +
+	`FROM (SELECT p.id, p.lesson, c.title, p.completed_at FROM course_progress p JOIN course_map c ON c.id = p.course_id ` +
+	`WHERE p.member_id = $1::bigint ORDER BY p.id LIMIT 1000) x), ` +
+	`'orders', (SELECT coalesce(jsonb_agg(jsonb_build_object('offer', x.title, 'courses', x.courses, 'amount', x.amount, 'currency', x.currency, ` +
+	`'amount_total', x.amount_total, 'refunded_amount', x.refunded_amount, 'status', x.status, 'paid_at', x.paid_at, 'created_at', x.created_at) ORDER BY x.id), '[]'::jsonb) ` +
+	`FROM (SELECT o.id, f.title, o.amount, o.currency, o.amount_total, o.refunded_amount, o.status, o.paid_at, o.created_at, ` +
+	`coalesce((SELECT jsonb_agg(c.title ORDER BY c.id) FROM course_map c WHERE c.id = ANY(o.courses)), '[]'::jsonb) AS courses ` +
+	`FROM course_orders o JOIN course_offers f ON f.id = o.offer_id WHERE o.member_id = $1::bigint ORDER BY o.id LIMIT 1000) x), ` +
+	`'certificates', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', x.code, 'name', x.name, 'course', x.title, 'issued_at', x.issued_at) ORDER BY x.id), '[]'::jsonb) ` +
+	`FROM (SELECT k.id, k.code, k.name, k.title, k.issued_at FROM course_certificates k WHERE k.member_id = $1::bigint ORDER BY k.id LIMIT 1000) x))`
 
 // savedItem is one saved post as the account page shows it.
 type savedItem struct {
@@ -72,6 +85,7 @@ func accountContent(sess *session) map[string]any {
 	accountPlan(c, sess.MemberID)
 	if courses := courseAccountList(sess.MemberID); len(courses) > 0 {
 		c["courses"] = courses
+		c["name"] = courses[0]["member_name"]
 	}
 	if w := courseWithdrawList(sess.MemberID); len(w) > 0 {
 		c["withdrawals"] = w
@@ -188,6 +202,29 @@ func memberForm(r sdk.HTTPRequest, needCSRF, signIn bool) (url.Values, *session,
 	return form, sess, nil
 }
 
+const sqlSetName = `UPDATE members SET name = $2::text WHERE id = $1::bigint`
+
+// sqlCertFillName gives the name to certificates issued before the member had
+// one. A certificate that has a name keeps it as issued.
+const sqlCertFillName = `UPDATE course_certificates SET name = $2::text WHERE member_id = $1::bigint AND name = '' AND $2::text <> ''`
+
+// saveAccountName is POST /prefs with a name field: the name printed on the
+// member's certificates. It is a member field, so it works with courses off.
+// The plugin is at its route limit, so it shares /prefs, and the lists are not
+// touched when the form carries a name.
+func saveAccountName(form url.Values, sess *session) sdk.HTTPResponse {
+	name := studentName(form.Get("name"))
+	if err := dbExec(sqlSetName, sess.MemberID, name); err != nil {
+		logWarn("account: name " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if err := dbExec(sqlCertFillName, sess.MemberID, name); err != nil {
+		logWarn("account: certificate name " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	return see(pathAccount)
+}
+
 // serveSave answers POST /save. It has no CSRF token: the form sits on cached
 // post pages, and a forged save only adds a bookmark to the member's own list.
 func serveSave(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -235,6 +272,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	form, sess, res := memberForm(r, true, false)
 	if res != nil {
 		return *res
+	}
+	if _, has := form["name"]; has {
+		return saveAccountName(form, sess)
 	}
 	slugs := []string{}
 	for _, s := range form["list"] {

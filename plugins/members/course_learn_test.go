@@ -16,6 +16,10 @@ type completeFixture struct {
 	inserts [][]any
 	n       int64 // rows the insert reports
 	enrol   func(a []any) (string, error)
+	done    []string // lessons the viewer query reports as ticked
+	hasCert bool     // sqlCertExists answer
+	cert    string   // cell sqlCertInsert answers, "null" for none
+	certs   int      // inserts of a certificate
 }
 
 func newComplete(t *testing.T) *completeFixture {
@@ -23,7 +27,26 @@ func newComplete(t *testing.T) *completeFixture {
 	h, m := site(t)
 	h.settings = `{"courses_enabled":"on"}`
 	m.members = append(m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active", Created: t0, LastActive: t0})
-	f := &completeFixture{h: h, m: m, n: 1, enrol: yes}
+	f := &completeFixture{h: h, m: m, n: 1, enrol: yes, done: []string{"l1"}, cert: "null"}
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn != sdk.FnEntitiesList {
+			return inner(fn, args, out)
+		}
+		var items []map[string]any
+		for _, e := range h.entities {
+			if e["schema_slug"] == "lesson" && e["status"] == "published" {
+				items = append(items, e)
+			}
+		}
+		return jsonInto(mustJSON(map[string]any{"items": items, "next_cursor": nil}), out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	h.db[sqlCourseViewer] = func([]any) (string, int64, error) {
+		return mustJSON(map[string]any{"enrolled": true, "done": f.done}), 0, nil
+	}
+	h.db[sqlCertExists] = func([]any) (string, int64, error) { return mustJSON(f.hasCert), 0, nil }
+	h.db[sqlCertInsert] = func([]any) (string, int64, error) { f.certs++; return f.cert, 0, nil }
 	h.db[sqlCourseEnrolled] = func(a []any) (string, int64, error) { s, err := f.enrol(a); return s, 0, err }
 	h.db[sqlProgressInsert] = func(a []any) (string, int64, error) {
 		f.inserts = append(f.inserts, a)
@@ -32,6 +55,7 @@ func newComplete(t *testing.T) *completeFixture {
 	h.entities = append(h.entities,
 		map[string]any{"id": "l1", "schema_slug": "lesson", "status": "published", "parent_id": "c1", "path": "/courses/a/a-one", "url": "https://site.example/courses/a/a-one"},
 		map[string]any{"id": "l2", "schema_slug": "lesson", "status": "published", "parent_id": "c2", "path": "/courses/b/b-one"},
+		map[string]any{"id": "l3", "schema_slug": "lesson", "status": "published", "parent_id": "c1", "path": "/courses/a/a-two"},
 		map[string]any{"id": "d1", "schema_slug": "lesson", "status": "draft", "parent_id": "c1", "path": "/courses/a/d"},
 		map[string]any{"id": "p1", "schema_slug": "post", "status": "published", "path": "/posts/p"},
 		map[string]any{"id": "o1", "schema_slug": "lesson", "status": "published", "path": "/courses/a/o"})
@@ -75,6 +99,64 @@ func TestCompleteTicksOnceAndLogsOneEvent(t *testing.T) {
 		t.Fatalf("second tick: %d %q events %d", res.Status, loc(res), len(f.m.events))
 	}
 	assertNoSecrets(t, f.h.logs, f.cookies["s"], f.m.sessions[0].CSRF)
+}
+
+func TestCompleteIssuesCertificateOnLastTick(t *testing.T) {
+	f := newComplete(t)
+	withSite(f.h)
+	f.done = []string{"l1", "l3"}
+	f.cert = `{"code":"7KQ29MXD","title":"Basics","email":"ada@example.com","name":"Ada"}`
+	res := f.complete("l3", nil)
+	if res.Status != 303 || loc(res) != "/p/members/verify?c=7KQ2-9MXD&new=1" {
+		t.Fatalf("%d %q", res.Status, loc(res))
+	}
+	if f.certs != 1 || len(f.h.mails) != 1 {
+		t.Fatalf("certs %d mails %d", f.certs, len(f.h.mails))
+	}
+	m := f.h.mails[0]
+	body, _ := m["text"].(string)
+	if m["subject"] != "Your certificate: Basics" || !strings.Contains(body, "https://site.example.com/p/members/verify?c=7KQ2-9MXD") {
+		t.Fatalf("mail %v", m)
+	}
+	last := f.m.events[len(f.m.events)-1]
+	if last.Kind != "certificate" || last.Ref != "c1" {
+		t.Fatalf("events %+v", f.m.events)
+	}
+	// A repeat tick finds the certificate: no insert, no mail, back to the lesson.
+	f.hasCert, f.n = true, 0
+	res = f.complete("l3", nil)
+	if res.Status != 303 || loc(res) != "/courses/a/a-two" || f.certs != 1 || len(f.h.mails) != 1 {
+		t.Fatalf("repeat: %d %q certs %d mails %d", res.Status, loc(res), f.certs, len(f.h.mails))
+	}
+	assertNoSecrets(t, f.h.logs, f.cookies["s"], f.m.sessions[0].CSRF, "7KQ29MXD", "7KQ2-9MXD")
+}
+
+func TestCompleteWithoutFinishingIssuesNothing(t *testing.T) {
+	f := newComplete(t)
+	res := f.complete("l1", nil)
+	if res.Status != 303 || loc(res) != "/courses/a/a-one" || f.certs != 0 || len(f.h.mails) != 0 {
+		t.Fatalf("%d %q certs %d mails %d", res.Status, loc(res), f.certs, len(f.h.mails))
+	}
+}
+
+func TestCompleteCertificateFailsOpen(t *testing.T) {
+	f := newComplete(t)
+	f.done = []string{"l1", "l3"}
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			return &sdk.HostError{Code: "unavailable", Message: "down"}
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	res := f.complete("l3", nil)
+	if res.Status != 303 || loc(res) != "/courses/a/a-two" || f.certs != 0 || len(f.h.mails) != 0 {
+		t.Fatalf("%d %q certs %d mails %d", res.Status, loc(res), f.certs, len(f.h.mails))
+	}
+	if len(f.inserts) != 1 {
+		t.Fatalf("tick not recorded: %v", f.inserts)
+	}
 }
 
 func TestCompleteRefusals(t *testing.T) {

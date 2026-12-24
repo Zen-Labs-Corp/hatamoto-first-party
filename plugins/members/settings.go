@@ -35,6 +35,8 @@ type settings struct {
 	CoursesEnabled string `json:"courses_enabled"`
 	EUWaiver       *bool  `json:"eu_waiver"`
 	StripeTax      bool   `json:"stripe_tax"`
+
+	OrderRetentionYears int `json:"order_retention_years"`
 }
 
 func loadSettings() (settings, error) {
@@ -59,6 +61,17 @@ func (s settings) retention() int {
 		return 24
 	}
 	return s.RetentionMonths
+}
+
+// orderYears is how long course orders are kept: 1 to 12 years, 10 when unset.
+func (s settings) orderYears() int {
+	switch {
+	case s.OrderRetentionYears < 1:
+		return 10
+	case s.OrderRetentionYears > 12:
+		return 12
+	}
+	return s.OrderRetentionYears
 }
 
 // stripeKey is the Stripe key, or "" when unset or not shaped like one.

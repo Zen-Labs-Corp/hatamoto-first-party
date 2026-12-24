@@ -191,10 +191,10 @@ func TestPruneDatabaseError(t *testing.T) {
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 12 {
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 13 {
 		t.Fatalf("%d statements", n)
 	}
-	if len(h.logs) != 12 {
+	if len(h.logs) != 13 {
 		t.Fatalf("logs %v", h.logs)
 	}
 	assertNoSecrets(t, h.logs)
@@ -204,10 +204,10 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	steps := 0
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots} {
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots} {
 		steps++
 		h.db[q] = func(a []any) (string, int64, error) {
-			*clock = clock.Add(500 * time.Millisecond)
+			*clock = clock.Add(400 * time.Millisecond)
 			return "null", pruneBatch, nil
 		}
 	}
@@ -216,7 +216,7 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 	}
 	// One deadline for the run: it ends within one batch of it, whatever the
 	// number of steps, and every step got a turn.
-	if over := clock.Sub(t0) - pruneBudget; over < 0 || over > 500*time.Millisecond {
+	if over := clock.Sub(t0) - pruneBudget; over < 0 || over > 400*time.Millisecond {
 		t.Fatalf("run took %v, budget %v", clock.Sub(t0), pruneBudget)
 	}
 	seen := map[string]bool{}
@@ -237,7 +237,7 @@ func TestPruneDeadlineIsForTheWholeRun(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	var last time.Time
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots} {
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots} {
 		h.db[q] = func(a []any) (string, int64, error) {
 			last = *clock
 			*clock = clock.Add(2 * time.Second)
@@ -281,5 +281,107 @@ func TestPruneDropsPastCounters(t *testing.T) {
 	}
 	if len(m.counters) != 1 || m.counters[[2]string{"new", cur}] != 3 {
 		t.Fatalf("counters left %v", m.counters)
+	}
+}
+
+// courseKeepRig is a lapsed member (id 1) and a pending one (id 2), both past
+// their retention, with a hook to add course rows before the prune runs.
+func courseKeepRig(t *testing.T, add func(m *model, id int64)) (*model, map[int64]bool) {
+	t.Helper()
+	h, m := site(t)
+	h.usePruneModel(m)
+	addMember(m, 1, "unsubscribed", monthsAgo(30), monthsAgo(30))
+	addMember(m, 2, "pending", t0, t0.Add(-31*24*time.Hour))
+	if add != nil {
+		add(m, 1)
+		add(m, 2)
+	}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	return m, memberIDs(m)
+}
+
+func TestPruneKeepsCourseMembers(t *testing.T) {
+	future, past := t0.Add(24*time.Hour), t0.AddDate(-3, 0, 0)
+	for _, c := range []struct {
+		name string
+		add  func(m *model, id int64)
+		kept bool
+	}{
+		{"no course rows", nil, false},
+		{"enrolment without an end", func(m *model, id int64) { m.enrolments = append(m.enrolments, &pruneEnrolRow{MemberID: id}) }, true},
+		{"enrolment ending later", func(m *model, id int64) {
+			m.enrolments = append(m.enrolments, &pruneEnrolRow{MemberID: id, EndsAt: &future})
+		}, true},
+		{"enrolment ended long ago", func(m *model, id int64) {
+			m.enrolments = append(m.enrolments, &pruneEnrolRow{MemberID: id, EndsAt: &past})
+		}, false},
+		{"revoked enrolment", func(m *model, id int64) {
+			m.enrolments = append(m.enrolments, &pruneEnrolRow{MemberID: id, Revoked: true})
+		}, false},
+		{"order inside the retention", func(m *model, id int64) {
+			m.orders = append(m.orders, &pruneOrderRow{ID: id, MemberID: id, Email: "a@example.com", At: t0.AddDate(-9, 0, 0)})
+		}, true},
+		{"order past the retention", func(m *model, id int64) {
+			m.orders = append(m.orders, &pruneOrderRow{ID: id, MemberID: id, Email: "a@example.com", At: t0.AddDate(-11, 0, 0)})
+		}, false},
+		{"certificate", func(m *model, id int64) { m.certs = append(m.certs, &pruneCertRow{MemberID: id}) }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, got := courseKeepRig(t, c.add)
+			if got[1] != c.kept || got[2] != c.kept {
+				t.Fatalf("kept=%v, members left %v", c.kept, got)
+			}
+		})
+	}
+}
+
+func TestPruneOrders(t *testing.T) {
+	h, m := site(t)
+	h.usePruneModel(m)
+	addMember(m, 1, "unsubscribed", monthsAgo(30), monthsAgo(30))
+	m.orders = []*pruneOrderRow{
+		{ID: 1, At: t0.AddDate(-11, 0, 0)},
+		{ID: 2, At: t0.AddDate(-9, 0, 0)},
+		{ID: 3, MemberID: 1, Email: "ada@example.com", Name: "Ada", At: t0.AddDate(-11, -1, 0)},
+	}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.orders) != 1 || m.orders[0].ID != 2 {
+		t.Fatalf("orders left %+v", m.orders)
+	}
+}
+
+// A pruned member's orders inside the order retention would keep the member,
+// so the blanking only shows on a member kept by nothing else: here the order
+// is older than the cutoff of the member statements by the retention rule.
+func TestPruneMemberBlanksItsOrders(t *testing.T) {
+	h, m := site(t)
+	h.settings = `{"order_retention_years":1}`
+	h.usePruneModel(m)
+	addMember(m, 1, "unsubscribed", monthsAgo(30), monthsAgo(30))
+	m.orders = []*pruneOrderRow{{ID: 1, MemberID: 1, Email: "ada@example.com", Name: "Ada", At: t0.AddDate(0, -13, 0)}}
+	h.db[sqlPruneOrders] = func([]any) (string, int64, error) { return "null", 0, nil }
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if m.member(1) != nil {
+		t.Fatal("member kept")
+	}
+	if o := m.orders[0]; o.MemberID != 0 || o.Email != "" || o.Name != "" {
+		t.Fatalf("order after the member went: %+v", o)
+	}
+}
+
+func TestPruneOrderCutoffFollowsSetting(t *testing.T) {
+	h, m := site(t)
+	h.settings = `{"order_retention_years":3}`
+	h.usePruneModel(m)
+	m.orders = []*pruneOrderRow{{ID: 1, At: t0.AddDate(-4, 0, 0)}, {ID: 2, At: t0.AddDate(-2, 0, 0)}}
+	_ = onPrune(sdk.CronEvent{})
+	if len(m.orders) != 1 || m.orders[0].ID != 2 {
+		t.Fatalf("orders left %+v", m.orders)
 	}
 }

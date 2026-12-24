@@ -14,6 +14,7 @@ type eraseRig struct {
 	h      *fakeHost
 	m      *model
 	staged []string
+	log    []string // order of the orders and member statements
 }
 
 func newEraseRig(t *testing.T) *eraseRig {
@@ -47,7 +48,12 @@ func newEraseRig(t *testing.T) *eraseRig {
 		rig.staged = slices.DeleteFunc(rig.staged, func(e string) bool { return e == argStr(a, 0) })
 		return "", 0, nil
 	}
+	h.db[sqlEraseOrders] = func(a []any) (string, int64, error) {
+		rig.log = append(rig.log, "orders")
+		return "", 0, nil
+	}
 	h.db[sqlEraseMember] = func(a []any) (string, int64, error) {
+		rig.log = append(rig.log, "member")
 		m.deleteMember(argInt(a, 0))
 		return "", 1, nil
 	}
@@ -117,6 +123,25 @@ func TestEraseMember(t *testing.T) {
 				t.Errorf("erasure touched suppressions: %.80s", c.sql)
 			}
 		}
+	})
+	t.Run("order contact data is blanked before the member goes", func(t *testing.T) {
+		rig := newEraseRig(t)
+		if code := rig.erase(t, "1", asOwner, eraseOK); code != 200 {
+			t.Fatalf("status %d", code)
+		}
+		if !slices.Equal(rig.log, []string{"orders", "member"}) {
+			t.Errorf("statement order %v", rig.log)
+		}
+	})
+	t.Run("an orders failure keeps the member", func(t *testing.T) {
+		rig := newEraseRig(t)
+		rig.h.db[sqlEraseOrders] = func([]any) (string, int64, error) {
+			return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "row ada@example.com"}
+		}
+		if code := rig.erase(t, "1", asOwner, eraseOK); code != 503 || rig.m.member(1) == nil {
+			t.Errorf("status %d", code)
+		}
+		assertNoSecrets(t, rig.h.logs, "ada@example.com")
 	})
 	t.Run("a live subscription or claim is refused", func(t *testing.T) {
 		for _, status := range liveStatuses {

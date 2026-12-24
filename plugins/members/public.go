@@ -221,6 +221,11 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 // never consumes the token: mail scanners that open links must not burn it.
 // It only moves the token to the sign-in page, which shows the Continue form.
 func serveVerifyGet(r sdk.HTTPRequest) sdk.HTTPResponse {
+	// ?c= with no token is the certificate and its check page: the plugin is
+	// at its route limit, so the page shares this public GET route.
+	if len(r.Query["t"]) == 0 && len(r.Query["c"]) > 0 {
+		return serveCertificate(r)
+	}
 	var t string
 	if v := r.Query["t"]; len(v) > 0 {
 		t = v[0]

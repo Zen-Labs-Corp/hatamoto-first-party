@@ -25,8 +25,13 @@
 <p class="hm-crs-progress"><progress max="{{.total}}" value="{{.done}}">{{.done}} of {{.total}}</progress> <small>{{.done}} of {{.total}} lessons</small></p>
 {{if .finished}}<p>Finished · <a class="hm-crs-continue" href="{{.continue_url}}">Review the course</a></p>
 {{else}}<p><a class="hm-crs-continue" href="{{.continue_url}}">Continue: {{.continue_title}}</a></p>
+{{end}}{{if .certificate_url}}<p><a href="{{.certificate_url}}">View certificate</a></p>
 {{end}}</div>
-{{end}}</section>
+{{end}}<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account">
+<label for="hm-cert-name">Name on your certificates</label>
+<input id="hm-cert-name" type="text" name="name" maxlength="120" value="{{$c.name}}" autocomplete="name">
+<p><button type="submit">Save</button></p></form>
+</section>
 {{end}}{{if $c.withdrawals}}<section class="hm-crs hm-crs-account">
 <h3>Withdraw from a course</h3>
 {{range $c.withdrawals}}<details><summary>{{.title}}: you can withdraw until {{.until}}</summary>

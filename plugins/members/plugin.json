@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "sdk": "^0.33",
   "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
@@ -23,6 +23,7 @@
       "on_cron_prune": 10000,
       "access.check": 1000,
       "access.gate": 1000,
+      "jsonld.enrich": 2000,
       "entity.published": 10000,
       "entity.updated": 5000,
       "entity.deleted": 5000,
@@ -72,6 +73,14 @@
         "default": 24,
         "minimum": 1,
         "maximum": 24
+      },
+      "order_retention_years": {
+        "type": "integer",
+        "title": "Keep course orders for (years)",
+        "description": "Course orders are kept this long for tax records, then deleted. A member with an order inside this period is not deleted by the retention rule.",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 12
       },
       "welcome_text": {
         "type": "string",

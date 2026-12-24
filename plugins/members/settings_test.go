@@ -17,3 +17,11 @@ func TestSettingsImportDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsOrderYears(t *testing.T) {
+	for in, want := range map[int]int{-1: 10, 0: 10, 1: 1, 3: 3, 12: 12, 13: 12, 99: 12} {
+		if got := (settings{OrderRetentionYears: in}).orderYears(); got != want {
+			t.Errorf("order_retention_years %d -> %d, want %d", in, got, want)
+		}
+	}
+}

@@ -195,7 +195,7 @@ func TestPruneKeepsLiveClaimsPG(t *testing.T) {
 	}
 	cutoff := timeArg(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
 	for _, q := range []string{sqlPruneMembers, sqlPrunePending} {
-		if err := dbExec(q, cutoff, 100); err != nil {
+		if err := dbExec(q, cutoff, 100, cutoff); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -240,7 +240,7 @@ func TestPruneUnsubscribedAndEndedPG(t *testing.T) {
 	seed(t, e, `INSERT INTO segments (kind, slug, name) VALUES ('list', 'weekly', 'Weekly')`)
 	seed(t, e, `INSERT INTO member_segments (member_id, segment_id, created_at) SELECT m.id, g.id, now() FROM members m, segments g `+
 		`WHERE g.slug = 'weekly' AND m.email IN ('unsub-listed@example.com', 'canceled-listed@example.com')`)
-	if err := dbExec(sqlPruneMembers, timeArg(cutoff), 100); err != nil {
+	if err := dbExec(sqlPruneMembers, timeArg(cutoff), 100, timeArg(cutoff)); err != nil {
 		t.Fatal(err)
 	}
 	var left []string
@@ -259,7 +259,7 @@ func TestPruneUnsubscribedAndEndedPG(t *testing.T) {
 	// Without lists, a canceled plan alone is not a reason: everyone active is in the audience.
 	seed(t, e, `DELETE FROM member_segments`)
 	seed(t, e, `DELETE FROM segments WHERE kind = 'list'`)
-	if err := dbExec(sqlPruneMembers, timeArg(cutoff), 100); err != nil {
+	if err := dbExec(sqlPruneMembers, timeArg(cutoff), 100, timeArg(cutoff)); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbJSON(`SELECT coalesce(jsonb_agg(email ORDER BY email), '[]'::jsonb) FROM members`, &left); err != nil {

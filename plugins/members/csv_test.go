@@ -41,9 +41,17 @@ func TestMembersCSV(t *testing.T) {
 	rows[3].CustomerID, rows[3].TierSlug, rows[3].PlanStatus, rows[3].PeriodEnd = "cus_test1", "pro", "active", &future
 	rows[4].CompTier = "team"
 	rows[2].Status, rows[2].Note = "unsubscribed", "line\nbreak, \"quoted\""
+	rows[0].Courses, rows[0].Finished = []string{"go-basics", "sql"}, []string{"sql"}
+	rows[1].Courses = []string{"=cmd"}
 	csvHost(h, rows)
+	serve := h.db[sqlMembersCSV]
+	var cut []any
+	h.db[sqlMembersCSV] = func(a []any) (string, int64, error) { cut = a; return serve(a) }
 
 	res := getCSV(asEditor)
+	if len(cut) != 2 || argTime(cut, 1) != t0 {
+		t.Errorf("query args %v, want the request time %v", cut, t0)
+	}
 	if res.Status != 200 || res.Headers["Content-Type"] != "text/csv; charset=utf-8" || res.Headers["Cache-Control"] != "no-store" ||
 		res.Headers["Content-Disposition"] != `attachment; filename="members.csv"` {
 		t.Fatalf("%d %v", res.Status, res.Headers)
@@ -72,6 +80,9 @@ func TestMembersCSV(t *testing.T) {
 	}
 	if third[4] != "false" || third[3] != "line\nbreak, \"quoted\"" {
 		t.Errorf("unsubscribed row %q", third)
+	}
+	if first[11] != "go-basics,sql" || first[12] != "sql" || second[11] != "'=cmd" || second[12] != "" || third[11] != "" {
+		t.Errorf("course columns %q %q %q", first[11:], second[11:], third[11:])
 	}
 	for _, i := range []int{6, 8, 10} {
 		if first[i] != "" {

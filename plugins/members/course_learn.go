@@ -104,7 +104,62 @@ func serveComplete(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if n == 1 {
 		logEvent(sess.MemberID, "complete", id)
 	}
+	if to := maybeIssueCertificate(sess, e.ParentID); to != "" {
+		return see(to)
+	}
 	return see(back)
+}
+
+// maybeIssueCertificate issues the certificate when the tick finished the
+// course. It returns the certificate page to send the student to when a new
+// one was made, and "" otherwise: every failure is logged and the tick still
+// goes through.
+func maybeIssueCertificate(sess *session, courseID string) string {
+	var has bool
+	if err := dbJSON(sqlCertExists, &has, sess.MemberID, courseID); err != nil {
+		logWarn("complete: certificate " + hostCode(err))
+		return ""
+	}
+	if has {
+		return ""
+	}
+	lessons, err := courseLessons()
+	if err != nil {
+		logWarn("complete: certificate lessons " + hostCode(err))
+		return ""
+	}
+	v, err := courseViewer(sess, courseID)
+	if err != nil {
+		logWarn("complete: certificate " + hostCode(err))
+		return ""
+	}
+	var done []string
+	for id := range v.Done {
+		done = append(done, id)
+	}
+	ok, n, minutes := courseFinished(lessons, courseID, done)
+	if !ok {
+		return ""
+	}
+	c, err := issueCertificate(sess.MemberID, courseID, n, minutes)
+	if err != nil {
+		logWarn("complete: certificate " + hostCode(err))
+		return ""
+	}
+	if c == nil {
+		return ""
+	}
+	logEvent(sess.MemberID, "certificate", courseID)
+	path := "/p/members/verify?c=" + showCode(c.Code)
+	if c.Email != "" {
+		if base, err := siteBase(); err != nil {
+			logWarn("courses: mail course_certificate " + hostCode(err))
+		} else {
+			cfg, _ := loadSettings()
+			_ = sendCourseMail(c.Email, certificateMail(c.Title, base+path), cfg)
+		}
+	}
+	return path + "&new=1"
 }
 
 // sameSite reports whether the request comes from the site's own host. With no

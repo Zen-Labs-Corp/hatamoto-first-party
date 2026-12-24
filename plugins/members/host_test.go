@@ -268,8 +268,24 @@ type model struct {
 	subs       map[int64]string     // subscription id a member row holds
 	tiers      map[string]string    // slug -> name, for the Members tab label
 	stripeSeen map[string]time.Time // stripe_events: event id -> received at
+	enrolments []*pruneEnrolRow
+	orders     []*pruneOrderRow
+	certs      []*pruneCertRow
 	nextID     int64
 }
+
+// pruneEnrolRow, pruneOrderRow and pruneCertRow are the course rows the prune rules read.
+type pruneEnrolRow struct {
+	MemberID int64
+	EndsAt   *time.Time
+	Revoked  bool
+}
+type pruneOrderRow struct {
+	ID, MemberID int64 // MemberID 0 is NULL
+	Email, Name  string
+	At           time.Time // coalesce(paid_at, created_at)
+}
+type pruneCertRow struct{ MemberID int64 }
 
 func argStr(a []any, i int) string { s, _ := a[i].(string); return s }
 func argInt(a []any, i int) int64  { f, _ := a[i].(float64); return int64(f) }
@@ -595,6 +611,9 @@ func (h *fakeHost) useSavedModel(m *model) {
 			}
 		}
 		doc["consents"], doc["lists"], doc["labels"], doc["saved"], doc["events"] = consents, lists, labels, saved, events
+		for _, k := range []string{"enrolments", "progress", "orders", "certificates"} {
+			doc[k] = []any{}
+		}
 		return mustJSON(doc), 0, nil
 	}
 }
@@ -734,6 +753,13 @@ func (m *model) deleteMember(id int64) {
 	m.saved = slices.DeleteFunc(m.saved, func(r *savedRow) bool { return r.MemberID == id })
 	m.events = slices.DeleteFunc(m.events, func(r *eventRow) bool { return r.MemberID == id })
 	m.claims = slices.DeleteFunc(m.claims, func(r *claimRow) bool { return r.MemberID == id })
+	m.enrolments = slices.DeleteFunc(m.enrolments, func(r *pruneEnrolRow) bool { return r.MemberID == id })
+	m.certs = slices.DeleteFunc(m.certs, func(r *pruneCertRow) bool { return r.MemberID == id })
+	for _, o := range m.orders {
+		if o.MemberID == id {
+			o.MemberID, o.Email, o.Name = 0, "", ""
+		}
+	}
 	for k := range m.memberSegs {
 		if k[0] == id {
 			delete(m.memberSegs, k)
@@ -746,12 +772,12 @@ func (m *model) deleteMember(id int64) {
 func (h *fakeHost) usePruneModel(m *model) {
 	h.useNewsletterPrune()
 	h.useImportPrune()
-	members := func(match func(*memberRow, time.Time) bool) dbHandler {
+	members := func(match func(*memberRow, time.Time, time.Time) bool) dbHandler {
 		return func(a []any) (string, int64, error) {
-			cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+			cutoff, limit, orderCutoff := argTime(a, 0), int(argInt(a, 1)), argTime(a, 2)
 			var ids []int64
 			for _, r := range m.members {
-				if len(ids) < limit && match(r, cutoff) {
+				if len(ids) < limit && match(r, cutoff, orderCutoff) {
 					ids = append(ids, r.ID)
 				}
 			}
@@ -762,8 +788,10 @@ func (h *fakeHost) usePruneModel(m *model) {
 		}
 	}
 	// The guards of keepPlanSQL: a live subscription, a period that ended after
-	// the cutoff, a comp that has not ended before it, or a live pending claim.
-	kept := func(r *memberRow, c time.Time) bool {
+	// the cutoff, a comp that has not ended before it, a live pending claim, a
+	// course enrolment that has not ended or been revoked, a course order at or
+	// after the order cutoff, or a certificate.
+	kept := func(r *memberRow, c, oc time.Time) bool {
 		p := m.plans[r.ID]
 		if slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) ||
 			(p.PeriodEnd != nil && !p.PeriodEnd.Before(c)) ||
@@ -771,11 +799,17 @@ func (h *fakeHost) usePruneModel(m *model) {
 			(r.CompTier != "" && r.CompUntil == nil) {
 			return true
 		}
+		if slices.ContainsFunc(m.enrolments, func(e *pruneEnrolRow) bool {
+			return e.MemberID == r.ID && !e.Revoked && (e.EndsAt == nil || !e.EndsAt.Before(c))
+		}) || slices.ContainsFunc(m.orders, func(o *pruneOrderRow) bool { return o.MemberID == r.ID && !o.At.Before(oc) }) ||
+			slices.ContainsFunc(m.certs, func(k *pruneCertRow) bool { return k.MemberID == r.ID }) {
+			return true
+		}
 		return slices.ContainsFunc(m.claims, func(cl *claimRow) bool {
 			return cl.MemberID == r.ID && cl.Status != "canceled" && cl.Status != "incomplete_expired"
 		})
 	}
-	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
+	h.db[sqlPruneMembers] = members(func(r *memberRow, c, oc time.Time) bool {
 		onList := func(id int64) bool {
 			for _, g := range m.segments {
 				if g.Kind == "list" && m.memberSegs[[2]int64{id, g.ID}] {
@@ -790,7 +824,7 @@ func (h *fakeHost) usePruneModel(m *model) {
 		}
 		gone := r.Status == "active" && !onList(r.ID) &&
 			(unsub(r.ID) || (slices.Contains([]string{"canceled", "incomplete_expired"}, m.plans[r.ID].Status) && hasLists))
-		return (r.Status == "unsubscribed" || r.Status == "lapsed" || gone) && r.LastActive.Before(c) && !kept(r, c)
+		return (r.Status == "unsubscribed" || r.Status == "lapsed" || gone) && r.LastActive.Before(c) && !kept(r, c, oc)
 	})
 	h.db[sqlPruneStripeEvents] = func(a []any) (string, int64, error) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
@@ -803,9 +837,21 @@ func (h *fakeHost) usePruneModel(m *model) {
 		}
 		return "null", n, nil
 	}
-	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool {
-		return r.Status == "pending" && r.Created.Before(c) && !kept(r, c)
+	h.db[sqlPrunePending] = members(func(r *memberRow, c, oc time.Time) bool {
+		return r.Status == "pending" && r.Created.Before(c) && !kept(r, c, oc)
 	})
+	h.db[sqlPruneOrders] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var n int64
+		m.orders = slices.DeleteFunc(m.orders, func(o *pruneOrderRow) bool {
+			if int(n) < limit && o.At.Before(cutoff) {
+				n++
+				return true
+			}
+			return false
+		})
+		return "null", n, nil
+	}
 	h.db[sqlPruneClaims] = func(a []any) (string, int64, error) {
 		before := len(m.claims)
 		cutoff := argTime(a, 0)

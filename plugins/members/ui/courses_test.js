@@ -19,6 +19,7 @@ const el = (tag, props = {}, ...kids) => {
   for (const kid of kids) n.append(kid);
   return n;
 };
+require("./courses_overview.js");
 const C = require("./courses.js");
 
 assert.equal(C.summaryLine(14, 2), "14 lessons · 2 free previews");
@@ -36,6 +37,18 @@ assert.equal(C.enrolmentState({ active: true }), "");
 assert.equal(C.enrolmentState({ active: false }), "ended");
 assert.equal(C.enrolmentState({ active: false, revoked_at: "2027-01-01" }), "revoked");
 
+assert.equal(C.lessonWarning(0), "");
+assert.equal(C.lessonWarning(undefined), "");
+assert.equal(C.lessonWarning(1), "! 1 lesson is public without being a preview");
+assert.equal(C.lessonWarning(2), "! 2 lessons are public without being previews");
+
+assert.equal(C.priceText(null), "\u2014");
+assert.equal(C.priceText({ amount: 0, currency: "EUR" }), "Free");
+assert.equal(C.priceText({ amount: 8900, currency: "EUR" }), "EUR 89");
+
+assert.equal(C.progressLabel({ done: 6, lessons: 14 }), "6 of 14");
+assert.equal(C.progressLabel({}), "0 of 0");
+
 function walk(n, out) {
   out.push(n);
   for (const c of n.children || []) if (c && typeof c === "object") walk(c, out);
@@ -47,13 +60,13 @@ const button = (panel, text) => walk(panel, []).find((n) => n.tag === "button" &
   const calls = [];
   const said = [];
   let students = [
-    { id: 11, email: "ada@example.com", course_title: "Basics", source: "comp", active: true, revoked_at: null },
+    { id: 11, email: "ada@example.com", course_title: "Basics", source: "comp", active: true, revoked_at: null, done: 6, lessons: 14, certified: true },
     { id: 12, email: "bob@example.com", course_title: "Basics", source: "comp", active: false, revoked_at: "2027-01-02T00:00:00Z" },
   ];
   const api = async (method, path, body, query) => {
     calls.push({ method, path, body, query });
     if (path === "/admin/courses") {
-      return { ok: true, enabled: true, mode: "auto", mail: "site", courses: [{ id: 4, title: "Basics", lessons: 14, previews: 2, students: 1, open: true }] };
+      return { ok: true, enabled: true, mode: "auto", mail: "site", courses: [{ id: 4, title: "Basics", lessons: 14, previews: 2, students: 1, open: true, public_lessons: 2, price: { amount: 8900, currency: "EUR" } }] };
     }
     if (path === "/admin/courses/students") return { ok: true, students };
     return { ok: true };
@@ -66,6 +79,8 @@ const button = (panel, text) => walk(panel, []).find((n) => n.tag === "button" &
   const texts = walk(panel, []).map((n) => n.textContent);
   assert.ok(texts.includes("Basics") && texts.includes("14 lessons · 2 free previews") && texts.includes("Courses: on (automatic) · Mail: site · Stripe: no keys yet"));
 
+  assert.ok(texts.includes("! 2 lessons are public without being previews") && texts.includes("EUR 89"));
+
   await button(panel, "Open").listeners.click();
   assert.deepEqual(calls.find((c) => c.path === "/admin/courses/4"), { method: "POST", path: "/admin/courses/4", body: { open: false }, query: undefined });
 
@@ -76,6 +91,8 @@ const button = (panel, text) => walk(panel, []).find((n) => n.tag === "button" &
   const all = walk(panel, []);
   assert.ok(all.some((n) => n.textContent === "ada@example.com"));
   assert.ok(all.some((n) => n.textContent === "revoked"));
+  assert.ok(all.some((n) => n.textContent === "6 of 14 \u00b7 Certificate"), "progress and certificate marker");
+  assert.ok(all.some((n) => n.textContent === "0 of 0"));
   assert.equal(all.filter((n) => n.tag === "button" && n.textContent === "Revoke").length, 1, "a revoked row has no Revoke button");
   const options = all.filter((n) => n.tag === "option");
   assert.deepEqual(options.map((o) => [o.value, o.textContent]), [["4", "Basics"]]);

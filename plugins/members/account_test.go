@@ -233,9 +233,14 @@ func TestExportMe(t *testing.T) {
 	if doc["member"].(map[string]any)["email"] != "ada@example.com" || len(doc["saved"].([]any)) != 3 || len(doc["consents"].([]any)) != 1 {
 		t.Fatalf("doc %s", res.Body)
 	}
-	for _, key := range []string{"member", "consents", "lists", "labels", "saved", "events"} {
+	for _, key := range []string{"member", "consents", "lists", "labels", "saved", "events", "enrolments", "progress", "orders", "certificates"} {
 		if _, ok := doc[key]; !ok {
 			t.Errorf("no %q in the export", key)
+		}
+	}
+	for _, key := range []string{"enrolments", "progress", "orders", "certificates"} {
+		if rows, ok := doc[key].([]any); !ok || len(rows) != 0 {
+			t.Errorf("%q = %v, want an empty array", key, doc[key])
 		}
 	}
 	for _, bad := range []string{"bob@example.com", m.sessions[0].Hash, m.sessions[0].CSRF, m.tokens[0].Hash, "token_hash", "id_hash", "csrf"} {
@@ -245,5 +250,80 @@ func TestExportMe(t *testing.T) {
 	}
 	if res := do(sdkGet("/export/me", nil)); res.Status != 303 || loc(res) != "/signin?from=%2Faccount" {
 		t.Fatalf("no session: %d %q", res.Status, loc(res))
+	}
+}
+
+// The course rows of the export carry the member's certificate code but no
+// Stripe id and no order address.
+func TestExportMeCourseSQL(t *testing.T) {
+	for _, key := range []string{"'enrolments'", "'progress'", "'orders'", "'certificates'", "'code', x.code"} {
+		if !strings.Contains(sqlExportMe, key) {
+			t.Errorf("sqlExportMe lacks %s", key)
+		}
+	}
+	for _, bad := range []string{"stripe_", "payment_intent", "o.email", "o.name"} {
+		if strings.Contains(sqlExportMe, bad) {
+			t.Errorf("sqlExportMe reads %s", bad)
+		}
+	}
+}
+
+func TestAccountNameSetsNameAndFillsEmptyCertificates(t *testing.T) {
+	h, m, cookies := accountSetup(t)
+	var sets, fills [][]any
+	h.db[sqlSetName] = func(a []any) (string, int64, error) { sets = append(sets, a); return "", 1, nil }
+	h.db[sqlCertFillName] = func(a []any) (string, int64, error) { fills = append(fills, a); return "", 1, nil }
+	csrf := m.sessions[0].CSRF
+
+	res := post("/prefs", url.Values{"csrf": {csrf}, "name": {"  Ada\nLovelace  "}}, cookies)
+	if res.Status != 303 || loc(res) != "/account" {
+		t.Fatalf("%d %q", res.Status, loc(res))
+	}
+	if len(sets) != 1 || sets[0][0] != float64(1) || sets[0][1] != "Ada Lovelace" || len(fills) != 1 || fills[0][1] != "Ada Lovelace" {
+		t.Fatalf("sets %v fills %v", sets, fills)
+	}
+	// Long names are cut to 120 runes.
+	post("/prefs", url.Values{"csrf": {csrf}, "name": {strings.Repeat("é", 300)}}, cookies)
+	if got := sets[1][1].(string); len([]rune(got)) != 120 {
+		t.Fatalf("name has %d runes", len([]rune(got)))
+	}
+	assertNoSecrets(t, h.logs, cookies["s"], csrf)
+}
+
+func TestAccountNameRefusals(t *testing.T) {
+	h, m, cookies := accountSetup(t)
+	h.db[sqlSetName] = func([]any) (string, int64, error) { t.Error("name written"); return "", 0, nil }
+	h.db[sqlCertFillName] = func([]any) (string, int64, error) { t.Error("certificates written"); return "", 0, nil }
+	if res := post("/prefs", url.Values{"name": {"Ada"}}, cookies); res.Status != 403 {
+		t.Errorf("no csrf: %d", res.Status)
+	}
+	if res := post("/prefs", url.Values{"csrf": {"nope"}, "name": {"Ada"}}, cookies); res.Status != 403 {
+		t.Errorf("wrong csrf: %d", res.Status)
+	}
+	if res := post("/prefs", url.Values{"csrf": {m.sessions[0].CSRF}, "name": {"Ada"}}, nil); res.Status != 403 {
+		t.Errorf("signed out: %d", res.Status)
+	}
+}
+
+func TestAccountNameDoesNotTouchIssuedNames(t *testing.T) {
+	// The fill statement only reaches certificates whose name is empty.
+	for _, want := range []string{"name = ''", "$2::text <> ''", "member_id = $1::bigint"} {
+		if !strings.Contains(sqlCertFillName, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	assertGuardWords(t, sqlSetName)
+	assertGuardWords(t, sqlCertFillName)
+}
+
+func TestPrefsWithNameLeavesListsAlone(t *testing.T) {
+	h, m, cookies := accountSetup(t)
+	h.db[sqlSetName] = func([]any) (string, int64, error) { return "", 1, nil }
+	h.db[sqlCertFillName] = func([]any) (string, int64, error) { return "", 1, nil }
+	h.db[sqlPrefsRemove] = func([]any) (string, int64, error) { t.Error("lists changed by a name form"); return "", 0, nil }
+	h.db[sqlPrefsAdd] = func([]any) (string, int64, error) { t.Error("lists changed by a name form"); return "", 0, nil }
+	res := post("/prefs", url.Values{"csrf": {m.sessions[0].CSRF}, "name": {"Ada"}, "return_to": {"/account"}}, cookies)
+	if res.Status != 303 || loc(res) != "/account" {
+		t.Fatalf("%d %q", res.Status, loc(res))
 	}
 }

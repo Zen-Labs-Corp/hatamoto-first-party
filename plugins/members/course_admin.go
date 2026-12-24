@@ -12,14 +12,17 @@ import (
 const (
 	adminStudentsLimit = 100
 
-	sqlAdminCourses = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'key', c.key, 'title', c.title, 'slug', c.slug, 'open', c.open, ` +
+	sqlAdminCourses = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'key', c.key, 'title', c.title, 'slug', c.slug, 'open', c.open, 'entity_id', c.entity_id, ` +
+		`'price', (SELECT jsonb_build_object('amount', o.amount, 'currency', o.currency) FROM course_offers o WHERE o.kind = 'course' AND o.open AND o.courses[1] = c.id), ` +
 		`'lessons', c.lessons, 'previews', c.previews, 'students', (SELECT count(*) FROM course_enrolments e WHERE e.course_id = c.id ` +
 		`AND e.revoked_at IS NULL AND e.starts_at <= $1::timestamptz AND (e.ends_at IS NULL OR e.ends_at > $1::timestamptz))) ORDER BY c.title, c.id), '[]'::jsonb) ` +
 		`FROM course_map c WHERE c.published`
 	sqlCourseOpen = `UPDATE course_map SET open = $2::boolean, updated_at = $3::timestamptz WHERE id = $1::bigint`
 	sqlStudents   = `SELECT coalesce(jsonb_agg(x.j ORDER BY x.id DESC), '[]'::jsonb) FROM (SELECT e.id, jsonb_build_object('id', e.id, 'member_id', e.member_id, ` +
 		`'email', m.email, 'course_id', e.course_id, 'course_title', c.title, 'source', e.source, 'starts_at', e.starts_at, 'ends_at', e.ends_at, ` +
-		`'revoked_at', e.revoked_at, 'active', (e.revoked_at IS NULL AND e.starts_at <= $3::timestamptz AND (e.ends_at IS NULL OR e.ends_at > $3::timestamptz))) AS j ` +
+		`'revoked_at', e.revoked_at, 'lessons', c.lessons, ` +
+		`'done', (SELECT count(*) FROM course_progress p WHERE p.member_id = e.member_id AND p.course_id = e.course_id), ` +
+		`'certified', EXISTS (SELECT 1 FROM course_certificates k WHERE k.member_id = e.member_id AND k.course_id = e.course_id), 'active', (e.revoked_at IS NULL AND e.starts_at <= $3::timestamptz AND (e.ends_at IS NULL OR e.ends_at > $3::timestamptz))) AS j ` +
 		`FROM course_enrolments e JOIN members m ON m.id = e.member_id JOIN course_map c ON c.id = e.course_id ` +
 		`WHERE ($1::text = '' OR m.email ILIKE $1::text ESCAPE '\') AND ($2::bigint = 0 OR e.course_id = $2::bigint) ` +
 		`ORDER BY e.id DESC LIMIT 100) x`
@@ -35,6 +38,9 @@ const (
 func coursesRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	switch r.Method + " " + r.Pattern {
 	case "GET /admin/courses", "HEAD /admin/courses":
+		if first(r.Query["view"]) == "overview" {
+			return ownerRoute(r, serveAdminOverview), true
+		}
 		return adminRoute(r, serveAdminCourses), true
 	case "GET /admin/courses/offers", "HEAD /admin/courses/offers":
 		return serveAdminOffers(r), true
@@ -102,6 +108,7 @@ func serveAdminCourses(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("admin: courses " + hostCode(err))
 		return unavailable()
 	}
+	lessonCheck(rows)
 	nl, err := loadNL()
 	if err != nil {
 		logWarn("admin: courses mail " + hostCode(err))
@@ -110,6 +117,30 @@ func serveAdminCourses(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"ok": true, "enabled": true, "mode": cfg.coursesMode(), "stripe_ready": cfg.stripeReady(),
 		"mail": nl.provider(), "sender_set": nl.SenderEmail != "", "courses": rows,
 	})
+}
+
+// lessonCheck sets public_lessons on each course row: the published lessons
+// that are public without being a free preview. On a host error the field is
+// left out and the page still loads.
+func lessonCheck(rows []map[string]any) {
+	if len(rows) == 0 {
+		return
+	}
+	lessons, err := courseLessons()
+	if err != nil {
+		logWarn("courses: lesson check " + hostCode(err))
+		return
+	}
+	for _, row := range rows {
+		id, _ := row["entity_id"].(string)
+		n := 0
+		for _, it := range buildOutline(lessons, id, viewer{}, "").Items {
+			if !it.Locked && !it.Preview {
+				n++
+			}
+		}
+		row["public_lessons"] = n
+	}
 }
 
 // coursesChecked reports whether the first sync of the admin page has run, so

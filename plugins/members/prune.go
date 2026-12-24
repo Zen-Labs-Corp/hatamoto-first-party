@@ -24,17 +24,31 @@ const (
 
 // Each statement deletes at most $2 rows, picked by a subselect, so one run
 // stays bounded. Deleting a member removes its consents, tokens, sessions,
-// saved posts, events and segments with it (ON DELETE CASCADE).
+// saved posts, events, segments, course enrolments, progress and certificates
+// with it (ON DELETE CASCADE); its course orders stay with the contact data
+// blanked, until the order retention ends. The member statements take the
+// order cutoff as $3.
 const (
 	// A member is kept while it holds or recently held a plan: a live
 	// subscription, a period that has not run out a retention ago, or a comp;
 	// and while it has a pending claim whose subscription is live, because the
-	// claim cascades with the member and the subscription keeps billing.
+	// claim cascades with the member and the subscription keeps billing. It is
+	// also kept while it has a course enrolment that has not ended or been
+	// revoked, a course order paid inside the order retention ($3; an open or expired
+	// checkout was never paid and does not count) or a certificate.
 	keepPlanSQL = `coalesce(plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') ` +
 		`AND (current_period_end IS NULL OR current_period_end < $1::timestamptz) ` +
 		`AND (comp_until IS NULL OR comp_until < $1::timestamptz) ` +
 		`AND NOT (comp_tier IS NOT NULL AND comp_until IS NULL) ` +
-		`AND NOT EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `))`
+		`AND NOT EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `)) ` +
+		`AND NOT EXISTS (SELECT 1 FROM course_enrolments e WHERE e.member_id = members.id AND e.revoked_at IS NULL AND (e.ends_at IS NULL OR e.ends_at >= $1::timestamptz)) ` +
+		`AND NOT EXISTS (SELECT 1 FROM course_orders o WHERE o.member_id = members.id AND o.paid_at >= $3::timestamptz) ` +
+		`AND NOT EXISTS (SELECT 1 FROM course_certificates k WHERE k.member_id = members.id)`
+	// The member statements pick a batch of ids, blank the contact data of the
+	// course orders of those members, then delete the members.
+	pruneMembersHead = `WITH p AS (SELECT id FROM members WHERE `
+	pruneMembersTail = ` LIMIT $2::int), o AS (UPDATE course_orders SET email = '', name = '' WHERE member_id IN (SELECT id FROM p)) ` +
+		`DELETE FROM members WHERE id IN (SELECT id FROM p)`
 	// onNoListSQL: the member is on no email list.
 	onNoListSQL = `NOT EXISTS (SELECT 1 FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
 		`WHERE ms.member_id = members.id AND g.kind = 'list')`
@@ -46,10 +60,12 @@ const (
 	goneSQL = `(status = 'active' AND ` + onNoListSQL + ` AND (` +
 		`EXISTS (SELECT 1 FROM events e WHERE e.member_id = members.id AND e.kind = 'prefs' AND e.ref = 'unsubscribe') ` +
 		`OR (coalesce(plan_status, '') IN ('canceled', 'incomplete_expired') AND EXISTS (SELECT 1 FROM segments WHERE kind = 'list'))))`
-	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE (status IN ('unsubscribed', 'lapsed') OR ` + goneSQL + `) ` +
-		`AND last_active_at < $1::timestamptz AND ` + keepPlanSQL + ` LIMIT $2::int)`
-	sqlPrunePending = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status = 'pending' AND created_at < $1::timestamptz ` +
-		`AND ` + keepPlanSQL + ` LIMIT $2::int)`
+	sqlPruneMembers = pruneMembersHead + `(status IN ('unsubscribed', 'lapsed') OR ` + goneSQL + `) ` +
+		`AND last_active_at < $1::timestamptz AND ` + keepPlanSQL + pruneMembersTail
+	sqlPrunePending = pruneMembersHead + `status = 'pending' AND created_at < $1::timestamptz AND ` + keepPlanSQL + pruneMembersTail
+	// sqlPruneOrders drops course orders past the tax retention.
+	sqlPruneOrders = `DELETE FROM course_orders WHERE id IN (SELECT id FROM course_orders ` +
+		`WHERE coalesce(paid_at, created_at) < $1::timestamptz LIMIT $2::int)`
 	sqlPruneTokens = `DELETE FROM sign_in_tokens WHERE token_hash IN (SELECT token_hash FROM sign_in_tokens WHERE created_at < $1::timestamptz LIMIT $2::int)`
 	// sqlPruneSessions drops sessions that have expired.
 	sqlPruneSessions = `DELETE FROM sessions WHERE id_hash IN (SELECT id_hash FROM sessions WHERE expires_at < $1::timestamptz LIMIT $2::int)`
@@ -68,30 +84,33 @@ func onPrune(sdk.CronEvent) error {
 	type step struct {
 		name, sql string
 		cutoff    time.Time
+		extra     []any
 	}
 	var steps []step
 	s, err := loadSettings()
 	if err != nil {
 		logWarn("prune: settings " + hostCode(err))
 	} else {
+		orderCutoff := t.AddDate(-s.orderYears(), 0, 0)
 		steps = append(steps,
-			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0)},
-			step{"pending", sqlPrunePending, t.Add(-pendingTTL)})
+			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0), []any{timeArg(orderCutoff)}},
+			step{"pending", sqlPrunePending, t.Add(-pendingTTL), []any{timeArg(orderCutoff)}},
+			step{"orders", sqlPruneOrders, orderCutoff, nil})
 	}
 	steps = append(steps,
-		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL)},
-		step{"claims", sqlPruneClaims, t.Add(-pendingTTL)},
-		step{"sessions", sqlPruneSessions, t},
-		step{"stripe_events", sqlPruneStripeEvents, t.Add(-stripeEventTTL)},
-		step{"counters", sqlPruneCounters, windowStart()},
-		step{"sends", sqlPruneSends, t.AddDate(0, -13, 0)},
-		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour)},
-		step{"import rows", sqlPruneImportRows, t.Add(-importRowsTTL)},
-		step{"import runs", sqlPruneImportRuns, t.AddDate(0, -13, 0)},
-		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0)})
+		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL), nil},
+		step{"claims", sqlPruneClaims, t.Add(-pendingTTL), nil},
+		step{"sessions", sqlPruneSessions, t, nil},
+		step{"stripe_events", sqlPruneStripeEvents, t.Add(-stripeEventTTL), nil},
+		step{"counters", sqlPruneCounters, windowStart(), nil},
+		step{"sends", sqlPruneSends, t.AddDate(0, -13, 0), nil},
+		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour), nil},
+		step{"import rows", sqlPruneImportRows, t.Add(-importRowsTTL), nil},
+		step{"import runs", sqlPruneImportRuns, t.AddDate(0, -13, 0), nil},
+		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0), nil})
 	for i, st := range steps {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
-		pruneStep(st.name, st.sql, st.cutoff, now().Add(share))
+		pruneStep(st.name, st.sql, st.cutoff, now().Add(share), st.extra...)
 	}
 	var stuck int
 	if err := dbJSON(sqlStuckClaims, &stuck, timeArg(t.Add(-pendingTTL))); err != nil {
@@ -104,9 +123,9 @@ func onPrune(sdk.CronEvent) error {
 
 // pruneStep runs one delete in batches until a short batch (nothing expired is
 // left) or the step's deadline passes; the next hour continues.
-func pruneStep(step, sql string, cutoff, deadline time.Time) {
+func pruneStep(step, sql string, cutoff, deadline time.Time, extra ...any) {
 	for now().Before(deadline) {
-		n, err := dbExecN(sql, timeArg(cutoff), pruneBatch)
+		n, err := dbExecN(sql, append([]any{timeArg(cutoff), pruneBatch}, extra...)...)
 		if err != nil {
 			logWarn("prune: " + step + " " + hostCode(err))
 			return
