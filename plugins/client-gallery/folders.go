@@ -10,11 +10,12 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// Folder limits: media.list pages of 200, at most 50 pages.
+// Folder limits: media.list is asked for pages of 100 (the most core honours)
+// and a folder holds at most 10000 files. The cover picker lists the first 200.
 const (
-	folderPage     = 200
-	folderMaxPages = 50
-	folderMaxFiles = folderPage * folderMaxPages
+	folderPage     = 100
+	folderMaxFiles = 10000
+	pickerFiles    = 200
 )
 
 // folderUse names the gallery that already holds a folder.
@@ -75,7 +76,9 @@ func setKey(name string) string {
 const sqlFolderUsedBy = `SELECT COALESCE((SELECT jsonb_build_object('id', g.id, 'title', g.title)
   FROM cg_sets s JOIN cg_galleries g ON g.id = s.gallery_id WHERE s.folder_key = $1 LIMIT 1), 'null'::jsonb)`
 
-// checkFolder pages media.list for the folder until total (at most 50 pages)
+// checkFolder pages media.list for the folder until total files are read or a
+// page comes back empty. The offset advances by the items returned, not by
+// the limit asked, so a host that clamps pages still yields every file once.
 // and reports whether it is private: files, none public, none gated. It
 // returns the files (ids and names) for the cover picker. A name that breaks
 // the folder rule makes no host call and comes back with Count 0.
@@ -86,12 +89,12 @@ func checkFolder(name string) (folderInfo, []mediaItem, error) {
 	}
 	var items []mediaItem
 	total := 0
-	for page := 0; page < folderMaxPages; page++ {
+	for len(items) < folderMaxFiles {
 		var res struct {
 			Items []mediaItem `json:"items"`
 			Total int         `json:"total"`
 		}
-		args := map[string]any{"folder": info.Name, "limit": folderPage, "offset": page * folderPage}
+		args := map[string]any{"folder": info.Name, "limit": folderPage, "offset": len(items)}
 		if err := callHost(sdk.FnMediaList, args, &res); err != nil {
 			return info, nil, err
 		}
@@ -152,8 +155,8 @@ func serveFolders(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if msg := folderRefusal(info); msg != "" {
 			return jsonReply(http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": msg, "folder": info})
 		}
-		files := make([]map[string]string, 0, folderPage)
-		for _, it := range items[:min(len(items), folderPage)] {
+		files := make([]map[string]string, 0, pickerFiles)
+		for _, it := range items[:min(len(items), pickerFiles)] {
 			files = append(files, map[string]string{"id": it.ID, "filename": it.Filename})
 		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "folder": info, "files": files})

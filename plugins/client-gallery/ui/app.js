@@ -260,10 +260,11 @@ async function openPicks(id) {
   }
 }
 
-// manageAction posts an owner action for gallery id, reloads the panel and shows the result line.
+// manageAction posts an owner action for gallery id, takes the new date and status from the answer, reloads the panel and shows the result line.
 async function manageAction(id, route, body, done) {
   const res = await run(() => api("POST", `/admin/galleries/${id}/${route}`, body));
   if (!res) return;
+  if (state.galleries[id]) Object.assign(state.galleries[id], { closes_on: res.closes_on, status: res.status });
   await openManage(id);
   say(typeof done === "function" ? done(res) : done);
 }
