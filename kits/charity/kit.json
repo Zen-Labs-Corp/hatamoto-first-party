@@ -1,6 +1,6 @@
 {
   "name": "charity",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Small charity",
@@ -21,7 +21,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {

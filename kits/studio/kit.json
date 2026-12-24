@@ -1,6 +1,6 @@
 {
   "name": "studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Fitness studio",
@@ -38,7 +38,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     }
   ],

@@ -153,7 +153,7 @@ p=$(jq -r '
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if .plugins | map(.name) == ["listings","form-alerts","subscriber-sync","share-buttons"] then empty else "plugin names" end),
-  (if (.plugins[0].range | test("^>=0\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$")) and ([.plugins[1:][].range] | all(. == "^0.1")) then empty else "plugin ranges" end),
+  (if (.plugins[0].range | test("^>=0\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$")) and ([.plugins[1:][] | select(.name != "subscriber-sync").range] | all(. == "^0.1")) and (.plugins | map(select(.name == "subscriber-sync").range) == ["^0.2"]) then empty else "plugin ranges" end),
   (if .themes == [{"name":"hinata","range":.themes[0].range,"activate":true}] and (.themes[0].range | test("^>=0\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$")) then empty else "theme" end),
   (if (keys - ["name","version","kit","sdk","title","description","requires","plugins","themes","schemas","forms","pages","menus","switches"]) == [] then empty else "unexpected top-level key (sample entries, settings, theme_settings?)" end),
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end)' "$kj")

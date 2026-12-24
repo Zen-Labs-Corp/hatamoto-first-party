@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.0
 
 First release: client-gallery, appointments, payment-links, reviews, social-feeds, form-alerts and

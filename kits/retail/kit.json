@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Small shop",
@@ -26,7 +26,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {

@@ -1,6 +1,6 @@
 {
   "name": "realty",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Realty",
@@ -37,7 +37,7 @@
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.2
 
 - Place pages show the reviews, the review form, the links to the review policy and the content

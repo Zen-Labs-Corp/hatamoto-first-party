@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
+
 ## 0.1.3
 
 Needs Hatamoto 1.5.10 or later and `listings` 0.16.4 or later.
