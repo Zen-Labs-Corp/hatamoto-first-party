@@ -525,6 +525,7 @@ var shippedEventKeys = []string{
 	"repeat_nth", "repeat_until", "repeat_count", "repeat_extra_dates",
 	"repeat_skip_dates", "repeat_overrides", "source_kind", "source_uid",
 	"source_url",
+	"ticket_availability", "on_sale_at", "lineup", "previous_start_at",
 }
 
 var customKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)

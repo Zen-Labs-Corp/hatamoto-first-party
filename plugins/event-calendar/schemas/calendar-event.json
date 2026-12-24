@@ -43,13 +43,21 @@
     "event_status": {
       "type": "string",
       "title": "Status",
-      "description": "Cancelled and postponed events stay listed and are marked as such.",
+      "description": "Cancelled, postponed and rescheduled events stay listed and are marked as such.",
       "enum": [
         "scheduled",
         "cancelled",
-        "postponed"
+        "postponed",
+        "rescheduled"
       ],
       "default": "scheduled",
+      "x-hm-group": "Time"
+    },
+    "previous_start_at": {
+      "type": "string",
+      "title": "Previous start",
+      "description": "For a rescheduled event: when it was planned before.",
+      "format": "date-time",
       "x-hm-group": "Time"
     },
     "attendance_mode": {
@@ -122,6 +130,17 @@
       "x-entity-schema": "calendar-organizer",
       "x-hm-group": "People"
     },
+    "lineup": {
+      "type": "array",
+      "title": "Lineup",
+      "description": "Names of the acts in billing order; the first is the main act.",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "maxItems": 20,
+      "x-hm-group": "People"
+    },
     "category": {
       "type": "array",
       "title": "Categories",
@@ -174,6 +193,26 @@
       "title": "Currency",
       "description": "Three letter code in capitals, for example EUR.",
       "maxLength": 3,
+      "x-hm-group": "Price and tickets"
+    },
+    "ticket_availability": {
+      "type": "string",
+      "title": "Ticket availability",
+      "description": "Shown as a label on the event: on_sale, few_left, sold_out, not_yet (not on sale yet) or free. Leave empty for no label. Sold out hides the ticket button.",
+      "enum": [
+        "on_sale",
+        "few_left",
+        "sold_out",
+        "not_yet",
+        "free"
+      ],
+      "x-hm-group": "Price and tickets"
+    },
+    "on_sale_at": {
+      "type": "string",
+      "title": "On sale from",
+      "description": "When tickets go on sale; with Not on sale yet the label reads On sale and this time.",
+      "format": "date-time",
       "x-hm-group": "Price and tickets"
     },
     "featured": {
@@ -312,6 +351,7 @@
         "eventbrite",
         "meetup",
         "ical",
+        "bandsintown",
         "submission"
       ],
       "default": "manual",
@@ -340,6 +380,7 @@
     "all_day",
     "time_zone",
     "event_status",
+    "previous_start_at",
     "attendance_mode",
     "online_url",
     "join_link_public",
@@ -349,6 +390,7 @@
     "venue_address",
     "venue_city",
     "organizers",
+    "lineup",
     "category",
     "series",
     "ticket_url",
@@ -356,6 +398,8 @@
     "price",
     "price_amount",
     "currency",
+    "ticket_availability",
+    "on_sale_at",
     "featured",
     "image",
     "description",
