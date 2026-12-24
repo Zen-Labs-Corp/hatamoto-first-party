@@ -211,3 +211,35 @@ func TestPartNet(t *testing.T) {
 		}
 	}
 }
+
+func TestAdmits(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		d     Discount
+		level string
+		tiers []string
+		want  bool
+	}{
+		{"anyone public", Discount{}, "public", nil, true},
+		{"members vs public", Discount{AccessLevel: "members"}, "public", nil, false},
+		{"members vs members", Discount{AccessLevel: "members"}, "members", nil, true},
+		{"members vs paid", Discount{AccessLevel: "members"}, "paid", nil, true},
+		{"paid vs members", Discount{AccessLevel: "paid"}, "members", nil, false},
+		{"paid vs paid", Discount{AccessLevel: "paid"}, "paid", nil, true},
+		{"tier held", Discount{AccessTiers: []string{"friends"}}, "members", []string{"friends"}, true},
+		{"tier missing", Discount{AccessTiers: []string{"friends"}}, "members", nil, false},
+		{"tier vs public", Discount{AccessTiers: []string{"friends"}}, "public", nil, false},
+		{"tier other", Discount{AccessLevel: "members", AccessTiers: []string{"friends"}}, "paid", []string{"gold"}, false},
+		{"unknown level", Discount{AccessLevel: "gold"}, "paid", nil, false},
+	} {
+		if got := Admits(c.d, c.level, c.tiers); got != c.want {
+			t.Errorf("%s: Admits = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestDiscountScoped(t *testing.T) {
+	if (Discount{}).Scoped() || !(Discount{AccessLevel: "members"}).Scoped() || !(Discount{AccessTiers: []string{"a"}}).Scoped() {
+		t.Error("Scoped is wrong")
+	}
+}

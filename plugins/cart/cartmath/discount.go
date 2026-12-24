@@ -2,6 +2,7 @@ package cartmath
 
 import (
 	"math/bits"
+	"slices"
 	"sort"
 	"time"
 )
@@ -32,6 +33,39 @@ type Discount struct {
 	EndsAt   time.Time // zero is open
 	// OncePerEmail limits the discount to one use per buyer email (codes only).
 	OncePerEmail bool
+	// AccessLevel and AccessTiers limit the discount to members: "" is anyone, "members" a members or
+	// paid visitor, "paid" a paid visitor; a non-empty AccessTiers also needs one of those tiers.
+	AccessLevel string
+	AccessTiers []string
+}
+
+// Scoped reports a discount limited to members.
+func (d Discount) Scoped() bool { return d.AccessLevel != "" || len(d.AccessTiers) > 0 }
+
+// Admits reports that a visitor with level and tiers may use d.
+func Admits(d Discount, level string, tiers []string) bool {
+	switch d.AccessLevel {
+	case "":
+	case "members":
+		if level != "members" && level != "paid" {
+			return false
+		}
+	case "paid":
+		if level != "paid" {
+			return false
+		}
+	default:
+		return false
+	}
+	if len(d.AccessTiers) == 0 {
+		return true
+	}
+	for _, t := range d.AccessTiers {
+		if slices.Contains(tiers, t) {
+			return true
+		}
+	}
+	return false
 }
 
 // DLine is one basket line: Amount is unit price times quantity in minor
