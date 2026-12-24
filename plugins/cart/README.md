@@ -4,7 +4,7 @@ Sell products from your own site: buy box with variants and live stock, cart, St
 
 The buy box with variants and live stock on product pages, the cart page with its lines, subtotal and note, and the routes behind them (`/p/cart/add`, `/update`, `/remove`, `/note`). Prices, purchase rules and links always come from the product entry, never from a form. Checkout, payment, the order page and the order emails are described below. The shared names are in [CONTRACT.md](CONTRACT.md). `kit-schemas/product.json` is the reference product content type: kits create the type and must ship this file's schema unchanged (it is not packed with the plugin).
 
-Requires Hatamoto core v1.5.6 or later (SDK 0.33). An older host refuses the manifest.
+Requires a Hatamoto core with SDK 0.35 (the manifest asks for `^0.35`). An older host refuses the manifest.
 
 ## Permissions
 
@@ -91,7 +91,7 @@ The **Shop** page in the admin has eleven tabs (Discounts, Gift cards, Tax, Emai
 - **Delivery** (owner): zones (at most 10) with countries, up to 5 rates and an optional "Only these regions" list of up to 50 state codes or postcode starts, each included or excluded; up to 3 pickup places. A rate is priced flat, by the total weight of the order (grams) or by the order value, in up to 8 bands: the first band starts at 0, each starts where the one before ends and the last has no upper limit. Weight rates need a weight on the product or variant; Stock flags lines without one. A rate with postcode starts is local delivery: it is offered only when the buyer's postcode begins with one of them (spaces and case are ignored), and a minimum order hides any rate below that subtotal, with a "Local delivery from" hint at checkout. The postcode is checked at checkout only, not against the address Stripe collects.
 - **Tax** (owner): the tax table, one row per country or per state with a standard and a reduced rate and whether shipping is taxed. It is used when the tax mode is `table`. With an empty table the one-rate setting is shown as a row you can save. The mode and the VAT number switch are changed in Settings. In table mode prices that include tax keep their amounts and the tax is the part inside the total; prices that exclude tax get the tax added to the total, shown as a Tax line in Stripe Checkout, on the order page and in the emails. A place missing from the table is not taxed.
 
-The Customers tab lists one row per email address, from the orders that are not yet anonymised: orders, amount spent and last order. The consent column reads "none recorded" because the shop stores no newsletter consent in 0.2. The owner can export one person's data as JSON and CSV, to copy from boxes, or erase it, which anonymises all of that person's orders now in the way the retention job does. The address is sent in the request body and is never part of a URL.
+The Customers tab lists one row per email address, from the orders that are not yet anonymised: orders, amount spent and last order. The consent column reads "none recorded": the list does not show the review and newsletter ticks, which are stored on each order. The owner can export one person's data as JSON and CSV, to copy from boxes, or erase it, which anonymises all of that person's orders now in the way the retention job does. The address is sent in the request body and is never part of a URL.
 
 ## Emails
 

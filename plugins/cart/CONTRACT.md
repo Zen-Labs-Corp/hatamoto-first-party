@@ -11,7 +11,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 | name | `cart` | contract | manifest `name` |
 | DB schema | `plugin_cart` | contract | one schema per plugin |
 | version | `0.2.0` | contract | 0.2.0 is being built (CHANGELOG "0.2.0 (unreleased)"); 0.1.2 was the last 0.1 release |
-| `sdk` | `^0.30` | contract | no 0.31 feature needed; 0.31 adds only `access_provider` |
+| `sdk` | `^0.35` | contract | `^0.30` up to 0.3.x; 0.4.0 needs 0.35 for `emits` (section 32) |
 | description | `Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.` | contract | 138 characters |
 
 ## 2. Permissions
@@ -517,7 +517,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.2`, the load fixes of 0.3 |
 | `0.3.1` | `sdk` `^0.33`; no new permission, host, header or cookie; migration `015_feed_copy.sql` | 0.3 | contract | load fixes: collection views decode the member list once per instance; the feed is served from a stored copy |
 | `0.3.2` | `sdk` `^0.33`; no new permission, host, header, cookie or migration | 0.3 | contract | fix: the gift card balance page (`/gift-card`) shows its form without the message cookie |
-| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); permissions `access.read`, `access.identity`; `emits` of section 32; migration `016_events.sql`; no other new permission | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
+| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part) | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
 
 | Owner | Releases | Covers |
 |---|---|---|
