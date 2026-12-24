@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -120,9 +119,4 @@ func serveDoor(r sdk.HTTPRequest) sdk.HTTPResponse {
 	res := back("")
 	res.SetCookies = []sdk.SetCookie{{Name: "s", Value: token, MaxAge: sessionCookieAge}}
 	return res
-}
-
-// secondsUntil is the whole seconds from now to t, at least 1.
-func secondsUntil(t time.Time) int {
-	return max(1, int(t.Sub(now()).Seconds()))
 }
