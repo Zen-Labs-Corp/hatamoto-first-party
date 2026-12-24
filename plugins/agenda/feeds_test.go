@@ -84,3 +84,21 @@ func TestFeedsOneQuery(t *testing.T) {
 		t.Errorf("queries = %d, want 2", queries)
 	}
 }
+
+// A slug shared by several translations gives the file the translation that
+// agenda.ics keeps: the locale with the most rows.
+func TestSessionICSSameLocaleAsAgendaICS(t *testing.T) {
+	row := func(id, slug, locale string) string {
+		return `{"entry_id":"` + id + `","slug":"` + slug + `","title":"T-` + locale + `","day":"2026-06-04","start_min":630,"end_min":660,"kind":"session","locale":"` + locale + `","updated_at":"2026-05-01T10:00:00Z"}`
+	}
+	const en, fr = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+	rows := `[` + strings.Join([]string{
+		row(en, "keynote", "en"), row(fr, "keynote", "fr"),
+		row("33333333-3333-3333-3333-333333333333", "b", "fr"),
+	}, ",") + `]`
+	funcHost(t, rows, nil)
+	res := serveSessionICS("keynote.ics")
+	if res.Status != 200 || !strings.Contains(res.Body, "UID:"+fr+"@") || strings.Contains(res.Body, en) {
+		t.Errorf("status %d body %s", res.Status, res.Body)
+	}
+}

@@ -30,16 +30,20 @@ func serveAgendaICS() sdk.HTTPResponse {
 	return calendarReply(writeCalendar(pickLocale(rows, ""), s.location(), time.Now()), "agenda.ics")
 }
 
-// loadSessionBySlug reads one scheduled row by its slug.
+// loadSessionBySlug reads one scheduled row by its slug. It keeps the
+// translation agenda.ics keeps (see pickLocale), so both files carry the same
+// UID for a session.
 func loadSessionBySlug(slug string) (publicRow, bool, error) {
-	var rows []publicRow
-	if err := dbJSON(scheduleQuery(` AND s.slug = $1`, ` ORDER BY s.locale LIMIT 1`), &rows, slug); err != nil {
+	rows, _, err := loadSchedule()
+	if err != nil {
 		return publicRow{}, false, err
 	}
-	if len(rows) == 0 {
-		return publicRow{}, false, nil
+	for _, r := range pickLocale(rows, "") {
+		if r.Slug == slug {
+			return r, true, nil
+		}
 	}
-	return rows[0], true, nil
+	return publicRow{}, false, nil
 }
 
 // serveSessionICS is one session as a calendar; file is "<slug>.ics".
