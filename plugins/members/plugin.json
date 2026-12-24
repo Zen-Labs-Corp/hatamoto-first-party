@@ -367,6 +367,16 @@
     },
     {
       "method": "POST",
+      "path": "/enrol",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/withdraw",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/prefs",
       "public": true
     },

@@ -1,0 +1,28 @@
+{{define "section-members_course_enrol_form"}}{{$c := .Content}}<div class="hm-crs hm-crs-enrol">
+<style>
+.hm-crs-enrol{max-width:30rem;margin:0 auto;padding:2rem 1rem;line-height:1.5}
+.hm-crs-enrol h2{margin:0 0 .5rem}
+.hm-crs-enrol label{display:block;margin:.5rem 0}
+.hm-crs-enrol input[type=email],.hm-crs-enrol input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:.25rem}
+.hm-crs-enrol .hm-crs-price__amount{font-size:1.5rem;font-weight:600}
+.hm-crs-enrol .hm-crs-btn{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+.hm-crs-enrol small{opacity:.75}
+</style>
+<h2>{{$c.title}}</h2>
+{{if $c.lessons}}<p class="hm-crs-progress">{{$c.lessons}} lessons</p>
+{{end}}{{if $c.paid}}<ol class="hm-crs-steps"><li>Enrol</li><li>Pay</li><li>Start</li></ol>
+{{else}}<ol class="hm-crs-steps"><li>Enrol</li><li>Start</li></ol>
+{{end}}{{if $c.can_enrol}}<form method="post" action="/p/members/enrol">{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">{{end}}<input type="hidden" name="course" value="{{$c.course_key}}">{{with $c.offer}}<input type="hidden" name="offer" value="{{.}}">{{end}}
+{{if $c.email}}<p>Enrolling as {{$c.email}}</p>{{else}}<label>Email <input type="email" name="email" autocomplete="email" required></label>{{end}}
+{{if $c.ask_name}}<label>Name on your certificate <input type="text" name="name" maxlength="120" autocomplete="name"></label>
+{{end}}<div class="hm-crs-price"><span class="hm-crs-price__amount">{{$c.price}}</span></div>
+{{if $c.tax_note}}<p><small>{{$c.tax_note}}</small></p>
+{{end}}{{if $c.waiver}}<label class="hm-crs-waiver"><input type="checkbox" name="waiver" value="1"> I want to start the course now. I understand that I lose my 14-day right to withdraw once access starts.</label>
+<p><small>Not ticked: you keep the 14 days, and your lessons unlock as soon as you pay.</small></p>
+{{end}}{{if $c.newsletter}}<label><input type="checkbox" name="newsletter" value="1"> Also send me the newsletter</label>
+{{end}}<button type="submit" class="hm-crs-btn">{{$c.button}}</button>
+{{if $c.paid}}<p><small>Promo codes go in on the next screen.</small></p>
+{{end}}</form>
+{{else}}<p class="hm-crs-notice">{{$c.notice}}</p>
+{{if $c.back}}<p><a href="{{$c.back}}">Back to the course</a></p>
+{{end}}{{end}}</div>{{end}}
