@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -324,4 +325,47 @@ func TestPlaceEnrolCard(t *testing.T) {
 
 func TestEnrolSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, sqlBundleLessons)
+}
+
+func confirmPage() sdk.PageContext {
+	in := learnPage("/courses/c1", "course", "c1", nil)
+	in.Query = map[string]string{"from": "enrol"}
+	return in
+}
+
+func TestCoursePageEnrolConfirmation(t *testing.T) {
+	r := coursePageRig(t, enrolCourseRow(freeOffer, true), true)
+	r.h.db[sqlCourseViewer] = func([]any) (string, int64, error) { return `{"enrolled":true,"done":[]}`, 0, nil }
+	in := confirmPage()
+	in.Cookies = r.cookie
+	out, _ := pageFilter(in)
+	card := blockOf(t, out, enrolType).Content
+	if card["enrolled"] != true || card["title"] != "Basics" || card["start_label"] != "Start lesson 1" || card["start_url"] != "/courses/c1/a1" {
+		t.Errorf("card %v", card)
+	}
+	// Without the flag the enrolled viewer gets no card.
+	in.Query = nil
+	if out, _ := pageFilter(in); strings.Contains(blockIDs(out), enrolType) {
+		t.Errorf("card without flag: %s", blockIDs(out))
+	}
+}
+
+func TestCoursePageEnrolConfirmationWithoutOutline(t *testing.T) {
+	r := coursePageRig(t, enrolCourseRow(freeOffer, true), true)
+	r.h.db[sqlCourseViewer] = func([]any) (string, int64, error) { return "", 0, errors.New("down") }
+	in := confirmPage()
+	in.Cookies = r.cookie
+	out, _ := pageFilter(in)
+	card := blockOf(t, out, enrolType).Content
+	if card["start_url"] != "/courses/c1" || card["start_label"] != "Go to the course" {
+		t.Errorf("card %v", card)
+	}
+}
+
+func TestCoursePageNotEnrolledWithFlagKeepsPriceCard(t *testing.T) {
+	coursePageRig(t, enrolCourseRow(freeOffer, false), false)
+	out, _ := pageFilter(confirmPage())
+	if card := blockOf(t, out, enrolType).Content; card["can_enrol"] != true || card["enrolled"] != nil {
+		t.Errorf("card %v", card)
+	}
 }

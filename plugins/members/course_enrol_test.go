@@ -146,7 +146,7 @@ func TestEnrolRefusesBadCSRFAndCrossOrigin(t *testing.T) {
 func TestEnrolNewAddress(t *testing.T) {
 	f := newEnrolFix(t)
 	res := enrolPost(url.Values{"course": {"basics"}, "email": {"New@Example.com"}, "name": {"Nia\nBcc"}}, nil)
-	if res.Status != 303 || loc(res) != "/courses/basics" {
+	if res.Status != 303 || loc(res) != "/courses/basics?from=enrol" {
 		t.Fatalf("%d %s", res.Status, loc(res))
 	}
 	if len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookie || res.SetCookies[0].Path != "/" || res.SetCookies[0].MaxAge != sessionMaxAge {
@@ -254,7 +254,7 @@ func TestEnrolSignedIn(t *testing.T) {
 	cookies, csrf := f.signIn(t, 1)
 	vals := url.Values{"course": {"basics"}, "csrf": {csrf}}
 	res := enrolPost(vals, cookies)
-	if res.Status != 303 || loc(res) != "/courses/basics" || len(res.SetCookies) != 0 {
+	if res.Status != 303 || loc(res) != "/courses/basics?from=enrol" || len(res.SetCookies) != 0 {
 		t.Fatalf("%d %s %+v", res.Status, loc(res), res.SetCookies)
 	}
 	if f.enrolled[[2]int64{1, 4}] != "active" || f.events("enrol") != 1 || len(f.h.mails) != 1 {

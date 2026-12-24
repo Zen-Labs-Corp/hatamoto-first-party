@@ -78,3 +78,15 @@ func TestCourseEnrolSectionsEscape(t *testing.T) {
 		}
 	}
 }
+
+func TestCourseEnrolConfirmationSection(t *testing.T) {
+	out := renderSection(t, "members_course_enrol", map[string]any{"enrolled": true, "title": "Basics", "start_url": "/courses/c1/a1", "start_label": "Start lesson 1"})
+	for _, want := range []string{"You're enrolled in Basics.", `href="/courses/c1/a1"`, "Start lesson 1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("card lacks %q: %s", want, out)
+		}
+	}
+	if strings.Contains(out, "hm-crs-price__amount\"") || strings.Contains(out, "Enrol now") {
+		t.Errorf("price in confirmation: %s", out)
+	}
+}

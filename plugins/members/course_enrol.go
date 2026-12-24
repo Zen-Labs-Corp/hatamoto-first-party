@@ -142,7 +142,7 @@ func enrolFree(form url.Values, sess *session, cfg settings, c *coursePrice, ori
 		if n == 1 {
 			logEvent(sess.MemberID, "enrol", "free:"+c.Key)
 			_ = sendCourseMail(sess.Email, welcomeFreeMail(c.Title, origin+path), cfg)
-			return see(path)
+			return see(enrolledPath(path))
 		}
 		again, err := loadCoursePrice(c.Key, sess.MemberID)
 		if err != nil {
@@ -220,7 +220,7 @@ func enrolNewStudent(form url.Values, m *member, cfg settings, c *coursePrice, o
 		mailEnrolLink(m, c, cfg)
 		return checkEmail
 	}
-	return see(path, sdk.SetCookie{Name: sessionCookie, Value: raw, MaxAge: sessionMaxAge, Path: "/"})
+	return see(enrolledPath(path), sdk.SetCookie{Name: sessionCookie, Value: raw, MaxAge: sessionMaxAge, Path: "/"})
 }
 
 // mailEnrolLink mails an existing member the link that signs them in and
@@ -240,4 +240,13 @@ func mailEnrolLink(m *member, c *coursePrice, cfg settings) {
 		return
 	}
 	_ = sendLink(m.Email, purpose, raw, cfg)
+}
+
+// enrolledPath is where a new enrolment lands: the course page with the
+// confirmation flag (from is a declared page_query key).
+func enrolledPath(path string) string {
+	if path == pathAccount {
+		return path
+	}
+	return path + "?from=enrol"
 }

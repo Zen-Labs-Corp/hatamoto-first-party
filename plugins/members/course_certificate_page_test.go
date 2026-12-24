@@ -16,6 +16,12 @@ func certSite(t *testing.T, cell string) *fakeHost {
 	t.Helper()
 	h, _ := site(t)
 	h.settings = `{"courses_enabled":"on","sender_name":"The School"}`
+	before := 0
+	for _, c := range h.calls {
+		if c.fn == sdk.FnSiteInfo {
+			before++
+		}
+	}
 	h.db[sqlCertByCode] = func(a []any) (string, int64, error) {
 		if a[0] == "7KQ29MXD" {
 			return cell, 0, nil
@@ -137,5 +143,56 @@ func TestVerifyGetRoutesCertificateOnlyWithoutToken(t *testing.T) {
 	}
 	if res := get(nil); res.Status != 303 || loc(res) != linkErrPath {
 		t.Fatalf("bare: %d %q", res.Status, loc(res))
+	}
+}
+
+func TestCertificateIssuerIsTheSiteName(t *testing.T) {
+	h := certSite(t, certRow)
+	h.settings = `{"courses_enabled":"on"}`
+	h.siteInfo = `{"title":"Northlight\nSchool"}`
+	if res := certGet("7KQ29MXD"); !strings.Contains(res.Body, "Northlight School certifies") {
+		t.Errorf("site name missing: %s", res.Body)
+	}
+	// The owner's sender name wins.
+	h.settings = `{"courses_enabled":"on","sender_name":"The School"}`
+	before := 0
+	for _, c := range h.calls {
+		if c.fn == sdk.FnSiteInfo {
+			before++
+		}
+	}
+	if res := certGet("7KQ29MXD"); !strings.Contains(res.Body, "The School certifies") || strings.Contains(res.Body, "Northlight") {
+		t.Errorf("sender name not first: %s", res.Body)
+	}
+	after := 0
+	for _, c := range h.calls {
+		if c.fn == sdk.FnSiteInfo {
+			after++
+		}
+	}
+	if after != before {
+		t.Errorf("site.info called %d times with a sender name", after-before)
+	}
+}
+
+func TestCertificateIssuerFallsBackToHostWhenSiteInfoDenied(t *testing.T) {
+	h := certSite(t, certRow)
+	h.settings = `{"courses_enabled":"on"}`
+	h.hostErr[sdk.FnSiteInfo] = &sdk.HostError{Code: "phase_denied"}
+	if res := certGet("7KQ29MXD"); res.Status != 200 || !strings.Contains(res.Body, "site.example.com certifies") {
+		t.Errorf("%d %s", res.Status, res.Body)
+	}
+}
+
+func TestCertIssuer(t *testing.T) {
+	for _, c := range []struct{ sender, title, base, want string }{
+		{"The School", "Site", "https://a.example", "The School"},
+		{"", " Site\nName ", "https://a.example", "Site Name"},
+		{"", "", "https://a.example", "a.example"},
+		{"", "", "", "This site"},
+	} {
+		if got := certIssuer(settings{SenderName: c.sender}, func() string { return c.title }, c.base); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
 	}
 }

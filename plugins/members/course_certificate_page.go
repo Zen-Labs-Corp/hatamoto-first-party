@@ -77,7 +77,7 @@ func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	base, _ := siteBase()
 	d := certData{
-		Issuer: certIssuer(cfg, base),
+		Issuer: certIssuer(cfg, siteTitle, base),
 		Name:   oneLine(c.Name),
 		Title:  oneLine(c.Title),
 		Check:  base + "/p/members/verify?c=" + showCode(code),
@@ -102,10 +102,25 @@ func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 }
 
-// certIssuer names who issues the certificate: the sender name, else the site
-// host, else a neutral word. It is read at view time, not stored.
-func certIssuer(cfg settings, base string) string {
+// siteTitle is the site name from site.info, "" when the host cannot say (an
+// older host answers phase_denied outside a run).
+func siteTitle() string {
+	var info sdk.SiteInfo
+	if err := callHost(sdk.FnSiteInfo, struct{}{}, &info); err != nil {
+		logWarn("certificate: site " + hostCode(err))
+		return ""
+	}
+	return info.Title
+}
+
+// certIssuer names who issues the certificate: the sender name (the owner's
+// override), else the site name, else the site host, else a neutral word. It
+// is read at view time, not stored.
+func certIssuer(cfg settings, title func() string, base string) string {
 	if n := oneLine(cfg.SenderName); n != "" {
+		return n
+	}
+	if n := oneLine(title()); n != "" {
 		return n
 	}
 	if u, err := url.Parse(base); err == nil && u.Host != "" {
