@@ -206,3 +206,61 @@ All placeholder text says "Replace this text".
 | `footer` (11) | Features `/features`, Pricing `/pricing`, Changelog `/changelog`, Customers `/customers`, Blog `/blog`, Docs `/docs`, Security `/security`, Contact `/contact`, Terms `/terms`, Privacy `/privacy`, Changelog RSS `/changelog/feed.xml` | saas-kit |
 
 Menu locations are `header` and `footer`. "Book a demo" is a plain item.
+
+## 10. Theme
+
+Theme settings (`settings_schema` keys). A URL is accepted only as `https?://...` or `/path`; empty hides the link.
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| `color_mode` | `light`, `dark`, `auto`, default `light` | new-saas-theme | |
+| `density` | `comfortable`, `compact`, default `comfortable` | new-saas-theme | same values as other first-party themes |
+| `app_signin_label` | default "Sign in" | new-saas-theme | |
+| `app_signin_url` | URL, default empty | new-saas-theme | empty hides the link |
+| `app_signup_label` | default "Start free" | new-saas-theme | |
+| `app_signup_url` | URL, default empty | new-saas-theme | empty hides the link |
+| `status_url` | URL, default empty | new-saas-theme | empty hides the footer "Status" link |
+| `offer_currency` | ISO 4217 code, default empty | new-saas-theme | empty prints no `Offer` (section 11) |
+| `app_category` | default `BusinessApplication` | new-saas-theme | JSON-LD `applicationCategory` |
+
+Layouts: `home`, `archive-feature`, `single-feature`, `archive-customer`, `single-customer`, `archive-update`, `single-update`.
+
+Menu locations: `header`, `footer`.
+
+CSS hooks the theme styles (core and plugin class names, never renamed here):
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| pricing periods | `hm-pricing--periods`, `hm-pricing__periods`, `hm-pricing__period-input`, `hm-pricing__period-input--1` to `--3`, `hm-pricing__period-label`, `hm-pricing__saving` | core | the period switch |
+| pricing prices | `hm-pricing__price--p1` to `--p3`, `hm-pricing__note` | core | one price block per period |
+| pricing matrix | `hm-pricing__matrix`, `hm-pricing__matrix-heading`, `hm-pricing__table`, `hm-pricing__group`, `hm-pricing__mark`, `hm-pricing__mark--yes`, `hm-pricing__mark--no` | core | |
+| pricing tiers | `hm-pricing__tier--popular`, `hm-pricing__badge`, `hm-pricing__cta` | core | |
+| contact form | `hm-contact-form--centered`, `hm-contact-form--split`, `hm-form__*` | core | the waitlist band is `split` |
+| appointments | `appointments`, `appointments__inner`, `appointments__title`, `appointments__frame`, `appointments__fallback` | appointments plugin | |
+| popups | `hm-popups-bar`, `hm-popups-*` | popups plugin | |
+
+The theme never defines a `section-pricing` or `section-contact_form` copy unless it needs the JSON-LD in section 11; how it does that is the theme's choice. The theme shows the `kinds` values as New, Improved and Fixed (D2).
+
+## 11. JSON-LD
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| `Organization`, `WebSite`, `WebPage` | printed on pages | core | |
+| `Article` | printed for `update` entries | core | from `schema_org_type` |
+| `SoftwareApplication` | `name` = site name, `applicationCategory` from `app_category`, `operatingSystem` "Web" | new-saas-theme | one per page that prints it |
+| `Offer` | one per visible tier with a numeric price | new-saas-theme | only when `offer_currency` is set; nothing from hidden or placeholder values |
+
+## 12. Owner setup
+
+1. Paste a booking link the appointments plugin accepts (its README lists the hosts) in the appointments settings.
+2. Tick `site.scripts` for `appointments` (scheduler frame), `ads-conversions` (click id script after consent) and `popups` (the bar).
+3. Add the CRM and email provider keys in `crm-sync`, `subscriber-sync` and `form-alerts`.
+4. Set `app_signin_url`, `app_signup_url` and `status_url` in the theme settings.
+5. Set `offer_currency` to print `Offer` data.
+6. Replace the plan names, prices and matrix on `pricing` with your own.
+7. Replace every "Replace this text" placeholder.
+8. Decide `/docs`: redirect it or delete it before a docs kit is applied.
+
+## 13. Names rule
+
+Later releases add names; they never rename or remove one. Reserved, not used now: content types `integration` and `compare`, plugin `waitlist`.
