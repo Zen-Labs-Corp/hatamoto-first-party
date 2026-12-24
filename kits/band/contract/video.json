@@ -1,0 +1,44 @@
+{
+  "slug": "video",
+  "name": "Videos",
+  "settings": {
+    "url_pattern": "/videos/{slug}",
+    "comments": {
+      "mode": "hidden"
+    }
+  },
+  "schema": {
+    "type": "object",
+    "title": "Video",
+    "description": "A music video or live clip.",
+    "x-schema-org-type": "VideoObject",
+    "properties": {
+      "video_url": {
+        "type": "string",
+        "title": "Video address",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "A YouTube or Vimeo watch address.",
+        "x-schema-org-property": "embedUrl"
+      },
+      "video_date": {
+        "type": "string",
+        "title": "Date",
+        "format": "date",
+        "x-schema-org-property": "uploadDate"
+      },
+      "thumbnail": {
+        "type": "string",
+        "title": "Thumbnail",
+        "x-hm-field": "image",
+        "x-schema-org-property": "thumbnailUrl"
+      },
+      "release": {
+        "type": "string",
+        "title": "From release",
+        "maxLength": 200,
+        "description": "Slug of a release, optional. Shows 'from the album'."
+      }
+    }
+  }
+}
