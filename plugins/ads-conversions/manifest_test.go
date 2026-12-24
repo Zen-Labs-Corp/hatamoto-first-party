@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 type manifest struct {
@@ -117,6 +119,21 @@ func TestManifestRoutesCronAndLimits(t *testing.T) {
 	for k, v := range wantT {
 		if m.Limits.HookTimeouts[k] != v {
 			t.Errorf("hook_timeouts_ms[%s] = %d, want %d", k, m.Limits.HookTimeouts[k], v)
+		}
+	}
+}
+
+func TestSubscribesHaveExports(t *testing.T) {
+	m := loadManifest(t)
+	exports, _ := os.ReadFile("exports_wasip1.go")
+	plugin, _ := os.ReadFile("plugin.go")
+	if !strings.Contains(string(plugin), "guest.OnEvent(") {
+		t.Error("plugin.go never calls guest.OnEvent")
+	}
+	for _, name := range m.Subscribes {
+		want := "//go:wasmexport " + sdk.EventExport(name)
+		if !strings.Contains(string(exports), want) {
+			t.Errorf("exports_wasip1.go lacks %q", want)
 		}
 	}
 }
