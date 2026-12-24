@@ -92,6 +92,7 @@ const (
 	hdrFetchSite = "sec-fetch-site"
 	hdrStripeSig = "stripe-signature"
 	cronMaintain = "maintain"
+	cronRefresh  = "refresh"
 	cronMail     = "mail"
 	cronDaily    = "daily"
 

@@ -39,8 +39,8 @@ func TestMaintainPrunes(t *testing.T) {
 		return `{"rows_affected":200}`, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 26 {
-		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 event queue read, 1 event prune, 1 coupon read, 2 retention statements, 1 limits prune, 1 gift fails prune, 1 recovery prune, 1 import prune, 2 collections statements and 1 feed state read (fresh): full batches go on past any fixed count", len(h.calls))
+	if len(h.calls) != 23 {
+		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 event queue read, 1 event prune, 1 coupon read, 2 retention statements, 1 limits prune, 1 gift fails prune, 1 recovery prune, 1 import prune: full batches go on past any fixed count", len(h.calls))
 	}
 	for _, c := range h.calls[:13] {
 		if c.sql != sqlPruneCarts || len(c.args) != 1 || c.args[0] != stamp(now().Add(-720*time.Hour)) {
@@ -79,8 +79,8 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		return r, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 15 { // two prune batches, one expiry, one event queue read, one event prune, one coupon read, two retention statements, one limits prune, one gift fails prune, one recovery prune, one import prune, two collections statements, one feed state read (fresh)
-		t.Errorf("%d calls, want 15", len(h.calls))
+	if len(h.calls) != 12 { // two prune batches, one expiry, one event queue read, one event prune, one coupon read, two retention statements, one limits prune, one gift fails prune, one recovery prune, one import prune
+		t.Errorf("%d calls, want 12", len(h.calls))
 	}
 }
 
@@ -100,16 +100,16 @@ func TestMaintainFailOpen(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
 	}
 	maintain(maintainBudget) // must not panic or fail
-	if len(h.calls) != 12 {
-		t.Errorf("%d calls after an error, want prune, expiry, events, event prune, coupons, retention, limits, gift fails, recovery, import prune, collections, feed", len(h.calls))
+	if len(h.calls) != 10 {
+		t.Errorf("%d calls after an error, want prune, expiry, events, event prune, coupons, retention, limits, gift fails, recovery, import prune", len(h.calls))
 	}
-	if len(h.logs) != 12 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
+	if len(h.logs) != 10 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
 		t.Errorf("logs = %v", h.logs)
 	}
 	h.answer = func(c call) (string, error) { return "", errors.New("plain") }
 	h.logs = nil
 	maintain(maintainBudget)
-	if len(h.logs) != 12 || !strings.HasSuffix(h.logs[0], ": error") {
+	if len(h.logs) != 10 || !strings.HasSuffix(h.logs[0], ": error") {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
@@ -372,39 +372,29 @@ func freshFeedCell() string {
 	return fmt.Sprintf(`{"build":1,"key":%q,"fresh":true}`, feedSettingsKey(f))
 }
 
-// A stale stored feed is rebuilt by the cron with one walk and one flip; a
-// feed that is off or fresh costs no walk.
-func TestMaintainBuildsStaleFeed(t *testing.T) {
+// maintain leaves the feed and the collection caches to the refresh cron.
+func TestMaintainLeavesFeedAndCollections(t *testing.T) {
 	h, st := feedHostStore(t, feedFixtures())
 	st.build, st.stale, st.key = 4, true, "other"
-	if err := refreshFeed(never); err != nil {
-		t.Fatal(err)
+	stock := st.stock
+	st.stock = func(c call) (string, error) {
+		switch c.sql {
+		case sqlMembersFreshList:
+			return `[]`, nil // the built-in collection has no row
+		case sqlCollectionsAll:
+			return `[]`, nil
+		case sqlRetainOrders:
+			return `{"count":0}`, nil
+		case sqlPruneCarts:
+			return `{"rows_affected":0}`, nil
+		case sqlStockMany:
+			return stock(c)
+		}
+		return `{"count":0,"sessions":[]}`, nil
 	}
-	if h.listCalls != 1 || st.flips != 1 || st.build != 5 || st.stale || st.claimed || st.nparts != 1 {
-		t.Errorf("walks %d, flips %d, build %d, stale %t, claimed %t", h.listCalls, st.flips, st.build, st.stale, st.claimed)
-	}
-	h.listCalls = 0
-	if err := refreshFeed(never); err != nil || h.listCalls != 0 || st.flips != 1 {
-		t.Errorf("a fresh feed was walked: %v, walks %d", err, h.listCalls)
-	}
-	st.stale, st.claimed = true, true
-	if err := refreshFeed(never); err != nil || h.listCalls != 0 {
-		t.Errorf("a lost claim walked: %v", err)
-	}
-	st.claimed = false
-	over := true
-	if err := refreshFeed(func() bool { return over }); err != nil || h.listCalls != 0 || st.claimed {
-		t.Errorf("an over budget run claimed: %v", err)
-	}
-	h.settings = `{"feed_enabled":false}`
-	n := len(h.calls)
-	if err := refreshFeed(never); err != nil || len(h.calls) != n {
-		t.Errorf("a disabled feed made calls: %v", err)
-	}
-	h.settings = "{}"
-	h.list = nil
-	if err := refreshFeed(never); err == nil || st.releases != 1 || st.claimed {
-		t.Errorf("a failed build: err %v, releases %d", err, st.releases)
+	maintain(maintainBudget)
+	if st.flips != 0 || h.listCalls != 0 || h.statements(sqlFeedClaim) != 0 {
+		t.Errorf("maintain built: flips %d, walks %d", st.flips, h.listCalls)
 	}
 }
 

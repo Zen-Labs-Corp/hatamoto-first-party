@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -179,6 +180,55 @@ func TestAdminProductsList(t *testing.T) {
 	h.list = nil
 	if resp, _ := serve(adminRequest("GET", "/admin/products", "owner")); resp.Status != 503 {
 		t.Errorf("list failure = %d", resp.Status)
+	}
+}
+
+// productsHost lists n generated products, 100 a page.
+func productsHost(t *testing.T, n int) *fakeHost {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(n), 100)
+	h.answer = func(call) (string, error) { return "null", nil }
+	return h
+}
+
+// The list is read page by page without the old 20 page cap, and the variant
+// table is read once per page.
+func TestAdminProductsList2500(t *testing.T) {
+	h := productsHost(t, 2500)
+	resp, _ := serve(adminRequest("GET", "/admin/products", "owner"))
+	if resp.Status != 200 {
+		t.Fatalf("status %d %.200s", resp.Status, resp.Body)
+	}
+	var got struct {
+		Products []productListItem `json:"products"`
+	}
+	if err := json.Unmarshal([]byte(resp.Body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Products) != 2500 || h.listCalls != 25 {
+		t.Errorf("%d products, %d list calls", len(got.Products), h.listCalls)
+	}
+	many := 0
+	for _, c := range h.variantCalls {
+		if c.sql == sqlVariantsMany {
+			many++
+		}
+	}
+	if many != 25 {
+		t.Errorf("variant statements = %d, want 25", many)
+	}
+}
+
+// Past the time budget the answer is a 503 with a message, never a partial list.
+func TestAdminProductsListOverBudget503(t *testing.T) {
+	productsHost(t, 2500)
+	clock := now
+	t.Cleanup(func() { now = clock })
+	at := clock()
+	now = func() time.Time { at = at.Add(9 * time.Second); return at }
+	resp, _ := serve(adminRequest("GET", "/admin/products", "owner"))
+	if resp.Status != 503 || !strings.Contains(resp.Body, "took too long") || strings.Contains(resp.Body, `"products"`) {
+		t.Errorf("status %d body %.200s", resp.Status, resp.Body)
 	}
 }
 

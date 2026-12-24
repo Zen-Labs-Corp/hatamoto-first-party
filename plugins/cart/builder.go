@@ -164,7 +164,7 @@ func collectionProducts(slug, sortKey string, limit int, cur string) ([]product,
 		return nil, err
 	}
 	// The host stops builder.data after 450 ms, so the builder never walks the
-	// catalogue: without a usable row this one grid is empty until maintain
+	// catalogue: without a usable row this one grid is empty until refresh
 	// builds it, and the other grids of the page are not affected.
 	members, err := cachedMembers(c)
 	if errors.Is(err, errCollectionPending) {

@@ -17,9 +17,14 @@ type collectionPageHost struct {
 	rows   []collection
 	cached map[string]bool
 	stale  bool // cache rows are stale
-	taken  bool // another request holds the claim of every missing cache
 	fail   bool
 	ver    int // row version of the cached rows; bump it when they change
+	// stocked answers every product as in stock (5 units per key) except the
+	// ids in soldOut; off, the stock answer is empty. stockVer is the stock
+	// version: bump it with every change of the stock answer.
+	stocked  bool
+	soldOut  map[string]bool
+	stockVer int
 }
 
 func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionPageHost {
@@ -86,10 +91,26 @@ func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionP
 			}
 			raw, _ := json.Marshal(map[string]any{"items": members, "ver": fmt.Sprint(h.ver), "fresh": !h.stale})
 			return string(raw), nil
-		case sqlMembersClaim:
-			return fmt.Sprintf(`{"claimed":%v}`, !h.cached[c.args[0].(string)] && !h.taken), nil
+		case sqlStockVersion:
+			return fmt.Sprintf("%q", fmt.Sprint(h.stockVer)), nil
 		case sqlStockMany:
-			return `{}`, nil
+			if !h.stocked {
+				return `{}`, nil
+			}
+			var ids []string
+			if err := jsonInto(c.args[0].(string), &ids); err != nil {
+				return "", err
+			}
+			out := map[string]map[string]int{}
+			for _, id := range ids {
+				n := 5
+				if h.soldOut[id] {
+					n = 0
+				}
+				out[id] = map[string]int{"": n, "a": n, "b": n}
+			}
+			raw, _ := json.Marshal(out)
+			return string(raw), nil
 		}
 		return "null", nil
 	}
@@ -173,13 +194,18 @@ func TestCollectionsPageAllIsBuiltin(t *testing.T) {
 	}
 }
 
-func TestCollectionsPageMissingCacheComputes(t *testing.T) {
+// A collection without a cache row shows the notice: a request never walks.
+func TestCollectionsPageMissingRowNoticeNeverWalks(t *testing.T) {
 	h := newCollectionPageHost(t, 4, summer(true))
-	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
-	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "4 products") {
-		t.Errorf("page:\n%s", html)
+	in := collectionsPageIn("/collections", map[string]string{"c": "summer"})
+	out := runFilter(t, in)
+	if len(out.Blocks) != len(in.Blocks)+1 {
+		t.Fatalf("a page without a cache placed no notice: %+v", out.Blocks)
 	}
-	if h.listCalls != 1 || h.statements(sqlMembersUpsert) != 1 {
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "cannot be shown right now") {
+		t.Errorf("notice missing:\n%s", html)
+	}
+	if h.listCalls != 0 || h.statements(sqlMembersUpsert) != 0 || h.statements(sqlMembersBegin) != 0 {
 		t.Errorf("walks %d, cache writes %d", h.listCalls, h.statements(sqlMembersUpsert))
 	}
 }
@@ -191,24 +217,8 @@ func TestCollectionsPageStaleCacheIsServedNotWalked(t *testing.T) {
 	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "4 products") {
 		t.Errorf("page:\n%s", html)
 	}
-	if h.listCalls != 0 || h.statements(sqlMembersUpsert) != 0 || h.statements(sqlMembersClaim) != 0 {
+	if h.listCalls != 0 || h.statements(sqlMembersUpsert) != 0 {
 		t.Errorf("a view refreshed a stale cache: %d walks, %d writes", h.listCalls, h.statements(sqlMembersUpsert))
-	}
-}
-
-func TestCollectionsPageMissingCacheOtherWalkerShowsNotice(t *testing.T) {
-	h := newCollectionPageHost(t, 4, summer(true))
-	h.taken = true
-	in := collectionsPageIn("/collections", map[string]string{"c": "summer"})
-	out := runFilter(t, in)
-	if len(out.Blocks) != len(in.Blocks)+1 {
-		t.Fatalf("a page without a cache placed no notice: %+v", out.Blocks)
-	}
-	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "cannot be shown right now") {
-		t.Errorf("notice missing:\n%s", html)
-	}
-	if h.listCalls != 0 {
-		t.Errorf("a request without the claim walked: %d", h.listCalls)
 	}
 }
 
@@ -317,6 +327,7 @@ func TestCollectionsPageHostErrorShowsNotice(t *testing.T) {
 func TestCollectionsPageFilters(t *testing.T) {
 	h := newCollectionPageHost(t, 10, summer(true))
 	h.cached["summer"] = true
+	h.stocked = true
 	// Items with variants (even index 1,3,...) cost 14..16: "from"; max 14 EUR keeps the plain ones.
 	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "max": "14", "sort": "price_desc"}))
 	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
@@ -330,13 +341,14 @@ func TestCollectionsPageFilters(t *testing.T) {
 	// avail reads the stock of the members that pass the other filters in one statement.
 	h.calls = nil
 	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1"}))
-	if n := h.statements(sqlStockMany); n != 1 {
+	// One statement for the candidates, one for the shown page.
+	if n := h.statements(sqlStockMany); n != 2 {
 		t.Errorf("stock statements = %d", n)
 	}
 	h.calls = nil
 	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1", "max": "14"}))
-	if ids := stockIDs(t, h); len(ids) != 10 {
-		t.Errorf("max 14 passes all 10 members, stock read for %d", len(ids))
+	if ids := stockIDs(t, h); len(ids) != 20 {
+		t.Errorf("max 14 passes all 10 members, stock read for %d, want 10 candidates and 10 shown", len(ids))
 	}
 	h.calls = nil
 	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1", "min": "15"}))
@@ -453,8 +465,8 @@ func cardsIn(t *testing.T, out sdk.PageContext) int {
 }
 
 // A view of a 1005-member collection moves the member list once per instance,
-// reads stock only for the members that can be shown, and never answers a page
-// without the collection block.
+// reads stock for the shown page once the view is cached, and never answers a
+// page without the collection block.
 func TestCollectionView1005Members(t *testing.T) {
 	h := newCollectionPageHost(t, 1005, summer(true))
 	h.cached["summer"] = true
@@ -484,11 +496,13 @@ func TestCollectionView1005Members(t *testing.T) {
 		t.Errorf("after a row change the list was read %d times, want 2", n)
 	}
 
-	// Stock is read for the members that pass min/max/opt, not for all 1005.
+	// Stock is read for the members that pass min/max/opt once per view, then
+	// for the shown page only.
+	view(map[string]string{"avail": "1", "max": "100"})
 	h.calls = nil
 	view(map[string]string{"avail": "1", "max": "100"})
-	if n := len(stockIDs(t, h)); n != 1005 {
-		t.Errorf("stock ids with every member passing = %d, want 1005", n)
+	if n := len(stockIDs(t, h)); n > collectionPageSize {
+		t.Errorf("stock ids on a repeated view = %d, want at most %d", n, collectionPageSize)
 	}
 	h.calls = nil
 	view(map[string]string{"avail": "1", "max": "10"})
@@ -514,6 +528,131 @@ func TestCollectionView1005Members(t *testing.T) {
 	out := view(map[string]string{})
 	if len(out.Blocks) != 2 || !strings.Contains(renderSection(t, "cart_collection", out.Blocks[1].Content), "cannot be shown right now") {
 		t.Errorf("no copy and a failing read: blocks = %+v", out.Blocks)
+	}
+}
+
+// ruleViewHost serves 1005 members for five rule collections.
+func ruleViewHost(t *testing.T) (*collectionPageHost, []string) {
+	t.Helper()
+	mk := func(i int, slug string, rules ...collectionRule) collection {
+		return collection{ID: int64(i), Slug: slug, Title: slug, Kind: kindRules, Match: matchAll, Rules: rules,
+			EntryIDs: []string{}, Sort: sortNew, Published: true}
+	}
+	h := newCollectionPageHost(t, 1005,
+		mk(1, "everything"),
+		mk(2, "under-50", collectionRule{Field: rulePrice, Max: 5000}),
+		mk(3, "in-stock", collectionRule{Field: ruleInStock}),
+		mk(4, "sale", collectionRule{Field: ruleOnSale}),
+		mk(5, "newest", collectionRule{Field: ruleNewest, Days: 30}))
+	h.stocked = true
+	slugs := []string{"everything", "under-50", "in-stock", "sale", "newest"}
+	for _, s := range slugs {
+		h.cached[s] = true
+	}
+	return h, slugs
+}
+
+// Five collections of 1005 members exceed the member cache (5025 > 5000), but
+// a repeated view comes from the view cache: no member row, no decode.
+func TestRuleViewsServeCachedIDList(t *testing.T) {
+	h, slugs := ruleViewHost(t)
+	render := func() {
+		for _, s := range slugs {
+			if n := cardsIn(t, runFilter(t, collectionsPageIn("/collections", map[string]string{"c": s}))); n == 0 {
+				t.Fatalf("%s shows no cards", s)
+			}
+		}
+	}
+	render()
+	h.calls = nil
+	render()
+	if n := h.statements(sqlMembersRead); n != 0 || h.listCalls != 0 {
+		t.Errorf("second round read %d member rows, %d walks", n, h.listCalls)
+	}
+}
+
+// A stock view of 1005 members costs one stock version and one stock read of
+// at most one page once it is cached.
+func TestInStockViewReadsStockForPageOnly(t *testing.T) {
+	h, _ := ruleViewHost(t)
+	q := map[string]string{"c": "in-stock"}
+	runFilter(t, collectionsPageIn("/collections", q))
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", q))
+	if h.statements(sqlStockVersion) != 1 || h.statements(sqlStockMany) != 1 || len(stockIDs(t, h)) > collectionPageSize {
+		t.Errorf("stock version reads %d, stock reads %d for %d ids", h.statements(sqlStockVersion), h.statements(sqlStockMany), len(stockIDs(t, h)))
+	}
+}
+
+func TestAvailViewReadsStockForPageOnly(t *testing.T) {
+	h, _ := ruleViewHost(t)
+	q := map[string]string{"c": "everything", "avail": "1"}
+	runFilter(t, collectionsPageIn("/collections", q))
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", q))
+	if n := len(stockIDs(t, h)); n == 0 || n > collectionPageSize {
+		t.Errorf("stock read for %d ids, want one page", n)
+	}
+}
+
+// A stock change moves the stock version: the cached list is dropped.
+func TestStockViewFollowsStockChange(t *testing.T) {
+	h, _ := ruleViewHost(t)
+	q := map[string]string{"c": "in-stock", "sort": "manual"}
+	html := func() string {
+		return renderSection(t, "cart_collection", runFilter(t, collectionsPageIn("/collections", q)).Blocks[1].Content)
+	}
+	first := html()
+	if !strings.Contains(first, "1005 products") || !strings.Contains(first, `href="/products/item-1"`) {
+		t.Fatalf("first view:\n%.400s", first)
+	}
+	h.soldOut = map[string]bool{"p001": true}
+	if again := html(); !strings.Contains(again, "1005 products") {
+		t.Fatal("the stock change was seen without a new stock version")
+	}
+	h.stockVer++
+	if after := html(); !strings.Contains(after, "1004 products") || strings.Contains(after, `href="/products/item-1"`) {
+		t.Errorf("after the stock change:\n%.400s", after)
+	}
+}
+
+// The row version, new_stock and the collection's updated_at are in the key.
+func TestRuleViewFollowsRowVersionAndSettings(t *testing.T) {
+	h := newCollectionPageHost(t, 10, summer(true))
+	h.cached["summer"] = true
+	q := map[string]string{"c": "summer"}
+	view := func() { runFilter(t, collectionsPageIn("/collections", q)) }
+	view()
+	h.calls = nil
+	view()
+	if h.statements(sqlMembersRead) != 0 {
+		t.Fatal("an unchanged view read the row")
+	}
+	h.ver++
+	view()
+	if h.statements(sqlMembersRead) != 1 {
+		t.Errorf("row version change: %d row reads", h.statements(sqlMembersRead))
+	}
+	// A cache hit does not decode: drop the member cache and see no read.
+	resetMembersCache()
+	h.calls = nil
+	view()
+	if h.statements(sqlMembersRead) != 0 {
+		t.Error("a view cache hit read the member row")
+	}
+	h.settings = `{"currency":"EUR","new_product_stock":"untracked"}`
+	resetMembersCache()
+	h.calls = nil
+	view()
+	if h.statements(sqlMembersRead) != 1 {
+		t.Errorf("new_stock change: %d row reads", h.statements(sqlMembersRead))
+	}
+	h.calls = nil
+	resetMembersCache()
+	h.rows[0].UpdatedAt = "2027-02-02T00:00:00Z"
+	view()
+	if h.statements(sqlMembersRead) != 1 {
+		t.Errorf("collection updated_at change: %d row reads", h.statements(sqlMembersRead))
 	}
 }
 

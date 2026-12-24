@@ -94,7 +94,7 @@ Every POST route except `/stripe/webhook` refuses a request whose `Sec-Fetch-Sit
 | `POST /pay` | public | cart-checkout | restarts an expired payment |
 | `POST /stripe/webhook` | public | cart-checkout | signed by `stripe-signature` |
 | `POST /withdraw` | public | cart-discovery | |
-| `GET /feed.xml` | public | cart-discovery | free listings feed, published products only, no personal data, switch `feed_enabled` |
+| `GET /feed.xml` | public | cart-discovery | free listings feed, published products only, no personal data, switch `feed_enabled`; served from the stored copy only, 503 before the first copy |
 
 ## 9. Admin `ui` and admin routes
 
@@ -163,6 +163,7 @@ Item fields follow core's builder item shape; see section 21.
 | `maintain` | every `5m` | cart-catalogue | hook `on_cron_maintain`; prunes carts 30 days after the last change; cart-checkout expires holds; cart-discovery anonymises orders past `retention_years` |
 | `mail` | every `5m` | cart-checkout | hook `on_cron_mail`; the mail queue |
 | `daily` | every `1h` | cart-admin | hook `on_cron_daily`; low-stock email at `low_stock_hour` |
+| `refresh` | every `1m` | cart-collections | hook `on_cron_refresh`; builds the stored feed, then the missing or stale collection caches; `maintain` no longer does either |
 
 ## 14. Hooks
 
@@ -175,6 +176,7 @@ Item fields follow core's builder item shape; see section 21.
 | `on_cron_maintain` | section 13 | cart-catalogue | |
 | `on_cron_mail` | section 13 | cart-checkout | |
 | `on_cron_daily` | section 13 | cart-admin | |
+| `on_cron_refresh` | section 13 | cart-collections | |
 | `entity.published` | from 0.2: a product marks the collection caches stale | cart-collections | no permission; returns before any host call for another schema |
 | `entity.updated` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
 | `entity.deleted` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
@@ -517,7 +519,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.2`, the load fixes of 0.3 |
 | `0.3.1` | `sdk` `^0.33`; no new permission, host, header or cookie; migration `015_feed_copy.sql` | 0.3 | contract | load fixes: collection views decode the member list once per instance; the feed is served from a stored copy |
 | `0.3.2` | `sdk` `^0.33`; no new permission, host, header, cookie or migration | 0.3 | contract | fix: the gift card balance page (`/gift-card`) shows its form without the message cookie |
-| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part) | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
+| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part); cron `refresh` every `1m` (`on_cron_refresh`, section 13); `limits` `max_instances` 8 and `memory_pages` 384 | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
 
 | Owner | Releases | Covers |
 |---|---|---|
@@ -555,7 +557,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `order_lines.backordered` | boolean, true when a `continue` line was taken without held units | 0.2 | cart-variants | added by `005_variants.sql` |
 | `006_collections.sql` | `collections`, `collection_members` | 0.2 | cart-collections | |
 | `collections` columns | `id`, `slug`, `title`, `description`, `kind`, `match`, `rules`, `entry_ids`, `sort`, `published`, `created_at`, `updated_at` | 0.2 | cart-collections | `slug` unique, the `c` value, never `all` (the built-in collection of every product is code, not a row); `kind` `rules` or `manual`; `match` `all` or `any`; `rules` jsonb, at most 12; `entry_ids` jsonb for `manual`; `sort` a section 26 `sort` value; `updated_at` is the optimistic concurrency token of the admin save |
-| `collection_members` columns | `slug`, `items`, `stale`, `gen`, `computed_at` | 0.2 | cart-collections | a cache of member summaries per collection slug (`all` included), never the source of truth; `gen` rises with every stale mark so a walk that began before a mark leaves the row stale; `stale` is set when a product, variant or import changes, a row older than 60 minutes counts as stale; a view serves a stale row as it is and `on_cron_maintain` rebuilds it (it also builds the missing ones), a collection page with no row yet is walked by one request at a time (a placeholder row with `computed_at` at the epoch is the claim) within 1.2 s, the others get a short notice that the collection cannot be shown right now; each instance keeps the decoded list of up to 8 collections and checks the row version on each view; the page builder never walks, a grid whose collection has no row is empty until maintain builds it; stock is never cached |
+| `collection_members` columns | `slug`, `items`, `stale`, `gen`, `computed_at` | 0.2 | cart-collections | a cache of member summaries per collection slug (`all` included), never the source of truth; `gen` rises with every stale mark so a walk that began before a mark leaves the row stale; `stale` is set when a product, variant or import changes, a row older than 60 minutes counts as stale; a view serves a stale row as it is and `on_cron_refresh` rebuilds it (it also builds the missing ones); a view never walks the catalogue: a collection with no row shows a short notice that it cannot be shown right now until `on_cron_refresh` builds the row, at most a minute (a placeholder row with `computed_at` at the epoch is no row); each instance keeps the decoded list of up to 8 collections and checks the row version on each view, and up to 32 filtered and sorted id lists keyed by the row version, the collection `updated_at`, the new-product stock setting, the query without the page and, for a stock view, a version of the stock table, so a repeated view reads no member row and stock is read for the shown page only; the page builder never walks, a grid whose collection has no row is empty until refresh builds it; stock is never cached |
 | `collections.rules` elements | `{"field":"term","kind":"category","slug":"knitwear"}`, `{"field":"brand","value":"Acme"}`, `{"field":"price","min":0,"max":8000}`, `{"field":"on_sale"}`, `{"field":"in_stock"}`, `{"field":"newest","days":30}` | 0.2 | cart-collections | `price` in minor units, `max` 0 is no upper limit; `days` 1 to 365 |
 | `007_discounts.sql` | `discounts`, `discount_uses`, `orders.discount_id`, `orders.discount_code`, `orders.discount_total`, `orders.checkout_email`, `orders.coupon_state`, `order_lines.discount`, `carts.discount_code` | 0.2 | cart-discounts | also creates `discounts.access_level` and `discounts.access_tiers`, empty until 0.4 |
 | `discounts` columns | `id`, `code`, `title`, `type`, `value`, `scope`, `scope_ids`, `min_spend`, `min_qty`, `starts_at`, `ends_at`, `max_uses`, `uses`, `once_per_email`, `active`, `access_level`, `access_tiers`, `created_at`, `updated_at` | 0.2 | cart-discounts | `code` unique case-folded, NULL is an automatic offer; `uses` counts held and paid uses and is the race guard of the hold statement; `type` `percent` (basis points), `fixed` (minor units) or `free_shipping`; `scope` `order`, `products` (entry ids) or `collections` (collection ids); `free_shipping` takes scope `order`; `updated_at` is the optimistic concurrency token of the admin save |
@@ -615,7 +617,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `import_items` columns | `slug`, `import_id`, `source`, `batch`, `position`, `name`, `entry`, `options`, `variants`, `state`, `product_id`, `created_at`, `queued_at`, `applied_at` | 0.3 | cart-reports-import | a checked product import waiting for its entry (`state` staged, queued when its batch is offered to a run for a slug that names no product, applied after a changeset publish, dropped when the slug already named a product or, after a changeset publish that applied an item of its batch, still named none; a queued item otherwise expires after 7 days); deleted by `maintain` 30 days after `created_at` |
 | `refunds.created_at` | timestamptz | 0.3 | cart-reports-import | backfilled from `order_events`, approximate for older orders with several refunds; new rows take the database time |
 | `015_feed_copy.sql` | `feed_state`, `feed_parts` | 0.3 | cart-discovery | cart 0.3.1 |
-| `feed_state` columns | `id`, `build`, `head`, `parts`, `settings_key`, `built_at`, `stale`, `gen`, `claimed_at` | 0.3 | cart-discovery | a single row with `id` 1, the stored copy of the public feed, never the source of truth; one builder at a time through `claimed_at`, a claim older than 30 seconds is taken over; `stale` is set with the collection stale mark and `gen` rises with it, so a build that began before a mark leaves the copy stale; a copy older than 60 minutes or built under other feed settings is rebuilt; `build` 0 means no copy yet and `head` is empty when there is no site address |
+| `feed_state` columns | `id`, `build`, `head`, `parts`, `settings_key`, `built_at`, `stale`, `gen`, `claimed_at` | 0.3 | cart-discovery | a single row with `id` 1, the stored copy of the public feed, never the source of truth; a request never builds it, `on_cron_refresh` does, one builder at a time through `claimed_at` (a claim older than 30 seconds is taken over); a request with no usable copy answers 503 with `no-store` and `Retry-After: 60` (core does not pass that header yet) and a stale copy is served as it is; `stale` is set with the collection stale mark and `gen` rises with it, so a build that began before a mark leaves the copy stale; a copy older than 60 minutes or built under other feed settings is rebuilt, and the one built under other settings is not served; `build` 0 means no copy yet and `head` is empty when there is no site address |
 | `feed_parts` columns | `build`, `n`, `body` | 0.3 | cart-discovery | the items of one build in order, at most 128 KiB per part, cut at item boundaries; the parts of older builds are deleted at the next build |
 | `016_events.sql` | `event_queue`, `review_requests`, `review_tokens`, `orders.review_consent_at`, `orders.news_consent_at` | 0.4 | cart-events | |
 | `event_queue` columns | `id`, `name`, `order_id`, `ref_id`, `key`, `created_at`, `emitted_at` | 0.4 | cart-events | the outbox of the three events, no personal data; `ref_id` is 1 for `cart.purchase`, the fulfilment id for `cart.shipped` and the refund id for `cart.refunded`; `key` is `<name>-<order id>-<ref_id>` and unique; `emitted_at` is NULL until the host took the event; deleted 7 days after `emitted_at` |
@@ -700,13 +702,13 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
-| `GET /admin/products` | owner+editor | 0.2 | cart-variants | Products tab list |
+| `GET /admin/products` | owner+editor | 0.2 | cart-variants | Products tab list; every product, read one page at a time, 503 with a message over 10000 products or 8 s |
 | `GET /admin/products/{id}` | owner+editor | 0.2 | cart-variants | options, variants, stock history |
 | `POST /admin/products/{id}` | owner | 0.2 | cart-variants | options |
 | `POST /admin/products/{id}/variants` | owner | 0.2 | cart-variants | variant grid |
 | `POST /admin/products/import` | owner | 0.3 | cart-reports-import | product CSV; `dry=1` lists the changes without writing |
 | `GET /admin/collections` | owner+editor | 0.2 | cart-collections | |
-| `POST /admin/collections` | owner | 0.2 | cart-collections | create, edit, delete |
+| `POST /admin/collections` | owner | 0.2 | cart-collections | create, edit, delete; the save answers `count: null` and builds no cache, the count appears once `refresh` has built it |
 | `GET /admin/discounts` | owner | 0.2 | cart-discounts | |
 | `POST /admin/discounts` | owner | 0.2 | cart-discounts | |
 | `GET /admin/tax` | owner | 0.2 | cart-shipping-tax | |

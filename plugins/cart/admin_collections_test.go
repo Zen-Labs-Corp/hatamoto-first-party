@@ -99,7 +99,7 @@ func TestAdminCollectionsSaveCreate(t *testing.T) {
 	}
 	var got map[string]any
 	_ = json.Unmarshal([]byte(resp.Body), &got)
-	if got["id"] != float64(7) || got["count"] != float64(4) || got["updated_at"] == "" {
+	if got["id"] != float64(7) || got["count"] != nil || got["updated_at"] == "" {
 		t.Errorf("answer = %v", got)
 	}
 	var ins call
@@ -111,8 +111,8 @@ func TestAdminCollectionsSaveCreate(t *testing.T) {
 	if ins.args[0] != "gifts" || ins.args[4] != "any" || ins.args[5] != `[{"field":"price"}]` || ins.args[6] != `[]` {
 		t.Errorf("insert args = %v", ins.args)
 	}
-	if n, slugs := upserts(h); n != 1 || slugs[0] != "gifts" {
-		t.Errorf("cache writes = %d %v", n, slugs)
+	if n, _ := upserts(h); n != 0 || h.listCalls != 0 {
+		t.Errorf("the save built the cache: %d writes, %d list calls", n, h.listCalls)
 	}
 }
 
@@ -131,6 +131,43 @@ func TestAdminCollectionsSaveUpdates(t *testing.T) {
 	}
 	if statementsRun(h, sqlCollectionUpdate) != 1 {
 		t.Errorf("update not run")
+	}
+	if !countIsNull(t, resp) || h.listCalls != 0 {
+		t.Errorf("answer = %s, list calls %d", resp.Body, h.listCalls)
+	}
+}
+
+// countIsNull reports whether the save answer carries the key count as null.
+func countIsNull(t *testing.T, resp sdk.HTTPResponse) bool {
+	t.Helper()
+	var got map[string]any
+	if err := json.Unmarshal([]byte(resp.Body), &got); err != nil {
+		t.Fatal(err)
+	}
+	v, ok := got["count"]
+	return ok && v == nil
+}
+
+// Saving a collection does not read the catalogue, whatever its size: the
+// refresh cron builds the cache.
+func TestAdminCollectionsSave1005DoesNotWalk(t *testing.T) {
+	h := collectionsHost(t, `{"id":7,"full":false}`, `{"done":true,"dup":false}`)
+	h.list = pagedList(productFixtures(1005), 100)
+	c := newRulesCollection()
+	for _, was := range []string{"", "2027-01-01T10:00:00+00:00"} {
+		if was != "" {
+			c["id"] = 3
+		}
+		resp, err := collectionsPostAs("owner", saveBody(c, was))
+		if err != nil || resp.Status != 200 {
+			t.Fatalf("save = %d %v %s", resp.Status, err, resp.Body)
+		}
+		if !countIsNull(t, resp) {
+			t.Errorf("answer = %s", resp.Body)
+		}
+	}
+	if h.listCalls != 0 || statementsRun(h, sqlMembersUpsert) != 0 || statementsRun(h, sqlMembersBegin) != 0 {
+		t.Errorf("a save walked: %d list calls", h.listCalls)
 	}
 }
 
@@ -324,9 +361,9 @@ func TestPGAdminCollectionsWrites(t *testing.T) {
 	var made struct {
 		ID        int64  `json:"id"`
 		UpdatedAt string `json:"updated_at"`
-		Count     int    `json:"count"`
+		Count     *int   `json:"count"`
 	}
-	if resp.Status != 200 || json.Unmarshal([]byte(resp.Body), &made) != nil || made.ID == 0 || made.Count != 3 {
+	if resp.Status != 200 || json.Unmarshal([]byte(resp.Body), &made) != nil || made.ID == 0 || made.Count != nil {
 		t.Fatalf("create = %d %s", resp.Status, resp.Body)
 	}
 	if resp = body(newRulesCollection(), ""); resp.Status != 409 {
@@ -342,7 +379,7 @@ func TestPGAdminCollectionsWrites(t *testing.T) {
 		} `json:"collections"`
 	}
 	if err := json.Unmarshal([]byte(list.Body), &got); err != nil || len(got.Collections) != 2 ||
-		got.Collections[1].Count == nil || *got.Collections[1].Count != 3 {
+		got.Collections[1].Count != nil {
 		t.Fatalf("list = %s %v", list.Body, err)
 	}
 
@@ -359,8 +396,14 @@ func TestPGAdminCollectionsWrites(t *testing.T) {
 	if _, ok, _ := readMembers("gifts"); ok {
 		t.Errorf("cache row of the old slug is still there")
 	}
+	if _, ok, _ := readMembers("presents"); ok {
+		t.Errorf("the save built a cache row")
+	}
+	if err := refreshStale(never); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, _ := readMembers("presents"); !ok {
-		t.Errorf("no cache row for the new slug")
+		t.Errorf("the refresh built no cache row for the new slug")
 	}
 	// The old was is stale now.
 	if resp = body(c, got.Collections[1].UpdatedAt); resp.Status != 409 || !strings.Contains(resp.Body, `"changed"`) {

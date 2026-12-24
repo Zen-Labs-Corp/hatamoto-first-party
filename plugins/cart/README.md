@@ -46,7 +46,7 @@ Requires a Hatamoto core with SDK 0.35 (the manifest asks for `^0.35`). An older
 
 ## Free listings feed
 
-`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. The feed is served from a stored copy, rebuilt after a product, variant or import change or a settings change and at least hourly, with one build at a time. The plugin still sends `Cache-Control: public, max-age=3600`, but core makes it private for this plugin's routes, so the stored copy is what keeps it cheap. It sets no cookies and holds no personal data.
+`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. The feed is served from a stored copy, rebuilt in the background within a minute of a product, variant, import or settings change and at least hourly. A request always gets the stored copy, also while it is out of date; before the first copy exists the feed answers 503. The plugin still sends `Cache-Control: public, max-age=3600`, but core makes it private for this plugin's routes, so the stored copy is what keeps it cheap. It sets no cookies and holds no personal data.
 
 ## Withdrawal
 

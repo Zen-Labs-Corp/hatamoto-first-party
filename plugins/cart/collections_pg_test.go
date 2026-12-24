@@ -122,14 +122,11 @@ func TestPGMembersContainingSkipsNonMatchesOfAnyStock(t *testing.T) {
 	}
 }
 
-func TestPGMembersClaimIsSingleFlight(t *testing.T) {
+func TestPGMembersPlaceholderIsNoRow(t *testing.T) {
 	openPG(t)
-	var res struct {
-		Claimed bool `json:"claimed"`
-	}
-	for i, want := range []bool{true, false, false} {
-		if err := dbJSON(sqlMembersClaim, &res, "knit"); err != nil || res.Claimed != want {
-			t.Fatalf("claim %d = %v %v, want %v", i, res.Claimed, err, want)
+	for range 2 {
+		if err := dbJSON(sqlMembersBegin, &map[string]int64{}, `["knit"]`); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if _, _, ok, err := readMembersRaw("knit"); err != nil || ok {
@@ -262,7 +259,7 @@ func TestMembersVersionPG(t *testing.T) {
 		}
 		return v
 	}
-	if err := dbJSON(sqlMembersClaim, &struct{}{}, "knit"); err != nil {
+	if err := dbJSON(sqlMembersBegin, &map[string]int64{}, `["knit"]`); err != nil {
 		t.Fatal(err)
 	}
 	if v := version(); v != nil {
@@ -287,5 +284,35 @@ func TestMembersVersionPG(t *testing.T) {
 	}
 	if third := version(); third == nil || *third == *second {
 		t.Fatalf("a stale mark kept version %v", third)
+	}
+}
+
+func TestStockVersionPG(t *testing.T) {
+	e := openPG(t)
+	version := func() string {
+		t.Helper()
+		v, err := stockVersion()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	empty := version()
+	if version() != empty {
+		t.Fatal("no write changed the version")
+	}
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at) VALUES ('pv', '', 5, 0, now())`)
+	inserted := version()
+	if inserted == empty {
+		t.Fatal("an insert kept the version")
+	}
+	seed(t, e, `UPDATE stock SET reserved = reserved + 1`)
+	reserved := version()
+	if reserved == inserted {
+		t.Fatal("a reservation kept the version")
+	}
+	seed(t, e, `UPDATE stock SET tracked = false`)
+	if version() == reserved {
+		t.Fatal("a tracked flip kept the version")
 	}
 }

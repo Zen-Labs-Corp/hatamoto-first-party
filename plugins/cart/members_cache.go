@@ -80,3 +80,13 @@ func resetMembersCache() {
 	defer membersCache.Unlock()
 	membersCache.m, membersCache.tick = nil, 0
 }
+
+// dropInstanceCaches empties the per-instance caches (members and views)
+// before a large read and reports whether anything was held.
+func dropInstanceCaches() bool {
+	membersCache.Lock()
+	had := len(membersCache.m) > 0
+	membersCache.m, membersCache.tick = nil, 0
+	membersCache.Unlock()
+	return resetViewCache() || had
+}

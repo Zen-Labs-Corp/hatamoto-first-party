@@ -116,6 +116,7 @@ func releaseFeed() {
 // is missing (a build replaced it) is an error, never a short feed.
 func readFeedBody(c feedCopy) (string, error) {
 	var b strings.Builder
+	b.Grow(len(c.Head) + c.Parts*feedPartBytes + len(feedTail))
 	b.WriteString(c.Head)
 	for n := 0; n < c.Parts; n++ {
 		var part *string

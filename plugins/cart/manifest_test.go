@@ -209,11 +209,11 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("route %d = %+v, want owner-only GET %s", 58+i, r, p)
 		}
 	}
-	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
+	if len(m.Cron) != 4 || m.Cron[3].Name != "refresh" || m.Cron[3].Every != "1m" || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
 		t.Errorf("cron = %v", m.Cron)
 	}
-	for _, hook := range []string{"on_cron_mail", "on_cron_daily"} {
+	for _, hook := range []string{"on_cron_mail", "on_cron_daily", "on_cron_refresh"} {
 		if m.Limits.HookTimeoutsMS[hook] != 10000 {
 			t.Errorf("%s timeout = %d", hook, m.Limits.HookTimeoutsMS[hook])
 		}
@@ -295,7 +295,7 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain", "on_entity_deleted", "on_entity_published", "on_entity_updated", "on_import_completed", "on_run_step"}; !slices.Equal(got, want) {
+	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain", "on_cron_refresh", "on_entity_deleted", "on_entity_published", "on_entity_updated", "on_import_completed", "on_run_step"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
 	}
 	for _, fn := range m.Funcs {
@@ -352,5 +352,25 @@ func TestManifestRunsImport(t *testing.T) {
 	}
 	if want := []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data", "media.read", "media.private"}; !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v", perms)
+	}
+}
+
+// TestManifestLimits pins the instance pool and the guest memory cap, which the
+// wasip1 build also uses for the Go memory limit.
+func TestManifestLimits(t *testing.T) {
+	for _, path := range []string{"plugin.json", fixturePath} {
+		m := loadManifest(t, path)
+		if m.Limits.MemoryPages != 384 {
+			t.Errorf("%s memory_pages = %d, want 384", path, m.Limits.MemoryPages)
+		}
+		if m.Limits.MemoryPages != guestMemoryPages {
+			t.Errorf("%s memory_pages = %d, want guestMemoryPages (%d)", path, m.Limits.MemoryPages, guestMemoryPages)
+		}
+		if m.Limits.MaxInstances != 8 {
+			t.Errorf("%s max_instances = %d, want 8", path, m.Limits.MaxInstances)
+		}
+		if m.Limits.MemoryPages < 64 || m.Limits.MemoryPages > 1024 || m.Limits.MaxInstances < 1 || m.Limits.MaxInstances > 16 {
+			t.Errorf("%s limits outside the host ranges: %+v", path, m.Limits)
+		}
 	}
 }

@@ -95,37 +95,53 @@ func listAllProducts() ([]listedProduct, error) {
 			return nil, err
 		}
 		for _, e := range res.Items {
-			if (e.SchemaSlug != "" && e.SchemaSlug != schemaProduct) || !validProductID(e.ID) {
-				continue
+			if lp, ok := listedFrom(e); ok {
+				out = append(out, lp)
 			}
-			out = append(out, listedProduct{
-				ID: e.ID, Name: e.Name, Status: e.Status,
-				WeightG:  attrWeight(e.Attributes[kWeight]),
-				SKU:      cutRunes(strings.TrimSpace(attrString(e.Attributes["sku"])), maxSKU),
-				Variants: looseVariants(e.Attributes[kVariants]),
-				Extra:    variantExtras(e.Attributes[kVariants]),
-				Rules:    cartmath.ParseRules(e.Attributes[kStep], e.Attributes[kMin], e.Attributes[kMaxPerOrder]),
-			})
 		}
 		if res.NextCursor == "" {
 			break
 		}
 		cursor = res.NextCursor
 	}
-	// Plugin rows override the entry variants, read once per chunk of products.
-	ps := make([]product, len(out))
-	for i, lp := range out {
+	if err := withTableVariants(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// listedFrom reads one product entry; ok is false for another schema or an id
+// the plugin does not accept.
+func listedFrom(e entry) (listedProduct, bool) {
+	if (e.SchemaSlug != "" && e.SchemaSlug != schemaProduct) || !validProductID(e.ID) {
+		return listedProduct{}, false
+	}
+	return listedProduct{
+		ID: e.ID, Name: e.Name, Status: e.Status,
+		WeightG:  attrWeight(e.Attributes[kWeight]),
+		SKU:      cutRunes(strings.TrimSpace(attrString(e.Attributes["sku"])), maxSKU),
+		Variants: looseVariants(e.Attributes[kVariants]),
+		Extra:    variantExtras(e.Attributes[kVariants]),
+		Rules:    cartmath.ParseRules(e.Attributes[kStep], e.Attributes[kMin], e.Attributes[kMaxPerOrder]),
+	}, true
+}
+
+// withTableVariants lets the plugin's variant rows override the entry
+// variants of products, read once per chunk of products.
+func withTableVariants(products []listedProduct) error {
+	ps := make([]product, len(products))
+	for i, lp := range products {
 		ps[i] = product{ID: lp.ID, Variants: lp.Variants}
 	}
 	if err := variantsForMany(ps); err != nil {
-		return nil, err
+		return err
 	}
 	for i, p := range ps {
 		if p.Table {
-			out[i].Variants, out[i].Extra, out[i].Table = p.Variants, p.VarExtra, true
+			products[i].Variants, products[i].Extra, products[i].Table = p.Variants, p.VarExtra, true
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // looseVariants reads the key and label of each variant and ignores its

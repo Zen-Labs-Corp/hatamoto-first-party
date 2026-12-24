@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -24,22 +25,64 @@ type productListItem struct {
 	Options  []string `json:"options"`
 }
 
+const (
+	// productsListBudget keeps GET /admin/products inside the 10 s http_handle timeout.
+	productsListBudget = 8 * time.Second
+	// productsListMax keeps the answer far under max_output_bytes (about 150
+	// bytes a product).
+	productsListMax = 10000
+)
+
 // serveProducts answers GET /admin/products: every product entry with its
-// variant count and, for a product on the variant table, its option names.
+// variant count and, for a product on the variant table, its option names. It
+// reads one page at a time and keeps only the small list items; past the time
+// budget or the item cap it answers 503 with a message, never a partial list.
 func serveProducts(sdk.HTTPRequest) sdk.HTTPResponse {
-	products, err := listAllProducts()
-	if err != nil {
-		logStep("products list", err)
-		return failReply(503, "The product list could not be read; try again.")
-	}
-	names, err := optionNames(products)
-	if err != nil {
-		return unavailable()
-	}
-	out := make([]productListItem, 0, len(products))
-	for _, p := range products {
-		out = append(out, productListItem{ID: p.ID, Name: p.Name, Status: p.Status, Variants: len(p.Variants),
-			Table: p.Table, Options: names[p.ID]})
+	deadline := now().Add(productsListBudget)
+	out := []productListItem{}
+	cursor := ""
+	for {
+		args := map[string]any{"schema_slug": schemaProduct, "limit": listPageSize}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		var res struct {
+			Items      []entry `json:"items"`
+			NextCursor string  `json:"next_cursor"`
+		}
+		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			logStep("products list", err)
+			return failReply(503, "The product list could not be read; try again.")
+		}
+		page := make([]listedProduct, 0, len(res.Items))
+		for _, e := range res.Items {
+			if lp, ok := listedFrom(e); ok {
+				page = append(page, lp)
+			}
+		}
+		if err := withTableVariants(page); err != nil {
+			logStep("products list", err)
+			return failReply(503, "The product list could not be read; try again.")
+		}
+		names, err := optionNames(page)
+		if err != nil {
+			logStep("products list", err)
+			return failReply(503, "The product list could not be read; try again.")
+		}
+		for _, p := range page {
+			out = append(out, productListItem{ID: p.ID, Name: p.Name, Status: p.Status, Variants: len(p.Variants),
+				Table: p.Table, Options: names[p.ID]})
+		}
+		if len(out) > productsListMax {
+			return failReply(503, "The shop has more than 10000 products; this list cannot show them all.")
+		}
+		if res.NextCursor == "" {
+			break
+		}
+		if !now().Before(deadline) {
+			return failReply(503, "The product list took too long to read; try again.")
+		}
+		cursor = res.NextCursor
 	}
 	return jsonReply(200, map[string]any{"ok": true, "products": out})
 }

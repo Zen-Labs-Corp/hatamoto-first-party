@@ -251,52 +251,102 @@ func collectionListPage(p sdk.PageContext) sdk.PageContext {
 	return placeBlock(p, secCollection, collectionListContent(cards))
 }
 
-// collectionBlock places one collection: members from the cache (served stale;
-// a missing one is built by one request at a time, the others get the
-// notice), filter, sort and page in memory, stock read once, then only the
-// shown products are read. A host error places the notice, never nothing.
+// collectionBlock places one collection. The filtered, sorted id list of the
+// view is cached per instance (see view_cache.go): a repeated view reads no
+// member row and runs no filter or sort, and stock is read for the shown page
+// only. The members come from the cache row, served stale; a collection with
+// no row shows the notice until the refresh cron builds it, a request never
+// walks the catalogue. A host error places the notice, never nothing.
 func collectionBlock(p sdk.PageContext, c collection) sdk.PageContext {
 	s, err := readSettings()
 	if err != nil {
 		return collectionUnavailable(p, c)
 	}
-	members, err := membersFor(c, s.Currency)
+	v := parseCollectionQuery(p.Query, c, s.Currency)
+	e, err := viewOf(c, v, s)
 	if err != nil {
 		return collectionUnavailable(p, c)
 	}
-	v := parseCollectionQuery(p.Query, c, s.Currency)
-	// Stock is live. A stock rule needs it for every member; avail only for the
-	// members that pass the other filters; else only the shown ones are read.
+	ids, total, pages := pageOf(e.IDs, v.Page)
+	v.Page = min(max(v.Page, 1), pages)
+	shown, err := shownProducts(ids, s.Currency)
+	if err != nil {
+		return collectionUnavailable(p, c)
+	}
+	stock, err := stockFor(ids)
+	if err != nil {
+		return collectionUnavailable(p, c)
+	}
+	cards := make([]productCard, len(shown))
+	for i, pr := range shown {
+		cards[i] = cardFor(pr, stockState(pr, stock[pr.ID], s.NewStock, s.LowStock), s.Currency)
+	}
+	groups := optGroupsFrom(e.Values, shown)
+	return placeBlock(p, secCollection, collectionContent(c, v, groups, cards, total, pages, s.Currency))
+}
+
+// viewOf returns the filtered, sorted ids of the view v of c: from the view
+// cache when the member row, the stock (for a stock view), the settings and
+// the collection are as they were, else computed and stored. A collection
+// with no row is errCollectionPending.
+func viewOf(c collection, v collectionView, s settings) (viewEntry, error) {
+	ver, err := membersVersion(c.Slug)
+	if err != nil {
+		// No version: serve a held copy of the members, computed and not cached.
+		members, err := cachedMembers(c)
+		if err != nil {
+			return viewEntry{}, err
+		}
+		return computeView(c, v, s, members)
+	}
+	if ver == nil {
+		return viewEntry{}, errCollectionPending
+	}
+	k := viewKey{Slug: c.Slug, Ver: *ver, Updated: c.UpdatedAt, NewStock: s.NewStock, Query: viewQueryKey(v)}
+	if hasStockRule(c) || v.Avail {
+		// Read before any stock: a change in between only costs a recompute.
+		if k.StockVer, err = stockVersion(); err != nil {
+			return viewEntry{}, err
+		}
+	}
+	if e, ok := cachedView(k); ok {
+		return e, nil
+	}
+	members, rowVer, ok, err := membersAt(c.Slug, *ver)
+	if err != nil {
+		return viewEntry{}, err
+	}
+	if !ok {
+		return viewEntry{}, errCollectionPending
+	}
+	e, err := computeView(c, v, s, members)
+	if err != nil {
+		return viewEntry{}, err
+	}
+	k.Ver = rowVer
+	storeView(k, e)
+	return e, nil
+}
+
+// computeView filters and sorts members for the view v. Stock is live: a
+// stock rule needs it for every member, avail only for the members that pass
+// the other filters.
+func computeView(c collection, v collectionView, s settings, members []memberSummary) (viewEntry, error) {
 	var stock map[string]map[string]int
+	var err error
 	if hasStockRule(c) {
 		if stock, err = stockFor(memberIDs(members)); err != nil {
-			return collectionUnavailable(p, c)
+			return viewEntry{}, err
 		}
 		members = slices.DeleteFunc(slices.Clone(members), func(m memberSummary) bool {
 			return !liveMember(c, m, stock[m.ID], s.NewStock)
 		})
 	} else if v.Avail {
 		if stock, err = stockFor(memberIDs(preFilter(members, v))); err != nil {
-			return collectionUnavailable(p, c)
+			return viewEntry{}, err
 		}
 	}
-	page, total, pages := applyView(members, v, stock, s.NewStock)
-	v.Page = min(max(v.Page, 1), pages)
-	shown, err := shownProducts(memberIDs(page), s.Currency)
-	if err != nil {
-		return collectionUnavailable(p, c)
-	}
-	if stock == nil {
-		if stock, err = stockFor(memberIDs(page)); err != nil {
-			return collectionUnavailable(p, c)
-		}
-	}
-	cards := make([]productCard, len(shown))
-	for i, pr := range shown {
-		cards[i] = cardFor(pr, stockState(pr, stock[pr.ID], s.NewStock, s.LowStock), s.Currency)
-	}
-	groups := optGroups(members, shown)
-	return placeBlock(p, secCollection, collectionContent(c, v, groups, cards, total, pages, s.Currency))
+	return viewEntry{IDs: memberIDs(filterSort(members, v, stock, s.NewStock)), Values: optValues(members)}, nil
 }
 
 // collectionUnavailable places the collection block with a short notice
@@ -352,20 +402,28 @@ func cardFor(pr product, lvl stockLevel, cur string) productCard {
 	return card
 }
 
-// optGroups lists the option values of the members by position. The label is
-// the option name of a shown product, else "Option N".
-func optGroups(members []memberSummary, shown []product) []optGroup {
-	var groups []optGroup
-	for pos := 1; pos <= 3; pos++ {
-		var values []string
+// optValues lists the option values of the members by position, at most
+// maxOptValues each.
+func optValues(members []memberSummary) [3][]string {
+	var out [3][]string
+	for pos := range out {
 		for _, m := range members {
-			for _, v := range m.Opts[pos-1] {
-				if len(values) < maxOptValues && !slices.Contains(values, v) {
-					values = append(values, v)
+			for _, v := range m.Opts[pos] {
+				if len(out[pos]) < maxOptValues && !slices.Contains(out[pos], v) {
+					out[pos] = append(out[pos], v)
 				}
 			}
 		}
-		if len(values) == 0 {
+	}
+	return out
+}
+
+// optGroupsFrom labels the option values by position. The label is the option
+// name of a shown product, else "Option N".
+func optGroupsFrom(values [3][]string, shown []product) []optGroup {
+	var groups []optGroup
+	for pos := 1; pos <= 3; pos++ {
+		if len(values[pos-1]) == 0 {
 			continue
 		}
 		label := "Option " + strconv.Itoa(pos)
@@ -375,7 +433,7 @@ func optGroups(members []memberSummary, shown []product) []optGroup {
 				break
 			}
 		}
-		groups = append(groups, optGroup{Pos: pos, Label: label, Values: values})
+		groups = append(groups, optGroup{Pos: pos, Label: label, Values: values[pos-1]})
 	}
 	return groups
 }

@@ -11,18 +11,14 @@ import (
 
 const membersMaxAge = 60 * time.Minute
 
-// viewWalkBudget is how long a public view may walk the catalogue: well under
-// the 2000 ms of render.page, whose breaker /cart and /checkout share.
-const viewWalkBudget = 1200 * time.Millisecond
-
-// errCollectionPending is the answer for a collection with no cache yet while
-// another request (or the maintain cron) is building it, or a walk gave up.
+// errCollectionPending is the answer for a collection with no cache yet: the
+// refresh cron builds it, a request never does.
 var errCollectionPending = errors.New("collection members are not cached yet")
 
 // errWalkBudget ends a walk that ran past its time budget; nothing is written.
 var errWalkBudget = errors.New("collection walk over budget")
 
-// pendingAt is the computed_at of a placeholder row: the claim of the walk
+// pendingAt is the computed_at of a placeholder row: the mark of the walk
 // that builds the first cache of a collection.
 const pendingAt = "1970-01-01T00:00:00Z"
 
@@ -39,7 +35,7 @@ const sqlCollectionsAll = `SELECT COALESCE(jsonb_agg(` + collectionColumns + ` O
 
 // sqlMembersRead reads the cache row of slug $1: null without a row, else the
 // items and whether the row is fresh (not stale, computed after $2). A
-// placeholder (see sqlMembersClaim) is no row.
+// placeholder (see sqlMembersBegin) is no row.
 const sqlMembersRead = `SELECT COALESCE((SELECT jsonb_build_object('items', m.items, 'ver', m.xmin::text, 'fresh', NOT m.stale AND m.computed_at > $2::timestamptz)
   FROM collection_members m WHERE m.slug = $1 AND m.computed_at > '` + pendingAt + `'::timestamptz), 'null'::jsonb)`
 
@@ -47,14 +43,6 @@ const sqlMembersRead = `SELECT COALESCE((SELECT jsonb_build_object('items', m.it
 // without a row (a placeholder is no row), else the xmin text. Any UPDATE of
 // the row changes it, so an equal version means the same items.
 const sqlMembersVersion = `SELECT COALESCE((SELECT to_jsonb(m.xmin::text) FROM collection_members m WHERE m.slug = $1 AND m.computed_at > '` + pendingAt + `'::timestamptz), 'null'::jsonb)`
-
-// sqlMembersClaim takes the right to build the first cache of slug $1: it
-// inserts a stale, empty placeholder row, and only one caller can. {claimed}
-// is false when a row exists, a placeholder of a walk that is running (or died;
-// the maintain cron then rebuilds it) included.
-const sqlMembersClaim = `WITH i AS (INSERT INTO collection_members (slug, items, stale, computed_at)
-  VALUES ($1, '[]'::jsonb, true, '` + pendingAt + `'::timestamptz) ON CONFLICT (slug) DO NOTHING RETURNING slug)
-SELECT jsonb_build_object('claimed', EXISTS (SELECT 1 FROM i))`
 
 // sqlMembersBegin readies the walk of the slugs in $1 (a JSON array): it adds
 // a placeholder row for each without one, so a stale mark during the walk has
@@ -146,32 +134,52 @@ func readCollections(publishedOnly bool) ([]collection, error) {
 	return append([]collection{builtinAll()}, rows...), nil
 }
 
+// membersVersion reads the row version of the cache row of slug: nil without
+// a row.
+func membersVersion(slug string) (*string, error) {
+	var ver *string
+	err := dbJSON(sqlMembersVersion, &ver, slug)
+	return ver, err
+}
+
+// membersAt returns the members of slug whose row is at version ver, from the
+// instance cache or else from the row, and the version of the items returned
+// (the row's own, which may be newer than ver). ok is false without a row. If
+// the read fails while a copy is held, the copy is served and the failure
+// logged. The returned slice is shared and READ-ONLY.
+func membersAt(slug, ver string) (items []memberSummary, rowVer string, ok bool, err error) {
+	cached, have := cachedVersion(slug)
+	if have && cached.ver == ver {
+		return cached.items, ver, true, nil
+	}
+	row, err := readMembersRow(slug)
+	if err != nil {
+		items, ok, err := staleCopy(cached, have, err)
+		return items, cached.ver, ok, err
+	}
+	if row == nil {
+		return nil, "", false, nil
+	}
+	storeMembers(slug, row.Ver, row.Items)
+	return row.Items, row.Ver, true, nil
+}
+
 // readMembers reads the members of slug; ok is false without a row. The
 // decoded list is kept per instance and checked against the row version on
 // each call, so an unchanged row costs one small statement. If a read fails
 // while a copy is held, the copy is served and the failure logged. The
 // returned slice is shared and READ-ONLY: clone it before sorting or filtering.
 func readMembers(slug string) (items []memberSummary, ok bool, err error) {
-	cached, have := cachedVersion(slug)
-	var ver *string
-	if err := dbJSON(sqlMembersVersion, &ver, slug); err != nil {
+	ver, err := membersVersion(slug)
+	if err != nil {
+		cached, have := cachedVersion(slug)
 		return staleCopy(cached, have, err)
 	}
 	if ver == nil {
 		return nil, false, nil
 	}
-	if have && cached.ver == *ver {
-		return cached.items, true, nil
-	}
-	row, err := readMembersRow(slug)
-	if err != nil {
-		return staleCopy(cached, have, err)
-	}
-	if row == nil {
-		return nil, false, nil
-	}
-	storeMembers(slug, row.Ver, row.Items)
-	return row.Items, true, nil
+	items, _, ok, err = membersAt(slug, *ver)
+	return items, ok, err
 }
 
 // staleCopy answers a failed read with the held copy, if any.
@@ -314,48 +322,13 @@ func refreshMembers(cs []collection, cur string, at time.Time, over func() bool)
 // markCollectionsStale marks every cache row stale: one statement, no walk.
 func markCollectionsStale() error { return dbExec(sqlMembersStaleAll) }
 
-// membersFor returns the cached members of c. A row is served as it is, stale
-// or not: the maintain cron refreshes it, a view never does. Only a collection
-// with no row is computed, by the one caller that wins the claim and within
-// viewWalkBudget; the others, and a walk that gives up, get
-// errCollectionPending and leave the placeholder to the cron.
-func membersFor(c collection, cur string) ([]memberSummary, error) {
-	items, ok, err := readMembers(c.Slug)
-	if err != nil || ok {
-		return items, err
-	}
-	return claimAndWalk(c, cur)
-}
-
 // cachedMembers returns the cached members of c and never walks the
 // catalogue: a collection with no usable row gets errCollectionPending, and
-// the maintain cron builds the row.
+// the refresh cron builds the row.
 func cachedMembers(c collection) ([]memberSummary, error) {
 	items, ok, err := readMembers(c.Slug)
 	if err == nil && !ok {
 		err = errCollectionPending
 	}
 	return items, err
-}
-
-func claimAndWalk(c collection, cur string) ([]memberSummary, error) {
-	var res struct {
-		Claimed bool `json:"claimed"`
-	}
-	if err := dbJSON(sqlMembersClaim, &res, c.Slug); err != nil {
-		return nil, err
-	}
-	if !res.Claimed {
-		return nil, errCollectionPending
-	}
-	deadline := now().Add(viewWalkBudget)
-	all, err := refreshMembers([]collection{c}, cur, now(), func() bool { return !now().Before(deadline) })
-	if all == nil {
-		return nil, err
-	}
-	// The walk succeeded; a failed cache write only loses the cache.
-	if err != nil {
-		logStep("collection cache", err)
-	}
-	return all[c.Slug], nil
 }
