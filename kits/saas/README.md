@@ -2,7 +2,7 @@
 
 Sets a site up for a software company: feature pages, customer stories, pricing with a monthly and yearly
 switch, a changelog with a feed, a waitlist and demo booking. It installs `appointments`, `crm-sync`,
-`subscriber-sync`, `form-alerts`, `ads-conversions` and `popups`, the `tbd-saas-theme` theme, 11 pages and a
+`subscriber-sync`, `form-alerts`, `ads-conversions` and `popups`, the `kyouka-suigetsu` theme, 11 pages and a
 header and a footer menu. It needs a Hatamoto with the `kit.forms` and `schema.feed` features (`sdk ^0.35`);
 an older Hatamoto refuses the kit.
 Plugin details: [appointments](../../plugins/appointments/README.md),
@@ -29,7 +29,7 @@ Plugin details: [appointments](../../plugins/appointments/README.md),
   Pick a time (the `appointments` block), Waitlist thanks, Contact, About, Security, Terms, Privacy and Docs.
 - Header menu: Product, Customers, Pricing, Changelog, Docs, Book a demo. Footer menu: Features, Pricing,
   Changelog, Customers, Blog, Docs, Security, Contact, Terms, Privacy, Changelog RSS. Blog points to `/blog`.
-- The six plugins and the `tbd-saas-theme` theme, from the registry. Comments stay off.
+- The six plugins and the `kyouka-suigetsu` theme, from the registry. Comments stay off.
 
 Not included: sample entries, prices or legal texts. The kit creates pages and types, not entries, so the
 lists start empty, and every plan on Pricing shows "Custom" until you add prices. Every placeholder says
@@ -38,7 +38,7 @@ lists start empty, and every plan on Pricing shows "Custom" until you add prices
 ## What the owner ticks on the review screen
 
 - Use Home as the homepage.
-- Make `tbd-saas-theme` the active theme (a fresh site does this by itself).
+- Make `kyouka-suigetsu` the active theme (a fresh site does this by itself).
 - `appointments` `site.scripts`, for the scheduler frame (see Permissions).
 - `ads-conversions` `site.scripts`, for the click id script that runs after cookie consent.
 - `popups` `site.scripts`, for the announcement bar.
@@ -116,7 +116,7 @@ plugin.
 
 ## Updating an existing site
 
-Update the plugins and `tbd-saas-theme` first, then apply the kit again. Pages, menus and forms that already
+Update the plugins and `kyouka-suigetsu` first, then apply the kit again. Pages, menus and forms that already
 exist are kept as they are, never updated: new ones are created, and new menu items go in by hand.
 
 ## Apply

@@ -91,3 +91,17 @@ murasaki team
 murasaki process_steps
 murasaki contact_info
 murasaki contact_form
+
+# kyouka-suigetsu 0.1 (the saas theme, shared with conference): the saas kit uses core's default-theme hero, logo_strip,
+# features, stats, testimonials, pricing, faq, cta and contact_form through the lookup chain. Props the theme must
+# honour: pricing: heading, subheading, variant, periods ({key, label, saving}), tiers, matrix ({heading, rows});
+# contact_form: form_slug, heading, subheading, variant (split on home); logo_strip: heading, logos, variant
+kyouka-suigetsu hero
+kyouka-suigetsu logo_strip
+kyouka-suigetsu features
+kyouka-suigetsu stats
+kyouka-suigetsu testimonials
+kyouka-suigetsu pricing
+kyouka-suigetsu faq
+kyouka-suigetsu cta
+kyouka-suigetsu contact_form

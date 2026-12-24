@@ -43,7 +43,7 @@
   ],
   "themes": [
     {
-      "name": "tbd-saas-theme",
+      "name": "kyouka-suigetsu",
       "range": "^0.1",
       "activate": true
     }
