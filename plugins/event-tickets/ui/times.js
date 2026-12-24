@@ -190,6 +190,7 @@ const times = (() => {
   async function loadBoard() {
     const data = await run(() => h.api("GET", "/admin/times", null, { from: state.from, entry: state.entry }));
     if (!data) return;
+    q("#tm-keys").hidden = data.hold_keys !== false;
     state.from = data.from;
     state.windowDays = data.window_days;
     if (!state.entry || !state.entries.length) state.entries = data.entries;
