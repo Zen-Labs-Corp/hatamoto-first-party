@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -33,6 +34,7 @@ type fakeHost struct {
 	calls    []call // every host call
 	db       map[string]dbHandler
 	settings string
+	siteInfo string // site.info answer; default an empty title
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
@@ -65,6 +67,8 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		return err
 	}
 	switch fn {
+	case sdk.FnSiteInfo:
+		return jsonInto(cmp.Or(h.siteInfo, `{"title":""}`), out)
 	case sdk.FnSettingsGet:
 		return jsonInto(h.settings, out)
 	case sdk.FnKVGet:
