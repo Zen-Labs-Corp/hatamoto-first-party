@@ -125,7 +125,7 @@ func TestCourseChargeRefundedBeforeCompletion(t *testing.T) {
 	r := newRefundRig(t)
 	r.member(1, "ana@example.com", "active")
 	r.order(func(o *orderView) { o.MemberID = 1 })
-	r.st.answers["GET "+stripeAPI+"/v1/checkout/sessions?payment_intent=pi_c1&limit=1"] = [2]string{"200", `{"data":[{"id":"cs_test_c1","metadata":{"hm_course_order":"1"}}]}`}
+	r.st.answers["GET "+stripeAPI+"/v1/checkout/sessions?payment_intent=pi_c1&limit=1"] = [2]string{"200", `{"data":[{"id":"cs_test_c1","metadata":{"hm_course_order":"1","hm_course_offer":"1"}}]}`}
 	if status, out := r.post(t, courseEventBody(t, "charge_refunded_full")); status != 200 || out != `{"status":"ok"}` || r.orders[1].Status != "refunded" {
 		t.Fatalf("refund: %d %s %+v", status, out, r.orders[1])
 	}
@@ -154,6 +154,29 @@ func TestCourseChargeRefundedIgnored(t *testing.T) {
 			t.Errorf("%d %s", status, out)
 		}
 	})
+	for name, c := range map[string]struct {
+		mod     func(*orderView)
+		session string
+	}{
+		"a foreign session with the same order id": {func(o *orderView) { o.SessionID = "cs_mine" }, `{"id":"cs_foreign","metadata":{"hm_course_order":"1","hm_course_offer":"1"}}`},
+		"a foreign session for another offer":      {nil, `{"id":"cs_foreign","metadata":{"hm_course_order":"1","hm_course_offer":"9"}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRefundRig(t)
+			r.member(1, "ana@example.com", "active")
+			r.order(func(o *orderView) {
+				o.MemberID = 1
+				if c.mod != nil {
+					c.mod(o)
+				}
+			})
+			r.st.answers["GET "+stripeAPI+"/v1/checkout/sessions?payment_intent=pi_c1&limit=1"] = [2]string{"200", `{"data":[` + c.session + `]}`}
+			status, out := r.post(t, courseEventBody(t, "charge_refunded_full"))
+			if status != 200 || out != `{"status":"ignored"}` || r.orders[1].Status != "open" || r.ends != 0 || len(r.h.mails) != 0 {
+				t.Errorf("%d %s order %+v ends %d", status, out, r.orders[1], r.ends)
+			}
+		})
+	}
 	t.Run("no payment intent makes no host call", func(t *testing.T) {
 		r := newRefundRig(t)
 		body := strings.Replace(courseEventBody(t, "charge_refunded_full"), `"payment_intent":"pi_c1"`, `"payment_intent":null`, 1)

@@ -202,8 +202,10 @@ func orderOfCharge(intent string) (int64, error) {
 	}
 	var list struct {
 		Data []struct {
+			ID       string `json:"id"`
 			Metadata struct {
 				Order string `json:"hm_course_order"`
+				Offer string `json:"hm_course_offer"`
 			} `json:"metadata"`
 		} `json:"data"`
 	}
@@ -214,8 +216,23 @@ func orderOfCharge(intent string) (int64, error) {
 	if len(list.Data) == 0 {
 		return 0, nil
 	}
-	id, err := strconv.ParseInt(list.Data[0].Metadata.Order, 10, 64)
+	cs := list.Data[0]
+	id, err := strconv.ParseInt(cs.Metadata.Order, 10, 64)
 	if err != nil || id <= 0 {
+		return 0, nil
+	}
+	// The Stripe account may serve other sites: metadata is trusted only for
+	// an open order that this very session started (or, before the session id
+	// was stored, one for the same offer).
+	o, err := orderByID(id)
+	if err != nil || o == nil || o.Status != "open" {
+		return 0, err
+	}
+	if o.SessionID != "" {
+		if o.SessionID != cs.ID {
+			return 0, nil
+		}
+	} else if strconv.FormatInt(o.OfferID, 10) != cs.Metadata.Offer {
 		return 0, nil
 	}
 	return id, nil
