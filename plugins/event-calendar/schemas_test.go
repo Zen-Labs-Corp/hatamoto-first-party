@@ -389,3 +389,19 @@ func TestLinkFieldsArePlain(t *testing.T) {
 		}
 	}
 }
+
+// An update never edits the stored choices of an existing field, so the two
+// choices 0.9.0 widened must stay named in the upgrade notes.
+func TestUpgradeNotesNameTheWidenedChoices(t *testing.T) {
+	for _, doc := range []string{"README.md", "CHANGELOG.md"} {
+		b, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"`event_status`", "`rescheduled`", "`source_kind`", "`bandsintown`"} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s does not tell upgraded sites to add %s", doc, want)
+			}
+		}
+	}
+}
