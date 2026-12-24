@@ -73,7 +73,9 @@ separate tick, and `site.scripts` is the owner's own tick for three plugins.
 1. Open `appointments` settings and set `link` (a Cal.com or Calendly address). Tick `site.scripts` for the
    embed.
 2. In `crm-sync`, set the provider key and its field map, `forms` to `demo` and `contact`, `email_field` to
-   `email` and `consent_field` to `product_news` (or leave consent empty and read the privacy note below).
+   `email` and leave `consent_field` empty. Only the Waitlist form has a `product_news` field, so setting it
+   here would skip every demo and contact submission. With it empty, crm-sync sends every submission that has
+   a valid email, so your privacy notice must cover that.
 3. In `subscriber-sync`, pick the email provider list for the waitlist, with double opt-in set in the
    provider. Set `forms` to `waitlist`, `email_field` to `email` and `consent_field` to `product_news`, or
    map it as a tag.
@@ -109,6 +111,11 @@ site admin email. Card data never touches the site: the kit has no checkout, and
 - `source`: to know which page led to the demo request.
 - `product_news`: to record that the visitor asked for product email; the email provider keeps its own
   opt-in record.
+
+With the plugins configured, form data also leaves the site. crm-sync sends submissions to your CRM, and
+subscriber-sync sends the email address to your email provider. form-alerts posts to Slack, Teams or another
+chat tool, and by default it sends all fields and alerts on every form while its `forms` list is empty.
+ads-conversions sends a hashed email to the ad platforms. Say so in your privacy notice.
 
 Plugin data: what each plugin README lists. If a number here differs from a plugin README, the plugin README
 wins. A fresh install sends nothing to a CRM, a mailing tool or an ad platform until you set `forms` in the
