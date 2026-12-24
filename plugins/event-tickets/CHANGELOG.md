@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+- Unpaid holds of times are limited per visitor and per network: by default a visitor's connection may have 2 open bookings holding 8 places together, and one network 6 bookings and 24 places (new settings `client_holds`, `client_hold_places`, `network_holds`, `network_hold_places`). A first booking is never refused for its size. A guest over the limit is told "Too many open bookings from your connection. Finish or wait a few minutes." and no payment page is opened.
+- New permission `client.key` (pseudonymous visitor keys) and migration 008 (`hold_clients`). Updating asks the owner to confirm and to tick the permissions again; until `client.key` is granted the limit is off.
+- With `client.key` the host no longer lets browsers cache the plugin's public answers, so the times list and seat map are fetched fresh each time.
+
 ## 0.7.2
 - Unpaid holds: places are held 5 minutes while a guest pays (new setting `hold_minutes`, 1 to 30). The Stripe page stays open; a payment after the hold takes the places again if they are free, otherwise it is refunded.
 - Other people's unpaid holds may take at most half of a time or ticket type (at least 1 place), also for small capacities; the hourly order limit of an event no longer counts other people's unpaid holds, and when it is reached the guest is told the event is busy. There is no per-client limit yet.

@@ -33,6 +33,8 @@ type payHost struct {
 	expired   bool     // the lapsed holds were released
 	sched     string   // answer of the "has times" statement
 	setRef    int64    // rows the provider_ref update changes
+	addr, net string   // addr_key and net_key the host puts on a checkout request
+	claim     int64    // rows a hold_clients claim changes; 0 = over the limit
 	answers   map[string][2]string
 	key       []byte
 	clock     time.Time
@@ -51,7 +53,7 @@ func newPayHost(t *testing.T) *payHost {
 		settings: `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `","paypal_client_id":"` + testPayPalClient +
 			`","paypal_secret":"` + testPayPalSecret + `","paypal_sandbox":true,"fee_fixed_cents":30}`,
 		types: payTypes, counts: `{"by_email":0,"hour":0,"waiting":0,"pending_by_email":0}`, coupon: `null`, bundles: `[]`,
-		hold: `{"order_id":77,"full":[],"changed":[],"coupon_gone":false}`, complete: `true`, setRef: 1,
+		hold: `{"order_id":77,"full":[],"changed":[],"coupon_gone":false}`, complete: `true`, setRef: 1, claim: 1,
 		sale: `null`, sched: `false`,
 		answers: map[string][2]string{}, key: []byte("0123456789abcdef0123456789abcdef"),
 		clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC),
@@ -71,6 +73,10 @@ func newPayHost(t *testing.T) *payHost {
 			h.calls = append(h.calls, call{fn, sql, ar})
 		}
 		switch {
+		case strings.Contains(sql, "INSERT INTO hold_clients"):
+			return jsonInto(`{"rows_affected":`+strconv.FormatInt(h.claim, 10)+`}`, out)
+		case strings.HasPrefix(sql, "UPDATE hold_clients"):
+			return jsonInto(`{"rows_affected":1}`, out)
 		case strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules"):
 			return cell(h.sched)
 		case strings.Contains(sql, "'open', s.status = 'open'") && !strings.Contains(sql, "INSERT INTO"):
@@ -161,8 +167,13 @@ func (h *payHost) with(sqlPart string) []call {
 
 func postJSON(t *testing.T, pattern, contentType, body string, b64 string) (int, map[string]any) {
 	t.Helper()
-	in, _ := json.Marshal(sdk.HTTPRequest{Method: "POST", Pattern: pattern, Body: body, BodyB64: b64,
+	return postReq(t, sdk.HTTPRequest{Method: "POST", Pattern: pattern, Body: body, BodyB64: b64,
 		Headers: map[string]string{"content-type": contentType}})
+}
+
+func postReq(t *testing.T, req sdk.HTTPRequest) (int, map[string]any) {
+	t.Helper()
+	in, _ := json.Marshal(req)
 	out, err := guest.Handle(guest.HTTPExport, in)
 	if err != nil {
 		t.Fatalf("handler returned an error: %v", err)
@@ -181,7 +192,8 @@ func (h *payHost) checkout(t *testing.T, fields map[string]any) (int, map[string
 	for k, v := range fields {
 		body[k] = v
 	}
-	return postJSON(t, "/checkout", "application/json", jsonText(body), "")
+	return postReq(t, sdk.HTTPRequest{Method: "POST", Pattern: "/checkout", Body: jsonText(body), AddrKey: h.addr, NetKey: h.net,
+		Headers: map[string]string{"content-type": "application/json"}})
 }
 
 func TestCheckoutRefusesBadPosts(t *testing.T) {

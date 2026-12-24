@@ -292,6 +292,19 @@ func TestMaintainDropsDeadSeatHolds(t *testing.T) {
 	}
 }
 
+func TestMaintainDropsOldConnectionLeases(t *testing.T) {
+	h := newMaintainHost(t)
+	h.other = 500
+	maintain(maintainBudget)
+	c := h.first("DELETE FROM hold_clients")
+	if c == nil || !strings.Contains(c.sql, "interval '1 hour'") || !strings.Contains(c.sql, "LIMIT $2") {
+		t.Fatalf("connection lease cleanup = %+v", c)
+	}
+	if n := h.count("DELETE FROM hold_clients"); n != retainBatches {
+		t.Errorf("%d batches, want %d", n, retainBatches)
+	}
+}
+
 func TestMaintainOverBudgetSkipsLaterSteps(t *testing.T) {
 	h := newMaintainHost(t)
 	h.tick = 5 * time.Second // the second call already passes the 8 s budget

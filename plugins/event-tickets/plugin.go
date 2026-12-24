@@ -74,6 +74,9 @@ type settings struct {
 	AlertEmail     string // empty = no min_guests mail
 	ReviewURL      string // review link of the thank-you mail; empty = none
 
+	// Open unpaid holds of times per connection (client.key). 0 = default.
+	ClientHolds, ClientHoldPlaces, NetworkHolds, NetworkHoldPlaces int
+
 	// Guest manage link. Declared in settings_schema.
 	CancelOn     bool   // cancel_hours is set: guests may cancel or move online
 	CancelHours  int    // 0 to 999; the window closes this many hours before the start
@@ -84,7 +87,30 @@ type settings struct {
 const (
 	defaultSlotWindow  = 180
 	defaultHoldMinutes = 5
+
+	defaultClientHolds       = 2
+	defaultClientHoldPlaces  = 8
+	defaultNetworkHolds      = 6
+	defaultNetworkHoldPlaces = 24
 )
+
+func orDefault(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
+}
+
+// clientHolds and the three after it are the limits on open unpaid holds of
+// times for one visitor connection and for one network.
+func (s settings) clientHolds() int { return orDefault(s.ClientHolds, defaultClientHolds) }
+func (s settings) clientHoldPlaces() int {
+	return orDefault(s.ClientHoldPlaces, defaultClientHoldPlaces)
+}
+func (s settings) networkHolds() int { return orDefault(s.NetworkHolds, defaultNetworkHolds) }
+func (s settings) networkHoldPlaces() int {
+	return orDefault(s.NetworkHoldPlaces, defaultNetworkHoldPlaces)
+}
 
 // holdMinutes is how long a checkout holds places while the guest pays.
 func (s settings) holdMinutes() int {
@@ -156,6 +182,10 @@ func loadSettingsErr() (settings, error) {
 		FeePayer            string `json:"fee_payer"`
 		SlotWindowDays      int    `json:"slot_window_days"`
 		HoldMinutes         int    `json:"hold_minutes"`
+		ClientHolds         int    `json:"client_holds"`
+		ClientHoldPlaces    int    `json:"client_hold_places"`
+		NetworkHolds        int    `json:"network_holds"`
+		NetworkHoldPlaces   int    `json:"network_hold_places"`
 		AlertEmail          string `json:"alert_email"`
 		ReviewURL           string `json:"review_url"`
 
@@ -217,6 +247,18 @@ func loadSettingsErr() (settings, error) {
 	}
 	if raw.HoldMinutes >= 1 && raw.HoldMinutes <= 30 {
 		s.HoldMinutes = raw.HoldMinutes
+	}
+	if raw.ClientHolds >= 1 && raw.ClientHolds <= 20 {
+		s.ClientHolds = raw.ClientHolds
+	}
+	if raw.ClientHoldPlaces >= 1 && raw.ClientHoldPlaces <= 1000 {
+		s.ClientHoldPlaces = raw.ClientHoldPlaces
+	}
+	if raw.NetworkHolds >= 1 && raw.NetworkHolds <= 100 {
+		s.NetworkHolds = raw.NetworkHolds
+	}
+	if raw.NetworkHoldPlaces >= 1 && raw.NetworkHoldPlaces <= 10000 {
+		s.NetworkHoldPlaces = raw.NetworkHoldPlaces
 	}
 	if e := strings.TrimSpace(raw.AlertEmail); validAlertEmail(e) {
 		s.AlertEmail = e

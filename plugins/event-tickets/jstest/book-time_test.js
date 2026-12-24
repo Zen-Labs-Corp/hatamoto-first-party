@@ -326,8 +326,9 @@ async function main() {
     assert.equal(b.redirectOK("https://www.paypal.com:444/x"), false);
   }
 
+  assert.equal(b.CLIENT_HOLDS, "Too many open bookings from your connection. Finish or wait a few minutes.");
   // too many open bookings for the email says so; any other 429 stays generic
-  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false, error: "busy" }, b.BUSY], [{ ok: false }, b.LATER]]) {
+  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false, error: "client_holds" }, b.CLIENT_HOLDS], [{ ok: false, error: "busy" }, b.BUSY], [{ ok: false }, b.LATER]]) {
     const { p } = await toDetails({ post: () => answer(429, body) });
     fill(p, "Ana Example", "ana@example.com");
     p.details.byClass("pay")[0].click();

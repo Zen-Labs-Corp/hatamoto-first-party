@@ -94,3 +94,26 @@ func TestReviewURLSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestClientHoldSettings(t *testing.T) {
+	get := func(s settings) [4]int {
+		return [4]int{s.clientHolds(), s.clientHoldPlaces(), s.networkHolds(), s.networkHoldPlaces()}
+	}
+	for name, c := range map[string]struct {
+		raw  string
+		want [4]int
+	}{
+		"unset":    {`{}`, [4]int{2, 8, 6, 24}},
+		"in range": {`{"client_holds":3,"client_hold_places":12,"network_holds":9,"network_hold_places":40}`, [4]int{3, 12, 9, 40}},
+		"minimum":  {`{"client_holds":1,"client_hold_places":1,"network_holds":1,"network_hold_places":1}`, [4]int{1, 1, 1, 1}},
+		"maximum":  {`{"client_holds":20,"client_hold_places":1000,"network_holds":100,"network_hold_places":10000}`, [4]int{20, 1000, 100, 10000}},
+		"zero":     {`{"client_holds":0,"client_hold_places":0,"network_holds":0,"network_hold_places":0}`, [4]int{2, 8, 6, 24}},
+		"negative": {`{"client_holds":-1,"client_hold_places":-1,"network_holds":-1,"network_hold_places":-1}`, [4]int{2, 8, 6, 24}},
+		"over":     {`{"client_holds":21,"client_hold_places":1001,"network_holds":101,"network_hold_places":10001}`, [4]int{2, 8, 6, 24}},
+	} {
+		fakeSettings(t, c.raw, nil)
+		if got := get(loadSettings()); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}

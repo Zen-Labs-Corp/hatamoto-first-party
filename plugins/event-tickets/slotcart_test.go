@@ -484,3 +484,77 @@ func TestSlotCheckoutReleasesLapsedHoldsFirst(t *testing.T) {
 		t.Errorf("refused as full before the lapsed holds were released: %d %v", code, m)
 	}
 }
+
+func TestSlotCheckoutClaimsTheConnectionBeforeHolding(t *testing.T) {
+	h := slotPayHost(t)
+	h.addr, h.net = "addr-1", "net-1"
+	if code, m := h.checkout(t, slotCheckoutFields(nil)); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	claims := h.with("INSERT INTO hold_clients")
+	if len(claims) != 2 || !same(claims[0].args[0], "addr") || !same(claims[1].args[0], "net") {
+		t.Fatalf("claims %+v", claims)
+	}
+	for _, c := range claims {
+		if !same(c.args[3], 2) || !same(c.args[4], 5) {
+			t.Errorf("claim args %v, want 2 places and 5 minutes", c.args)
+		}
+	}
+	var order []string
+	for _, c := range h.calls {
+		switch {
+		case strings.Contains(c.sql, "INSERT INTO hold_clients"):
+			order = append(order, "claim")
+		case strings.Contains(c.sql, "INSERT INTO orders"):
+			order = append(order, "hold")
+		}
+	}
+	if strings.Join(order, ",") != "claim,claim,hold" {
+		t.Errorf("order of statements: %v", order)
+	}
+}
+
+func TestSlotCheckoutRefusesAConnectionOverItsLimit(t *testing.T) {
+	h := slotPayHost(t)
+	h.addr, h.net, h.claim = "addr-1", "net-1", 0
+	code, m := h.checkout(t, slotCheckoutFields(nil))
+	if code != 429 || m["error"] != "client_holds" || m["message"] != clientHoldsText {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a refused connection held places or called a provider")
+	}
+}
+
+func TestSlotCheckoutGivesTheClaimBackWhenTheTimeIsFull(t *testing.T) {
+	h := slotPayHost(t)
+	h.addr, h.net = "addr-1", "net-1"
+	h.hold = `{"order_id":null,"full":[],"changed":[],"coupon_gone":false,"slot_full":true}`
+	if code, m := h.checkout(t, slotCheckoutFields(nil)); code != 409 || m["error"] != "slot_full" {
+		t.Fatalf("%d %v", code, m)
+	}
+	if n := len(h.with("UPDATE hold_clients")); n != 2 {
+		t.Errorf("%d claims given back, want 2", n)
+	}
+}
+
+func TestSlotCheckoutWithoutKeysIsUnchanged(t *testing.T) {
+	h := slotPayHost(t)
+	if code, m := h.checkout(t, slotCheckoutFields(nil)); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if n := len(h.with("hold_clients")); n != 0 {
+		t.Errorf("%d hold_clients statements without keys", n)
+	}
+}
+
+func TestCheckoutPlainEventIgnoresKeys(t *testing.T) {
+	h := newPayHost(t)
+	h.addr, h.net = "addr-1", "net-1"
+	if code, m := h.checkout(t, nil); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if n := len(h.with("hold_clients")); n != 0 {
+		t.Errorf("%d hold_clients statements on a plain event", n)
+	}
+}

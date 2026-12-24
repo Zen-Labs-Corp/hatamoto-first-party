@@ -46,6 +46,10 @@ from what you enter in `event-tickets`.
   your own tick. The camera permission for check-in is asked on the plugin's own tab. Leave
   `builder.island` unticked and the Book a time widget, on the sample tours too, shows only "Turn on
   JavaScript to book a time". You can tick it later (see step 3).
+- `event-tickets` also declares `client.key`, which the review screen marks "Handle with care": it is
+  your own tick. The plugin uses it to limit how many unpaid bookings one connection can hold at a
+  time, so one visitor cannot fill every departure. No address is stored. Leave it unticked and the
+  limit is off.
 - Comments stay off: the kit does not use them.
 
 ## Permissions
@@ -54,7 +58,7 @@ from what you enter in `event-tickets`.
 stays a separate tick.
 
 - `event-tickets`: `settings`, `db`, `entities.read`, `mail.send`, `http.fetch`, `builder.data` and
-  `builder.island`, and the web addresses `api.stripe.com`, `api-m.paypal.com` and
+  `builder.island`, and `client.key` (a separate tick), and the web addresses `api.stripe.com`, `api-m.paypal.com` and
   `api-m.sandbox.paypal.com`.
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
   `places.googleapis.com` and `api.trustpilot.com`.
