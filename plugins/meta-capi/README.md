@@ -1,6 +1,6 @@
 # meta-capi
 
-Meta Conversions API: sends a server-side Lead event to Meta for each form submission, with hashed contact details, to back up the browser pixel.
+Meta Conversions API: sends a server-side Lead event to Meta for each form submission and, when switched on, a Purchase event for each shop purchase, with hashed contact details, to back up the browser pixel.
 
 Replaces the server-side part of PixelYourSite and Meta pixel for WordPress.
 
@@ -15,17 +15,50 @@ Each stored submission produces one event (`Lead` by default) whose `event_id` i
 
 Matching data is hashed (SHA-256) after cleaning, as Meta asks: email trimmed and lower-cased; phone reduced to digits without leading zeros; first and last name lower-cased without punctuation (the last word of the name field is the last name). **Phone numbers must include the country code**; the plugin does not guess one, and numbers under 7 digits are ignored. A submission with neither a usable email nor phone is not sent.
 
+### Shop purchases
+
+Needs the cart plugin 0.4 or later. Switch on **Send shop purchases** in the settings (off by default) and grant the permissions the plugin asks for; the Events tab of the plugin's page in the admin lists what it receives.
+
+Each paid order produces one `Purchase` event with the order total as the value, the currency, the buyer's hashed email, and an `event_id` equal to the order number (for example `HL-1042`). An order without an email is skipped (`no_contact`). A second delivery of the same order sends nothing.
+
+The switch is your opt-in: your checkout terms must cover sending the buyer's hashed email to Meta. The newsletter tick is not used.
+
+#### Deduplicating with a browser pixel through GTM
+
+The pixel and the server event count as one purchase when they carry the same event name and event ID. In Google Tag Manager:
+
+1. Add a Variable named `Order ref`, type Custom JavaScript:
+
+   ```js
+   function () {
+     var h = document.querySelector('h2');
+     var m = h && h.textContent.match(/^\s*Order\s+(\S+)/);
+     return m ? m[1] : undefined;
+   }
+   ```
+
+2. Add a Custom HTML tag with the Meta pixel Purchase call, using that variable as the event ID:
+
+   ```js
+   fbq('track', 'Purchase', {value: ..., currency: 'GBP'}, {eventID: '{{Order ref}}'});
+   ```
+
+3. Fire it on a Page View trigger where Page Path equals `/order` and Page URL contains `new=1`.
+
+The variable reads the order page heading (`Order HL-1042 · paid`). Adapt the pattern if your shop shows it differently.
+
 ## Permissions
 
 - `forms.read`: the host delivers `form.submitted` only to plugins that hold it.
 - `settings`: reads the pixel ID, token and field mapping.
 - `http.fetch`: one POST per submission to `graph.facebook.com` (the only entry in `allowed_hosts`).
 - `db`: the delivery log table.
+- `events.personal`: receives the buyer's email from the cart's purchase event. New in 0.2.0, so the owner confirms it on update.
 - `log`: one line for each failed delivery, with a status or error code. Never a field value, a hash or the token.
 
 ## Data kept
 
-The table `deliveries` holds, per submission: the submission id, the form, the result (sent, failed or skipped) with a short reason, Meta's answer code and error message, a test flag and the time. It never holds a field value, a hash or the token. Rows older than 30 days are deleted whenever a new row is added. The admin routes return the newest 200 rows and never the token.
+The table `deliveries` holds, per submission: the submission id, the form, the result (sent, failed or skipped) with a short reason, Meta's answer code and error message, a test flag and the time. Purchases add one row each (submission id `order:<order number>`, form `cart`), with no email or value. It never holds a field value, a hash or the token. Rows older than 30 days are deleted whenever a new row is added. The admin routes return the newest 200 rows and never the token.
 
 ## Build
 
@@ -36,7 +69,10 @@ From the repository root: `scripts/build-plugin.sh plugins/meta-capi`.
 - The host never passes the visitor's IP address or user agent (or the `fbp` and `fbc` cookies), so matching uses the hashed email and phone (and name) only, and Meta may flag or drop events for the missing user agent. The browser pixel stays the primary path; this adds the server side.
 - No retries, queue or backfill: a failed delivery is logged once and not sent again; submissions from before the plugin was set up are not sent.
 - The send is synchronous: up to 8 seconds inside the host's 10 second hook limit.
-- Only the configured event name is sent; no purchase or other event types.
+- Forms send only the configured event name; the only other event is `Purchase`, from shop purchases.
+- Needs Hatamoto with SDK 0.35 (plugin events); older hosts refuse 0.2.0.
+- Purchases, like forms, are sent once without retries. Refunds are not sent.
+- No user agent or IP is sent.
 
 ## License
 
