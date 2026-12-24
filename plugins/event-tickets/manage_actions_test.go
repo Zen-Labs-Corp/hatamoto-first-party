@@ -88,6 +88,18 @@ func TestGuestCancelLostClaim(t *testing.T) {
 	}
 }
 
+func TestGuestCancelRefusesAnotherAmountAtTheSamePoint(t *testing.T) {
+	h := newActionHost(t)
+	h.intent = "1000"
+	out, _, err := guestCancel(settingsWith(t, "full"), stripeBooking(), "1a2b3c4d")
+	if err != nil || out != cancelBusy {
+		t.Fatalf("%v %v", out, err)
+	}
+	if len(h.fetches) != 0 || len(h.audits) != 0 || h.stmt("WITH o AS (UPDATE orders SET refunded_cents") != nil || h.stmt("UPDATE orders SET refund_claimed_at = NULL") == nil {
+		t.Error("another amount still acted, or kept the claim")
+	}
+}
+
 func TestGuestCancelProviderFailureReleasesTheClaim(t *testing.T) {
 	h := newActionHost(t)
 	delete(h.answers, "POST https://api.stripe.com/v1/refunds")

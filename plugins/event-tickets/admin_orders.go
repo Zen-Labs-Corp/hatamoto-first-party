@@ -122,17 +122,38 @@ SELECT to_jsonb(EXISTS (SELECT 1 FROM o))`, &ok, id, refunded)
 	return ok, err
 }
 
+// refundIntent records, before the provider is asked, the amount of the
+// refund made at this refunded_cents (payment_events, provider "refund"). It
+// answers the amount stored for that point: the one asked now, or an earlier
+// one. A different amount must not be sent: the earlier call may have refunded.
+func refundIntent(orderID, refunded, amount int64) (int64, error) {
+	var stored int64
+	key := strconv.FormatInt(orderID, 10) + ":" + strconv.FormatInt(refunded, 10)
+	err := dbJSON(`WITH ri AS (INSERT INTO payment_events (provider, event_id, order_id, outcome)
+    VALUES ('refund', $1, $2, $3) ON CONFLICT DO NOTHING RETURNING outcome)
+SELECT to_jsonb(coalesce((SELECT outcome FROM ri),
+    (SELECT outcome FROM payment_events WHERE provider = 'refund' AND event_id = $1))::bigint)`,
+		&stored, key, orderID, strconv.FormatInt(amount, 10))
+	return stored, err
+}
+
+// releaseRefundClaim lets the next refund of the order take the claim.
+func releaseRefundClaim(id int64) {
+	_ = dbExec(`UPDATE orders SET refund_claimed_at = NULL WHERE id = $1`, id)
+}
+
 // refundableStatus: a paid order, or one cancelled after it was paid (the
 // cancel moves no money, so what is left must stay refundable).
 func refundableStatus(o *refundable) bool {
 	return o.Status == "paid" || (o.Status == "cancelled" && o.Paid)
 }
 
-// serveRefund answers POST /admin/orders/{id}/refund. The provider is asked
-// first, with an idempotency key made of the order, the amount already
-// refunded and this amount, so a retry after a database failure reuses the
-// provider's refund and cannot pay twice. Then one guarded statement records
-// it and takes the tickets back.
+// serveRefund answers POST /admin/orders/{id}/refund. The refund is claimed,
+// its amount is recorded (refundIntent: a repeat at the same point with
+// another amount is a 409), then the provider is asked with an idempotency key
+// made of the order, the amount already refunded and this amount, so a retry
+// after a database failure reuses the provider's refund and cannot pay twice.
+// Then one guarded statement records it and takes the tickets back.
 func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 	if r.User == nil || r.User.Role != "owner" {
 		return forbidden()
@@ -170,6 +191,15 @@ func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 	if !claimed {
 		return failReply(http.StatusConflict, "another refund of this order is in progress, reload it")
 	}
+	stored, err := refundIntent(id, o.Refunded, b.Amount)
+	if err != nil {
+		releaseRefundClaim(id)
+		return unavailable()
+	}
+	if stored != b.Amount {
+		releaseRefundClaim(id)
+		return failReply(http.StatusConflict, "a refund of "+formatMoney(stored, o.Currency)+" was already asked for this order; repeat it with that amount")
+	}
 	s := loadSettings()
 	key := idemKey(o.PayCode, "refund-"+strconv.FormatInt(o.Refunded, 10)+"-"+strconv.FormatInt(b.Amount, 10))
 	switch o.Provider {
@@ -179,7 +209,7 @@ func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 		_, err = paypalRefund(s, o.PaymentRef, b.Amount, o.Currency, key, newDeadline(8*time.Second))
 	}
 	if err != nil {
-		_ = dbExec(`UPDATE orders SET refund_claimed_at = NULL WHERE id = $1`, id) // a refusal refunds nothing, but a timeout may have: the same amount reuses the key; a different one is the owner's call
+		releaseRefundClaim(id) // a refusal refunds nothing, but a timeout may have: the same amount reuses the key; a different one is the owner's call
 		return unavailable()
 	}
 	which, _ := json.Marshal(b.Attendees)
