@@ -364,6 +364,7 @@ func TestPruneUnpaidOrders(t *testing.T) {
 		{ID: 2, Unpaid: true, At: t0.AddDate(0, 0, -29)},
 		{ID: 3, MemberID: 1, At: t0.AddDate(0, 0, -31)},
 		{ID: 4, At: t0.AddDate(-11, 0, 0)},
+		{ID: 5, Unpaid: true, HasSession: true, At: t0.AddDate(0, 0, -31)},
 	}
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
@@ -372,8 +373,8 @@ func TestPruneUnpaidOrders(t *testing.T) {
 	for _, o := range m.orders {
 		left = append(left, o.ID)
 	}
-	if !slices.Equal(left, []int64{2, 3}) {
-		t.Fatalf("orders left %v, want [2 3]", left)
+	if !slices.Equal(left, []int64{2, 3, 5}) {
+		t.Fatalf("orders left %v, want [2 3 5]", left)
 	}
 }
 

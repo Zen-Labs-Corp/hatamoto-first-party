@@ -84,23 +84,30 @@ func TestCoursePrunePG(t *testing.T) {
 }
 
 // TestPruneUnpaidOrdersPG proves the orders step drops a Checkout nobody paid
-// after the unpaid window and keeps every order that has a payment date.
+// after the unpaid window, and keeps every order that has a payment date and
+// an open order that has a Checkout session (it may have been paid).
 func TestPruneUnpaidOrdersPG(t *testing.T) {
 	e := openPG(t)
 	at := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	seed(t, e, `INSERT INTO course_map (entity_id, key, slug, title) VALUES ('e1', 'basics', 'basics', 'Basics')`)
 	seed(t, e, `INSERT INTO course_offers (kind, title, courses, amount) SELECT 'course', 'Basics', ARRAY[id], 1000 FROM course_map WHERE key = 'basics'`)
-	order := func(status string, ageDays int, paid bool) {
+	order := func(status string, ageDays int, paid bool, session ...string) {
 		created := at.AddDate(0, 0, -ageDays)
 		var paidAt *time.Time
 		if paid {
 			paidAt = &created
 		}
-		seed(t, e, `INSERT INTO course_orders (offer_id, email, name, courses, amount, currency, status, paid_at, created_at) `+
-			`SELECT f.id, 'buyer@example.com', 'Name', f.courses, 1000, 'EUR', $1, $2, $3 FROM course_offers f`, status, paidAt, created)
+		var sid *string
+		if len(session) > 0 {
+			sid = &session[0]
+		}
+		seed(t, e, `INSERT INTO course_orders (offer_id, email, name, courses, amount, currency, status, paid_at, created_at, stripe_session_id) `+
+			`SELECT f.id, 'buyer@example.com', 'Name', f.courses, 1000, 'EUR', $1, $2, $3, $4 FROM course_offers f`, status, paidAt, created, sid)
 	}
 	order("expired", 40, false)
 	order("open", 40, false)
+	order("open", 31, false, "cs_test_open")
+	order("expired", 40, false, "cs_test_expired")
 	order("expired", 10, false)
 	order("paid", 40, true)
 	order("held", 40, true)
@@ -112,7 +119,7 @@ func TestPruneUnpaidOrdersPG(t *testing.T) {
 	if err := dbJSON(`SELECT coalesce(jsonb_agg(status ORDER BY id), '[]'::jsonb) FROM course_orders`, &left); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"expired", "paid", "held", "refunded"}; !slices.Equal(left, want) {
+	if want := []string{"open", "expired", "paid", "held", "refunded"}; !slices.Equal(left, want) {
 		t.Errorf("orders left %v, want %v", left, want)
 	}
 }

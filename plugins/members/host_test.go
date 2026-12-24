@@ -289,6 +289,7 @@ type pruneOrderRow struct {
 	Email, Name  string
 	At           time.Time // coalesce(paid_at, created_at)
 	Unpaid       bool      // paid_at IS NULL and status open or expired
+	HasSession   bool      // stripe_session_id IS NOT NULL; an open order with one is not pruned early
 }
 type pruneCertRow struct{ MemberID int64 }
 
@@ -863,7 +864,7 @@ func (h *fakeHost) usePruneModel(m *model) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
 		var n int64
 		m.orders = slices.DeleteFunc(m.orders, func(o *pruneOrderRow) bool {
-			if int(n) < limit && (o.At.Before(cutoff) || (o.Unpaid && o.At.Before(argTime(a, 2)))) {
+			if int(n) < limit && (o.At.Before(cutoff) || (o.Unpaid && !o.HasSession && o.At.Before(argTime(a, 2)))) {
 				n++
 				return true
 			}
