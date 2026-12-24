@@ -108,11 +108,12 @@ Only the owner can see or change any of this. Emails sent to the owner and the t
 
 ## Events
 
-The cart publishes three events after the order state is stored, for other plugins and for core webhooks (forwarded as `plugin.cart.<event>`). Amounts are minor units. No address, phone, name or token is ever sent.
+The cart publishes four events after the order state is stored, for other plugins and for core webhooks (forwarded as `plugin.cart.<event>`). Amounts are minor units. No address, phone or name is ever sent, and no token: `cart.review_requested` carries only a hash of each review token.
 
 - `cart.purchase`: an order is paid. This includes an order paid with no card charge (zero total, a gift card covering it) and a paid order whose stock ran out (`paid_short`).
 - `cart.shipped`: a parcel is sent, once per parcel. A collection order has no parcel and gives no `cart.shipped`.
 - `cart.refunded`: a refund is made in the admin or on the Stripe dashboard, once per refund. A refund onto a gift card only, and a cancel with no money returned, give none.
+- `cart.review_requested`: a review request email was sent, once per order, with one token hash per product so a ratings plugin can mark verified buyers. It is published by the background job a few minutes after the email.
 
 Every payload has an `event_key` (`<event>-<order id>-<number>`, also the delivery key). Delivery is at least once and not ordered, so a receiver dedupes on `event_key`. The only personal fields are `email` in `cart.purchase` and `tracking_url` in `cart.shipped` (a carrier link can hold a postcode), and only receivers that hold `events.personal` see them.
 
@@ -128,6 +129,10 @@ Every payload has an `event_key` (`<event>-<order id>-<number>`, also the delive
 
 ```json
 {"event_key":"cart.refunded-42-3","order_ref":"HL-1042","currency":"GBP","amount":1450,"lines":[],"source":"dashboard"}
+```
+
+```json
+{"event_key":"cart.review_requested-42-1","order_ref":"HL-1042","items":[{"product_id":"p-1","token_hash":"50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c"}],"expires_at":"2027-02-22T09:00:00Z"}
 ```
 
 Example receiver, in a separate plugin (`"subscribes": ["cart.purchase"]` in its `plugin.json`):

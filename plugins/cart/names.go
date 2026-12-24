@@ -5,11 +5,12 @@ package main
 const (
 	// The events the cart emits, and how many of them one call drains: after
 	// a route statement, and in the maintain cron (the host takes 16 per call).
-	evPurchase  = "cart.purchase"
-	evShipped   = "cart.shipped"
-	evRefunded  = "cart.refunded"
-	drainInline = 8
-	drainCron   = 16
+	evPurchase        = "cart.purchase"
+	evShipped         = "cart.shipped"
+	evRefunded        = "cart.refunded"
+	evReviewRequested = "cart.review_requested"
+	drainInline       = 8
+	drainCron         = 16
 
 	pluginName     = "cart"
 	pathCart       = "/cart"

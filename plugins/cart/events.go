@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -16,6 +17,9 @@ import (
 // host call of a request, because the host drops the emits of a call that
 // fails afterwards while the rows would already be marked sent. The host
 // drops a repeated key, so two drains racing never deliver twice.
+//
+// A review request mail that the host took queues its row right after the
+// send; the payload reads the token hashes stored for that mail, never a token.
 
 // evLine is one order line in a payload. Title is the name copied to the order.
 type evLine struct {
@@ -77,7 +81,22 @@ const sqlEventFulfilment = `SELECT COALESCE((SELECT jsonb_build_object('lines', 
 
 const sqlEventRefund = `SELECT COALESCE((SELECT jsonb_build_object('amount', amount, 'source', source, 'lines', lines) FROM refunds WHERE id = $1 AND order_id = $2), 'null'::jsonb)`
 
+const sqlEventReview = `SELECT COALESCE((SELECT jsonb_build_object('items', jsonb_agg(jsonb_build_object('product_id', product_id, 'token_hash', token_hash) ORDER BY product_id), 'expires_at', max(expires_at)) FROM review_tokens WHERE order_id = $1 HAVING count(*) > 0), 'null'::jsonb)`
+
 const sqlMarkEmitted = `UPDATE event_queue SET emitted_at = $2::timestamptz WHERE id IN (SELECT (j)::bigint FROM jsonb_array_elements_text($1::jsonb) j)`
+
+// reviewItem is one product of a review request: the hex sha-256 of its link token.
+type reviewItem struct {
+	ProductID string `json:"product_id"`
+	TokenHash string `json:"token_hash"`
+}
+
+type reviewRequestedPayload struct {
+	EventKey  string       `json:"event_key"`
+	OrderRef  string       `json:"order_ref"`
+	Items     []reviewItem `json:"items"`
+	ExpiresAt string       `json:"expires_at"`
+}
 
 // posQty is a {"pos","qty"} entry of a fulfilment or a refund.
 type posQty struct {
@@ -151,6 +170,15 @@ func eventPayload(e pendingEvent, prefix string) (payload any, ok bool, err erro
 			return nil, false, err
 		}
 		return refundedPayload{EventKey: e.Key, OrderRef: ref, Currency: o.Currency, Amount: r.Amount, Lines: evLines(o, r.Lines), Source: r.Source}, true, nil
+	case evReviewRequested:
+		var r *struct {
+			Items     []reviewItem `json:"items"`
+			ExpiresAt time.Time    `json:"expires_at"`
+		}
+		if err := dbJSON(sqlEventReview, &r, e.OrderID); err != nil || r == nil || len(r.Items) == 0 {
+			return nil, false, err // no tokens left (retention or erase): nothing to publish
+		}
+		return reviewRequestedPayload{EventKey: e.Key, OrderRef: ref, Items: r.Items, ExpiresAt: stamp(r.ExpiresAt)}, true, nil
 	}
 	return nil, false, nil
 }

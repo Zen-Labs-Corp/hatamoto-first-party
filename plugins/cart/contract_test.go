@@ -449,7 +449,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{30, "0.4", "cart-accounts", "cart-account"},
 		{31, "0.2", "cart-variants", "compare_text"},
 		{31, "0.4", "cart-events", "rating"},
-		{32, "0.4", "cart-events", "cart.purchase cart.shipped cart.refunded"},
+		{32, "0.4", "cart-events", "cart.purchase cart.shipped cart.refunded cart.review_requested"},
 		{33, "0.2", "kits", "orders collections Collections schemas"},
 		{33, "0.3", "kits", "gift-card"},
 	}

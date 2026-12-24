@@ -37,6 +37,8 @@ func eventsHost(t *testing.T, rows []pendingEvent, anonymised bool) *fakeHost {
 			return `{"lines":[{"pos":1,"qty":1}],"tracking_url":"https://track.example.test/x"}`, nil
 		case sqlEventRefund:
 			return `{"amount":1500,"source":"admin","lines":[{"pos":2,"qty":1}]}`, nil
+		case sqlEventReview:
+			return `{"items":[{"product_id":"p001","token_hash":"` + strings.Repeat("ab", 32) + `"}],"expires_at":"2027-02-22T09:00:00+00:00"}`, nil
 		}
 		return "null", nil
 	}
@@ -77,10 +79,11 @@ func TestEventPayloadsMatchSchemas(t *testing.T) {
 		{ID: 1, Name: evPurchase, OrderID: 7, RefID: 1, Key: eventKey(evPurchase, 7, 1)},
 		{ID: 2, Name: evShipped, OrderID: 7, RefID: 3, Key: eventKey(evShipped, 7, 3)},
 		{ID: 3, Name: evRefunded, OrderID: 7, RefID: 4, Key: eventKey(evRefunded, 7, 4)},
+		{ID: 4, Name: evReviewRequested, OrderID: 7, RefID: 1, Key: eventKey(evReviewRequested, 7, 1)},
 	}
 	h := eventsHost(t, rows, false)
 	drainEvents(16)
-	if len(h.emits) != 3 {
+	if len(h.emits) != 4 {
 		t.Fatalf("%d emits, logs %v", len(h.emits), h.logs)
 	}
 	for _, e := range h.emits {
@@ -117,8 +120,35 @@ func TestEventPayloadsMatchSchemas(t *testing.T) {
 	if r.Amount != 1500 || r.Source != "admin" || len(r.Lines) != 1 || r.Lines[0].ProductID != "p002" {
 		t.Errorf("refunded payload %+v", r)
 	}
+	var q reviewRequestedPayload
+	_ = json.Unmarshal(h.emits[3].Payload, &q)
+	if q.OrderRef != "SH-1042" || len(q.Items) != 1 || q.Items[0].ProductID != "p001" || q.Items[0].TokenHash != strings.Repeat("ab", 32) || q.ExpiresAt != "2027-02-22T09:00:00Z" {
+		t.Errorf("review payload %+v", q)
+	}
+	for _, bad := range []string{"sam@example.test", "Tee"} {
+		if strings.Contains(string(h.emits[3].Payload), bad) {
+			t.Errorf("review payload holds %q: %s", bad, h.emits[3].Payload)
+		}
+	}
 	if n := len(h.execArgs(sqlMarkEmitted)); n != 1 {
 		t.Errorf("%d mark calls", n)
+	}
+}
+
+// No tokens left (retention or erase): the row is marked, nothing is published.
+func TestEventReviewWithoutTokensIsMarked(t *testing.T) {
+	rows := []pendingEvent{{ID: 1, Name: evReviewRequested, OrderID: 7, RefID: 1, Key: eventKey(evReviewRequested, 7, 1)}}
+	h := eventsHost(t, rows, false)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlEventReview {
+			return "null", nil
+		}
+		return inner(c)
+	}
+	drainEvents(8)
+	if len(h.emits) != 0 || len(h.execArgs(sqlMarkEmitted)) != 1 {
+		t.Fatalf("emits %d, marks %d", len(h.emits), len(h.execArgs(sqlMarkEmitted)))
 	}
 }
 
