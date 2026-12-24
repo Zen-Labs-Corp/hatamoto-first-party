@@ -250,3 +250,32 @@ func TestPGDashboardRefundsQueueOneEventEach(t *testing.T) {
 		t.Errorf("after a replay: rows %d, emits %d, want 2 and 2", n, len(e.emitted()))
 	}
 }
+
+// The checkout newsletter tick reaches cart.purchase, ticked or not.
+func TestPGPurchaseCarriesNewsletterConsent(t *testing.T) {
+	for _, ticked := range []bool{true, false} {
+		e := openPG(t)
+		seed(t, e, `INSERT INTO variants (product_id, key, option1) VALUES ('pp', 'v', 'v')`)
+		seedStock(t, e, "pp", "v", 10)
+		o := orderFor(t, line("pp", "v", 1))
+		o.NewsConsent = ticked
+		id, err := reserveOrder(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := sellOrder(paidFor(id)); err != nil || got != outcomeSold {
+			t.Fatalf("sell = %q %v", got, err)
+		}
+		em := e.emitted()
+		if len(em) != 1 {
+			t.Fatalf("ticked=%v: emits %+v", ticked, em)
+		}
+		var p purchasePayload
+		if err := json.Unmarshal(em[0].Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.NewsletterConsent != ticked {
+			t.Errorf("ticked=%v: newsletter_consent = %v", ticked, p.NewsletterConsent)
+		}
+	}
+}

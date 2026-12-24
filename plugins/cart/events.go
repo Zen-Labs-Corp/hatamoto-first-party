@@ -121,7 +121,7 @@ func eventPayload(e pendingEvent, prefix string) (payload any, ok bool, err erro
 		p := purchasePayload{
 			EventKey: e.Key, OrderRef: ref, Currency: o.Currency, Total: o.Total,
 			DiscountTotal: o.DiscountTotal, ShippingTotal: o.ShippingTotal, TaxTotal: o.TaxIncluded,
-			Lines: []evLine{}, NewsletterConsent: false,
+			Lines: []evLine{}, NewsletterConsent: o.NewsConsentAt != nil,
 		}
 		for _, l := range o.Lines {
 			p.Lines = append(p.Lines, evLine{l.ProductID, l.VariantKey, l.SKU, clip(l.Name, 300), l.Qty, l.Unit})
