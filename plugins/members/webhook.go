@@ -93,6 +93,9 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if json.Unmarshal([]byte(r.Body), &ev) != nil || !stripeEventRe.MatchString(ev.ID) {
 		return webhookReply(http.StatusBadRequest, "bad request")
 	}
+	if res, ok := courseWebhook(ev); ok {
+		return res
+	}
 	if !hookTypes[ev.Type] {
 		return webhookReply(http.StatusOK, "ignored")
 	}
