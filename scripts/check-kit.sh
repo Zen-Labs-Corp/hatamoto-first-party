@@ -2,7 +2,7 @@
 # check-kit.sh - check one kit (kits/<name>): core's own checker (the core
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
-# optional <slug>.settings.json, a kit's own contract/<slug>.json), block types, repeated page titles, page and menu
+# optional <slug>.settings.json, a kit's own contract/<slug>.json, kits/courses: the members course contract), block types, repeated page titles, page and menu
 # targets, form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
@@ -229,6 +229,15 @@ if [ "$name" = photo ]; then
     diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s)' "$k") <(jq -S . "$f") >/dev/null || probs+="kit schema $s differs from $f"$'\n'
   done
 fi
+# kits/courses: the members course contract entries (plugins/members/courses/schemas), whole entry; members has no entity_schema.
+if [ "$name" = courses ]; then
+  for f in plugins/members/courses/schemas/*.json; do
+    [ -f "$f" ] || continue
+    s=$(basename "$f" .json)
+    jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null || { probs+="kit has no schema $s ($f)"$'\n'; continue; }
+    diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s)' "$k") <(jq -S . "$f") >/dev/null || probs+="kit schema $s differs from $f"$'\n'
+  done
+fi
 # kit-schemas/<slug>.json: a type the kit owns and the plugin reads (never packed);
 # every kit that lists the plugin ships it unchanged. An optional
 # kit-schemas/<slug>.settings.json holds settings the kit entry must carry
@@ -305,11 +314,16 @@ probs=$(jq -r --arg tl "$title_layouts" '
   | "page \($p.slug): content headline \(.props.headline | @json) repeats the page name \($p.name | @json), which the \($s) layout already prints"' "$k")
 report headings "$probs" "no content headline repeats a page title its layout prints"
 
-# 6. page parity: one kit page per plugin page path, and no stray plugin page
+# 6. page parity: one kit page per plugin page path (bar a per-kit omission), and no stray plugin page
+# courses: no plans page by owner decision; members serves nothing at /subscribe without a page
+omit_paths=""
+case $name in
+  courses) omit_paths="members:/subscribe" ;;
+esac
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
-  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --argjson free "$free_sections" --arg p "$p" "$fp_def"'
+  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --argjson free "$free_sections" --arg p "$p" --arg omit "$omit_paths" "$fp_def"'
     def has_sec: ($psec | map(select(. as $s | ($free | index($p + " " + $s)) | not))) as $paged
       | any(.blocks[]?; (.type as $t | $paged | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
     # a section in render_page.sections calls render.page by itself: its page needs no declared path
@@ -322,6 +336,7 @@ for p in "${plugs[@]}"; do
     | ($root.switches.homepage // "") as $hp
     | [$pages[] | . as $x | {pg: $x, path: ($x | fp($pages; ($root.schemas // []))), home: (($x.homepage // false) or $x.slug == $hp)}] as $fp
     | ($paths[] | select(. != "/") | . as $path
+       | select(($omit | split(" ") | index($p + ":" + $path)) == null)
        | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
        | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
       ($fp[] | select((($paths + $prefixes) | length) > 0 and (.pg | has_path_sec) and (.home | not)) | .path as $path | .pg.slug as $s
