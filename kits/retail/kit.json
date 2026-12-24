@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Small shop",
@@ -423,6 +423,17 @@
         },
         {
           "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "enrol",
+      "name": "Enrol",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "members_course_enrol_form",
           "props": {}
         }
       ]

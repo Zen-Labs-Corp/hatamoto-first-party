@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+Adds the Enrol page (`/enrol`), which the `members` plugin fills for course sign-ups. It stays empty until a site turns courses on, which needs members 0.1.9 or newer. On a site that applied 0.4.0, apply the kit again: the page is added and nothing else changes.
+
 ## 0.4.0
 
 Needs cart 0.4.1 (`^0.4.1`), ratings 0.3 (`^0.3.0`) and subscriber-sync 0.2.1 (`^0.2.1`), and adds the `members` plugin (`^0.1`) for email sign-in, levels and member prices. Adds the Sign in (`/signin`), Join (`/subscribe`) and Welcome (`/welcome`) pages the plugin needs, puts the members account block on the Your account page above the cart's orders, and adds an Account item to the header menu. The kit has 8 plugins and 22 pages. The cart permissions line adds `access.read` and `access.identity`, and the README lists the members permissions.
