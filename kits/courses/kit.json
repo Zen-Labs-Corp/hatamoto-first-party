@@ -210,7 +210,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>You are in. Choose your courses below.</p>"
+            "body": "<p>Thanks for joining. Choose what we send you below.</p>"
           }
         },
         {
@@ -296,7 +296,7 @@
             "faqs": [
               {
                 "question": "How do I enrol?",
-                "answer": "Open a course, choose Enrol and pay at checkout. Free courses need only your email. You get a sign-in link by email."
+                "answer": "Open a course, choose Enrol and pay at checkout. Free courses need only your email. If you already have an account, we send you a sign-in link by email."
               },
               {
                 "question": "Can I try a course first?",
@@ -304,7 +304,7 @@
               },
               {
                 "question": "How long do I keep access?",
-                "answer": "Access lasts as long as the course says on its page. Once you are enrolled you can come back to the lessons whenever you like."
+                "answer": "Once you are enrolled you keep access to the course and can come back to the lessons whenever you like. A refund or a withdrawal ends it."
               },
               {
                 "question": "Do I get a certificate?",
