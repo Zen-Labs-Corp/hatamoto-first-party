@@ -240,6 +240,12 @@ own_settings=""
 case $name in
   clinic) own_settings="service.url_pattern service.archive_path team-member.url_pattern team-member.archive_path" ;;
 esac
+# Bounds the clinic kit adds to the service schema (maxLength on short plain-text fields, so core's admin shows a plain
+# box and not the rich editor). Stripped from the KIT side only, so a bound the plugin file gains still shows as drift.
+bound_fields=""
+case $name in
+  clinic) bound_fields="service.summary service.price_note" ;;
+esac
 for p in "${plugs[@]}"; do
   for f in "plugins/$p"/kit-schemas/*.json; do
     [ -f "$f" ] || continue
@@ -248,7 +254,11 @@ for p in "${plugs[@]}"; do
     if ! jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null; then
       probs+="$p: kit has no schema $s"$'\n'; continue
     fi
-    if ! diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
+    kitdel='.'
+    for bf in $bound_fields; do
+      [[ $bf == "$s."* ]] && kitdel+=" | del(.properties.\"${bf#*.}\".maxLength)"
+    done
+    if ! diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s) | .schema | '"$kitdel" "$k") <(jq -S . "$f") >/dev/null; then
       probs+="$p: kit schema $s differs from $f"$'\n'
     fi
     sf=plugins/$p/kit-schemas/$s.settings.json

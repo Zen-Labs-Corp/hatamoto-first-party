@@ -103,7 +103,10 @@ your public pages, for example for new patients. Without it, no bar shows and no
    tab for rooms.
 3. Add your treatments under Content > Treatments with durations, buffers and prices, and on the
    Services tab say who does each one. For a follow-up treatment, set the prerequisite rule so it
-   can be booked only after the first visit.
+   can be booked only after the first visit. In that rule the selects are labelled "Needs a test
+   visit" and "If missing": read "test visit" as "first visit / assessment", choose your
+   first-visit treatment (for example Initial assessment) under "Needs a test visit", and say what
+   happens to a patient without one under "If missing".
 4. Give each practitioner who sees patients by video a video link on the Team tab, and tick "Offers
    video appointments" on their practitioner page.
 5. Turn on discreet messages (`discreet_messages`) in Settings > Plugins > Service booking, so
@@ -112,7 +115,8 @@ your public pages, for example for new patients. Without it, no bar shows and no
 6. Open Plugins > Forms, Settings tab, choose Make a key and copy the link key (shown once).
    Paste it into Settings > Plugins > Service booking > Form link key (`intake_link_key`; it starts with `pik1_`). On
    the Services tab, type the slug of the published form each treatment sends in the form column
-   (`intake_form`; it is a column, not a setting). On the Forms Settings tab, choose Test the link to check the pairing.
+   (`intake_form`; it is a column, not a setting). On the Forms Settings tab, choose Test the link to check the pairing: the pasted key is checked
+   only there, so a wrong key shows no error before that.
 7. Edit the starter forms and consent texts in Plugins > Forms. Have them checked by your indemnity
    provider or lawyer before you publish.
 8. Set the retention period of each form (Keep answers for). A form cannot go live without one.

@@ -6,6 +6,7 @@
     "summary": {
       "type": "string",
       "title": "Summary",
+      "maxLength": 300,
       "x-hm-field": "plaintext"
     },
     "image": {
