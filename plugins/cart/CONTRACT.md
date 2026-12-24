@@ -519,7 +519,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | `0.3.0` | `sdk` `^0.33`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.33 refuses the manifest; `plugin.json` says `0.3.2`, the load fixes of 0.3 |
 | `0.3.1` | `sdk` `^0.33`; no new permission, host, header or cookie; migration `015_feed_copy.sql` | 0.3 | contract | load fixes: collection views decode the member list once per instance; the feed is served from a stored copy |
 | `0.3.2` | `sdk` `^0.33`; no new permission, host, header, cookie or migration | 0.3 | contract | fix: the gift card balance page (`/gift-card`) shows its form without the message cookie |
-| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part) | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
+| `0.4.0` | `sdk` `^0.35` (`go.mod` `hatamoto.dev/sdk` v0.36.0); `emits` of section 32; migration `016_events.sql`; no new permission (`access.read` and `access.identity` belong to cart-accounts, a later part); cron `refresh` every `1m` (`on_cron_refresh`, section 13); `limits` `max_instances` 8 and `memory_pages` 384 | 0.4 | contract | needs core visitor access (cart-accounts) and core plugin events (SDK 0.35); a host older than 0.35 refuses the manifest |
 
 | Owner | Releases | Covers |
 |---|---|---|

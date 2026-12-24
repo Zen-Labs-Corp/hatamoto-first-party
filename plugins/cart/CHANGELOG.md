@@ -8,6 +8,11 @@
 - Two optional checkout ticks, never pre-ticked: the review request tick (with `review_requests` on) and a newsletter tick (setting `newsletter_tick`, default off) whose answer is passed in `cart.purchase`.
 - Three new settings: `review_requests`, `review_after_days` and `newsletter_tick`.
 - New tables for the event queue and the review requests (migration 016).
+- The product feed is served from the stored copy only. A background job (`refresh`, every minute) rebuilds it, so a change shows in the feed within a minute, and a request never builds it. Until the first copy exists the feed answers 503, and many feed requests no longer hold up adding to the cart or checkout.
+- Collection pages keep the filtered and sorted list of each view, read stock for the shown page only, and recompute the list after a product or stock change. A collection whose list is missing is built by the background job, and until then its page says the collection cannot be shown right now.
+- Saving a collection no longer reads the whole catalogue. Its product count shows once the background job has built the list.
+- The Products tab lists every product (it stopped at 2000), read page by page. A shop over 10000 products, or a read that takes too long, gets a clear message instead of a partial list.
+- The plugin may run 8 instances at once (was 4) with up to 24 MiB of memory each (was 16), at most 384 MiB in total.
 - No new permission.
 
 ## 0.3.2 (2026-12-24)
