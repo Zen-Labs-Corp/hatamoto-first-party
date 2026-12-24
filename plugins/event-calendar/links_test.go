@@ -160,6 +160,11 @@ func TestPartialRules(t *testing.T) {
 	funcs := template.FuncMap{
 		"plugin_event_calendar_when":    func(...any) string { return "Sat 14 Feb" },
 		"plugin_event_calendar_addlink": func(p, id string) string { return "/x/" + p },
+		"plugin_event_calendar_ticketlabel": func(a string, _ ...any) string {
+			return map[string]string{"few_left": "Few left", "sold_out": "Sold out"}[a]
+		},
+		"plugin_event_calendar_ticketstate":  func(a string, _ ...any) string { return a },
+		"plugin_event_calendar_previouswhen": func(...any) string { return "" },
 	}
 	tpl, err := template.New("plugin/event_calendar/event_details").Funcs(funcs).Parse(src)
 	if err != nil {

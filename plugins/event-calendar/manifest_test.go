@@ -145,7 +145,7 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 3 || m.Cron[1].Name != "prune" || m.Cron[1].Every != "1h" || m.Cron[0].Name != "reconcile" || m.Cron[0].Every != "1h" || m.Cron[2].Name != "import" || m.Cron[2].Every != "12h" {
 		t.Errorf("cron = %+v", m.Cron)
 	}
-	if !slices.Equal(m.Funcs, []string{"when", "addlink"}) {
+	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
 	var sources []string

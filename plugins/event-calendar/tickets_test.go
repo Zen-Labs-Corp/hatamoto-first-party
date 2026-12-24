@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"html/template"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -99,5 +103,83 @@ func TestEventReadsTheNewFields(t *testing.T) {
 	raw.Attributes = []byte(`{"start_at":"2027-02-14T19:00:00Z","ticket_availability":"maybe"}`)
 	if e, _ := eventFromEntity(raw, defaultSettings()); e.TicketAvailability != "" {
 		t.Errorf("unknown availability = %q, want empty", e.TicketAvailability)
+	}
+}
+
+// The Event details partial must read the same ticket label and previous date
+// as the card: it runs the real template funcs, at a fixed time.
+func TestPartialTicketChipMatchesTheCard(t *testing.T) {
+	(&eventsHost{}).install(t) // now() is eventsNow
+	b, err := os.ReadFile("partials/event_details.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(f func([]json.RawMessage) (string, error)) func(...any) string {
+		return func(args ...any) string {
+			raw := make([]json.RawMessage, len(args))
+			for i, a := range args {
+				raw[i], _ = json.Marshal(a)
+			}
+			out, _ := f(raw)
+			return out
+		}
+	}
+	funcs := template.FuncMap{
+		"plugin_event_calendar_when":         func(...any) string { return "" },
+		"plugin_event_calendar_addlink":      func(p, id string) string { return "/x/" + p },
+		"plugin_event_calendar_ticketlabel":  call(ticketlabelFunc),
+		"plugin_event_calendar_ticketstate":  call(ticketstateFunc),
+		"plugin_event_calendar_previouswhen": call(previouswhenFunc),
+	}
+	tpl, err := template.New("p").Funcs(funcs).Parse(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	render := func(attrs map[string]any) string {
+		var out bytes.Buffer
+		if err := tpl.Execute(&out, map[string]any{"Entity": map[string]any{"ID": "e1", "Attributes": attrs}}); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	future := eventsNow.Add(5 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	past := eventsNow.Add(-5 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	for name, tc := range map[string]struct {
+		attrs map[string]any
+		want  []string
+		not   []string
+	}{
+		"not yet with a future time": {
+			map[string]any{"ticket_availability": "not_yet", "on_sale_at": future, "time_zone": "UTC"},
+			[]string{"hm-ec-chip--not-yet", ">On sale "}, []string{"Not on sale yet"},
+		},
+		"not yet with a lapsed time": {
+			map[string]any{"ticket_availability": "not_yet", "on_sale_at": past, "time_zone": "UTC"},
+			[]string{"hm-ec-chip--on-sale\">On sale</span>"}, []string{"Not on sale yet", "hm-ec-chip--not-yet"},
+		},
+		"not yet without a time": {
+			map[string]any{"ticket_availability": "not_yet"},
+			[]string{"hm-ec-chip--not-yet\">Not on sale yet"}, nil,
+		},
+		"rescheduled with a previous start": {
+			map[string]any{"event_status": "rescheduled", "previous_start_at": "2027-01-05T19:00:00Z", "time_zone": "UTC"},
+			[]string{"Rescheduled</span> from Tue 5 Jan"}, nil,
+		},
+		"rescheduled without a previous start": {
+			map[string]any{"event_status": "rescheduled"},
+			[]string{"Rescheduled</span></p>"}, []string{" from "},
+		},
+	} {
+		got := render(tc.attrs)
+		for _, w := range tc.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: lacks %q in %s", name, w, got)
+			}
+		}
+		for _, w := range tc.not {
+			if strings.Contains(got, w) {
+				t.Errorf("%s: contains %q in %s", name, w, got)
+			}
+		}
 	}
 }

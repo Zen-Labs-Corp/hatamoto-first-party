@@ -88,7 +88,10 @@
   ],
   "funcs": [
     "when",
-    "addlink"
+    "addlink",
+    "ticketlabel",
+    "ticketstate",
+    "previouswhen"
   ],
   "routes": [
     {
@@ -333,6 +336,9 @@
       "jsonld.enrich": 500,
       "func_when": 250,
       "func_addlink": 250,
+      "func_ticketlabel": 250,
+      "func_ticketstate": 250,
+      "func_previouswhen": 250,
       "entity.created": 5000,
       "entity.updated": 5000,
       "entity.published": 5000,
