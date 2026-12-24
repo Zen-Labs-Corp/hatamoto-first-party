@@ -109,6 +109,7 @@ func publishCopy(t *testing.T, e *pgEnvT, starter string) string {
 	id := strconv.FormatInt(count(t, e, `SELECT id FROM pti_forms WHERE starter AND slug = $1`, starter), 10)
 	copyID := cloneForm(t, id)
 	setRetention(t, copyID, "12")
+	fillBlanks(t, e)
 	if code, body := publish(t, copyID); code != http.StatusOK {
 		t.Fatalf("publish = %d %v", code, body)
 	}
@@ -271,7 +272,7 @@ func TestPGFlowNothingReadableLeaks(t *testing.T) {
 		t.Fatal("the response is not done")
 	}
 	for name, rows := range dumpTables(t, e) {
-		noMarkers(t, "table "+name+" before the mail went out", rows)
+		noMarkers(t, "table "+name+" after submit", rows)
 	}
 
 	runUpkeep()

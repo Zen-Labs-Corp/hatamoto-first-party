@@ -38,19 +38,22 @@ func TestPGUnchangedSame(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM pti_responses WHERE id = $1 AND kind = 'unchanged' AND status = 'done' AND draft_until IS NULL AND keep_until > submitted_at`, r.fresh); n != 1 {
 		t.Errorf("response not marked unchanged and done")
 	}
-	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE kind = 'receipt' AND "to" = 'jane@example.com'`); n != 1 {
-		t.Errorf("%d receipts queued, want 1", n)
+	if len(e.mails) != 1 || e.mails[0].To[0] != "jane@example.com" || !e.mails[0].Private {
+		t.Errorf("mails sent = %+v, want one private receipt", e.mails)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 0 {
+		t.Errorf("%d mail rows left, want 0", n)
 	}
 	if n := count(t, e, `SELECT count(*) FROM pti_consents WHERE response = $1`, r.fresh) + count(t, e, `SELECT count(*) FROM pti_response_steps WHERE response = $1`, r.fresh); n != 0 {
 		t.Errorf("%d consents or steps copied", n)
 	}
-	// A second post queues nothing more.
+	// A second post queues and sends nothing more.
 	res, _ = serve(post(routeUnchanged, url.Values{qToken: {tok}, pGo: {goSame}}))
 	if got := location(t, res); got != "/intake/done?t="+tok {
 		t.Errorf("second redirect = %q", got)
 	}
-	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 1 {
-		t.Errorf("%d mails after a second post", n)
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 0 || len(e.mails) != 1 {
+		t.Errorf("%d queued and %d sent after a second post", n, len(e.mails))
 	}
 }
 

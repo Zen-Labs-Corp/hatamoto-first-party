@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -87,25 +88,48 @@ func TestPublishUnknownConsentTextIsRefused(t *testing.T) {
 	}
 }
 
-func TestPublishPinsAndWarns(t *testing.T) {
-	h := newFakeHost(t)
+// publishAnswers answers a publish of a draft with one consent text whose
+// blanks query returns keys.
+func publishAnswers(keys string) func(c call) (string, error) {
 	draft := `{"version":1,"steps":[{"title":"One","fields":[{"type":"consent","key":"c","label":"C","text":"privacy"}]}]}`
-	h.answer = func(c call) (string, error) {
+	return func(c call) (string, error) {
 		switch {
 		case strings.HasPrefix(c.sql, "WITH v AS"):
 			return `{"version":2}`, nil
-		case strings.Contains(c.sql, "position('['"):
-			return `{"keys":["privacy"]}`, nil
+		case strings.Contains(c.sql, "lower(t.body)"):
+			return `{"keys":` + keys + `}`, nil
 		case strings.Contains(c.sql, "jsonb_object_agg"):
 			return `{"v":{"privacy":5}}`, nil
 		}
 		return stateAnswer(false, "live", "96", draft), nil
 	}
+}
+
+func TestPublishRefusesBlankConsentText(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = publishAnswers(`["privacy"]`)
+	code, body := adminSend(t, http.MethodPost, "/admin/forms/{id}/publish", "1", asOwner, "")
+	if code != http.StatusConflict || body["ok"] != false || body["error"] != "consent text privacy still has blanks." {
+		t.Fatalf("%d %v", code, body)
+	}
+	if errs, _ := body["errors"].([]any); len(errs) != 2 || errs[1] != msgFillBlanks {
+		t.Errorf("errors = %v", body["errors"])
+	}
+	for _, c := range h.calls {
+		if strings.HasPrefix(c.sql, "WITH v AS") {
+			t.Error("a form with blank consent texts was published")
+		}
+	}
+}
+
+func TestPublishPins(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = publishAnswers(`[]`)
 	code, body := adminSend(t, http.MethodPost, "/admin/forms/{id}/publish", "1", asOwner, "")
 	if code != http.StatusOK || body["version"] != float64(2) {
 		t.Fatalf("%d %v", code, body)
 	}
-	if w, _ := body["warnings"].([]any); len(w) != 1 || w[0] != "consent text privacy still has blanks" {
+	if w, ok := body["warnings"].([]any); !ok || len(w) != 0 {
 		t.Errorf("warnings = %v", body["warnings"])
 	}
 	var published string
@@ -148,5 +172,25 @@ func TestCopyNames(t *testing.T) {
 	}
 	if got := copyTitle(strings.Repeat("é", 120)); len([]rune(got)) != 120 || !strings.HasSuffix(got, " (copy)") {
 		t.Errorf("long copyTitle has %d runes", len([]rune(got)))
+	}
+}
+
+// Only the starter blanks block a publish: a bracket in the owner's own text
+// does not.
+func TestBlankPatternMatchesStarterBlanksOnly(t *testing.T) {
+	_, texts, err := loadStarters()
+	if err != nil || len(texts) == 0 {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(blankPattern)
+	for _, x := range texts {
+		if !re.MatchString(strings.ToLower(x.Body)) {
+			t.Errorf("starter %s: blank not matched", x.Key)
+		}
+	}
+	for _, own := range []string{"Data Protection Act 2018 [s. 45] applies.", "See note [1] and [optional] wording."} {
+		if re.MatchString(strings.ToLower(own)) {
+			t.Errorf("%q matched", own)
+		}
 	}
 }

@@ -10,7 +10,7 @@ This version (0.2.0) has the builder, the form pages, links from Bookings and se
 2. Open **Plugins > Forms**.
 3. On the **Forms** tab, copy a starter form (or start a new form), then edit its steps and questions. A question has one of 13 types: short text, long text, choice, several choices, yes / no, date, number, phone, email, address, scale, consent and typed signature.
 4. Set **Keep answers for** and how long a completed form counts, then **Publish**. A form cannot go live until the retention period is set. Each publish is a new version; a live form keeps the version it was published with.
-5. Edit the consent texts below the form list. Each save is a new version and old versions stay. The starter texts are blanks to fill in, not legal advice.
+5. Edit the consent texts below the form list. Each save is a new version and old versions stay. The starter texts are blanks to fill in, not legal advice. A form cannot be published while a text it uses still has a [ ] blank.
 
 ### Link key
 
@@ -97,7 +97,7 @@ This is everything the plugin stores, with the retention below. Answers are seal
 
 - There is no SMS: links go by email only.
 - Pairing is per site, not at host level.
-- The hourly upkeep sends the mail queue and deletes expired drafts, links, answers past retention, access log entries over 2 years and people with nothing left, 500 rows at a time per job.
+- Receipts and staff notices go out when the form is sent. The hourly upkeep sends the rest of the mail queue, retries failed mail and deletes expired drafts, links, answers past retention, access log entries over 2 years and people with nothing left, 500 rows at a time per job.
 - The plugin cannot see user names: readers and the access log show user ids.
 - Export is a box to copy, not a file.
 - A signature is a typed name; there is no drawn signature and no file upload.

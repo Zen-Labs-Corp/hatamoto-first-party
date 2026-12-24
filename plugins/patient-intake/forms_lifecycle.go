@@ -15,6 +15,7 @@ const (
 	msgStarterNoPublish = "This is a starter form. Copy it first, then publish the copy."
 	msgNeedRetention    = "Set how long answers are kept before this form can go live."
 	msgNothingToPublish = "Nothing new to publish."
+	msgFillBlanks       = "Replace every [ ] blank in those texts and save them before publishing."
 	msgFormHasAnswers   = "This form has answers. Archive it instead."
 	msgCopyAddress      = "There is no free address for the copy. Rename one of the earlier copies first."
 	maxCopyTries        = 5
@@ -145,9 +146,14 @@ const publishSQL = `WITH v AS (UPDATE pti_form_versions SET published_at = now()
 SELECT jsonb_build_object('version', (SELECT current_version FROM u))`
 
 const blanksSQL = `SELECT jsonb_build_object('keys', COALESCE((SELECT jsonb_agg(t.key ORDER BY t.key) FROM pti_consent_texts t
- WHERE (t.key, t.version) IN (SELECT p.key, p.value::int FROM jsonb_each_text($1::jsonb) p) AND position('[' in t.body) > 0), '[]'::jsonb))`
+ WHERE (t.key, t.version) IN (SELECT p.key, p.value::int FROM jsonb_each_text($1::jsonb) p) AND lower(t.body) ~ $2), '[]'::jsonb))`
 
-// consentBlanks lists the pinned texts that still hold a "[" blank.
+// blankPattern matches, in a lower-cased text, the blanks of the starter
+// texts: a bracket opening a "[your ...]" or question placeholder. Other
+// brackets, like a citation "[s. 45]", are the owner's text.
+const blankPattern = `\[(your [a-z ]+\]|anything else|before you publish|how[ ?]|say |what |who )`
+
+// consentBlanks lists the pinned texts that still hold a starter blank.
 func consentBlanks(pins map[string]int) ([]string, error) {
 	raw, err := json.Marshal(pins)
 	if err != nil {
@@ -156,7 +162,7 @@ func consentBlanks(pins map[string]int) ([]string, error) {
 	var out struct {
 		Keys []string `json:"keys"`
 	}
-	if err := dbJSON(blanksSQL, &out, string(raw)); err != nil {
+	if err := dbJSON(blanksSQL, &out, string(raw), blankPattern); err != nil {
 		return nil, err
 	}
 	return out.Keys, nil
@@ -164,8 +170,8 @@ func consentBlanks(pins map[string]int) ([]string, error) {
 
 // serveFormPublish is POST /admin/forms/{id}/publish: the draft becomes the
 // next live version, with the consent text versions it uses pinned. A starter,
-// an archived form and a form without a retention period are refused. Blanks
-// left in a consent text are a warning, not a refusal.
+// an archived form, a form without a retention period and a draft whose
+// consent texts still hold a starter blank are refused.
 func serveFormPublish(r sdk.HTTPRequest) sdk.HTTPResponse {
 	id, refused := lifecycleStart(r)
 	if refused != nil {
@@ -206,6 +212,15 @@ func serveFormPublish(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
+	if len(blanks) > 0 {
+		sort.Strings(blanks)
+		msgs := []string{}
+		for _, k := range blanks {
+			msgs = append(msgs, "consent text "+k+" still has blanks.")
+		}
+		msgs = append(msgs, msgFillBlanks)
+		return jsonReply(http.StatusConflict, map[string]any{"ok": false, "error": msgs[0], "errors": msgs})
+	}
 	raw, err := json.Marshal(pinned)
 	if err != nil {
 		return unavailable()
@@ -219,12 +234,7 @@ func serveFormPublish(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if out.Version == nil {
 		return failReply(http.StatusConflict, "The form changed. Reload it and try again.")
 	}
-	warnings := []string{}
-	sort.Strings(blanks)
-	for _, k := range blanks {
-		warnings = append(warnings, "consent text "+k+" still has blanks")
-	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "version": *out.Version, "warnings": warnings})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "version": *out.Version, "warnings": []string{}})
 }
 
 // serveFormArchive is POST /admin/forms/{id}/archive: the form stops being

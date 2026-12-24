@@ -32,6 +32,7 @@ const MORE_ON = [["none", "never"], ["yes", "when the answer is yes"], ["no", "w
 const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
   unavailable: "Unavailable right now.",
+  pairingOk: "The link is working.",
   loading: "Loading...",
   keyHead: "Link key", keyHelp: "Paste this key once into Bookings > Settings > Form link key.",
   makeKey: "Make a key", newKey: "Make a new key", newKeyArmed: "Make a new key: the old one keeps working for 24 hours",
@@ -63,7 +64,7 @@ const STRINGS = {
   needLabel: "Give the question some text.", needTitle: "Give the form a title.", badNumber: "Enter a whole number.",
   shortForm: "Ask returning people \"anything changed?\"", shortFormHint: "\"Valid for\" applies to it.",
   consentHead: "Consent texts",
-  consentNote: "Starter texts are blanks to fill in, not legal advice. Have yours checked by your indemnity provider or lawyer.",
+  consentNote: "Starter texts are blanks to fill in, not legal advice. Have yours checked by your indemnity provider or lawyer. A form cannot be published while a text it uses still has a [ ] blank.",
   textVersion: "version", history: "History", saveVersion: "Save as a new version", textTitle: "Title", textBody: "Text",
   savedVersion: "Saved as version", editorsRead: "Editors can look at forms; the owner edits them.",
 };
@@ -121,6 +122,15 @@ function keyLine(state, prefix) {
   if (state === "ok") return `${prefix} (${STRINGS.keyShownOnce})`;
   if (state === "unreadable") return STRINGS.keyUnreadable;
   return STRINGS.keyNone;
+}
+
+// pairingResult is the inline line under "Test the link": the server message,
+// or the failure.
+function pairingResult(out, err) {
+  if (err) return { text: err.message || STRINGS.unavailable, error: true };
+  if (!out) return { text: STRINGS.unavailable, error: true };
+  const paired = out.paired !== false;
+  return { text: out.message || (paired ? STRINGS.pairingOk : STRINGS.unavailable), error: !paired };
 }
 
 // sendable keeps the live forms, the only ones that can be sent.
@@ -271,11 +281,21 @@ async function renderKeyBlock(panel) {
   const row = el("div", { className: "row" });
   if (info.state === "none") row.append(button(STRINGS.makeKey, () => run(rotate), { className: "primary" }));
   else row.append(confirmButton(STRINGS.newKey, STRINGS.newKeyArmed, STRINGS.newKeyHint, () => run(rotate)));
-  const pairing = el("div", { className: "row" }, `${STRINGS.pairing}: `, button(STRINGS.testLink, () => run(async () => {
-    const out = await call("POST", "/admin/key/test");
-    say(out.message || "", out.paired === false);
-  })));
-  box.append(line, row, shown, pairing);
+  const result = el("p", { className: "notice", hidden: true });
+  const pairing = el("div", { className: "row" }, `${STRINGS.pairing}: `, button(STRINGS.testLink, async () => {
+    let out, err;
+    try {
+      out = await call("POST", "/admin/key/test");
+    } catch (e) {
+      err = e;
+    }
+    const r = pairingResult(out, err);
+    result.textContent = r.text;
+    result.classList.toggle("error", r.error);
+    result.hidden = false;
+    say(r.text, r.error);
+  }));
+  box.append(line, row, shown, pairing, result);
   panel.append(box);
 }
 
@@ -718,7 +738,7 @@ const OPENERS = {
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, sendable, keyFromLabel, stripPins };
+  module.exports = { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, pairingResult, sendable, keyFromLabel, stripPins };
 }
 
 if (typeof hatamoto !== "undefined") {

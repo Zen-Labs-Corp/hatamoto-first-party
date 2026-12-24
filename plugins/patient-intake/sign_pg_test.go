@@ -43,23 +43,57 @@ func TestPGSubmitOnce(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM pti_consents WHERE text_key = 'news' AND marketing`); n != 1 {
 		t.Error("the news consent was not recorded as ticked")
 	}
-	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE (kind = 'receipt' AND "to" = 'jane@example.com') OR (kind = 'staff_notice' AND "to" = 'desk@example.com')`); n != 2 {
-		t.Errorf("%d mail rows, want 2", n)
+	// The receipt and the staff notice went out in the same request, privately,
+	// and left the queue.
+	if len(e.mails) != 2 || e.mails[0].To[0] != "jane@example.com" || e.mails[1].To[0] != "desk@example.com" || !e.mails[0].Private || !e.mails[1].Private {
+		t.Errorf("mails sent = %+v", e.mails)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 0 {
+		t.Errorf("%d mail rows left, want 0", n)
 	}
 
-	// A second run of the same statements (a double submit that got past the
-	// status check) changes and queues nothing.
-	if err := dbExec(sqlSubmit, count(t, e, `SELECT id FROM pti_responses`), time.Now().UTC().Format(time.RFC3339), 0, 12,
+	// A second run of the same statement (a double submit that got past the
+	// status check) changes and queues nothing, and returns no ids.
+	var ids []int64
+	if err := dbJSON(sqlSubmit, &ids, count(t, e, `SELECT id FROM pti_responses`), time.Now().UTC().Format(time.RFC3339), 0, 12,
 		[]mailRow{{Kind: "receipt", To: "x@example.com", Subject: "S", Body: "B"}}); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 2 {
-		t.Errorf("%d mail rows after a second submit, want 2", n)
+	if len(ids) != 0 || count(t, e, `SELECT count(*) FROM pti_mail_queue`) != 0 {
+		t.Errorf("a second submit returned %v and left %d rows", ids, count(t, e, `SELECT count(*) FROM pti_mail_queue`))
 	}
 	// The done page opens, the form does not.
 	res, _ = serve(post(routeSign, sign))
-	if res.Headers["Location"] != "/intake/done?t="+tok || count(t, e, `SELECT count(*) FROM pti_mail_queue`) != 2 {
-		t.Errorf("a post after submit = %v", res.Headers)
+	if res.Headers["Location"] != "/intake/done?t="+tok || len(e.mails) != 2 {
+		t.Errorf("a post after submit = %v, %d mails", res.Headers, len(e.mails))
+	}
+}
+
+// A failing mail service never fails the submit: the rows stay queued for the
+// upkeep.
+func TestPGSubmitMailFailureKeepsQueue(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"notify_email":"desk@example.com"}`
+	e.mailErr = &sdk.HostError{Code: sdk.ErrInvalidArgument}
+	seed(t, e, `INSERT INTO pti_forms (slug, title, status, site_start, retention_months, current_version) VALUES ('new-visit', 'Intake form', 'live', true, 12, 1)`)
+	seed(t, e, `INSERT INTO pti_form_versions (form, version, definition, published_at) SELECT id, 1, $1::jsonb, now() FROM pti_forms`, signDef)
+	res, _ := serve(post(routeStep, url.Values{qForm: {"new-visit"}, qStep: {"1"}, pGo: {goSave}, pName: {"Jane Smith"},
+		"a.mail": {"jane@example.com"}, "a.city": {"Springfield"}, "a.agree": {"yes"}}))
+	u, err := url.Parse(res.Headers["Location"])
+	if err != nil || res.Status != 303 {
+		t.Fatalf("first step = %d %v", res.Status, res.Headers)
+	}
+	tok := u.Query().Get(qToken)
+	res, _ = serve(post(routeSign, url.Values{qToken: {tok}, qStep: {"1"}, pGo: {goNext}, pSign: {"Jane Smith"},
+		"a.mail": {"jane@example.com"}, "a.city": {"Springfield"}, "a.agree": {"yes"}, "a.news_ok": {"yes"}}))
+	if got := res.Headers["Location"]; got != "/intake/done?t="+tok {
+		t.Fatalf("sign = %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue`); n != 2 {
+		t.Errorf("%d mail rows, want 2", n)
+	}
+	if len(e.mails) != 0 {
+		t.Errorf("mails sent = %+v", e.mails)
 	}
 }
 
@@ -122,5 +156,23 @@ func TestPGReceiptAddressRevalidated(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM pti_mail_queue WHERE kind = 'receipt'`); n != 0 {
 		t.Errorf("%d receipts queued for an invalid address", n)
+	}
+}
+
+// A claimed row still queued with a future next_at is a send that hung or
+// failed: a later submit must not send inline, and sends again once none is.
+func TestPGSendNowSkipsWhileAClaimedRowIsQueued(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body, attempts, next_at) VALUES ('receipt', 'a@example.com', 'S', 'B', 1, now() + interval '10 minutes')`)
+	seed(t, e, `INSERT INTO pti_mail_queue (kind, "to", subject, body) VALUES ('receipt', 'b@example.com', 'S', 'B')`)
+	id := count(t, e, `SELECT id FROM pti_mail_queue WHERE attempts = 0`)
+	sendNow([]int64{id})
+	if len(e.mails) != 0 {
+		t.Fatalf("sent inline while a claimed row is queued: %+v", e.mails)
+	}
+	seed(t, e, `DELETE FROM pti_mail_queue WHERE attempts > 0`)
+	sendNow([]int64{id})
+	if len(e.mails) != 1 || e.mails[0].To[0] != "b@example.com" {
+		t.Fatalf("mails = %+v, want one to b@example.com", e.mails)
 	}
 }

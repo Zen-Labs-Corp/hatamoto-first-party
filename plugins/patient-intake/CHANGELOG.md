@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- The patient's receipt and the staff notice now go out when the form is sent, not with the hourly upkeep. Mail that fails is tried again by the upkeep.
+- A form cannot be published while a consent text it uses still has a [ ] blank; the message names the texts.
+- Settings: "Test the link" shows its result next to the button.
+
 ## 0.3.0
 
 - Inbox by appointment day: name, form and status for owner and editors; the flag count only for readers. Forms without an appointment are listed under the day they were sent in, marked "no appointment".
