@@ -150,7 +150,7 @@ func maybeIssueCertificate(sess *session, courseID string) string {
 		return ""
 	}
 	logEvent(sess.MemberID, "certificate", courseID)
-	path := "/p/members/certificate?c=" + showCode(c.Code)
+	path := "/p/members/verify?c=" + showCode(c.Code)
 	if c.Email != "" {
 		if base, err := siteBase(); err != nil {
 			logWarn("courses: mail course_certificate " + hostCode(err))

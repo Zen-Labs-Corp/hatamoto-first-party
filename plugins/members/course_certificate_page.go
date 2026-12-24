@@ -80,7 +80,7 @@ func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Issuer: certIssuer(cfg, base),
 		Name:   oneLine(c.Name),
 		Title:  oneLine(c.Title),
-		Check:  base + "/p/members/certificate?c=" + showCode(code),
+		Check:  base + "/p/members/verify?c=" + showCode(code),
 		New:    first(r.Query["new"]) == "1",
 	}
 	if d.Name == "" {

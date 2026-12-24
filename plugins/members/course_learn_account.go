@@ -72,7 +72,7 @@ func courseAccountList(memberID int64) []map[string]any {
 			"continue_url": next.URL, "continue_title": title, "member_name": oneLine(r.Name),
 		}
 		if code, ok := normCode(r.Cert); ok {
-			row["certificate_url"] = "/p/members/certificate?c=" + showCode(code)
+			row["certificate_url"] = "/p/members/verify?c=" + showCode(code)
 		}
 		out = append(out, row)
 	}

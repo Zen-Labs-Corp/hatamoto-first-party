@@ -21,7 +21,7 @@ const myCoursesBlock = `{{if $c.courses}}<section class="hm-crs hm-crs-account">
 {{else}}<p><a class="hm-crs-continue" href="{{.continue_url}}">Continue: {{.continue_title}}</a></p>
 {{end}}{{if .certificate_url}}<p><a href="{{.certificate_url}}">View certificate</a></p>
 {{end}}</div>
-{{end}}<form method="post" action="/p/members/account/name"><input type="hidden" name="csrf" value="{{$c.csrf}}">
+{{end}}<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account">
 <label for="hm-cert-name">Name on your certificates</label>
 <input id="hm-cert-name" type="text" name="name" maxlength="120" value="{{$c.name}}" autocomplete="name">
 <p><button type="submit">Save</button></p></form>
@@ -78,7 +78,7 @@ func TestCourseAccountList(t *testing.T) {
 	}
 	// A certificate shows only for the course that has one, and a malformed code is dropped.
 	cert := got(`[{"entity_id":"c1","title":"One","name":"Ada","certificate":"7KQ29MXD","done":[]},{"entity_id":"c2","title":"Two","name":"Ada","certificate":"bad","done":[]}]`)
-	if len(cert) != 2 || cert[0]["certificate_url"] != "/p/members/certificate?c=7KQ2-9MXD" || cert[0]["member_name"] != "Ada" {
+	if len(cert) != 2 || cert[0]["certificate_url"] != "/p/members/verify?c=7KQ2-9MXD" || cert[0]["member_name"] != "Ada" {
 		t.Fatalf("certificate %v", cert)
 	}
 	if _, has := cert[1]["certificate_url"]; has {
@@ -162,11 +162,11 @@ func TestAccountPageCertificateLinkAndNameForm(t *testing.T) {
 	t.Cleanup(func() { callHost = inner })
 	out, _ := pageFilter(pageAt("/account", nil, cookies))
 	html := renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
-	if n := strings.Count(html, "View certificate"); n != 1 || !strings.Contains(html, `<a href="/p/members/certificate?c=7KQ2-9MXD">View certificate</a>`) {
+	if n := strings.Count(html, "View certificate"); n != 1 || !strings.Contains(html, `<a href="/p/members/verify?c=7KQ2-9MXD">View certificate</a>`) {
 		t.Errorf("%d certificate links in %s", n, html)
 	}
 	for _, want := range []string{
-		`<form method="post" action="/p/members/account/name"><input type="hidden" name="csrf" value="` + m.sessions[0].CSRF + `">`,
+		`<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="` + m.sessions[0].CSRF + `"><input type="hidden" name="return_to" value="/account">`,
 		`maxlength="120" value="Ada &lt;b&gt;"`, `Name on your certificates`,
 	} {
 		if !strings.Contains(html, want) {
@@ -182,7 +182,7 @@ func TestAccountPageWithoutCoursesHasNoNameForm(t *testing.T) {
 	if _, has := content["name"]; has {
 		t.Fatal("name in content without courses")
 	}
-	if html := renderSection(t, "members_account", content); strings.Contains(html, "account/name") {
+	if html := renderSection(t, "members_account", content); strings.Contains(html, "hm-cert-name") {
 		t.Fatal("name form without courses")
 	}
 }

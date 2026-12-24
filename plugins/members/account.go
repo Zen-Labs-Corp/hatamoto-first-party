@@ -195,13 +195,11 @@ const sqlSetName = `UPDATE members SET name = $2::text WHERE id = $1::bigint`
 // one. A certificate that has a name keeps it as issued.
 const sqlCertFillName = `UPDATE course_certificates SET name = $2::text WHERE member_id = $1::bigint AND name = '' AND $2::text <> ''`
 
-// serveAccountName answers POST /account/name: the name printed on the
+// saveAccountName is POST /prefs with a name field: the name printed on the
 // member's certificates. It is a member field, so it works with courses off.
-func serveAccountName(r sdk.HTTPRequest) sdk.HTTPResponse {
-	form, sess, res := memberForm(r, true, false)
-	if res != nil {
-		return *res
-	}
+// The plugin is at its route limit, so it shares /prefs, and the lists are not
+// touched when the form carries a name.
+func saveAccountName(form url.Values, sess *session) sdk.HTTPResponse {
 	name := studentName(form.Get("name"))
 	if err := dbExec(sqlSetName, sess.MemberID, name); err != nil {
 		logWarn("account: name " + hostCode(err))
@@ -261,6 +259,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	form, sess, res := memberForm(r, true, false)
 	if res != nil {
 		return *res
+	}
+	if _, has := form["name"]; has {
+		return saveAccountName(form, sess)
 	}
 	slugs := []string{}
 	for _, s := range form["list"] {

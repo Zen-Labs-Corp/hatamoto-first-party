@@ -33,7 +33,7 @@ func certGet(c string, extra ...string) sdk.HTTPResponse {
 	for i := 0; i+1 < len(extra); i += 2 {
 		q[extra[i]] = []string{extra[i+1]}
 	}
-	return do(sdk.HTTPRequest{Method: "GET", Pattern: "/certificate", Query: q})
+	return do(sdk.HTTPRequest{Method: "GET", Pattern: "/verify", Query: q})
 }
 
 func TestCertificatePageFound(t *testing.T) {
@@ -44,7 +44,7 @@ func TestCertificatePageFound(t *testing.T) {
 			t.Fatalf("%q: %d", c, res.Status)
 		}
 		for _, want := range []string{"Ada Lovelace", "Basics", "The School", "12 lessons · 3 h 40 min · 2 March 2026",
-			"https://site.example.com/p/members/certificate?c=7KQ2-9MXD", `content="noindex"`} {
+			"https://site.example.com/p/members/verify?c=7KQ2-9MXD", `content="noindex"`} {
 			if !strings.Contains(res.Body, want) {
 				t.Errorf("%q: missing %q", c, want)
 			}
@@ -75,7 +75,7 @@ func TestCertificatePageEmptyNameAndNoSenderName(t *testing.T) {
 
 func TestCertificatePageNotFound(t *testing.T) {
 	h := certSite(t, certRow)
-	for _, c := range []string{"", "ZZZZ-ZZZZ", "7KQ2-9MX", "7KQ2-9MX0", "<script>"} {
+	for _, c := range []string{" ", "ZZZZ-ZZZZ", "7KQ2-9MX", "7KQ2-9MX0", "<script>"} {
 		res := certGet(c)
 		if res.Status != 404 || !strings.Contains(res.Body, "No certificate has this code.") {
 			t.Errorf("%q: %d", c, res.Status)
@@ -91,7 +91,7 @@ func TestCertificatePageNotFound(t *testing.T) {
 	}
 	// HEAD is the same route.
 	h.settings = `{"courses_enabled":"on"}`
-	if res := do(sdk.HTTPRequest{Method: "HEAD", Pattern: "/certificate", Query: map[string][]string{"c": {"7KQ2-9MXD"}}}); res.Status != 200 {
+	if res := do(sdk.HTTPRequest{Method: "HEAD", Pattern: "/verify", Query: map[string][]string{"c": {"7KQ2-9MXD"}}}); res.Status != 200 {
 		t.Errorf("head: %d", res.Status)
 	}
 }
@@ -116,8 +116,26 @@ func TestCertificatePageLookupError(t *testing.T) {
 func TestCertificatePageShareLink(t *testing.T) {
 	certSite(t, certRow)
 	res := certGet("7KQ29MXD")
-	want := `href="mailto:?subject=Basics&amp;body=https%3a%2f%2fsite.example.com%2fp%2fmembers%2fcertificate%3fc%3d7KQ2-9MXD"`
+	want := `href="mailto:?subject=Basics&amp;body=https%3a%2f%2fsite.example.com%2fp%2fmembers%2fverify%3fc%3d7KQ2-9MXD"`
 	if !strings.Contains(res.Body, want) {
 		t.Fatalf("share link: %s", res.Body)
+	}
+}
+
+func TestVerifyGetRoutesCertificateOnlyWithoutToken(t *testing.T) {
+	certSite(t, certRow)
+	get := func(q map[string][]string) sdk.HTTPResponse {
+		return do(sdk.HTTPRequest{Method: "GET", Pattern: "/verify", Query: q})
+	}
+	if res := get(map[string][]string{"c": {"7KQ2-9MXD"}}); res.Status != 200 || !strings.Contains(res.Body, "Ada Lovelace") {
+		t.Fatalf("certificate: %d", res.Status)
+	}
+	// A sign-in link keeps its meaning, also when it carries a c parameter.
+	tok := newToken()
+	if res := get(map[string][]string{"t": {tok}, "c": {"7KQ2-9MXD"}}); res.Status != 303 || !strings.HasPrefix(loc(res), "/signin?t=") {
+		t.Fatalf("token link: %d %q", res.Status, loc(res))
+	}
+	if res := get(nil); res.Status != 303 || loc(res) != linkErrPath {
+		t.Fatalf("bare: %d %q", res.Status, loc(res))
 	}
 }

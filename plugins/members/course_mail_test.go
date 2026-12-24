@@ -42,7 +42,7 @@ func TestCourseMailBuilders(t *testing.T) {
 		t.Errorf("waiver receipt %+v", r)
 	}
 
-	c := certificateMail("Basics\nX", "https://site.example.com/p/members/certificate?c=7KQ2-9MXD")
+	c := certificateMail("Basics\nX", "https://site.example.com/p/members/verify?c=7KQ2-9MXD")
 	if c.Kind != "course_certificate" || c.Subject != "Your certificate: Basics X" || c.Lines[0] != "You finished Basics X." || c.LinkLead != "Your certificate:" || !strings.HasSuffix(c.Link, "c=7KQ2-9MXD") {
 		t.Errorf("certificate %+v", c)
 	}

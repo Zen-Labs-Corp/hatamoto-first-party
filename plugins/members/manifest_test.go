@@ -245,8 +245,6 @@ var contractRoutes = []string{
 	"POST /admin/courses/enrol", "POST /admin/courses/enrolments/{id}/revoke",
 	// courses learn, 0.1.8
 	"POST /complete",
-	// courses finish, 0.1.10
-	"GET /certificate", "POST /account/name",
 	// courses paid, 0.1.9
 	"GET /admin/courses/offers", "POST /admin/courses/offers",
 	"POST /admin/courses/offers/{id}/sync", "POST /enrol", "POST /withdraw",

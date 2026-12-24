@@ -107,7 +107,7 @@ func TestCompleteIssuesCertificateOnLastTick(t *testing.T) {
 	f.done = []string{"l1", "l3"}
 	f.cert = `{"code":"7KQ29MXD","title":"Basics","email":"ada@example.com","name":"Ada"}`
 	res := f.complete("l3", nil)
-	if res.Status != 303 || loc(res) != "/p/members/certificate?c=7KQ2-9MXD&new=1" {
+	if res.Status != 303 || loc(res) != "/p/members/verify?c=7KQ2-9MXD&new=1" {
 		t.Fatalf("%d %q", res.Status, loc(res))
 	}
 	if f.certs != 1 || len(f.h.mails) != 1 {
@@ -115,7 +115,7 @@ func TestCompleteIssuesCertificateOnLastTick(t *testing.T) {
 	}
 	m := f.h.mails[0]
 	body, _ := m["text"].(string)
-	if m["subject"] != "Your certificate: Basics" || !strings.Contains(body, "https://site.example.com/p/members/certificate?c=7KQ2-9MXD") {
+	if m["subject"] != "Your certificate: Basics" || !strings.Contains(body, "https://site.example.com/p/members/verify?c=7KQ2-9MXD") {
 		t.Fatalf("mail %v", m)
 	}
 	last := f.m.events[len(f.m.events)-1]
