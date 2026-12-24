@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+Each starter page (Private tours, Reviews, About, FAQ, Meeting points, Contact, Booking terms, Cancellation policy
+and Privacy) now starts with one main heading (h1) instead of a second-level one, and the FAQ questions sit under it. The h1 is a
+Heading element of the page (level 1), not text inside a text block, so editing a block's text keeps it.
+The private tour enquiry form says "Enter a group size of 1 or more" when the group size is below 1. The README tells
+you to set HATAMOTO_TRUSTED_PROXIES behind a proxy (otherwise every visitor shares one rate limit) and to save a new
+tour's schedule before its price categories. A site set up with 0.1.2 or earlier keeps its pages and form: see the
+README, Updating an existing site.
+
 ## 0.1.2
 
 New sites get two sample tours, Sample tour: old town walk and Sample tour: food tasting, whose page already holds the

@@ -73,8 +73,9 @@ stays a separate tick.
    Online cancel and change stay off until you set the window. The settings `review_url`, `cancel_hours`,
    `cancel_refund` and `slot_window_days` appear in the form from event-tickets 0.7.
 3. For each tour (the two sample tours too): open the Times tab, choose "Make an entry bookable" and set
-   its schedule. Then set the
-   price categories, the private price and the questions you want to ask (phone, pick-up, diet). The
+   its schedule. Save the schedule before anything else: the price categories of a new tour cannot be saved
+   until it has a schedule (saving them first fails with Not found). Then set the price categories, the
+   private price and the questions you want to ask (phone, pick-up, diet). The
    sample tours already hold the **Book a time** widget; a tour you add yourself starts empty: open it
    in the page builder and drop **Book a time** on it (and **Weekly times** if you want it). The widget
    needs `builder.island` for `event-tickets`. If you left it unticked on the review
@@ -124,6 +125,13 @@ in place by then and nothing is changed or lost. Either do not apply 0.1.2 and k
 on each tour in the builder (step 3), or first make Summary optional on the Tours content type, then
 apply.
 
+From 0.1.2: 0.1.3 changes only what a new site gets. Each starter page (Private tours, Reviews, About, FAQ,
+Meeting points, Contact, Booking terms, Cancellation policy, Privacy) starts with its main heading as a Heading
+element set to H1, above the text blocks, and the form's group size says "Enter a group size of 1 or more".
+Applying 0.1.3 keeps your pages and form as they are. To get the main heading on a page, open it in the builder,
+add a Heading element at the top of the page, set its level to H1 and clear the Heading field of the first text
+block (keep its text); set the group size message under Forms.
+
 ## Apply
 
 ```
@@ -132,3 +140,9 @@ hatamoto kit apply tours --activate-theme --homepage    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing.
+
+Behind a reverse proxy or load balancer on another address, or in Docker, set `HATAMOTO_TRUSTED_PROXIES` to the proxy's address
+(comma-separated CIDRs or addresses; see Trusted proxies in the Hatamoto configuration reference). Without it
+Hatamoto sees the proxy as the only visitor, so everyone shares one rate limit for the booking widget (10
+requests a second for all plugin calls together): a few guests booking at once already get "rate limit
+exceeded".
