@@ -24,5 +24,8 @@ func entityDeletedExport() int32 { return guest.Run(sdk.EntityDeleted.Export()) 
 //go:wasmexport filter_jsonld_enrich
 func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
 
+//go:wasmexport on_event_cart_review_requested
+func reviewRequestedExport() int32 { return guest.Run(sdk.EventExport(evReviewRequested)) }
+
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}

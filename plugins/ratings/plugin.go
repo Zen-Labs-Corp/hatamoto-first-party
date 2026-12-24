@@ -15,4 +15,5 @@ func init() {
 	guest.OnFunc("enabled", funcEnabled)
 	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
 	guest.OnFilter(sdk.JSONLDEnrich, enrich)
+	guest.OnEvent(evReviewRequested, onReviewRequested)
 }
