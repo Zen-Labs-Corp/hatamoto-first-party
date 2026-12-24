@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+The kit now installs event-tickets 0.7.3 or later, which caps the unpaid bookings one visitor connection and one
+network can hold (2 bookings and 8 places, 6 and 24 by default) when you tick its new `client.key` permission. The
+README lists that permission and the hold cap settings. A site set up with 0.1.3 keeps its pages: see the README, Updating an existing site.
+
 ## 0.1.3
 
 The kit now installs event-tickets 0.7.2 or later and the yuugen theme 0.3.2 or later, which carry the fixes this release relies on.

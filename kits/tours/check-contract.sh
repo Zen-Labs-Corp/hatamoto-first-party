@@ -19,7 +19,7 @@ else bad K1 "kit.json schemas differ from contract/tour.json and contract/guide.
 # K3: plugins, theme, page slugs, switches, requires kit.forms and kit.page-doc, the sample tours, the private-tour form, no unexpected key
 p=$(jq -r '
   (if .plugins | map(.name) == ["event-tickets","reviews","form-alerts","share-buttons"] then empty else "plugin names" end),
-  (if .plugins | map(.range) == [">=0.7.2 <0.8.0","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
+  (if .plugins | map(.range) == [">=0.7.3 <0.8.0","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end),
   (if .themes == [{"name":"yuugen","range":">=0.3.2 <1.0.0","activate":true}] then empty else "theme" end),
@@ -94,8 +94,9 @@ p=""
   || p="README headings differ from the 7 expected sections"
 [ "$(awk '/^## After applying/{on=1;next} /^## /{on=0} on && /^[0-9]+\. /' $d/README.md | wc -l)" -eq 7 ] || p="$p"$'\n'"README After applying must hold 7 numbered steps"
 grep -qF builder.island $d/README.md || p="$p"$'\n'"README must name builder.island"
+grep -qF client.key $d/README.md || p="$p"$'\n'"README must name client.key"
 cmp -s kits/hotel/LICENSE $d/LICENSE || p="$p"$'\n'"LICENSE differs from kits/hotel/LICENSE"
-[ -z "$p" ] && ok R1 "README sections, 7 steps, care permission, licence" || bad R1 "${p#$'\n'}"
+[ -z "$p" ] && ok R1 "README sections, 7 steps, care permissions (builder.island, client.key), licence" || bad R1 "${p#$'\n'}"
 
 # no en or em dash, and no private path, in the kit files
 files=("$d"/*.* "$d"/contract/*)

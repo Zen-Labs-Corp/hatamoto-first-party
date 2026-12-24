@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "event-tickets",
-      "range": ">=0.7.2 <0.8.0",
+      "range": ">=0.7.3 <0.8.0",
       "grant": "all"
     },
     {
