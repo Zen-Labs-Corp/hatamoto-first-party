@@ -1,0 +1,7 @@
+{{define "section-cart_account"}}{{$c := .Content}}<div class="cart cart-account">
+<h2>{{$c.heading}}</h2>
+<table>
+{{range $c.orders}}<tr><th>{{.ref}}</th><td>{{.date_text}}</td><td>{{.status_text}}</td><td>{{.total_text}}</td><td><form method="post" action="/p/cart/reorder"><input type="hidden" name="t" value="{{.token}}"><button class="cart-button" type="submit">{{$c.reorder_text}} {{.ref}}</button></form></td></tr>
+{{end}}</table>
+{{if $c.more_path}}<p><a href="{{$c.more_path}}">{{$c.more_text}}</a></p>
+{{end}}</div>{{end}}

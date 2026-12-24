@@ -240,6 +240,10 @@ const (
 	// The order lookup and the email texts (CONTRACT.md sections 24 to 26).
 	pathOrders      = "/orders"
 	routeOrders     = "/orders"
+	pathAccount     = "/account"
+	routeReorder    = "/reorder"
+	secAccount      = "cart_account"
+	accountBlockID  = "cart-account"
 	qSent           = "sent"
 	fieldEmail      = "email"
 	secLookup       = "cart_lookup"
