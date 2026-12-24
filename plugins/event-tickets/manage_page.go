@@ -21,6 +21,7 @@ type manageView struct {
 	deadline  time.Time
 	open      bool // the guest may still change the booking online
 	canMove   bool
+	human     bool // the browser marked the navigation as the user's own
 	name      string
 	when      string
 	entry     slotEntry
@@ -34,8 +35,10 @@ func tryLater() sdk.HTTPResponse {
 // A page cannot hold a form (the route CSP is a sandbox), so every action is a
 // link: one hop shows what will happen, the second carries a signed value that
 // only works after a short pause and for the action and target it was made
-// for.
-func serveManage(tok string, q map[string][]string) sdk.HTTPResponse {
+// for. An action runs only on a navigation the browser marks as made by the
+// user (Sec-Fetch-User: ?1, human): a mail scanner or prefetch fetching the
+// link gets the confirm page and nothing changes.
+func serveManage(tok string, q map[string][]string, human bool) sdk.HTTPResponse {
 	if !manageTokRe.MatchString(tok) {
 		return notFound()
 	}
@@ -51,7 +54,7 @@ func serveManage(tok string, q map[string][]string) sdk.HTTPResponse {
 	if err != nil {
 		return tryLater()
 	}
-	v := &manageView{tok: tok, hash: hash, key: key, m: m, s: loadSettings(), loc: time.UTC, name: "Your booking"}
+	v := &manageView{tok: tok, hash: hash, key: key, m: m, s: loadSettings(), loc: time.UTC, name: "Your booking", human: human}
 	v.open = v.s.CancelOn && !m.Starts.IsZero() && now().Before(m.Starts.Add(-time.Duration(v.s.CancelHours)*time.Hour))
 	v.canMove = v.open && m.SlotID != 0 && !m.Whole
 	v.readFacts()
@@ -220,6 +223,8 @@ func (v *manageView) actCancel(sig string) sdk.HTTPResponse {
 		return notFound()
 	case !v.open:
 		return v.closed()
+	case !v.human:
+		return v.confirmCancel()
 	case state == "stale":
 		return htmlPage(http.StatusOK, pageData{Title: "Confirm again", Lines: []string{"This confirmation is too new or too old. Open it again to cancel."}, Links: []pageLink{{managePath(v.tok) + "?do=cancel", "Confirm again"}}})
 	}
@@ -307,6 +312,8 @@ func (v *manageView) actMove(slot, sig string) sdk.HTTPResponse {
 		return v.closed()
 	case !v.canMove:
 		return v.conflict("Cannot move online", append([]string{"This booking cannot be moved online."}, v.contactLine()...)...)
+	case !v.human:
+		return v.moveChoice(slot)
 	case state == "stale":
 		return htmlPage(http.StatusOK, pageData{Title: "Confirm again", Lines: []string{"This confirmation is too new or too old. Open it again to move."}, Links: []pageLink{{managePath(v.tok) + "?do=move&slot=" + slot, "Confirm again"}}})
 	}

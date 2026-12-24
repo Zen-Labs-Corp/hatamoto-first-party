@@ -5,7 +5,7 @@
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island"],
   "allowed_hosts": ["api.stripe.com", "api-m.paypal.com", "api-m.sandbox.paypal.com"],
-  "request_headers": ["stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo"],
+  "request_headers": ["stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo", "sec-fetch-user"],
   "ui": { "title": "Event tickets", "entry": "index.html", "roles": ["owner", "editor"], "allow": ["camera"] },
   "builder_sources": [
     { "name": "tickets", "label": "Tickets of this event", "kind": "items" },

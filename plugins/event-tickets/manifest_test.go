@@ -106,7 +106,7 @@ func TestManifest(t *testing.T) {
 	if wantHosts := []string{"api.stripe.com", "api-m.paypal.com", "api-m.sandbox.paypal.com"}; !slices.Equal(m.AllowedHosts, wantHosts) {
 		t.Errorf("allowed_hosts = %v, want %v", m.AllowedHosts, wantHosts)
 	}
-	wantHeaders := []string{"stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo"}
+	wantHeaders := []string{"stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo", "sec-fetch-user"}
 	if !slices.Equal(m.RequestHeaders, wantHeaders) {
 		t.Errorf("request_headers = %v, want %v", m.RequestHeaders, wantHeaders)
 	}

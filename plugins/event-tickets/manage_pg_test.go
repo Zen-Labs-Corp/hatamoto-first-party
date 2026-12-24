@@ -88,7 +88,7 @@ func serveMany(calls []func() manageAnswer) []manageAnswer {
 }
 
 func serveManageAnswer(tok string, q map[string][]string) manageAnswer {
-	r := serveManage(tok, q)
+	r := serveManage(tok, q, true)
 	return manageAnswer{r.Status, r.Body}
 }
 
@@ -370,4 +370,26 @@ func TestPGManageCancelWithoutRefund(t *testing.T) {
 		t.Error("a provider was called")
 	}
 	f.taken(t, 0)
+}
+
+// A GET without Sec-Fetch-User acts on nothing: the order and the slot stay.
+func TestPGManageGetWithoutUserActivationChangesNothing(t *testing.T) {
+	f := slotFixture(t, needPG(t), 4, adultType)
+	stubProvidersWith(t, f.d, manageSettingsJSON)
+	slotB := f.newSlot(t, 4, 3)
+	order := f.paidOrder(t, f.slotID, "g1", "stripe", "pi_1", item{"adult", 1})
+	tok := f.manageToken(t, order, 1)
+	for _, q := range []map[string][]string{{"cancel": {confirmValue(t, "cancel", tok, "")}}, moveValue(t, tok, slotB)} {
+		if r := serveManage(tok, q, false); r.Status != http.StatusOK {
+			t.Errorf("%v: %d", q, r.Status)
+		}
+	}
+	f.taken(t, 1)
+	f.onSlot(slotB).taken(t, 0)
+	if f.slotOf(t, order) != f.slotID {
+		t.Error("the order moved")
+	}
+	if got := f.d.sql(t, fmt.Sprintf(`SELECT status FROM orders WHERE id = %d;`, order)); got != "paid" {
+		t.Errorf("order is %q, want paid", got)
+	}
 }

@@ -75,7 +75,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			}
 			return notFound(), nil
 		case "/manage/{token}":
-			return serveManage(r.PathValues["token"], r.Query), nil
+			return serveManage(r.PathValues["token"], r.Query, r.Headers["sec-fetch-user"] == "?1"), nil
 		case "/return/{token}":
 			return servePayReturn(r.PathValues["token"], r.Query), nil
 		case "/cancel/{token}":
