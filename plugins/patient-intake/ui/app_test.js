@@ -12,7 +12,7 @@ class FakeNode {
 }
 globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector: () => new FakeNode("div") };
 
-const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, sendable, keyFromLabel, stripPins } = require("./app.js");
+const { TABS, TYPE_LABELS, PROPS_BY_TYPE, moveItem, fieldSummary, toMonths, fromMonths, linesToList, canWrite, state, formBody, keyLine, pairingResult, sendable, keyFromLabel, stripPins } = require("./app.js");
 
 assert.deepEqual(TABS, ["inbox", "forms", "send", "readers", "settings"]);
 
@@ -79,6 +79,11 @@ console.log("ui tests ok");
 assert.equal(keyLine("ok", "ab12cd"), "ab12cd (shown once)");
 assert.equal(keyLine("none", ""), "No key yet.");
 assert.match(keyLine("unreadable", ""), /cannot be read any more/);
+
+// pairingResult is the inline line for "Test the link"
+assert.deepEqual(pairingResult({ ok: true, paired: true, message: "Working" }), { text: "Working", error: false });
+assert.deepEqual(pairingResult({ ok: true, paired: false, message: "Not paired" }), { text: "Not paired", error: true });
+assert.deepEqual(pairingResult(undefined, new Error("Owner only")), { text: "Owner only", error: true });
 
 // sendable keeps live forms only
 assert.deepEqual(sendable([{ slug: "a", status: "live" }, { slug: "b", status: "draft" }, { slug: "c", status: "archived" }]), [{ slug: "a", status: "live" }]);
