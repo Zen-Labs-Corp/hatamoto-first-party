@@ -124,6 +124,15 @@ func TestIndexUpsertOnEntityEvents(t *testing.T) {
 	h.assertSingleStatements(t)
 }
 
+// The events table only takes scheduled, cancelled and postponed.
+func TestIndexStoresARescheduledEventAsScheduled(t *testing.T) {
+	for status, want := range map[string]string{"rescheduled": "scheduled", "scheduled": "scheduled", "cancelled": "cancelled", "postponed": "postponed"} {
+		if got := rowFromEvent(Event{EventStatus: status}, nil, categoryRefs{}, time.UTC).EventStatus; got != want {
+			t.Errorf("%s is stored as %q, want %q", status, got, want)
+		}
+	}
+}
+
 func TestIndexAllDayEndsAtNextLocalMidnight(t *testing.T) {
 	h := &indexHost{docs: map[string]string{"e2": `{"id":"e2","schema_slug":"event","slug":"fair","name":"Fair","status":"published",
 		"attributes":{"start_at":"2026-03-07T10:00","end_at":"2026-03-08","all_day":true}}`}}

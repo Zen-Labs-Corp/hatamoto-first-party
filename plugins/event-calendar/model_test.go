@@ -384,7 +384,8 @@ func TestAllDayEventWithOwnZoneKeepsItsDay(t *testing.T) {
 func TestEventStatusAndAttendanceModeAreNormalised(t *testing.T) {
 	for _, c := range []struct{ in, status, mode string }{
 		{`"event_status":"Cancelled","attendance_mode":"HYBRID"`, "cancelled", "hybrid"},
-		{`"event_status":"rescheduled","attendance_mode":"mixed"`, "scheduled", "offline"},
+		{`"event_status":"relocated","attendance_mode":"mixed"`, "scheduled", "offline"},
+		{`"event_status":"rescheduled"`, "rescheduled", "offline"},
 		{`"event_status":" postponed "`, "postponed", "offline"},
 	} {
 		raw := entityDTO{ID: "e", Status: "published", Attributes: []byte(`{"start_at":"2026-07-01",` + c.in + `}`)}

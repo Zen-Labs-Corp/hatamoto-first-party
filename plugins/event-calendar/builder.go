@@ -340,6 +340,7 @@ func fillFromEntity(e Event, s settings, details detailMemo) (_ Event, keep bool
 	}
 	full := d.full
 	e.URL, e.Description, e.TicketURL, e.Website = full.URL, full.Description, full.TicketURL, full.Website
+	e.EventStatus = full.EventStatus
 	e.TicketAvailability, e.OnSaleAt, e.PreviousStart, e.Lineup = full.TicketAvailability, full.OnSaleAt, full.PreviousStart, full.Lineup
 	if e.Address == "" {
 		e.Address = full.Address

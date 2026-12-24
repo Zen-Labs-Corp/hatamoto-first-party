@@ -452,9 +452,10 @@ func TestIndexRowsKeepTheTicketFields(t *testing.T) {
 	full := Event{
 		TicketAvailability: "few_left", OnSaleAt: time.Unix(100, 0), PreviousStart: time.Unix(50, 0), Lineup: []string{"A"},
 	}
-	row := Event{ID: "e1", Name: "X"}
+	full.EventStatus = "rescheduled"
+	row := Event{ID: "e1", Name: "X", EventStatus: "scheduled"} // the index stores rescheduled as scheduled
 	got, keep := fillFromEntity(row, defaultSettings(), detailMemo{"e1": {full: full, hasFull: true, keep: true}})
-	if !keep || got.TicketAvailability != "few_left" || got.OnSaleAt.IsZero() || got.PreviousStart.IsZero() || len(got.Lineup) != 1 {
+	if !keep || got.EventStatus != "rescheduled" || got.TicketAvailability != "few_left" || got.OnSaleAt.IsZero() || got.PreviousStart.IsZero() || len(got.Lineup) != 1 {
 		t.Errorf("row = %+v", got)
 	}
 }
