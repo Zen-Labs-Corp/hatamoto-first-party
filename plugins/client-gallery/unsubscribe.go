@@ -51,9 +51,8 @@ func serveUnsub(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !tokenShape.MatchString(token) {
 		return plain(http.StatusNotFound, "not found")
 	}
-	form, status := parseForm(r)
-	if status != 0 {
-		return plain(status, "bad request")
+	if len(r.Body) > maxFormBody || len(r.BodyB64) > maxFormBody {
+		return plain(http.StatusRequestEntityTooLarge, "bad request")
 	}
 	var code *string
 	if err := dbJSON(sqlUnsub, &code, tokenHash(token)); err != nil {
@@ -62,8 +61,15 @@ func serveUnsub(r sdk.HTTPRequest) sdk.HTTPResponse {
 	switch {
 	case code == nil:
 		return plain(http.StatusNotFound, textUnsubGone)
-	case form.Get("List-Unsubscribe") == "One-Click":
+	case !isConfirmForm(r):
 		return plain(http.StatusOK, "Reminders stopped.")
 	}
 	return see303("/g/"+*code, url.Values{"view": {viewUnsubscribed}})
+}
+
+// isConfirmForm is true for the confirm form's own post: a urlencoded body without the one-click key.
+// An RFC 8058 sender may post multipart/form-data, urlencoded or nothing, so the token alone authorises the stop.
+func isConfirmForm(r sdk.HTTPRequest) bool {
+	form, status := parseForm(r)
+	return status == 0 && form.Get("List-Unsubscribe") != "One-Click"
 }

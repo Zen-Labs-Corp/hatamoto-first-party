@@ -107,3 +107,25 @@ func TestUnsubPageViews(t *testing.T) {
 		t.Errorf("malformed token made a form: %+v", b)
 	}
 }
+
+// TestUnsubOneClickBodies checks an RFC 8058 sender's post stops the reminders whatever its body type.
+func TestUnsubOneClickBodies(t *testing.T) {
+	multipart := "--b\r\nContent-Disposition: form-data; name=\"List-Unsubscribe\"\r\n\r\nOne-Click\r\n--b--\r\n"
+	for name, hdr := range map[string]map[string]string{
+		"multipart": {"content-type": "multipart/form-data; boundary=b"},
+		"none":      {},
+		"text":      {"content-type": "text/plain"},
+	} {
+		h := unsubFake(t, true)
+		res, err := serve(sdk.HTTPRequest{
+			Method: http.MethodPost, Path: "/unsubscribe/{token}", Pattern: "/unsubscribe/{token}",
+			PathValues: map[string]string{"token": unsubToken}, Body: multipart, Headers: hdr, AddrKey: "addr-1",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != http.StatusOK || res.Body != "Reminders stopped." || len(h.fnCalls(sdk.FnDBQuery)) != 1 {
+			t.Errorf("%s = %d %q, %d statements", name, res.Status, res.Body, len(h.fnCalls(sdk.FnDBQuery)))
+		}
+	}
+}
