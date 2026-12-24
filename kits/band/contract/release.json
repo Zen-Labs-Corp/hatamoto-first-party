@@ -1,0 +1,166 @@
+{
+  "slug": "release",
+  "name": "Releases",
+  "settings": {
+    "url_pattern": "/music/{slug}",
+    "comments": {
+      "mode": "hidden"
+    }
+  },
+  "schema": {
+    "type": "object",
+    "title": "Release",
+    "description": "An album, EP or single.",
+    "x-schema-org-type": "MusicAlbum",
+    "properties": {
+      "cover": {
+        "type": "string",
+        "title": "Cover",
+        "description": "Square cover art.",
+        "x-hm-field": "image",
+        "x-schema-org-property": "image"
+      },
+      "release_type": {
+        "type": "string",
+        "title": "Type",
+        "enum": [
+          "album",
+          "ep",
+          "single"
+        ],
+        "default": "album",
+        "x-schema-org-property": "albumReleaseType",
+        "x-schema-org-enum": {
+          "album": "AlbumRelease",
+          "ep": "EPRelease",
+          "single": "SingleRelease"
+        }
+      },
+      "release_date": {
+        "type": "string",
+        "title": "Release date",
+        "format": "date",
+        "x-schema-org-property": "datePublished"
+      },
+      "listen_spotify": {
+        "type": "string",
+        "title": "Spotify",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on Spotify. Leave empty to hide the button."
+      },
+      "listen_apple_music": {
+        "type": "string",
+        "title": "Apple Music",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on Apple Music. Leave empty to hide the button."
+      },
+      "listen_youtube_music": {
+        "type": "string",
+        "title": "YouTube Music",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on YouTube Music. Leave empty to hide the button."
+      },
+      "listen_bandcamp": {
+        "type": "string",
+        "title": "Bandcamp",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on Bandcamp. Leave empty to hide the button."
+      },
+      "listen_tidal": {
+        "type": "string",
+        "title": "Tidal",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on Tidal. Leave empty to hide the button."
+      },
+      "listen_deezer": {
+        "type": "string",
+        "title": "Deezer",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on Deezer. Leave empty to hide the button."
+      },
+      "listen_amazon": {
+        "type": "string",
+        "title": "Amazon Music",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on Amazon Music. Leave empty to hide the button."
+      },
+      "listen_soundcloud": {
+        "type": "string",
+        "title": "SoundCloud",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Link to the release on SoundCloud. Leave empty to hide the button."
+      },
+      "buy_url": {
+        "type": "string",
+        "title": "Buy link",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Store page for the physical or download release."
+      },
+      "buy_label": {
+        "type": "string",
+        "title": "Buy button text",
+        "maxLength": 80,
+        "description": "For example: Get the vinyl · £24."
+      },
+      "presave_url": {
+        "type": "string",
+        "title": "Pre-save link",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "Shown until the release date."
+      },
+      "player_url": {
+        "type": "string",
+        "title": "Player address",
+        "format": "uri",
+        "maxLength": 2048,
+        "description": "The address from the service's Share > Embed dialog. Shown as a player when the service is enabled in Settings > Embeds, otherwise as a text link."
+      },
+      "tracks": {
+        "type": "array",
+        "title": "Tracks",
+        "maxItems": 60,
+        "x-schema-org-property": "track",
+        "items": {
+          "type": "object",
+          "x-schema-org-type": "MusicRecording",
+          "properties": {
+            "title": {
+              "type": "string",
+              "title": "Title",
+              "maxLength": 200,
+              "x-hm-field": "plaintext",
+              "x-schema-org-property": "name"
+            },
+            "length": {
+              "type": "string",
+              "title": "Length",
+              "maxLength": 10,
+              "description": "For example 3:41."
+            },
+            "lyrics": {
+              "type": "string",
+              "title": "Lyrics",
+              "x-hm-field": "textarea"
+            },
+            "credits": {
+              "type": "string",
+              "title": "Credits",
+              "maxLength": 1000,
+              "x-hm-field": "textarea"
+            }
+          }
+        }
+      }
+    }
+  }
+}
