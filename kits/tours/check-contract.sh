@@ -30,7 +30,7 @@ p=$(jq -r '
   (if .requires == ["kit.forms","kit.page-doc"] then empty else "requires must be [kit.forms, kit.page-doc]" end),
   (if [.forms[]? | .slug] == ["private-tour"] then empty else "forms must be [private-tour]" end),
   (if [.forms[0].fields[]? | .name] == ["name","email","phone","date","group_size","message"] and [.forms[0].fields[]? | .type] == ["text","email","phone","date","number","textarea"] then empty else "private-tour fields" end),
-  (if [.pages[] | select(.slug == "private-tours") | .blocks[].props.body? // ""] | join(" ") | (contains("[form slug=\"private-tour\"]") and contains("href=\"/contact\"")) then empty else "private-tours page lacks the form or the contact link" end),
+  (if [.pages[] | select(.slug == "private-tours") | (.blocks[]?.props.body?, .page_doc.nodes[]?.c[]?.p.content.body?) // ""] | join(" ") | (contains("[form slug=\"private-tour\"]") and contains("href=\"/contact\"")) then empty else "private-tours page lacks the form or the contact link" end),
   (if (keys - ["name","version","kit","sdk","title","description","requires","plugins","themes","schemas","forms","pages","menus","switches"]) == [] then empty else "unexpected top-level key" end)' "$kj")
 [ -z "$p" ] && ok K3 "plugins, ranges, grants, theme, page slugs, switches, requires, private-tour form" || bad K3 "$p"
 
@@ -52,9 +52,9 @@ p=$(jq -r '
 # K6: legal pages carry the owner marker; the cancellation page the EU note
 p=$(jq -r '
   (["booking-terms","cancellation-policy","privacy"][] as $s
-    | select([.pages[] | select(.slug == $s) | .blocks[].props.body? // ""] | join(" ") | contains("Edit before publishing") | not)
+    | select([.pages[] | select(.slug == $s) | (.blocks[]?.props.body?, .page_doc.nodes[]?.c[]?.p.content.body?) // ""] | join(" ") | contains("Edit before publishing") | not)
     | "no Edit before publishing on " + $s),
-  (if [.pages[] | select(.slug == "cancellation-policy") | .blocks[].props.body? // ""] | join(" ") | contains("14-day") then empty else "cancellation-policy lacks the 14-day note" end)' "$kj")
+  (if [.pages[] | select(.slug == "cancellation-policy") | (.blocks[]?.props.body?, .page_doc.nodes[]?.c[]?.p.content.body?) // ""] | join(" ") | contains("14-day") then empty else "cancellation-policy lacks the 14-day note" end)' "$kj")
 [ -z "$p" ] && ok K6 "legal markers and the withdrawal note" || bad K6 "$p"
 
 # K7: no entries key, no theme settings, no time of day, no script
@@ -76,16 +76,17 @@ p=$(jq -r '
     (if .schemas[0].schema | has("required") then "tour must not require a field (kit pages carry no field data)" else empty end)' "$kj")
 [ -z "$p" ] && ok K8 "2 sample tours last, labelled, one Book a time widget each, tour requires no field" || bad K8 "$p"
 
-# K9: every starter page (schema page, not home) has one h1, at the start of its first block, which has no headline; home has none in a body
+# K9: the nine starter pages (schema page, not home) are page_docs that open with a core heading node of level 1 (a rich-text body cannot hold an h1: the editor turns it into a paragraph on the first edit), no other h1, none in a body; home has none in a body
 p=$(jq -r '
-  (.pages[] | select(.schema == "page" and .slug != "home") | . as $p
-    | ([$p.blocks[] | .props.body? // "" | [scan("<h1[ >]")] | length] | add) as $n
-    | (if $n == 1 then empty else "page \($p.slug): \($n) h1, want 1" end),
-      (if ($p.blocks[0].props.body? // "") | startswith("<h1>") then empty else "page \($p.slug): first block body does not start with <h1>" end),
-      (if ($p.blocks[0].props? // {}) | has("headline") then "page \($p.slug): first block keeps a headline (an h2 above the h1)" else empty end),
-      (if ($p.blocks[0].props.body? // "") | test("<h[3-6][ >]") then "page \($p.slug): first block skips from h1 to h3 or lower" else empty end)),
-  (if [.pages[] | select(.slug == "home") | .blocks[] | .props.body? // "" | select(test("<h1[ >]"))] | length == 0 then empty else "home: an h1 in a body (the hero is the h1)" end)' "$kj")
-[ -z "$p" ] && ok K9 "9 starter pages: one h1 each, first block, no headline above it; home h1 is the hero" || bad K9 "$p"
+  [.pages[] | select((.schema // "page") == "page" and .slug != "home")] as $s
+  | (if ($s | length) == 9 then empty else "found \($s | length) starter pages, want 9" end),
+    ($s[] | . as $p
+      | (if has("blocks") or (.page_doc | type) != "object" then "page \($p.slug): not a page_doc" else empty end),
+        (if ($p.page_doc.nodes[0]? | .t == "heading" and .p.level == 1 and (.p.text | length) > 0) then empty else "page \($p.slug): first node is not a level 1 heading with text" end),
+        (if [$p.page_doc | .. | objects | select(.t? == "heading" and .p.level? == 1)] | length == 1 then empty else "page \($p.slug): want exactly one level 1 heading node" end),
+        (if [$p.page_doc | .. | strings | select(test("<h1[ >]"))] | length == 0 then empty else "page \($p.slug): an h1 inside a rich-text body" end)),
+    (if [.pages[] | select(.slug == "home") | (.blocks[]?.props.body?) // "" | select(test("<h1[ >]"))] | length == 0 then empty else "home: an h1 in a body (the hero is the h1)" end)' "$kj")
+[ -z "$p" ] && ok K9 "9 starter pages: a level 1 heading node first, no h1 in a body; home h1 is the hero" || bad K9 "$p"
 
 # R1: README sections, setup steps, care permission, licence
 p=""

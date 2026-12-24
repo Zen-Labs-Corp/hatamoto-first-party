@@ -126,10 +126,11 @@ on each tour in the builder (step 3), or first make Summary optional on the Tour
 apply.
 
 From 0.1.2: 0.1.3 changes only what a new site gets. Each starter page (Private tours, Reviews, About, FAQ,
-Meeting points, Contact, Booking terms, Cancellation policy, Privacy) starts with its main heading, and the
-form's group size says "Enter a group size of 1 or more". Applying 0.1.3 keeps your pages and form as they
-are. To get the main heading on a page, clear the Heading of its first block and start the block's text with
-that heading as Heading 1; set the group size message under Forms.
+Meeting points, Contact, Booking terms, Cancellation policy, Privacy) starts with its main heading as a Heading
+element set to H1, above the text blocks, and the form's group size says "Enter a group size of 1 or more".
+Applying 0.1.3 keeps your pages and form as they are. To get the main heading on a page, open it in the builder,
+add a Heading element at the top of the page, set its level to H1 and clear the Heading field of the first text
+block (keep its text); set the group size message under Forms.
 
 ## Apply
 
@@ -140,7 +141,7 @@ hatamoto kit apply tours --activate-theme --homepage    # existing site
 
 Add `--dry-run` to print the steps and change nothing.
 
-Behind a reverse proxy, a load balancer or in Docker, set `HATAMOTO_TRUSTED_PROXIES` to the proxy's address
+Behind a reverse proxy or load balancer on another address, or in Docker, set `HATAMOTO_TRUSTED_PROXIES` to the proxy's address
 (comma-separated CIDRs or addresses; see Trusted proxies in the Hatamoto configuration reference). Without it
 Hatamoto sees the proxy as the only visitor, so everyone shares one rate limit for the booking widget (10
 requests a second for all plugin calls together): a few guests booking at once already get "rate limit
