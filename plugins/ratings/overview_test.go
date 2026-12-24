@@ -23,16 +23,16 @@ func overviewPages(t *testing.T, r sdk.HTTPResponse) []pageRow {
 }
 
 func TestOverviewMapsRows(t *testing.T) {
-	(&fakeHost{db: rowsDB(`[["` + testID + `","/blog/a","4.6",41,30,8,2,0,1],["b","","3.0","2",1,0,1,0,0],["short"]]`)}).install(t)
+	(&fakeHost{db: rowsDB(`[["` + testID + `","/blog/a","4.6",41,30,8,2,0,1,18],["b","","3.0","2",1,0,1,0,0],["short"]]`)}).install(t)
 	pages := overviewPages(t, handleOverview())
 	if len(pages) != 2 {
 		t.Fatalf("%d pages", len(pages))
 	}
-	want := pageRow{EntityID: testID, Path: "/blog/a", Average: "4.6", Count: 41, Dist: [5]int{30, 8, 2, 0, 1}}
+	want := pageRow{EntityID: testID, Path: "/blog/a", Average: "4.6", Count: 41, Verified: 18, Dist: [5]int{30, 8, 2, 0, 1}}
 	if pages[0] != want {
 		t.Fatalf("page %+v", pages[0])
 	}
-	if pages[1].Count != 2 || pages[1].Path != "" || pages[1].Dist != [5]int{1, 0, 1, 0, 0} {
+	if pages[1].Count != 2 || pages[1].Verified != 0 || pages[1].Path != "" || pages[1].Dist != [5]int{1, 0, 1, 0, 0} {
 		t.Fatalf("page %+v", pages[1])
 	}
 }

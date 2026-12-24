@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -468,6 +469,28 @@ func TestStructureRuleRejectsWhatCoreRejects(t *testing.T) {
 	} {
 		if err := checkStructure("good", src, funcs); err != nil {
 			t.Errorf("rejected %s: %v", src, err)
+		}
+	}
+}
+
+// TestPartialsUseOnlyThePluginsFuncs parses every shipped partial with the
+// funcs core offers a plugin template: the plugin's own plus t, nothing else.
+func TestPartialsUseOnlyThePluginsFuncs(t *testing.T) {
+	fm := texttemplate.FuncMap{"t": func(...any) string { return "" }}
+	for _, name := range loadManifest(t).Funcs {
+		fm["plugin_ratings_"+name] = func(...any) string { return "" }
+	}
+	files, err := filepath.Glob("partials/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("partials %v %v", files, err)
+	}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := texttemplate.New(f).Funcs(fm).Parse(string(src)); err != nil {
+			t.Errorf("%s: %v", f, err)
 		}
 	}
 }

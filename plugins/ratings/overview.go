@@ -8,7 +8,8 @@ const overviewLimit = 200
 // visitor last posted for the entity, so the admin page treats it as text.
 const qOverview = `SELECT v.entity_id::text, COALESCE(p.path, ''), round(avg(v.stars)::numeric, 1)::text, count(*),
   count(*) FILTER (WHERE v.stars = 5), count(*) FILTER (WHERE v.stars = 4), count(*) FILTER (WHERE v.stars = 3),
-  count(*) FILTER (WHERE v.stars = 2), count(*) FILTER (WHERE v.stars = 1)
+  count(*) FILTER (WHERE v.stars = 2), count(*) FILTER (WHERE v.stars = 1),
+  count(*) FILTER (WHERE v.verified)
 FROM votes v LEFT JOIN pages p ON p.entity_id = v.entity_id
 GROUP BY v.entity_id, p.path
 ORDER BY count(*) DESC, v.entity_id
@@ -19,6 +20,7 @@ type pageRow struct {
 	Path     string `json:"path"`
 	Average  string `json:"average"`
 	Count    int    `json:"count"`
+	Verified int    `json:"verified"`
 	Dist     [5]int `json:"dist"` // votes for 5, 4, 3, 2, 1 stars
 }
 
@@ -34,6 +36,9 @@ func handleOverview() sdk.HTTPResponse {
 			p := pageRow{EntityID: cellString(r[0]), Path: cellString(r[1]), Average: cellString(r[2]), Count: cellInt(r[3])}
 			for i := range p.Dist {
 				p.Dist[i] = cellInt(r[4+i])
+			}
+			if len(r) > 9 {
+				p.Verified = cellInt(r[9])
 			}
 			pages = append(pages, p)
 		}

@@ -15,6 +15,7 @@ function row(page) {
   tr.append(cell(page.path || page.entity_id));
   tr.append(cell(page.average, "num"));
   tr.append(cell(page.count, "num"));
+  tr.append(cell(page.verified || 0, "num"));
   for (const n of page.dist || []) tr.append(cell(n, "num"));
   return tr;
 }
