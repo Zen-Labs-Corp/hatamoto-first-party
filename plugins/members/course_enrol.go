@@ -18,9 +18,9 @@ const (
 
 	// sqlInsertStudent adds an active member who enrolled in a course. Unlike
 	// sqlInsertPending it joins no default list: a list is joined only when the
-	// student ticks the newsletter box.
+	// student ticks the newsletter box. The name is '' when none was typed.
 	sqlInsertStudent = `WITH i AS (INSERT INTO members (email, name, status, source, added_by, created_at, last_active_at, confirmed_at, checkout_ref) ` +
-		`VALUES ($1, nullif($4::text, ''), 'active', 'enrol', 'form', $2::timestamptz, $2::timestamptz, $2::timestamptz, nullif($3::text, '')) ` +
+		`VALUES ($1, coalesce($4::text, ''), 'active', 'enrol', 'form', $2::timestamptz, $2::timestamptz, $2::timestamptz, nullif($3::text, '')) ` +
 		`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at) ` +
 		`SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
 

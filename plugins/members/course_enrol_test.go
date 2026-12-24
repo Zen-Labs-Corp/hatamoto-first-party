@@ -388,3 +388,29 @@ func TestEnrolNewAddressSessionEndsAtOwnersFirstLink(t *testing.T) {
 		t.Fatal("the owner has no session")
 	}
 }
+
+func TestEnrolNewAddressEmptyName(t *testing.T) {
+	for _, form := range []url.Values{
+		{"course": {"basics"}, "email": {"new@example.com"}},
+		{"course": {"basics"}, "email": {"new@example.com"}, "name": {"  "}},
+	} {
+		f := newEnrolFix(t)
+		res := enrolPost(form, nil)
+		if res.Status != 303 || loc(res) != "/courses/basics?from=enrol" {
+			t.Fatalf("%d %s", res.Status, loc(res))
+		}
+		mem := f.m.byEmail("new@example.com")
+		if mem == nil || mem.Status != "active" || mem.Name != "" {
+			t.Fatalf("member %+v", mem)
+		}
+		if len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookie {
+			t.Errorf("cookies %+v", res.SetCookies)
+		}
+	}
+}
+
+func TestInsertStudentNameNeverNull(t *testing.T) {
+	if !strings.Contains(sqlInsertStudent, "coalesce($4::text, '')") || strings.Contains(sqlInsertStudent, "nullif($4") {
+		t.Errorf("name must be stored as '' when empty: %s", sqlInsertStudent)
+	}
+}
