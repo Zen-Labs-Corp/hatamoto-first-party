@@ -16,7 +16,13 @@ const (
 	defaultSpeakerType = "speaker"
 	maxRooms           = 32
 	maxRoomBytes       = 80
+	maxTracks          = 32
 )
+
+var colourRe = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
+
+// track is a listed track; Colour is empty when the setting's colour is invalid.
+type track struct{ Name, Colour string }
 
 var slugRe = regexp.MustCompile(`^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$`)
 
@@ -26,6 +32,8 @@ type settings struct {
 	SessionType, SpeakerType string   // content type slugs
 	TimeZone                 string   // IANA name
 	Rooms                    []string // in the order they are shown
+	Tracks                   []track  // in the order they are shown
+	MainEvent                string   // slug of the main event entry, or ""
 	unread                   bool     // the settings could not be read: the values are defaults
 }
 
@@ -43,6 +51,11 @@ func loadSettings() settings {
 		SpeakerType string   `json:"speaker_type"`
 		TimeZone    string   `json:"time_zone"`
 		Rooms       []string `json:"rooms"`
+		Tracks      []struct {
+			Name   string `json:"name"`
+			Colour string `json:"colour"`
+		} `json:"tracks"`
+		MainEvent string `json:"main_event"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		s.unread = true
@@ -66,6 +79,23 @@ func loadSettings() settings {
 		}
 		seen[key] = true
 		s.Rooms = append(s.Rooms, r)
+	}
+	seenTrack := map[string]bool{}
+	for _, t := range raw.Tracks {
+		name := capBytes(strings.TrimSpace(t.Name), maxRoomBytes)
+		key := strings.ToLower(name)
+		if name == "" || seenTrack[key] || len(s.Tracks) >= maxTracks {
+			continue
+		}
+		seenTrack[key] = true
+		colour := strings.TrimSpace(t.Colour)
+		if !colourRe.MatchString(colour) {
+			colour = ""
+		}
+		s.Tracks = append(s.Tracks, track{Name: name, Colour: colour})
+	}
+	if v := strings.TrimSpace(raw.MainEvent); slugRe.MatchString(v) {
+		s.MainEvent = v
 	}
 	return s
 }
@@ -114,6 +144,17 @@ func (s settings) roomIndex(name string) (canonical string, listed bool) {
 		return name, false
 	}
 	return s.Rooms[i], true
+}
+
+// trackIndex finds a track in the setting, ignoring case and outer spaces. A
+// track that is not listed keeps its own spelling and has no colour.
+func (s settings) trackIndex(name string) (canonical, colour string, listed bool) {
+	name = strings.TrimSpace(name)
+	i := slices.IndexFunc(s.Tracks, func(t track) bool { return strings.EqualFold(t.Name, name) })
+	if i < 0 {
+		return name, "", false
+	}
+	return s.Tracks[i].Name, s.Tracks[i].Colour, true
 }
 
 // capBytes shortens s to at most n bytes on a rune boundary.
