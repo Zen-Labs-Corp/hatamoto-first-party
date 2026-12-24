@@ -46,7 +46,7 @@ assert.equal(canDelete({ role: "editor" }), false);
 assert.equal(canDelete(null), false);
 
 assert.equal(csvPath(), "/api/v1/p/members/admin/members.csv");
-assert.deepEqual(TABS, ["members", "emails", "tiers", "import", "dashboard"]);
+assert.deepEqual(TABS, ["members", "emails", "tiers", "courses", "import", "dashboard"]);
 
 const tiers = require("./tiers.js");
 assert.equal(tiers.stripeLabel({ ready: true, mode: "test" }), "Stripe: connected, test mode");
