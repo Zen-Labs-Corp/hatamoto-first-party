@@ -1,0 +1,81 @@
+package main
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+// TestCoursePrunePG runs the member, pending and order prune statements on a
+// real database: the keep rules for enrolments, orders and certificates, the
+// blanking of a deleted member's orders next to the foreign key that clears
+// its member link, and the orders step.
+func TestCoursePrunePG(t *testing.T) {
+	e := openPG(t)
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	cutoff := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	orderCutoff := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)
+	inside := time.Date(2020, 6, 1, 0, 0, 0, 0, time.UTC)
+	past := time.Date(2018, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, email := range []string{"plain", "enrolled", "ended", "revoked", "ordered", "certified", "pending-plain", "pending-enrolled"} {
+		status := "unsubscribed"
+		if email[:4] == "pend" {
+			status = "pending"
+		}
+		seed(t, e, `INSERT INTO members (email, status, source, added_by, last_active_at, created_at) VALUES ($1, $2, '', 'form', $3, $3)`,
+			email+"@example.com", status, old)
+	}
+	seed(t, e, `INSERT INTO course_map (entity_id, key, slug, title) VALUES ('e1', 'basics', 'basics', 'Basics')`)
+	seed(t, e, `INSERT INTO course_offers (kind, title, courses, amount) SELECT 'course', 'Basics', ARRAY[id], 1000 FROM course_map WHERE key = 'basics'`)
+	enrol := func(email string, ends *time.Time, revoked *time.Time) {
+		seed(t, e, `INSERT INTO course_enrolments (member_id, course_id, source, ends_at, revoked_at) SELECT m.id, c.id, 'comp', $2, $3 FROM members m, course_map c `+
+			`WHERE m.email = $1 AND c.key = 'basics'`, email+"@example.com", ends, revoked)
+	}
+	enrol("enrolled", nil, nil)
+	enrol("pending-enrolled", nil, nil)
+	enrol("ended", &past, nil)
+	enrol("revoked", nil, &past)
+	order := func(email string, at time.Time) {
+		seed(t, e, `INSERT INTO course_orders (offer_id, member_id, email, name, courses, amount, currency, status, paid_at, created_at) `+
+			`SELECT f.id, m.id, m.email, 'Name', f.courses, 1000, 'EUR', 'paid', $2, $2 FROM course_offers f, members m WHERE m.email = $1`, email+"@example.com", at)
+	}
+	order("ordered", inside)
+	order("plain", past) // inside the order retention (2016 on): keeps "plain"
+	order("ended", time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC))
+	seed(t, e, `INSERT INTO course_certificates (code, member_id, course_id, name, title) SELECT 'ABCD2345', m.id, c.id, 'N', 'Basics' FROM members m, course_map c `+
+		`WHERE m.email = 'certified@example.com' AND c.key = 'basics'`)
+
+	left := func() []string {
+		var out []string
+		if err := dbJSON(`SELECT coalesce(jsonb_agg(email ORDER BY email), '[]'::jsonb) FROM members`, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending} {
+		if err := dbExec(q, timeArg(cutoff), 100, timeArg(orderCutoff)); err != nil {
+			t.Fatalf("%.40s: %v", q, err)
+		}
+	}
+	want := []string{"certified@example.com", "enrolled@example.com", "ordered@example.com", "pending-enrolled@example.com", "plain@example.com"}
+	if got := left(); !slices.Equal(got, want) {
+		t.Fatalf("members left %v, want %v", got, want)
+	}
+	// "ended" and "revoked" went; the 2010 order of "ended" stays for now, with
+	// its member link and contact data removed.
+	var blank int
+	if err := dbJSON(`SELECT count(*) FROM course_orders WHERE member_id IS NULL AND email = '' AND name = ''`, &blank); err != nil || blank != 1 {
+		t.Errorf("blanked orders %d, %v", blank, err)
+	}
+	var kept int
+	if err := dbJSON(`SELECT count(*) FROM course_orders WHERE member_id IS NOT NULL AND email <> ''`, &kept); err != nil || kept != 2 {
+		t.Errorf("orders of kept members %d, %v", kept, err)
+	}
+	if err := dbExec(sqlPruneOrders, timeArg(orderCutoff), 100); err != nil {
+		t.Fatal(err)
+	}
+	var orders int
+	if err := dbJSON(`SELECT count(*) FROM course_orders`, &orders); err != nil || orders != 2 {
+		t.Errorf("orders after the orders step %d, %v", orders, err)
+	}
+}
