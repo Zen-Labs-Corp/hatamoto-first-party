@@ -8,6 +8,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LATER = "Could not load the times. Try again later.";
 const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
+const CLIENT_HOLDS = "Too many open bookings from your connection. Finish or wait a few minutes.";
 const BUSY = "This event is taking many bookings right now. Try again in a few minutes.";
 const LOADING = "Loading times.";
 const UPDATING = "Updating the total.";
@@ -601,6 +602,8 @@ function mount(box, env) {
             live.textContent = CLOSED;
           } else if (r.status === 429 && err === "holds") {
             live.textContent = HOLDS;
+          } else if (r.status === 429 && err === "client_holds") {
+            live.textContent = CLIENT_HOLDS;
           } else if (r.status === 429 && err === "busy") {
             live.textContent = BUSY;
           } else {
@@ -665,4 +668,4 @@ if (typeof document !== "undefined") {
   for (const box of document.querySelectorAll(".hm-event-tickets_book-time")) mount(box, env);
 }
 
-if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, BUSY, LOADING, UPDATING, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
+if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, CLIENT_HOLDS, BUSY, LOADING, UPDATING, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
