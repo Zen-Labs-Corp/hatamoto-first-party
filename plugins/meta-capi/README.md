@@ -23,29 +23,33 @@ Each paid order produces one `Purchase` event with the order total as the value,
 
 The switch is your opt-in: your checkout terms must cover sending the buyer's hashed email to Meta. The newsletter tick is not used.
 
+Orders paid with Stripe test keys are sent too. Switch this on after the shop is live.
+
 #### Deduplicating with a browser pixel through GTM
 
 The pixel and the server event count as one purchase when they carry the same event name and event ID. In Google Tag Manager:
 
-1. Add a Variable named `Order ref`, type Custom JavaScript:
+1. Add a Variable named `Order ref`, type Custom JavaScript. It returns the order number only when the order page shows the paid state, and `undefined` otherwise:
 
    ```js
    function () {
      var h = document.querySelector('h2');
-     var m = h && h.textContent.match(/^\s*Order\s+(\S+)/);
+     var m = h && h.textContent.match(/^\s*Order\s+(\S+)\s+·\s+paid/);
      return m ? m[1] : undefined;
    }
    ```
 
-2. Add a Custom HTML tag with the Meta pixel Purchase call, using that variable as the event ID:
+   `document.querySelector('h2')` takes the first `h2` on the page. If your theme has an `h2` before the order block (a header or banner), narrow the selector to the cart block, for example `.your-order-block h2` with your own class or id.
+
+2. Add a Custom HTML tag with the Meta pixel Purchase call, using that variable as the event ID. Replace `ORDER_TOTAL` with the order total as a number in major units (for example `49.90`), read from the page or from your own data layer; the order page does not provide it as a variable. Deduplication matches on the event name and event ID only.
 
    ```js
-   fbq('track', 'Purchase', {value: ..., currency: 'GBP'}, {eventID: '{{Order ref}}'});
+   fbq('track', 'Purchase', {value: ORDER_TOTAL, currency: 'GBP'}, {eventID: '{{Order ref}}'});
    ```
 
-3. Fire it on a Page View trigger where Page Path equals `/order` and Page URL contains `new=1`.
+3. Fire it on a Page View trigger where Page Path equals `/order` and Page URL contains `new=1`, with the extra condition `Order ref` does not equal `undefined`.
 
-The variable reads the order page heading (`Order HL-1042 · paid`). Adapt the pattern if your shop shows it differently.
+After paying, the buyer lands on `/order?t=…&new=1`, often before the payment is confirmed. Until then the heading reads `Your order`, with no order number, so the variable is `undefined` and the tag does not fire. Slow methods such as bank debit can stay pending for days. The server event is sent when the order is paid, and a pixel Purchase fires only if the buyer opens the page again in the paid state with `new=1` in the URL. The heading reads `Order HL-1042 · paid`; adapt the pattern if your shop shows it differently.
 
 ## Permissions
 

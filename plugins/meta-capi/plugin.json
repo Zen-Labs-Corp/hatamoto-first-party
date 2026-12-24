@@ -89,7 +89,7 @@
       "send_purchases": {
         "type": "boolean",
         "title": "Send shop purchases",
-        "description": "Needs the cart plugin 0.4 or later. Sends a Purchase event for each paid order, with the order total, the currency and the buyer's hashed email; the event ID is the order number, so a pixel Purchase with the same ID is deduplicated.",
+        "description": "Needs the cart plugin 0.4 or later. Sends a Purchase event for each paid order, with the order total, the currency and the buyer's hashed email; the event ID is the order number, so a pixel Purchase with the same ID is deduplicated. Orders paid with Stripe test keys are sent too; switch this on after the shop is live.",
         "default": false
       }
     }
