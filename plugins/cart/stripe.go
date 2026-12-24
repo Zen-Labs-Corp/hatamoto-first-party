@@ -359,6 +359,17 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate, coupon 
 	// Stripe refuses a customer together with customer_email.
 	if customer != "" {
 		v.Set("customer", customer)
+		// With a customer Stripe saves what the buyer types only when told to, and
+		// refuses automatic tax, tax-ID collection or a shipping address without it.
+		if f.taxMode() == taxStripe {
+			v.Set("customer_update[address]", "auto")
+		}
+		if o.Method == "delivery" {
+			v.Set("customer_update[shipping]", "auto")
+		}
+		if f.TaxIDs {
+			v.Set("customer_update[name]", "auto")
+		}
 	} else if o.CheckoutEmail != "" {
 		v.Set("customer_email", o.CheckoutEmail)
 	}

@@ -1,6 +1,7 @@
 cancel_url=https://shop.example/checkout?step=pay&t=0123456789abcdef0123456789abcdef
 client_reference_id=0123456789abcdef0123456789abcdef
 customer=cus_Test123
+customer_update[shipping]=auto
 expires_at=1798806660
 line_items[0][price_data][currency]=gbp
 line_items[0][price_data][product_data][name]=Tea tin

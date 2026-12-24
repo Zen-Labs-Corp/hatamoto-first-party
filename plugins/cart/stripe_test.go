@@ -749,3 +749,57 @@ func TestStripeCustomerForFailsOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionFormCustomerUpdate(t *testing.T) {
+	f := testFlow()
+	f.TaxMode, f.TaxIDs = "stripe", true
+	o := sessionOrder("delivery")
+	form := sessionForm(o, f, "https://shop.example", stdRate, "", false, "cus_Test123")
+	for _, k := range []string{"customer_update[address]", "customer_update[shipping]", "customer_update[name]"} {
+		if form.Get(k) != "auto" {
+			t.Errorf("%s = %q, want auto", k, form.Get(k))
+		}
+	}
+	form = sessionForm(sessionOrder("digital"), testFlow(), "https://shop.example", stdRate, "", false, "cus_Test123")
+	for k := range form {
+		if strings.HasPrefix(k, "customer_update") {
+			t.Errorf("plain digital order sends %s", k)
+		}
+	}
+	if form := sessionForm(o, f, "https://shop.example", stdRate, "", false, ""); form.Has("customer_update[address]") {
+		t.Error("customer_update without a customer")
+	}
+}
+
+func TestOpenSessionRefusedCustomerFallsBackToEmail(t *testing.T) {
+	stored := "cus_A1"
+	var sessions []url.Values
+	h := customerHost(t, &stored, func(a map[string]any) (string, error) {
+		body, _ := url.ParseQuery(a["body"].(string))
+		sessions = append(sessions, body)
+		if body.Has("customer") {
+			return `{"status":400,"body":"{}"}`, nil
+		}
+		return `{"status":200,"body":"{\"id\":\"cs_test_1\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_1\"}"}`, nil
+	})
+	h.entities = func(map[string]any) (string, error) { return `{"url":"https://shop.example/checkout"}`, nil }
+	f := testFlow()
+	f.StripeCustomer = true
+	if _, err := openSession(f, memberOrder(), stdRate, 1, deadline{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 2 || sessions[1].Has("customer") || sessions[1].Get("customer_email") != "member@example.com" || sessions[1].Has("customer_update[shipping]") {
+		t.Fatalf("sessions = %v", sessions)
+	}
+	if k := h.fetches[1]["headers"].(map[string]string)["Idempotency-Key"]; k != sessionKey(testToken, 1)+"-e" {
+		t.Errorf("fallback key %q", k)
+	}
+	var dropped, saved bool
+	for _, c := range h.calls {
+		dropped = dropped || c.sql == sqlDropStripeCustomer
+		saved = saved || c.sql == sqlStoreSession
+	}
+	if !dropped || !saved {
+		t.Errorf("dropped=%v stored=%v", dropped, saved)
+	}
+}
