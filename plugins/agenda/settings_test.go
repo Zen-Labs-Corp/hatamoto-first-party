@@ -108,3 +108,37 @@ func TestRoomIndex(t *testing.T) {
 		t.Errorf("roomIndex(unknown) = %q, %v", c, ok)
 	}
 }
+
+func TestSettingsTracks(t *testing.T) {
+	var many strings.Builder
+	for i := 0; i < 40; i++ {
+		many.WriteString(`{"name":"T` + string(rune('A'+i%26)) + string(rune('a'+i/26)) + `"},`)
+	}
+	fakeSettings(t, `{"tracks":[{"name":" Web ","colour":"#0a0"},{"name":"web","colour":"#fff"},{"name":"Data","colour":"red"},{"name":"","colour":"#000"},`+many.String()+`{"name":"Z"}]}`)
+	s := loadSettings()
+	if len(s.Tracks) != maxTracks {
+		t.Fatalf("tracks = %d, want %d", len(s.Tracks), maxTracks)
+	}
+	if s.Tracks[0] != (track{"Web", "#0a0"}) || s.Tracks[1] != (track{"Data", ""}) {
+		t.Errorf("tracks = %+v", s.Tracks[:2])
+	}
+	if name, colour, ok := s.trackIndex(" WEB"); !ok || name != "Web" || colour != "#0a0" {
+		t.Errorf("trackIndex = %q %q %v", name, colour, ok)
+	}
+	if name, colour, ok := s.trackIndex("Other"); ok || name != "Other" || colour != "" {
+		t.Errorf("trackIndex(unlisted) = %q %q %v", name, colour, ok)
+	}
+}
+
+func TestSettingsMainEvent(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{"main_event":"annual-event"}`: "annual-event",
+		`{"main_event":"Bad Slug"}`:     "",
+		`{}`:                            "",
+	} {
+		fakeSettings(t, doc)
+		if got := loadSettings().MainEvent; got != want {
+			t.Errorf("%s: MainEvent = %q, want %q", doc, got, want)
+		}
+	}
+}

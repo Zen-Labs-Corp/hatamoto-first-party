@@ -65,7 +65,7 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `cfp_status` | section | agenda-cfp | open, soon or closed text with the dates |
 | `cfp_form` | section | agenda-cfp | new proposal; on `/cfp-edit` with `token` the edit form |
 | `cfp_answer` | section | agenda-decisions | confirm or decline an accepted talk; `/cfp-confirm?token=` |
-| `partials/session_meta` | partial, file `partials/session_meta.html`; call `{{template "plugin/agenda/session_meta" (dict "entry" .EntityID)}}`, argument `entry`: session entry id | agenda-schedule | a partial runs no plugin code: it reads data through funcs and core `fromJSON` |
+| `partials/session_meta` | partial, file `partials/session_meta.html`; call `{{template "plugin/agenda/session_meta" (dict "entry" .EntityID)}}`, argument `entry`: session entry id | agenda-schedule | a partial runs no plugin code: it prints what the funcs return (plugin templates may call only the plugin's own funcs, `t` and the builtins, not core funcs such as `fromJSON` or `dict`) |
 | `partials/speaker_sessions` | partial, file `partials/speaker_sessions.html`; call `{{template "plugin/agenda/speaker_sessions" (dict "entry" .EntityID)}}`, argument `entry`: speaker entry id | agenda-schedule | same; qualified because `speaker_sessions` is also a func |
 
 ## 5. Funcs
@@ -75,8 +75,11 @@ Template call form: `{{ plugin_agenda_session_when .ID }}`.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `session_when` | argument: session entry id; text such as "Thu 3 June, 10:30-11:00" | agenda-schedule | local to the setting `time_zone` |
-| `session_speakers` | argument: session entry id; JSON `[{"name","url"}]` | agenda-schedule | |
-| `speaker_sessions` | argument: speaker entry id; JSON `[{"title","url","when","room"}]` | agenda-schedule | |
+| `session_speakers` | argument: session entry id; text, the names joined by ", " ("Ada Okafor, Lee Brandt"), empty when none | agenda-schedule | text only, no links |
+| `speaker_sessions` | arguments: speaker entry id, position `n` (0 to 19); text line "Title, Thu 3 June, 10:30-11:00, Room 2" for the n-th session (breaks left out), empty past the last | agenda-schedule | one value per call; used by `partials/speaker_sessions` |
+| `speaker_session_url` | arguments: speaker entry id, position `n`; the link of the session `speaker_sessions` gives at `n`, or empty | agenda-schedule | |
+| `session_info` | argument: session entry id; text "Studio · Web" (room, then track; either may be missing; empty when neither) | agenda-schedule | used by `partials/session_meta` |
+| `session_ics` | argument: session entry id; `/p/agenda/session/<slug>.ics` or empty | agenda-schedule | used by `partials/session_meta` |
 | `cfp_open` | no argument; `open`, `soon` or `closed` | agenda-cfp | from `cfp_opens_at` and `cfp_closes_at` |
 
 ## 6. Builder source
@@ -300,6 +303,7 @@ All mails are sent with `private: true`; no personal data in subjects.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `jsonld.enrich` | adds `performer` (a Person with name and url per speaker), `startDate` and `endDate` (day plus start and end in `time_zone`, ISO 8601 with offset), `location` (the room as a Place name; plus the venue of `main_event` when set) | agenda-schedule | decision D6: a reference field prints ids, so these are added by the hook, not by schema annotations |
+| `superEvent` / `subEvent` | the session node gets `superEvent` (the `main_event` entry as Event name and url); the `main_event` node gets `subEvent` (at most 200 sessions) | agenda-schedule | brief A4 |
 
 ## 15. Other uses
 

@@ -1,0 +1,8 @@
+{{define "section-agenda_grid"}}{{template "plugin/agenda/style" .}}{{$c := .Content}}{{if $c.caption}}<section class="agenda" aria-label="Agenda">
+{{if $c.empty}}<p>No sessions are scheduled yet.</p>{{else}}<nav class="agenda-nav" aria-label="Days"><ul>{{range $c.days}}<li><a href="{{.href}}" aria-current="{{.current}}">{{.label}}</a></li>{{end}}</ul></nav>
+{{if $c.tracks}}<nav class="agenda-nav" aria-label="Tracks"><ul>{{range $c.tracks}}<li><a href="{{.href}}" aria-current="{{.current}}" style="--agenda-track:{{.colour}}">{{.label}}</a></li>{{end}}</ul></nav>{{end}}
+{{if $c.day_empty}}<p>No sessions in this selection.</p>{{else}}<table class="agenda-grid"><caption>{{$c.caption}}</caption><thead><tr><th scope="col">Time</th>{{range $c.rooms}}<th scope="col">{{.name}}</th>{{end}}</tr></thead><tbody>{{range $c.rows}}<tr><th scope="row">{{.time}}</th>{{range .cells}}<td colspan="{{.colspan}}" rowspan="{{.rowspan}}" class="agenda-{{.kind}}">{{if .url}}<a href="{{.url}}">{{.title}}</a>{{else}}{{.title}}{{end}}{{with .meta}}<span>{{.}}</span>{{end}}{{with .speakers}}<span>{{.}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table>
+<ol class="agenda-list" aria-label="{{$c.caption}}">{{range $c.items}}<li class="agenda-{{.kind}}"><time>{{.time}}</time> {{if .url}}<a href="{{.url}}">{{.title}}</a>{{else}}{{.title}}{{end}}{{with .room}}<span>{{.}}</span>{{end}}{{with .speakers}}<span>{{.}}</span>{{end}}{{with .meta}}<span>{{.}}</span>{{end}}{{if .continues}}<span>Continues</span>{{end}}</li>{{end}}</ol>{{end}}
+{{if $c.capped}}<p>Only the first sessions are shown.</p>{{end}}
+<p><a href="/p/agenda/agenda.ics">Add the whole agenda to your calendar</a></p>{{end}}
+</section>{{end}}{{end}}

@@ -9,11 +9,32 @@ import (
 
 // //go:wasmexport must sit in package main, one line per handled hook.
 
+//go:wasmexport func_session_when
+func funcSessionWhen() int32 { return guest.Run(guest.FuncExport("session_when")) }
+
+//go:wasmexport func_session_speakers
+func funcSessionSpeakers() int32 { return guest.Run(guest.FuncExport("session_speakers")) }
+
+//go:wasmexport func_speaker_sessions
+func funcSpeakerSessions() int32 { return guest.Run(guest.FuncExport("speaker_sessions")) }
+
+//go:wasmexport func_session_info
+func funcSessionInfo() int32 { return guest.Run(guest.FuncExport("session_info")) }
+
+//go:wasmexport func_session_ics
+func funcSessionICS() int32 { return guest.Run(guest.FuncExport("session_ics")) }
+
+//go:wasmexport func_speaker_session_url
+func funcSpeakerSessionURL() int32 { return guest.Run(guest.FuncExport("speaker_session_url")) }
+
 //go:wasmexport filter_render_page
 func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 
 //go:wasmexport filter_builder_data
 func filterBuilderData() int32 { return guest.Run(sdk.BuilderData.Export()) }
+
+//go:wasmexport filter_jsonld_enrich
+func filterJSONLDEnrich() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
 
 //go:wasmexport on_entity_updated
 func onEntityUpdatedExport() int32 { return guest.Run(sdk.EntityUpdated.Export()) }

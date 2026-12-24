@@ -70,8 +70,16 @@ func TestManifestShape(t *testing.T) {
 	if want := map[string]string{"index": "1h", "mail": "5m", "tidy": "24h"}; !reflect.DeepEqual(crons, want) {
 		t.Errorf("cron = %v, want %v", crons, want)
 	}
-	if len(m.Funcs) != 0 || m.RenderPage != nil {
-		t.Error("funcs and page sections are not part of this release")
+	if want := []string{"session_when", "session_speakers", "speaker_sessions", "session_info", "session_ics", "speaker_session_url"}; !reflect.DeepEqual(m.Funcs, want) {
+		t.Errorf("funcs = %v, want %v", m.Funcs, want)
+	}
+	for _, f := range m.Funcs {
+		if m.Limits.HookTimeoutsMS["func_"+f] == 0 {
+			t.Errorf("func %s has no timeout", f)
+		}
+	}
+	if m.RenderPage != nil {
+		t.Error("page sections are not part of this release")
 	}
 	if re := regexp.MustCompile(`(?i)confer` + `ence|meet` + `up|sum` + `mit`); re.Match(raw) {
 		t.Errorf("manifest names a vertical: %s", re.Find(raw))

@@ -1,0 +1,127 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// pageHost fakes settings.get and the schedule query, recording the calls.
+type pageHost struct {
+	calls []string
+	args  []any
+	err   error
+}
+
+func (h *pageHost) install() {
+	callHost = func(fn string, args, out any) error {
+		h.calls = append(h.calls, fn)
+		h.args = append(h.args, args)
+		switch fn {
+		case "settings.get":
+			return json.Unmarshal([]byte(`{"rooms":["Main","Studio"]}`), out)
+		case "db.query":
+			if h.err != nil {
+				return h.err
+			}
+			rows, _ := json.Marshal([]publicRow{
+				{EntryID: "a", Slug: "a", Title: "Opening", Day: "2026-06-03", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Web"},
+				{EntryID: "b", Slug: "b", Title: "Later", Day: "2026-06-04", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Data"},
+			})
+			return json.Unmarshal([]byte(`{"rows":[[`+string(rows)+`]]}`), out)
+		}
+		return errors.New("unexpected " + fn)
+	}
+}
+
+func (h *pageHost) count(fn string) int {
+	n := 0
+	for _, c := range h.calls {
+		if c == fn {
+			n++
+		}
+	}
+	return n
+}
+
+func gridPage(path string, q map[string]string) sdk.PageContext {
+	return sdk.PageContext{Path: path, Query: q, Blocks: []sdk.Block{{ID: "g", Type: "agenda_grid", Title: "Agenda"}, {ID: "x", Type: "text"}}}
+}
+
+func TestPageFilterFillsAgendaGrid(t *testing.T) {
+	h := &pageHost{}
+	h.install()
+	out, err := pageFilter(gridPage("/agenda", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := out.Blocks[0].Content
+	if c == nil || c["caption"] != "Agenda for Wed 3 June" || c["capped"] != false {
+		t.Fatalf("content = %+v", c)
+	}
+	if out.Blocks[0].ID != "g" || out.Blocks[0].Title != "Agenda" || out.Blocks[1].Content != nil {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+}
+
+func TestPageFilterOneQuery(t *testing.T) {
+	h := &pageHost{}
+	h.install()
+	if _, err := pageFilter(gridPage("/agenda", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 2 {
+		t.Errorf("calls = %v", h.calls)
+	}
+}
+
+func TestPageFilterMyAgendaUntouched(t *testing.T) {
+	h := &pageHost{}
+	h.install()
+	in := gridPage("/my-agenda", nil)
+	out, _ := pageFilter(in)
+	if !reflect.DeepEqual(in, out) || len(h.calls) != 0 {
+		t.Errorf("my-agenda changed or called the host: %v", h.calls)
+	}
+}
+
+func TestPageFilterNoBlockNoHostCall(t *testing.T) {
+	h := &pageHost{}
+	h.install()
+	in := sdk.PageContext{Path: "/agenda", Blocks: []sdk.Block{{ID: "x", Type: "text"}}}
+	out, _ := pageFilter(in)
+	if !reflect.DeepEqual(in, out) || len(h.calls) != 0 {
+		t.Errorf("calls = %v", h.calls)
+	}
+}
+
+func TestPageFilterFailOpen(t *testing.T) {
+	h := &pageHost{err: errors.New("db down: secret")}
+	h.install()
+	in := gridPage("/agenda", nil)
+	out, err := pageFilter(in)
+	if err != nil || !reflect.DeepEqual(in, out) {
+		t.Errorf("out=%+v err=%v", out, err)
+	}
+	callHost = func(string, any, any) error { panic("boom") }
+	if out, err := pageFilter(in); err != nil || !reflect.DeepEqual(in, out) {
+		t.Errorf("panic: out=%+v err=%v", out, err)
+	}
+}
+
+func TestPageFilterQueryParams(t *testing.T) {
+	h := &pageHost{}
+	h.install()
+	out, _ := pageFilter(gridPage("/agenda", map[string]string{"day": "2026-06-04", "track": "data"}))
+	c := out.Blocks[0].Content
+	if c["caption"] != "Agenda for Thu 4 June" {
+		t.Errorf("caption = %v", c["caption"])
+	}
+	tr := c["tracks"].([]map[string]any)
+	if len(tr) != 3 || tr[2]["label"] != "Data" || tr[2]["current"] != "true" {
+		t.Errorf("tracks = %+v", tr)
+	}
+}

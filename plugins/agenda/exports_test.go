@@ -18,8 +18,12 @@ func TestManifestHooksHaveExports(t *testing.T) {
 		PagePaths      []string          `json:"page_paths"`
 		BuilderSources []json.RawMessage `json:"builder_sources"`
 		Routes         []json.RawMessage `json:"routes"`
-		Runs           []json.RawMessage `json:"runs"`
-		Cron           []struct {
+		Funcs          []string          `json:"funcs"`
+		Limits         struct {
+			HookTimeoutsMS map[string]int `json:"hook_timeouts_ms"`
+		} `json:"limits"`
+		Runs []json.RawMessage `json:"runs"`
+		Cron []struct {
 			Name string `json:"name"`
 		} `json:"cron"`
 	}
@@ -47,6 +51,12 @@ func TestManifestHooksHaveExports(t *testing.T) {
 	}
 	if len(m.Routes) > 0 {
 		want = append(want, "http_handle")
+	}
+	for _, f := range m.Funcs {
+		want = append(want, "func_"+f)
+	}
+	if _, ok := m.Limits.HookTimeoutsMS["jsonld.enrich"]; ok {
+		want = append(want, "filter_jsonld_enrich")
 	}
 	for _, name := range want {
 		if !has(name) {

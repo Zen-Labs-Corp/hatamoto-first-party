@@ -16,7 +16,7 @@ const (
 
 func init() { guest.OnHTTP(serve) }
 
-// serve answers the two admin routes this part owns. Every other declared
+// serve answers the two admin routes and the two calendar files. Every other declared
 // route answers 404 until its feature ships. It never returns a Go error and
 // never puts host error text in a body.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
@@ -28,6 +28,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveOverview(r.User), nil
 	case "/admin/clashes":
 		return serveClashes(r.User), nil
+	case "/agenda.ics":
+		return serveAgendaICS(), nil
+	case "/session/{file}":
+		return serveSessionICS(r.PathValues["file"]), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
