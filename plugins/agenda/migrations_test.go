@@ -82,23 +82,45 @@ func TestMigrationsPassCoreGuard(t *testing.T) {
 
 func TestMigrationTables(t *testing.T) {
 	files, err := filepath.Glob("migrations/*.sql")
-	if err != nil || len(files) != 1 {
-		t.Fatalf("want exactly one migration file, got %v (%v)", files, err)
+	if err != nil || len(files) != 2 || files[0] != "migrations/001_init.sql" || files[1] != "migrations/002_cfp.sql" {
+		t.Fatalf("want 001_init.sql and 002_cfp.sql in order, got %v (%v)", files, err)
 	}
-	raw, err := os.ReadFile(files[0])
-	if err != nil {
-		t.Fatal(err)
+	var all []byte
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, raw...)
+		all = append(all, '\n')
 	}
 	var got []string
-	for _, m := range regexp.MustCompile(`(?m)^CREATE TABLE (\w+)`).FindAllStringSubmatch(string(raw), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^CREATE TABLE (\w+)`).FindAllStringSubmatch(string(all), -1) {
 		got = append(got, m[1])
 	}
 	sort.Strings(got)
-	want := []string{"comments", "decisions", "idx_sessions", "idx_speakers", "outbox", "proposals", "scores", "speakers_map", "tokens"}
+	want := []string{"comments", "decisions", "idx_sessions", "idx_speakers", "meta", "outbox", "proposals", "scores", "speakers_map", "tokens"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if re := regexp.MustCompile(`(?i)confer` + `ence|meet` + `up|sum` + `mit`); re.Match(raw) {
-		t.Errorf("migration names a vertical: %s", re.Find(raw))
+	if re := regexp.MustCompile(`(?i)confer` + `ence|meet` + `up|sum` + `mit`); re.Match(all) {
+		t.Errorf("migration names a vertical: %s", re.Find(all))
+	}
+}
+
+func TestMigrationDecisionsReveal(t *testing.T) {
+	raw, err := os.ReadFile("migrations/002_cfp.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw)
+	for _, want := range []string{
+		"revealed_by text", "revealed_at timestamptz",
+		"decisions_decided_ck", "decisions_reveal_ck", "decisions_row_ck",
+		"ALTER COLUMN outcome DROP NOT NULL", "ALTER COLUMN decided_by DROP NOT NULL", "ALTER COLUMN decided_at DROP NOT NULL",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("002_cfp.sql lacks %q", want)
+		}
 	}
 }
