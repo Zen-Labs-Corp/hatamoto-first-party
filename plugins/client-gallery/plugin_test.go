@@ -40,11 +40,14 @@ func TestRenderPageOtherPathPassesThrough(t *testing.T) {
 	}
 }
 
-// TestRetentionStubMakesNoHostCall checks the retention job does nothing yet.
-func TestRetentionStubMakesNoHostCall(t *testing.T) {
-	noHostCalls(t)
+// TestRetentionCronRuns checks the retention cron export runs the job.
+func TestRetentionCronRuns(t *testing.T) {
+	h := newFakeHost(t)
 	if _, err := guest.Handle(guest.CronExport("retention"), []byte(`{"name":"retention"}`)); err != nil {
 		t.Error(err)
+	}
+	if n := len(h.fnCalls(sdk.FnDBExec)); n == 0 {
+		t.Error("the job made no statement")
 	}
 }
 
