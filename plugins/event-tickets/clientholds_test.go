@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -171,5 +172,51 @@ func TestClientHoldsRefusalBody(t *testing.T) {
 	}
 	if r.Status != 429 || body.OK || body.Error != "client_holds" || body.Message != "Too many open bookings from your connection. Finish or wait a few minutes." {
 		t.Errorf("%d %+v", r.Status, body)
+	}
+}
+
+func TestHoldLimitsWithKeysAreTheConnectionLimits(t *testing.T) {
+	g := guardedPost{Key: []byte("k"), Addr: "a", Net: "n"}
+	limits, coarse := holdLimits(g, settings{}, 42)
+	if coarse || !slices.Equal(limits, clientLimits(g, settings{})) || len(limits) != 2 {
+		t.Errorf("coarse %v limits %v", coarse, limits)
+	}
+	g.Net = ""
+	if limits, coarse := holdLimits(g, settings{}, 42); coarse || len(limits) != 1 || limits[0].kind != "addr" {
+		t.Errorf("addr only: coarse %v limits %v", coarse, limits)
+	}
+}
+
+func TestHoldLimitsWithoutKeysAreCoarse(t *testing.T) {
+	key := []byte("k")
+	limits, coarse := holdLimits(guardedPost{Key: key}, settings{}, 42)
+	if !coarse || len(limits) != 2 {
+		t.Fatalf("coarse %v limits %v", coarse, limits)
+	}
+	want := []clientLimit{
+		{"net", codeMAC(key, "hold-slot", "42"), 2, coarsePlaces},
+		{"net", codeMAC(key, "hold-site", "all"), 12, coarsePlaces},
+	}
+	if !slices.Equal(limits, want) {
+		t.Errorf("limits %v, want %v", limits, want)
+	}
+	other := coarseLimits(key, 43, settings{})
+	if len(limits[0].hash) != 32 || limits[0].hash == other[0].hash || limits[1].hash != other[1].hash {
+		t.Errorf("hashes %v / %v", limits, other)
+	}
+}
+
+func TestCoarseSiteRefusalGivesBackTheSlotLease(t *testing.T) {
+	limits := coarseLimits([]byte("k"), 42, settings{})
+	calls := hostLog(t, []int64{1, 0}, heldRaw)
+	_, capped, err := holdSlotForClient(limits, testHold(), 2)
+	if err != nil || !capped {
+		t.Fatalf("capped %v err %v", capped, err)
+	}
+	if n := count(*calls, "UPDATE hold_clients"); n != 1 {
+		t.Errorf("%d unclaims, want 1", n)
+	}
+	if n := len(*calls); n != 3 {
+		t.Errorf("%d host calls, want 2 claims and 1 give-back (no hold)", n)
 	}
 }
