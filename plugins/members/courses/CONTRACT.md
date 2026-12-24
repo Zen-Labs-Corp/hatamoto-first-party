@@ -176,7 +176,7 @@ Parameters are exactly the `content` keys the skeleton in the Markup appendix re
 | Name | Value | Phase | members today | Notes |
 |---|---|---|---|---|
 | `members_course_outline` | modules and lessons list | members-courses | — | `modules` |
-| `members_course_enrol` | price card | members-courses | — | `course_key`, `price`, `lessons` |
+| `members_course_enrol` | price card, or the enrolled card | members-courses | — | `course_key`, `price`, `lessons`; or `enrolled`, `title`, `start_url`, `start_label` |
 | `members_course_player` | outline rail, prev/next, Mark complete | members-learn | — | `modules`, `progress`, `lesson`, `prev`, `next`, `csrf` |
 | `members_course_catalogue` | course list | members-courses | — | `items` from the `courses` source |
 | `members_course_enrol_form` | the `/enrol` page | members-courses | — | `course_key`, `offer`, `price`, `notice`, `waiver`, `csrf` |
@@ -308,11 +308,15 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 
 ```html
 {{define "section-members_course_enrol"}}<aside class="hm-crs hm-crs-enrol">
-<div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
+{{if .Content.enrolled}}<p class="hm-crs-progress">You are enrolled in {{.Content.title}}</p>
+<a class="hm-crs-btn" href="{{.Content.start_url}}">{{.Content.start_label}}</a>
+{{else}}<div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
 <p class="hm-crs-progress">{{.Content.lessons}} lessons</p>
 <a class="hm-crs-btn" href="/enrol?course={{.Content.course_key}}">Enrol now</a>
-</aside>{{end}}
+{{end}}</aside>{{end}}
 ```
+
+The block has two shapes. A signed-in student who has just enrolled (`/courses/{slug}?from=enrol`) gets the enrolled card: `enrolled` is true, `title` is the course title, `start_url` and `start_label` are the link to start (or to go back to the course). That card has no `price`, `lessons` or `course_key`. Every other viewer gets the price card.
 
 ### members_course_player
 
