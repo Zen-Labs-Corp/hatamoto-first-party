@@ -29,6 +29,14 @@ func tooManyHolds() sdk.HTTPResponse {
 	return jsonReply(http.StatusTooManyRequests, map[string]any{"ok": false, "error": "holds", "message": holdsText})
 }
 
+// busyText is what a buyer is told when an event took maxOrdersPerHour orders in the last hour.
+const busyText = "This event is taking many bookings right now. Try again in a few minutes."
+
+// tooBusy refuses a checkout or RSVP over maxOrdersPerHour orders in an hour.
+func tooBusy() sdk.HTTPResponse {
+	return jsonReply(http.StatusTooManyRequests, map[string]any{"ok": false, "error": "busy", "message": busyText})
+}
+
 // checkoutBody is the JSON the island posts to pay.
 type checkoutBody struct {
 	Event    string            `json:"event"`
@@ -277,7 +285,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	res, err := holdCart(holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
-		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code,
+		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code, HoldMinutes: s.holdMinutes(),
 	})
 	if err != nil {
 		plan.release(b.Event)

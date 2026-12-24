@@ -85,7 +85,7 @@ func loadSlotCart(entryID string, slotID int64, email string) (slotCart, *sdk.HT
 		return c, replyPtr(failReply(http.StatusServiceUnavailable, laterError))
 	}
 	if c.Counts.Hour >= maxOrdersPerHour {
-		return c, replyPtr(failReply(http.StatusTooManyRequests, tooManyError))
+		return c, replyPtr(tooBusy())
 	}
 	return c, nil
 }
@@ -119,11 +119,16 @@ func slotCheck(sale slotSale, places, tickets int) *sdk.HTTPResponse {
 	if !whole && (tickets < sale.MinParty || tickets > sale.MaxParty) {
 		return replyPtr(slotRefusal("party"))
 	}
-	if places > sale.Left || (!whole && sale.Held >= max(10, sale.Capacity/2)) { // as holdSlot: others' holds reached the share
+	if places > sale.Left || (!whole && sale.Held >= holdShare(sale.Capacity)) { // as holdSlot: others' holds reached the share
 		return replyPtr(slotRefusal("slot_full"))
 	}
 	return nil
 }
+
+// holdShare is the most places (or seats of a type) other people's unpaid holds
+// may take before a new hold is refused: half the capacity, at least 1. The SQL
+// in holdCart and holdSlot says the same with greatest(1, capacity / 2).
+func holdShare(capacity int) int { return max(1, capacity/2) }
 
 // scheduledEntry reports whether the entry has times to book (a schedule or a slot).
 func scheduledEntry(id string) (bool, error) {
@@ -270,7 +275,7 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	}
 	res, err := holdSlot(holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
-		Q: q, Codes: codes, Provider: provider, PayCode: payCode, SlotID: b.Slot, WindowDays: s.slotWindow(),
+		Q: q, Codes: codes, Provider: provider, PayCode: payCode, SlotID: b.Slot, WindowDays: s.slotWindow(), HoldMinutes: s.holdMinutes(),
 	})
 	if err != nil {
 		return failReply(http.StatusServiceUnavailable, laterError)
@@ -362,7 +367,7 @@ func serveSlotRSVP(b rsvpBody, g guardedPost) sdk.HTTPResponse {
 	}
 	res, err := holdSlot(holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
-		Q: q, Codes: codes, Provider: "none", SlotID: b.Slot, WindowDays: c.S.slotWindow(),
+		Q: q, Codes: codes, Provider: "none", SlotID: b.Slot, WindowDays: c.S.slotWindow(), HoldMinutes: c.S.holdMinutes(),
 	})
 	if err != nil {
 		return failReply(http.StatusServiceUnavailable, laterError)

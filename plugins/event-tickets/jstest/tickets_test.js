@@ -154,6 +154,7 @@ function fillBuyer(form) {
   assert.equal(s.messageFor(409, null), "Sold out");
   assert.equal(s.messageFor(422, { ok: false }), "Please check the highlighted fields.");
   assert.equal(s.messageFor(404, null), "Booking is closed.");
+  assert.equal(s.messageFor(429, { ok: false, error: "busy" }), s.BUSY);
   assert.equal(s.messageFor(503, null), "Try again later.");
   assert.equal(s.messageFor(500, null), "Try again later.");
 
@@ -175,6 +176,8 @@ function fillBuyer(form) {
     assert.equal(form.trap.name, "website");
     assert.equal(form.trap.tabIndex, -1);
     assert.equal(form.trap.attrs.autocomplete, "off");
+    assert.equal(form.nameInput.attrs.autocomplete, "name");
+    assert.equal(form.emailInput.attrs.autocomplete, "email");
     assert.equal(b.all((n) => n.tag === "h3")[0].textContent, "Tickets");
     for (const l of b.all((n) => n.tag === "label")) assert.ok(b.all((n) => n.id === l.htmlFor).length === 1);
     assert.equal(b.all((n) => n.tag === "form").length, 0);
@@ -295,6 +298,7 @@ function fillBuyer(form) {
     [422, { ok: false }, "Please check the highlighted fields."],
     [404, null, "Booking is closed."],
     [429, { ok: false, error: "holds" }, s.HOLDS],
+    [429, { ok: false, error: "busy" }, s.BUSY],
     [429, { ok: false }, "Try again later."],
     [503, null, "Try again later."],
   ]) {
@@ -489,6 +493,7 @@ function fillBuyer(form) {
     [409, { ok: false, error: "sold out", sold_out: [5] }, "Sold out"],
     [422, { ok: false }, "Please check the highlighted fields."],
     [429, { ok: false, error: "holds" }, s.HOLDS],
+    [429, { ok: false, error: "busy" }, s.BUSY],
     [429, { ok: false }, "Try again later."],
     [503, null, "Try again later."],
   ]) {

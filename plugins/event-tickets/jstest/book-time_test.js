@@ -19,6 +19,7 @@ class Node {
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = [...kids]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
   focus() { Node.focused = this; }
@@ -211,9 +212,11 @@ async function main() {
     for (let i = 0; i < 3; i++) plus.click();
     assert.equal(p.party.byClass("count")[0].textContent, "3");
     assert.equal(plus.disabled, true);
-    assert.equal(p.live.textContent, "3 of the 3 places left.");
+    assert.equal(p.live.textContent, b.UPDATING);
     assert.equal(p.party.byClass("private").length, 0, "no private option when whole_ok is false");
     assert.equal(p.party.byClass("continue")[0].disabled, true, "no total yet");
+    await h.advance(500);
+    assert.equal(p.live.textContent, "3 of the 3 places left. Total \u20ac83.00", "places and total in one announcement");
   }
 
   // quote: payload, display total, Continue gated by min_party
@@ -248,6 +251,7 @@ async function main() {
     byLabel(p.party, "More Adult").click();
     await h.advance(500);
     assert.equal(p.party.byClass("problem")[0].textContent, text);
+    assert.equal(p.live.textContent, text, "the refusal is announced too");
     assert.equal(p.party.byClass("continue")[0].disabled, true);
   }
 
@@ -274,18 +278,31 @@ async function main() {
     assert.equal(p.details.byClass("field").length, 4 + 1);
     const labels = p.details.all((n) => n.tag === "label").map((n) => n.textContent);
     assert.deepEqual(labels, ["Name (required)", "Email (required)", "Food allergies", "Mobile (required)", "Promo code"]);
+    const holdNote = p.details.byClass("note").map((n) => n.textContent).find((t) => t.includes("held"));
+    assert.equal(holdNote, "Your places are held for a few minutes while you pay.", "no minutes: the hold length is a setting");
     const goTo = [];
     h.env.go = (u) => goTo.push(u);
     // missing answers: marked, nothing posted
     p.details.byClass("pay")[0].click();
     await flush();
     assert.equal(inputOf(p, "name").attrs["aria-invalid"], "true");
+    assert.equal(inputOf(p, "name").attrs.autocomplete, "name");
+    assert.equal(inputOf(p, "email").attrs.autocomplete, "email");
+    assert.equal(inputOf(p, "website").attrs.autocomplete, "off", "the honeypot stays off");
+    const errOf = (name) => p.details.all((n) => n.id === inputOf(p, name).attrs["aria-describedby"])[0];
+    assert.equal(errOf("name").textContent, "Enter your name.");
+    assert.equal(errOf("name").hidden, false);
+    assert.equal(errOf("email").textContent, "Enter an email address, for example name@example.com.");
+    assert.equal(errOf("mobile").textContent, "This field is required.");
+    assert.equal(inputOf(p, "allergies").attrs["aria-describedby"], undefined, "an optional field has no error");
     assert.equal(h.calls.some((c) => c.url.endsWith("/checkout")), false);
     fill(p, "Ana Example", "ana@example.com");
     inputOf(p, "mobile").value = "+351 000 000 000";
     p.details.byClass("pay")[0].click();
     await flush();
     await flush();
+    assert.equal(inputOf(p, "name").attrs["aria-describedby"], undefined, "a fixed field loses its error");
+    assert.equal(p.details.byClass("error").every((n) => n.hidden && n.textContent === ""), true);
     const post = h.calls.find((c) => c.url === "/p/event-tickets/checkout");
     assert.deepEqual(Object.keys(post.body).sort(), ["answers", "coupon", "email", "event", "items", "name", "provider", "slot", "token", "website"]);
     assert.equal(post.body.slot, 11);
@@ -310,13 +327,36 @@ async function main() {
   }
 
   // too many open bookings for the email says so; any other 429 stays generic
-  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false }, b.LATER]]) {
+  for (const [body, text] of [[{ ok: false, error: "holds" }, b.HOLDS], [{ ok: false, error: "busy" }, b.BUSY], [{ ok: false }, b.LATER]]) {
     const { p } = await toDetails({ post: () => answer(429, body) });
     fill(p, "Ana Example", "ana@example.com");
     p.details.byClass("pay")[0].click();
     await flush();
     await flush();
     assert.equal(p.live.textContent, text);
+  }
+
+  // the details step shows no stale places-left line or announcement; Back brings the line back
+  {
+    const { p } = await toDetails();
+    assert.equal(p.party.byClass("left-line")[0].hidden, true);
+    assert.equal(p.live.textContent, "");
+    p.details.byClass("back")[0].click();
+    assert.equal(p.party.byClass("left-line")[0].hidden, false);
+  }
+
+  // loading the times is announced until they arrive
+  {
+    let release;
+    const gate = new Promise((res) => { release = res; });
+    const h = setup(async () => { await gate; return answer(200, SLOTS); });
+    const p = b.mount(h.box, h.env);
+    await flush();
+    assert.equal(p.live.textContent, b.LOADING);
+    release();
+    await flush();
+    await flush();
+    assert.equal(p.live.textContent, "Times for Thu 9 April loaded");
   }
 
   // a full time goes back to the times, reloaded

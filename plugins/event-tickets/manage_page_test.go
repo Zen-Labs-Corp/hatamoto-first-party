@@ -70,11 +70,17 @@ const manageSettings = `{"cancel_hours":"24","cancel_refund":"none","contact_lin
 
 func manageGet(t *testing.T, tok string, q map[string]string) (int, string) {
 	t.Helper()
+	return manageGetAs(t, tok, q, true)
+}
+
+// manageGetAs asks for the page as a navigation the user made (human) or not.
+func manageGetAs(t *testing.T, tok string, q map[string]string, human bool) (int, string) {
+	t.Helper()
 	query := map[string][]string{}
 	for k, v := range q {
 		query[k] = []string{v}
 	}
-	r := serveManage(tok, query)
+	r := serveManage(tok, query, human)
 	return r.Status, r.Body
 }
 
@@ -234,7 +240,7 @@ func TestManagePageWindowBoundaries(t *testing.T) {
 // plugin keeps no counter of its own, so there is nothing of ours to assert.
 func TestManageUnknownLooksLikeEveryOtherNo(t *testing.T) {
 	h := newPageHost(t, manageSettings, manageEarly)
-	ref := serveManage(strings.Repeat("0", 64), nil)
+	ref := serveManage(strings.Repeat("0", 64), nil, true)
 	if ref.Status != http.StatusNotFound {
 		t.Fatalf("unknown token: %d", ref.Status)
 	}
@@ -251,21 +257,21 @@ func TestManageUnknownLooksLikeEveryOtherNo(t *testing.T) {
 	}
 	for _, tok := range []string{"abc", manageTok[:63], strings.ToUpper(manageTok), strings.Repeat("0", 32) + "." + strings.Repeat("1", 32)} {
 		before := h.calls
-		if got := serveManage(tok, nil); !reflect.DeepEqual(got, ref) {
+		if got := serveManage(tok, nil, true); !reflect.DeepEqual(got, ref) {
 			t.Errorf("%q answers differently: %+v", tok, got)
 		}
 		if h.calls != before {
 			t.Errorf("%q made host calls", tok)
 		}
 	}
-	if got := serveManage(strings.Repeat("0", 64), map[string][]string{"cancel": {"1.00"}}); !reflect.DeepEqual(got, ref) {
+	if got := serveManage(strings.Repeat("0", 64), map[string][]string{"cancel": {"1.00"}}, true); !reflect.DeepEqual(got, ref) {
 		t.Errorf("an action on an unknown token answers differently: %+v", got)
 	}
 	// A bad value on a live order gives the same answer.
-	if got := serveManage(manageTok, map[string][]string{"cancel": {"1.00"}}); !reflect.DeepEqual(got, ref) {
+	if got := serveManage(manageTok, map[string][]string{"cancel": {"1.00"}}, true); !reflect.DeepEqual(got, ref) {
 		t.Errorf("a bad value answers differently: %+v", got)
 	}
-	if got := serveManage(manageTok, map[string][]string{"move": {"6"}, "t": {"x"}}); !reflect.DeepEqual(got, ref) {
+	if got := serveManage(manageTok, map[string][]string{"move": {"6"}, "t": {"x"}}, true); !reflect.DeepEqual(got, ref) {
 		t.Errorf("a bad move value answers differently: %+v", got)
 	}
 }
@@ -309,5 +315,26 @@ func TestManagePageStaleValueNeverWrites(t *testing.T) {
 	}
 	if h.writes() != 0 || h.cancels != 0 {
 		t.Errorf("writes: %v", h.sqls)
+	}
+}
+
+// A link fetched without the browser's user-activation mark (a mail scanner, a
+// prefetch) shows the confirm page and changes nothing.
+func TestManageGetWithoutUserActivationChangesNothing(t *testing.T) {
+	h := newPageHost(t, manageSettings, manageEarly)
+	cancel := map[string]string{"cancel": manageSigAt(t, "cancel", "", manageEarly.Add(-10*time.Second))}
+	if st, body := manageGetAs(t, manageTok, cancel, false); st != http.StatusOK || !strings.Contains(body, "Cancel this booking?") || !strings.Contains(body, confirmHint) {
+		t.Errorf("cancel: %d %s", st, body)
+	}
+	move := map[string]string{"move": "6", "t": manageSigAt(t, "move", "6", manageEarly.Add(-10*time.Second))}
+	if st, body := manageGetAs(t, manageTok, move, false); st != http.StatusOK || !strings.Contains(body, "Move to") || !strings.Contains(body, confirmHint) {
+		t.Errorf("move: %d %s", st, body)
+	}
+	if h.writes() != 0 || h.cancels != 0 || len(h.moves) != 0 {
+		t.Errorf("writes: %v", h.sqls)
+	}
+	// a bad value still looks like an unknown token
+	if st, _ := manageGetAs(t, manageTok, map[string]string{"cancel": "1.00"}, false); st != http.StatusNotFound {
+		t.Errorf("bad value: %d", st)
 	}
 }

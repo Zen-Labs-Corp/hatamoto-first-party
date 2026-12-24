@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 )
@@ -40,6 +41,15 @@ func guestCancel(s settings, m *managed, who string) (outcome cancelOutcome, ref
 		if !claimed {
 			return cancelBusy, 0, nil
 		}
+		stored, err := refundIntent(m.ID, m.Refunded, amount)
+		if err != nil {
+			releaseRefundClaim(m.ID)
+			return cancelFailed, 0, err
+		}
+		if stored != amount {
+			releaseRefundClaim(m.ID)
+			return cancelBusy, 0, nil
+		}
 		key := idemKey(m.PayCode, "refund-"+strconv.FormatInt(m.Refunded, 10)+"-"+strconv.FormatInt(amount, 10))
 		if m.Provider == "stripe" {
 			_, err = stripeRefund(s, m.Ref, amount, key, newDeadline(8*time.Second))
@@ -47,7 +57,10 @@ func guestCancel(s settings, m *managed, who string) (outcome cancelOutcome, ref
 			_, err = paypalRefund(s, m.Ref, amount, m.Currency, key, newDeadline(8*time.Second))
 		}
 		if err != nil {
-			_ = dbExec(`UPDATE orders SET refund_claimed_at = NULL WHERE id = $1`, m.ID) // a timeout may have refunded: the same amount reuses the key
+			if errors.Is(err, errProviderRefused) {
+				dropRefundIntent(m.ID, m.Refunded)
+			}
+			releaseRefundClaim(m.ID) // a timeout may have refunded: the same amount reuses the key
 			return cancelFailed, 0, err
 		}
 		res, err := refundRows(m.ID, amount, m.Refunded, true, "[]", 0)

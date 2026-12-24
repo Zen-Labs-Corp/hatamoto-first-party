@@ -8,15 +8,18 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LATER = "Could not load the times. Try again later.";
 const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
+const BUSY = "This event is taking many bookings right now. Try again in a few minutes.";
+const LOADING = "Loading times.";
+const UPDATING = "Updating the total.";
 const NONE = "No times to book right now.";
 const FULL_NOW = "This time is full now. Pick another time.";
 const CLOSED_NOW = "This time is no longer open.";
 
-// The route drops a post whose token is younger than 3 seconds or older than an
-// hour; the token is renewed before that. Totals are asked for once the buyer
+// The route drops a post whose token is younger than 3 seconds or older than
+// ten minutes; the token is renewed before that. Totals are asked for once the buyer
 // stops clicking.
 const TOKEN_MIN_MS = 3100;
-const TOKEN_RENEW_MS = 50 * 60 * 1000;
+const TOKEN_RENEW_MS = 8 * 60 * 1000;
 const QUOTE_MS = 400;
 
 const CHECK = "Please check the highlighted fields.";
@@ -141,6 +144,7 @@ function mount(box, env) {
     const mine = ++seq;
     const span = monthSpan(y, m);
     const url = api + "/" + encodeURIComponent(entry) + "?from=" + span.from + "&to=" + span.to + (day ? "&day=" + day : "");
+    live.textContent = LOADING;
     let body = null;
     try {
       const r = await env.fetch(url, { headers: { Accept: "application/json" } });
@@ -292,6 +296,7 @@ function mount(box, env) {
     let priv = false;
     let quoteOK = false;
     let quoteSeq = 0;
+    let onDetails = false;
     const per = (x) => Math.max(x.seats_each || 1, 1);
     const tickets = () => rows.reduce((n, x) => n + (qty[x.id] || 0), 0);
     const places = () => rows.reduce((n, x) => n + (qty[x.id] || 0) * per(x), 0);
@@ -332,9 +337,10 @@ function mount(box, env) {
     party.replaceChildren(...kids);
     focusOn(heading);
 
+    const placesLine = () => (priv ? time.places_left : places()) + " of the " + time.places_left + " places left.";
+
     function say() {
-      const n = priv ? time.places_left : places();
-      live.textContent = n + " of the " + time.places_left + " places left.";
+      live.textContent = placesLine();
     }
 
     function refresh() {
@@ -345,7 +351,7 @@ function mount(box, env) {
         c.plus.disabled = priv || places() + per(x) > time.places_left || tickets() >= time.max_party;
       }
       if (toggle) toggle.setAttribute("aria-pressed", priv ? "true" : "false");
-      left.textContent = (priv ? time.places_left : places()) + " of the " + time.places_left + " places left.";
+      left.textContent = placesLine();
       const n = priv ? 1 : tickets();
       go.disabled = !(quoteOK && n >= (priv ? 1 : time.min_party));
     }
@@ -361,6 +367,7 @@ function mount(box, env) {
       quoteOK = false;
       total.textContent = "";
       problem.textContent = text;
+      live.textContent = text;
       refresh();
     }
 
@@ -375,6 +382,7 @@ function mount(box, env) {
       problem.textContent = "";
       refresh();
       if (!cart().length || !quoteApi) return;
+      live.textContent = UPDATING;
       env.delay(async () => {
         if (my !== quoteSeq || mine !== seat) return;
         let r = null;
@@ -392,6 +400,7 @@ function mount(box, env) {
           quoteOK = true;
           total.textContent = "Total " + body.display.total;
           problem.textContent = couponInput && couponInput.value.trim() && body.coupon_ok === false ? COUPON_BAD : "";
+          live.textContent = (onDetails ? "" : placesLine() + " ") + total.textContent + (problem.textContent ? ". " + problem.textContent : "");
           refresh();
         } else if (r && r.status === 409) {
           const e = body && body.error;
@@ -407,22 +416,29 @@ function mount(box, env) {
       const heading = make(doc, "h3", "step", "Your details");
       heading.tabIndex = -1;
       const inputs = {};
+      const errors = new Map(); // input -> the text under it that says what is wrong
       const wrap = (id, text, input, required) => {
         const w = make(doc, "div", "field");
         const label = make(doc, "label", "", text + (required ? " (required)" : ""));
         label.htmlFor = id;
         input.id = id;
         if (required) input.setAttribute("aria-required", "true");
-        w.append(label, input);
+        const err = make(doc, "p", "error");
+        err.id = id + "-err";
+        err.hidden = true;
+        errors.set(input, err);
+        w.append(label, input, err);
         return w;
       };
       const nameInput = make(doc, "input");
       nameInput.name = "name";
       nameInput.maxLength = 80;
+      nameInput.setAttribute("autocomplete", "name");
       const emailInput = make(doc, "input");
       emailInput.name = "email";
       emailInput.type = "email";
       emailInput.maxLength = 254;
+      emailInput.setAttribute("autocomplete", "email");
       const kids2 = [heading, wrap("hm-book-name", "Name", nameInput, true), wrap("hm-book-email", "Email", emailInput, true)];
       for (const f of fields) {
         let input;
@@ -464,6 +480,8 @@ function mount(box, env) {
       const act = make(doc, "div", "row");
       const back = button(doc, "back", "Back", "", () => {
         details.replaceChildren();
+        onDetails = false;
+        left.hidden = false;
         view.hidden = false;
         party.hidden = false;
         party.replaceChildren(...kids);
@@ -484,9 +502,12 @@ function mount(box, env) {
         buttons.push(button(doc, "pay", "Book", "", () => send("")));
       }
       act.append(back, ...buttons);
-      kids2.push(trapWrap, paid ? make(doc, "p", "note", "Your places are held for 15 minutes while you pay.") : make(doc, "p", "note", ""), total, problem, act);
+      kids2.push(trapWrap, paid ? make(doc, "p", "note", "Your places are held for a few minutes while you pay.") : make(doc, "p", "note", ""), total, problem, act);
       view.hidden = true;
       party.hidden = true;
+      onDetails = true;
+      left.hidden = true;
+      live.textContent = "";
       details.replaceChildren(...kids2);
       focusOn(heading);
 
@@ -511,6 +532,12 @@ function mount(box, env) {
           const on = bad.includes(i);
           i.className = on ? "invalid" : "";
           i.setAttribute("aria-invalid", on ? "true" : "false");
+          const err = errors.get(i);
+          if (!err) continue;
+          err.textContent = on ? (i === nameInput ? "Enter your name." : i === emailInput ? "Enter an email address, for example name@example.com." : "This field is required.") : "";
+          err.hidden = !on;
+          if (on) i.setAttribute("aria-describedby", err.id);
+          else i.removeAttribute("aria-describedby");
         }
         if (bad.length) focusOn(bad[0]);
         return bad.length > 0;
@@ -574,6 +601,8 @@ function mount(box, env) {
             live.textContent = CLOSED;
           } else if (r.status === 429 && err === "holds") {
             live.textContent = HOLDS;
+          } else if (r.status === 429 && err === "busy") {
+            live.textContent = BUSY;
           } else {
             live.textContent = r.status === 400 || r.status === 422 ? CHECK : LATER;
           }
@@ -636,4 +665,4 @@ if (typeof document !== "undefined") {
   for (const box of document.querySelectorAll(".hm-event-tickets_book-time")) mount(box, env);
 }
 
-if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
+if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, HOLDS, BUSY, LOADING, UPDATING, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };

@@ -6,12 +6,15 @@ import (
 	"time"
 )
 
-// A paid cart takes its seats before the buyer pays, and keeps them for
-// holdWindow. Every statement here is one call and changes taken in the same
+// A paid cart takes its seats before the buyer pays, and keeps them for the
+// hold_minutes setting (holdIn.HoldMinutes). Every statement here is one call and changes taken in the same
 // statement that flips the attendee rows, so the counter cannot drift from the
 // rows it counts. The free paths (reserve, reserveMore, releaseOrder) are not
 // used for paid carts: they take type after type and compensate on failure.
 
+// holdWindow is the late-payment window, not the hold: a payment that arrives
+// after its hold lapsed takes the places again (retakeHold) within it, and a
+// lapsed order younger than it keeps its Stripe session open (releaseLapsed).
 const holdWindow = "15 minutes"
 
 // holdCode is the code of one ticket of a cart, the type it is for. A seated
@@ -42,6 +45,16 @@ type holdIn struct {
 	SlotID int64
 	// WindowDays is slot_window_days for holdSlot; 0 means defaultSlotWindow.
 	WindowDays int
+	// HoldMinutes is how long the hold lasts (hold_minutes); outside 1..30 it is defaultHoldMinutes.
+	HoldMinutes int
+}
+
+// minutes is the hold length in minutes, bound as a query parameter.
+func (h holdIn) minutes() int {
+	if h.HoldMinutes < 1 || h.HoldMinutes > 30 {
+		return defaultHoldMinutes
+	}
+	return h.HoldMinutes
 }
 
 // holdResult is the answer of holdCart: OrderID is nil when nothing was held.
@@ -64,13 +77,15 @@ type holdResult struct {
 }
 
 // heldShareOK limits the seats that unpaid, unexpired holds may take of one
-// ticket type to max(10, half of its total capacity). The share is of the
-// capacity, not of the seats left: once half of a type is sold, the rest can
-// all sit in holds, and a type of 20 seats or fewer can be held in full.
+// ticket type to max(1, half of its total capacity) (holdShare). The share is
+// of the capacity, not of the seats left: once half of a type is sold, the rest
+// can all sit in holds. A cart that meets no other hold is never refused by the
+// share (its size is bounded by maxTicketsPerOrder); with other holds there, the
+// sum must fit.
 // Counted from a snapshot, so requests racing each other may overshoot by a
 // few seats; the capacity check on taken stays exact. Seated (grid) types are
 // not limited here: their seat holds have their own cap (holdSeat).
-const heldShareOK = `lk.held + w.qty <= greatest(10, lk.capacity / 2)`
+const heldShareOK = `(lk.held = 0 OR lk.held + w.qty <= greatest(1, lk.capacity / 2))`
 
 // holdCart takes the seats of every line of a cart, counts the coupon use and
 // writes the pending order with its pending attendees, or does nothing, in one
@@ -131,7 +146,7 @@ func holdCart(h holdIn) (holdResult, error) {
  o AS (INSERT INTO orders (event_id, name, email, answers, status, currency, lines, subtotal_cents, discount_cents,
         fee_cents, fee_absorbed, total_cents, coupon_id, provider, pay_code, expires_at)
     SELECT $1, $4, $5, $6::jsonb, 'pending', $7, $2::jsonb, $9, $10, $11, $12, $13, $8::bigint, $14, $15,
-        now() + interval '`+holdWindow+`'
+        now() + make_interval(mins => $17::int)
     FROM ok WHERE ok.go AND (SELECT count(*) FROM t) = (SELECT count(*) FROM want) RETURNING id),
  a AS (INSERT INTO attendees (order_id, event_id, type_id, code, status, seat_id, seat_label)
     SELECT o.id, $1, (x->>'type')::bigint, x->>'code', 'pending', nullif((x->>'seat')::bigint, 0), nullif(x->>'label', '')
@@ -147,7 +162,7 @@ SELECT jsonb_build_object(
     'coupon_gone', ($8::bigint IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cp)),
     'hold_gone', ((SELECT count(*) FROM sc) > 0 AND (SELECT count(*) FROM sh) < (SELECT count(*) FROM sc)))`,
 		&res, h.EventID, string(lines), string(codes), h.Buyer.Name, h.Buyer.Email, string(answers), h.Q.Currency,
-		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode)
+		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode, h.minutes())
 	if res.Full == nil {
 		res.Full = []int64{}
 	}
@@ -195,7 +210,7 @@ func releaseLapsed(eventID string, limit int) (stripeSessions []string, released
     WHERE status = 'pending' AND expires_at < now() AND id IN (SELECT id FROM orders
         WHERE status = 'pending' AND expires_at < now() AND ($1 = '' OR event_id = $1)
         ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED)
-    RETURNING id, coupon_id, provider, provider_ref),
+    RETURNING id, coupon_id, provider, provider_ref, created_at),
  a AS (UPDATE attendees SET status = 'expired' WHERE order_id IN (SELECT id FROM o) AND status = 'pending' RETURNING type_id, slot_id, places),
  t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
     FROM (SELECT type_id, (count(*) FILTER (WHERE slot_id IS NULL))::int AS n FROM a GROUP BY type_id HAVING count(*) FILTER (WHERE slot_id IS NULL) > 0) x WHERE t.id = x.type_id RETURNING t.id),
@@ -205,7 +220,8 @@ func releaseLapsed(eventID string, limit int) (stripeSessions []string, released
     FROM (SELECT coupon_id, count(*)::int AS n FROM o WHERE coupon_id IS NOT NULL GROUP BY coupon_id) x
     WHERE coupons.id = x.coupon_id RETURNING coupons.id)
 SELECT jsonb_build_object('released', (SELECT count(*) FROM o),
-    'sessions', coalesce((SELECT jsonb_agg(provider_ref) FROM o WHERE provider = 'stripe' AND provider_ref IS NOT NULL), '[]'::jsonb))`,
+    'sessions', coalesce((SELECT jsonb_agg(provider_ref) FROM o WHERE provider = 'stripe' AND provider_ref IS NOT NULL
+        AND created_at < now() - interval '`+holdWindow+`'), '[]'::jsonb))`,
 		&res, eventID, limit)
 	if res.Sessions == nil {
 		res.Sessions = []string{}

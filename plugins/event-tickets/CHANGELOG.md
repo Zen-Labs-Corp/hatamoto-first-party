@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2
+- Unpaid holds: places are held 5 minutes while a guest pays (new setting `hold_minutes`, 1 to 30). The Stripe page stays open; a payment after the hold takes the places again if they are free, otherwise it is refunded.
+- Other people's unpaid holds may take at most half of a time or ticket type (at least 1 place), also for small capacities; the hourly order limit of an event no longer counts other people's unpaid holds, and when it is reached the guest is told the event is busy. There is no per-client limit yet.
+- A booking form is valid for 10 minutes; the widgets renew it on their own.
+- An owner refund without a list of tickets is recorded correctly, and repeating a refund with a different amount is refused instead of refunding twice.
+- Cancel and move links on the guest's booking page only act when the guest clicks them (the browser must send `Sec-Fetch-User`, so the plugin now declares that header); a mail scanner or link preview opening the link sees the confirm page and changes nothing.
+- Book a time: refusals, loading and the new total are announced to screen readers, the places-left line no longer stays on the details step, day buttons no longer overlap on narrow phones, name and email fields offer autofill, and each invalid field says what is wrong. The ticket form offers autofill and the busy message too.
+
 ## 0.7.1
 - The settings form and `hatamoto plugin settings set` now offer `cancel_hours`, `cancel_refund`, `contact_line`, `review_url`, `alert_email` and `slot_window_days`. `cancel_hours` works as a number; a site that stored it as text should set it once more (`settings set event-tickets cancel_hours=24`, or save the form once).
 - The plugin asks for 512 memory pages instead of 256, so the first ticket QR image of a fresh instance can no longer fail for lack of memory.

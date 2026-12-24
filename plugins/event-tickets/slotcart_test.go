@@ -136,6 +136,27 @@ func TestSlotCheckHoldShareIsOthersHolds(t *testing.T) {
 	}
 }
 
+func TestSlotCheckHoldShareAtSmallCapacity(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		held, places int
+		wantSlotFull bool
+	}{
+		{"3 of 8 held", 3, 1, false},
+		{"4 of 8 held", 4, 1, true},
+		{"nothing held, whole 8", 0, 8, false},
+	} {
+		sale := slotSale{Open: true, Left: 8, Capacity: 8, Held: c.held, MinParty: 1, MaxParty: 10}
+		got := slotCheck(sale, c.places, c.places)
+		if full := got != nil && strings.Contains(got.Body, `"slot_full"`); full != c.wantSlotFull {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	if holdShare(1) != 1 || holdShare(8) != 4 || holdShare(40) != 20 {
+		t.Error("holdShare")
+	}
+}
+
 func slotQuote(t *testing.T, h *payHost, fields map[string]any) (int, map[string]any) {
 	t.Helper()
 	body := map[string]any{"event": "e1", "slot": 3, "items": items(5, 2, 6, 1)}
@@ -217,7 +238,7 @@ func TestSlotCheckoutHoldsThePlacesAndRedirects(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	holds := h.with("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 18 {
+	if len(holds) != 1 || len(holds[0].args) != 19 {
 		t.Fatalf("hold statements %+v", holds)
 	}
 	ar := holds[0].args
@@ -250,6 +271,18 @@ func TestSlotCheckoutHoldRefusals(t *testing.T) {
 		if len(h.fetches) != 0 {
 			t.Errorf("%s: a provider was called", c.name)
 		}
+	}
+}
+
+func TestSlotCheckoutRefusesWhenTheEventIsBusy(t *testing.T) {
+	h := slotPayHost(t)
+	h.counts = `{"by_email":0,"hour":200,"waiting":0,"pending_by_email":0}`
+	code, m := h.checkout(t, slotCheckoutFields(nil))
+	if code != 429 || m["error"] != "busy" || m["message"] != busyText {
+		t.Errorf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a busy refusal held places or called a provider")
 	}
 }
 
@@ -342,10 +375,10 @@ func TestSlotRSVPHoldsWithProviderNoneAndCompletes(t *testing.T) {
 		t.Fatalf("%d %v", code, body)
 	}
 	holds := h.wrote("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 18 {
+	if len(holds) != 1 || len(holds[0].args) != 19 {
 		t.Fatalf("holds %+v", holds)
 	}
-	if ar := holds[0].args; !same(ar[13], "none") || !same(ar[12], 0) || !same(ar[16], 3) || !same(ar[17], 180) {
+	if ar := holds[0].args; !same(ar[13], "none") || !same(ar[12], 0) || !same(ar[16], 3) || !same(ar[17], 180) || !same(ar[18], 5) {
 		t.Errorf("hold args %v", ar)
 	}
 	if len(h.wrote("total_cents = 0 RETURNING")) != 1 {

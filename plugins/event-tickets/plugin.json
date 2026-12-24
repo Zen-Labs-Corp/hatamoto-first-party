@@ -1,11 +1,11 @@
 {
   "name": "event-tickets",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "sdk": "^0.22.2",
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island"],
   "allowed_hosts": ["api.stripe.com", "api-m.paypal.com", "api-m.sandbox.paypal.com"],
-  "request_headers": ["stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo"],
+  "request_headers": ["stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo", "sec-fetch-user"],
   "ui": { "title": "Event tickets", "entry": "index.html", "roles": ["owner", "editor"], "allow": ["camera"] },
   "builder_sources": [
     { "name": "tickets", "label": "Tickets of this event", "kind": "items" },
@@ -230,6 +230,7 @@
         "default": "buyer"
       },
       "slot_window_days": {"type": "integer", "title": "Days ahead times are made", "description": "How far ahead schedules make bookable times and sell them.", "default": 180, "minimum": 1, "maximum": 366},
+      "hold_minutes": {"type": "integer", "title": "Hold time (minutes)", "description": "How long places stay held while a guest pays. A payment that arrives later takes them again if they are still free, otherwise it is refunded.", "default": 5, "minimum": 1, "maximum": 30},
       "alert_email": {"type": "string", "title": "Below-minimum alert address", "description": "Gets one mail per time when fewer places than the schedule's minimum are taken at its decision time. Empty sends none.", "default": "", "maxLength": 254},
       "review_url": {"type": "string", "title": "Review link", "description": "An https address added as a Leave a review link to the thank-you mail of a booked time. Empty adds none.", "default": "", "maxLength": 300, "pattern": "^$|^https://[^\\s]+$"},
       "cancel_hours": {"type": "integer", "title": "Online change window (hours)", "description": "Guests can cancel or move a booking from the link in the confirmation until this many hours before the start. Empty means they cannot change a booking online.", "minimum": 0, "maximum": 999},

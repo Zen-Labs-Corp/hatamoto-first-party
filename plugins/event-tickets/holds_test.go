@@ -107,7 +107,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 	}
 	sql := calls[0].sql
 	for _, want := range []string{"FOR UPDATE", "ORDER BY t.id", "tt.taken + w.qty <= tt.capacity", "UPDATE coupons", "'pending'",
-		"INSERT INTO orders", "INSERT INTO attendees", "lk.price_cents = w.unit", "interval '15 minutes'", "lk.on_sale"} {
+		"INSERT INTO orders", "INSERT INTO attendees", "lk.price_cents = w.unit", "make_interval(mins => $17::int)", "lk.on_sale"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the hold statement lacks %q", want)
 		}
@@ -123,7 +123,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 		}
 	}
 	// money and ids travel as arguments, the coupon as its id
-	if got := jsonText(calls[0].args[7:]); got != `[4,7000,700,30,false,6330,"stripe","paycode",""]` {
+	if got := jsonText(calls[0].args[7:]); got != `[4,7000,700,30,false,6330,"stripe","paycode","",5]` {
 		t.Errorf("amount args %s", got)
 	}
 	if got := jsonText(calls[0].args[:2]); !strings.Contains(got, `"e1"`) || !strings.Contains(got, `\"unit\":5000`) {
@@ -139,7 +139,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 	}
 }
 
-// Unpaid holds may take at most max(10, half the capacity) seats of a type: the
+// Unpaid holds may take at most max(1, half the capacity) seats of a type: the
 // same guard decides whether the cart goes through and which types are "full".
 func TestHoldCartCapsSeatsHeldPerType(t *testing.T) {
 	h := newHoldHost(t)
@@ -147,7 +147,7 @@ func TestHoldCartCapsSeatsHeldPerType(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql := h.dbCalls()[0].sql
-	guard := "lk.held + w.qty <= greatest(10, lk.capacity / 2)"
+	guard := "(lk.held = 0 OR lk.held + w.qty <= greatest(1, lk.capacity / 2))"
 	if strings.Count(sql, guard) != 2 {
 		t.Errorf("the share guard must be in the go check and in the full list: %d", strings.Count(sql, guard))
 	}
@@ -190,13 +190,13 @@ func TestHoldCartConvertsSeatHolds(t *testing.T) {
 		"DELETE FROM seat_holds WHERE event_id = $1 AND code = $16 AND seat_id IN (SELECT seat_id FROM sh)",
 		"AND EXISTS (SELECT 1 FROM o)",
 		"'hold_gone', ((SELECT count(*) FROM sc) > 0 AND (SELECT count(*) FROM sh) < (SELECT count(*) FROM sc))",
-		"(lk.seated OR lk.held + w.qty <= greatest(10, lk.capacity / 2))",
+		"(lk.seated OR (lk.held = 0 OR lk.held + w.qty <= greatest(1, lk.capacity / 2)))",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the hold statement lacks %q", want)
 		}
 	}
-	if len(calls[0].args) != 16 || calls[0].args[15] != "hc" {
+	if len(calls[0].args) != 17 || calls[0].args[15] != "hc" || calls[0].args[16] != 5 {
 		t.Errorf("$16 must be the hold code: %v", calls[0].args)
 	}
 	if got := jsonText(calls[0].args[2]); !strings.Contains(got, `\"seat\":41,\"label\":\"Stalls A-1\"`) {
@@ -263,6 +263,23 @@ func TestReleaseHold(t *testing.T) {
 	}
 }
 
+// The hold length is hold_minutes, bound as a parameter: a value outside 1..30
+// is the default.
+func TestHoldCartBindsHoldMinutes(t *testing.T) {
+	for _, c := range []struct{ set, want int }{{0, 5}, {12, 12}, {30, 30}, {31, 5}, {-1, 5}} {
+		h := newHoldHost(t)
+		in := threeTypeCart()
+		in.HoldMinutes = c.set
+		if _, err := holdCart(in); err != nil {
+			t.Fatal(err)
+		}
+		call := h.dbCalls()[0]
+		if call.args[16] != c.want || strings.Contains(call.sql, "now() + interval") {
+			t.Errorf("hold_minutes %d: arg %v", c.set, call.args[16])
+		}
+	}
+}
+
 func TestExpireHolds(t *testing.T) {
 	h := newHoldHost(t)
 	h.expire = []string{`{"released":2,"sessions":["cs_1","cs_2"]}`}
@@ -275,7 +292,8 @@ func TestExpireHolds(t *testing.T) {
 		t.Fatalf("%+v", calls)
 	}
 	for _, want := range []string{"expires_at < now()", "SKIP LOCKED", "LIMIT $2", "UPDATE attendees SET status = 'expired'", "RETURNING type_id",
-		"taken = t.taken - x.n", "provider = 'stripe'", "status = 'pending'"} {
+		"taken = t.taken - x.n", "provider = 'stripe'", "status = 'pending'",
+		"created_at < now() - interval '15 minutes'"} {
 		if !strings.Contains(calls[0].sql, want) {
 			t.Errorf("the expiry statement lacks %q", want)
 		}
@@ -374,10 +392,25 @@ func TestCountEventIgnoresLapsedHoldsInTheHourlyCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql := h.dbCalls()[0].sql
-	for _, want := range []string{"NOT (status IN ('expired', 'cancelled') AND paid_at IS NULL)"} {
+	for _, want := range []string{"NOT (status IN ('expired', 'cancelled') AND paid_at IS NULL)", "(status <> 'pending' OR lower(email) = lower($2))"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("counts lack %q", want)
 		}
+	}
+}
+
+// Other addresses' open holds are not orders of this buyer: the hourly cap
+// counts pending orders of the same address only.
+func TestCountEventIgnoresOthersPendingInTheHourlyCap(t *testing.T) {
+	h := newHoldHost(t)
+	if _, err := countEvent("e1", "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	sql := h.dbCalls()[0].sql
+	i := strings.Index(sql, "'hour'")
+	j := strings.Index(sql, "'waiting'")
+	if i < 0 || j < i || !strings.Contains(sql[i:j], "status <> 'pending' OR lower(email) = lower($2)") {
+		t.Error("the hourly count must skip pending orders of other addresses")
 	}
 }
 

@@ -70,6 +70,7 @@ type settings struct {
 
 	// Timed slots. Declared in settings_schema.
 	SlotWindowDays int    // 0 = default (180); how far ahead times are made and sold
+	HoldMinutes    int    // 0 = default (5); how long a checkout holds places
 	AlertEmail     string // empty = no min_guests mail
 	ReviewURL      string // review link of the thank-you mail; empty = none
 
@@ -80,7 +81,18 @@ type settings struct {
 	ContactLine  string // shown on the manage page; empty = no contact line
 }
 
-const defaultSlotWindow = 180
+const (
+	defaultSlotWindow  = 180
+	defaultHoldMinutes = 5
+)
+
+// holdMinutes is how long a checkout holds places while the guest pays.
+func (s settings) holdMinutes() int {
+	if s.HoldMinutes == 0 {
+		return defaultHoldMinutes
+	}
+	return s.HoldMinutes
+}
 
 // slotWindow is how many days ahead slots are made and sold.
 func (s settings) slotWindow() int {
@@ -143,6 +155,7 @@ func loadSettingsErr() (settings, error) {
 		FeePer              string `json:"fee_per"`
 		FeePayer            string `json:"fee_payer"`
 		SlotWindowDays      int    `json:"slot_window_days"`
+		HoldMinutes         int    `json:"hold_minutes"`
 		AlertEmail          string `json:"alert_email"`
 		ReviewURL           string `json:"review_url"`
 
@@ -201,6 +214,9 @@ func loadSettingsErr() (settings, error) {
 	s.FeeAbsorbed = raw.FeePayer == "organizer"
 	if raw.SlotWindowDays >= 1 && raw.SlotWindowDays <= 366 {
 		s.SlotWindowDays = raw.SlotWindowDays
+	}
+	if raw.HoldMinutes >= 1 && raw.HoldMinutes <= 30 {
+		s.HoldMinutes = raw.HoldMinutes
 	}
 	if e := strings.TrimSpace(raw.AlertEmail); validAlertEmail(e) {
 		s.AlertEmail = e

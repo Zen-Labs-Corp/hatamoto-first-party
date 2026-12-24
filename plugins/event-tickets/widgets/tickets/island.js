@@ -11,9 +11,9 @@
 // Two slashes, spelled so the install lint does not read them as a URL start.
 const SLASHES = "/".repeat(2);
 // The route drops a post whose token is younger than 3 seconds or older than an
-// hour; the form waits and renews so a real visitor is never dropped.
+// ten minutes; the form waits and renews so a real visitor is never dropped.
 const TOKEN_MIN_MS = 3100;
-const TOKEN_RENEW_MS = 50 * 60 * 1000;
+const TOKEN_RENEW_MS = 8 * 60 * 1000;
 const MAX_TICKETS = 10;
 
 const BOOKED = "Booked. Check your email.";
@@ -23,6 +23,7 @@ const CHECK = "Please check the highlighted fields.";
 const CLOSED = "Booking is closed.";
 const LATER = "Try again later.";
 const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
+const BUSY = "This event is taking many bookings right now. Try again in a few minutes.";
 const COUPON_BAD = "This coupon code is not valid.";
 const CHANGED = "Prices changed. Please check the total and try again.";
 const NO_PAY = "Online payment is not available yet.";
@@ -96,6 +97,7 @@ function messageFor(status, body) {
   if (status === 422 || status === 400) return CHECK;
   if (status === 404) return CLOSED;
   if (status === 429 && body && body.error === "holds") return HOLDS;
+  if (status === 429 && body && body.error === "busy") return BUSY;
   return LATER;
 }
 
@@ -153,10 +155,12 @@ function mount(box, env) {
   };
   nameInput.name = "name";
   nameInput.maxLength = 80;
+  nameInput.setAttribute("autocomplete", "name");
   nameInput.setAttribute("aria-required", "true");
   emailInput.name = "email";
   emailInput.type = "email";
   emailInput.maxLength = 254;
+  emailInput.setAttribute("autocomplete", "email");
   emailInput.setAttribute("aria-required", "true");
   // The honeypot: people never see it, scripts that fill every field do.
   const trapWrap = make(doc, "div", "trap");
@@ -591,5 +595,5 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined") module.exports = {
-    BOOKED, WAITLISTED, SOLD_OUT, CHECK, CLOSED, LATER, HOLDS, COUPON_BAD, CHANGED, NO_PAY, HOLD_ENDED, clampQty, buildPayload, messageFor, safePath, redirectOK, swapRoute, mount,
+    BOOKED, WAITLISTED, SOLD_OUT, CHECK, CLOSED, LATER, HOLDS, BUSY, COUPON_BAD, CHANGED, NO_PAY, HOLD_ENDED, clampQty, buildPayload, messageFor, safePath, redirectOK, swapRoute, mount,
   };
