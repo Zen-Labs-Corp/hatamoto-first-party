@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,7 +33,11 @@ func enrichEvent(d sdk.JSONLDDoc) (sdk.JSONLDDoc, error) {
 	for k, v := range d.Doc {
 		doc[k] = v
 	}
-	if t, _ := doc["@type"].(string); !strings.HasSuffix(t, "Event") {
+	switch t, _ := doc["@type"].(string); {
+	case t != "Event" && strings.HasSuffix(t, "Event"): // a specific type the page already carries wins
+	case slices.Contains(eventTypes, s.EventType):
+		doc["@type"] = s.EventType
+	default:
 		doc["@type"] = "Event"
 	}
 	add := func(key string, v any) {
@@ -46,6 +51,9 @@ func enrichEvent(d sdk.JSONLDDoc) (sdk.JSONLDDoc, error) {
 	}
 	add("eventStatus", eventStatusURL(e.EventStatus))
 	add("eventAttendanceMode", attendanceModeURL(e.AttendanceMode))
+	if e.EventStatus == "rescheduled" && !e.PreviousStart.IsZero() {
+		add("previousStartDate", isoTime(e.PreviousStart, e.AllDay, loc))
+	}
 	pageURL, _ := doc["url"].(string)
 	if loc := locationOf(e, absoluteURL(d.BaseURL, pageURL)); loc != nil {
 		add("location", loc)
@@ -60,13 +68,30 @@ func enrichEvent(d sdk.JSONLDDoc) (sdk.JSONLDDoc, error) {
 		}
 		add("organizer", org)
 	}
-	if isAbsoluteURL(e.TicketURL) {
-		offer := map[string]any{"@type": "Offer", "url": e.TicketURL}
+	if p := performerOf(e, s); p != nil {
+		add("performer", p)
+	}
+	// The offer is built whole: add never merges into one the page carries.
+	avail := effectiveAvailability(e, now())
+	offerURL := e.TicketURL
+	if !isAbsoluteURL(offerURL) && avail == "free" {
+		offerURL = absoluteURL(d.BaseURL, pageURL)
+	}
+	if isAbsoluteURL(offerURL) {
+		offer := map[string]any{"@type": "Offer", "url": offerURL}
 		if e.PriceAmount != nil {
 			offer["price"] = strconv.FormatFloat(*e.PriceAmount, 'f', -1, 64)
+		} else if avail == "free" {
+			offer["price"] = "0"
 		}
 		if e.Currency != "" {
 			offer["priceCurrency"] = e.Currency
+		}
+		if u := availabilityURL(avail); u != "" {
+			offer["availability"] = u
+		}
+		if !e.OnSaleAt.IsZero() {
+			offer["validFrom"] = isoTime(e.OnSaleAt, false, loc)
 		}
 		add("offers", offer)
 	}
@@ -106,12 +131,65 @@ func firstID(ids []string) string {
 	return ids[0]
 }
 
+// performerOf is the performer of the event: the lineup, else the performer
+// name, else the site title. It is only printed for a lineup, a performer
+// name or a chosen event type, so a plain 0.8 setup prints none (and does not
+// ask for the site title). Nil when no name is known.
+func performerOf(e Event, s settings) any {
+	if len(e.Lineup) == 0 && s.PerformerName == "" && (s.EventType == "" || s.EventType == "Event") {
+		return nil
+	}
+	kind := s.PerformerType
+	if kind == "" {
+		kind = "PerformingGroup"
+	}
+	names := e.Lineup
+	if len(names) == 0 {
+		name := s.PerformerName
+		if name == "" {
+			var info sdk.SiteInfo
+			if callHost(sdk.FnSiteInfo, struct{}{}, &info) == nil {
+				name = strings.TrimSpace(info.Title)
+			}
+		}
+		if name == "" {
+			return nil
+		}
+		names = []string{name}
+	}
+	var out []any
+	for _, n := range names {
+		out = append(out, map[string]any{"@type": kind, "name": n})
+	}
+	if len(out) == 1 {
+		return out[0]
+	}
+	return out
+}
+
+// availabilityURL is the schema.org availability of a ticket availability.
+func availabilityURL(avail string) string {
+	switch avail {
+	case "on_sale", "free":
+		return "https://schema.org/InStock"
+	case "few_left":
+		return "https://schema.org/LimitedAvailability"
+	case "sold_out":
+		return "https://schema.org/SoldOut"
+	case "not_yet":
+		return "https://schema.org/PreOrder"
+	}
+	return ""
+}
+
 func eventStatusURL(status string) string {
 	switch status {
 	case "cancelled":
 		return "https://schema.org/EventCancelled"
 	case "postponed":
 		return "https://schema.org/EventPostponed"
+	case "rescheduled":
+		return "https://schema.org/EventRescheduled"
 	}
 	return "https://schema.org/EventScheduled"
 }

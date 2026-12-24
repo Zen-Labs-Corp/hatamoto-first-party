@@ -62,6 +62,17 @@ type indexRow struct {
 	Extra                                    map[string]any
 }
 
+// indexStatus is the status the events table stores: its CHECK lists only
+// scheduled, cancelled and postponed, and a rescheduled event is on, so it is
+// stored as scheduled. Lists read the real status from the entity
+// (fillFromEntity).
+func indexStatus(status string) string {
+	if status == "rescheduled" {
+		return "scheduled"
+	}
+	return status
+}
+
 // rowFromEvent is the index row of an event. loc is the zone an all-day event
 // ends its last day in. Venue name and city come from the resolved venue, else
 // from the event's own text fields. The venue address is the line a map looks
@@ -76,7 +87,7 @@ func rowFromEvent(e Event, v *Venue, cats categoryRefs, loc *time.Location) inde
 	return indexRow{
 		EntityID: e.ID, SchemaSlug: e.SchemaSlug, Slug: e.Slug, Locale: e.Locale, Name: e.Name,
 		StartsAt: e.Start.UTC(), EndsAt: e.endsAt(loc).UTC(), AllDay: e.AllDay,
-		TimeZone: e.TimeZone, EventStatus: e.EventStatus, AttendanceMode: e.AttendanceMode,
+		TimeZone: e.TimeZone, EventStatus: indexStatus(e.EventStatus), AttendanceMode: e.AttendanceMode,
 		VenueID: e.VenueID, VenueName: name, VenueCity: city,
 		URL: e.URL, VenueSlug: venue.Slug, VenueAddress: addressOf(venue, e), VenueLat: venue.Lat, VenueLon: venue.Lon,
 		CategoryIDs: nonNil(e.CategoryIDs), CategoryNames: nonNil(cats.Names), CategorySlugs: nonNil(cats.Slugs),

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -282,5 +283,148 @@ func TestEnrichJoinLinkPrivate(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: location = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// ldHost installs a fake host with the given settings JSON and site title (an
+// empty title makes site.info fail) and returns the host functions it saw.
+func ldHost(t *testing.T, settingsJSON, siteTitle string, entities ...string) *[]string {
+	t.Helper()
+	(&fakeHost{entities: entities}).install(t)
+	var seen []string
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		seen = append(seen, fn)
+		switch fn {
+		case "settings.get":
+			return jsonInto(settingsJSON, out)
+		case "site.info":
+			if siteTitle == "" {
+				return errors.New("phase denied")
+			}
+			return jsonInto(`{"title":"`+siteTitle+`"}`, out)
+		}
+		return inner(fn, args, out)
+	}
+	return &seen
+}
+
+func showDoc(t *testing.T, id string) sdk.JSONLDDoc {
+	t.Helper()
+	d := baseDoc()
+	d.Entity = sdk.EntityRef{ID: id, SchemaSlug: "calendar-event"}
+	return d
+}
+
+const evShow = `{"id":"s1","schema_slug":"calendar-event","slug":"show","name":"Show","status":"published",
+ "attributes":{"start_at":"2099-02-14T19:00:00Z","event_status":"rescheduled","previous_start_at":"2099-02-07T19:00:00Z",
+ "ticket_url":"https://tickets.example.com/show","price_amount":18,"currency":"GBP","ticket_availability":"few_left","on_sale_at":"2098-12-01T10:00:00Z",
+ "lineup":["Pale Harbour Club","Tin Moth"]}}`
+
+func TestEnrichMusicEventShow(t *testing.T) {
+	ldHost(t, `{"event_type":"MusicEvent","performer_type":"MusicGroup"}`, "Site", evShow)
+	doc := enrich(t, showDoc(t, "s1")).Doc
+	want := map[string]any{
+		"@context": "https://schema.org", "@type": "MusicEvent", "name": "Winter jazz night",
+		"url":       "https://example.com/events/winter-jazz-night",
+		"startDate": "2099-02-14T19:00:00Z", "previousStartDate": "2099-02-07T19:00:00Z",
+		"eventStatus":         "https://schema.org/EventRescheduled",
+		"eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+		"performer": []any{
+			map[string]any{"@type": "MusicGroup", "name": "Pale Harbour Club"},
+			map[string]any{"@type": "MusicGroup", "name": "Tin Moth"},
+		},
+		"offers": map[string]any{
+			"@type": "Offer", "url": "https://tickets.example.com/show", "price": "18", "priceCurrency": "GBP",
+			"availability": "https://schema.org/LimitedAvailability", "validFrom": "2098-12-01T10:00:00Z",
+		},
+	}
+	if !reflect.DeepEqual(doc, want) {
+		t.Fatalf("doc = %v\nwant %v", doc, want)
+	}
+}
+
+func TestEnrichAvailabilityValues(t *testing.T) {
+	for value, want := range map[string]string{
+		"on_sale": "InStock", "few_left": "LimitedAvailability", "sold_out": "SoldOut", "not_yet": "PreOrder", "free": "InStock",
+	} {
+		ent := `{"id":"a1","schema_slug":"calendar-event","slug":"a","name":"A","status":"published","attributes":{"start_at":"2099-02-14T19:00:00Z","ticket_url":"https://tickets.example.com/a","ticket_availability":"` + value + `"}}`
+		ldHost(t, `{}`, "", ent)
+		offer, _ := enrich(t, showDoc(t, "a1")).Doc["offers"].(map[string]any)
+		if offer["availability"] != "https://schema.org/"+want || offer["url"] != "https://tickets.example.com/a" {
+			t.Errorf("%s: offer = %v", value, offer)
+		}
+	}
+}
+
+func TestEnrichSoldOutKeepsOfferURL(t *testing.T) {
+	ent := `{"id":"a1","schema_slug":"calendar-event","slug":"a","name":"A","status":"published","attributes":{"start_at":"2099-02-14T19:00:00Z","ticket_url":"https://tickets.example.com/a","ticket_availability":"sold_out"}}`
+	ldHost(t, `{}`, "", ent)
+	offer, _ := enrich(t, showDoc(t, "a1")).Doc["offers"].(map[string]any)
+	if offer["url"] != "https://tickets.example.com/a" || offer["availability"] != "https://schema.org/SoldOut" {
+		t.Errorf("offer = %v", offer)
+	}
+}
+
+func TestEnrichFreeWithoutTicketLink(t *testing.T) {
+	ent := `{"id":"f1","schema_slug":"calendar-event","slug":"f","name":"F","status":"published","attributes":{"start_at":"2099-02-14T19:00:00Z","ticket_availability":"free"}}`
+	ldHost(t, `{}`, "", ent)
+	offer, _ := enrich(t, showDoc(t, "f1")).Doc["offers"].(map[string]any)
+	want := map[string]any{"@type": "Offer", "url": "https://example.com/events/winter-jazz-night", "price": "0", "availability": "https://schema.org/InStock"}
+	if !reflect.DeepEqual(offer, want) {
+		t.Errorf("offer = %v", offer)
+	}
+}
+
+func TestEnrichPassedOnSaleTimeIsInStock(t *testing.T) {
+	ent := `{"id":"n1","schema_slug":"calendar-event","slug":"n","name":"N","status":"published","attributes":{"start_at":"2099-02-14T19:00:00Z","ticket_url":"https://tickets.example.com/n","ticket_availability":"not_yet","on_sale_at":"2001-01-01T10:00:00Z"}}`
+	ldHost(t, `{}`, "", ent)
+	offer, _ := enrich(t, showDoc(t, "n1")).Doc["offers"].(map[string]any)
+	if offer["availability"] != "https://schema.org/InStock" || offer["validFrom"] != "2001-01-01T10:00:00Z" {
+		t.Errorf("offer = %v", offer)
+	}
+}
+
+const evPlain = `{"id":"p1","schema_slug":"calendar-event","slug":"p","name":"P","status":"published","attributes":{"start_at":"2099-02-14T19:00:00Z"}}`
+
+func TestEnrichPerformerFallsBackToSiteTitle(t *testing.T) {
+	ldHost(t, `{"event_type":"MusicEvent"}`, "Pale Harbour Club", evPlain)
+	doc := enrich(t, showDoc(t, "p1")).Doc
+	if want := map[string]any{"@type": "PerformingGroup", "name": "Pale Harbour Club"}; !reflect.DeepEqual(doc["performer"], want) {
+		t.Errorf("performer = %v", doc["performer"])
+	}
+	ldHost(t, `{"performer_name":"Tin Moth","performer_type":"Person"}`, "Site", evPlain)
+	doc = enrich(t, showDoc(t, "p1")).Doc
+	if want := map[string]any{"@type": "Person", "name": "Tin Moth"}; !reflect.DeepEqual(doc["performer"], want) || doc["@type"] != "Event" {
+		t.Errorf("doc = %v", doc)
+	}
+}
+
+func TestEnrichPerformerWhenSiteInfoFails(t *testing.T) {
+	ldHost(t, `{"event_type":"MusicEvent"}`, "", evPlain)
+	doc := enrich(t, showDoc(t, "p1")).Doc
+	if _, ok := doc["performer"]; ok || doc["@type"] != "MusicEvent" {
+		t.Errorf("doc = %v", doc)
+	}
+}
+
+func TestEnrichDefaultsDoNotAskForTheSiteTitle(t *testing.T) {
+	seen := ldHost(t, `{}`, "Site", evPlain)
+	doc := enrich(t, showDoc(t, "p1")).Doc
+	if _, ok := doc["performer"]; ok || slices.Contains(*seen, "site.info") {
+		t.Errorf("performer = %v, host calls = %v", doc["performer"], *seen)
+	}
+}
+
+func TestEnrichSettingDoesNotOverrideSpecificPageType(t *testing.T) {
+	ldHost(t, `{"event_type":"MusicEvent"}`, "Site", evPlain)
+	d := showDoc(t, "p1")
+	d.Doc["@type"] = "TheaterEvent"
+	if got := enrich(t, d).Doc["@type"]; got != "TheaterEvent" {
+		t.Errorf("@type = %v", got)
+	}
+	d.Doc["@type"] = "Event"
+	if got := enrich(t, d).Doc["@type"]; got != "MusicEvent" {
+		t.Errorf("a plain page type gives way to the setting: @type = %v", got)
 	}
 }

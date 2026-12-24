@@ -25,7 +25,10 @@ type importEvent struct {
 	Status                                        string         // "", "cancelled" or "tentative"
 	Repeat                                        map[string]any // repeat* attributes, nil for a single event
 	TicketURL, OnlineURL, Website                 string
-	Dropped                                       int // 1 when a series was imported as its first date only
+	Dropped                                       int       // 1 when a series was imported as its first date only
+	Lineup                                        []string  // acts in billing order; set by the bandsintown source only
+	Availability                                  string    // ticket_availability value; set by the bandsintown source only
+	OnSale                                        time.Time // when tickets go on sale; zero when unknown
 }
 
 // icalProp is one unfolded content line.

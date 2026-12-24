@@ -50,8 +50,10 @@ var wantSchemas = map[string]map[string]fieldSpec{
 	"calendar-event": {
 		"page_sections": sections,
 		"start_at":      str("date-time"), "end_at": str("date-time"), "all_day": scalar("boolean"),
-		"time_zone":        str(""),
-		"event_status":     en("scheduled", "cancelled", "postponed"),
+		"time_zone":         str(""),
+		"event_status":      en("scheduled", "cancelled", "postponed", "rescheduled"),
+		"previous_start_at": str("date-time"), "ticket_availability": en("on_sale", "few_left", "sold_out", "not_yet", "free"),
+		"on_sale_at": str("date-time"), "lineup": arr(""),
 		"attendance_mode":  en("offline", "online", "hybrid"),
 		"online_url":       str("uri"),
 		"join_link_public": scalar("boolean"), "embed_url": str("uri"),
@@ -66,7 +68,7 @@ var wantSchemas = map[string]map[string]fieldSpec{
 		"repeat_by":       en("day_of_month", "nth_weekday"),
 		"repeat_nth":      scalar("integer"), "repeat_until": str("date"), "repeat_count": scalar("integer"),
 		"repeat_extra_dates": arr("date"), "repeat_skip_dates": arr("date"), "repeat_overrides": arr(""),
-		"source_kind": en("manual", "google", "outlook", "eventbrite", "meetup", "ical", "submission"),
+		"source_kind": en("manual", "google", "outlook", "eventbrite", "meetup", "ical", "bandsintown", "submission"),
 		"source_uid":  str(""), "source_url": str("uri"),
 	},
 	"calendar-venue": {
@@ -314,7 +316,7 @@ func schemaAcceptsTime(t *testing.T, name, v string) bool {
 }
 
 func TestTimeFieldsTakeWhatTheEditorPosts(t *testing.T) {
-	for _, name := range []string{"start_at", "end_at"} {
+	for _, name := range []string{"start_at", "end_at", "on_sale_at", "previous_start_at"} {
 		for _, v := range []string{"2026-12-20T20:00:00Z", "2026-12-20T20:00:00+01:00", "2026-12-20T20:00:30.5Z"} {
 			if !schemaAcceptsTime(t, name, v) {
 				t.Errorf("%s refuses %q", name, v)
@@ -384,6 +386,22 @@ func TestLinkFieldsArePlain(t *testing.T) {
 		}
 		if prop["type"] != "string" || prop["format"] != "uri" {
 			t.Errorf("link field %s = %v, want a string with format uri", f, prop)
+		}
+	}
+}
+
+// An update never edits the stored choices of an existing field, so the two
+// choices 0.9.0 widened must stay named in the upgrade notes.
+func TestUpgradeNotesNameTheWidenedChoices(t *testing.T) {
+	for _, doc := range []string{"README.md", "CHANGELOG.md"} {
+		b, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"`event_status`", "`rescheduled`", "`source_kind`", "`bandsintown`"} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s does not tell upgraded sites to add %s", doc, want)
+			}
 		}
 	}
 }

@@ -295,6 +295,13 @@ func buildCreateAttrs(ev importEvent, loc *time.Location, kind, key, venueID, ca
 	set("ticket_url", ev.TicketURL)
 	set("online_url", ev.OnlineURL)
 	set("website", ev.Website)
+	set("ticket_availability", ev.Availability)
+	if !ev.OnSale.IsZero() {
+		set("on_sale_at", editorTime(ev.OnSale, loc))
+	}
+	if len(ev.Lineup) > 0 {
+		set("lineup", ev.Lineup)
+	}
 	if venueID != "" {
 		set("venue", []string{venueID})
 	} else {

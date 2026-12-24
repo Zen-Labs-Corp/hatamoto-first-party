@@ -207,13 +207,18 @@ const sourceStatsSQL = `SELECT jsonb_build_object('last', max(updated_at), 'last
   ORDER BY l.starts_at DESC, l.source_uid COLLATE "C" DESC LIMIT 1))
  FROM events WHERE source_kind = $2 AND left(source_uid, length($1::text)) = $1::text`
 
+// sealedKeys tells which of the sealed import keys are set. The keys
+// themselves are never kept past the check.
+type sealedKeys struct{ eventbrite, bandsintown bool }
+
 // importRowOf is the row of a source before its progress is read.
-func importRowOf(r settingsSource, src importSource, hasToken bool) importRow {
+func importRowOf(r settingsSource, src importSource, keys sealedKeys) importRow {
 	row := importRow{Name: src.Name, Kind: r.Kind, Host: hostOf(src.URL), Category: src.Category, Enabled: r.enabled(), Schedule: "off", URL: src.URL}
 	if r.Schedule == "daily" {
 		row.Schedule = "daily"
 	}
-	row.ScheduledOK = hostListed(src.URL) || (r.Kind == "eventbrite" && src.OrganizationID != "" && hasToken)
+	row.ScheduledOK = hostListed(src.URL) || (r.Kind == "eventbrite" && src.OrganizationID != "" && keys.eventbrite) ||
+		(r.Kind == "bandsintown" && src.AccountName != "" && keys.bandsintown)
 	return row
 }
 
@@ -242,13 +247,14 @@ func serveImports(u *sdk.HTTPUser, query map[string][]string) sdk.HTTPResponse {
 	}
 	var raw struct {
 		Token   string           `json:"eventbrite_token"`
+		BitKey  string           `json:"bandsintown_key"`
 		Sources []settingsSource `json:"import_sources"`
 	}
 	settingsErr := callHost(sdk.FnSettingsGet, struct{}{}, &raw)
 	if settingsErr != nil {
 		return unavailable() // without the settings every source looks removed: nothing is pruned
 	}
-	hasToken := strings.TrimSpace(raw.Token) != ""
+	sealed := sealedKeys{eventbrite: strings.TrimSpace(raw.Token) != "", bandsintown: strings.TrimSpace(raw.BitKey) != ""}
 	out := importList{Role: u.Role, DailyCap: 2 * scheduledCreateCap, RunCap: scheduledCreateCap, BatchCap: manualCreateCap, Sources: []importRow{}}
 	if len(raw.Sources) > maxSources {
 		raw.Sources = raw.Sources[:maxSources]
@@ -262,7 +268,7 @@ func serveImports(u *sdk.HTTPUser, query map[string][]string) sdk.HTTPResponse {
 	keys, stats := []string{}, []*sourceStats{}
 	for _, r := range raw.Sources {
 		src := r.source()
-		out.Sources = append(out.Sources, importRowOf(r, src, hasToken))
+		out.Sources = append(out.Sources, importRowOf(r, src, sealed))
 		keys = append(keys, importPrefix(r.Kind, src.Name))
 		var st *sourceStats
 		if got, ok := sourceProgress(r, src.Name, drafts); ok {

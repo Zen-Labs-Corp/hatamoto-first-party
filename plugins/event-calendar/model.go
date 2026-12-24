@@ -47,6 +47,11 @@ type Event struct {
 	Featured                         bool
 	SourceKind, SourceUID, SourceURL string
 
+	TicketAvailability string    // one of availabilities, or ""
+	OnSaleAt           time.Time // zero when not set
+	PreviousStart      time.Time // zero when not set
+	Lineup             []string  // acts in billing order
+
 	Tags  []string       // attribute "tags"
 	Extra map[string]any // site-added attributes: strings or string lists
 
@@ -261,6 +266,15 @@ func eventFromEntity(raw entityDTO, s settings) (Event, bool) {
 		SourceKind:     attrString(attrs, "source_kind"),
 		SourceUID:      attrString(attrs, "source_uid"),
 		SourceURL:      attrString(attrs, "source_url"),
+
+		TicketAvailability: availabilityOf(attrString(attrs, "ticket_availability")),
+		Lineup:             lineupOf(attrs),
+	}
+	if t, ok := parseTime(attrString(attrs, "on_sale_at"), loc); ok {
+		e.OnSaleAt = t
+	}
+	if t, ok := parseTime(attrString(attrs, "previous_start_at"), loc); ok {
+		e.PreviousStart = t
 	}
 	if ids := attrIDs(attrs, "venue"); len(ids) > 0 {
 		e.VenueID = ids[0]
@@ -268,7 +282,7 @@ func eventFromEntity(raw entityDTO, s settings) (Event, bool) {
 	if ids := attrIDs(attrs, "series"); len(ids) > 0 {
 		e.SeriesID = ids[0]
 	}
-	e.EventStatus = oneOf(e.EventStatus, "scheduled", "cancelled", "postponed")
+	e.EventStatus = oneOf(e.EventStatus, "scheduled", "cancelled", "postponed", "rescheduled")
 	e.AttendanceMode = oneOf(e.AttendanceMode, "offline", "online", "hybrid")
 	if e.Image == "" {
 		e.Image = attrString(attrs, "featured_image")
@@ -525,6 +539,7 @@ var shippedEventKeys = []string{
 	"repeat_nth", "repeat_until", "repeat_count", "repeat_extra_dates",
 	"repeat_skip_dates", "repeat_overrides", "source_kind", "source_uid",
 	"source_url",
+	"ticket_availability", "on_sale_at", "lineup", "previous_start_at",
 }
 
 var customKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)

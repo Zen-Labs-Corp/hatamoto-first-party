@@ -105,7 +105,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m, _ := loadManifest(t)
-	if m.Name != "event-calendar" || m.Version != "0.8.0" {
+	if m.Name != "event-calendar" || m.Version != "0.9.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	// the description is shown in the plugin list: short, and without characters the host's text checks refuse
@@ -138,14 +138,14 @@ func TestManifest(t *testing.T) {
 	if !slices.Equal(perms, wantPerms) {
 		t.Errorf("permissions = %v, want %v", perms, wantPerms)
 	}
-	wantHosts := []string{"nominatim.openstreetmap.org", "calendar.google.com", "outlook.office365.com", "outlook.office.com", "outlook.live.com", "www.meetup.com", "www.eventbrite.com", "www.eventbriteapi.com", "*"}
+	wantHosts := []string{"nominatim.openstreetmap.org", "calendar.google.com", "outlook.office365.com", "outlook.office.com", "outlook.live.com", "www.meetup.com", "www.eventbrite.com", "www.eventbriteapi.com", "rest.bandsintown.com", "*"}
 	if !slices.Equal(m.AllowedHosts, wantHosts) || len(m.AllowedHosts)-1 > 32 {
 		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
 	}
 	if len(m.Cron) != 3 || m.Cron[1].Name != "prune" || m.Cron[1].Every != "1h" || m.Cron[0].Name != "reconcile" || m.Cron[0].Every != "1h" || m.Cron[2].Name != "import" || m.Cron[2].Every != "12h" {
 		t.Errorf("cron = %+v", m.Cron)
 	}
-	if !slices.Equal(m.Funcs, []string{"when", "addlink"}) {
+	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
 	var sources []string
@@ -307,6 +307,9 @@ func TestManifestScheduledImport(t *testing.T) {
 		if r.Name != "scheduled_import" || r.Cron != "import" || len(r.Inputs) != 0 {
 			t.Errorf("standing run %+v", r)
 		}
+		if !slices.Equal(sa.Fields, []string{"event_status", "ticket_availability", "on_sale_at"}) {
+			t.Errorf("standing approval fields = %v", sa.Fields)
+		}
 		wantSchemas := []string{"calendar-event"}
 		if !slices.Equal(sa.Schemas, wantSchemas) || !slices.Equal(sa.Create.Schemas, wantSchemas) || sa.Create.MaxPerHour != 100 ||
 			!slices.Equal(sa.Create.LinkFields, []string{"ticket_url", "online_url", "website"}) {
@@ -316,16 +319,24 @@ func TestManifestScheduledImport(t *testing.T) {
 	if standing != 1 {
 		t.Errorf("%d runs with a standing approval, want 1", standing)
 	}
-	if len(m.AllowedHosts) == 0 || m.AllowedHosts[0] != "nominatim.openstreetmap.org" || !slices.Contains(m.AllowedHosts, "www.eventbriteapi.com") || len(m.AllowedHosts)-1 > 32 {
+	if len(m.AllowedHosts) == 0 || m.AllowedHosts[0] != "nominatim.openstreetmap.org" || !slices.Contains(m.AllowedHosts, "www.eventbriteapi.com") || !slices.Contains(m.AllowedHosts, "rest.bandsintown.com") || len(m.AllowedHosts)-1 > 32 {
 		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
 	}
-	for _, key := range []string{"eventbrite_token", "import_sources"} {
+	for _, key := range []string{"eventbrite_token", "bandsintown_key", "import_sources", "event_type", "performer_name", "performer_type"} {
 		if _, ok := m.Settings.Properties[key]; !ok {
 			t.Errorf("setting %s missing", key)
 		}
 	}
-	if tok := m.Settings.Properties["eventbrite_token"]; !tok.WriteOnly {
-		t.Errorf("eventbrite_token must be writeOnly (sealed): %+v", tok)
+	for _, key := range []string{"eventbrite_token", "bandsintown_key"} {
+		if tok := m.Settings.Properties[key]; !tok.WriteOnly || tok.MaxLen != 200 {
+			t.Errorf("%s must be writeOnly (sealed): %+v", key, tok)
+		}
+	}
+	if !slices.Equal(m.Settings.Properties["event_type"].Enum, eventTypes) || m.Settings.Properties["event_type"].Default != "Event" {
+		t.Errorf("event_type = %+v", m.Settings.Properties["event_type"])
+	}
+	if !slices.Equal(m.Settings.Properties["performer_type"].Enum, performerTypes) || m.Settings.Properties["performer_type"].Default != "PerformingGroup" {
+		t.Errorf("performer_type = %+v", m.Settings.Properties["performer_type"])
 	}
 }
 
@@ -379,5 +390,41 @@ func TestImportSourceURLPatternAllowsAnEmptyAddress(t *testing.T) {
 		if re.MatchString(in) != want {
 			t.Errorf("address %q: match %v, want %v", in, !want, want)
 		}
+	}
+}
+
+func TestImportSourceTakesTheBandsintownKind(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Settings struct {
+			Properties struct {
+				Sources struct {
+					Items struct {
+						Properties struct {
+							Kind struct {
+								Enum []string `json:"enum"`
+							} `json:"kind"`
+							Account struct {
+								Title  string `json:"title"`
+								MaxLen int    `json:"maxLength"`
+							} `json:"account_name"`
+						} `json:"properties"`
+					} `json:"items"`
+				} `json:"import_sources"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	p := m.Settings.Properties.Sources.Items.Properties
+	if want := []string{"bandsintown", "eventbrite", "google", "ical", "meetup", "outlook"}; !slices.Equal(slices.Sorted(slices.Values(p.Kind.Enum)), want) {
+		t.Errorf("source kinds = %v, want %v", p.Kind.Enum, want)
+	}
+	if p.Account.Title != "Profile name (bandsintown kind)" || p.Account.MaxLen != 100 {
+		t.Errorf("account_name = %+v", p.Account)
 	}
 }

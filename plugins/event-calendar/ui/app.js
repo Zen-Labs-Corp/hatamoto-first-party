@@ -429,7 +429,7 @@ $("#sub-q").addEventListener("change", searchSubmissions);
 
 // ---- Imports
 
-const KINDS = { google: "Google", outlook: "Outlook", meetup: "Meetup", ical: "iCal", eventbrite: "Eventbrite" };
+const KINDS = { google: "Google", outlook: "Outlook", meetup: "Meetup", ical: "iCal", eventbrite: "Eventbrite", bandsintown: "Bandsintown" };
 const imp = { role: "", sources: [], batch: 200, seq: 0 };
 const COUNT_AGE_MS = 3600 * 1000;
 

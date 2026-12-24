@@ -15,6 +15,15 @@ func funcWhen() int32 { return guest.Run(guest.FuncExport("when")) }
 //go:wasmexport func_addlink
 func funcAddlink() int32 { return guest.Run(guest.FuncExport("addlink")) }
 
+//go:wasmexport func_ticketlabel
+func funcTicketlabel() int32 { return guest.Run(guest.FuncExport("ticketlabel")) }
+
+//go:wasmexport func_ticketstate
+func funcTicketstate() int32 { return guest.Run(guest.FuncExport("ticketstate")) }
+
+//go:wasmexport func_previouswhen
+func funcPreviouswhen() int32 { return guest.Run(guest.FuncExport("previouswhen")) }
+
 //go:wasmexport filter_builder_data
 func filterBuilderData() int32 { return guest.Run(sdk.BuilderData.Export()) }
 

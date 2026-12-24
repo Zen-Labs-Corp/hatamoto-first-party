@@ -110,6 +110,21 @@
       "type": "string",
       "maxLength": 2048,
       "x-hm-bind": "text"
+    },
+    "availability_label": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "lineup": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "previous_when": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
     }
   }
 }
