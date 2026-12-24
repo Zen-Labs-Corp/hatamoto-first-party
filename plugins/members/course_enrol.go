@@ -172,7 +172,9 @@ func enrolFree(form url.Values, sess *session, cfg settings, c *coursePrice, ori
 		if !newMailAllow() {
 			return tryLater()
 		}
-		m, err = insertStudent(email, studentName(form.Get("name")), "")
+		// The ref marks the session below as one nobody proved the address for:
+		// the owner's first verified sign-in ends it (sqlReleaseCheckout).
+		m, err = insertStudent(email, studentName(form.Get("name")), "enrol_"+hashHex(newToken()))
 		if err != nil {
 			logWarn("courses: student " + hostCode(err))
 			return tryLater()

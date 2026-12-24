@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -152,7 +153,7 @@ func TestEnrolNewAddress(t *testing.T) {
 		t.Fatalf("cookies %+v", res.SetCookies)
 	}
 	mem := f.m.byEmail("new@example.com")
-	if mem == nil || mem.Status != "active" || mem.Source != "enrol" || mem.Name != "Nia Bcc" || mem.CheckoutRef != "" {
+	if mem == nil || mem.Status != "active" || mem.Source != "enrol" || mem.Name != "Nia Bcc" || mem.CheckoutRef == "" {
 		t.Fatalf("member %+v", mem)
 	}
 	if len(f.m.memberSegs) != 0 || len(f.m.consents) != 0 || len(f.listJoins) != 0 {
@@ -352,5 +353,38 @@ func TestEnrolLogsCarryNoSecrets(t *testing.T) {
 		if strings.Contains(l, "@") {
 			t.Errorf("log %q", l)
 		}
+	}
+}
+
+// A session handed out for a typed address is not proof of ownership: the
+// owner's first verified sign-in must end it.
+func TestEnrolNewAddressSessionEndsAtOwnersFirstLink(t *testing.T) {
+	f := newEnrolFix(t)
+	res := enrolPost(url.Values{"course": {"basics"}, "email": {"victim@example.com"}}, nil)
+	if res.Status != 303 || len(res.SetCookies) != 1 {
+		t.Fatalf("%d %+v", res.Status, res.SetCookies)
+	}
+	squatter := res.SetCookies[0].Value
+	if s, _ := sessionStatus(squatter); s == nil {
+		t.Fatal("no session after enrol")
+	}
+	if ref := f.m.byEmail("victim@example.com").CheckoutRef; ref == "" {
+		t.Fatal("free-enrolled member has no checkout_ref")
+	}
+	f.h.mails = nil
+	post("/signin", url.Values{"email": {"victim@example.com"}}, nil)
+	mm := tokenInMail.FindStringSubmatch(fmt.Sprint(f.h.mails[len(f.h.mails)-1]["text"]))
+	if mm == nil {
+		t.Fatal("no sign-in link mailed")
+	}
+	owner := verifyPost(t, mm[1])
+	if len(owner.SetCookies) != 1 {
+		t.Fatalf("cookies %+v", owner.SetCookies)
+	}
+	if s, _ := sessionStatus(squatter); s != nil {
+		t.Fatal("the squatter's session survived the owner's first link")
+	}
+	if s, _ := sessionStatus(owner.SetCookies[0].Value); s == nil {
+		t.Fatal("the owner has no session")
 	}
 }
