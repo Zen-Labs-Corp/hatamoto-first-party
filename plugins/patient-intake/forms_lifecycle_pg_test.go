@@ -62,6 +62,13 @@ func publish(t *testing.T, id string) (int, map[string]any) {
 	return adminSend(t, http.MethodPost, "/admin/forms/{id}/publish", id, asOwner, "")
 }
 
+// fillBlanks fills the starter consent texts in place (versions kept), as an
+// owner would before publishing.
+func fillBlanks(t *testing.T, e *pgEnvT) {
+	t.Helper()
+	seed(t, e, `UPDATE pti_consent_texts SET body = translate(body, '[]', '') WHERE position('[' in body) > 0`)
+}
+
 func TestPGPublishGuards(t *testing.T) {
 	e := openPG(t)
 	starter := starterIDs(t)[0]
@@ -81,12 +88,19 @@ func TestPGPublishGuards(t *testing.T) {
 	}
 
 	setRetention(t, copyID, "96")
+	if code, body := publish(t, copyID); code != http.StatusConflict || !strings.Contains(body["error"].(string), "still has blanks") {
+		t.Fatalf("publish with blanks = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM pti_forms WHERE status = 'live'`); n != 0 {
+		t.Fatal("a form with blank consent texts went live")
+	}
+	fillBlanks(t, e)
 	code, body := publish(t, copyID)
 	if code != http.StatusOK || body["version"] != float64(1) {
 		t.Fatalf("publish = %d %v", code, body)
 	}
-	if w, _ := body["warnings"].([]any); len(w) == 0 {
-		t.Error("no warning for the blanks of the starter texts")
+	if w, ok := body["warnings"].([]any); !ok || len(w) != 0 {
+		t.Errorf("warnings = %v, want none", body["warnings"])
 	}
 	if n := count(t, e, `SELECT count(*) FROM pti_forms WHERE id = $1 AND status = 'live' AND current_version = 1 AND retention_months = 96`, copyID); n != 1 {
 		t.Error("the form is not live at version 1")
@@ -124,6 +138,7 @@ func TestPGPublishPinsConsent(t *testing.T) {
 	e := openPG(t)
 	copyID := cloneForm(t, starterIDs(t)[0])
 	setRetention(t, copyID, "60")
+	fillBlanks(t, e)
 	if code, body := publish(t, copyID); code != http.StatusOK {
 		t.Fatalf("publish = %d %v", code, body)
 	}
@@ -244,9 +259,10 @@ func TestPGDeleteOnlyWithoutResponses(t *testing.T) {
 // The editor loads a published version, drops text_version and saves; a save
 // that keeps the pins is refused. Both must hold so Save draft and Publish work.
 func TestPGSaveAfterPublishNeedsStrippedPins(t *testing.T) {
-	openPG(t)
+	e := openPG(t)
 	id := cloneForm(t, starterIDs(t)[0])
 	setRetention(t, id, "60")
+	fillBlanks(t, e)
 	if code, body := publish(t, id); code != http.StatusOK {
 		t.Fatalf("publish = %d %v", code, body)
 	}
