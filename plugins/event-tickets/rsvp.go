@@ -143,6 +143,7 @@ func replyPtr(r sdk.HTTPResponse) *sdk.HTTPResponse { return &r }
 type guardedPost struct {
 	Key         []byte
 	Name, Email string
+	Addr, Net   string // host addr_key and net_key (client.key); empty without the grant
 }
 
 // guardPost runs the checks every public post shares: the honeypot and the
