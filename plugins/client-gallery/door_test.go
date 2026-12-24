@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -204,5 +205,16 @@ func TestDoorHostErrorsNeverSetCookie(t *testing.T) {
 	wantRedirect(t, res, "/g/"+doorCode, false)
 	if res.Body != "" {
 		t.Errorf("body = %q", res.Body)
+	}
+}
+
+// TestDoorCookieOutlivesClosingDate checks the cookie lasts the full session TTL even when the gallery closes
+// tomorrow, so an extend keeps the visitor's session; the row's expiry alone ends it.
+func TestDoorCookieOutlivesClosingDate(t *testing.T) {
+	d := newDoorFake(t, "password")
+	d.gallery["closes_on"] = now().UTC().Add(24 * time.Hour).Format("2006-01-02")
+	res := d.post("password=right+horse")
+	if len(res.SetCookies) != 1 || res.SetCookies[0].MaxAge != int(sessionTTL/time.Second) {
+		t.Errorf("cookies = %+v, want MaxAge %d", res.SetCookies, int(sessionTTL/time.Second))
 	}
 }

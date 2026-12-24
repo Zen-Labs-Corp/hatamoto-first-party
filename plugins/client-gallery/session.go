@@ -11,6 +11,10 @@ import (
 // sessionTTL is how long a door session lasts at most.
 const sessionTTL = 30 * 24 * time.Hour
 
+// sessionCookieAge is the browser cookie lifetime in seconds: the full session TTL. The row's expires_at
+// decides when a session ends, so an extend or reopen needs no new cookie.
+const sessionCookieAge = int(sessionTTL / time.Second)
+
 // tokenShape is a session token: 32 random bytes in hex.
 var tokenShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 

@@ -118,7 +118,7 @@ func serveDoor(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return back("")
 	}
 	res := back("")
-	res.SetCookies = []sdk.SetCookie{{Name: "s", Value: token, MaxAge: secondsUntil(expires)}}
+	res.SetCookies = []sdk.SetCookie{{Name: "s", Value: token, MaxAge: sessionCookieAge}}
 	return res
 }
 
