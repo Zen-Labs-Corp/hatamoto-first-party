@@ -4,7 +4,7 @@ Sets a site up for a private clinic, dentist, physio or therapist: treatment, co
 practitioner pages, online and video booking with deposits (`service-booking`), pre-visit health
 forms with encrypted answers (`patient-intake`), plus `reviews`, `form-alerts`, `subscriber-sync`
 and `popups`, the `ikigai` theme, a contact form, 18 pages and a header and a footer menu. It needs
-a Hatamoto release that reports SDK 0.36 or newer (`sdk ^0.36`) with `kit.forms`, and `ikigai` 0.3
+a Hatamoto release that reports SDK 0.36 or newer (`sdk ^0.36`) with `kit.forms`, and `ikigai` 0.4
 or newer.
 Plugin details: [service-booking](../../plugins/service-booking/README.md),
 [patient-intake](../../plugins/patient-intake/README.md),

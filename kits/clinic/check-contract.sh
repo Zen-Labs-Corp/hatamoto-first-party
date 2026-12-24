@@ -43,7 +43,7 @@ p=$(jq -r '
   (if .plugins | map(.name) == ["service-booking","patient-intake","reviews","form-alerts","subscriber-sync","popups"] then empty else "plugin names" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end),
-  (if .themes == [{"name":"ikigai","range":">=0.3.0 <1.0.0","activate":true}] then empty else "theme" end),
+  (if .themes == [{"name":"ikigai","range":">=0.4.0 <1.0.0","activate":true}] then empty else "theme" end),
   (if .sdk == "^0.36" then empty else "sdk must be ^0.36" end),
   (if .requires == ["kit.forms"] then empty else "requires must be [kit.forms]" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
