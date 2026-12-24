@@ -17,7 +17,7 @@ func TestCoursePrunePG(t *testing.T) {
 	orderCutoff := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)
 	inside := time.Date(2020, 6, 1, 0, 0, 0, 0, time.UTC)
 	past := time.Date(2018, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, email := range []string{"plain", "enrolled", "ended", "revoked", "ordered", "certified", "pending-plain", "pending-enrolled"} {
+	for _, email := range []string{"plain", "enrolled", "ended", "revoked", "ordered", "abandoned", "certified", "pending-plain", "pending-enrolled"} {
 		status := "unsubscribed"
 		if email[:4] == "pend" {
 			status = "pending"
@@ -41,6 +41,9 @@ func TestCoursePrunePG(t *testing.T) {
 	}
 	order("ordered", inside)
 	order("plain", past) // inside the order retention (2016 on): keeps "plain"
+	// A checkout that was never paid (open or expired, no paid_at) must not keep its member.
+	seed(t, e, `INSERT INTO course_orders (offer_id, member_id, email, name, courses, amount, currency, status, created_at) `+
+		`SELECT f.id, m.id, m.email, 'Name', f.courses, 1000, 'EUR', 'expired', $2 FROM course_offers f, members m WHERE m.email = $1`, "abandoned@example.com", inside)
 	order("ended", time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC))
 	seed(t, e, `INSERT INTO course_certificates (code, member_id, course_id, name, title) SELECT 'ABCD2345', m.id, c.id, 'N', 'Basics' FROM members m, course_map c `+
 		`WHERE m.email = 'certified@example.com' AND c.key = 'basics'`)
@@ -61,10 +64,10 @@ func TestCoursePrunePG(t *testing.T) {
 	if got := left(); !slices.Equal(got, want) {
 		t.Fatalf("members left %v, want %v", got, want)
 	}
-	// "ended" and "revoked" went; the 2010 order of "ended" stays for now, with
+	// "ended", "revoked" and "abandoned" went; their orders stay for now, with
 	// its member link and contact data removed.
 	var blank int
-	if err := dbJSON(`SELECT count(*) FROM course_orders WHERE member_id IS NULL AND email = '' AND name = ''`, &blank); err != nil || blank != 1 {
+	if err := dbJSON(`SELECT count(*) FROM course_orders WHERE member_id IS NULL AND email = '' AND name = ''`, &blank); err != nil || blank != 2 {
 		t.Errorf("blanked orders %d, %v", blank, err)
 	}
 	var kept int
@@ -75,7 +78,7 @@ func TestCoursePrunePG(t *testing.T) {
 		t.Fatal(err)
 	}
 	var orders int
-	if err := dbJSON(`SELECT count(*) FROM course_orders`, &orders); err != nil || orders != 2 {
+	if err := dbJSON(`SELECT count(*) FROM course_orders`, &orders); err != nil || orders != 3 {
 		t.Errorf("orders after the orders step %d, %v", orders, err)
 	}
 }
