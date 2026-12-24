@@ -349,7 +349,7 @@
         {"id": "f_email", "type": "email", "label": "Email", "name": "email", "required": true, "position": 1},
         {"id": "f_phone", "type": "phone", "label": "Phone", "name": "phone", "required": false, "position": 2},
         {"id": "f_date", "type": "date", "label": "Preferred date", "name": "date", "required": false, "position": 3},
-        {"id": "f_group", "type": "number", "label": "Group size", "name": "group_size", "required": true, "validation": {"min": 1}, "position": 4},
+        {"id": "f_group", "type": "number", "label": "Group size", "name": "group_size", "required": true, "validation": {"min": 1, "message": "Enter a group size of 1 or more"}, "position": 4},
         {"id": "f_message", "type": "textarea", "label": "Which tour, and anything we should know", "name": "message", "required": false, "position": 5}
       ],
       "settings": {
