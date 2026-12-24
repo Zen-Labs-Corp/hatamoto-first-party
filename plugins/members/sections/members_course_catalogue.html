@@ -1,0 +1,9 @@
+{{define "section-members_course_catalogue"}}<div class="hm-crs">
+{{range .Content.items}}<article class="hm-crs-enrol">
+{{with .cover}}<img src="{{.}}" alt="">
+{{end}}<h3><a href="{{.url}}">{{.title}}</a></h3>
+{{with .level}}<p>{{.}}</p>
+{{end}}{{with .price}}<div class="hm-crs-price"><span class="hm-crs-price__amount">{{.}}</span></div>
+{{end}}<p class="hm-crs-progress">{{.lessons}} lessons{{with .length}} · {{.}}{{end}}</p>
+</article>
+{{end}}</div>{{end}}

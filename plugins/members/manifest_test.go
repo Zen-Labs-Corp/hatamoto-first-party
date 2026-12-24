@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.7" {
+	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.8" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -240,6 +240,8 @@ var contractRoutes = []string{
 	// courses, 0.1.7
 	"GET /admin/courses", "POST /admin/courses/{id}", "GET /admin/courses/students",
 	"POST /admin/courses/enrol", "POST /admin/courses/enrolments/{id}/revoke",
+	// courses learn, 0.1.8
+	"POST /complete",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {

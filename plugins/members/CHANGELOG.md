@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.8
+
+- Course and lesson pages show the course outline: the lessons by module, free previews and locked lessons marked, and ticks for the lessons a student has finished. Lessons follow their publication order (manual ordering follows once the core provides it).
+- Lesson pages for enrolled students: Mark complete, the previous and next lesson and the position in the course. It works without JavaScript.
+- /account: My courses with progress and a Continue link (not shown to members without a course; themes that ship their own account section do not show it).
+- The courses builder source lists the published courses (title, link, cover, level, length and lessons; the price stays blank until paid courses ship).
+- The outline is added to pages under `/courses/` only: a course or lesson with a custom URL pattern or a locale prefix gets no outline.
+- Adds a database migration (course progress). No new permission.
+
 ## 0.1.7
 
 - Courses: with the setting Courses on Auto (the default), course features switch on once the site has a published course. On or Off overrides it. A site without courses works as before.

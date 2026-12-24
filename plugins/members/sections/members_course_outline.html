@@ -1,0 +1,9 @@
+{{define "section-members_course_outline"}}<nav class="hm-crs hm-crs-outline" aria-label="Course outline">
+<style>.hm-crs-outline ol{list-style:none;margin:0;padding:0}.hm-crs-outline__item{padding:.2rem 0}.hm-crs-outline__item--current{font-weight:600}.hm-crs-outline__item--locked{opacity:.6}</style>
+{{with .Content.progress}}<p class="hm-crs-progress">{{.}}</p>
+{{end}}{{range .Content.modules}}<section class="hm-crs-outline__module">
+{{with .title}}<h3>{{.}}</h3>
+{{end}}<ol>{{range .lessons}}<li class="{{.class}}"><span>{{.n}}</span> {{if .current}}<a href="{{.url}}" aria-current="page">{{.title}}</a>{{else}}<a href="{{.url}}">{{.title}}</a>{{end}}{{with .state}} <small>{{.}}</small>{{end}}{{with .minutes}} <small>{{.}}</small>{{end}}</li>
+{{end}}</ol>
+</section>
+{{end}}</nav>{{end}}
