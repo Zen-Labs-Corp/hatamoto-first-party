@@ -2,7 +2,7 @@
 
 Sets a site up for a small independent shop (up to a few hundred products): a catalogue, a cart and
 Stripe checkout with the `cart` plugin, plus `reviews`, `ratings`, `social-feeds`, `subscriber-sync`,
-`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 18 pages and a header
+`popups` and `form-alerts`, the `ichi-go-ichi-e` theme, a Products content type, 19 pages and a header
 and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, the `media.private` feature); the review screen lists it as Private media files. Plugin details:
 [cart](../../plugins/cart/README.md), [reviews](../../plugins/reviews/README.md), [ratings](../../plugins/ratings/README.md),
 [social-feeds](../../plugins/social-feeds/README.md),
@@ -15,7 +15,7 @@ and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, 
 - Content type **Products** (`product`), addressed as `/products/<slug>`, with the list of published
   products at `/shop`. Its fields (price, photos, stock, categories and more) are the `cart`
   plugin's own.
-- 18 pages:
+- 19 pages:
   - **Home**: a welcome text, a "New in" grid of your newest products, category tiles, your
     reviews and a visit-us text. The grid, the tiles and the reviews show nothing until you have
     products, categories and a reviews place.
@@ -25,6 +25,9 @@ and a footer menu. It needs a Hatamoto with private media folders (`sdk ^0.33`, 
     and order number. **Collections** (`/collections`): the list of your collections, and one
     collection for `?c=<slug>`. Both are filled by the `cart` plugin and say that the page is not
     available until it does.
+  - **Your account** (`/account`): the `cart` plugin adds the signed-in member's last orders with a
+    Reorder button to this page, when the site has an access provider that shares identity. Without
+    one, or for a visitor who is not signed in, only the short text is shown.
   - **Gift card** (`/gift-card`): the form where anyone checks a gift card balance. **Unsubscribe**
     (`/unsubscribe`) and **Back in stock** (`/alert`): the pages behind the links in checkout
     reminder and back in stock emails. All three are filled by the `cart` plugin and say that the

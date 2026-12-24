@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "cart",
-      "range": "^0.3.0",
+      "range": "^0.4.0",
       "grant": "all"
     },
     {
@@ -382,6 +382,21 @@
             "anchor": "cart",
             "headline": "Find your orders",
             "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your orders",
+            "body": "<p>Sign in to see your orders and order again.</p>"
           }
         }
       ]
