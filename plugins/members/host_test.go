@@ -446,6 +446,20 @@ func (h *fakeHost) useModel() *model {
 		}
 		return "null", 0, nil
 	}
+	h.db[sqlConfirmEnrolWish] = func(a []any) (string, int64, error) {
+		id, at := argInt(a, 0), argTime(a, 1)
+		n := 0
+		for _, c := range m.consents {
+			if c.MemberID == id && c.Kind == "signup" && c.How == "enrol" && !c.Confirmed {
+				c.Confirmed, c.ConfirmedAt = true, &at
+				n++
+			}
+		}
+		if n > 0 {
+			m.joinDefaultLists(id)
+		}
+		return "null", int64(n), nil
+	}
 	h.db[sqlReleaseCheckout] = func(a []any) (string, int64, error) {
 		r := m.member(argInt(a, 0))
 		if r == nil || r.CheckoutRef == "" {
