@@ -113,3 +113,17 @@ func TestSettingsEnabledAndRedirect(t *testing.T) {
 		t.Fatalf("redirectURI = %q", got)
 	}
 }
+
+func TestSettingsPurchases(t *testing.T) {
+	s := withSettings(t, `{"send_purchases":true,"google_conversion_action_id":"11","google_purchase_action_id":" 22 ","linkedin_conversion_rule_id":"33","linkedin_purchase_rule_id":"4x4"}`)
+	if !s.SendPurchases || s.Google.PurchaseActionID != "22" || s.LinkedIn.PurchaseRuleID != "" {
+		t.Fatalf("purchase settings = %+v", s)
+	}
+	if s.googlePurchaseAction() != "22" || s.linkedInPurchaseRule() != "33" {
+		t.Fatalf("purchase ids = %q %q", s.googlePurchaseAction(), s.linkedInPurchaseRule())
+	}
+	s = withSettings(t, `{"google_conversion_action_id":"11"}`)
+	if s.SendPurchases || s.googlePurchaseAction() != "11" || s.linkedInPurchaseRule() != "" {
+		t.Fatalf("fallbacks = %+v", s)
+	}
+}

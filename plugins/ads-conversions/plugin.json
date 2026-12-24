@@ -1,9 +1,10 @@
 {
   "name": "ads-conversions",
-  "version": "0.1.1",
-  "sdk": "^0.8",
-  "description": "Sends a server-side conversion to Google Ads, TikTok and LinkedIn for each form submission, with hashed contact details and the ad click ID.",
-  "permissions": ["forms.read", "settings", "http.fetch", "db", "kv", "mail.send", "site.scripts", "log"],
+  "version": "0.2.0",
+  "sdk": "^0.35",
+  "description": "Sends a server-side conversion to Google Ads, TikTok and LinkedIn for each form submission and, when switched on, each shop purchase, with hashed contact details and the ad click ID.",
+  "permissions": ["forms.read", "settings", "http.fetch", "db", "kv", "mail.send", "site.scripts", "log", "events.personal"],
+  "subscribes": ["cart.purchase"],
   "allowed_hosts": [
     "datamanager.googleapis.com",
     "oauth2.googleapis.com",
@@ -49,6 +50,7 @@
       "default_country_code": { "type": "string", "title": "Default country code", "description": "Optional, digits only, for example 49. Used for phone numbers without a + or 00 prefix.", "pattern": "^$|^[0-9]{1,3}$" },
       "value": { "type": "number", "title": "Conversion value", "description": "Optional. Sent with every conversion.", "minimum": 0 },
       "currency": { "type": "string", "title": "Currency", "description": "Optional three-letter code, for example EUR.", "pattern": "^$|^[A-Z]{3}$" },
+      "send_purchases": { "type": "boolean", "title": "Send shop purchases", "description": "Needs the cart plugin 0.4 or later. Sends each paid order as a purchase conversion with its total and the buyer's hashed email to the platforms switched on below.", "default": false },
 
       "google_enabled": { "type": "boolean", "title": "Google Ads: send conversions", "default": false },
       "google_client_id": { "type": "string", "title": "Google OAuth client ID", "description": "From a Google Cloud OAuth client of type Web application with the Data Manager API enabled." },
@@ -56,6 +58,7 @@
       "google_customer_id": { "type": "string", "title": "Google Ads customer ID", "description": "The account that owns the conversion action. Dashes are ignored.", "pattern": "^$|^[0-9-]{10,13}$" },
       "google_login_customer_id": { "type": "string", "title": "Google Ads manager ID", "description": "Optional. The manager account, if you access the customer through one.", "pattern": "^$|^[0-9-]{10,13}$" },
       "google_conversion_action_id": { "type": "string", "title": "Google Ads conversion action ID", "pattern": "^$|^[0-9]{1,20}$" },
+      "google_purchase_action_id": { "type": "string", "title": "Google Ads purchase conversion action ID", "description": "Optional. Empty = shop purchases use the conversion action above.", "pattern": "^$|^[0-9]{1,20}$" },
 
       "tiktok_enabled": { "type": "boolean", "title": "TikTok: send conversions", "default": false },
       "tiktok_pixel_code": { "type": "string", "title": "TikTok pixel code", "pattern": "^$|^[A-Za-z0-9]{5,40}$" },
@@ -67,6 +70,7 @@
       "linkedin_client_id": { "type": "string", "title": "LinkedIn client ID", "description": "From a LinkedIn app with Conversions API access." },
       "linkedin_client_secret": { "type": "string", "title": "LinkedIn client secret", "description": "Stored here and never shown again.", "writeOnly": true },
       "linkedin_conversion_rule_id": { "type": "string", "title": "LinkedIn conversion rule ID", "pattern": "^$|^[0-9]{1,20}$" },
+      "linkedin_purchase_rule_id": { "type": "string", "title": "LinkedIn purchase conversion rule ID", "description": "Optional. Empty = shop purchases use the conversion rule above.", "pattern": "^$|^[0-9]{1,20}$" },
       "linkedin_ad_account_id": { "type": "string", "title": "LinkedIn ad account ID", "pattern": "^$|^[0-9]{1,20}$" },
       "linkedin_version": { "type": "string", "title": "LinkedIn API version", "default": "202610", "pattern": "^20[0-9]{4}$" }
     }
