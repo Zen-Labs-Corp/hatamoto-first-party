@@ -39,6 +39,37 @@ func TestPageFavouritesSingle(t *testing.T) {
 	}
 }
 
+// TestPageFavouritesSkipsMissing checks a picked file the host refuses to sign is left out, and an outage still fails closed.
+func TestPageFavouritesSkipsMissing(t *testing.T) {
+	render := func(h *pageFake, order ...string) sdk.Block {
+		h.pickedOrder = order
+		return blockOf(t, h.render(map[string]string{"view": "favourites"}, nil))
+	}
+	me := map[string]any{"session": true, "pick_limit": 5, "me": pickMe(3, true)}
+	h := newPageFake(t, 5, me)
+	h.signMissing = map[string]bool{"m3": true}
+	b := render(h, "m1", "m3", "m4")
+	tiles := tilesOf(b)
+	if len(tiles) != 2 || tiles[0]["id"] != "m1" || tiles[1]["id"] != "m4" || tiles[0]["near"] != "m4" || tiles[1]["near"] != "m1" || b.Content["error"] != nil {
+		t.Fatalf("content %+v tiles %+v", b.Content, tiles)
+	}
+	if n := h.count(sdk.FnMediaSign); n != 4 {
+		t.Errorf("media.sign calls = %d, want 1 + 3", n)
+	}
+	h = newPageFake(t, 5, me)
+	h.signMissing = map[string]bool{"m1": true, "m3": true, "m4": true}
+	b = render(h, "m1", "m3", "m4")
+	if len(tilesOf(b)) != 0 || b.Content["error"] != nil {
+		t.Errorf("all missing: %+v", b.Content)
+	}
+	h = newPageFake(t, 5, me)
+	h.signErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	b = render(h, "m1", "m3", "m4")
+	if len(tilesOf(b)) != 0 || b.Content["error"] != textNoFiles || h.count(sdk.FnMediaSign) != 1 {
+		t.Errorf("outage: %+v, sign calls %d", b.Content, h.count(sdk.FnMediaSign))
+	}
+}
+
 // TestPageSendView checks the send view makes no media call and shows each state (ISC-13, ISC-14, A3).
 func TestPageSendView(t *testing.T) {
 	sent := map[string]any{"at": "2026-08-02T21:14:00Z", "count": 38, "visitor": 5}

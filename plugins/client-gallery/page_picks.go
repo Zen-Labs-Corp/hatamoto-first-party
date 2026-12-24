@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"time"
@@ -102,15 +103,18 @@ func picksContent(g *pageGallery, code, view string) map[string]any {
 	for i, f := range list.Files {
 		ids[i] = f.ID
 	}
-	links, err := signLinks(ids, sdk.MediaSizeThumbnail)
+	links, err := signPicked(ids, sdk.MediaSizeThumbnail)
 	if err != nil {
 		c["error"] = textNoFiles
 		return c
 	}
-	tiles := make([]map[string]any, len(list.Files))
-	for i, f := range list.Files {
-		tiles[i] = map[string]any{"id": f.ID, "anchor": fileAnchor(f.ID), "thumb": links[f.ID], "name": f.Name,
-			"set": f.Set, "picked": true, "near": "", "href": pageHref(code, f.Set, url.Values{"photo": {f.ID}})}
+	tiles := make([]map[string]any, 0, len(list.Files))
+	for _, f := range list.Files {
+		if links[f.ID] == "" {
+			continue
+		}
+		tiles = append(tiles, map[string]any{"id": f.ID, "anchor": fileAnchor(f.ID), "thumb": links[f.ID], "name": f.Name,
+			"set": f.Set, "picked": true, "near": "", "href": pageHref(code, f.Set, url.Values{"photo": {f.ID}})})
 	}
 	// near is the tile that takes the focus when this one leaves the list.
 	for i := range tiles {
@@ -121,6 +125,36 @@ func picksContent(g *pageGallery, code, view string) map[string]any {
 			tiles[i]["near"] = tiles[i-1]["id"]
 		}
 	}
-	c["tiles"] = tiles
+	if len(tiles) > 0 {
+		c["tiles"] = tiles
+	}
 	return c
+}
+
+// signPicked signs ids at size; when the batch fails it signs each id alone and
+// skips the ids the host refuses (moved or deleted files). Any other failure is
+// an error, so an outage makes no per-id calls.
+func signPicked(ids []string, size string) (map[string]string, error) {
+	links, err := signLinks(ids, size)
+	if err == nil || !skippable(err) {
+		return links, err
+	}
+	links = make(map[string]string, len(ids))
+	for _, id := range ids {
+		one, err := signLinks([]string{id}, size)
+		if err != nil {
+			if skippable(err) {
+				continue
+			}
+			return nil, err
+		}
+		links[id] = one[id]
+	}
+	return links, nil
+}
+
+// skippable reports a per-file refusal by the host.
+func skippable(err error) bool {
+	var he *sdk.HostError
+	return errors.As(err, &he) && (he.Code == sdk.ErrInvalidArgument || he.Code == sdk.ErrNotFound)
 }
