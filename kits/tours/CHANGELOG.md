@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+The kit now installs event-tickets 0.7.4 or later, which limits the open unpaid holds even when `client.key` is not
+ticked. Tick `client.key` (Settings > Plugins > Event tickets > Permissions) for the stronger per-connection cap; a kit
+cannot grant that permission. The README says so. No page, form or content type changes.
+
 ## 0.1.4
 
 The kit now installs event-tickets 0.7.3 or later, which caps the unpaid bookings one visitor connection and one

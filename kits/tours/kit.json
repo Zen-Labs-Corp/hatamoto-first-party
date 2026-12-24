@@ -1,6 +1,6 @@
 {
   "name": "tours",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Tour operator",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "event-tickets",
-      "range": ">=0.7.3 <0.8.0",
+      "range": ">=0.7.4 <0.8.0",
       "grant": "all"
     },
     {
