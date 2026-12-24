@@ -27,7 +27,7 @@ A conversion is sent one to two minutes after the submission, so that the page s
 
 ### Shop purchases
 
-Switch on **Send shop purchases** (off by default) to send each paid order of the cart plugin as a purchase conversion. It needs the cart plugin 0.4 or later and the cart -> ads-conversions link switched on in the plugin's Events tab.
+Switch on **Send shop purchases** (off by default) to send each paid order of the cart plugin as a purchase conversion. It needs the cart plugin 0.4 or later and the cart -> ads-conversions link switched on in the plugin's Events tab. Orders paid with Stripe test keys are sent too, so switch this on after the shop is live.
 
 - Each paid order is sent once per active platform. The Google transaction ID, the TikTok `event_id` and the LinkedIn `eventId` are the order number (for example `HL-1042`), so a browser tag that uses the same value is counted once. The value is the order total (shipping and tax included) in the order currency. TikTok receives the event `CompletePayment`.
 - Optionally set a **Google Ads purchase conversion action ID** and a **LinkedIn purchase conversion rule ID**; when empty, purchases use the conversion action and rule above.
