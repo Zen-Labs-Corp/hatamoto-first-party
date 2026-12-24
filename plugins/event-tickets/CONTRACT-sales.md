@@ -20,8 +20,8 @@ column names the part that ships each item: `contract`, `event-tickets-sales`,
 
 ## 2. Existing names (reserved)
 
-Names event-tickets 0.7.4 already uses. A new name never reuses one of them. Section 2 of
-CONTRACT-slots.md lists the 0.6.0 names; this table adds what 0.7.x added.
+Names event-tickets 0.7.4 already uses. A new name never reuses one of them. CONTRACT-slots.md
+sections 2-11 list every name up to 0.7.0; this table adds 0.7.1-0.7.4 settings.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
