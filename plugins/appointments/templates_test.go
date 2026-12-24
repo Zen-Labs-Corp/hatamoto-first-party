@@ -446,6 +446,33 @@ func TestButtonSiteFallback(t *testing.T) {
 	}
 }
 
+// The exact bytes of the existing outputs, so a later change cannot alter them.
+func TestExistingOutputUnchanged(t *testing.T) {
+	const section = `<section class="appointments">
+<div class="appointments__inner"><h2 class="appointments__title">Book us</h2><iframe class="appointments__frame" src="https://cal.com/acme/30min?embed=true" title="Booking calendar" loading="lazy" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="strict-origin-when-cross-origin" height="700"></iframe><p class="appointments__fallback"><a href="https://cal.com/acme/30min" rel="noopener" target="_blank">Book on Cal.com</a></p></div>
+</section>`
+	const anchor = `<a class="appointments__button" href="https://cal.com/acme/30min" rel="noopener">Meet us</a>`
+	f := realFuncs(t, `{"link":"`+calLink+`","button_label":"Meet us"}`)
+	for name, c := range map[string]struct {
+		tpl  string
+		dot  any
+		want string
+	}{
+		"button":      {buttonName, struct{}{}, anchor},
+		"button_site": {buttonSiteName, siteDot(calendlyLink), anchor},
+		"section":     {sectionName, sectionWith("Book us", map[string]any{}), section},
+	} {
+		if got := strings.TrimSpace(renderWith(t, f, c.tpl, c.dot)); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+	f = realFuncs(t, `{"link":"`+calLink+`"}`)
+	const want = `<a class="appointments__button" href="https://cal.com/acme/30min" rel="noopener">Book an appointment</a>`
+	if got := strings.TrimSpace(renderWith(t, f, buttonName, struct{}{})); got != want {
+		t.Errorf("default label: got %q, want %q", got, want)
+	}
+}
+
 func TestHostileTitleAndLabel(t *testing.T) {
 	for _, s := range []string{`"><script>alert(1)</script>`, `x" onmouseover="alert(1)`, `a&b<c`} {
 		label, _ := json.Marshal(s)
