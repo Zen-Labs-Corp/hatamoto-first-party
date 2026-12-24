@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "members",
-      "range": "^0.1.4",
+      "range": "^0.1.9",
       "grant": "all"
     },
     {

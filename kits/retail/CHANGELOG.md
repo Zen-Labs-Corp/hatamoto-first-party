@@ -2,7 +2,7 @@
 
 ## 0.4.1
 
-Adds the Enrol page (`/enrol`), which the `members` plugin fills for course sign-ups. It stays empty until a site turns courses on, which needs members 0.1.9 or newer. On a site that applied 0.4.0, apply the kit again: the page is added and nothing else changes.
+Adds the Enrol page (`/enrol`), which the `members` plugin fills for course sign-ups. It stays empty until a site turns courses on, which needs members 0.1.9 or newer (the range is `^0.1.9`). On a site that applied 0.4.0, apply the kit again: the page is added and nothing else changes.
 
 ## 0.4.0
 

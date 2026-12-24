@@ -46,7 +46,7 @@
     },
     {
       "name": "members",
-      "range": "^0.1",
+      "range": "^0.1.9",
       "grant": "all"
     }
   ],

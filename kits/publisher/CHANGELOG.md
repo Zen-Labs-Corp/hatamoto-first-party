@@ -3,7 +3,7 @@
 ## 0.1.4
 
 Adds the Enrol page (`/enrol`), which the members plugin fills for course sign-ups. It stays empty
-until a site turns courses on, which needs members 0.1.9 or newer. Applying 0.1.4 on a site that
+until a site turns courses on. Needs members 0.1.9 or newer (the range is `^0.1.9`). Applying 0.1.4 on a site that
 applied 0.1.3 adds the page and keeps your pages and menus.
 
 ## 0.1.3
