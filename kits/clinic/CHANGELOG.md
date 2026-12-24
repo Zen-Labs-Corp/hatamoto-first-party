@@ -3,6 +3,6 @@
 ## 0.1.0
 
 First release: service-booking, patient-intake, reviews, form-alerts, subscriber-sync and popups;
-the ikigai theme (0.3 or newer); Treatments, Practitioners, Conditions, Booking pages and Form pages
+the ikigai theme (0.4 or newer); Treatments, Practitioners, Conditions, Booking pages and Form pages
 content types; 18 pages; a contact form (needs a host with `kit.forms`); header menu (6 items) and
 footer menu (8 items); Home as the homepage. reviews is installed and placed on no page.
