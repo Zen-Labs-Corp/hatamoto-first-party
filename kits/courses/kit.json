@@ -1,0 +1,456 @@
+{
+  "name": "courses",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Courses",
+  "description": "Sell and teach online courses: lessons only enrolled students can open, sign-in by email, Stripe checkout, progress and certificates.",
+  "plugins": [
+    {
+      "name": "members",
+      "range": "^0.1.10",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kazahana",
+      "range": "^1.6.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "course",
+      "name": "Courses",
+      "schema": {
+        "type": "object",
+        "title": "Course",
+        "description": "A course students can enrol in.",
+        "properties": {
+          "subtitle": {
+            "type": "string",
+            "title": "Subtitle",
+            "x-hm-field": "plaintext"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "enum": [
+              "Beginner",
+              "Intermediate",
+              "Advanced"
+            ]
+          },
+          "length_text": {
+            "type": "string",
+            "title": "Length",
+            "x-hm-field": "plaintext"
+          },
+          "outcomes": {
+            "type": "array",
+            "title": "What students learn",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "audience": {
+            "type": "string",
+            "title": "Who it is for",
+            "x-hm-field": "plaintext"
+          },
+          "instructor": {
+            "type": "string",
+            "title": "Instructor",
+            "description": "Slug of a person entry.",
+            "x-hm-field": "plaintext"
+          },
+          "cover": {
+            "type": "string",
+            "title": "Cover",
+            "x-hm-field": "image"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "x-hm-order": [
+          "subtitle",
+          "level",
+          "length_text",
+          "outcomes",
+          "audience",
+          "instructor",
+          "cover",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/courses/{slug}",
+        "archive_path": "/courses",
+        "schema_org_type": "Course",
+        "author_from": "instructor",
+        "comments": {
+          "mode": "hidden"
+        }
+      }
+    },
+    {
+      "slug": "lesson",
+      "name": "Lessons",
+      "schema": {
+        "type": "object",
+        "title": "Lesson",
+        "description": "One lesson of a course. Set the course as its parent.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module",
+            "x-hm-field": "plaintext"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "preview": {
+            "type": "boolean",
+            "title": "Free preview",
+            "default": false
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "content",
+          "module",
+          "duration_minutes",
+          "preview",
+          "summary"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/courses/{parent}/{slug}",
+        "editor": "post"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Learn at your own pace",
+            "subheadline": "Short lessons, clear steps and a certificate when you finish.",
+            "primaryCta": "See the courses",
+            "ctaUrl": "/courses"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Sign in"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Students sign in here with their email. No password.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Welcome"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>You are in. Choose your courses below.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Your account"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Your courses, progress and the emails you get from us.</p>"
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "enrol",
+      "name": "Enrol",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Enrol"
+          }
+        },
+        {
+          "type": "members_course_enrol_form",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "About"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>We teach practical skills in short, focused courses. Every course has free previews, so you can see how we teach before you enrol. Replace this text with who you are and why you teach.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "FAQ"
+          }
+        },
+        {
+          "type": "faq",
+          "props": {
+            "heading": "Questions",
+            "faqs": [
+              {
+                "question": "How do I enrol?",
+                "answer": "Open a course, choose Enrol and pay at checkout. Free courses need only your email. You get a sign-in link by email."
+              },
+              {
+                "question": "Can I try a course first?",
+                "answer": "Yes. Lessons marked as previews are open to everyone, so you can read or watch them before you enrol."
+              },
+              {
+                "question": "How long do I keep access?",
+                "answer": "Access lasts as long as the course says on its page. Once you are enrolled you can come back to the lessons whenever you like."
+              },
+              {
+                "question": "Do I get a certificate?",
+                "answer": "Yes. Finish every lesson in a course and your certificate is ready in your account. Anyone can check it with its code."
+              },
+              {
+                "question": "Can I get a refund?",
+                "answer": "You can withdraw within the period set out in our refund policy. Read it at /refund-policy, then write to us."
+              },
+              {
+                "question": "Are lesson comments private?",
+                "answer": "No. Comments under a lesson are public, so do not share personal details in them."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms-of-sale",
+      "name": "Terms of sale",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Terms of sale"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your terms of sale here before you publish: what a student pays for, how long access lasts, the 14-day right of withdrawal for consumers and the waiver a student gives when lessons start at once, and how to reach you.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "refund-policy",
+      "name": "Refund policy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Refund policy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your refund policy here before you publish: when a student can get money back, how to ask, and how long a refund takes.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Privacy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your privacy notice here before you publish: what you collect from students, why, how long you keep it, and how students can reach you about it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Contact"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Questions about a course or an order are welcome. Add your email address here, or add a contact form under Forms and place it on this page.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Courses",
+          "url": "/courses"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Your account",
+          "url": "/account"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Terms of sale",
+          "url": "/terms-of-sale"
+        },
+        {
+          "label": "Refund policy",
+          "url": "/refund-policy"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home",
+    "comments": true
+  },
+  "requires": [
+    "content.access"
+  ]
+}
