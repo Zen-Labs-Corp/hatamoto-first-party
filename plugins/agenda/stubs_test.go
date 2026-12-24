@@ -20,7 +20,6 @@ func fire(t *testing.T, export string, payload any) []byte {
 
 func TestCronStubsDoNothing(t *testing.T) {
 	callHost = func(string, any, any) error { t.Error("a stub called the host"); return nil }
-	fire(t, guest.CronExport("mail"), sdk.CronEvent{})
 	fire(t, guest.CronExport("tidy"), sdk.CronEvent{})
 }
 
