@@ -16,22 +16,29 @@ const (
 
 func init() { guest.OnHTTP(serve) }
 
-// serve answers the two admin routes and the two calendar files. Every other declared
-// route answers 404 until its feature ships. It never returns a Go error and
+// serve routes the plugin's HTTP requests on method and pattern (HEAD counts
+// as GET). Routes that ship later answer 404. It never returns a Go error and
 // never puts host error text in a body.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		return plain(http.StatusNotFound, "not found"), nil
+	method := r.Method
+	if method == http.MethodHead {
+		method = http.MethodGet
 	}
-	switch r.Pattern {
-	case "/admin/overview":
+	switch method + " " + r.Pattern {
+	case "GET /admin/overview":
 		return serveOverview(r.User), nil
-	case "/admin/clashes":
+	case "GET /admin/clashes":
 		return serveClashes(r.User), nil
-	case "/agenda.ics":
+	case "GET /agenda.ics":
 		return serveAgendaICS(), nil
-	case "/session/{file}":
+	case "GET /session/{file}":
 		return serveSessionICS(r.PathValues["file"]), nil
+	case "POST /cfp":
+		return serveCFPNew(r), nil
+	case "POST /cfp/edit":
+		return serveCFPEdit(r), nil
+	case "POST /cfp/withdraw":
+		return serveCFPWithdraw(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }

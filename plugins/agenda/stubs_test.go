@@ -40,8 +40,12 @@ func TestRunStepFailsNotReady(t *testing.T) {
 
 func TestDeclaredRoutesAnswer404(t *testing.T) {
 	for _, r := range []sdk.HTTPRequest{
-		{Method: "GET", Path: "/mine.ics"},
-		{Method: "POST", Path: "/mine"},
+		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
+		{Method: "POST", Path: "/mine", Pattern: "/mine"},
+		{Method: "POST", Path: "/cfp/answer", Pattern: "/cfp/answer"},
+		{Method: "POST", Path: "/admin/decision", Pattern: "/admin/decision"},
+		{Method: "GET", Path: "/admin/drafts", Pattern: "/admin/drafts"},
+		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
 	} {
 		res, err := serve(r)
 		if err != nil || res.Status != 404 {
