@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.9
+
+- Free enrolment: a course with a price of 0 can be joined on /enrol, with an email address and an optional newsletter tick. A new address is signed in at once; an existing address gets a sign-in link by email.
+- Course and bundle sales through Stripe Checkout: promo codes, and Stripe Tax when you switch it on. Course pages show a price card, the lesson gate offers Enrol now, and the course catalogue shows prices. Until the keys are saved and the offer is synced, buyers see "Enrolment opens soon".
+- Receipts by email for every order. The owner can refund a whole order, and a refund made in Stripe ends the access too. A partial refund keeps access.
+- EU withdrawal: a buyer who did not tick the waiver can withdraw from /account within 14 days and gets the whole price back.
+- Members > Courses has Offers (prices, bundles, sync with Stripe, Check key) and Orders (with a Refund button), for the owner only.
+- Stripe: the restricted key now also needs Refunds (write). Add the webhook events `charge.refunded` and `checkout.session.expired`. Check key names a scope the key lacks.
+- Adds a database migration (course offers and orders). No new permission.
+
 ## 0.1.8
 
 - Course and lesson pages show the course outline: the lessons by module, free previews and locked lessons marked, and ticks for the lessons a student has finished. Lessons follow their publication order (manual ordering follows once the core provides it).
