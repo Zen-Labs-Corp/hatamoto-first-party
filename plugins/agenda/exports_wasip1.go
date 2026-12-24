@@ -27,6 +27,9 @@ func funcSessionICS() int32 { return guest.Run(guest.FuncExport("session_ics")) 
 //go:wasmexport func_speaker_session_url
 func funcSpeakerSessionURL() int32 { return guest.Run(guest.FuncExport("speaker_session_url")) }
 
+//go:wasmexport func_cfp_open
+func funcCFPOpen() int32 { return guest.Run(guest.FuncExport("cfp_open")) }
+
 //go:wasmexport filter_render_page
 func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 

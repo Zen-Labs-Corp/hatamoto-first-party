@@ -16,7 +16,8 @@
     "speaker_sessions",
     "session_info",
     "session_ics",
-    "speaker_session_url"
+    "speaker_session_url",
+    "cfp_open"
   ],
   "limits": {
     "memory_pages": 256,
@@ -30,6 +31,7 @@
       "func_session_info": 250,
       "func_session_ics": 250,
       "func_speaker_session_url": 250,
+      "func_cfp_open": 250,
       "render.page": 500,
       "jsonld.enrich": 500,
       "entity.published": 5000,
@@ -149,7 +151,7 @@
       "cfp_opens_at": {
         "type": "string",
         "title": "Proposals open",
-        "description": "Local date and time in the time zone above, like 2026-03-01T09:00. Empty means no opening date.",
+        "description": "Local date and time in the time zone above, like 2026-03-01T09:00. Empty means no opening date. Leave both dates empty to keep the call closed.",
         "default": "",
         "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})?$",
         "maxLength": 16
@@ -270,7 +272,8 @@
   "page_query": [
     "day",
     "track",
-    "token"
+    "token",
+    "cfp"
   ],
   "cookies": [
     "mine"

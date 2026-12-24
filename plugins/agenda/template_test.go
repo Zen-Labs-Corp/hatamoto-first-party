@@ -16,6 +16,7 @@ import (
 // only the plugin's own funcs, "t" and the template builtins (see
 // TestTemplatesUseAllowedFuncs), so a stub for a core func is not wanted here.
 var templateFuncs = template.FuncMap{
+	"plugin_agenda_cfp_open":         func() string { return "open" },
 	"plugin_agenda_session_when":     func(id string) string { return sampleFunc["when"] },
 	"plugin_agenda_session_info":     func(id string) string { return sampleFunc["info"] },
 	"plugin_agenda_session_speakers": func(id string) string { return sampleFunc["speakers"] },
