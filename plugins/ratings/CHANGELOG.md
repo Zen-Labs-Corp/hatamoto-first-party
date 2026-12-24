@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-- Votes posted from a cart review request link count as verified buyers. The summary reads "4.6 out of 5 (31 ratings, 18 verified buyers)" and the admin table has a Verified column. Ratings receives `cart.review_requested` and keeps only a hash of each link token with its product and expiry (60 days), no email or order data. Needs SDK 0.35 (plugin events).
+- Votes posted from a cart review request link count as verified buyers. The summary reads "4.6 out of 5 (31 ratings, 18 verified buyers)" and the admin table has a Verified column. Ratings receives `cart.review_requested` and keeps only a hash of each link token with its product and expiry (60 days), plus the event key (based on the order number) to ignore repeats. No email, name or order details are kept. Needs SDK 0.35 (plugin events). Verified buyers also need a cart version that emits `cart.review_requested` (cart 0.4.0); with an older cart the verified count stays 0.
 
 ## 0.2.0
 
