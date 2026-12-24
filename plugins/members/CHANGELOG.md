@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.11
+
+- A free enrolment now ends on a card with a button to start the first lesson.
+- A student who is on no list no longer gets a list welcome email.
+- On a site with courses and no plans, the plan block on /account is hidden for a free member. Sites that sell plans, or have courses off, keep it.
+- The certificate names the site as issuer, not the host name.
+- The `members_course_enrol` section documents its enrolled variant.
+- No new permission, no migration.
+
 ## 0.1.10
 
 - Certificates: a student who has ticked every published lesson of a course gets one certificate, issued once, with a code in the form `XXXX-XXXX`. The student is sent to the certificate page and gets an email with the check link. Anyone can check a code at `/p/members/verify?c=XXXX-XXXX`; an unknown code answers 404. The name on a certificate is set on /account and is kept as it was issued. No new routes were added: the check page and the name form use the existing verify and preferences routes.
