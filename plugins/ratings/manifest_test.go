@@ -34,7 +34,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "ratings" || m.SDK != "^0.18" || m.Version != "0.2.0" {
+	if m.Name != "ratings" || m.SDK != "^0.35" || m.Version != "0.3.0" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	if got := m.Limits.HookTimeoutsMS["jsonld.enrich"]; got != 1000 {
@@ -54,6 +54,9 @@ func TestManifestPermissionsCookiesAndFuncs(t *testing.T) {
 	}
 	if !slices.Equal(m.RequestHeaders, []string{"sec-fetch-site"}) {
 		t.Fatalf("request headers %v", m.RequestHeaders)
+	}
+	if !slices.Equal(m.Subscribes, []string{"cart.review_requested"}) {
+		t.Fatalf("subscribes %v", m.Subscribes)
 	}
 	if !slices.Equal(m.Funcs, []string{"summary", "enabled"}) {
 		t.Fatalf("funcs %v", m.Funcs)
@@ -145,6 +148,18 @@ func TestMigrationShape(t *testing.T) {
 	for _, want := range []string{"CREATE TABLE votes", "PRIMARY KEY (entity_id, voter)", "stars BETWEEN 1 AND 5", "CREATE TABLE pages"} {
 		if !strings.Contains(regexp.MustCompile(`\s+`).ReplaceAllString(string(raw), " "), want) {
 			t.Errorf("migration lacks %q", want)
+		}
+	}
+	raw, _ = os.ReadFile("migrations/002_verified.sql")
+	flat := regexp.MustCompile(`\s+`).ReplaceAllString(string(raw), " ")
+	for _, want := range []string{"ADD COLUMN verified boolean NOT NULL DEFAULT false", "CREATE TABLE purchase_tokens", "CREATE TABLE review_events"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("002 lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"email", "order_ref"} {
+		if strings.Contains(flat, bad) {
+			t.Errorf("002 contains %q", bad)
 		}
 	}
 }

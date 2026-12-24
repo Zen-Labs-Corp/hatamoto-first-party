@@ -1,7 +1,7 @@
 {
   "name": "ratings",
-  "version": "0.2.0",
-  "sdk": "^0.18",
+  "version": "0.3.0",
+  "sdk": "^0.35",
   "description": "Star ratings for posts and pages: visitors rate with a plain form, the average shows on the page and you see totals per page.",
   "permissions": ["db", "settings"],
   "cookies": ["voter"],
@@ -11,6 +11,7 @@
     { "method": "GET", "path": "/overview" }
   ],
   "funcs": ["summary", "enabled"],
+  "subscribes": ["cart.review_requested"],
   "ui": { "title": "Star ratings" },
   "limits": {
     "memory_pages": 256,
