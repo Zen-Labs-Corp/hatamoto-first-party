@@ -18,9 +18,10 @@ const (
 
 	// sqlInsertStudent adds an active member who enrolled in a course. Unlike
 	// sqlInsertPending it joins no default list: a list is joined only when the
-	// student ticks the newsletter box.
+	// student ticks the newsletter box and then signs in by link. The name is ''
+	// when none was typed.
 	sqlInsertStudent = `WITH i AS (INSERT INTO members (email, name, status, source, added_by, created_at, last_active_at, confirmed_at, checkout_ref) ` +
-		`VALUES ($1, nullif($4::text, ''), 'active', 'enrol', 'form', $2::timestamptz, $2::timestamptz, $2::timestamptz, nullif($3::text, '')) ` +
+		`VALUES ($1, coalesce($4::text, ''), 'active', 'enrol', 'form', $2::timestamptz, $2::timestamptz, $2::timestamptz, nullif($3::text, '')) ` +
 		`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at) ` +
 		`SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
 
@@ -195,15 +196,7 @@ func enrolFree(form url.Values, sess *session, cfg settings, c *coursePrice, ori
 // enrolNewStudent finishes the enrolment of an address that was not a member:
 // the newsletter choice, the enrolment, a session and the welcome mail.
 func enrolNewStudent(form url.Values, m *member, cfg settings, c *coursePrice, origin string, checkEmail sdk.HTTPResponse) sdk.HTTPResponse {
-	if form.Get("newsletter") == "1" {
-		if err := dbExec(sqlJoinDefaultListsFor, m.ID, timeArg(now())); err != nil {
-			logWarn("courses: lists " + hostCode(err))
-		}
-		if err := recordConsent(m.ID, "signup", consentTextVersion, pathEnrol, "enrol", true); err != nil {
-			logWarn("courses: consent " + hostCode(err))
-		}
-	}
-	logEvent(m.ID, "signup", "enrol")
+	newCourseStudent(m, form.Get("newsletter") == "1")
 	n, err := dbExecN(sqlEnrolFree, m.ID, c.ID, timeArg(now()))
 	if err != nil {
 		logWarn("courses: enrol " + hostCode(err))

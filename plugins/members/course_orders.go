@@ -210,14 +210,13 @@ func applyCourseCompleted(cs courseSession, orderID int64, at time.Time) (grantO
 	return out, nil
 }
 
-// newCourseStudent records what a student made by a paid order chose: the
-// newsletter lists and the consent that goes with them, and the signup event.
+// newCourseStudent records what a student made by an order or a free enrolment
+// chose: the newsletter wish and the signup event. The address is not proven
+// yet, so the wish is an unconfirmed consent; the first verified sign-in
+// confirms it and joins the default lists (sqlConfirmEnrolWish).
 func newCourseStudent(m *member, newsletter bool) {
 	if newsletter {
-		if err := dbExec(sqlJoinDefaultListsFor, m.ID, timeArg(now())); err != nil {
-			logWarn("courses: lists " + hostCode(err))
-		}
-		if err := recordConsent(m.ID, "signup", consentTextVersion, pathEnrol, "enrol", true); err != nil {
+		if err := recordConsent(m.ID, "signup", consentTextVersion, pathEnrol, "enrol", false); err != nil {
 			logWarn("courses: consent " + hostCode(err))
 		}
 	}

@@ -181,10 +181,10 @@ func TestEnrolNewAddressNewsletter(t *testing.T) {
 		t.Fatalf("%d", res.Status)
 	}
 	mem := f.m.byEmail("new@example.com")
-	if !f.m.memberSegs[[2]int64{mem.ID, 1}] || len(f.m.consents) != 1 {
+	if len(f.m.memberSegs) != 0 || len(f.listJoins) != 0 || len(f.m.consents) != 1 {
 		t.Fatalf("lists %v consents %v", f.m.memberSegs, f.m.consents)
 	}
-	if c := f.m.consents[0]; c.How != "enrol" || c.Kind != "signup" || c.Page != "/enrol" || !c.Confirmed || c.TextVersion != consentTextVersion {
+	if c := f.m.consents[0]; c.MemberID != mem.ID || c.How != "enrol" || c.Kind != "signup" || c.Page != "/enrol" || c.Confirmed || c.ConfirmedAt != nil || c.TextVersion != consentTextVersion {
 		t.Errorf("consent %+v", c)
 	}
 }
@@ -386,5 +386,79 @@ func TestEnrolNewAddressSessionEndsAtOwnersFirstLink(t *testing.T) {
 	}
 	if s, _ := sessionStatus(owner.SetCookies[0].Value); s == nil {
 		t.Fatal("the owner has no session")
+	}
+}
+
+func TestEnrolNewAddressEmptyName(t *testing.T) {
+	for _, form := range []url.Values{
+		{"course": {"basics"}, "email": {"new@example.com"}},
+		{"course": {"basics"}, "email": {"new@example.com"}, "name": {"  "}},
+	} {
+		f := newEnrolFix(t)
+		res := enrolPost(form, nil)
+		if res.Status != 303 || loc(res) != "/courses/basics?from=enrol" {
+			t.Fatalf("%d %s", res.Status, loc(res))
+		}
+		mem := f.m.byEmail("new@example.com")
+		if mem == nil || mem.Status != "active" || mem.Name != "" {
+			t.Fatalf("member %+v", mem)
+		}
+		if len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookie {
+			t.Errorf("cookies %+v", res.SetCookies)
+		}
+	}
+}
+
+func TestInsertStudentNameNeverNull(t *testing.T) {
+	if !strings.Contains(sqlInsertStudent, "coalesce($4::text, '')") || strings.Contains(sqlInsertStudent, "nullif($4") {
+		t.Errorf("name must be stored as '' when empty: %s", sqlInsertStudent)
+	}
+}
+
+func TestEnrolNewsletterThirdPartyAddress(t *testing.T) {
+	f := newEnrolFix(t)
+	res := enrolPost(url.Values{"course": {"basics"}, "email": {"victim@example.com"}, "newsletter": {"1"}}, nil)
+	if res.Status != 303 {
+		t.Fatalf("%d", res.Status)
+	}
+	if len(f.m.memberSegs) != 0 || len(f.listJoins) != 0 {
+		t.Errorf("the address is on lists %v", f.m.memberSegs)
+	}
+	if len(f.m.consents) != 1 || f.m.consents[0].Confirmed {
+		t.Errorf("consents %+v", f.m.consents)
+	}
+	if len(f.h.mails) != 1 || f.h.mails[0]["subject"] != "You're enrolled in Basics" {
+		t.Errorf("mails %v", f.h.mails)
+	}
+}
+
+func TestEnrolNewsletterJoinsAfterFirstVerifiedSignIn(t *testing.T) {
+	f := newEnrolFix(t)
+	enrolPost(url.Values{"course": {"basics"}, "email": {"ana@example.com"}, "newsletter": {"1"}}, nil)
+	mem := f.m.byEmail("ana@example.com")
+	if mem == nil || len(f.m.memberSegs) != 0 {
+		t.Fatalf("member %+v lists %v", mem, f.m.memberSegs)
+	}
+	signIn := func() {
+		t.Helper()
+		f.h.mails = nil
+		post("/signin", url.Values{"email": {"ana@example.com"}}, nil)
+		mm := tokenInMail.FindStringSubmatch(fmt.Sprint(f.h.mails[len(f.h.mails)-1]["text"]))
+		if mm == nil {
+			t.Fatal("no sign-in link mailed")
+		}
+		if res := verifyPost(t, mm[1]); len(res.SetCookies) != 1 {
+			t.Fatalf("cookies %+v", res.SetCookies)
+		}
+	}
+	signIn()
+	if len(f.m.consents) != 1 || !f.m.consents[0].Confirmed || f.m.consents[0].ConfirmedAt == nil || !f.m.memberSegs[[2]int64{mem.ID, 1}] {
+		t.Fatalf("after the first sign-in: consents %+v lists %v", f.m.consents, f.m.memberSegs)
+	}
+	at := *f.m.consents[0].ConfirmedAt
+	f.m.memberSegs = map[[2]int64]bool{}
+	signIn()
+	if len(f.m.consents) != 1 || !f.m.consents[0].ConfirmedAt.Equal(at) || len(f.m.memberSegs) != 0 {
+		t.Errorf("a later sign-in changed consents %+v lists %v", f.m.consents, f.m.memberSegs)
 	}
 }

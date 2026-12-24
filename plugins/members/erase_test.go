@@ -15,6 +15,7 @@ type eraseRig struct {
 	m      *model
 	staged []string
 	log    []string // order of the orders and member statements
+	orders []any    // arguments of the last orders statement
 }
 
 func newEraseRig(t *testing.T) *eraseRig {
@@ -50,6 +51,7 @@ func newEraseRig(t *testing.T) *eraseRig {
 	}
 	h.db[sqlEraseOrders] = func(a []any) (string, int64, error) {
 		rig.log = append(rig.log, "orders")
+		rig.orders = a
 		return "", 0, nil
 	}
 	h.db[sqlEraseMember] = func(a []any) (string, int64, error) {
@@ -236,4 +238,17 @@ func TestEraseMember(t *testing.T) {
 			assertGuardWords(t, q)
 		}
 	})
+}
+
+func TestEraseOrdersByAddress(t *testing.T) {
+	rig := newEraseRig(t)
+	if code := rig.erase(t, "1", asOwner, eraseOK); code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	if len(rig.orders) != 2 || argInt(rig.orders, 0) != 1 || argStr(rig.orders, 1) != "ada@example.com" {
+		t.Errorf("orders statement args %v", rig.orders)
+	}
+	if !strings.Contains(sqlEraseOrders, "lower(email) = lower($2::text)") || strings.Contains(strings.ToLower(sqlEraseOrders), "like") {
+		t.Errorf("orders are matched on the exact lower-cased address: %s", sqlEraseOrders)
+	}
 }

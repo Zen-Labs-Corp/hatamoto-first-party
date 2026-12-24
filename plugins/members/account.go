@@ -58,7 +58,8 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'amount_total', x.amount_total, 'refunded_amount', x.refunded_amount, 'status', x.status, 'paid_at', x.paid_at, 'created_at', x.created_at) ORDER BY x.id), '[]'::jsonb) ` +
 	`FROM (SELECT o.id, f.title, o.amount, o.currency, o.amount_total, o.refunded_amount, o.status, o.paid_at, o.created_at, ` +
 	`coalesce((SELECT jsonb_agg(c.title ORDER BY c.id) FROM course_map c WHERE c.id = ANY(o.courses)), '[]'::jsonb) AS courses ` +
-	`FROM course_orders o JOIN course_offers f ON f.id = o.offer_id WHERE o.member_id = $1::bigint ORDER BY o.id LIMIT 1000) x), ` +
+	`FROM course_orders o JOIN course_offers f ON f.id = o.offer_id WHERE (o.member_id = $1::bigint OR o.id IN (SELECT u.id FROM course_orders u JOIN members m ON m.id = $1::bigint ` +
+	`WHERE u.member_id IS NULL AND u.email <> '' AND lower(u.email) = lower(m.email) AND m.checkout_ref IS NULL)) ORDER BY o.id LIMIT 1000) x), ` +
 	`'certificates', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', x.code, 'name', x.name, 'course', x.title, 'issued_at', x.issued_at) ORDER BY x.id), '[]'::jsonb) ` +
 	`FROM (SELECT k.id, k.code, k.name, k.title, k.issued_at FROM course_certificates k WHERE k.member_id = $1::bigint ORDER BY k.id LIMIT 1000) x))`
 

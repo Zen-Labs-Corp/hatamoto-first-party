@@ -17,6 +17,12 @@ const (
 	// pendingTTL is how long a member who never confirmed, or a payment nobody
 	// claimed, is kept.
 	pendingTTL = 30 * 24 * time.Hour
+	// unpaidOrderTTL is how long an order that is provably unpaid is kept: an
+	// expired one (Stripe or the site ended the Checkout), or an open one that
+	// never got a Checkout session. An open order with a session id may have been
+	// paid in Stripe and never settled here (a webhook outage, a session mismatch),
+	// so it is never pruned early and keeps the normal order retention.
+	unpaidOrderTTL = 30 * 24 * time.Hour
 	// stripeEventTTL is how long a processed Stripe event id (and a one-time
 	// Checkout return claim) is kept.
 	stripeEventTTL = 90 * 24 * time.Hour
@@ -63,9 +69,12 @@ const (
 	sqlPruneMembers = pruneMembersHead + `(status IN ('unsubscribed', 'lapsed') OR ` + goneSQL + `) ` +
 		`AND last_active_at < $1::timestamptz AND ` + keepPlanSQL + pruneMembersTail
 	sqlPrunePending = pruneMembersHead + `status = 'pending' AND created_at < $1::timestamptz AND ` + keepPlanSQL + pruneMembersTail
-	// sqlPruneOrders drops course orders past the tax retention.
+	// sqlPruneOrders drops course orders past the tax retention ($1), and orders
+	// that are provably unpaid (expired, or open with no Checkout session) created
+	// before $3.
 	sqlPruneOrders = `DELETE FROM course_orders WHERE id IN (SELECT id FROM course_orders ` +
-		`WHERE coalesce(paid_at, created_at) < $1::timestamptz LIMIT $2::int)`
+		`WHERE coalesce(paid_at, created_at) < $1::timestamptz ` +
+		`OR (paid_at IS NULL AND (status = 'expired' OR (status = 'open' AND stripe_session_id IS NULL)) AND created_at < $3::timestamptz) LIMIT $2::int)`
 	sqlPruneTokens = `DELETE FROM sign_in_tokens WHERE token_hash IN (SELECT token_hash FROM sign_in_tokens WHERE created_at < $1::timestamptz LIMIT $2::int)`
 	// sqlPruneSessions drops sessions that have expired.
 	sqlPruneSessions = `DELETE FROM sessions WHERE id_hash IN (SELECT id_hash FROM sessions WHERE expires_at < $1::timestamptz LIMIT $2::int)`
@@ -95,7 +104,7 @@ func onPrune(sdk.CronEvent) error {
 		steps = append(steps,
 			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0), []any{timeArg(orderCutoff)}},
 			step{"pending", sqlPrunePending, t.Add(-pendingTTL), []any{timeArg(orderCutoff)}},
-			step{"orders", sqlPruneOrders, orderCutoff, nil})
+			step{"orders", sqlPruneOrders, orderCutoff, []any{timeArg(t.Add(-unpaidOrderTTL))}})
 	}
 	steps = append(steps,
 		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL), nil},

@@ -88,6 +88,20 @@ const sqlConfirmMember = `WITH m AS (UPDATE members SET status = 'active', confi
 	`INSERT INTO member_segments (member_id, segment_id, created_at) SELECT m.id, g.id, $2::timestamptz FROM m ` +
 	`JOIN segments g ON g.kind = 'list' AND g.default_on ON CONFLICT DO NOTHING`
 
+// sqlConfirmEnrolWish runs at every verified sign-in: a newsletter wish that a
+// course enrolment recorded for an address nobody had proven becomes a confirmed
+// consent and joins the default lists, in one statement. Once confirmed it
+// changes nothing. A wish is skipped when the member chose afterwards: a later
+// saved preferences form (a prefs consent) or an unsubscribe link (the
+// prefs/unsubscribe event) overrides it.
+const sqlConfirmEnrolWish = `WITH c AS (UPDATE consents SET confirmed = true, confirmed_at = $2::timestamptz ` +
+	`WHERE member_id = $1::bigint AND kind = 'signup' AND how = 'enrol' AND NOT confirmed ` +
+	`AND NOT EXISTS (SELECT 1 FROM consents p WHERE p.member_id = consents.member_id AND p.kind = 'prefs' AND p.created_at > consents.created_at) ` +
+	`AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = consents.member_id AND e.kind = 'prefs' AND e.ref = 'unsubscribe' AND e.created_at > consents.created_at) ` +
+	`RETURNING member_id) ` +
+	`INSERT INTO member_segments (member_id, segment_id, created_at) SELECT DISTINCT c.member_id, g.id, $2::timestamptz FROM c ` +
+	`JOIN segments g ON g.kind = 'list' AND g.default_on ON CONFLICT DO NOTHING`
+
 const sqlInsertSession = `INSERT INTO sessions (id_hash, member_id, csrf, created_at, expires_at, slid_at) ` +
 	`VALUES ($1, $2::bigint, $3, $4::timestamptz, $5::timestamptz, $4::timestamptz)`
 
@@ -205,6 +219,11 @@ func takeToken(raw string) (*tokenRow, error) {
 // confirmMember turns a pending member active and confirms the signup consent.
 func confirmMember(id int64) error {
 	return dbExec(sqlConfirmMember, id, timeArg(now()))
+}
+
+// confirmEnrolWish confirms the newsletter wish an enrolment left unconfirmed.
+func confirmEnrolWish(id int64) error {
+	return dbExec(sqlConfirmEnrolWish, id, timeArg(now()))
 }
 
 // createSession stores a session by hash and returns the cookie value and the

@@ -12,7 +12,9 @@ import (
 // enrolments, lesson progress and certificates). Import staging rows hold the
 // address without a foreign key, so they go first. Course orders are tax
 // records and stay with their amounts; the member link is removed by the
-// foreign key and the contact data is blanked first.
+// foreign key and the contact data is blanked first. Orders that hold the
+// address without a member link (expired, open, held, never attached) are
+// blanked too, matched on the exact lower-cased address.
 // Suppressions are kept on purpose: an address that unsubscribed or bounced
 // must never be mailed again. A member whose subscription still bills is
 // refused, because Stripe would keep charging someone the site no longer knows.
@@ -22,7 +24,7 @@ const (
 		`OR EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `))) ` +
 		`FROM members WHERE id = $1::bigint), 'null'::jsonb)`
 	sqlEraseImportRows = `DELETE FROM import_rows WHERE email = $1`
-	sqlEraseOrders     = `UPDATE course_orders SET email = '', name = '' WHERE member_id = $1::bigint`
+	sqlEraseOrders     = `UPDATE course_orders SET email = '', name = '' WHERE member_id = $1::bigint OR ($2::text <> '' AND lower(email) = lower($2::text))`
 	sqlEraseMember     = `DELETE FROM members WHERE id = $1::bigint`
 )
 
@@ -60,7 +62,7 @@ func serveAdminErase(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logWarn("erase: staging " + hostCode(err))
 			return unavailable()
 		}
-		if err := dbExec(sqlEraseOrders, id); err != nil {
+		if err := dbExec(sqlEraseOrders, id, target.Email); err != nil {
 			logWarn("erase: orders " + hostCode(err))
 			return unavailable()
 		}

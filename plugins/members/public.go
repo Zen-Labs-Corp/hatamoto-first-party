@@ -274,6 +274,9 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		attachPending(row.MemberID)
 	}
 	attachCourseOrders(row.MemberID)
+	if err := confirmEnrolWish(row.MemberID); err != nil {
+		logWarn("verify: newsletter " + hostCode(err))
+	}
 	// Fail closed: a session the payer holds must not outlive the first link.
 	if err := dbExec(sqlReleaseCheckout, row.MemberID); err != nil {
 		logWarn("verify: release " + hostCode(err))

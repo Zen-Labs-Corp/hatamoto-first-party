@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -351,6 +352,29 @@ func TestPruneOrders(t *testing.T) {
 	}
 	if len(m.orders) != 1 || m.orders[0].ID != 2 {
 		t.Fatalf("orders left %+v", m.orders)
+	}
+}
+
+// An order that was never paid goes after 30 days; paid ones keep the retention.
+func TestPruneUnpaidOrders(t *testing.T) {
+	h, m := site(t)
+	h.usePruneModel(m)
+	m.orders = []*pruneOrderRow{
+		{ID: 1, Unpaid: true, At: t0.AddDate(0, 0, -31)},
+		{ID: 2, Unpaid: true, At: t0.AddDate(0, 0, -29)},
+		{ID: 3, MemberID: 1, At: t0.AddDate(0, 0, -31)},
+		{ID: 4, At: t0.AddDate(-11, 0, 0)},
+		{ID: 5, Unpaid: true, HasSession: true, At: t0.AddDate(0, 0, -31)},
+	}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	var left []int64
+	for _, o := range m.orders {
+		left = append(left, o.ID)
+	}
+	if !slices.Equal(left, []int64{2, 3, 5}) {
+		t.Fatalf("orders left %v, want [2 3 5]", left)
 	}
 }
 

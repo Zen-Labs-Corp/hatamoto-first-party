@@ -288,6 +288,8 @@ type pruneOrderRow struct {
 	ID, MemberID int64 // MemberID 0 is NULL
 	Email, Name  string
 	At           time.Time // coalesce(paid_at, created_at)
+	Unpaid       bool      // paid_at IS NULL and status open or expired
+	HasSession   bool      // stripe_session_id IS NOT NULL; an open order with one is not pruned early
 }
 type pruneCertRow struct{ MemberID int64 }
 
@@ -445,6 +447,20 @@ func (h *fakeHost) useModel() *model {
 			}
 		}
 		return "null", 0, nil
+	}
+	h.db[sqlConfirmEnrolWish] = func(a []any) (string, int64, error) {
+		id, at := argInt(a, 0), argTime(a, 1)
+		n := 0
+		for _, c := range m.consents {
+			if c.MemberID == id && c.Kind == "signup" && c.How == "enrol" && !c.Confirmed && !m.chosenAfter(c) {
+				c.Confirmed, c.ConfirmedAt = true, &at
+				n++
+			}
+		}
+		if n > 0 {
+			m.joinDefaultLists(id)
+		}
+		return "null", int64(n), nil
 	}
 	h.db[sqlReleaseCheckout] = func(a []any) (string, int64, error) {
 		r := m.member(argInt(a, 0))
@@ -771,6 +787,15 @@ func (m *model) deleteMember(id int64) {
 	}
 }
 
+// chosenAfter reports a later prefs consent or unsubscribe event for the consent's member.
+func (m *model) chosenAfter(c *consentRow) bool {
+	return slices.ContainsFunc(m.consents, func(p *consentRow) bool {
+		return p.MemberID == c.MemberID && p.Kind == "prefs" && p.Created.After(c.Created)
+	}) || slices.ContainsFunc(m.events, func(e *eventRow) bool {
+		return e.MemberID == c.MemberID && e.Kind == "prefs" && e.Ref == "unsubscribe" && e.Created.After(c.Created)
+	})
+}
+
 // usePruneModel installs the retention deletes. The handlers apply the cutoff
 // and the batch size they are given, as the statements do.
 func (h *fakeHost) usePruneModel(m *model) {
@@ -848,7 +873,7 @@ func (h *fakeHost) usePruneModel(m *model) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
 		var n int64
 		m.orders = slices.DeleteFunc(m.orders, func(o *pruneOrderRow) bool {
-			if int(n) < limit && o.At.Before(cutoff) {
+			if int(n) < limit && (o.At.Before(cutoff) || (o.Unpaid && !o.HasSession && o.At.Before(argTime(a, 2)))) {
 				n++
 				return true
 			}

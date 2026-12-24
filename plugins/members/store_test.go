@@ -192,3 +192,26 @@ func TestStoreSQLPassesGuard(t *testing.T) {
 		assertGuardWords(t, q)
 	}
 }
+
+// A wish waits for the verified sign-in, and a later prefs consent or an
+// unsubscribe link overrides it.
+func TestConfirmEnrolWishSkipsLaterChoice(t *testing.T) {
+	_, m := site(t)
+	m.segments = append(m.segments, &segmentRow{ID: 1, Kind: "list", Slug: "weekly", DefaultOn: true})
+	wish := func(id int64) {
+		m.consents = append(m.consents, &consentRow{MemberID: id, Kind: "signup", How: "enrol", Created: t0.Add(-48 * time.Hour)})
+	}
+	for id := int64(1); id <= 3; id++ {
+		wish(id)
+	}
+	m.consents = append(m.consents, &consentRow{MemberID: 1, Kind: "prefs", How: "form", Confirmed: true, Created: t0.Add(-24 * time.Hour)})
+	m.events = append(m.events, &eventRow{MemberID: 2, Kind: "prefs", Ref: "unsubscribe", Created: t0.Add(-24 * time.Hour)})
+	for id := int64(1); id <= 3; id++ {
+		if err := confirmEnrolWish(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(m.memberSegs) != 1 || !m.memberSegs[[2]int64{3, 1}] {
+		t.Fatalf("lists joined %v, want only member 3", m.memberSegs)
+	}
+}
