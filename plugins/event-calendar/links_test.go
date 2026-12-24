@@ -151,6 +151,9 @@ func TestPartialRules(t *testing.T) {
 	if regexp.MustCompile(`(?i)\son[a-z]+=`).MatchString(src) {
 		t.Error("contains an event handler attribute")
 	}
+	if m := regexp.MustCompile(`<[^>{]*\{\{-?\s*(if|with|range|else|end)\b`).FindString(src); m != "" {
+		t.Errorf("control action inside a tag (core refuses it): %q", m)
+	}
 	opens := strings.Count(src, "{{if ") + strings.Count(src, "{{with ") + strings.Count(src, "{{range ")
 	if ends := strings.Count(src, "{{end}}"); opens != ends {
 		t.Errorf("%d openers, %d {{end}}", opens, ends)
