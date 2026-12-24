@@ -1,16 +1,16 @@
 {{define "plugin/agenda/style"}}<style>
-/* agenda. Contrast (WCAG AA): text #1a1a1a on #fff 17:1, muted #4d4d4d on #eee 7.4:1 */
+/* agenda. No fixed text or focus colours: the theme sets the background, so text follows currentColor. */
 .agenda-nav ul{list-style:none;margin:0 0 .75rem;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}
 .agenda-nav a{display:inline-block;padding:.25rem .6rem;border:1px solid currentColor;border-radius:.25rem;border-left:.4rem solid var(--agenda-track,currentColor)}
 .agenda-nav a[aria-current=page],.agenda-nav a[aria-current=true]{font-weight:700;text-decoration:underline}
-.agenda a:focus-visible{outline:3px solid #1a1a1a;outline-offset:2px}
+.agenda a:focus-visible{outline:3px solid currentColor;outline-offset:2px}
 .agenda-grid{border-collapse:collapse;width:100%}
 .agenda-grid caption{text-align:left;font-weight:700;padding:.25rem 0}
-.agenda-grid th,.agenda-grid td{border:1px solid #bbb;padding:.4rem .5rem;vertical-align:top;text-align:left}
-.agenda-grid td span,.agenda-list li span{display:block;font-size:.875em;color:#4d4d4d}
-.agenda-grid td.agenda-break,.agenda-list li.agenda-break{background:#eee;color:#4d4d4d}
+.agenda-grid th,.agenda-grid td{border:1px solid color-mix(in srgb,currentColor 35%,transparent);padding:.4rem .5rem;vertical-align:top;text-align:left}
+.agenda-grid td span,.agenda-list li span{display:block;font-size:.875em;color:color-mix(in srgb,currentColor 80%,transparent)}
+.agenda-grid td.agenda-break,.agenda-list li.agenda-break{background:color-mix(in srgb,currentColor 10%,transparent)}
 .agenda-list{display:none;list-style:none;margin:0;padding:0}
-.agenda-list li{padding:.5rem 0;border-bottom:1px solid #bbb}
+.agenda-list li{padding:.5rem 0;border-bottom:1px solid color-mix(in srgb,currentColor 35%,transparent)}
 .agenda-list time{font-weight:700;margin-right:.5rem}
 @media (max-width:719.98px){.agenda-grid{display:none}.agenda-list{display:block}}
 </style>{{end}}

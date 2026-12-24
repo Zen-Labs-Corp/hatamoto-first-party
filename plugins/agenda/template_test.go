@@ -386,3 +386,16 @@ func TestSpeakerSessionsRender(t *testing.T) {
 		t.Errorf("empty list printed a section: %s", out)
 	}
 }
+
+// The theme sets the page background, so the style partial must not fix a
+// text, outline or background colour that only suits a light theme.
+func TestStyleHasNoFixedTextColours(t *testing.T) {
+	src, err := os.ReadFile("partials/style.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixed := regexp.MustCompile(`(?:^|[;{\s])(?:color|background(?:-color)?|outline(?:-color)?)\s*:[^;}]*#[0-9a-fA-F]{3,8}\b|outline:[^;}]*#[0-9a-fA-F]{3,8}\b`)
+	for _, m := range fixed.FindAllString(string(src), -1) {
+		t.Errorf("fixed colour in style partial: %q", strings.TrimSpace(m))
+	}
+}
