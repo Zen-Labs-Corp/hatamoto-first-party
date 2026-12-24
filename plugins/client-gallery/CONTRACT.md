@@ -63,9 +63,9 @@ Shipped by the plugin as section packs (`sections/<type>.html`, defining `sectio
 | Name | Props | Phase | Notes |
 |---|---|---|---|
 | `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `password` and `email` (booleans set from `mode`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door; `mode` empty means an error only, no form |
-| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed`, `error` | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
-| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `back_href`, `src`, `name`, `picked` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
-| `client_gallery_picks` | `count`, `limit`, `left`, `sent`, `sent_at`, `message`, `action`, `tiles` | proof | renders `view=favourites` and `view=send` |
+| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed`, `error`, `can_pick`, `pick_action`, `favourites_href`, `send_href` (and `tiles[].full`) | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
+| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `back_href`, `src`, `name`, `picked`, `count`, `limit`, `full`, `set_key`, `id` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
+| `client_gallery_picks` | `count`, `limit`, `left`, `sent`, `sent_at`, `message`, `action`, `tiles`, `view`, `can_send`, `title`, `back_href` | proof | renders `view=favourites` and `view=send` |
 | `client_gallery_find` | `heading`, `intro`, `action`, `sent` | view | `heading` and `intro` are set by the kit page; one reply for every address |
 
 ## 5. Markup classes
@@ -168,7 +168,7 @@ Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases 
 | `cg_galleries` | gallery, client name and email, entry id and entry address (`entry_url`), access, PIN hash, limits, dates, message | scaffold | |
 | `cg_sets` | ordered private folders of a gallery | scaffold | one folder belongs to one gallery |
 | `cg_files` | files of each set in order, file name | view | refreshed at save |
-| `cg_visitors` | visitor email or link visitor, first and last seen, unsubscribed | scaffold | used from view |
+| `cg_visitors` | visitor email or link visitor, first and last seen, unsubscribed, `pick_count`, `pick_cap` (in 001) | scaffold | used from view |
 | `cg_sessions` | session token hash, gallery, visitor, password version, expiry | scaffold | used from view |
 | `cg_picks` | picks per list | scaffold | used from proof |
 | `cg_notes` | notes per file | scaffold | used from proof |
@@ -185,7 +185,7 @@ Sent through `mail.send` from the site sender; the body names the owner's addres
 | Name | To | Phase | Notes |
 |---|---|---|---|
 | `invite` | client | deliver | link, closing date, password only when the owner ticks it |
-| `picks_sent_owner` | owner (`owner_email`) | proof | list, message, link to the picks view |
+| `picks_sent_owner` | owner (`owner_email`) | proof | list, message, the admin path to the picks view (the admin address is private) |
 | `picks_sent_client` | client | proof | copy of the sent list |
 | `reminder` | client and visitors who entered with an email | deliver | at each `reminder_days`, once each; unsubscribe link |
 | `closed` | client | deliver | the gallery has closed |
