@@ -5,7 +5,9 @@ online cancel and change, and a week board for your departures with the `event-t
 `reviews`, `form-alerts` and `share-buttons`, the `yuugen` theme, the Tours and Guides content
 types, 10 pages and 2 sample tours, plus the Tours and Guides lists, a private tour enquiry form and a
 header and a footer menu. It needs Hatamoto with `sdk ^0.36` and the core feature `kit.page-doc` (an
-older Hatamoto refuses the kit). Plugin details:
+older Hatamoto refuses the kit). The enquiry form on the Private tours page shows only on a Hatamoto release
+later than 1.5.10; on 1.5.10 or earlier the page shows the text `[form slug="private-tour"]` instead (see
+step 4). Plugin details:
 [event-tickets](../../plugins/event-tickets/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -76,6 +78,11 @@ stays a separate tick.
    (`review_url`), the cancellation window (`cancel_hours`, 24 is a good start) and `cancel_refund`.
    Online cancel and change stay off until you set the window. The settings `review_url`, `cancel_hours`,
    `cancel_refund` and `slot_window_days` appear in the form from event-tickets 0.7.
+   From event-tickets 0.7.3 unpaid bookings of times are capped per visitor connection and per network:
+   2 bookings and 8 places per visitor, 6 and 24 per network (`client_holds`, `client_hold_places`,
+   `network_holds`, `network_hold_places`), each held for `hold_minutes` (5 by default). Raise the network
+   values for a hotel or office where many guests book from one connection. The cap needs the `client.key`
+   tick; without it the cap is off.
 3. For each tour (the two sample tours too): open the Times tab, choose "Make an entry bookable" and set
    its schedule. Save the schedule before anything else: the price categories of a new tour cannot be saved
    until it has a schedule (saving them first fails with Not found). Then set the price categories, the
@@ -89,7 +96,8 @@ stays a separate tick.
    code also needs the camera, asked on the plugin's own tab.
 4. On a site set up with 0.1.1 or later, the Private tours page already holds the enquiry form (if you
    unticked the form on the review screen, it shows nothing). Route it to your team chat with `form-alerts`,
-   and check its fields and reply text under Forms.
+   and check its fields and reply text under Forms. On Hatamoto 1.5.10 or earlier the page shows the text
+   `[form slug="private-tour"]` in place of the form: update Hatamoto; the page itself needs no change.
 5. In `reviews`, enter your Google place ID and API key, or your Trustpilot business unit.
 6. Replace the starter Booking terms, Cancellation policy (use the window from step 2) and Privacy with
    your own text. Put your licence number in the `yuugen` footer setting and your contact details on
@@ -135,6 +143,10 @@ element set to H1, above the text blocks, and the form's group size says "Enter 
 Applying 0.1.3 keeps your pages and form as they are. To get the main heading on a page, open it in the builder,
 add a Heading element at the top of the page, set its level to H1 and clear the Heading field of the first text
 block (keep its text); set the group size message under Forms.
+
+From 0.1.3: 0.1.4 changes no page, form or content type. It needs event-tickets 0.7.3, which adds the hold
+cap and the `client.key` permission: update event-tickets, confirm the update, and tick `client.key`
+under Settings > Plugins > Event tickets > Permissions (applying the kit again does not grant it). Then apply.
 
 ## Apply
 
