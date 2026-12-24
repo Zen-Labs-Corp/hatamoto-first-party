@@ -202,6 +202,10 @@ func (v *manageView) conflict(title string, lines ...string) sdk.HTTPResponse {
 	return htmlPage(http.StatusConflict, pageData{Title: title, Lines: lines, Links: []pageLink{{managePath(v.tok), "Back to your booking"}}})
 }
 
+// confirmHint is for a browser that never sends the click marker the action
+// needs: it gets this page again, and would not know why.
+const confirmHint = "If this page comes back after you confirm, your browser cannot confirm it here; use the contact details below."
+
 func (v *manageView) confirmCancel() sdk.HTTPResponse {
 	if !v.open {
 		return v.closed()
@@ -210,7 +214,7 @@ func (v *manageView) confirmCancel() sdk.HTTPResponse {
 	return htmlPage(http.StatusOK, pageData{
 		Title:  "Cancel this booking?",
 		Facts:  v.facts(),
-		Lines:  []string{v.moneyLine()},
+		Lines:  []string{v.moneyLine(), confirmHint},
 		Links:  []pageLink{{managePath(v.tok) + "?cancel=" + sig, "Yes, cancel this booking"}, {managePath(v.tok), "Keep my booking"}},
 		Blocks: v.contactBlock(),
 	})
@@ -277,7 +281,7 @@ func (v *manageView) moveChoice(slot string) sdk.HTTPResponse {
 			sig := manageSig(v.key, "move", v.hash, slot, now())
 			return htmlPage(http.StatusOK, pageData{
 				Title:  "Move to " + when + "?",
-				Lines:  []string{"Your tickets and what you paid stay the same."},
+				Lines:  []string{"Your tickets and what you paid stay the same.", confirmHint},
 				Links:  []pageLink{{managePath(v.tok) + "?move=" + slot + "&t=" + sig, "Yes, move my booking"}, {managePath(v.tok) + "?do=move", "Choose another time"}},
 				Blocks: v.contactBlock(),
 			})

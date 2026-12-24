@@ -323,11 +323,11 @@ func TestManagePageStaleValueNeverWrites(t *testing.T) {
 func TestManageGetWithoutUserActivationChangesNothing(t *testing.T) {
 	h := newPageHost(t, manageSettings, manageEarly)
 	cancel := map[string]string{"cancel": manageSigAt(t, "cancel", "", manageEarly.Add(-10*time.Second))}
-	if st, body := manageGetAs(t, manageTok, cancel, false); st != http.StatusOK || !strings.Contains(body, "Cancel this booking?") {
+	if st, body := manageGetAs(t, manageTok, cancel, false); st != http.StatusOK || !strings.Contains(body, "Cancel this booking?") || !strings.Contains(body, confirmHint) {
 		t.Errorf("cancel: %d %s", st, body)
 	}
 	move := map[string]string{"move": "6", "t": manageSigAt(t, "move", "6", manageEarly.Add(-10*time.Second))}
-	if st, body := manageGetAs(t, manageTok, move, false); st != http.StatusOK || !strings.Contains(body, "Move to") {
+	if st, body := manageGetAs(t, manageTok, move, false); st != http.StatusOK || !strings.Contains(body, "Move to") || !strings.Contains(body, confirmHint) {
 		t.Errorf("move: %d %s", st, body)
 	}
 	if h.writes() != 0 || h.cancels != 0 || len(h.moves) != 0 {
