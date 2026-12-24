@@ -75,7 +75,9 @@ func picksContent(g *pageGallery, code, view string) map[string]any {
 	c := map[string]any{
 		"view": view, "title": g.Title, "count": s.Count, "back_href": pageHref(code, "", nil),
 		"can_pick": s.CanPick, "pick_action": pickAction + code, "action": sendAction + code,
-		"can_send": s.CanPick && counts && s.Count > 0, "message": picksStatus(g, s),
+		"favourites_href": pageHref(code, "", url.Values{"view": {"favourites"}}),
+		"send_href":       pageHref(code, "", url.Values{"view": {"send"}}),
+		"can_send":        s.CanPick && counts && s.Count > 0, "message": picksStatus(g, s),
 		"sent": !g.PicksOpen && g.Sent != nil,
 	}
 	if s.Limit > 0 {

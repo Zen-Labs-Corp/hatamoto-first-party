@@ -35,7 +35,7 @@ func renderSection(t *testing.T, name string, content map[string]any) string {
 // so every section is checked against the same banned list here.
 func TestSectionsAvoidBannedMarkup(t *testing.T) {
 	files, err := filepath.Glob("sections/*.html")
-	if err != nil || len(files) != 4 {
+	if err != nil || len(files) != 5 {
 		t.Fatalf("sections found: %v %v", files, err)
 	}
 	for _, file := range files {
@@ -294,5 +294,53 @@ func TestFileHeartAndNote(t *testing.T) {
 	out = renderSection(t, "client_gallery_photo", c)
 	if strings.Contains(out, "<form") || !strings.Contains(out, "In favourites") || !strings.Contains(out, "Note: a &#34;quoted&#34;") {
 		t.Errorf("read-only file page = %s", out)
+	}
+}
+
+// TestPicksSection renders the favourites and send views in their states (ISC-11, ISC-13, ISC-14).
+func TestPicksSection(t *testing.T) {
+	base := func() map[string]any {
+		return map[string]any{
+			"title": "Spring", "back_href": "/g/abc1234567", "count": 2, "message": "2 files chosen, 3 left in your package.",
+			"can_pick": true, "can_send": true, "pick_action": "/p/client-gallery/pick/abc1234567", "action": "/p/client-gallery/send/abc1234567",
+			"favourites_href": "/g/abc1234567?view=favourites", "send_href": "/g/abc1234567?view=send", "limit": 5, "left": 3,
+		}
+	}
+	// Send view with the form.
+	c := base()
+	c["view"] = "send"
+	out := renderSection(t, "client_gallery_picks", c)
+	for _, want := range []string{"<h1>Send your picks</h1>", `<p class="cg-count">2 of 5</p>`, `role="status">2 files chosen, 3 left`, `<form class="cg-send-form" method="post" action="/p/client-gallery/send/abc1234567">`,
+		`<label for="cg-message">Message</label>`, `name="message" maxlength="2000"`, ">Send my picks</button>", `href="/g/abc1234567?view=favourites">See your favourites`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("send view lacks %q in %s", want, out)
+		}
+	}
+	// Send view that cannot send: a disabled button, the reason in the status line, no form, no "of" without a limit.
+	c["can_send"], c["message"] = false, "Sent. Your 2 picks are in."
+	delete(c, "limit")
+	out = renderSection(t, "client_gallery_picks", c)
+	if strings.Contains(out, "<form") || !strings.Contains(out, "<button type=\"button\" disabled>Send my picks</button>") || !strings.Contains(out, "2 chosen") || strings.Contains(out, " of ") || !strings.Contains(out, "Sent. Your 2 picks are in.") {
+		t.Errorf("closed send view = %s", out)
+	}
+	// Favourites with tiles: pressed hearts that remove, the send link.
+	c = base()
+	c["view"] = "favourites"
+	c["tiles"] = []map[string]any{{"id": "m1", "set": "party", "thumb": "/t1", "name": "F1.jpg", "href": "/g/abc1234567?photo=m1&set=party", "picked": true}}
+	out = renderSection(t, "client_gallery_picks", c)
+	for _, want := range []string{"<h1>Your favourites</h1>", `src="/t1" alt="F1.jpg"`, `name="set" value="party"`, `name="at" value="favourites"`, `name="on" value="0" aria-pressed="true">Favourite</button>`, `class="cg-send" href="/g/abc1234567?view=send">Send your picks`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("favourites lacks %q in %s", want, out)
+		}
+	}
+	// Read-only favourites, empty favourites and the error notice.
+	c["can_pick"] = false
+	if out := renderSection(t, "client_gallery_picks", c); strings.Contains(out, "<form") || !strings.Contains(out, "cg-tile") {
+		t.Errorf("read-only favourites = %s", out)
+	}
+	delete(c, "tiles")
+	c["error"] = "These files cannot be shown right now."
+	if out := renderSection(t, "client_gallery_picks", c); !strings.Contains(out, "No favourites yet.") || !strings.Contains(out, `role="alert">These files`) {
+		t.Errorf("empty favourites = %s", out)
 	}
 }
