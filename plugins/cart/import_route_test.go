@@ -136,6 +136,26 @@ func TestImportDryRunWritesNothingAndMarksExisting(t *testing.T) {
 	}
 }
 
+func TestImportDryRunFreesInstanceCaches(t *testing.T) {
+	t.Cleanup(func() { resetMembersCache(); resetViewCache() })
+	h := newFakeHost(t)
+	h.settings = `{"currency":"EUR"}`
+	h.list = func(args map[string]any) (string, error) {
+		return `{"items":[{"id":"e1","schema_slug":"product","slug":"canvas-tote","name":"Tote","status":"draft"}]}`, nil
+	}
+	fillInstanceCaches(t)
+	resp, err := serve(importRequest("POST", "owner", importBody(t, fixturePart(t, "import_shopify.csv", sourceShopify)), true))
+	if err != nil || resp.Status != 200 {
+		t.Fatalf("%d %v %s", resp.Status, err, resp.Body)
+	}
+	if !instanceCachesEmpty() {
+		t.Error("the instance caches survived the dry run")
+	}
+	if !strings.Contains(resp.Body, `"exists":true`) {
+		t.Errorf("the existing product is not marked: %s", resp.Body)
+	}
+}
+
 func TestImportPayloadRoundTrip(t *testing.T) {
 	// Multi-byte text across part boundaries must survive the cut.
 	var es []payloadEntry
