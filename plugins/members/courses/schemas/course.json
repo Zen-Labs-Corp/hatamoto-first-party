@@ -1,0 +1,21 @@
+{
+  "slug": "course",
+  "name": "Courses",
+  "schema": {
+    "type": "object",
+    "title": "Course",
+    "description": "A course students can enrol in.",
+    "properties": {
+      "subtitle": {"type": "string", "title": "Subtitle", "x-hm-field": "plaintext"},
+      "level": {"type": "string", "title": "Level", "enum": ["Beginner", "Intermediate", "Advanced"]},
+      "length_text": {"type": "string", "title": "Length", "x-hm-field": "plaintext"},
+      "outcomes": {"type": "array", "title": "What students learn", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "audience": {"type": "string", "title": "Who it is for", "x-hm-field": "plaintext"},
+      "instructor": {"type": "string", "title": "Instructor", "description": "Slug of a person entry.", "x-hm-field": "plaintext"},
+      "cover": {"type": "string", "title": "Cover", "x-hm-field": "image"},
+      "order": {"type": "integer", "title": "Order", "minimum": 0}
+    },
+    "x-hm-order": ["subtitle", "level", "length_text", "outcomes", "audience", "instructor", "cover", "order"]
+  },
+  "settings": {"url_pattern": "/courses/{slug}", "archive_path": "/courses", "schema_org_type": "Course", "author_from": "instructor", "comments": {"mode": "hidden"}}
+}
