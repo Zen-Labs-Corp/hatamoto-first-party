@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -44,7 +45,8 @@ SELECT to_jsonb(EXISTS (SELECT 1 FROM c))`
 
 // sendOutbox sends the queued receipt and edit mails until the batch is done
 // or the deadline passes. Each mail carries a fresh edit link, minted here and
-// stored only as a hash. A failed send releases the row for the next run.
+// stored only as a hash. A failed send releases the row for the next run; a rate_limited one also
+// stops the batch and costs no try.
 func sendOutbox(deadline time.Time) {
 	s := loadSettings()
 	if s.unread {
@@ -80,6 +82,13 @@ func sendOutbox(deadline time.Time) {
 		subject, text := mailText(row, s, link)
 		args := sdk.MailSendArgs{To: []string{row.Email}, Subject: subject, Text: text, Private: true}
 		if err := callHost(sdk.FnMailSend, args, nil); err != nil {
+			var he *sdk.HostError
+			if errors.As(err, &he) && he.Code == sdk.ErrRateLimited {
+				// The host quota is gone: not this mail's fault, so no try
+				// is counted and the rest waits for the next run.
+				requeueMail(row.ID)
+				return
+			}
 			releaseMail(row.ID, "send failed")
 		}
 	}
@@ -89,6 +98,11 @@ func sendOutbox(deadline time.Time) {
 // fixed code, never host text.
 func releaseMail(id int64, reason string) {
 	_ = dbExec(`UPDATE outbox SET sent_at = NULL, tries = tries + 1, last_error = $2 WHERE id = $1`, id, reason)
+}
+
+// requeueMail puts a claimed row back in the queue without counting a try.
+func requeueMail(id int64) {
+	_ = dbExec(`UPDATE outbox SET sent_at = NULL WHERE id = $1`, id)
 }
 
 // mailText is the subject (no personal data) and body of a queued mail.

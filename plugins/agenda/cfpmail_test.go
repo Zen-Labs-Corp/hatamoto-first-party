@@ -127,6 +127,27 @@ func TestMailSendFailureReleasesRow(t *testing.T) {
 	}
 }
 
+func TestMailRateLimitedStopsBatchWithoutTry(t *testing.T) {
+	h := newMailHost(t)
+	h.sendErr = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "slow down"}
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 1 {
+		t.Errorf("sent = %d, want the batch to stop after the first", len(h.sent))
+	}
+	var requeued int
+	for _, c := range h.execs {
+		if strings.Contains(c.sql, "tries") {
+			t.Errorf("a try was counted: %s", c.sql)
+		}
+		if strings.Contains(c.sql, "SET sent_at = NULL WHERE id") {
+			requeued++
+		}
+	}
+	if requeued != 1 {
+		t.Errorf("requeued = %d", requeued)
+	}
+}
+
 func TestMailClaimLostSendsNothing(t *testing.T) {
 	h := newMailHost(t)
 	h.claim = "false"
