@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.12
+
+- A course enrolment with an empty student name is stored as an empty string.
+- Erasing a member also blanks unlinked orders that hold their address, and the member's export includes their orders.
+- Newsletter consent is respected on course enrolment.
+- The hourly clean-up prunes unpaid course orders.
+- No new permission, no migration.
+
 ## 0.1.11
 
 - A free enrolment now ends on a card with a button to start the first lesson.
