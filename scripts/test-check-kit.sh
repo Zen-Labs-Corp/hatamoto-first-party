@@ -4,6 +4,8 @@
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Dealer, directory and jobs cases: the contract files pass only in a kit of that name.
+# Feed cases: <archive_path>/feed.xml and /atom.xml of a type with settings.feed true are menu and redirect targets.
+# Saas cases: contract/<slug>.json and contract/forms.json (the kit forms array) must equal the kit's entries.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -118,6 +120,14 @@ fixture; mutate '.menus[0].items[0].url = "#x"'; expect_fail "menu bare fragment
 fixture; mutate '.menus[0].items[0].url = "https://example.com/#x"'; expect_fail "menu external url with a fragment" 'FAIL  menu targets'
 fixture; mutate '.schemas[0].settings.archive_path = "/stories" | .menus[0].items[0].url = "/stories"'; passes "menu to a kit content type archive passes"
 fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; BUILTIN_PATHS=/blog expect_fail "core path not in BUILTIN_PATHS" 'FAIL  menu targets'
+
+# feed paths: <archive_path>/feed.xml and /atom.xml of a kit type with settings.feed true are menu targets
+fd='.sdk = "^0.35" | .requires += ["schema.feed"] | .schemas[0].settings.archive_path = "/stories"'
+fixture; mutate "$fd | .schemas[0].settings.feed = true | .menus[0].items[0].url = \"/stories/feed.xml\""; passes "menu to a feed type RSS path passes"
+fixture; mutate "$fd | .schemas[0].settings.feed = true | .menus[0].items[0].url = \"/stories/atom.xml\""; passes "menu to a feed type Atom path passes"
+fixture; mutate "$fd | .schemas[0].settings.archive_path = \"/stories/\" | .schemas[0].settings.feed = true | .menus[0].items[0].url = \"/stories/feed.xml\""; passes "feed of an archive with a trailing slash passes"
+fixture; mutate "$fd | .menus[0].items[0].url = \"/stories/feed.xml\""; expect_fail "feed path of a type without feed" 'FAIL  menu targets'
+fixture; mutate "$fd | .schemas[0].settings.feed = true | .menus[0].items[0].url = \"/stories/rss.xml\""; expect_fail "other file under a feed archive" 'FAIL  menu targets'
 fixture; pmutate 'del(.page_paths, .page_path_prefixes)'; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'
 out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
 if grep -q '^ok    page parity' <<<"$out"; then echo "ok   section of a plugin without page_paths on any page passes"; else echo "FAIL plugin without page_paths: $out"; fails=$((fails + 1)); fi
@@ -295,6 +305,24 @@ fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.bod
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug = 'nope' ]</p>\""; expect_fail "a single quoted shortcode naming a form the kit lacks" 'FAIL  forms .*page faq: names form nope'
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form class=\\\"x\\\" slug=\\\"nope\\\"]</p>\""; expect_fail "a shortcode with another attribute first naming a missing form" 'FAIL  forms .*page faq: names form nope'
 fixture; mutate "$fm | .forms[0].settings.success_redirect_url = \"/nowhere\""; expect_fail "a success redirect that is no kit path" 'FAIL  forms .*success_redirect_url /nowhere'
+fixture; mutate "$fm | $fd | .schemas[0].settings.feed = true | .forms[0].settings.success_redirect_url = \"/stories/feed.xml\""; passes "a success redirect to a feed path passes"
+
+# kits/saas: contract/<slug>.json equals the kit schema entry, contract/forms.json equals the kit forms array
+saasfix() { fixture; mv "$r/kits/hn" "$r/kits/saas"; jq "$fm | .name = \"saas\" | .schemas += [.schemas[0] | .slug = \"feature\" | .name = \"Feature\"]" "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/saas/kit.json"
+  mkdir "$r/kits/saas/contract"; jq '.schemas[1]' "$r/kits/saas/kit.json" >"$r/kits/saas/contract/feature.json"
+  jq '.forms' "$r/kits/saas/kit.json" >"$r/kits/saas/contract/forms.json"; touch "$r/kits/saas/CONTRACT.md"; }
+saasparity() { # <label> <regex>: the saas fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/saas 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+saasfix; saasparity "saas contract files equal pass schema parity" '^ok    schema parity'
+saasfix; saasparity "saas contract files are allowed" '^ok    files'
+saasfix; jq '.forms[0].name = "X"' "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/saas/kit.json"; saasparity "saas forms drift" 'kit forms differ'
+saasfix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/saas/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/saas/kit.json"; saasparity "saas schema drift" 'kit schema feature differs'
+saasfix; touch "$r/kits/saas/contract/other.json"; saasparity "saas contract file without a kit schema" 'kit has no schema other'
+saasfix; touch "$r/kits/saas/contract/notes.txt"; saasparity "saas unexpected contract file" 'FAIL  files'
+fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo and saas" 'FAIL  files'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"
