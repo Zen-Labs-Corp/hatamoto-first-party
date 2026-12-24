@@ -994,6 +994,309 @@
           }
         }
       ]
+    },
+    {
+      "slug": "journal",
+      "name": "Journal",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Journal",
+            "subheadline": "<p>[One line about what you write about.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 10,
+            "display": "rows",
+            "showImage": true,
+            "showExcerpt": true,
+            "showDate": true,
+            "emptyText": "No posts yet."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Newsletter",
+            "body": "<p>[form slug=\"newsletter\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "enquire",
+      "name": "Enquire",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Enquire",
+            "subheadline": "<p>[One line about how fast you reply.]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Check my date",
+            "body": "<p>[form slug=\"enquiry\"]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quote",
+            "headline": "Commercial quote",
+            "body": "<p>[form slug=\"quote-request\"]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "contact",
+            "headline": "Other questions",
+            "body": "<p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thank-you",
+      "name": "Thank you",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Thank you",
+            "subheadline": "<p>[One line that says we got your message.]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "What happens next",
+            "body": "<p>We read every message and reply within two working days. In the meantime, see <a href=\"/process\">how we work</a> or look at <a href=\"/work\">recent work</a>. [Say here how a call is booked.] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "licensing",
+      "name": "Licensing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Licensing",
+            "subheadline": "<p>[One line about how pictures may be used.]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Personal use",
+            "body": "<p>[Say what clients may do with their pictures: print, share, post.] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Commercial use",
+            "body": "<p>[Say how commercial licences work: use, territory, duration.] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Need a licence?",
+            "subheadline": "<p>Tell us how you want to use the pictures.</p>",
+            "buttonText": "Request a quote",
+            "buttonUrl": "/enquire#quote"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "FAQ",
+            "subheadline": "<p>[One line about the questions you hear most.]</p>"
+          }
+        },
+        {
+          "type": "faq",
+          "props": {
+            "variant": "accordion",
+            "faqs": [
+              {
+                "question": "[Question one?]",
+                "answer": "<p>[Answer one.] Replace this text with your own.</p>"
+              },
+              {
+                "question": "[Question two?]",
+                "answer": "<p>[Answer two.] Replace this text with your own.</p>"
+              },
+              {
+                "question": "[Question three?]",
+                "answer": "<p>[Answer three.] Replace this text with your own.</p>"
+              },
+              {
+                "question": "[Question four?]",
+                "answer": "<p>[Answer four.] Replace this text with your own.</p>"
+              }
+            ]
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Still have a question?",
+            "subheadline": "<p>Write to us and we will reply within two working days.</p>",
+            "buttonText": "Contact us",
+            "buttonUrl": "/enquire#contact"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>[Your studio] keeps the details you send in a form for 365 days. We do not store your IP address. [Say who sees them and how a person can ask to see or delete them.] Replace this text with your own.</p><h2>Client galleries</h2><p>[Say what a client gallery keeps: the client's name and email address, the pictures, the favourites a client picks and when they open the gallery. Say for how long, and how a client can ask for their gallery to be deleted.] Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>[Your studio] [say what the terms of a booking are.] Replace this text with your own.</p><h2>Gallery licence and downloads</h2><p>[Say what a client may do with the pictures in a gallery, how long a gallery stays open and how downloads work.] Replace this text with your own.</p><p>Have a lawyer check this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "galleries",
+      "name": "Galleries",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Galleries",
+            "subheadline": "<p>[One line about finding a private gallery.]</p>"
+          }
+        },
+        {
+          "type": "client_gallery_find",
+          "props": {
+            "heading": "Find your gallery",
+            "intro": "Type the email address your photographer has. We send your gallery links to it."
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Work",
+          "url": "/work"
+        },
+        {
+          "label": "Weddings",
+          "url": "/weddings"
+        },
+        {
+          "label": "Portraits",
+          "url": "/portraits"
+        },
+        {
+          "label": "Commercial",
+          "url": "/commercial"
+        },
+        {
+          "label": "Investment",
+          "url": "/investment"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Enquire",
+          "url": "/enquire"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Journal",
+          "url": "/journal"
+        },
+        {
+          "label": "Reviews",
+          "url": "/reviews"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Client galleries",
+          "url": "/galleries"
+        },
+        {
+          "label": "Licensing",
+          "url": "/licensing"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Contact",
+          "url": "/enquire#contact"
+        }
+      ]
     }
   ],
   "switches": {
