@@ -5,7 +5,7 @@ A small online school on your own site: courses, lessons that only enrolled stud
 [share-buttons](../../plugins/share-buttons/README.md),
 [popups](../../plugins/popups/README.md).
 
-It needs `members` 0.1.10 or newer (the first release with courses) and `kazahana` 1.6.0 or newer (the first release with the course and lesson layouts). The kit asks for the `content.access` permission and `sdk ^0.33`; an older Hatamoto refuses it.
+It needs `members` 0.1.10 or newer (the first release with courses) and `kazahana` 1.6.0 or newer (the first release with the course and lesson layouts). The kit needs the core feature `content.access` and `sdk ^0.33`; an older Hatamoto refuses it.
 
 ## What it creates
 
@@ -38,12 +38,12 @@ Not included: sample courses or lessons, prices, instructors or legal texts. Sam
 
 ## After applying
 
-Nothing is charged until your Stripe keys are in (step 1). Sign-in links go out through the site's own mail, so set the mail sender first (step 4).
+Nothing is charged until your Stripe keys are in (step 1) and a paid offer is synced (step 3). Sign-in links go out through the site's own mail, so set the mail sender first (step 4).
 
-1. Open Members > Settings. Paste a Stripe restricted key (test mode first) with write access to Checkout and Refunds, and the webhook signing secret.
+1. Open Members > Settings. Paste a Stripe restricted key (test mode first) with write access to Products, Prices, Checkout Sessions, Refunds and the Customer portal, and the webhook signing secret.
 2. In Stripe, add the webhook endpoint `https://<your site>/p/members/hooks/stripe` with the events listed in the `members` README (Stripe setup), including `charge.refunded` and `checkout.session.expired`.
-3. Turn on Stripe Tax if you collect tax, and set the currency on each offer.
-4. Pick the mail sender under Settings > Mail.
+3. Make an offer for each paid course in Members > Courses > Offers (price and currency) and sync it. Until then buyers see "Enrolment opens soon". Turn on Stripe Tax if you collect tax.
+4. Pick the mail sender under Settings > Email.
 5. Write the Terms of sale, Refund policy and Privacy pages and have a lawyer check them. The terms need the withdrawal wording for consumers.
 6. Set the EU waiver option in Members > Settings (the unticked box before a paid checkout).
 7. Add an instructor as a `person` entry for each teacher, then create your first course.
