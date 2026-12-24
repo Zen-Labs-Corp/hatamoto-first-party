@@ -433,3 +433,42 @@ func TestAgendaGridDayEmptyMessage(t *testing.T) {
 		t.Errorf("day with sessions:\n%s", out)
 	}
 }
+
+// allowedTemplateFuncs is the func set core gives a plugin template when it
+// vets it (backend/internal/render/pluginreg.go, snapshotGen): the plugin's own
+// manifest funcs as plugin_agenda_<func>, plus "t". Nothing else is defined
+// there (not dict, not fromJSON, not a theme func); the text/template builtins
+// (index, len, printf, and so on) are always available. An unknown func rejects
+// all of the plugin's templates at load, so this test parses each file with
+// exactly this set and no stubs.
+func allowedTemplateFuncs(t *testing.T) template.FuncMap {
+	t.Helper()
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Funcs []string `json:"funcs"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	fm := template.FuncMap{"t": func(...any) string { return "" }}
+	for _, f := range m.Funcs {
+		fm["plugin_agenda_"+f] = func(...any) string { return "" }
+	}
+	return fm
+}
+
+func TestTemplatesUseAllowedFuncs(t *testing.T) {
+	fm := allowedTemplateFuncs(t)
+	for _, file := range templateFiles(t) {
+		if _, err := template.New(filepath.Base(file)).Funcs(fm).ParseFiles(file); err != nil {
+			t.Errorf("%s: %v", file, err)
+		}
+	}
+	// The check itself: a core-only func is refused.
+	if _, err := template.New("x").Funcs(fm).Parse(`{{fromJSON "[]"}}`); err == nil {
+		t.Error("fromJSON was accepted")
+	}
+}
