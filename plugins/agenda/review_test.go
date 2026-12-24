@@ -57,6 +57,8 @@ func (h *reviewHost) cell(q string, args []any) string {
 	named := strings.Contains(q, "speakers_map")
 	gated := strings.Contains(q, "d.revealed_at IS NOT NULL")
 	switch {
+	case strings.Contains(q, "jsonb_object_agg(criterion, m)"):
+		return `[{"id":1,"title":"Talk one","status":"submitted","reviews":2,"means":{}}]`
 	case strings.Contains(q, "jsonb_build_object(\n  'all'"):
 		return `{"all":3,"review":2,"shortlist":1,"accepted":0,"waitlisted":0}`
 	case strings.Contains(q, "LIMIT 1001"):

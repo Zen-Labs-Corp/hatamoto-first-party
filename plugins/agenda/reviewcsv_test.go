@@ -71,13 +71,6 @@ func TestCSVAnonymousHasNoSpeakerColumns(t *testing.T) {
 func TestCSVRevealDoesNotAddSpeakerColumns(t *testing.T) {
 	h := newReviewHost(t, reviewSettings)
 	h.revealed[1] = true
-	csvHostOver := callHost
-	callHost = func(fn string, args, out any) error {
-		if fn == "db.query" && strings.Contains(args.(map[string]any)["sql"].(string), "jsonb_object_agg(criterion, m)") {
-			return fakeCell(out, `[{"id":1,"title":"T","status":"submitted","reviews":2,"means":{}}]`)
-		}
-		return csvHostOver(fn, args, out)
-	}
 	res := call(t, csvReq(editor))
 	noSeed(t, "csv", res.Body)
 	if strings.Contains(res.Body, "email") {

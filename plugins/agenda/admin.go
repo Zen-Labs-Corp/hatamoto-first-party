@@ -39,6 +39,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveScore(r), nil
 	case "POST /admin/comment":
 		return serveComment(r), nil
+	case "POST /admin/reveal":
+		return serveReveal(r), nil
 	case "GET /agenda.ics":
 		return serveAgendaICS(), nil
 	case "GET /session/{file}":
