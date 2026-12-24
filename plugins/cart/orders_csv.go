@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
-	"encoding/json"
 	"math"
 	"net/http"
 	"strings"
@@ -168,7 +167,7 @@ const maxAnswerBytes = 4<<20 - 64<<10
 // csvAnswer is a CSV download answer, or a 413 with the text tooBig when the
 // JSON-encoded body would not fit. A file is never cut short.
 func csvAnswer(filename, body, tooBig string) sdk.HTTPResponse {
-	if enc, err := json.Marshal(body); err != nil || len(enc) > maxAnswerBytes {
+	if 2+jsonEscapedLen(body) > maxAnswerBytes {
 		return failReply(http.StatusRequestEntityTooLarge, tooBig)
 	}
 	return sdk.HTTPResponse{Status: http.StatusOK, Body: body, Headers: map[string]string{
