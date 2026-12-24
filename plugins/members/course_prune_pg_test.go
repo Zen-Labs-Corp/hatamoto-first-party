@@ -74,7 +74,7 @@ func TestCoursePrunePG(t *testing.T) {
 	if err := dbJSON(`SELECT count(*) FROM course_orders WHERE member_id IS NOT NULL AND email <> ''`, &kept); err != nil || kept != 2 {
 		t.Errorf("orders of kept members %d, %v", kept, err)
 	}
-	if err := dbExec(sqlPruneOrders, timeArg(orderCutoff), 100); err != nil {
+	if err := dbExec(sqlPruneOrders, timeArg(orderCutoff), 100, timeArg(orderCutoff)); err != nil {
 		t.Fatal(err)
 	}
 	var orders int
