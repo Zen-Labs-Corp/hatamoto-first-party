@@ -45,11 +45,11 @@ func TestFlowDefaults(t *testing.T) {
 
 func TestFlowReviewSettings(t *testing.T) {
 	f := readFlowFrom(t, `{}`)
-	if f.ReviewRequests != "off" || f.ReviewAfterDays != 7 || f.NewsletterTick {
+	if f.ReviewRequests != "off" || f.ReviewAfterDays != 7 || f.NewsletterTick || f.StripeCustomer {
 		t.Errorf("defaults = %+v", f)
 	}
-	f = readFlowFrom(t, `{"review_requests":"opt_in","review_after_days":90,"newsletter_tick":true}`)
-	if f.ReviewRequests != "opt_in" || f.ReviewAfterDays != 60 || !f.NewsletterTick {
+	f = readFlowFrom(t, `{"review_requests":"opt_in","review_after_days":90,"newsletter_tick":true,"stripe_customer":true}`)
+	if f.ReviewRequests != "opt_in" || f.ReviewAfterDays != 60 || !f.NewsletterTick || !f.StripeCustomer {
 		t.Errorf("values = %+v", f)
 	}
 	if f = readFlowFrom(t, `{"review_requests":"always","review_after_days":0}`); f.ReviewRequests != "off" || f.ReviewAfterDays != 1 {

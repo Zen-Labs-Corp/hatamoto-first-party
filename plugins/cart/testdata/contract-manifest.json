@@ -17,7 +17,7 @@
     "mail.send",
     "builder.data",
     "media.read",
-    "media.private"
+    "media.private","access.read","access.identity"
   ],
   "allowed_hosts": [
     "api.stripe.com",

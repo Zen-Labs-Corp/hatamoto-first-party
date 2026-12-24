@@ -212,6 +212,7 @@ const (
 	sReviewRequests = "review_requests"
 	sReviewDays     = "review_after_days"
 	sNewsletterTick = "newsletter_tick"
+	sStripeCustomer = "stripe_customer"
 	sFeedEnabled    = "feed_enabled"
 
 	// tax_mode values.

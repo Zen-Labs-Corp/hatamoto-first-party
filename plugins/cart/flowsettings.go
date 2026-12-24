@@ -33,6 +33,7 @@ type flow struct {
 	ReviewRequests                                        string
 	ReviewAfterDays                                       int
 	NewsletterTick                                        bool
+	StripeCustomer                                        bool
 }
 
 var (
@@ -140,6 +141,7 @@ func readFlow() (flow, error) {
 		f.ReviewRequests = "opt_in"
 	}
 	f.NewsletterTick = flag(sNewsletterTick, false)
+	f.StripeCustomer = flag(sStripeCustomer, false)
 	f.ReturnAddress = capRunes(plainText(str(sReturnAddress), false), 300)
 	f.FeedEnabled = flag(sFeedEnabled, true)
 	return f, nil
