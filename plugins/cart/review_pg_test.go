@@ -174,3 +174,22 @@ func TestPGRetentionDeletesReviewRows(t *testing.T) {
 		t.Errorf("review rows after retention = %d", n)
 	}
 }
+
+// Every run queues the next batch: orders that already have a row are skipped.
+func TestPGQueueReviewsReachesPastTheFirstBatch(t *testing.T) {
+	e, _ := reviewHost(t, `{"review_requests":"opt_in"}`)
+	total := reviewBatch + 5
+	seed(t, e, `UPDATE stock SET on_hand = $1`, total)
+	for i := 0; i < total; i++ {
+		reviewOrder(t, e, "shipped", 30*day, true)
+	}
+	f := flow{ReviewAfterDays: 7, GraceDays: 7}
+	for run, want := range []int64{reviewBatch, int64(total)} {
+		if err := queueReviews(f); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, e, `SELECT count(*) FROM review_requests`); n != want {
+			t.Fatalf("run %d: %d rows, want %d", run+1, n, want)
+		}
+	}
+}

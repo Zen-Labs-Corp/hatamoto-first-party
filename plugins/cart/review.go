@@ -16,13 +16,15 @@ const (
 	// sqlQueueReviews adds the row of each shipped or collected order that gave
 	// the review consent. $1 now, $2 review_after_days, $3 withdrawal_grace_days.
 	// The mail is due review_after_days after shipped_at plus the grace days, or
-	// after collected_at.
+	// after collected_at. Orders that have a row are skipped, so every run
+	// reaches the next batch. $4 the batch size.
 	sqlQueueReviews = `INSERT INTO review_requests (order_id, due_at, created_at)
 SELECT id, COALESCE(collected_at, shipped_at + make_interval(days => $3::int)) + make_interval(days => $2::int), $1::timestamptz
 FROM orders
 WHERE review_consent_at IS NOT NULL AND anonymised_at IS NULL AND status IN ('shipped', 'collected')
   AND COALESCE(collected_at, shipped_at) IS NOT NULL
-ORDER BY id LIMIT 50
+  AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.order_id = orders.id)
+ORDER BY id LIMIT $4::int
 ON CONFLICT (order_id) DO NOTHING`
 
 	// sqlClaimReview marks one due row sent and stores the hash of its
@@ -66,7 +68,7 @@ type reviewLink struct{ Name, URL string }
 
 // queueReviews adds the review requests that are not queued yet.
 func queueReviews(f flow) error {
-	return dbExec(sqlQueueReviews, stamp(now()), f.ReviewAfterDays, f.GraceDays)
+	return dbExec(sqlQueueReviews, stamp(now()), f.ReviewAfterDays, f.GraceDays, reviewBatch)
 }
 
 // reviewDoc is the review request mail: one link per product and the
