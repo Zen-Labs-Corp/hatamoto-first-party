@@ -37,7 +37,10 @@
               "google_url": "loop.item.attributes.google_url",
               "outlook_url": "loop.item.attributes.outlook_url",
               "yahoo_url": "loop.item.attributes.yahoo_url",
-              "map_url": "loop.item.attributes.map_url"
+              "map_url": "loop.item.attributes.map_url",
+              "availability_label": "loop.item.attributes.availability_label",
+              "lineup": "loop.item.attributes.lineup",
+              "previous_when": "loop.item.attributes.previous_when"
             }
           },
           {

@@ -151,7 +151,7 @@ func TestPartialRules(t *testing.T) {
 	if regexp.MustCompile(`(?i)\son[a-z]+=`).MatchString(src) {
 		t.Error("contains an event handler attribute")
 	}
-	opens := strings.Count(src, "{{if ") + strings.Count(src, "{{with ")
+	opens := strings.Count(src, "{{if ") + strings.Count(src, "{{with ") + strings.Count(src, "{{range ")
 	if ends := strings.Count(src, "{{end}}"); opens != ends {
 		t.Errorf("%d openers, %d {{end}}", opens, ends)
 	}
@@ -176,6 +176,16 @@ func TestPartialRules(t *testing.T) {
 	plain := run(map[string]any{"start_at": "2027-02-14T19:00"})
 	if strings.Contains(plain, "hm-ec-status") || strings.Contains(plain, "Get tickets") || !strings.Contains(plain, `href="/x/google"`) {
 		t.Errorf("plain = %s", plain)
+	}
+	chips := run(map[string]any{"event_status": "rescheduled", "ticket_availability": "few_left", "lineup": []any{"A", "B"}, "ticket_url": "https://example.org/t"})
+	for _, want := range []string{`hm-ec-chip hm-ec-chip--rescheduled">Rescheduled`, `hm-ec-chip hm-ec-chip--few-left">Few left`, "<dd>A · B</dd>", `href="https://example.org/t"`} {
+		if !strings.Contains(chips, want) {
+			t.Errorf("chips lack %q: %s", want, chips)
+		}
+	}
+	soldOut := run(map[string]any{"ticket_availability": "sold_out", "ticket_url": "https://example.org/t"})
+	if !strings.Contains(soldOut, `hm-ec-chip--sold-out">Sold out`) || strings.Contains(soldOut, "Get tickets") {
+		t.Errorf("sold out = %s", soldOut)
 	}
 	full := run(map[string]any{"event_status": "cancelled", "venue_name": "Hall", "venue_address": "1 High St", "price": "Free", "ticket_url": "https://example.org/t"})
 	for _, want := range []string{"Cancelled", "Hall, 1 High St", "Free", `href="https://example.org/t"`} {
