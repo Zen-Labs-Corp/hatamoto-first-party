@@ -1,0 +1,154 @@
+[
+  {
+    "id": "1030000001",
+    "url": "https://www.bandsintown.com/e/1030000001?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api&utm_source=public_api",
+    "datetime": "2027-02-06T19:00:00",
+    "on_sale_datetime": "2027-01-05T10:00:00",
+    "title": "",
+    "description": "",
+    "festival_start_date": "",
+    "festival_end_date": "",
+    "venue": {
+      "name": "Chapel Hall",
+      "latitude": "0.0",
+      "longitude": "0.0",
+      "city": "Leeds",
+      "region": "West Yorkshire",
+      "country": "United Kingdom",
+      "street_address": "1 Mill Street",
+      "postal_code": "LS6 1AA"
+    },
+    "lineup": [
+      "Pale Harbour Club",
+      "Tin Moth"
+    ],
+    "offers": [
+      {
+        "type": "Tickets",
+        "url": "https://www.bandsintown.com/t/1030000001?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api",
+        "status": "available"
+      }
+    ]
+  },
+  {
+    "id": "1030000002",
+    "url": "https://www.bandsintown.com/e/1030000002?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api&utm_source=public_api",
+    "datetime": "2027-02-07T19:30:00",
+    "on_sale_datetime": "2027-01-05T10:00:00",
+    "title": "",
+    "description": "",
+    "festival_start_date": "",
+    "festival_end_date": "",
+    "venue": {
+      "name": "Riverside Rooms",
+      "latitude": "0.0",
+      "longitude": "0.0",
+      "city": "Glasgow",
+      "region": "Scotland",
+      "country": "United Kingdom",
+      "street_address": "",
+      "postal_code": ""
+    },
+    "lineup": [
+      "Pale Harbour Club"
+    ],
+    "offers": [
+      {
+        "type": "Tickets",
+        "url": "https://www.bandsintown.com/t/1030000002?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api",
+        "status": "sold out"
+      }
+    ]
+  },
+  {
+    "id": "1030000003",
+    "url": "https://www.bandsintown.com/e/1030000003?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api&utm_source=public_api",
+    "datetime": "2027-02-09T20:00:00",
+    "on_sale_datetime": "",
+    "title": "Mill Street show",
+    "description": "",
+    "festival_start_date": "",
+    "festival_end_date": "",
+    "venue": {
+      "name": "Mill Street Hall",
+      "latitude": "0.0",
+      "longitude": "0.0",
+      "city": "Manchester",
+      "region": "",
+      "country": "United Kingdom",
+      "street_address": "",
+      "postal_code": ""
+    },
+    "lineup": [
+      "Pale Harbour Club",
+      "Tin Moth"
+    ],
+    "offers": [
+      {
+        "type": "Tickets",
+        "url": "https://www.bandsintown.com/t/1030000003?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api",
+        "status": "available"
+      }
+    ]
+  },
+  {
+    "id": "1030000004",
+    "url": "https://www.bandsintown.com/e/1030000004?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api&utm_source=public_api",
+    "datetime": "2027-03-14T20:00:00",
+    "on_sale_datetime": "2027-02-20T10:00:00",
+    "title": "",
+    "description": "",
+    "festival_start_date": "",
+    "festival_end_date": "",
+    "venue": {
+      "name": "Kanalhaus",
+      "latitude": "0.0",
+      "longitude": "0.0",
+      "city": "Berlin",
+      "region": "",
+      "country": "Germany",
+      "street_address": "Kanalweg 4",
+      "postal_code": "10115"
+    },
+    "lineup": [
+      "Pale Harbour Club"
+    ],
+    "offers": [
+      {
+        "type": "Tickets",
+        "url": "https://www.bandsintown.com/t/1030000004?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api",
+        "status": "available"
+      }
+    ]
+  },
+  {
+    "id": "1030000005",
+    "url": "https://www.bandsintown.com/e/1030000005?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api&utm_source=public_api",
+    "datetime": "2027-03-15T20:00:00",
+    "on_sale_datetime": "",
+    "title": "",
+    "description": "",
+    "festival_start_date": "",
+    "festival_end_date": "",
+    "venue": {
+      "name": "Hafenbuehne",
+      "latitude": "0.0",
+      "longitude": "0.0",
+      "city": "Hamburg",
+      "region": "",
+      "country": "Germany",
+      "street_address": "",
+      "postal_code": ""
+    },
+    "lineup": [
+      "Pale Harbour Club"
+    ],
+    "offers": [
+      {
+        "type": "Tickets",
+        "url": "https://www.bandsintown.com/t/1030000005?app_id=FIXTURE-KEY-123&came_from=267&utm_medium=api",
+        "status": "available"
+      }
+    ]
+  }
+]
