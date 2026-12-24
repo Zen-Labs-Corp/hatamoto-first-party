@@ -26,7 +26,7 @@ type galleryInput struct {
 	CoverMediaID string   `json:"cover_media_id"` // "" or a file of the sets
 	Access       string   `json:"access"`         // password|email|both|link
 	Password     string   `json:"password"`
-	Downloads    string   `json:"downloads"` // all|none
+	Downloads    string   `json:"downloads"` // all|favourites|none
 	PIN          string   `json:"pin"`
 	PickLimit    int      `json:"pick_limit"` // 0 to 10000
 	ClosesOn     string   `json:"closes_on"`  // YYYY-MM-DD or "" (never)
@@ -79,11 +79,11 @@ func (in *galleryInput) validate(create bool) string {
 		return "A password is required for this door."
 	case in.Password != "" && !validPassword(in.Password):
 		return "The password is 6 to 128 characters without control characters."
-	case in.Downloads != "all" && in.Downloads != "none":
-		return "Downloads must be all or none."
+	case in.Downloads != "all" && in.Downloads != "favourites" && in.Downloads != "none":
+		return "Downloads must be all, favourites or none."
 	case in.PIN != "" && !validPIN(in.PIN):
 		return "The PIN is exactly 4 digits."
-	case in.PIN != "" && in.Downloads != "all":
+	case in.PIN != "" && in.Downloads == "none":
 		return "A PIN protects downloads, so downloads must be on."
 	case in.PickLimit < 0 || in.PickLimit > 10000:
 		return "The pick limit is 0 to 10000."
@@ -226,7 +226,7 @@ const pinRequiredMsg = "Set a 4-digit PIN or turn downloads off. Your setting as
 // pinMissing reports whether default_pin_full is on, downloads are on and the
 // gallery would have no PIN: none typed and none stored (hasPIN).
 func pinMissing(in *galleryInput, hasPIN bool) bool {
-	return in.Downloads == "all" && in.PIN == "" && !hasPIN && loadSettings().DefaultPinFull
+	return in.Downloads != "none" && in.PIN == "" && !hasPIN && loadSettings().DefaultPinFull
 }
 
 // serveGalleryCreate answers POST /admin/galleries: validate, check the

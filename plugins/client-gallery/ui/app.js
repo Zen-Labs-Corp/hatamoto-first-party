@@ -337,7 +337,7 @@ function body() {
 // pinMissing is true when the default asks for a PIN, downloads are on and no PIN is typed or stored.
 function pinMissing() {
   const pin = $("#f-pin");
-  return state.defaults.pin_full === true && $("#f-downloads").value === "all" && pin.value === "" && !state.hasPin;
+  return state.defaults.pin_full === true && $("#f-downloads").value !== "none" && pin.value === "" && !state.hasPin;
 }
 
 // previewAddress is the gallery path with the owner preview token. The admin
@@ -379,7 +379,7 @@ function drawEdit(g) {
   for (const [v, t] of ACCESS) access.append(el("option", { value: v, textContent: t }));
   access.value = g.access;
   const downloads = el("select", { id: "f-downloads" });
-  downloads.append(el("option", { value: "all", textContent: "All" }), el("option", { value: "none", textContent: "None" }));
+  downloads.append(el("option", { value: "none", textContent: "None" }), el("option", { value: "favourites", textContent: "Favourites only" }), el("option", { value: "all", textContent: "All" }));
   downloads.value = g.downloads;
   const months = monthsSelect();
   const closes = el("input", { id: "f-closes", type: "date", value: g.closes_on || "" });

@@ -45,7 +45,7 @@ FROM jsonb_to_recordset($2::jsonb) AS s(folder text, folder_key text, set_key te
 // (null = keep), $10 pick_limit, $11 closes_on (” = never), $12 cover_media_id
 // (” = none), $13 message, $14 sets as JSON text. Door link or email clears
 // the password hash; a cleared or new password bumps password_version;
-// downloads none clears the PIN hash.
+// downloads none clears the PIN hash (all and favourites keep it).
 const sqlGalleryUpdate = `WITH u AS (
   UPDATE cg_galleries SET title = $2, client_name = $3, client_email = $4, gallery_date = NULLIF($5, '')::date,
     access = $6,
