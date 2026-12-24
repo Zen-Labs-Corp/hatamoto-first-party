@@ -51,8 +51,13 @@ func TestRunStepFailsNotReady(t *testing.T) {
 }
 
 func TestDeclaredRoutesAnswer404(t *testing.T) {
-	res, err := serve(sdk.HTTPRequest{Method: "GET", Path: "/agenda.ics"})
-	if err != nil || res.Status != 404 {
-		t.Errorf("serve = %+v, %v; want status 404", res, err)
+	for _, r := range []sdk.HTTPRequest{
+		{Method: "GET", Path: "/mine.ics"},
+		{Method: "POST", Path: "/mine"},
+	} {
+		res, err := serve(r)
+		if err != nil || res.Status != 404 {
+			t.Errorf("%s %s = %+v, %v; want status 404", r.Method, r.Path, res, err)
+		}
 	}
 }
