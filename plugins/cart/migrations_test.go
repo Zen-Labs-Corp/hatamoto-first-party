@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 16 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" || files[13] != "migrations/014_reports.sql" || files[14] != "migrations/015_feed_copy.sql" || files[15] != "migrations/016_events.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql, 013_reminders.sql, 014_reports.sql, 015_feed_copy.sql and 016_events.sql", files)
+	if len(files) != 17 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" || files[12] != "migrations/013_reminders.sql" || files[13] != "migrations/014_reports.sql" || files[14] != "migrations/015_feed_copy.sql" || files[15] != "migrations/016_events.sql" || files[16] != "migrations/017_accounts.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql, 012_gift_cards.sql, 013_reminders.sql, 014_reports.sql, 015_feed_copy.sql, 016_events.sql and 017_accounts.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -108,6 +108,18 @@ func TestCatalogueTables(t *testing.T) {
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("migration lacks %q", want)
+		}
+	}
+}
+
+func TestAccountsMigration(t *testing.T) {
+	raw, err := os.ReadFile("migrations/017_accounts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ADD COLUMN subject", "CREATE TABLE stripe_customers", "PRIMARY KEY (subject, live)"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("017_accounts.sql lacks %q", want)
 		}
 	}
 }
