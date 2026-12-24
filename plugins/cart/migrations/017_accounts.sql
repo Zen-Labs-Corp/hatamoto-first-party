@@ -3,7 +3,7 @@
 -- customer per member and Stripe mode. subject is a per-plugin pseudonym from core access.visitor.
 ALTER TABLE orders ADD COLUMN subject text NOT NULL DEFAULT '' CHECK (char_length(subject) <= 256);
 CREATE INDEX orders_subject ON orders (subject) WHERE subject <> '';
-CREATE INDEX orders_email_lower ON orders (lower(email)) WHERE email <> '';
+-- lower(email) is indexed since 009_orders_v2.sql.
 CREATE INDEX orders_checkout_email_lower ON orders (lower(checkout_email)) WHERE checkout_email <> '';
 CREATE TABLE stripe_customers (
   subject text NOT NULL CHECK (char_length(subject) BETWEEN 1 AND 256),
