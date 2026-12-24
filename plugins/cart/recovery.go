@@ -65,6 +65,12 @@ func recoverMail(over func() bool) {
 		logLine("cart reminder queue failed: " + hostCode(err))
 	}
 	sendReminders(f, &b, over)
+	if f.ReviewRequests == "opt_in" {
+		if err := queueReviews(f); err != nil {
+			logLine("cart review queue failed: " + hostCode(err))
+		}
+		sendReviews(f, &b, over)
+	}
 	sendBack(f, &b, over)
 	sendConfirms(f, &b, over)
 }

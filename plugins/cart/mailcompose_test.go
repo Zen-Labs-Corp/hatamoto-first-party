@@ -157,8 +157,8 @@ func TestShopLabel(t *testing.T) {
 }
 
 func TestMailInfos(t *testing.T) {
-	if len(mailInfos) != 21 {
-		t.Fatalf("%d emails, want 21", len(mailInfos))
+	if len(mailInfos) != 22 {
+		t.Fatalf("%d emails, want 22", len(mailInfos))
 	}
 	if i, ok := mailInfoOf(mailOwnerLowStock); !ok || i.To != "owner" {
 		t.Errorf("owner_low_stock = %v %v", i, ok)

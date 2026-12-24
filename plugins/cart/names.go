@@ -278,6 +278,9 @@ const (
 	mailCheckoutReminder   = "checkout_reminder"
 	mailStockAlertConfirm  = "stock_alert_confirm"
 	mailStockAlertBack     = "stock_alert_back"
+	mailReviewRequest      = "review_request"
+
+	reviewTokenDays = 60 // life of a review token, from the send
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.

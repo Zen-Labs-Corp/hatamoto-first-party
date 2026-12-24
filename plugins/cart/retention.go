@@ -13,7 +13,7 @@ const (
 // discount use (the use row stays: it keeps counting), the recipient address
 // and the message of the gift cards the orders sold (the card rows and their
 // moves stay: they are the ledger), and it deletes (not anonymises) the
-// checkout reminder of each order's cart; lines, amounts, dates, the countries and
+// checkout reminder of each order's cart and its review request and tokens; lines, amounts, dates, the countries and
 // the payment intent stay for the books. $2 is the stamp. Rows already anonymised are never due, so a second run
 // changes nothing.
 const anonymiseSQL = `, w AS (
@@ -28,6 +28,10 @@ const anonymiseSQL = `, w AS (
   UPDATE discount_uses SET email_hash = NULL FROM due WHERE discount_uses.order_id = due.id AND discount_uses.email_hash IS NOT NULL RETURNING 1
 ), rm AS (
   DELETE FROM reminders WHERE cart_id IN (SELECT cart_id FROM orders WHERE id IN (SELECT id FROM due) AND cart_id <> '') RETURNING 1
+), rv AS (
+  DELETE FROM review_requests WHERE order_id IN (SELECT id FROM due) RETURNING 1
+), rt AS (
+  DELETE FROM review_tokens WHERE order_id IN (SELECT id FROM due) RETURNING 1
 ), u AS (
   UPDATE orders SET email = '', checkout_email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
     ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '', tags = '[]'::jsonb,
