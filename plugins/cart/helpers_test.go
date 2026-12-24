@@ -80,7 +80,8 @@ func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
 	resetMembersCache()
-	t.Cleanup(func() { callHost = orig; resetMembersCache() })
+	resetViewCache()
+	t.Cleanup(func() { callHost = orig; resetMembersCache(); resetViewCache() })
 	callHost = func(fn string, args, out any) error {
 		if h.serial {
 			h.mu.Lock()
