@@ -39,7 +39,7 @@ Page templates can show a session's details and a speaker's sessions with partia
 - `{{template "plugin/agenda/session_meta" (dict "entry" .EntityID)}}` on a session page.
 - `{{template "plugin/agenda/speaker_sessions" (dict "entry" .EntityID)}}` on a speaker page.
 
-The funcs behind them are `plugin_agenda_session_when`, `plugin_agenda_session_speakers`, `plugin_agenda_speaker_sessions` and `plugin_agenda_session_info`. Theme bands get the builder source `sessions` (params `day`, `track` and `limit`, at most 48 items). Each item has the session's title and link and the attrs `when`, `day`, `start`, `end`, `room`, `track`, `format` and `speakers`.
+The funcs behind them are `plugin_agenda_session_when`, `plugin_agenda_session_speakers`, `plugin_agenda_session_info`, `plugin_agenda_session_ics`, `plugin_agenda_speaker_sessions` and `plugin_agenda_speaker_session_url`; each answers plain text. Theme bands get the builder source `sessions` (params `day`, `track` and `limit`, at most 48 items). Each item has the session's title and link and the attrs `when`, `day`, `start`, `end`, `room`, `track`, `format` and `speakers`.
 
 ## Calendar files
 

@@ -14,7 +14,9 @@
     "session_when",
     "session_speakers",
     "speaker_sessions",
-    "session_info"
+    "session_info",
+    "session_ics",
+    "speaker_session_url"
   ],
   "limits": {
     "memory_pages": 256,
@@ -26,6 +28,8 @@
       "func_session_speakers": 250,
       "func_speaker_sessions": 250,
       "func_session_info": 250,
+      "func_session_ics": 250,
+      "func_speaker_session_url": 250,
       "render.page": 500,
       "jsonld.enrich": 500,
       "entity.published": 5000,

@@ -12,28 +12,35 @@ import (
 	"text/template/parse"
 )
 
-// templateFuncs stubs the template funcs only the host defines.
+// templateFuncs stubs the funcs the host defines. Plugin templates may call
+// only the plugin's own funcs, "t" and the template builtins (see
+// TestTemplatesUseAllowedFuncs), so a stub for a core func is not wanted here.
 var templateFuncs = template.FuncMap{
-	"dict": func(kv ...any) map[string]any {
-		m := map[string]any{}
-		for i := 0; i+1 < len(kv); i += 2 {
-			m[fmt.Sprint(kv[i])] = kv[i+1]
-		}
-		return m
-	},
-	"fromJSON": func(s string) any {
-		var v any
-		_ = json.Unmarshal([]byte(s), &v)
-		return v
-	},
 	"plugin_agenda_session_when":     func(id string) string { return sampleFunc["when"] },
 	"plugin_agenda_session_info":     func(id string) string { return sampleFunc["info"] },
 	"plugin_agenda_session_speakers": func(id string) string { return sampleFunc["speakers"] },
-	"plugin_agenda_speaker_sessions": func(id string) string { return sampleFunc["sessions"] },
+	"plugin_agenda_session_ics":      func(id string) string { return sampleFunc["ics"] },
+	"plugin_agenda_speaker_sessions": func(id string, n int) string { return sampleItem("sessions", n) },
+	"plugin_agenda_speaker_session_url": func(id string, n int) string {
+		return sampleItem("urls", n)
+	},
 }
 
-// sampleFunc is what the stubbed plugin funcs answer.
+// sampleFunc is what the stubbed plugin funcs answer; "sessions" and "urls"
+// hold one entry per line.
 var sampleFunc = map[string]string{}
+
+// sampleItem is the n-th line of sampleFunc[key], "" past the last.
+func sampleItem(key string, n int) string {
+	if sampleFunc[key] == "" {
+		return ""
+	}
+	lines := strings.Split(sampleFunc[key], "\n")
+	if n >= len(lines) {
+		return ""
+	}
+	return lines[n]
+}
 
 func templateFiles(t *testing.T) []string {
 	t.Helper()
@@ -359,16 +366,21 @@ func renderPartial(t *testing.T, name string, funcs map[string]string) string {
 func TestSessionMetaRender(t *testing.T) {
 	out := renderPartial(t, "session_meta", map[string]string{
 		"when":     "Thu 4 June, 10:30-11:00",
-		"info":     `{"room":"Studio","track":"Web","format":"talk","ics":"/p/agenda/session/talk.ics"}`,
-		"speakers": `[{"name":"Ann","url":"/speakers/ann"},{"name":"Bo","url":""}]`,
+		"info":     "Studio · Web",
+		"speakers": "Ann, Bo",
+		"ics":      "/p/agenda/session/talk.ics",
 	})
-	for _, want := range []string{"Thu 4 June, 10:30-11:00", "Studio", "Web", `<a href="/speakers/ann">Ann</a>`, ", Bo", `href="/p/agenda/session/talk.ics"`} {
+	for _, want := range []string{"Thu 4 June, 10:30-11:00 · Studio · Web · Ann, Bo", `href="/p/agenda/session/talk.ics"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %s", want, out)
 		}
 	}
 	if strings.Contains(strings.ToLower(out), "star") || strings.Contains(out, "ZgotmplZ") {
 		t.Errorf("unexpected content: %s", out)
+	}
+	only := renderPartial(t, "session_meta", map[string]string{"when": "Thu 4 June, 10:30-11:00"})
+	if !strings.Contains(only, "<p>Thu 4 June, 10:30-11:00</p>") || strings.Contains(only, "calendar") {
+		t.Errorf("a session with only a time: %s", only)
 	}
 	if out := renderPartial(t, "session_meta", nil); strings.Contains(out, "<p>") {
 		t.Errorf("an unscheduled session printed details: %s", out)
@@ -377,12 +389,18 @@ func TestSessionMetaRender(t *testing.T) {
 
 func TestSpeakerSessionsRender(t *testing.T) {
 	out := renderPartial(t, "speaker_sessions", map[string]string{
-		"sessions": `[{"title":"Talk","url":"/s/talk","when":"Thu 4 June, 10:30-11:00","room":"Main"}]`,
+		"sessions": "Talk, Thu 4 June, 10:30-11:00, Main\nWorkshop, Fri 5 June, 09:00-10:00",
+		"urls":     "/s/talk\n/s/workshop",
 	})
-	if !strings.Contains(out, `<a href="/s/talk">Talk</a>, Thu 4 June, 10:30-11:00, Main`) {
-		t.Errorf("output: %s", out)
+	for _, want := range []string{`<li><a href="/s/talk">Talk, Thu 4 June, 10:30-11:00, Main</a></li>`, `<li><a href="/s/workshop">Workshop, Fri 5 June, 09:00-10:00</a></li>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
 	}
-	if out := renderPartial(t, "speaker_sessions", map[string]string{"sessions": "[]"}); strings.Contains(out, "<section") {
+	if n := strings.Count(out, "<li>"); n != 2 {
+		t.Errorf("%d items, want 2: %s", n, out)
+	}
+	if out := renderPartial(t, "speaker_sessions", nil); strings.Contains(out, "<section") {
 		t.Errorf("empty list printed a section: %s", out)
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
-	"strings"
+	"strconv"
 	"testing"
 )
 
@@ -31,6 +31,10 @@ func funcHost(t *testing.T, cell string, dbErr error) *int {
 	return &queries
 }
 
+func idArgN(id string, n int) []jsontext.Value {
+	return append(idArg(id), jsontext.Value(strconv.Itoa(n)))
+}
+
 func idArg(id string) []jsontext.Value {
 	b, _ := json.Marshal(id)
 	return []jsontext.Value{b}
@@ -55,37 +59,61 @@ func TestSessionWhenFunc(t *testing.T) {
 func TestSessionSpeakersFunc(t *testing.T) {
 	funcHost(t, oneSession, nil)
 	got, err := sessionSpeakersFunc(idArg(testID))
-	if err != nil || got != `[{"name":"Ann","url":"/sp/ann"},{"name":"Bo","url":""}]` {
+	if err != nil || got != "Ann, Bo" {
 		t.Errorf("got %q, %v", got, err)
 	}
 	funcHost(t, `[]`, nil)
-	if got, _ := sessionSpeakersFunc(idArg(testID)); got != "[]" {
+	if got, _ := sessionSpeakersFunc(idArg(testID)); got != "" {
 		t.Errorf("not found: %q", got)
 	}
 }
 
 func TestSpeakerSessionsFunc(t *testing.T) {
 	n := funcHost(t, oneSession, nil)
-	got, err := speakerSessionsFunc(idArg(testID))
-	want := `[{"title":"Talk","url":"/s/talk","when":"Thu 4 June, 10:30-11:00","room":"studio"}]`
-	if err != nil || got != want || *n != 1 {
+	got, err := speakerSessionsFunc(idArgN(testID, 0))
+	if err != nil || got != "Talk, Thu 4 June, 10:30-11:00, studio" || *n != 1 {
 		t.Errorf("got %q, %v, queries %d", got, err, *n)
+	}
+	url, err := speakerSessionURLFunc(idArgN(testID, 0))
+	if err != nil || url != "/s/talk" {
+		t.Errorf("url %q, %v", url, err)
+	}
+	for _, f := range []func([]jsontext.Value) (string, error){speakerSessionsFunc, speakerSessionURLFunc} {
+		if got, err := f(idArgN(testID, 1)); got != "" || err != nil {
+			t.Errorf("past the last: %q, %v", got, err)
+		}
 	}
 }
 
 func TestSessionInfoFunc(t *testing.T) {
 	funcHost(t, oneSession, nil)
 	got, err := sessionInfoFunc(idArg(testID))
-	want := `{"format":"talk","ics":"/p/agenda/session/talk.ics","room":"Studio","track":"web"}`
-	if err != nil || got != want {
+	if err != nil || got != "Studio · web" {
 		t.Errorf("got %q, %v", got, err)
+	}
+	ics, err := sessionICSFunc(idArg(testID))
+	if err != nil || ics != "/p/agenda/session/talk.ics" {
+		t.Errorf("ics %q, %v", ics, err)
 	}
 }
 
 func TestFuncsBadArgument(t *testing.T) {
 	callHost = func(fn string, _, _ any) error { t.Errorf("host called: %s", fn); return nil }
 	bad := [][]jsontext.Value{nil, idArg("x"), idArg("1' OR 1=1"), {jsontext.Value(`5`)}, {jsontext.Value(`"a"`), jsontext.Value(`"b"`)}}
-	for _, f := range []func([]jsontext.Value) (string, error){sessionWhenFunc, sessionSpeakersFunc, speakerSessionsFunc, sessionInfoFunc} {
+	for _, f := range []func([]jsontext.Value) (string, error){sessionWhenFunc, sessionSpeakersFunc, sessionInfoFunc, sessionICSFunc} {
+		for _, a := range bad {
+			if got, err := f(a); got != "" || err != nil {
+				t.Errorf("args %s: %q, %v", a, got, err)
+			}
+		}
+	}
+}
+
+func TestIndexFuncsBadArgument(t *testing.T) {
+	callHost = func(fn string, _, _ any) error { t.Errorf("host called: %s", fn); return nil }
+	bad := [][]jsontext.Value{nil, idArg(testID), idArgN("x", 0), idArgN(testID, -1), idArgN(testID, speakerSessionsLimit),
+		{jsontext.Value(`"` + testID + `"`), jsontext.Value(`"0"`)}}
+	for _, f := range []func([]jsontext.Value) (string, error){speakerSessionsFunc, speakerSessionURLFunc} {
 		for _, a := range bad {
 			if got, err := f(a); got != "" || err != nil {
 				t.Errorf("args %s: %q, %v", a, got, err)
@@ -96,17 +124,22 @@ func TestFuncsBadArgument(t *testing.T) {
 
 func TestFuncsHostError(t *testing.T) {
 	funcHost(t, "", errors.New("secret host text"))
-	for _, f := range []func([]jsontext.Value) (string, error){sessionWhenFunc, sessionSpeakersFunc, speakerSessionsFunc, sessionInfoFunc} {
+	for _, f := range []func([]jsontext.Value) (string, error){sessionWhenFunc, sessionSpeakersFunc, sessionInfoFunc, sessionICSFunc} {
 		if got, err := f(idArg(testID)); got != "" || err == nil {
+			t.Errorf("got %q, %v; want empty and an error", got, err)
+		}
+	}
+	for _, f := range []func([]jsontext.Value) (string, error){speakerSessionsFunc, speakerSessionURLFunc} {
+		if got, err := f(idArgN(testID, 0)); got != "" || err == nil {
 			t.Errorf("got %q, %v; want empty and an error", got, err)
 		}
 	}
 }
 
-func TestSpeakerJSONOnlyNameURL(t *testing.T) {
+func TestSpeakerTextOnlyNames(t *testing.T) {
 	funcHost(t, `[{"entry_id":"`+testID+`","slug":"talk","day":"2026-06-04","start_min":630,"end_min":660,"speakers":[{"name":"Ann","url":"/a","email":"ann@example.org"}]}]`, nil)
 	got, _ := sessionSpeakersFunc(idArg(testID))
-	if strings.Contains(got, "email") || strings.Contains(got, "@") {
-		t.Errorf("speaker JSON leaks a field: %s", got)
+	if got != "Ann" {
+		t.Errorf("speaker text = %q", got)
 	}
 }
