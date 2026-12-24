@@ -3,6 +3,14 @@ package main
 // Every string the cart consumes from the contract (CONTRACT.md) lives here,
 // so a rename is one edit.
 const (
+	// The events the cart emits, and how many of them one call drains: after
+	// a route statement, and in the maintain cron (the host takes 16 per call).
+	evPurchase  = "cart.purchase"
+	evShipped   = "cart.shipped"
+	evRefunded  = "cart.refunded"
+	drainInline = 8
+	drainCron   = 16
+
 	pluginName     = "cart"
 	pathCart       = "/cart"
 	pathCheckout   = "/checkout"

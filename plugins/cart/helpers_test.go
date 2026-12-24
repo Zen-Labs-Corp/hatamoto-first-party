@@ -59,6 +59,10 @@ type fakeHost struct {
 	variantCalls []call
 	mails        []map[string]any // the arguments of each mail.send call
 	logs         []string         // the message of each log call
+	// emits records each events.emit call; emitErr, when set, answers it
+	// with the returned error instead of {"stored":true}.
+	emits   []sdk.EventEmitArgs
+	emitErr func(sdk.EventEmitArgs) error
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -117,6 +121,15 @@ func newFakeHost(t *testing.T) *fakeHost {
 				return err
 			}
 			return jsonInto(cell, out)
+		case sdk.FnEventsEmit:
+			e, _ := args.(sdk.EventEmitArgs)
+			if h.emitErr != nil {
+				if err := h.emitErr(e); err != nil {
+					return err
+				}
+			}
+			h.emits = append(h.emits, e)
+			return jsonInto(`{"stored":true}`, out)
 		case sdk.FnMailSend:
 			h.mails = append(h.mails, a)
 			return nil
