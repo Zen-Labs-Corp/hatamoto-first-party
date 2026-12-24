@@ -40,6 +40,12 @@ Everyone else sees the teaser (the part before the cut) and, below it, the gate 
 
 The teaser page is cached for up to 60 seconds, so a reader who pays while a post is open may need to reload it once to see the full text.
 
+### Courses
+
+When the site has a published `course` entry, the plugin switches its course features on (the **Courses** setting, below). A course holds `lesson` entries as its children, served at `/courses/<course>/<lesson>`. A lesson is locked by choosing **Students of this lesson's course** in **Who can read this** (or **Students of <course>** on any page): only a member enrolled in that course reads it, and a free preview lesson stays open to everyone. Others see the teaser and a gate that names the course with its number of lessons and free previews, and a sign-in link. A lesson that is not locked is open, so lock every lesson that is not a preview. After updating a site that already has courses, open Members once so the plugin learns about them.
+
+In **Members > Courses** (owner and editor) the owner sees each course with its lessons, can close or open it, and under **Students** can search, enrol an existing member by email with an optional end date, and revoke an enrolment. A site without courses sees no change and no Courses tab.
+
 ## Paid subscriptions
 
 The owner manages tiers in the **Tiers** tab (owner only): a name, a slug that cannot change after it is created, benefits (one per line), a currency, a monthly and an annual price, trial days, and an optional founding seat cap. Saving a tier creates or updates its Stripe product and prices; a price is never changed in place, so a new amount gets a new Stripe price and existing subscribers keep the one they bought. A tier that did not finish syncing shows "not synced" with a Sync button. Archiving a tier hides it from new buyers; its members keep what they have.
@@ -72,6 +78,7 @@ Without a key, `/subscribe` still lists the plans, and checkout and billing say 
 - **Send a welcome email** and **Welcome email subject**: see Newsletter.
 - **Stripe restricted key** and **Stripe webhook secret**: see Stripe setup. Both are write-only.
 - **Days of access after a failed payment**: 0 to 30, default 7.
+- **Courses**: Auto (default) turns course features on once the site has a published course. On or Off overrides it.
 - **Newsletter provider** and the keys, regions and domains of each provider, **Count opens and clicks** (`track_opens`) and **Newsletter footer text**: see Newsletter. Keys are write-only and visible to the owner only; the Emails tab never shows them.
 
 The From address of every mail is the site's own mail identity; a plugin cannot set it.
@@ -94,6 +101,8 @@ Every row belongs to one member and is deleted with the member, except the reque
 
 - **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary tier and end date. For a paying member also the plan: tier, status, interval, the end of the current period, whether it ends then, the Stripe customer and subscription ids and the time of the last Stripe event applied. Members with no activity for `retention_months` months (default 24) are deleted when they are no longer readers. That covers members who unsubscribed as imported or lapsed, and members who are still active but unsubscribed by the link in an email or whose paid plan ended, when they are also on no email list. Activity is a sign-in by email link, or a signed-in visit to the site (a visit renews the session about once an hour); a reader who keeps using the site is kept. This holds unless they hold a plan, were paid up to a date inside that period, or have a complimentary plan that has no end or ended inside it. Unconfirmed (pending) members are deleted after 30 days. Neither rule deletes a member who holds a plan or has a signed-out purchase waiting to be claimed while its subscription is live.
 - **Consents**: the wording version, the page, how the consent was given (form, admin, import or checkout), whether it was confirmed and when. This is the proof of consent; it goes with the member.
+- **Courses** (`course_map`): for each course entry its id, a short key, its slug and title, whether it is open, and its lesson and preview counts. Site content, not member data. Kept while the plugin is installed, also for a course that was unpublished, because enrolments point at it.
+- **Enrolments** (`course_enrolments`): which member is enrolled in which course, how (by hand, free or by order), the start and end dates and when it was revoked. Deleted with the member.
 - **Tiers**: what the owner typed (name, slug, benefits, currency, prices, trial days, founding cap, order) and the Stripe product and price ids. Not member data. Kept; an archived tier stays so members and posts that use it keep their label.
 - **Stripe events** (`stripe_events`): the id and type of each event the webhook applied, and a one-time claim (a hash of the Checkout session id) for each Checkout return, with the time. Used so an event or a return is applied once. Deleted after 90 days.
 - **Sign-in tokens**: a hash only, never the token. They work once and for 15 min, and are deleted after that.
@@ -234,6 +243,7 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 - Sign-in and signup mails: 5 requests per address per hour. The page answers the same way whether or not the address is a member. The counters are database rows updated in one step per request, so concurrent requests are all counted. When a counter cannot be updated, the request is refused with the same answer: nothing is sent or stored.
 - Mail to addresses that are not active members yet (new signups and pending confirmations): a third of the plugin's mail quota per hour for the whole site, at least 1 (120 when the host does not report the quota; the default quota is 360). Over that, the page answers the same, nothing is stored and no mail is sent, so the rest of the quota stays for the sign-in links of members.
 - The hourly clean-up deletes expired rows in batches of 1000 for up to 6 seconds in total, shared between the kinds of row, and continues the next hour.
+- Pages of a members site that live under `/courses/` are not kept in the page cache, as the course pages are not.
 - The Members CSV holds up to about 900 KiB.
 - The admin list shows 50 members per page.
 - Newsletter sending is paced as described in Newsletter: Mailgun and Amazon SES about 1,560 messages an hour, site mail within half of the mail quota.
