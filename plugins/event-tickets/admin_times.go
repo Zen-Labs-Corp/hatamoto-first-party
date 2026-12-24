@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -136,8 +137,20 @@ func serveTimes(u *sdk.HTTPUser, query map[string][]string) sdk.HTTPResponse {
 	}
 	return jsonReply(http.StatusOK, map[string]any{
 		"from": from.Format(dateLayout), "days": days, "entries": entries, "times": times,
-		"window_days": loadSettings().slotWindow(),
+		"window_days": loadSettings().slotWindow(), "hold_keys": holdKeysGranted(),
 	})
+}
+
+// holdKeysGranted reports whether the owner granted client.key, which the
+// per-connection hold limit needs. Admin routes carry no keys, so the grant is
+// asked from the host. Unknown (a host error) counts as granted, so the Times
+// tab never warns by mistake.
+func holdKeysGranted() bool {
+	var p sdk.PermissionsResult
+	if err := callHost("permissions", struct{}{}, &p); err != nil {
+		return true
+	}
+	return slices.Contains(p.Granted, sdk.PermClientKey)
 }
 
 // timeDetailSQL reads one time ($1) with its schedule facts and counts. The
