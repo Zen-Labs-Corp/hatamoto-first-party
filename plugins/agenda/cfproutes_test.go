@@ -18,6 +18,7 @@ var routeToken = strings.Repeat("ab", 32)
 type routeHost struct {
 	t        *testing.T
 	settings string
+	used     string // reply to the token-used statement
 	consume  string // reply to the form-token statement
 	mails    string // reply to the mails-per-hour count
 	insert   string
@@ -26,13 +27,14 @@ type routeHost struct {
 	withdraw string
 	dbErr    error
 	writes   []string
+	tokenOps []string // form-token spends and refunds
 }
 
 func newRouteHost(t *testing.T) *routeHost {
 	t.Helper()
 	keyCache = testKey
 	t.Cleanup(func() { keyCache = nil })
-	h := &routeHost{t: t, settings: routeSettings, consume: "true", mails: "0", insert: `{"id":7,"slot":1}`,
+	h := &routeHost{t: t, settings: routeSettings, used: "false", consume: "true", mails: "0", insert: `{"id":7,"slot":1}`,
 		editable: `{"id":7,"email":"ada@example.org"}`, update: "true", withdraw: "true"}
 	callHost = func(fn string, args, out any) error {
 		switch fn {
@@ -40,6 +42,9 @@ func newRouteHost(t *testing.T) *routeHost {
 			return jsonInto(h.settings, out)
 		case "entities.get":
 			return errors.New("not found")
+		case "db.exec":
+			h.tokenOps = append(h.tokenOps, "release")
+			return nil
 		case "db.query":
 			q := args.(map[string]any)["sql"].(string)
 			if h.dbErr != nil {
@@ -47,7 +52,10 @@ func newRouteHost(t *testing.T) *routeHost {
 			}
 			switch {
 			case strings.Contains(q, "INTO meta"):
+				h.tokenOps = append(h.tokenOps, "consume")
 				return fakeCell(out, h.consume)
+			case strings.Contains(q, "FROM meta"):
+				return fakeCell(out, h.used)
 			case strings.Contains(q, "FROM outbox o"):
 				return fakeCell(out, h.mails)
 			case strings.Contains(q, "to_jsonb(r)"):
@@ -141,24 +149,85 @@ func TestCFPPostNotOpenWhenUnset(t *testing.T) {
 func TestCFPPostSilentRefusals(t *testing.T) {
 	inCall(t)
 	for _, c := range []struct {
-		name    string
-		body    func() string
-		consume string
-		loc     string
+		name string
+		body func() string
+		loc  string
 	}{
-		{"honeypot", func() string { return postBody(map[string]string{"website": "x"}, tokenIssuedAgo(time.Minute)) }, "true", "sent"},
-		{"forged token", func() string { return postBody(nil, "1.deadbeef") }, "true", "sent"},
-		{"no token", func() string { return postBody(nil, "") }, "true", "sent"},
-		{"too young", func() string { return postBody(nil, tokenIssuedAgo(2*time.Second)) }, "true", "sent"},
-		{"reused", func() string { return postBody(nil, tokenIssuedAgo(time.Minute)) }, "false", "sent"},
-		{"stale", func() string { return postBody(nil, tokenIssuedAgo(25*time.Hour)) }, "true", "expired"},
+		{"honeypot", func() string { return postBody(map[string]string{"website": "x"}, tokenIssuedAgo(time.Minute)) }, "sent"},
+		{"forged token", func() string { return postBody(nil, "1.deadbeef") }, "sent"},
+		{"no token", func() string { return postBody(nil, "") }, "sent"},
+		{"too young", func() string { return postBody(nil, tokenIssuedAgo(2*time.Second)) }, "sent"},
+		{"stale", func() string { return postBody(nil, tokenIssuedAgo(25*time.Hour)) }, "expired"},
 	} {
 		h := newRouteHost(t)
-		h.consume = c.consume
 		wantLocation(t, answer(t, post("/cfp", c.body(), nil)), "/call-for-proposals?cfp="+c.loc)
 		if len(h.writes) != 0 {
 			t.Errorf("%s: writes = %v", c.name, h.writes)
 		}
+	}
+}
+
+// A token a post already used answers "expired", never the fake "sent", on
+// every public post.
+func TestCFPUsedTokenAnswersExpired(t *testing.T) {
+	inCall(t)
+	for _, c := range []struct{ pattern, body, loc string }{
+		{"/cfp", postBody(nil, tokenIssuedAgo(time.Minute)), "/call-for-proposals?cfp=expired"},
+		{"/cfp/edit", editBody(nil), "/cfp-edit?cfp=expired&token=" + routeToken},
+		{"/cfp/withdraw", editBody(nil), "/cfp-edit?cfp=expired&token=" + routeToken},
+	} {
+		h := newRouteHost(t)
+		h.used = "true"
+		wantLocation(t, answer(t, post(c.pattern, c.body, nil)), c.loc)
+		if len(h.writes)+len(h.tokenOps) != 0 {
+			t.Errorf("%s: writes %v, token %v", c.pattern, h.writes, h.tokenOps)
+		}
+	}
+}
+
+// Two posts racing for one token: the loser of the spend stores nothing.
+func TestCFPLostSpendStoresNothing(t *testing.T) {
+	inCall(t)
+	h := newRouteHost(t)
+	h.consume = "false"
+	wantLocation(t, answer(t, post("/cfp", postBody(nil, tokenIssuedAgo(time.Minute)), nil)), "/call-for-proposals?cfp=expired")
+	if len(h.writes) != 0 {
+		t.Errorf("writes = %v", h.writes)
+	}
+}
+
+// A rejected post leaves the token unspent, so the corrected form goes through
+// with the same token; a write that fails after the spend gives it back.
+func TestCFPRejectedPostKeepsToken(t *testing.T) {
+	inCall(t)
+	ft := tokenIssuedAgo(time.Minute)
+	for name, setup := range map[string]func(*routeHost){
+		"invalid": nil,
+		"busy":    func(h *routeHost) { h.mails = "5" },
+	} {
+		h := newRouteHost(t)
+		if setup != nil {
+			setup(h)
+		}
+		extra := map[string]string{}
+		if name == "invalid" {
+			extra["title"] = ""
+		}
+		answer(t, post("/cfp", postBody(extra, ft), nil))
+		if len(h.tokenOps) != 0 {
+			t.Errorf("%s: token ops = %v, want none", name, h.tokenOps)
+		}
+	}
+	h := newRouteHost(t)
+	h.insert = `{"id":0,"slot":null}`
+	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=limit")
+	if got := strings.Join(h.tokenOps, ","); got != "consume,release" {
+		t.Errorf("token ops after a limit = %q", got)
+	}
+	h = newRouteHost(t)
+	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=sent")
+	if got := strings.Join(h.tokenOps, ","); got != "consume" {
+		t.Errorf("token ops after a store = %q", got)
 	}
 }
 

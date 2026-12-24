@@ -116,6 +116,28 @@ func consumeFormToken(token string) (bool, error) {
 	return first, err
 }
 
+// usedTokenSQL ($1 key) tells whether a form token has been used up.
+const usedTokenSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM meta WHERE key = $1))`
+
+// formTokenUsed reports whether a post already used up the token.
+func formTokenUsed(token string) (bool, error) {
+	_, sig, ok := strings.Cut(token, ".")
+	if !ok {
+		return false, nil
+	}
+	var used bool
+	err := dbJSON(usedTokenSQL, &used, "ft:"+sig)
+	return used, err
+}
+
+// releaseFormToken gives a consumed token back after the post it was spent on
+// stored nothing, so the speaker can send again with the same form.
+func releaseFormToken(token string) {
+	if _, sig, ok := strings.Cut(token, "."); ok {
+		_ = dbExec(`DELETE FROM meta WHERE key = $1`, "ft:"+sig)
+	}
+}
+
 // newEditToken is a 256-bit random edit token as 64 lower-case hex characters.
 func newEditToken() (string, error) {
 	var b [32]byte

@@ -22,10 +22,11 @@ type cfpPost struct {
 }
 
 // guardPost runs the checks every public post shares, in this order: settings
-// readable, form parsed, honeypot, signed and fresh single-use form token,
-// call open. It answers with a non-nil response when the post stops here.
-// Posts that look forged or doubled get the same "sent" answer as a real one
-// and store nothing. All of it fails closed.
+// readable, form parsed, honeypot, signed and fresh form token that is not yet
+// used up, call open. It answers with a non-nil response when the post stops
+// here. Honeypot hits and forged tokens get the same "sent" answer as a real
+// post and store nothing; a used up token gets "expired". The token is spent
+// later by spend, once the post is valid. All of it fails closed.
 func guardPost(r sdk.HTTPRequest, withToken bool) (*cfpPost, *sdk.HTTPResponse) {
 	stop := func(res sdk.HTTPResponse) (*cfpPost, *sdk.HTTPResponse) { return nil, &res }
 	s := loadSettings()
@@ -54,18 +55,36 @@ func guardPost(r sdk.HTTPRequest, withToken bool) (*cfpPost, *sdk.HTTPResponse) 
 	case age > formTokenMaxAge:
 		return stop(back(p.page, "expired", p.q))
 	}
-	first, err := consumeFormToken(v.Get("ft"))
+	used, err := formTokenUsed(v.Get("ft"))
 	if err != nil {
 		return stop(back(p.page, "error", p.q))
 	}
-	if !first {
-		return stop(back(p.page, "sent", p.q))
+	if used {
+		return stop(back(p.page, "expired", p.q))
 	}
 	if s.cfpPhase(clock()) != phaseOpen {
 		return stop(back(p.page, "closed", p.q))
 	}
 	return p, nil
 }
+
+// spend uses up the form token just before the post writes. It answers with a
+// non-nil response when another post with the same token got there first.
+func (p *cfpPost) spend() *sdk.HTTPResponse {
+	first, err := consumeFormToken(p.v.Get("ft"))
+	if err != nil {
+		res := back(p.page, "error", p.q)
+		return &res
+	}
+	if !first {
+		res := back(p.page, "expired", p.q)
+		return &res
+	}
+	return nil
+}
+
+// refund gives the token back when the write stored nothing.
+func (p *cfpPost) refund() { releaseFormToken(p.v.Get("ft")) }
 
 // serveCFPNew stores a new proposal.
 func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -85,14 +104,20 @@ func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if n >= cfpMailsPerHour {
 		return back(pathCFP, "busy", nil)
 	}
+	if res := p.spend(); res != nil {
+		return *res
+	}
 	switch _, err := insertProposal(in, p.s.PerEmail, now); err {
 	case nil:
 		return back(pathCFP, "sent", nil)
 	case errLimit:
+		p.refund()
 		return back(pathCFP, "limit", nil)
 	case errBusy:
+		p.refund()
 		return back(pathCFP, "busy", nil)
 	}
+	p.refund()
 	return back(pathCFP, "error", nil)
 }
 
@@ -125,8 +150,12 @@ func serveCFPEdit(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if n >= cfpMailsPerHour {
 		return back(p.page, "busy", p.q)
 	}
+	if res := p.spend(); res != nil {
+		return *res
+	}
 	saved, err := updateProposal(hash, in, now)
 	if err != nil {
+		p.refund()
 		return back(p.page, "error", p.q)
 	}
 	if !saved {
@@ -145,8 +174,12 @@ func serveCFPWithdraw(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !editTokenRe.MatchString(tok) {
 		return back(pathCFP, "expired", nil)
 	}
+	if res := p.spend(); res != nil {
+		return *res
+	}
 	done, err := withdrawProposal(tokenHashHex(tok), clock())
 	if err != nil {
+		p.refund()
 		return back(p.page, "error", p.q)
 	}
 	if !done {
