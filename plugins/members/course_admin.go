@@ -35,6 +35,9 @@ const (
 func coursesRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	switch r.Method + " " + r.Pattern {
 	case "GET /admin/courses", "HEAD /admin/courses":
+		if first(r.Query["view"]) == "overview" {
+			return ownerRoute(r, serveAdminOverview), true
+		}
 		return adminRoute(r, serveAdminCourses), true
 	case "GET /admin/courses/offers", "HEAD /admin/courses/offers":
 		return serveAdminOffers(r), true
