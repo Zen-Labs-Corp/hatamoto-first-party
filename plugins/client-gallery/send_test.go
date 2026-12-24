@@ -8,6 +8,7 @@ import (
 func TestSendSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, sqlSend)
 	assertGuardWords(t, sqlSentList)
+	assertGuardWords(t, sqlMailLog)
 	if strings.Contains(strings.ToLower(sqlSend), "unique") {
 		t.Error("send once must come from the statement, not a constraint")
 	}

@@ -105,6 +105,8 @@ func serveSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refusal != "" {
 		return back
 	}
-	_, _ = sendPicks(p, message)
+	if list, err := sendPicks(p, message); err == nil && list != nil {
+		sendPicksMails(*list)
+	}
 	return p.reply(back)
 }
