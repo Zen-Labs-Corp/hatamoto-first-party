@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+First release: appointments, crm-sync, subscriber-sync (0.2), form-alerts, ads-conversions (0.2) and popups; the
+tbd-saas-theme theme (0.1 line); Features, Customers and Changelog content types (the Changelog has an RSS and
+Atom feed, comments hidden); three forms (Waitlist, Book a demo, Contact); 11 pages; header menu (6 items) and
+footer menu (11 items); Home as the homepage. Needs Hatamoto with the `kit.forms` and `schema.feed` features
+(`sdk ^0.35`).
