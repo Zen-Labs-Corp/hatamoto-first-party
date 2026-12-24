@@ -274,3 +274,55 @@ func TestEventCardEmbed(t *testing.T) {
 		}
 	}
 }
+
+const cardTicketEvent = `{"id":"k1","schema_slug":"calendar-event","slug":"hall","name":"Hall night","status":"published","url":"https://example.org/events/hall",
+ "attributes":{"start_at":"2099-07-01T19:00:00Z","ticket_url":"https://example.org/tickets"%s}}`
+
+func cardTicketAttrs(t *testing.T, extra string) map[string]string {
+	t.Helper()
+	cardHost(t, `{}`, strings.Replace(cardTicketEvent, "%s", extra, 1))
+	return runCard(t, "k1").Items[0].Attrs
+}
+
+func TestEventCardTickets(t *testing.T) {
+	for value, label := range map[string]string{"on_sale": "On sale", "few_left": "Few left", "sold_out": "Sold out", "not_yet": "Not on sale yet", "free": "Free"} {
+		a := cardTicketAttrs(t, `,"ticket_availability":"`+value+`"`)
+		if a["ticket_availability"] != value || a["availability_label"] != label {
+			t.Errorf("%s: attrs = %v", value, a)
+		}
+		if _, ok := a["ticket_url"]; ok != (value != "sold_out") {
+			t.Errorf("%s: ticket_url present = %v", value, ok)
+		}
+	}
+	a := cardTicketAttrs(t, `,"ticket_availability":"not_yet","on_sale_at":"2001-06-01T10:00:00Z"`)
+	if a["ticket_availability"] != "on_sale" || a["availability_label"] != "On sale" {
+		t.Errorf("passed on-sale time: %v", a)
+	}
+}
+
+func TestEventCardRescheduledAndLineup(t *testing.T) {
+	a := cardTicketAttrs(t, `,"event_status":"rescheduled","previous_start_at":"2099-06-02T19:00:00Z","lineup":["A","B"]`)
+	if a["status"] != "Rescheduled" || a["previous_when"] != "Tue 2 Jun 2099" || a["lineup"] != "A · B" {
+		t.Errorf("attrs = %v", a)
+	}
+	a = cardTicketAttrs(t, ``)
+	for _, k := range []string{"ticket_availability", "availability_label", "on_sale_at", "lineup", "previous_when"} {
+		if _, ok := a[k]; ok {
+			t.Errorf("a plain event has attr %s", k)
+		}
+	}
+}
+
+func TestEventCardKeepsTheKeyAttrsWhenFull(t *testing.T) {
+	doc := strings.Replace(cardEvent, `"currency":"GBP"`, `"currency":"GBP","ticket_availability":"few_left","on_sale_at":"2001-01-01T10:00:00Z","lineup":["A","B"],"event_status":"rescheduled","previous_start_at":"2027-02-01T19:00:00Z"`, 1)
+	cardHost(t, `{}`, append([]string{doc}, cardRefs...)...)
+	a := runCard(t, "c1").Items[0].Attrs
+	if len(a) > sdk.MaxBuilderDataAttrs {
+		t.Errorf("%d attrs", len(a))
+	}
+	for _, k := range []string{"when", "status", "availability_label", "ticket_url"} {
+		if a[k] == "" {
+			t.Errorf("attr %s dropped: %v", k, a)
+		}
+	}
+}

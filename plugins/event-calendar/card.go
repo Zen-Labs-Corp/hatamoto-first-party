@@ -61,6 +61,15 @@ func answerEventCard(q sdk.BuilderDataQuery, entityID string) sdk.BuilderDataRes
 	}
 	set("when", when)
 	set("status", statusLabel(ev.EventStatus))
+	at := now()
+	avail := effectiveAvailability(ev, at)
+	set("ticket_availability", avail)
+	set("availability_label", availabilityLabel(ev, s, loc, at))
+	if !ev.OnSaleAt.IsZero() {
+		set("on_sale_at", ev.OnSaleAt.In(loc).Format(time.RFC3339))
+	}
+	set("lineup", lineupText(ev))
+	set("previous_when", previousWhen(ev, s, loc, at))
 	set("venue", where)
 	var venuePage, organizerPage, seriesPage string
 	if venue != nil {
@@ -82,7 +91,9 @@ func answerEventCard(q sdk.BuilderDataQuery, entityID string) sdk.BuilderDataRes
 	} else if zoom != "" && !ev.JoinPublic && attrs["online_note"] == "" {
 		set("online_note", joinNote)
 	}
-	set("ticket_url", ev.TicketURL)
+	if avail != "sold_out" {
+		set("ticket_url", ev.TicketURL)
+	}
 
 	item := sdk.BuilderDataItem{
 		Title:       capString(ev.Name),
@@ -146,6 +157,8 @@ func statusLabel(status string) string {
 		return "Cancelled"
 	case "postponed":
 		return "Postponed"
+	case "rescheduled":
+		return "Rescheduled"
 	}
 	return "Scheduled"
 }
