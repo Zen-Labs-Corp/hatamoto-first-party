@@ -39,6 +39,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveEnrol(r), nil
 	case "POST /withdraw":
 		return serveWithdraw(r), nil
+	case "POST /account/name":
+		return serveAccountName(r), nil
 	case "POST /prefs":
 		return servePrefs(r), nil
 	case "GET /export/me", "HEAD /export/me":

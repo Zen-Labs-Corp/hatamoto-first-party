@@ -188,6 +188,31 @@ func memberForm(r sdk.HTTPRequest, needCSRF, signIn bool) (url.Values, *session,
 	return form, sess, nil
 }
 
+const sqlSetName = `UPDATE members SET name = $2::text WHERE id = $1::bigint`
+
+// sqlCertFillName gives the name to certificates issued before the member had
+// one. A certificate that has a name keeps it as issued.
+const sqlCertFillName = `UPDATE course_certificates SET name = $2::text WHERE member_id = $1::bigint AND name = '' AND $2::text <> ''`
+
+// serveAccountName answers POST /account/name: the name printed on the
+// member's certificates. It is a member field, so it works with courses off.
+func serveAccountName(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, sess, res := memberForm(r, true, false)
+	if res != nil {
+		return *res
+	}
+	name := studentName(form.Get("name"))
+	if err := dbExec(sqlSetName, sess.MemberID, name); err != nil {
+		logWarn("account: name " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if err := dbExec(sqlCertFillName, sess.MemberID, name); err != nil {
+		logWarn("account: certificate name " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	return see(pathAccount)
+}
+
 // serveSave answers POST /save. It has no CSRF token: the form sits on cached
 // post pages, and a forged save only adds a bookmark to the member's own list.
 func serveSave(r sdk.HTTPRequest) sdk.HTTPResponse {
