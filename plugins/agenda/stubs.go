@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/http"
-
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
@@ -18,10 +16,4 @@ func init() {
 		_ = guest.RunFail(callHost, "not ready")
 		return sdk.RunStepResult{}, nil
 	})
-	guest.OnHTTP(serve)
-}
-
-// serve answers every declared route with 404 until its feature ships.
-func serve(sdk.HTTPRequest) (sdk.HTTPResponse, error) {
-	return sdk.HTTPResponse{Status: http.StatusNotFound}, nil
 }

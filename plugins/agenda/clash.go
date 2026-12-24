@@ -57,7 +57,7 @@ func findClashes(rows []sessionRow, s settings, speakerNames map[string]string) 
 			byDay[*r.Day] = append(byDay[*r.Day], r)
 		}
 	}
-	var out []clash
+	out := []clash{}
 	for day, list := range byDay {
 		for i := range list {
 			for j := i + 1; j < len(list); j++ {
