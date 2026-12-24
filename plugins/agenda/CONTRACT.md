@@ -77,6 +77,7 @@ Template call form: `{{ plugin_agenda_session_when .ID }}`.
 | `session_when` | argument: session entry id; text such as "Thu 3 June, 10:30-11:00" | agenda-schedule | local to the setting `time_zone` |
 | `session_speakers` | argument: session entry id; JSON `[{"name","url"}]` | agenda-schedule | |
 | `speaker_sessions` | argument: speaker entry id; JSON `[{"title","url","when","room"}]` | agenda-schedule | |
+| `session_info` | argument: session entry id; JSON `{"room","track","format","ics"}` (`ics` is `/p/agenda/session/<slug>.ics` or empty) | agenda-schedule | used by `partials/session_meta` |
 | `cfp_open` | no argument; `open`, `soon` or `closed` | agenda-cfp | from `cfp_opens_at` and `cfp_closes_at` |
 
 ## 6. Builder source
@@ -300,6 +301,7 @@ All mails are sent with `private: true`; no personal data in subjects.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `jsonld.enrich` | adds `performer` (a Person with name and url per speaker), `startDate` and `endDate` (day plus start and end in `time_zone`, ISO 8601 with offset), `location` (the room as a Place name; plus the venue of `main_event` when set) | agenda-schedule | decision D6: a reference field prints ids, so these are added by the hook, not by schema annotations |
+| `superEvent` / `subEvent` | the session node gets `superEvent` (the `main_event` entry as Event name and url); the `main_event` node gets `subEvent` (at most 200 sessions) | agenda-schedule | brief A4 |
 
 ## 15. Other uses
 
