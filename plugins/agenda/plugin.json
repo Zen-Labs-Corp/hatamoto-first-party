@@ -1,0 +1,525 @@
+{
+  "name": "agenda",
+  "version": "0.1.0",
+  "sdk": "^0.36",
+  "description": "Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.",
+  "permissions": [
+    "entities.read",
+    "db",
+    "settings",
+    "mail.send",
+    "builder.data"
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "max_output_bytes": 2097152,
+    "hook_timeouts_ms": {
+      "builder.data": 450,
+      "render.page": 500,
+      "entity.published": 5000,
+      "entity.updated": 5000,
+      "entity.deleted": 5000,
+      "on_cron_index": 10000,
+      "on_cron_mail": 10000,
+      "on_cron_tidy": 10000,
+      "on_run_step": 10000
+    }
+  },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "session_type": {
+        "type": "string",
+        "title": "Session content type",
+        "description": "Slug of the content type that holds sessions.",
+        "default": "session",
+        "pattern": "^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$"
+      },
+      "speaker_type": {
+        "type": "string",
+        "title": "Speaker content type",
+        "description": "Slug of the content type that holds speakers.",
+        "default": "speaker",
+        "pattern": "^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$"
+      },
+      "main_event": {
+        "type": "string",
+        "title": "Main event",
+        "description": "Slug of the Calendar event that is the venue of the sessions. Optional.",
+        "maxLength": 80
+      },
+      "time_zone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "IANA name of the zone all session times are in, for example Europe/London. An unknown name means UTC.",
+        "default": "UTC",
+        "maxLength": 64
+      },
+      "rooms": {
+        "type": "array",
+        "title": "Rooms",
+        "description": "Rooms in the order they are shown, at most 32.",
+        "default": [],
+        "maxItems": 32,
+        "items": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "tracks": {
+        "type": "array",
+        "title": "Tracks",
+        "description": "Tracks with a colour, at most 32.",
+        "default": [],
+        "maxItems": 32,
+        "items": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "maxLength": 80
+            },
+            "colour": {
+              "type": "string",
+              "title": "Colour",
+              "description": "A colour such as #0a7a5c.",
+              "maxLength": 20,
+              "pattern": "^(#[0-9a-fA-F]{3,8})?$"
+            }
+          }
+        }
+      },
+      "formats": {
+        "type": "array",
+        "title": "Formats",
+        "description": "Session formats with their length, at most 32.",
+        "default": [],
+        "maxItems": 32,
+        "items": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "maxLength": 80
+            },
+            "minutes": {
+              "type": "integer",
+              "title": "Minutes",
+              "minimum": 5,
+              "maximum": 600
+            }
+          }
+        }
+      },
+      "levels": {
+        "type": "array",
+        "title": "Levels",
+        "description": "Audience levels, at most 16.",
+        "default": [],
+        "maxItems": 16,
+        "items": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "cfp_opens_at": {
+        "type": "string",
+        "title": "Proposals open",
+        "description": "Local date and time in the time zone above, like 2026-03-01T09:00. Empty means no opening date.",
+        "default": "",
+        "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})?$",
+        "maxLength": 16
+      },
+      "cfp_closes_at": {
+        "type": "string",
+        "title": "Proposals close",
+        "description": "Local date and time in the time zone above, like 2026-04-15T23:59. Empty means no closing date.",
+        "default": "",
+        "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})?$",
+        "maxLength": 16
+      },
+      "cfp_per_email": {
+        "type": "integer",
+        "title": "Proposals per email",
+        "description": "How many proposals one email address may send.",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 3
+      },
+      "cfp_consent": {
+        "type": "string",
+        "title": "Consent line",
+        "description": "The line speakers agree to when they send a proposal.",
+        "maxLength": 500
+      },
+      "review_criteria": {
+        "type": "array",
+        "title": "Review criteria",
+        "description": "Two to four things reviewers score from 1 to 5.",
+        "default": [
+          "Relevance",
+          "Clarity"
+        ],
+        "minItems": 2,
+        "maxItems": 4,
+        "items": {
+          "type": "string",
+          "maxLength": 60
+        }
+      },
+      "anonymous_review": {
+        "type": "boolean",
+        "title": "Anonymous review",
+        "description": "Hide speaker names from reviewers until an owner reveals them.",
+        "default": true
+      },
+      "mail_accepted": {
+        "type": "string",
+        "title": "Mail: accepted",
+        "description": "Plain text of the mail sent when a proposal is accepted. Placeholders: {name}, {title}, {link} and {answer_by}. Leave empty for the default text.",
+        "maxLength": 4000
+      },
+      "mail_waitlisted": {
+        "type": "string",
+        "title": "Mail: waitlisted",
+        "description": "Plain text of the mail sent when a proposal is waitlisted. Placeholders: {name}, {title}, {link} and {answer_by}. Leave empty for the default text.",
+        "maxLength": 4000
+      },
+      "mail_declined": {
+        "type": "string",
+        "title": "Mail: declined",
+        "description": "Plain text of the mail sent when a proposal is declined. Placeholders: {name}, {title}, {link} and {answer_by}. Leave empty for the default text.",
+        "maxLength": 4000
+      },
+      "mail_reminder": {
+        "type": "string",
+        "title": "Mail: answer reminder",
+        "description": "Plain text of the mail sent when an accepted speaker has not answered yet. Placeholders: {name}, {title}, {link} and {answer_by}. Leave empty for the default text.",
+        "maxLength": 4000
+      },
+      "answer_days": {
+        "type": "integer",
+        "title": "Days to answer",
+        "description": "How many days a speaker has to answer an acceptance.",
+        "minimum": 1,
+        "maximum": 90,
+        "default": 14
+      },
+      "retention_months": {
+        "type": "integer",
+        "title": "Keep declined proposals (months)",
+        "description": "Declined and withdrawn proposals are deleted after this many months.",
+        "minimum": 1,
+        "maximum": 120,
+        "default": 6
+      },
+      "speaker_retention_months": {
+        "type": "integer",
+        "title": "Keep speaker details (months)",
+        "description": "Speaker contact details are erased this many months after their last talk.",
+        "minimum": 1,
+        "maximum": 120,
+        "default": 24
+      },
+      "sender_name": {
+        "type": "string",
+        "title": "Sender name",
+        "description": "Name shown on the mails the plugin sends.",
+        "maxLength": 80
+      },
+      "site_url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "Public address of the site, used for links in mails sent in the background, like https://example.org.",
+        "maxLength": 200,
+        "pattern": "^(https?://[^\\s]+)?$"
+      }
+    }
+  },
+  "page_paths": [
+    "/agenda",
+    "/my-agenda",
+    "/call-for-proposals",
+    "/cfp-edit",
+    "/cfp-confirm"
+  ],
+  "page_query": [
+    "day",
+    "track",
+    "token"
+  ],
+  "cookies": [
+    "mine"
+  ],
+  "builder_sources": [
+    {
+      "name": "sessions",
+      "label": "Sessions",
+      "kind": "items",
+      "params": [
+        {
+          "name": "day",
+          "label": "Day",
+          "type": "text"
+        },
+        {
+          "name": "track",
+          "label": "Track",
+          "type": "text"
+        },
+        {
+          "name": "limit",
+          "label": "Limit (1 to 48)",
+          "type": "number"
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/cfp",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/cfp/edit",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/cfp/withdraw",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/cfp/answer",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/agenda.ics",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/session/{file}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/mine.ics",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/mine",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/overview",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/clashes",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proposals",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proposal/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/score",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/comment",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proposals.csv",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/decision",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reveal",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/drafts",
+      "roles": [
+        "owner"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "create_session_pages",
+      "title": "Create speaker and session pages",
+      "inputs": [
+        {
+          "name": "step",
+          "label": "Step",
+          "type": "select",
+          "options": [
+            "speakers",
+            "sessions"
+          ],
+          "required": true
+        },
+        {
+          "name": "batch_1",
+          "label": "Batch 1",
+          "type": "text"
+        },
+        {
+          "name": "batch_2",
+          "label": "Batch 2",
+          "type": "text"
+        },
+        {
+          "name": "batch_3",
+          "label": "Batch 3",
+          "type": "text"
+        },
+        {
+          "name": "batch_4",
+          "label": "Batch 4",
+          "type": "text"
+        },
+        {
+          "name": "batch_5",
+          "label": "Batch 5",
+          "type": "text"
+        },
+        {
+          "name": "batch_6",
+          "label": "Batch 6",
+          "type": "text"
+        },
+        {
+          "name": "batch_7",
+          "label": "Batch 7",
+          "type": "text"
+        },
+        {
+          "name": "batch_8",
+          "label": "Batch 8",
+          "type": "text"
+        },
+        {
+          "name": "batch_9",
+          "label": "Batch 9",
+          "type": "text"
+        },
+        {
+          "name": "batch_10",
+          "label": "Batch 10",
+          "type": "text"
+        },
+        {
+          "name": "batch_11",
+          "label": "Batch 11",
+          "type": "text"
+        },
+        {
+          "name": "batch_12",
+          "label": "Batch 12",
+          "type": "text"
+        },
+        {
+          "name": "batch_13",
+          "label": "Batch 13",
+          "type": "text"
+        },
+        {
+          "name": "batch_14",
+          "label": "Batch 14",
+          "type": "text"
+        },
+        {
+          "name": "batch_15",
+          "label": "Batch 15",
+          "type": "text"
+        }
+      ],
+      "stages": [
+        "fetch",
+        "transform"
+      ]
+    }
+  ],
+  "cron": [
+    {
+      "name": "index",
+      "every": "1h"
+    },
+    {
+      "name": "mail",
+      "every": "5m"
+    },
+    {
+      "name": "tidy",
+      "every": "24h"
+    }
+  ],
+  "ui": {
+    "title": "Agenda",
+    "entry": "index.html",
+    "roles": [
+      "owner",
+      "editor"
+    ]
+  }
+}

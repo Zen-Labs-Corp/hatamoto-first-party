@@ -54,7 +54,7 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `on_entity_published` | hook `entity.published` | agenda-schedule | matches `source_uid`, records `speakers_map.entry_id`, reindexes |
 | `on_entity_updated` | hook `entity.updated` | agenda-schedule | reindexes the entry |
 | `on_entity_deleted` | hook `entity.deleted` | agenda-schedule | drops the entry from the index |
-| `on_run_step` | export (runs) | agenda-cfp | runs `create-session-pages` |
+| `on_run_step` | export (runs) | agenda-cfp | runs `create_session_pages` |
 | `http_handle` | export (routes) | new-agenda-scaffold | serves the public and admin routes |
 
 ## 4. Sections and partials
@@ -114,7 +114,7 @@ Public routes are served at `/p/agenda/<path>`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `create-session-pages` | run, title "Create speaker and session pages"; stages `fetch` (finishes at once) and `transform` (stages the drafts) | agenda-decisions | owner-started from the agenda admin page; reads no plugin data, everything comes through its inputs |
+| `create_session_pages` | run, title "Create speaker and session pages"; stages `fetch` (finishes at once) and `transform` (stages the drafts) | agenda-decisions | owner-started from the agenda admin page; reads no plugin data, everything comes through its inputs |
 | `inputs.step` | select: `speakers` or `sessions` | agenda-decisions | which drafts this click stages |
 | `inputs.batch_N` | batch_1 to batch_15, text, packed JSON chunks, each at most 4096 bytes | agenda-decisions | 16 inputs is the core maximum |
 | `speaker-<id>` | source key of a staged speaker draft; id = `speakers_map.id` | agenda-decisions | the entry attribute `source_uid` holds the same value |
@@ -162,6 +162,7 @@ part may add a column, never rename or drop one.
 | `idx_sessions.kind` | text | agenda-schedule | `session` or `break` |
 | `idx_sessions.speaker_ids` | text[] | agenda-schedule | speaker entry ids |
 | `idx_sessions.updated_at` | timestamptz | agenda-schedule | |
+| `idx_sessions.locale` | text | agenda-schedule | locale of the entry, empty on a one-language site; each translation is its own entry, so readers group or filter by it |
 | `idx_speakers` | table | agenda-schedule | index of speaker entries |
 | `idx_speakers.entry_id` | text, primary key | agenda-schedule | |
 | `idx_speakers.slug` | text | agenda-schedule | |

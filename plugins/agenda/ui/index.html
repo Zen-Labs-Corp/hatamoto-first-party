@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <p id="notice" class="notice error" hidden></p>
+
+    <div class="head">
+      <nav id="tabs" class="seg">
+        <button id="tab-agenda" type="button" class="on">Agenda</button>
+      </nav>
+    </div>
+
+    <section id="panel-agenda" class="card">
+      <div class="clashes">
+        <h2 id="clash-title"></h2>
+        <ul id="clash-list" class="clash-list"></ul>
+      </div>
+      <div class="toolbar">
+        <nav id="days" class="seg" hidden></nav>
+      </div>
+      <p id="state" class="empty" hidden></p>
+      <div id="grid-wrap" class="scroll" hidden>
+        <table id="grid">
+          <thead id="grid-head"></thead>
+          <tbody id="grid-rows"></tbody>
+        </table>
+      </div>
+      <p id="unscheduled" class="muted pad" hidden></p>
+      <p id="capped" class="muted pad" hidden>Only the first 2,000 sessions are shown.</p>
+    </section>
+
+    <p id="help" class="note">Times and rooms are fields of each session page; this screen reads them and points at problems. Editing stays in Content.</p>
+    <p id="tz" class="note warn" hidden></p>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
