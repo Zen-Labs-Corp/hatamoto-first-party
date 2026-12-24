@@ -18,6 +18,13 @@ func site(t *testing.T) (*fakeHost, *model) {
 	m := h.useModel()
 	withSite(h)
 	useClock(t, t0)
+	// By default the site sells a plan; useTiers or a test overrides it.
+	if h.db[sqlListTiers] == nil {
+		amt := int64(500)
+		h.db[sqlListTiers] = func([]any) (string, int64, error) {
+			return mustJSON([]tier{{ID: 1, Slug: "pro", Name: "Pro", Monthly: &amt}}), 0, nil
+		}
+	}
 	return h, m
 }
 

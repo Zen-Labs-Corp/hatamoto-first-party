@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // accountSetup is a signed-in member with two lists, a label, two saved posts
@@ -325,5 +327,67 @@ func TestPrefsWithNameLeavesListsAlone(t *testing.T) {
 	res := post("/prefs", url.Values{"csrf": {m.sessions[0].CSRF}, "name": {"Ada"}, "return_to": {"/account"}}, cookies)
 	if res.Status != 303 || loc(res) != "/account" {
 		t.Fatalf("%d %q", res.Status, loc(res))
+	}
+}
+
+func accountContentOf(t *testing.T, cookies map[string]string) map[string]any {
+	t.Helper()
+	out, _ := pageFilter(pageAt("/account", nil, cookies))
+	return blockOf(t, out, "members_account").Content
+}
+
+func TestAccountPlanHiddenWithoutPlans(t *testing.T) {
+	h, _, cookies := accountSetup(t)
+	h.db[sqlListTiers] = func([]any) (string, int64, error) { return "[]", 0, nil }
+	c := accountContentOf(t, cookies)
+	if c["no_plan"] != true || c["plans_href"] != nil {
+		t.Fatalf("content %v", c)
+	}
+	html := renderSection(t, "members_account", c)
+	for _, gone := range []string{"Your plan", "Free member", "See plans"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("page still has %q", gone)
+		}
+	}
+}
+
+func TestAccountPlanKeptWhenTiersUnreadable(t *testing.T) {
+	h, _, cookies := accountSetup(t)
+	h.db[sqlListTiers] = func([]any) (string, int64, error) { return "", 0, &sdk.HostError{Code: sdk.ErrUnavailable} }
+	c := accountContentOf(t, cookies)
+	if c["no_plan"] != nil || c["plans_href"] != "/subscribe" || c["plan"] != "Free member" {
+		t.Fatalf("content %v", c)
+	}
+}
+
+func TestAccountPlanKeptWithAnOfferedTier(t *testing.T) {
+	_, _, cookies := accountSetup(t)
+	c := accountContentOf(t, cookies)
+	if c["no_plan"] != nil || c["plans_href"] != "/subscribe" {
+		t.Fatalf("content %v", c)
+	}
+	html := renderSection(t, "members_account", c)
+	for _, want := range []string{"Your plan", "Free member", "See plans"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+}
+
+func TestAccountPlanKeptForPaidAndCompOnNoPlanSite(t *testing.T) {
+	for name, ps := range map[string]planState{
+		"paid": {Tier: "pro", Status: "active", Interval: "month", CustomerID: "cus_1"},
+		"comp": {CompTier: "pro"},
+	} {
+		h, m, cookies := accountSetup(t)
+		h.db[sqlListTiers] = func([]any) (string, int64, error) { return "[]", 0, nil }
+		h.db[sqlTierBySlug] = func([]any) (string, int64, error) {
+			return mustJSON([]tier{{Slug: "pro", Name: "Pro", Currency: "EUR", Monthly: i64(500)}}), 0, nil
+		}
+		m.plans[m.sessions[0].MemberID] = ps
+		c := accountContentOf(t, cookies)
+		if c["no_plan"] != nil || c["plan"] == "Free member" {
+			t.Errorf("%s: content %v", name, c)
+		}
 	}
 }

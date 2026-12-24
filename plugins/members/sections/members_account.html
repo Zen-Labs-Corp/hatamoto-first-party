@@ -13,9 +13,9 @@
 .hm-mb li small{display:block}
 </style>
 {{if eq $c.state "member"}}{{if $c.email}}<p>{{$c.email}}</p>
-{{end}}<h2>Your plan</h2>
+{{end}}{{if not $c.no_plan}}<h2>Your plan</h2>
 <p><strong>{{$c.plan}}</strong></p>
-{{if $c.plan_meta}}<p><small>{{$c.plan_meta}}</small></p>
+{{end}}{{if $c.plan_meta}}<p><small>{{$c.plan_meta}}</small></p>
 {{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>
 {{end}}{{if $c.plans_href}}<p><a href="{{$c.plans_href}}">See plans</a></p>
 {{end}}{{if $c.courses}}<section class="hm-crs hm-crs-account">

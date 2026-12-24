@@ -37,6 +37,7 @@ func newWithdrawRig(t *testing.T, mod func(*orderView)) *withdrawRig {
 	r.csrf = r.m.sessions[0].CSRF
 	r.st.answers["POST "+stripeAPI+"/v1/refunds"] = [2]string{"200", `{"id":"re_1"}`}
 	r.h.db[sqlMyCourses] = func([]any) (string, int64, error) { return `[]`, 0, nil }
+	r.h.db[sqlListTiers] = func([]any) (string, int64, error) { return "[]", 0, nil }
 	r.h.db[sqlWithdrawable] = func(a []any) (string, int64, error) {
 		r.queries++
 		var rows []map[string]any

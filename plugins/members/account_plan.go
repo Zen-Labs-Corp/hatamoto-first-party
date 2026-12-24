@@ -148,6 +148,21 @@ func accountPlan(c map[string]any, memberID int64) {
 		c["manage_href"] = card.ManageHref
 	}
 	if card.PlansHref != "" {
-		c["plans_href"] = card.PlansHref
+		if card.Free && card.ManageHref == "" && !sellsPlans() {
+			c["no_plan"] = true
+		} else {
+			c["plans_href"] = card.PlansHref
+		}
 	}
+}
+
+// sellsPlans is false only when the tiers read and none is on offer; an error
+// keeps the plan line and link as before.
+func sellsPlans() bool {
+	tiers, err := offeredTiers()
+	if err != nil {
+		logWarn("account: tiers " + hostCode(err))
+		return true
+	}
+	return len(tiers) > 0
 }
