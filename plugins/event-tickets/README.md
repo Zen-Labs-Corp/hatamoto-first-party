@@ -66,6 +66,7 @@ The **Settings** tab of the admin page shows the current values; change them in 
 - `http.fetch`: talks to the payment providers you configure, and only to `api.stripe.com`, `api-m.paypal.com` and `api-m.sandbox.paypal.com`: it opens checkout sessions and PayPal orders, captures PayPal payments, checks that a PayPal webhook is genuine and makes refunds. A site that installed an earlier version has to grant it again.
 - `builder.data`: feeds the **Tickets** list on event pages (ticket types, with how many are left).
 - `builder.island`: runs the booking form and the seat picker on the event page; a widget cannot hold a form on its own.
+- `client.key`: reads the keyed visitor and network identifiers of a booking request, only to cap the open unpaid bookings of times per connection and per network. Only keyed hashes are stored, never an address. A site that installed an earlier version must confirm the update and tick its permissions again.
 - `ui.allow camera`: lets the admin page take a photo to read ticket QR codes. The owner grants it on the plugin's Permissions tab. The photo is decoded in the page and is never stored or sent.
 
 Payouts need only `db`, and move no money.

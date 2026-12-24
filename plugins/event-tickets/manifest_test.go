@@ -85,7 +85,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "event-tickets" || m.Version != "0.7.2" {
+	if m.Name != "event-tickets" || m.Version != "0.7.3" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 
@@ -95,11 +95,11 @@ func TestManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch(mod)
-	if m.SDK != "^0.22.2" || got == nil || !strings.HasPrefix(string(got[1]), "0.22.") {
+	if m.SDK != "^0.36" || got == nil || !strings.HasPrefix(string(got[1]), "0.36.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
 
-	wantPerms := []string{"builder.data", "builder.island", "db", "entities.read", "http.fetch", "mail.send", "settings"}
+	wantPerms := []string{"builder.data", "builder.island", "client.key", "db", "entities.read", "http.fetch", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, wantPerms) {
 		t.Errorf("permissions = %v, want %v", perms, wantPerms)
 	}
@@ -207,8 +207,8 @@ func TestManifest(t *testing.T) {
 	}
 
 	p := m.Settings.Properties
-	if len(p) != 24 {
-		t.Errorf("%d settings, want 24", len(p))
+	if len(p) != 28 {
+		t.Errorf("%d settings, want 28", len(p))
 	}
 	// a pattern its own default fails would block saving any other setting
 	for k, c := range p {
@@ -236,6 +236,16 @@ func TestManifest(t *testing.T) {
 	}
 	if c := p["hold_minutes"]; c.Default != float64(5) || c.Min == nil || *c.Min != 1 || c.Max == nil || *c.Max != 30 {
 		t.Errorf("hold_minutes = %+v", c)
+	}
+	for key, want := range map[string][3]float64{
+		"client_holds":        {2, 1, 20},
+		"client_hold_places":  {8, 1, 1000},
+		"network_holds":       {6, 1, 100},
+		"network_hold_places": {24, 1, 10000},
+	} {
+		if c := p[key]; c.Type != "integer" || c.Default != want[0] || c.Min == nil || *c.Min != int(want[1]) || c.Max == nil || *c.Max != int(want[2]) {
+			t.Errorf("%s = %+v", key, c)
+		}
 	}
 	if p["alert_email"].Default != "" || p["alert_email"].MaxLen != 254 || p["contact_line"].Default != "" || p["contact_line"].MaxLen != 200 {
 		t.Errorf("alert_email = %+v, contact_line = %+v", p["alert_email"], p["contact_line"])
