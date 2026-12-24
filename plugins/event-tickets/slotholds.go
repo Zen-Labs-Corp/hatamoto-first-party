@@ -17,7 +17,7 @@ import (
 // capacity, re-evaluated on the latest committed row after a lock wait. Ticket
 // type capacity and taken are neither read nor changed. Party limits count
 // tickets, not places; a null max_party is maxTicketsPerOrder. Seated types
-// are refused (they count as changed). The share cap (greatest(10, capacity/2)
+// are refused (they count as changed). The share cap (greatest(1, capacity/2)
 // places in unpaid holds) looks at other people's holds only: a cart is refused
 // when the holds already there reach it, never for its own size.
 func holdSlot(h holdIn) (holdResult, error) {
@@ -72,7 +72,7 @@ func holdSlot(h holdIn) (holdResult, error) {
           AND sl.starts_at <= now() + make_interval(days => $18::int))
     AND EXISTS (SELECT 1 FROM sl, p WHERE p.places > 0 AND sl.taken + p.places <= sl.capacity AND (
           (p.whole AND (SELECT count(*) FROM want) = 1)
-          OR (NOT p.whole AND p.tickets BETWEEN sl.min_party AND sl.max_party AND sl.held < greatest(10, sl.capacity / 2))))
+          OR (NOT p.whole AND p.tickets BETWEEN sl.min_party AND sl.max_party AND sl.held < greatest(1, sl.capacity / 2))))
     AND ($8::bigint IS NULL OR EXISTS (SELECT 1 FROM cp)) AS go),
  s AS (UPDATE slots SET taken = slots.taken + p.places FROM p, ok
     WHERE ok.go AND slots.id = $17 AND slots.taken + p.places <= slots.capacity RETURNING slots.id),
@@ -92,7 +92,7 @@ SELECT jsonb_build_object('order_id', (SELECT id FROM o), 'full', '[]'::jsonb,
     'slot_closed', NOT EXISTS (SELECT 1 FROM sl WHERE sl.status = 'open' AND sl.starts_at - make_interval(hours => sl.notice_hours) > now()
         AND sl.starts_at <= now() + make_interval(days => $18::int)),
     'slot_full', EXISTS (SELECT 1 FROM sl, p WHERE sl.taken + p.places > sl.capacity
-        OR (NOT p.whole AND sl.held >= greatest(10, sl.capacity / 2))),
+        OR (NOT p.whole AND sl.held >= greatest(1, sl.capacity / 2))),
     'party', EXISTS (SELECT 1 FROM sl, p WHERE NOT p.whole AND p.tickets NOT BETWEEN sl.min_party AND sl.max_party))`,
 		&res, h.EventID, string(lines), string(codes), h.Buyer.Name, h.Buyer.Email, string(answers), h.Q.Currency,
 		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode,

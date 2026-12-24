@@ -136,6 +136,27 @@ func TestSlotCheckHoldShareIsOthersHolds(t *testing.T) {
 	}
 }
 
+func TestSlotCheckHoldShareAtSmallCapacity(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		held, places int
+		wantSlotFull bool
+	}{
+		{"3 of 8 held", 3, 1, false},
+		{"4 of 8 held", 4, 1, true},
+		{"nothing held, whole 8", 0, 8, false},
+	} {
+		sale := slotSale{Open: true, Left: 8, Capacity: 8, Held: c.held, MinParty: 1, MaxParty: 10}
+		got := slotCheck(sale, c.places, c.places)
+		if full := got != nil && strings.Contains(got.Body, `"slot_full"`); full != c.wantSlotFull {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	if holdShare(1) != 1 || holdShare(8) != 4 || holdShare(40) != 20 {
+		t.Error("holdShare")
+	}
+}
+
 func slotQuote(t *testing.T, h *payHost, fields map[string]any) (int, map[string]any) {
 	t.Helper()
 	body := map[string]any{"event": "e1", "slot": 3, "items": items(5, 2, 6, 1)}

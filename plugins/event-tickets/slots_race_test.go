@@ -301,8 +301,8 @@ func TestPGRaceWholeSlot(t *testing.T) {
 // The slot rules: party limits count tickets, not places, and a time further
 // out than the window is not for sale.
 func TestPGSlotRules(t *testing.T) {
-	// Capacity 30, not 20: an unpaid cart may hold at most half the time
-	// (greatest(10, capacity / 2)), so 12 places need more than 20.
+	// Capacity 30, not 20: the share of unpaid holds is half the time
+	// (greatest(1, capacity / 2)); 30 keeps it clear of the 12 places held below.
 	f := slotFixture(t, needPG(t), 30, adultType, familyType)
 	f.d.sql(t, `UPDATE schedules SET max_party = 3;`)
 	if res, err := holdSlot(f.cart(f.slotID, "fam", "stripe", item{"family", 3})); err != nil || res.OrderID == nil {

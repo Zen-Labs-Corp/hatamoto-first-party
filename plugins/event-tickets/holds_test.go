@@ -139,7 +139,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 	}
 }
 
-// Unpaid holds may take at most max(10, half the capacity) seats of a type: the
+// Unpaid holds may take at most max(1, half the capacity) seats of a type: the
 // same guard decides whether the cart goes through and which types are "full".
 func TestHoldCartCapsSeatsHeldPerType(t *testing.T) {
 	h := newHoldHost(t)
@@ -147,7 +147,7 @@ func TestHoldCartCapsSeatsHeldPerType(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql := h.dbCalls()[0].sql
-	guard := "lk.held + w.qty <= greatest(10, lk.capacity / 2)"
+	guard := "(lk.held = 0 OR lk.held + w.qty <= greatest(1, lk.capacity / 2))"
 	if strings.Count(sql, guard) != 2 {
 		t.Errorf("the share guard must be in the go check and in the full list: %d", strings.Count(sql, guard))
 	}
@@ -190,7 +190,7 @@ func TestHoldCartConvertsSeatHolds(t *testing.T) {
 		"DELETE FROM seat_holds WHERE event_id = $1 AND code = $16 AND seat_id IN (SELECT seat_id FROM sh)",
 		"AND EXISTS (SELECT 1 FROM o)",
 		"'hold_gone', ((SELECT count(*) FROM sc) > 0 AND (SELECT count(*) FROM sh) < (SELECT count(*) FROM sc))",
-		"(lk.seated OR lk.held + w.qty <= greatest(10, lk.capacity / 2))",
+		"(lk.seated OR (lk.held = 0 OR lk.held + w.qty <= greatest(1, lk.capacity / 2)))",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the hold statement lacks %q", want)

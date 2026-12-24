@@ -64,13 +64,15 @@ type holdResult struct {
 }
 
 // heldShareOK limits the seats that unpaid, unexpired holds may take of one
-// ticket type to max(10, half of its total capacity). The share is of the
-// capacity, not of the seats left: once half of a type is sold, the rest can
-// all sit in holds, and a type of 20 seats or fewer can be held in full.
+// ticket type to max(1, half of its total capacity) (holdShare). The share is
+// of the capacity, not of the seats left: once half of a type is sold, the rest
+// can all sit in holds. A cart that meets no other hold is never refused by the
+// share (its size is bounded by maxTicketsPerOrder); with other holds there, the
+// sum must fit.
 // Counted from a snapshot, so requests racing each other may overshoot by a
 // few seats; the capacity check on taken stays exact. Seated (grid) types are
 // not limited here: their seat holds have their own cap (holdSeat).
-const heldShareOK = `lk.held + w.qty <= greatest(10, lk.capacity / 2)`
+const heldShareOK = `(lk.held = 0 OR lk.held + w.qty <= greatest(1, lk.capacity / 2))`
 
 // holdCart takes the seats of every line of a cart, counts the coupon use and
 // writes the pending order with its pending attendees, or does nothing, in one
