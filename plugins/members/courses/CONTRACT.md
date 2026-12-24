@@ -99,7 +99,7 @@ The rule is to be relaxed, not kept, once core looks the entry up by parent as w
 
 ## 8. Public routes
 
-All under `/p/members<path>`, `public: true`.
+All under `/p/members<path>`, `public: true`. Like members' own signed-in forms, `POST /enrol` (when a session exists), `/complete`, `/withdraw` and `/account/name` require the form field `csrf`, the session's token compared with `ctEq`; the content key `csrf` of the section carries it (section 14). A signed-out `/enrol` has no session and no token.
 
 | Name | Value | Phase | members today | Notes |
 |---|---|---|---|---|
@@ -176,12 +176,12 @@ Parameters are the `content` keys listed; skeletons are in the Markup appendix.
 |---|---|---|---|---|
 | `members_course_outline` | modules and lessons list | members-courses | — | `state`, `course`, `modules` |
 | `members_course_enrol` | price card | members-courses | — | `state`, `course`, `price`, `lessons` |
-| `members_course_player` | outline rail, prev/next, Mark complete | members-learn | — | `state`, `course`, `lesson`, `modules`, `prev`, `next` |
+| `members_course_player` | outline rail, prev/next, Mark complete | members-learn | — | `state`, `course`, `lesson`, `modules`, `prev`, `next`, `csrf` |
 | `members_course_catalogue` | course list | members-courses | — | `items` from the `courses` source |
-| `members_course_enrol_form` | the `/enrol` page | members-courses | — | `state`, `course`, `offer`, `waiver` |
+| `members_course_enrol_form` | the `/enrol` page | members-courses | — | `state`, `course`, `offer`, `waiver`, `csrf` |
 | `members_certificate` | the certificate | members-finish | — | `name`, `course`, `issuer`, `issued_at`, `code` |
 | `members_gate` | gains an `enrolled` branch | members-courses | `members_gate` | reads only what core supplies: `level`, `tiers` and the `plans` of the `access.gate` answer (section 13); shows each plan's name, lessons count and price text or "Free", an Enrol now link, sign in |
-| `members_account` | gains a My courses block | members-learn | `members_account` | `state` member plus a `courses` list; themes that override `members_account` do not show it (README) |
+| `members_account` | gains a My courses block | members-learn | `members_account` | `state` member plus a `courses` list (`csrf` is already a key of the section); themes that override `members_account` do not show it (README) |
 
 Kit pages carry `content` plus one `members_*` block. On course and lesson pages the plugin appends its blocks with `render.page`; a block of type `members_course_outline` or `members_course_enrol` already in the page marks where it goes, otherwise they go after the body. Course pages stay section-built.
 
@@ -321,6 +321,7 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 <div class="hm-crs-player__body">
 <p class="hm-crs-progress">{{.Content.progress}}</p>
 <form class="hm-crs-complete" method="post" action="/p/members/complete">
+<input type="hidden" name="csrf" value="{{.Content.csrf}}">
 <input type="hidden" name="lesson" value="{{.Content.lesson}}">
 <button type="submit">Mark complete</button>
 </form>
@@ -346,6 +347,7 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 ```html
 {{define "section-members_course_enrol_form"}}<form class="hm-crs hm-crs-enrol" method="post" action="/p/members/enrol">
 <ol class="hm-crs-steps"><li>Your email</li><li>Confirm</li><li>Start</li></ol>
+{{with .Content.csrf}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
 <input type="hidden" name="course" value="{{.Content.course}}">
 <div class="hm-crs-price"><span class="hm-crs-price__amount">{{.Content.price}}</span></div>
 <label class="hm-crs-waiver"><input type="checkbox" name="waiver" value="1"> I agree the course starts now and I lose the 14 day withdrawal right once I begin.</label>
@@ -368,7 +370,7 @@ Skeletons the theme styles before the plugin code exists. They use only the clas
 
 ### members_account: My courses block
 
-Added inside `members_account` when `state` is `member` and `courses` is not empty.
+Added inside `members_account` when `state` is `member` and `courses` is not empty. Any form in the block (for example a withdraw button) carries `<input type="hidden" name="csrf" value="{{.Content.csrf}}">`, as the section's other forms do.
 
 ```html
 {{if .Content.courses}}<section class="hm-crs hm-crs-account">
