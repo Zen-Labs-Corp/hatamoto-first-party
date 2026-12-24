@@ -19,6 +19,7 @@ type cfg struct {
 	ConsentField   string   `json:"consent_field"`
 	DoubleOptIn    *bool    `json:"double_opt_in"`
 	Tags           []string `json:"tags"`
+	SendPurchases  bool     `json:"send_purchases"`
 }
 
 func loadCfg() (cfg, error) {

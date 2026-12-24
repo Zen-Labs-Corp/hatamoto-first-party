@@ -10,6 +10,9 @@ import (
 
 type manifest struct {
 	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	SDK          string   `json:"sdk"`
+	Subscribes   []string `json:"subscribes"`
 	Permissions  []string `json:"permissions"`
 	AllowedHosts []string `json:"allowed_hosts"`
 	Routes       []struct {
@@ -49,11 +52,20 @@ func TestManifestPermissionsAndHosts(t *testing.T) {
 	if m.Name != "subscriber-sync" {
 		t.Fatalf("name %q", m.Name)
 	}
-	want := []string{"db", "forms.read", "http.fetch", "log", "settings"}
+	want := []string{"db", "events.personal", "forms.read", "http.fetch", "log", "settings"}
 	got := slices.Clone(m.Permissions)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("permissions %v", m.Permissions)
+	}
+	if m.Version != "0.2.0" || m.SDK != "^0.35" {
+		t.Fatalf("version %q sdk %q", m.Version, m.SDK)
+	}
+	if !slices.Equal(m.Subscribes, []string{"cart.purchase"}) {
+		t.Fatalf("subscribes %v", m.Subscribes)
+	}
+	if d, ok := m.Schema.Properties["send_purchases"]["default"].(bool); !ok || d {
+		t.Fatal("send_purchases must default to false")
 	}
 	hosts := slices.Clone(m.AllowedHosts)
 	slices.Sort(hosts)
