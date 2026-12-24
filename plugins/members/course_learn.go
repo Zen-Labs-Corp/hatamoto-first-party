@@ -9,11 +9,14 @@ import (
 )
 
 // sqlCourseViewer says whether the member is actively enrolled in the course
-// (same predicate as sqlCourseEnrolled) and which of its lessons they ticked.
+// (same predicate as sqlCourseEnrolled) and which lessons they ticked. Ticks
+// are read without the course: a tick keeps the course recorded at the first
+// tick, so a moved lesson stays ticked. buildOutline keeps only the lessons
+// of the course.
 const sqlCourseViewer = `SELECT jsonb_build_object('enrolled', EXISTS (SELECT 1 FROM course_enrolments e JOIN course_map c ON c.id = e.course_id ` +
 	`WHERE e.member_id = $1::bigint AND c.entity_id = $2::text AND e.revoked_at IS NULL AND e.starts_at <= $3::timestamptz ` +
 	`AND (e.ends_at IS NULL OR e.ends_at > $3::timestamptz)), 'done', coalesce((SELECT jsonb_agg(p.lesson ORDER BY p.lesson) ` +
-	`FROM course_progress p JOIN course_map c ON c.id = p.course_id WHERE p.member_id = $1::bigint AND c.entity_id = $2::text), '[]'::jsonb))`
+	`FROM course_progress p WHERE p.member_id = $1::bigint), '[]'::jsonb))`
 
 // courseViewer is the viewer of a course page. A signed-out visitor, or a
 // member who is not active, is not enrolled and costs no query.

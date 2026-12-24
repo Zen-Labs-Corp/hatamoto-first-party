@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/url"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -159,4 +160,14 @@ func TestCompleteCoursesOffAnd503(t *testing.T) {
 
 func TestProgressInsertGuardWords(t *testing.T) {
 	assertGuardWords(t, sqlProgressInsert)
+}
+
+// A tick keeps the course of the first tick, so the reads must not filter
+// ticks by course: a lesson moved to another course stays ticked.
+func TestProgressReadsIgnoreCourse(t *testing.T) {
+	for name, q := range map[string]string{"viewer": sqlCourseViewer, "account": sqlMyCourses} {
+		if strings.Contains(q, "p.course_id") {
+			t.Errorf("%s query filters ticks by course", name)
+		}
+	}
 }
