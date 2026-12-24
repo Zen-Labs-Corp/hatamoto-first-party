@@ -316,9 +316,16 @@ func serveAdminStripeTest(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !s.stripeReady() {
 			return jsonReply(http.StatusOK, map[string]any{"ok": false, "reason": "not_configured"})
 		}
-		if err := stripeCall(s, "GET", "/v1/products?limit=1", nil, "", newDeadline(adminStripeWait), nil); err != nil {
+		dl := newDeadline(adminStripeWait)
+		if err := stripeCall(s, "GET", "/v1/products?limit=1", nil, "", dl, nil); err != nil {
 			return jsonReply(http.StatusOK, map[string]any{"ok": false, "reason": syncReason(err)})
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "mode": s.stripeMode()})
+		out := map[string]any{"ok": true, "mode": s.stripeMode()}
+		if on, err := courseOn(s); err == nil && on {
+			if missing := courseScopes(s, dl); len(missing) > 0 {
+				out["missing"] = missing
+			}
+		}
+		return jsonReply(http.StatusOK, out)
 	})
 }
