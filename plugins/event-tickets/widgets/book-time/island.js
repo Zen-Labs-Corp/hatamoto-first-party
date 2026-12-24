@@ -416,22 +416,29 @@ function mount(box, env) {
       const heading = make(doc, "h3", "step", "Your details");
       heading.tabIndex = -1;
       const inputs = {};
+      const errors = new Map(); // input -> the text under it that says what is wrong
       const wrap = (id, text, input, required) => {
         const w = make(doc, "div", "field");
         const label = make(doc, "label", "", text + (required ? " (required)" : ""));
         label.htmlFor = id;
         input.id = id;
         if (required) input.setAttribute("aria-required", "true");
-        w.append(label, input);
+        const err = make(doc, "p", "error");
+        err.id = id + "-err";
+        err.hidden = true;
+        errors.set(input, err);
+        w.append(label, input, err);
         return w;
       };
       const nameInput = make(doc, "input");
       nameInput.name = "name";
       nameInput.maxLength = 80;
+      nameInput.setAttribute("autocomplete", "name");
       const emailInput = make(doc, "input");
       emailInput.name = "email";
       emailInput.type = "email";
       emailInput.maxLength = 254;
+      emailInput.setAttribute("autocomplete", "email");
       const kids2 = [heading, wrap("hm-book-name", "Name", nameInput, true), wrap("hm-book-email", "Email", emailInput, true)];
       for (const f of fields) {
         let input;
@@ -525,6 +532,12 @@ function mount(box, env) {
           const on = bad.includes(i);
           i.className = on ? "invalid" : "";
           i.setAttribute("aria-invalid", on ? "true" : "false");
+          const err = errors.get(i);
+          if (!err) continue;
+          err.textContent = on ? (i === nameInput ? "Enter your name." : i === emailInput ? "Enter an email address, for example name@example.com." : "This field is required.") : "";
+          err.hidden = !on;
+          if (on) i.setAttribute("aria-describedby", err.id);
+          else i.removeAttribute("aria-describedby");
         }
         if (bad.length) focusOn(bad[0]);
         return bad.length > 0;

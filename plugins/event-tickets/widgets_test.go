@@ -440,3 +440,22 @@ func TestBookTimeCSSHidesTheNoJSList(t *testing.T) {
 		t.Error("no [hidden] rule for .times-list")
 	}
 }
+
+// Seven day buttons share a row on a 320 px screen: the generic button
+// min-width of 44px must not reach .day (the grid columns set the width).
+func TestBookTimeDayButtonsHaveNoMinWidth(t *testing.T) {
+	css := readWidget(t, "book-time", "widget.css")
+	var day string
+	for _, rule := range strings.Split(css, "\n") {
+		if strings.HasPrefix(rule, ".hm-event-tickets_book-time .day{") {
+			day = rule
+		}
+		sel, _, _ := strings.Cut(rule, "{")
+		if strings.Contains(rule, "min-width:44px") && strings.Contains(sel, ".day") && !strings.Contains(sel, ".day[") {
+			t.Errorf("a selector list gives .day min-width:44px: %s", sel)
+		}
+	}
+	if !strings.Contains(day, "min-width:0") || !strings.Contains(day, "min-height:44px") {
+		t.Errorf(".day rule needs min-width:0 and min-height:44px: %q", day)
+	}
+}

@@ -19,6 +19,7 @@ class Node {
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = [...kids]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
   focus() { Node.focused = this; }
@@ -283,12 +284,23 @@ async function main() {
     p.details.byClass("pay")[0].click();
     await flush();
     assert.equal(inputOf(p, "name").attrs["aria-invalid"], "true");
+    assert.equal(inputOf(p, "name").attrs.autocomplete, "name");
+    assert.equal(inputOf(p, "email").attrs.autocomplete, "email");
+    assert.equal(inputOf(p, "website").attrs.autocomplete, "off", "the honeypot stays off");
+    const errOf = (name) => p.details.all((n) => n.id === inputOf(p, name).attrs["aria-describedby"])[0];
+    assert.equal(errOf("name").textContent, "Enter your name.");
+    assert.equal(errOf("name").hidden, false);
+    assert.equal(errOf("email").textContent, "Enter an email address, for example name@example.com.");
+    assert.equal(errOf("mobile").textContent, "This field is required.");
+    assert.equal(inputOf(p, "allergies").attrs["aria-describedby"], undefined, "an optional field has no error");
     assert.equal(h.calls.some((c) => c.url.endsWith("/checkout")), false);
     fill(p, "Ana Example", "ana@example.com");
     inputOf(p, "mobile").value = "+351 000 000 000";
     p.details.byClass("pay")[0].click();
     await flush();
     await flush();
+    assert.equal(inputOf(p, "name").attrs["aria-describedby"], undefined, "a fixed field loses its error");
+    assert.equal(p.details.byClass("error").every((n) => n.hidden && n.textContent === ""), true);
     const post = h.calls.find((c) => c.url === "/p/event-tickets/checkout");
     assert.deepEqual(Object.keys(post.body).sort(), ["answers", "coupon", "email", "event", "items", "name", "provider", "slot", "token", "website"]);
     assert.equal(post.body.slot, 11);
