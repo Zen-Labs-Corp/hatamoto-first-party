@@ -1,0 +1,1 @@
+{{define "plugin/agenda/speaker_sessions"}}{{with fromJSON (plugin_agenda_speaker_sessions .entry)}}<section class="agenda-meta" aria-label="Sessions"><h2>Sessions</h2><ul>{{range .}}<li><a href="{{.url}}">{{.title}}</a>, {{.when}}{{with .room}}, {{.}}{{end}}</li>{{end}}</ul></section>{{end}}{{end}}

@@ -9,6 +9,18 @@ import (
 
 // //go:wasmexport must sit in package main, one line per handled hook.
 
+//go:wasmexport func_session_when
+func funcSessionWhen() int32 { return guest.Run(guest.FuncExport("session_when")) }
+
+//go:wasmexport func_session_speakers
+func funcSessionSpeakers() int32 { return guest.Run(guest.FuncExport("session_speakers")) }
+
+//go:wasmexport func_speaker_sessions
+func funcSpeakerSessions() int32 { return guest.Run(guest.FuncExport("speaker_sessions")) }
+
+//go:wasmexport func_session_info
+func funcSessionInfo() int32 { return guest.Run(guest.FuncExport("session_info")) }
+
 //go:wasmexport filter_render_page
 func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 

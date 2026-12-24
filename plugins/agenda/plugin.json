@@ -10,12 +10,22 @@
     "mail.send",
     "builder.data"
   ],
+  "funcs": [
+    "session_when",
+    "session_speakers",
+    "speaker_sessions",
+    "session_info"
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
     "max_output_bytes": 2097152,
     "hook_timeouts_ms": {
       "builder.data": 450,
+      "func_session_when": 250,
+      "func_session_speakers": 250,
+      "func_speaker_sessions": 250,
+      "func_session_info": 250,
       "render.page": 500,
       "entity.published": 5000,
       "entity.updated": 5000,

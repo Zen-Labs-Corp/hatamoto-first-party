@@ -26,7 +26,14 @@ var templateFuncs = template.FuncMap{
 		_ = json.Unmarshal([]byte(s), &v)
 		return v
 	},
+	"plugin_agenda_session_when":     func(id string) string { return sampleFunc["when"] },
+	"plugin_agenda_session_info":     func(id string) string { return sampleFunc["info"] },
+	"plugin_agenda_session_speakers": func(id string) string { return sampleFunc["speakers"] },
+	"plugin_agenda_speaker_sessions": func(id string) string { return sampleFunc["sessions"] },
 }
+
+// sampleFunc is what the stubbed plugin funcs answer.
+var sampleFunc = map[string]string{}
 
 func templateFiles(t *testing.T) []string {
 	t.Helper()
@@ -335,5 +342,47 @@ func TestTemplateStructure(t *testing.T) {
 		for _, p := range checkStructure(file, string(raw)) {
 			t.Error(p)
 		}
+	}
+}
+
+func renderPartial(t *testing.T, name string, funcs map[string]string) string {
+	t.Helper()
+	sampleFunc = funcs
+	defer func() { sampleFunc = map[string]string{} }()
+	var sb strings.Builder
+	if err := parseAll(t).ExecuteTemplate(&sb, "plugin/agenda/"+name, map[string]any{"entry": "e1"}); err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}
+
+func TestSessionMetaRender(t *testing.T) {
+	out := renderPartial(t, "session_meta", map[string]string{
+		"when":     "Thu 4 June, 10:30-11:00",
+		"info":     `{"room":"Studio","track":"Web","format":"talk","ics":"/p/agenda/session/talk.ics"}`,
+		"speakers": `[{"name":"Ann","url":"/speakers/ann"},{"name":"Bo","url":""}]`,
+	})
+	for _, want := range []string{"Thu 4 June, 10:30-11:00", "Studio", "Web", `<a href="/speakers/ann">Ann</a>`, ", Bo", `href="/p/agenda/session/talk.ics"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+	if strings.Contains(strings.ToLower(out), "star") || strings.Contains(out, "ZgotmplZ") {
+		t.Errorf("unexpected content: %s", out)
+	}
+	if out := renderPartial(t, "session_meta", nil); strings.Contains(out, "<p>") {
+		t.Errorf("an unscheduled session printed details: %s", out)
+	}
+}
+
+func TestSpeakerSessionsRender(t *testing.T) {
+	out := renderPartial(t, "speaker_sessions", map[string]string{
+		"sessions": `[{"title":"Talk","url":"/s/talk","when":"Thu 4 June, 10:30-11:00","room":"Main"}]`,
+	})
+	if !strings.Contains(out, `<a href="/s/talk">Talk</a>, Thu 4 June, 10:30-11:00, Main`) {
+		t.Errorf("output: %s", out)
+	}
+	if out := renderPartial(t, "speaker_sessions", map[string]string{"sessions": "[]"}); strings.Contains(out, "<section") {
+		t.Errorf("empty list printed a section: %s", out)
 	}
 }
