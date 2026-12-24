@@ -2,6 +2,8 @@
 
 ## 0.1.3
 
+The kit now installs event-tickets 0.7.2 or later and the yuugen theme 0.3.2 or later, which carry the fixes this release relies on.
+
 Each starter page (Private tours, Reviews, About, FAQ, Meeting points, Contact, Booking terms, Cancellation policy
 and Privacy) now starts with one main heading (h1) instead of a second-level one, and the FAQ questions sit under it. The h1 is a
 Heading element of the page (level 1), not text inside a text block, so editing a block's text keeps it.
