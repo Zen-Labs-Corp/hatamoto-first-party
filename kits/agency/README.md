@@ -57,8 +57,9 @@ entries, so the lists start empty.
 review screen marks "Handle with care" stays a separate tick.
 
 - `appointments`: `settings`, and `site.scripts` if you tick it. It declares `site.scripts` for the
-  booking embed. That tick is yours (`--grant appointments:site.scripts`). Without it, Book a call
-  shows the plain button or link instead of the embed.
+  booking embed. That tick is yours (`--grant appointments:site.scripts`). Without it core drops
+  the whole booking section, so Book a call shows only its text, with no calendar and no link. Tick it,
+  or add your own link block to that page.
 - `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`. Hosts: `hooks.slack.com`,
   `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com`,
   `*.environment.api.powerplatform.com`.
@@ -119,7 +120,7 @@ exist are kept as they are, never updated: new ones are created, and new menu it
 ## Apply
 
 ```
-hatamoto kit apply agency                                                                  # fresh site
+hatamoto kit apply agency --grant appointments:site.scripts                                # fresh site
 hatamoto kit apply agency --activate-theme --homepage --grant appointments:site.scripts    # existing site
 ```
 
