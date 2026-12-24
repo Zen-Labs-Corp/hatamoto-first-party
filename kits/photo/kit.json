@@ -252,6 +252,311 @@
       }
     }
   ],
+  "forms": [
+    {
+      "slug": "enquiry",
+      "name": "Check my date",
+      "fields": [
+        {
+          "id": "date",
+          "type": "date",
+          "label": "Date",
+          "name": "date",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "venue_area",
+          "type": "text",
+          "label": "Venue or area",
+          "name": "venue_area",
+          "required": false,
+          "position": 1
+        },
+        {
+          "id": "type",
+          "type": "select",
+          "label": "What is it for?",
+          "name": "type",
+          "required": true,
+          "options": [
+            {
+              "label": "Wedding",
+              "value": "Wedding"
+            },
+            {
+              "label": "Portrait",
+              "value": "Portrait"
+            },
+            {
+              "label": "Commercial",
+              "value": "Commercial"
+            },
+            {
+              "label": "Other",
+              "value": "Other"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "guests",
+          "type": "number",
+          "label": "Guests",
+          "name": "guests",
+          "required": false,
+          "validation": {
+            "min": 0
+          },
+          "position": 3
+        },
+        {
+          "id": "budget",
+          "type": "text",
+          "label": "Budget",
+          "name": "budget",
+          "required": false,
+          "position": 4
+        },
+        {
+          "id": "how_heard",
+          "type": "text",
+          "label": "How did you hear about us?",
+          "name": "how_heard",
+          "required": false,
+          "position": 5
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 6
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 7
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 8
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may keep these details to answer my enquiry",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 9
+        },
+        {
+          "id": "newsletter",
+          "type": "checkbox",
+          "label": "Send me the occasional newsletter",
+          "name": "newsletter",
+          "required": false,
+          "position": 10
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Check my date",
+        "success_message": "Thank you. We will reply within two working days.",
+        "success_redirect_url": "/thank-you",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "quote-request",
+      "name": "Quote request",
+      "fields": [
+        {
+          "id": "company",
+          "type": "text",
+          "label": "Company",
+          "name": "company",
+          "required": false,
+          "position": 0
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "use",
+          "type": "textarea",
+          "label": "How will the pictures be used?",
+          "name": "use",
+          "required": true,
+          "position": 3
+        },
+        {
+          "id": "territory",
+          "type": "text",
+          "label": "Territory",
+          "name": "territory",
+          "required": false,
+          "position": 4
+        },
+        {
+          "id": "duration",
+          "type": "text",
+          "label": "Duration",
+          "name": "duration",
+          "required": false,
+          "position": 5
+        },
+        {
+          "id": "deadline",
+          "type": "date",
+          "label": "Deadline",
+          "name": "deadline",
+          "required": false,
+          "position": 6
+        },
+        {
+          "id": "budget",
+          "type": "text",
+          "label": "Budget",
+          "name": "budget",
+          "required": false,
+          "position": 7
+        },
+        {
+          "id": "files_link",
+          "type": "url",
+          "label": "Link to a brief or reference files",
+          "name": "files_link",
+          "required": false,
+          "position": 8
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 9
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may keep these details to answer my request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 10
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Request a quote",
+        "success_message": "Thank you. We will send a quote within two working days.",
+        "success_redirect_url": "/thank-you",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may keep these details to answer my message",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 3
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thank you. We will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "fields": [
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to receive the newsletter. I can unsubscribe at any time.",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 1
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Subscribe",
+        "success_message": "Thank you. You are subscribed.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
