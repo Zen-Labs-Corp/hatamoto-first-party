@@ -116,7 +116,7 @@ func serveEnrol(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case "free":
 		return enrolFree(form, sess, cfg, c, origin)
 	case "paid":
-		return noticePage(http.StatusOK, "Enrolment opens soon", noticeSoon, back)
+		return enrolPaid(form, sess, cfg, c, origin)
 	case "enrolled":
 		return see(coursePath(c.EntityID))
 	case "soon":

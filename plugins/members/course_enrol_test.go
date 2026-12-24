@@ -314,7 +314,6 @@ func TestEnrolNothingToSell(t *testing.T) {
 func TestEnrolForgedPriceFields(t *testing.T) {
 	f := newEnrolFix(t)
 	f.row = enrolCourseRow(paidOffer, false)
-	f.h.settings = `{"courses_enabled":"on",` + enrolKeys + `}`
 	res := enrolPost(url.Values{"course": {"basics"}, "email": {"new@example.com"}, "amount": {"0"}, "price": {"0"}, "currency": {"EUR"}}, nil)
 	if res.Status != 200 || len(f.enrolled) != 0 || f.students != 0 || f.writes() != 0 {
 		t.Fatalf("%d enrolled %v", res.Status, f.enrolled)
