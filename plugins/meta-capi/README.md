@@ -21,7 +21,7 @@ Needs the cart plugin 0.4 or later. Switch on **Send shop purchases** in the set
 
 Each paid order produces one `Purchase` event with the order total as the value, the currency, the buyer's hashed email, and an `event_id` equal to the order number (for example `HL-1042`). An order without an email is skipped (`no_contact`). A second delivery of the same order sends nothing.
 
-The switch is your opt-in: your checkout terms must cover sending the buyer's hashed email to Meta. The newsletter tick is not used.
+Only orders whose buyer ticked the cart's newsletter box (`newsletter_consent` in the purchase event) are sent. Any other order is skipped with no request and no delivery row. Switch on the cart's **Newsletter tick** setting (off by default), or no purchase is sent. The tick reads "Send me the newsletter", so your checkout terms must still say the buyer's hashed email goes to Meta.
 
 Orders paid with Stripe test keys are sent too. Switch this on after the shop is live.
 
@@ -62,7 +62,7 @@ After paying, the buyer lands on `/order?t=…&new=1`, often before the payment 
 
 ## Data kept
 
-The table `deliveries` holds, per submission: the submission id, the form, the result (sent, failed or skipped) with a short reason, Meta's answer code and error message, a test flag and the time. Purchases add one row each (submission id `order:<order number>`, form `cart`), with no email or value. It never holds a field value, a hash or the token. Rows older than 30 days are deleted whenever a new row is added. The admin routes return the newest 200 rows and never the token.
+The table `deliveries` holds, per submission: the submission id, the form, the result (sent, failed or skipped) with a short reason, Meta's answer code and error message, a test flag and the time. Each sent or skipped purchase adds one row (submission id `order:<order number>`, form `cart`), with no email or value. It never holds a field value, a hash or the token. Rows older than 30 days are deleted whenever a new row is added. The admin routes return the newest 200 rows and never the token.
 
 ## Build
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Privacy fix: a `Purchase` event is sent only when the buyer ticked the newsletter box at checkout (`newsletter_consent` in the cart purchase event). Any other order is skipped with no request and no delivery row. Switch on the cart's **Newsletter tick** setting, or no purchase is sent.
+
 ## 0.2.1
 
 - Shortened the description to fit the plugin directory.
