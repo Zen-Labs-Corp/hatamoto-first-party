@@ -65,6 +65,14 @@ func TestViewQueryKeyIgnoresPageAndOptOrder(t *testing.T) {
 	}
 }
 
+func TestViewQueryKeySeparatesDistinctOpts(t *testing.T) {
+	a := collectionView{Opts: []optPair{{1, "a,2:b"}}}
+	b := collectionView{Opts: []optPair{{1, "a"}, {2, "b"}}}
+	if viewQueryKey(a) == viewQueryKey(b) {
+		t.Errorf("distinct queries share the key %q", viewQueryKey(a))
+	}
+}
+
 func TestDropInstanceCachesEmptiesBoth(t *testing.T) {
 	resetMembersCache()
 	resetViewCache()

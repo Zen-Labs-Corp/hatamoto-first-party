@@ -115,8 +115,8 @@ func viewQueryKey(v collectionView) string {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString(strconv.Itoa(p.Pos) + ":" + p.Value)
+		b.WriteString(strconv.Itoa(p.Pos) + ":" + strconv.Quote(p.Value))
 	}
-	b.WriteString(";sort=" + v.Sort)
+	b.WriteString(";sort=" + strconv.Quote(v.Sort))
 	return b.String()
 }
