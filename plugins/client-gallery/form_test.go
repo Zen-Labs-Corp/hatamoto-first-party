@@ -107,3 +107,18 @@ func TestCleanText(t *testing.T) {
 		}
 	}
 }
+
+// TestSee303At checks the fragment is kept only in the anchor shape.
+func TestSee303At(t *testing.T) {
+	if res := see303At("/g/x", nil, "f-ok_1"); res.Headers["Location"] != "/g/x#f-ok_1" {
+		t.Errorf("good fragment: %q", res.Headers["Location"])
+	}
+	for _, frag := range []string{"bad#x", "a b", strings.Repeat("a", 300)} {
+		if res := see303At("/g/x", nil, frag); res.Status != 303 || strings.Contains(res.Headers["Location"], "#") {
+			t.Errorf("%.10q: %d %q", frag, res.Status, res.Headers["Location"])
+		}
+	}
+	if res := see303At("/g/x#y", nil, "f-a"); res.Status != 500 {
+		t.Errorf("path with #: %d", res.Status)
+	}
+}

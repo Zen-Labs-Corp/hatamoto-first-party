@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/hex"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -62,21 +64,41 @@ func TestPickBackTo(t *testing.T) {
 	}{
 		{url.Values{"at": {"file"}, "set": {"ceremony"}}, "/g/abc1234567?photo=m1&set=ceremony"},
 		{url.Values{"at": {"file"}}, "/g/abc1234567?photo=m1"},
-		{url.Values{"at": {"grid"}, "set": {"party"}, "page": {"3"}}, "/g/abc1234567?set=party&view=3"},
-		{url.Values{"at": {"grid"}, "set": {"party"}, "page": {"1"}}, "/g/abc1234567?set=party"},
-		{url.Values{"at": {"grid"}, "page": {"x"}}, "/g/abc1234567"},
+		{url.Values{"at": {"grid"}, "set": {"party"}, "page": {"3"}}, "/g/abc1234567?set=party&view=3#f-m1"},
+		{url.Values{"at": {"grid"}, "set": {"party"}, "page": {"1"}}, "/g/abc1234567?set=party#f-m1"},
+		{url.Values{"at": {"grid"}, "page": {"x"}}, "/g/abc1234567#f-m1"},
 		{url.Values{"at": {"favourites"}, "set": {"party"}}, "/g/abc1234567?view=favourites"},
+		{url.Values{"at": {"favourites"}, "near": {"m2"}}, "/g/abc1234567?view=favourites#f-m2"},
+		{url.Values{"at": {"favourites"}, "near": {"m\x012"}}, "/g/abc1234567?view=favourites"},
 		{url.Values{"at": {"other"}}, "/g/abc1234567"},
 		{url.Values{}, "/g/abc1234567"},
 		{url.Values{"at": {"file"}, "set": {"a&b=c"}}, "/g/abc1234567?photo=m1"},
 		{url.Values{"at": {"file"}, "set": {"../x"}}, "/g/abc1234567?photo=m1"},
-		{url.Values{"at": {"grid"}, "set": {"A"}}, "/g/abc1234567"},
+		{url.Values{"at": {"grid"}, "set": {"A"}}, "/g/abc1234567#f-m1"},
 	}
 	for _, c := range cases {
 		res := backTo(doorCode, c.form, "m1")
 		if res.Status != 303 || res.Headers["Location"] != c.want {
 			t.Errorf("%v: %d %q, want %q", c.form, res.Status, res.Headers["Location"], c.want)
 		}
+	}
+}
+
+// TestFileAnchor checks anchors are always safe ids and never collide across prefixes.
+func TestFileAnchor(t *testing.T) {
+	const uuid = "0b6f3c1e-1d2a-4c55-9a3e-7f1d2c3b4a5e"
+	if got := fileAnchor(uuid); got != "f-"+uuid {
+		t.Errorf("uuid: %q", got)
+	}
+	safe := regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	for _, id := range []string{"a b", "x#y", "%41", "ü"} {
+		got := fileAnchor(id)
+		if !strings.HasPrefix(got, "h-") || got != "h-"+hex.EncodeToString([]byte(id)) || !safe.MatchString(got) {
+			t.Errorf("%q: %q", id, got)
+		}
+	}
+	if fileAnchor("m1") == fileAnchor("6d31") || fileAnchor("m1") != "f-m1" {
+		t.Error("anchors collide")
 	}
 }
 
@@ -109,7 +131,7 @@ func TestPickRouteRefusalsWriteNothing(t *testing.T) {
 	for _, g := range []map[string]any{{"session": false}, {"preview": true}, {"closed": true}} {
 		h := pickerFake(t, g, 0)
 		res := pickPost(t, "file=m9&on=1&at=grid", tok)
-		wantRedirect(t, res, "/g/abc1234567", false)
+		wantRedirect(t, res, "/g/abc1234567#f-m9", false)
 		for _, c := range h.calls {
 			if c.sql == sqlPick || c.sql == sqlUnpick {
 				t.Errorf("%v: wrote", g)

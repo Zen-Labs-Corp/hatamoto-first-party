@@ -86,12 +86,20 @@ func cleanText(s string, max int) (string, bool) {
 
 // see303 answers a form post with a redirect to a same-site path.
 func see303(path string, q url.Values) sdk.HTTPResponse {
+	return see303At(path, q, "")
+}
+
+// see303At is see303 with a fragment, kept only when it has the anchor shape.
+func see303At(path string, q url.Values, frag string) sdk.HTTPResponse {
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "\\\r\n?#:") {
 		return plain(http.StatusInternalServerError, "bad redirect")
 	}
 	loc := path
 	if len(q) > 0 {
 		loc += "?" + q.Encode()
+	}
+	if anchorShape.MatchString(frag) {
+		loc += "#" + frag
 	}
 	return sdk.HTTPResponse{Status: http.StatusSeeOther, Headers: map[string]string{
 		"Location": loc, "Cache-Control": "no-store"}}
