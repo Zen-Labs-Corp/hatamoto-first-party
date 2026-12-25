@@ -1044,8 +1044,568 @@
       }
     }
   ],
-  "pages": [],
-  "menus": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "blocks": [
+        {
+          "type": "story_hero",
+          "props": {
+            "headline": "Welcome",
+            "line": "Replace this text with one sentence about what your museum shows and who it is for.",
+            "button_label": "Book tickets",
+            "button_url": "/tickets",
+            "button2_label": "What's on",
+            "button2_url": "/whats-on"
+          }
+        },
+        {
+          "type": "card_grid",
+          "props": {
+            "heading": "Exhibitions",
+            "intro": "What is on and what is coming soon.",
+            "schema": "exhibition",
+            "limit": 3,
+            "link_label": "All exhibitions",
+            "link_url": "/exhibitions"
+          }
+        },
+        {
+          "type": "card_grid",
+          "props": {
+            "heading": "From the collection",
+            "intro": "A few objects from our collection.",
+            "schema": "object",
+            "limit": 3,
+            "link_label": "Browse the collection",
+            "link_url": "/collection"
+          }
+        },
+        {
+          "type": "card_grid",
+          "props": {
+            "heading": "In the shop",
+            "intro": "Gifts, books and prints.",
+            "schema": "product",
+            "limit": 3,
+            "link_label": "Visit the shop",
+            "link_url": "/shop"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Plan your visit",
+            "body": "<p>Say when you are open, how to get here and what to expect. Replace this text with your own.</p><p><a href=\"/visit\">Visit us</a> or <a href=\"/subscribe\">become a member</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Plan your visit",
+            "body": "<p>Add your opening hours, address, how to get here and what to expect on the day.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tickets",
+      "name": "Tickets",
+      "schema": "admission",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book your visit",
+            "body": "<p>Choose a day and time to book. Times, places and prices are set by the museum. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "whats-on",
+      "name": "What's on",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Events and exhibitions",
+            "body": "<p>Add the Event calendar list or calendar here to show what is coming up.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "learning",
+      "name": "Learning",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Schools and groups",
+            "body": "<p>Tell schools and groups what you offer and how to ask for a visit. Replace this text with your own.</p>[form slug=\"group-visit\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "support",
+      "name": "Support us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ways to support us",
+            "body": "<p>Explain how people can give, join or help.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "donate",
+      "name": "Donate",
+      "schema": "museum-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations",
+            "headline": "Make a donation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thank you",
+      "schema": "museum-page",
+      "parent": "donate",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "manage",
+      "name": "Manage my gift",
+      "schema": "museum-page",
+      "parent": "donate",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Membership",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Choose a membership to join or renew.</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Members sign in here.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "members_account",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your orders",
+            "body": "<p>Sign in to see your orders and order again.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cart",
+      "name": "Cart",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your cart",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "checkout",
+      "name": "Checkout",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Checkout",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "order",
+      "name": "Order",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your order",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "orders",
+      "name": "Your orders",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Find your orders",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-card",
+      "name": "Gift card",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Check a gift card balance",
+            "body": "<p>Gift cards are not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "unsubscribe",
+      "name": "Unsubscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Stop emails",
+            "body": "<p>This page is not available right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alert",
+      "name": "Back in stock",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Back in stock email",
+            "body": "<p>This page is not available right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "access",
+      "name": "Access",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Access information",
+            "body": "<p>Describe step-free routes, lifts, quiet times, seating, toilets and assistance.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "hire",
+      "name": "Venue hire",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Hire our spaces",
+            "body": "<p>Describe the spaces you hire and what is included. Replace this text with your own.</p>[form slug=\"venue-hire\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "volunteer",
+      "name": "Volunteer",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Volunteer with us",
+            "body": "<p>Tell people what volunteers do and how to join. Replace this text with your own.</p>[form slug=\"volunteer\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Who we are",
+            "body": "<p>Tell visitors about your museum, its history and its people.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Get in touch",
+            "body": "<p>Add your address, phone number and email.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Common questions",
+            "body": "<p>Answer the questions visitors ask most.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of sale",
+            "body": "<p>Add the terms for tickets, memberships and shop orders.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we use your data",
+            "body": "<p>Say what you keep, why and for how long.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility-statement",
+      "name": "Accessibility statement",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our accessibility statement",
+            "body": "<p>Edit before publishing. State how accessible this website is and how to report a problem.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "name": "Header",
+      "location": "header",
+      "items": [
+        {
+          "label": "Visit",
+          "url": "/visit"
+        },
+        {
+          "label": "Exhibitions",
+          "url": "/exhibitions"
+        },
+        {
+          "label": "What's on",
+          "url": "/whats-on"
+        },
+        {
+          "label": "Collection",
+          "url": "/collection"
+        },
+        {
+          "label": "Shop",
+          "url": "/shop"
+        },
+        {
+          "label": "Membership",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Book tickets",
+          "url": "/tickets"
+        }
+      ]
+    },
+    {
+      "name": "Footer",
+      "location": "footer",
+      "items": [
+        {
+          "label": "Support us",
+          "url": "/support"
+        },
+        {
+          "label": "Donate",
+          "url": "/donate"
+        },
+        {
+          "label": "Learning",
+          "url": "/learning"
+        },
+        {
+          "label": "Venue hire",
+          "url": "/hire"
+        },
+        {
+          "label": "Volunteer",
+          "url": "/volunteer"
+        },
+        {
+          "label": "Access",
+          "url": "/access"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Accessibility statement",
+          "url": "/accessibility-statement"
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
