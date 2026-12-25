@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.5.0" || m.SDK != "^0.36" {
+	if m.Name != "quotes" || m.Version != "0.5.1" || m.SDK != "^0.36" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -226,6 +226,33 @@ func TestManifestRoutesInContract(t *testing.T) {
 		if !shared.MatchString(contract) {
 			t.Errorf("%s %s is not in CONTRACT.md", r.Method, r.Path)
 		}
+	}
+}
+
+// TestManifestBudgets keeps the manifest inside the host's limits for routes
+// and page query keys, and holds the names the dates pages need.
+func TestManifestBudgets(t *testing.T) {
+	var m struct {
+		Routes    []json.RawMessage `json:"routes"`
+		PageQuery []string          `json:"page_query"`
+		PagePaths []string          `json:"page_paths"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Routes) > 64 {
+		t.Errorf("%d routes, the limit is 64", len(m.Routes))
+	}
+	if len(m.PageQuery) > 16 {
+		t.Errorf("%d page_query keys, the limit is 16", len(m.PageQuery))
+	}
+	for _, k := range []string{"month", "date", "resource", "units"} {
+		if !slices.Contains(m.PageQuery, k) {
+			t.Errorf("page_query lacks %q", k)
+		}
+	}
+	if !slices.Contains(m.PagePaths, "/dates") {
+		t.Error("page_paths lacks /dates")
 	}
 }
 
