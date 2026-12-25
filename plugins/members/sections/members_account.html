@@ -17,6 +17,8 @@
 {{end}}{{if not $c.no_plan}}<h2>Your plan</h2>
 <p><strong>{{$c.plan}}</strong></p>
 {{end}}{{if $c.plan_meta}}<p><small>{{$c.plan_meta}}</small></p>
+{{end}}{{if $c.next_run}}<p>Next: {{$c.next_run.name}}, {{$c.next_run.date}}, {{$c.next_run.to}}</p>
+{{end}}{{if $c.perks}}<div class="hm-perks"><h3>Your perks</h3>{{range $c.perks.lines}}<p>{{.}}</p>{{end}}{{if $c.perks.code}}<p>Code: <strong class="hm-perks__code">{{$c.perks.code}}</strong></p>{{end}}</div>
 {{end}}{{if $c.lapsed}}<p>{{$c.lapsed.line}}</p>
 <p><a href="{{$c.lapsed.renew_href}}">Renew now</a></p>
 {{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>

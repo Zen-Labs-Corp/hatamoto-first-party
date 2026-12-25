@@ -37,7 +37,7 @@ const sqlPrefsAdd = `INSERT INTO member_segments (member_id, segment_id, created
 // and token hashes and the CSRF token.
 const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'member', (SELECT jsonb_build_object('email', email, 'name', name, 'status', status, 'source', source, 'created_at', created_at, ` +
-	`'confirmed_at', confirmed_at, 'last_active_at', last_active_at) FROM members WHERE id = $1::bigint), ` +
+	`'confirmed_at', confirmed_at, 'last_active_at', last_active_at, 'fulfilment', fulfilment, 'delivery_address', delivery_address) FROM members WHERE id = $1::bigint), ` +
 	`'consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'text_version', text_version, 'page', page, 'how', how, ` +
 	`'confirmed', confirmed, 'created_at', created_at, 'confirmed_at', confirmed_at) ORDER BY id), '[]'::jsonb) FROM consents WHERE member_id = $1::bigint), ` +
 	`'lists', (SELECT coalesce(jsonb_agg(g.slug ORDER BY g.slug), '[]'::jsonb) FROM segments g JOIN member_segments ms ON ms.segment_id = g.id ` +
@@ -66,6 +66,9 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`FROM (SELECT i.status, i.amount, i.currency, i.due_at, i.paid_at, i.created_at FROM invoices i WHERE i.member_id = $1::bigint ORDER BY i.created_at LIMIT 1000) x), ` +
 	`'renewal_reminders', (SELECT coalesce(jsonb_agg(jsonb_build_object('period_end', x.period_end, 'sent_at', x.sent_at) ORDER BY x.period_end), '[]'::jsonb) ` +
 	`FROM (SELECT r.period_end, r.sent_at FROM renewal_reminders r WHERE r.member_id = $1::bigint ORDER BY r.period_end LIMIT 100) x), ` +
+	`'deliveries', (SELECT coalesce(jsonb_agg(jsonb_build_object('run', x.name, 'date', x.date, 'method', x.method, 'state', x.state, 'reason', x.reason, ` +
+	`'country', x.country, 'done_at', x.done_at) ORDER BY x.date, x.run), '[]'::jsonb) FROM (SELECT i.run, r.name, r.date, i.method, i.state, i.reason, ` +
+	`i.address->>'country' AS country, i.done_at FROM delivery_items i JOIN delivery_runs r ON r.id = i.run WHERE i.member = $1::bigint ORDER BY r.date, i.run LIMIT 1000) x), ` +
 	`'listing', (SELECT jsonb_build_object('name', name, 'slug', slug, 'state', state, 'approved_at', approved_at, 'changed_at', changed_at, ` +
 	`'member_since_year', member_since_year) FROM listings WHERE member_id = $1::bigint), ` +
 	`'listing_values', (SELECT coalesce(jsonb_agg(jsonb_build_object('field_key', field_key, 'value', value) ORDER BY id), '[]'::jsonb) FROM listing_values WHERE member_id = $1::bigint), ` +
