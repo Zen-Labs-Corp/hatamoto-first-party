@@ -1,6 +1,6 @@
 {
   "name": "firm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.35",
   "title": "Law and accounting firm",
@@ -432,7 +432,7 @@
           "label": "Other people or organisations involved",
           "name": "other_parties",
           "required": false,
-          "help_text": "We check these names before we speak, so we never act for both sides.",
+          "help_text": "[We check these names before we speak, so we never act for both sides.]",
           "position": 12
         },
         {
@@ -450,8 +450,8 @@
         {
           "id": "notice",
           "type": "paragraph",
-          "label": "Sending this form does not start a client relationship.",
-          "text": "Sending this form does not start a client relationship.",
+          "label": "[Sending this form does not start a client relationship.]",
+          "text": "[Sending this form does not start a client relationship.]",
           "required": false,
           "position": 14
         },
@@ -672,7 +672,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Any fee is paid through the scheduler's own checkout.</p>"
+            "body": "<p>[Any fee is paid through the scheduler's own checkout.]</p>"
           }
         }
       ]
@@ -781,7 +781,7 @@
             "heading": "Find us",
             "email": "[hello@example.com]",
             "phone": "[+00 0000 000000]",
-            "address": "[Office address]"
+            "address": {"street": "[Office address]"}
           }
         },
         {

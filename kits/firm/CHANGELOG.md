@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+Contact page: the office address is now an address object (`street`), so the address block shows on /contact
+instead of rendering empty. The consultation form's conflict-check help and client-relationship notice and the
+book page's checkout sentence are now placeholder text in square brackets for the owner to adapt.
+
 ## 0.1.0
 
 First release: appointments (0.2), form-alerts, subscriber-sync (0.2), reviews, popups and share-buttons; the
