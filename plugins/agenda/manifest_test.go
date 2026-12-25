@@ -108,8 +108,8 @@ func TestManifestSettingsDescribed(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(doc.Schema.Properties); n != 23 {
-		t.Errorf("settings = %d, want the 23 contract keys", n)
+	if n := len(doc.Schema.Properties); n != 24 {
+		t.Errorf("settings = %d, want the 24 contract keys", n)
 	}
 	for k, p := range doc.Schema.Properties {
 		if p.Title == "" || p.Description == "" {

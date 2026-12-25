@@ -39,6 +39,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveScore(r), nil
 	case "POST /admin/comment":
 		return serveComment(r), nil
+	case "POST /admin/decision":
+		return serveDecision(r), nil
+	case "GET /admin/drafts":
+		return serveDrafts(r), nil
 	case "POST /admin/reveal":
 		return serveReveal(r), nil
 	case "GET /agenda.ics":
@@ -51,6 +55,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveCFPEdit(r), nil
 	case "POST /cfp/withdraw":
 		return serveCFPWithdraw(r), nil
+	case "POST /cfp/answer":
+		return serveCFPAnswer(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }

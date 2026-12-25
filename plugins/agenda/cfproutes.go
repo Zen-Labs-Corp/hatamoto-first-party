@@ -23,11 +23,13 @@ type cfpPost struct {
 
 // guardPost runs the checks every public post shares, in this order: settings
 // readable, form parsed, honeypot, signed and fresh form token that is not yet
-// used up, call open. It answers with a non-nil response when the post stops
-// here. Honeypot hits and forged tokens get the same "sent" answer as a real
-// post and store nothing; a used up token gets "expired". The token is spent
-// later by spend, once the post is valid. All of it fails closed.
-func guardPost(r sdk.HTTPRequest, withToken bool) (*cfpPost, *sdk.HTTPResponse) {
+// used up, call open (only with needOpen: an answer to an acceptance comes
+// after the call closed, and goes back to the answer page). It answers with a
+// non-nil response when the post stops here. Honeypot hits and forged tokens
+// get the same "sent" answer as a real post (a plain redirect for an answer)
+// and store nothing; a used up token gets "expired". The token is spent later
+// by spend, once the post is valid. All of it fails closed.
+func guardPost(r sdk.HTTPRequest, withToken, needOpen bool) (*cfpPost, *sdk.HTTPResponse) {
 	stop := func(res sdk.HTTPResponse) (*cfpPost, *sdk.HTTPResponse) { return nil, &res }
 	s := loadSettings()
 	if s.unread {
@@ -40,9 +42,18 @@ func guardPost(r sdk.HTTPRequest, withToken bool) (*cfpPost, *sdk.HTTPResponse) 
 	p := &cfpPost{s: s, v: v, page: pathCFP}
 	if tok := v.Get("token"); withToken && editTokenRe.MatchString(tok) {
 		p.page, p.q = pathCFPEdit, url.Values{"token": {tok}}
+		if !needOpen {
+			p.page = pathCFPConfirm
+		}
+	}
+	silent := func() (*cfpPost, *sdk.HTTPResponse) {
+		if !needOpen {
+			return stop(see303(p.page, p.q))
+		}
+		return stop(back(p.page, "sent", p.q))
 	}
 	if v.Get("website") != "" {
-		return stop(back(p.page, "sent", p.q))
+		return silent()
 	}
 	key, err := hmacKey()
 	if err != nil {
@@ -51,7 +62,7 @@ func guardPost(r sdk.HTTPRequest, withToken bool) (*cfpPost, *sdk.HTTPResponse) 
 	signed, age := formTokenCheck(key, v.Get("ft"))
 	switch {
 	case !signed || age < formTokenMinAge:
-		return stop(back(p.page, "sent", p.q))
+		return silent()
 	case age > formTokenMaxAge:
 		return stop(back(p.page, "expired", p.q))
 	}
@@ -62,7 +73,7 @@ func guardPost(r sdk.HTTPRequest, withToken bool) (*cfpPost, *sdk.HTTPResponse) 
 	if used {
 		return stop(back(p.page, "expired", p.q))
 	}
-	if s.cfpPhase(clock()) != phaseOpen {
+	if needOpen && s.cfpPhase(clock()) != phaseOpen {
 		return stop(back(p.page, "closed", p.q))
 	}
 	return p, nil
@@ -88,7 +99,7 @@ func (p *cfpPost) refund() { releaseFormToken(p.v.Get("ft")) }
 
 // serveCFPNew stores a new proposal.
 func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
-	p, res := guardPost(r, false)
+	p, res := guardPost(r, false, true)
 	if res != nil {
 		return *res
 	}
@@ -124,7 +135,7 @@ func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // serveCFPEdit saves an edit made with an edit link.
 func serveCFPEdit(r sdk.HTTPRequest) sdk.HTTPResponse {
-	p, res := guardPost(r, true)
+	p, res := guardPost(r, true, true)
 	if res != nil {
 		return *res
 	}
@@ -167,7 +178,7 @@ func serveCFPEdit(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // serveCFPWithdraw withdraws a proposal with its edit link.
 func serveCFPWithdraw(r sdk.HTTPRequest) sdk.HTTPResponse {
-	p, res := guardPost(r, true)
+	p, res := guardPost(r, true, true)
 	if res != nil {
 		return *res
 	}

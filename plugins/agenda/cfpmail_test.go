@@ -24,6 +24,8 @@ type mailHost struct {
 	sent     []sdk.MailSendArgs
 	execs    []storeCall
 	queries  []string
+	answerBy string // reply to the answer token statement
+	qargs    [][]any
 	fns      []string
 }
 
@@ -40,8 +42,12 @@ func (h *mailHost) install(t *testing.T) {
 		case "db.query":
 			q := args.(map[string]any)["sql"].(string)
 			h.queries = append(h.queries, q)
+			h.qargs = append(h.qargs, args.(map[string]any)["args"].([]any))
 			if strings.Contains(q, "jsonb_agg") {
 				return fakeCell(out, h.rows)
+			}
+			if strings.Contains(q, "INSERT INTO tokens") {
+				return fakeCell(out, h.answerBy)
 			}
 			return fakeCell(out, h.claim)
 		case "db.exec":
@@ -58,7 +64,7 @@ func (h *mailHost) install(t *testing.T) {
 }
 
 func newMailHost(t *testing.T) *mailHost {
-	h := &mailHost{settings: mailSettings, rows: mailRows, claim: "true"}
+	h := &mailHost{settings: mailSettings, rows: mailRows, claim: "true", answerBy: `"2027-02-24"`}
 	h.install(t)
 	return h
 }
@@ -202,5 +208,163 @@ func TestMailCronRegistered(t *testing.T) {
 	fire(t, "on_cron_mail", sdk.CronEvent{})
 	if len(h.queries) != 1 || len(h.sent) != 0 {
 		t.Errorf("queries %d, sent %d", len(h.queries), len(h.sent))
+	}
+}
+
+const decisionSettings = `{"time_zone":"Europe/Berlin","site_url":"https://example.org","sender_name":"The Team","answer_days":14,"notify_email":"owner@example.org","formats":[{"name":"Talk","minutes":30}]}`
+
+// decisionRow is a queued mail of a proposal decided on 2027-02-09 06:00 UTC.
+func decisionRow(mail, ref string, extra string) string {
+	return `[{"id":5,"mail":"` + mail + `","proposal_id":9,"title":"Fast pages","email":"ada@example.org","name":"Ada Example",
+"ref":"` + ref + `","format":"Talk","track":"Web","status":"accepted","outcome":"accepted","answer":"","decision_ref":"` + refDecided + `"` + extra + `}]`
+}
+
+const refDecided = "2027-02-09T06:00:00.000000"
+
+var confirmLinkRe = regexp.MustCompile(`https://example\.org/cfp-confirm\?token=([0-9a-f]{64})`)
+
+func decisionHost(t *testing.T, rows string) *mailHost {
+	h := &mailHost{settings: decisionSettings, rows: rows, claim: "true", answerBy: `"2027-02-24"`}
+	h.install(t)
+	return h
+}
+
+func TestMailAcceptMintsAnswerToken(t *testing.T) {
+	h := decisionHost(t, decisionRow("decision-accepted", refDecided, ""))
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 1 {
+		t.Fatalf("sent %d", len(h.sent))
+	}
+	m := h.sent[0]
+	tok := confirmLinkRe.FindStringSubmatch(m.Text)
+	if tok == nil || !m.Private || m.To[0] != "ada@example.org" || m.Subject != "Your talk is in" {
+		t.Fatalf("mail = %+v", m)
+	}
+	if !strings.Contains(m.Text, "Please answer by 24 February") || !strings.Contains(m.Text, "Talk, 30 minutes, Web track") {
+		t.Errorf("text = %q", m.Text)
+	}
+	var found bool
+	for i, q := range h.queries {
+		if !strings.Contains(q, "INSERT INTO tokens") {
+			continue
+		}
+		found = true
+		a := h.qargs[i]
+		if !strings.Contains(q, "'answer'") || a[0] != tokenHashHex(tok[1]) || a[1] != int64(9) || a[2] != "2027-02-24" || a[3] != "Europe/Berlin" {
+			t.Errorf("token statement args = %v", a)
+		}
+		for _, v := range a {
+			if v == tok[1] {
+				t.Error("raw token reached the database")
+			}
+		}
+	}
+	if !found {
+		t.Error("no answer token stored")
+	}
+}
+
+func TestMailStaleDecisionNotSent(t *testing.T) {
+	for name, extra := range map[string]string{
+		"other outcome":  `,"outcome":"declined"`,
+		"newer decision": `,"decision_ref":"2027-02-09T07:00:00.000000"`,
+	} {
+		h := decisionHost(t, decisionRow("decision-accepted", refDecided, extra))
+		sendOutbox(clock().Add(time.Minute))
+		var dropped bool
+		for _, c := range h.execs {
+			dropped = dropped || strings.Contains(c.sql, "DELETE FROM outbox WHERE id")
+		}
+		if len(h.sent) != 0 || !dropped {
+			t.Errorf("%s: sent %d, dropped %v", name, len(h.sent), dropped)
+		}
+	}
+}
+
+func TestMailStaleReminderNotSent(t *testing.T) {
+	ref := refDecided + ":d7"
+	for name, extra := range map[string]string{
+		"answered":     `,"answer":"confirmed","status":"confirmed"`,
+		"re-decided":   `,"decision_ref":"2027-02-09T07:00:00.000000"`,
+		"not accepted": `,"status":"waitlisted"`,
+	} {
+		h := decisionHost(t, decisionRow("answer-reminder", ref, extra))
+		sendOutbox(clock().Add(time.Minute))
+		if len(h.sent) != 0 {
+			t.Errorf("%s: sent %d", name, len(h.sent))
+		}
+	}
+	h := decisionHost(t, decisionRow("answer-reminder", ref, ""))
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 1 || h.sent[0].Subject != "Please answer about your talk" || confirmLinkRe.FindString(h.sent[0].Text) == "" {
+		t.Errorf("live reminder = %+v", h.sent)
+	}
+}
+
+func TestMailNoOriginSkipsAcceptKeepsReceipt(t *testing.T) {
+	h := decisionHost(t, decisionRow("decision-accepted", refDecided, ""))
+	h.settings = `{"time_zone":"UTC"}`
+	h.install(t)
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 0 || len(h.execs) != 0 {
+		t.Errorf("sent %d, execs %d", len(h.sent), len(h.execs))
+	}
+	for i, q := range h.queries {
+		if strings.Contains(q, "jsonb_agg") && h.qargs[i][2] != false {
+			t.Errorf("origin flag = %v", h.qargs[i][2])
+		}
+		if strings.Contains(q, "UPDATE outbox SET sent_at") {
+			t.Error("a row was claimed without an origin")
+		}
+	}
+	h = newMailHost(t)
+	h.settings = `{"time_zone":"UTC"}`
+	h.install(t)
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 2 {
+		t.Errorf("receipts sent = %d, want 2", len(h.sent))
+	}
+}
+
+func TestMailNoticeGoesToNotifyEmail(t *testing.T) {
+	h := decisionHost(t, decisionRow("answer-received", "confirmed", ""))
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 1 {
+		t.Fatalf("sent %d", len(h.sent))
+	}
+	m := h.sent[0]
+	if m.To[0] != "owner@example.org" || len(m.To) != 1 || m.Subject != "A speaker answered" || !m.Private ||
+		!strings.Contains(m.Text, "Ada Example confirmed: Fast pages") || strings.Contains(m.Text, "ada@example.org") {
+		t.Errorf("notice = %+v", m)
+	}
+}
+
+func TestMailNoticeDroppedWithoutNotifyEmail(t *testing.T) {
+	h := decisionHost(t, decisionRow("answer-received", "declined", ""))
+	h.settings = strings.Replace(decisionSettings, `"notify_email":"owner@example.org",`, "", 1)
+	h.install(t)
+	sendOutbox(clock().Add(time.Minute))
+	var dropped bool
+	for _, c := range h.execs {
+		dropped = dropped || strings.Contains(c.sql, "DELETE FROM outbox WHERE id")
+	}
+	if len(h.sent) != 0 || !dropped {
+		t.Errorf("sent %d, dropped %v", len(h.sent), dropped)
+	}
+}
+
+func TestMailWaitlistedHasNoToken(t *testing.T) {
+	h := decisionHost(t, decisionRow("decision-waitlisted", refDecided, `,"outcome":"waitlisted","status":"waitlisted"`))
+	sendOutbox(clock().Add(time.Minute))
+	if len(h.sent) != 1 || h.sent[0].Subject != "About your proposal" || strings.Contains(h.sent[0].Text, "http") {
+		t.Fatalf("sent = %+v", h.sent)
+	}
+	for _, q := range h.queries {
+		if strings.Contains(q, "INSERT INTO tokens") {
+			t.Error("a token was minted")
+		}
+	}
+	if len(h.execs) != 0 {
+		t.Errorf("execs = %v", h.execs)
 	}
 }

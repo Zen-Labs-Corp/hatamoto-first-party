@@ -51,6 +51,7 @@ type sessionRow struct {
 	Kind       string   `json:"kind"`
 	SpeakerIDs []string `json:"speaker_ids"`
 	Locale     string   `json:"locale"`
+	SourceUID  string   `json:"-"`
 }
 
 // speakerRow mirrors idx_speakers. SourceUID is only used to link the speaker
@@ -112,6 +113,7 @@ func sessionFrom(e entityDTO) sessionRow {
 		Kind:       "session",
 		SpeakerIDs: attrStrings(a, "speakers"),
 		Locale:     capBytes(strings.TrimSpace(e.Locale), maxTextBytes),
+		SourceUID:  attrString(a, "source_uid"),
 	}
 	if attrString(a, "kind") == "break" {
 		r.Kind = "break"
@@ -250,6 +252,22 @@ func linkSpeaker(r speakerRow) error {
 	// source_uid does not take it over. A link to an entry that is gone is replaced.
 	return dbExec(`UPDATE speakers_map SET entry_id = $1 WHERE id = $2 AND entry_id IS DISTINCT FROM $1
  AND (entry_id IS NULL OR NOT EXISTS (SELECT 1 FROM idx_speakers s WHERE s.entry_id = speakers_map.entry_id))`, r.EntryID, id)
+}
+
+var sessionUIDRe = regexp.MustCompile(`^session-([0-9]{1,18})$`)
+
+// linkSession records the entry id of a session staged from a proposal: the
+// entry's source_uid is session-<proposals.id>. A proposal keeps its first link.
+func linkSession(entryID, sourceUID string) error {
+	m := sessionUIDRe.FindStringSubmatch(sourceUID)
+	if m == nil || entryID == "" {
+		return nil
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return nil
+	}
+	return dbExec(`UPDATE proposals SET session_entry_id = $1 WHERE id = $2 AND session_entry_id IS NULL`, entryID, id)
 }
 
 // indexEmpty reports that neither index table has a row.

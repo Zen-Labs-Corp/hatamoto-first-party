@@ -49,6 +49,10 @@ func onEntity(ev sdk.EntityEvent) error {
 		}
 		return nil
 	}
+	if kind == "session" {
+		// a draft session links too: the owner has not published it yet
+		_ = linkSession(e.ID, attrString(e.Attributes, "source_uid"))
+	}
 	if e.Status != "published" {
 		_ = deleteIndexed(tableOf(kind), ev.ID)
 		return nil
@@ -68,6 +72,9 @@ func onEntity(ev sdk.EntityEvent) error {
 func onEntityDeleted(ev sdk.EntityEvent) error {
 	if kind, ok := loadSettings().accepts(ev.SchemaSlug); ok && ev.ID != "" {
 		_ = deleteIndexed(tableOf(kind), ev.ID)
+		if kind == "session" {
+			_ = dbExec(`UPDATE proposals SET session_entry_id = NULL WHERE session_entry_id = $1`, ev.ID)
+		}
 	}
 	return nil
 }
@@ -157,6 +164,9 @@ func listAndIndex(kind, slug string, until time.Time) (seen map[string]bool, com
 			}
 		} else {
 			err = upsertSessions(sessions)
+			for _, r := range sessions {
+				_ = linkSession(r.EntryID, r.SourceUID)
+			}
 		}
 		if err != nil {
 			return seen, false, err

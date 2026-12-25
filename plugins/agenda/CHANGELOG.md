@@ -2,13 +2,13 @@
 
 ## 0.1.0
 
-First version: the index and the admin overview.
+First version: the index, the admin overview, the call for proposals, review and decisions.
 
 - Indexes the session and speaker pages of the content types named in settings, when they change and in an hourly check.
 - The Agenda admin page (owners and editors) shows the sessions by day and room, with a button per day, breaks across all rooms and rooms missing from the settings flagged.
 - Lists clashes: two sessions in one room at once, or a speaker in two places at once. Back-to-back sessions are fine.
 - Says how many sessions have no day or time yet, and warns while the time zone is still UTC.
-- Creates the tables for the call for proposals, review and decisions. Later 0.1 versions add personal agendas and decisions.
+- Creates the tables for the call for proposals, review and decisions. Later 0.1 versions add personal agendas.
 - The public agenda on `/agenda`: by day, room and track, a list on phones, no JavaScript needed.
 - Calendar files for the whole agenda and for each session, at `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`.
 - Session and speaker page blocks, and the `sessions` source for theme bands.
@@ -18,3 +18,7 @@ First version: the index and the admin overview.
 - The Proposals tab for owners and editors: views, filters, proposal detail and a CSV download, with anonymous review on by default.
 - Scores per criterion, comments for the team and the owner's "Show speaker", recorded with who and when.
 - A daily job that deletes withdrawn and declined proposals after the retention period and clears expired links.
+- Decisions: the owner accepts, waitlists or declines a proposal; the speaker gets the matching mail exactly once, with editable texts.
+- A single-use answer link on `/cfp-confirm`: an accepted speaker confirms or withdraws.
+- Reminders at 7 and 2 days left, and an optional notice to `notify_email` when a speaker answers.
+- The `create_session_pages` run: step 1 stages speaker pages, step 2 stages session drafts linked to them, packed by the Agenda tab.

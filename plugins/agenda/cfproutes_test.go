@@ -16,19 +16,22 @@ var routeToken = strings.Repeat("ab", 32)
 
 // routeHost fakes the host for the public CFP routes and records the writes.
 type routeHost struct {
-	t         *testing.T
-	settings  string
-	used      string // reply to the token-used statement
-	consume   string // reply to the form-token statement
-	mails     string // reply to the mails-per-hour count
-	insert    string
-	editable  string
-	update    string
-	withdraw  string
-	dbErr     error
-	insertErr error // failure of the insert statement alone
-	writes    []string
-	tokenOps  []string // form-token spends and refunds
+	t           *testing.T
+	settings    string
+	used        string // reply to the token-used statement
+	consume     string // reply to the form-token statement
+	mails       string // reply to the mails-per-hour count
+	insert      string
+	editable    string
+	update      string
+	withdraw    string
+	answerRes   string // reply to the answer statement
+	answerState string // reply to the answered check
+	answerArgs  []any
+	dbErr       error
+	insertErr   error // failure of the insert statement alone
+	writes      []string
+	tokenOps    []string // form-token spends and refunds
 }
 
 func newRouteHost(t *testing.T) *routeHost {
@@ -36,7 +39,7 @@ func newRouteHost(t *testing.T) *routeHost {
 	keyCache = testKey
 	t.Cleanup(func() { keyCache = nil })
 	h := &routeHost{t: t, settings: routeSettings, used: "false", consume: "true", mails: "0", insert: `{"id":7,"slot":1}`,
-		editable: `{"id":7,"email":"ada@example.org"}`, update: "true", withdraw: "true"}
+		editable: `{"id":7,"email":"ada@example.org"}`, update: "true", withdraw: "true", answerRes: "true", answerState: "false"}
 	callHost = func(fn string, args, out any) error {
 		switch fn {
 		case "settings.get":
@@ -59,6 +62,12 @@ func newRouteHost(t *testing.T) *routeHost {
 				return fakeCell(out, h.used)
 			case strings.Contains(q, "FROM outbox o"):
 				return fakeCell(out, h.mails)
+			case strings.Contains(q, "SET used_at"):
+				h.writes = append(h.writes, "answer")
+				h.answerArgs = args.(map[string]any)["args"].([]any)
+				return fakeCell(out, h.answerRes)
+			case strings.Contains(q, "d.answer IS NOT NULL"):
+				return fakeCell(out, h.answerState)
 			case strings.Contains(q, "to_jsonb(r)"):
 				return fakeCell(out, h.editable)
 			case strings.Contains(q, "generate_series"):

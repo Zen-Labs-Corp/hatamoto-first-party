@@ -247,6 +247,13 @@
         "maximum": 120,
         "default": 24
       },
+      "notify_email": {
+        "type": "string",
+        "title": "Notify address",
+        "description": "Email address that gets a short notice when a speaker answers an acceptance. Optional.",
+        "format": "email",
+        "maxLength": 254
+      },
       "sender_name": {
         "type": "string",
         "title": "Sender name",

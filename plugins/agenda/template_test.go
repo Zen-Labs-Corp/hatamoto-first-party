@@ -584,3 +584,49 @@ func TestCFPFormLabels(t *testing.T) {
 		}
 	}
 }
+
+func answerContent(t *testing.T, q map[string]string, row string) map[string]any {
+	t.Helper()
+	(&cfpPageHost{settings: pageSettings, editable: row}).install(t)
+	fixedClock(t, time.Date(2027, 3, 1, 6, 30, 0, 0, time.UTC))
+	return content(t, fill(t, answerPage(q)), "a")
+}
+
+func TestRenderCFPAnswerOpen(t *testing.T) {
+	out := renderSection(t, "cfp_answer", answerContent(t, map[string]string{"token": routeToken}, answerRow))
+	for _, want := range []string{"Accepted: Fast pages", "Talk, 30 minutes, Web track", "Please answer by 20 March.", `action="/p/agenda/cfp/answer"`, `method="post"`,
+		`name="token" value="` + routeToken + `"`, `name="action" value="confirm"`, `name="action" value="decline"`, `name="ft"`,
+		`<div class="cfp-hp" hidden>`, "Yes, I will speak", "I can no longer come"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s\n%s", want, out)
+		}
+	}
+	body := out[strings.Index(out, "</style>"):] // the shared style partial has media rules
+	for _, bad := range []string{"ZgotmplZ", "<no value>", "@", "style=", "<script"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("unexpected %q\n%s", bad, body)
+		}
+	}
+	if n := strings.Count(out, "<form"); n != 2 {
+		t.Errorf("forms = %d", n)
+	}
+	for _, id := range regexp.MustCompile(`\bid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+		if strings.Count(out, `<label for="`+id[1]+`"`) != 1 {
+			t.Errorf("%s has no single label", id[1])
+		}
+	}
+}
+
+func TestRenderCFPAnswerGone(t *testing.T) {
+	out := renderSection(t, "cfp_answer", answerContent(t, map[string]string{"token": routeToken}, `null`))
+	if strings.Contains(out, "<form") || !strings.Contains(out, `<p role="alert">This form or link has expired`) {
+		t.Errorf("gone:\n%s", out)
+	}
+	out = renderSection(t, "cfp_answer", answerContent(t, map[string]string{"token": routeToken, "cfp": "confirmed"}, `null`))
+	if strings.Contains(out, "<form") || !strings.Contains(out, `<p role="status">Thank you. You are on the agenda`) {
+		t.Errorf("confirmed:\n%s", out)
+	}
+	if out := renderSection(t, "cfp_answer", nil); strings.Contains(out, "<section") || strings.Contains(out, "<form") {
+		t.Errorf("nil content printed markup:\n%s", out)
+	}
+}

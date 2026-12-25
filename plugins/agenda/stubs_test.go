@@ -18,27 +18,10 @@ func fire(t *testing.T, export string, payload any) []byte {
 	return out
 }
 
-func TestRunStepFailsNotReady(t *testing.T) {
-	var reason string
-	callHost = func(fn string, args, _ any) error {
-		if fn == "run.fail" {
-			reason = args.(sdk.RunFailArgs).Reason
-		}
-		return nil
-	}
-	fire(t, sdk.RunStepExport, sdk.RunStep{})
-	if reason != "not ready" {
-		t.Errorf("run.fail reason = %q, want %q", reason, "not ready")
-	}
-}
-
 func TestDeclaredRoutesAnswer404(t *testing.T) {
 	for _, r := range []sdk.HTTPRequest{
 		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
 		{Method: "POST", Path: "/mine", Pattern: "/mine"},
-		{Method: "POST", Path: "/cfp/answer", Pattern: "/cfp/answer"},
-		{Method: "POST", Path: "/admin/decision", Pattern: "/admin/decision", User: ownerUser},
-		{Method: "GET", Path: "/admin/drafts", Pattern: "/admin/drafts", User: ownerUser},
 		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
 	} {
 		res, err := serve(r)
