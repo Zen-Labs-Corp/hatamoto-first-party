@@ -49,7 +49,7 @@ func TestEmailsUIScripts(t *testing.T) {
 		}
 		srcs = append(srcs, s[1])
 	}
-	if want := []string{"/plugin-ui/_sdk/bridge.js", "emails.js", "tiers.js", "renewals.js", "courses_offers.js", "courses_overview.js", "courses.js", "import.js", "dashboard.js", "app.js"}; !slices.Equal(srcs, want) {
+	if want := []string{"/plugin-ui/_sdk/bridge.js", "emails.js", "tiers.js", "renewals.js", "courses_offers.js", "courses_overview.js", "courses.js", "import.js", "dashboard.js", "directory.js", "app.js"}; !slices.Equal(srcs, want) {
 		t.Fatalf("scripts %v, want %v", srcs, want)
 	}
 	if strings.Contains(readUI(t, "app.js"), "emailsLater") {

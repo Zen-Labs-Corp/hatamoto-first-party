@@ -418,11 +418,11 @@ func TestAdminTiersInvoiceFlag(t *testing.T) {
 func TestAdminMeTiersTab(t *testing.T) {
 	site(t)
 	_, body := adminGet(t, "/admin/me", asOwner, nil)
-	if !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "emails", "tiers", "renewals", "import"}) {
+	if !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "directory", "emails", "tiers", "renewals", "import"}) {
 		t.Errorf("owner tabs %v", body["tabs"])
 	}
 	_, body = adminGet(t, "/admin/me", asEditor, nil)
-	if !slices.Equal(toStrings(body["tabs"]), []string{"members", "emails"}) {
+	if !slices.Equal(toStrings(body["tabs"]), []string{"members", "directory", "emails"}) {
 		t.Errorf("editor tabs %v", body["tabs"])
 	}
 }

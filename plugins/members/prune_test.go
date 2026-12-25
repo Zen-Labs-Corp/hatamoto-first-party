@@ -409,3 +409,16 @@ func TestPruneOrderCutoffFollowsSetting(t *testing.T) {
 		t.Fatalf("orders left %+v", m.orders)
 	}
 }
+
+// Prune leaves listings alone: a lapse is a read-time rule, and a listing
+// leaves with its member through the cascade.
+func TestPruneLeavesListingsAlone(t *testing.T) {
+	for name, sql := range map[string]string{
+		"members": sqlPruneMembers, "pending": sqlPrunePending, "orders": sqlPruneOrders, "tokens": sqlPruneTokens,
+		"sessions": sqlPruneSessions, "stripe events": sqlPruneStripeEvents,
+	} {
+		if strings.Contains(sql, "listing") {
+			t.Errorf("the %s prune statement mentions listings", name)
+		}
+	}
+}

@@ -33,7 +33,7 @@ func sectionFiles(t *testing.T) []string {
 // html/template as the host's section renderer does.
 func renderSection(t *testing.T, typ string, content map[string]any) string {
 	t.Helper()
-	tpl, err := template.ParseFiles("sections/" + typ + ".html")
+	tpl, err := template.ParseFiles("sections/"+typ+".html", "partials/directory_form.html")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +84,9 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 			t.Errorf("%s has an action inside a tag outside quotes", file)
 		}
 		for _, f := range regexp.MustCompile(`(?s)<form[^>]*>`).FindAllString(src, -1) {
+			if f == `<form method="get" action="/directory">` && file == "sections/members_directory.html" {
+				continue
+			}
 			m := regexp.MustCompile(`^<form method="post" action="([^"]+)"( data-hm-attr)?>$`).FindStringSubmatch(f)
 			if m == nil || !routes[m[1]] {
 				t.Errorf("%s: form is not a POST to a declared public route: %s", file, f)

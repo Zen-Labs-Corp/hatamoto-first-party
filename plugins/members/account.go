@@ -65,7 +65,12 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'invoices', (SELECT coalesce(jsonb_agg(jsonb_build_object('status', x.status, 'amount', x.amount, 'currency', x.currency, 'due_at', x.due_at, 'paid_at', x.paid_at) ORDER BY x.created_at), '[]'::jsonb) ` +
 	`FROM (SELECT i.status, i.amount, i.currency, i.due_at, i.paid_at, i.created_at FROM invoices i WHERE i.member_id = $1::bigint ORDER BY i.created_at LIMIT 1000) x), ` +
 	`'renewal_reminders', (SELECT coalesce(jsonb_agg(jsonb_build_object('period_end', x.period_end, 'sent_at', x.sent_at) ORDER BY x.period_end), '[]'::jsonb) ` +
-	`FROM (SELECT r.period_end, r.sent_at FROM renewal_reminders r WHERE r.member_id = $1::bigint ORDER BY r.period_end LIMIT 100) x))`
+	`FROM (SELECT r.period_end, r.sent_at FROM renewal_reminders r WHERE r.member_id = $1::bigint ORDER BY r.period_end LIMIT 100) x), ` +
+	`'listing', (SELECT jsonb_build_object('name', name, 'slug', slug, 'state', state, 'approved_at', approved_at, 'changed_at', changed_at, ` +
+	`'member_since_year', member_since_year) FROM listings WHERE member_id = $1::bigint), ` +
+	`'listing_values', (SELECT coalesce(jsonb_agg(jsonb_build_object('field_key', field_key, 'value', value) ORDER BY id), '[]'::jsonb) FROM listing_values WHERE member_id = $1::bigint), ` +
+	`'listing_consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('version', version, 'given_at', given_at, 'withdrawn_at', withdrawn_at) ORDER BY id), '[]'::jsonb) ` +
+	`FROM listing_consents WHERE member_id = $1::bigint))`
 
 // savedItem is one saved post as the account page shows it.
 type savedItem struct {
@@ -103,6 +108,9 @@ func accountContent(sess *session) map[string]any {
 			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "description": l.Description, "on": l.On}
 		}
 		c["lists"] = out
+	}
+	if s, err := loadSettings(); err == nil && s.DirectoryEnabled {
+		c["listing"] = listingContent(directoryViewer(sess, s), s)
 	}
 	items, err := savedItems(sess.MemberID)
 	if err != nil {
@@ -181,7 +189,12 @@ func validEntityID(s string) bool {
 // is set and there is no session), or 403 for a missing or wrong CSRF token
 // (when needCSRF is set).
 func memberForm(r sdk.HTTPRequest, needCSRF, signIn bool) (url.Values, *session, *sdk.HTTPResponse) {
-	form, refused := readForm(r)
+	return memberFormMax(r, needCSRF, signIn, maxFormBody)
+}
+
+// memberFormMax is memberForm with its own body cap.
+func memberFormMax(r sdk.HTTPRequest, needCSRF, signIn bool, limit int) (url.Values, *session, *sdk.HTTPResponse) {
+	form, refused := readFormMax(r, limit)
 	if refused != nil {
 		return nil, nil, refused
 	}
@@ -274,9 +287,12 @@ func serveUnsave(r sdk.HTTPRequest) sdk.HTTPResponse {
 // servePrefs answers POST /prefs: the posted lists replace the member's
 // lists, and the change is recorded as a confirmed consent.
 func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
-	form, sess, res := memberForm(r, true, false)
+	form, sess, res := memberFormMax(r, true, false, maxPrefsBody)
 	if res != nil {
 		return *res
+	}
+	if form.Get("directory") != "" {
+		return serveDirectory(form, sess)
 	}
 	if _, has := form["name"]; has {
 		return saveAccountName(form, sess)

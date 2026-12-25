@@ -24,6 +24,7 @@
       "access.check": 1000,
       "access.gate": 1000,
       "jsonld.enrich": 2000,
+      "sitemap.urls": 2000,
       "entity.published": 10000,
       "entity.updated": 5000,
       "entity.deleted": 5000,
@@ -298,6 +299,106 @@
         "default": false,
         "title": "Stripe Tax on course sales",
         "description": "Let Stripe work out VAT or sales tax at Checkout. Needs Stripe Tax set up in your Stripe account."
+      },
+      "directory_enabled": {
+        "type": "boolean",
+        "default": false,
+        "title": "Member directory",
+        "description": "Show the member directory on the /directory page and let members publish a listing. Off: nothing is listed and the page is left as it is."
+      },
+      "directory_mode": {
+        "type": "string",
+        "default": "public",
+        "enum": ["public", "members"],
+        "title": "Who can see the directory",
+        "description": "Public: anyone. Members: only members on a current plan."
+      },
+      "directory_approval": {
+        "type": "boolean",
+        "default": true,
+        "title": "Approve first listings",
+        "description": "A member's first listing waits for the office to approve it. Later edits go live at once."
+      },
+      "directory_intro": {
+        "type": "string",
+        "default": "",
+        "maxLength": 500,
+        "title": "Directory introduction",
+        "description": "Text above the directory search."
+      },
+      "directory_consent_text": {
+        "type": "string",
+        "default": "",
+        "maxLength": 500,
+        "title": "Listing consent wording",
+        "description": "What a member agrees to when they publish a listing. Empty: a neutral sentence about showing the listing name and the chosen details."
+      },
+      "directory_consent_version": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "title": "Consent wording version",
+        "description": "Raise it when you change the consent wording. Members are asked again the next time they edit their listing; nobody is unlisted."
+      },
+      "directory_fields": {
+        "type": "array",
+        "title": "Directory fields",
+        "description": "The details a member can add to a listing, at most 16. At most two fields with Filter on, among the public ones, become the search filters.",
+        "default": [],
+        "maxItems": 16,
+        "items": {
+          "type": "object",
+          "required": ["key", "label", "kind"],
+          "properties": {
+            "key": {
+              "type": "string",
+              "title": "Key",
+              "description": "Lowercase letters, digits and underscore, unique.",
+              "pattern": "^[a-z0-9_]{1,40}$",
+              "maxLength": 40
+            },
+            "label": {
+              "type": "string",
+              "title": "Label",
+              "maxLength": 80
+            },
+            "kind": {
+              "type": "string",
+              "title": "Kind",
+              "enum": ["text", "long_text", "url", "email", "phone", "select", "multi_select"]
+            },
+            "options": {
+              "type": "array",
+              "title": "Options",
+              "description": "For select and multi select fields, at most 50.",
+              "default": [],
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "visibility": {
+              "type": "string",
+              "title": "Visible to",
+              "default": "public",
+              "enum": ["public", "members"]
+            },
+            "filter": {
+              "type": "boolean",
+              "title": "Filter",
+              "description": "Offer this field as a search filter (public fields only, the first two).",
+              "default": false
+            }
+          }
+        }
+      },
+      "directory_page_size": {
+        "type": "integer",
+        "default": 24,
+        "minimum": 1,
+        "maximum": 48,
+        "title": "Listings per page"
       }
     }
   },
@@ -348,7 +449,8 @@
     "/signin",
     "/welcome",
     "/account",
-    "/enrol"
+    "/enrol",
+    "/directory"
   ],
   "page_path_prefixes": [
     "/courses/"
@@ -362,7 +464,14 @@
     "session_id",
     "claim",
     "course",
-    "offer"
+    "offer",
+    "q",
+    "type",
+    "letter",
+    "page",
+    "f1",
+    "f2",
+    "member"
   ],
   "ui": {
     "title": "Members",

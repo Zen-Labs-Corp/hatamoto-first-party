@@ -160,10 +160,10 @@ func TestManifestRoles(t *testing.T) {
 
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
-	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account", "/enrol"}) {
+	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account", "/enrol", "/directory"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim", "course", "offer"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim", "course", "offer", "q", "type", "letter", "page", "f1", "f2", "member"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
 	if !slices.Equal(m.PagePathPrefixes, []string{"/courses/"}) {
@@ -272,7 +272,7 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "on_cron_prune",
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune",
 		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send", "on_cron_snapshot", "on_cron_renewals"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
@@ -379,5 +379,14 @@ func TestManifestCoursesSetting(t *testing.T) {
 	}
 	if slices.Contains(m.Permissions, "entities.filter") {
 		t.Error("entities.filter belongs to a later release")
+	}
+}
+
+// The SDK refuses a manifest of more than 64 routes. The directory shares
+// POST /prefs (field directory) and the admin routes rather than declaring
+// its own, so the plugin stays within the limit.
+func TestManifestStaysWithinTheRouteLimit(t *testing.T) {
+	if n := len(loadManifest(t).Routes); n > 64 {
+		t.Fatalf("%d routes, the SDK allows 64", n)
 	}
 }

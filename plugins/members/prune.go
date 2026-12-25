@@ -30,7 +30,8 @@ const (
 
 // Each statement deletes at most $2 rows, picked by a subselect, so one run
 // stays bounded. Deleting a member removes its consents, tokens, sessions,
-// saved posts, events, segments, course enrolments, progress and certificates
+// saved posts, events, segments, course enrolments, progress and certificates,
+// directory listings with their values and consents
 // with it (ON DELETE CASCADE); its course orders stay with the contact data
 // blanked, until the order retention ends. The member statements take the
 // order cutoff as $3.

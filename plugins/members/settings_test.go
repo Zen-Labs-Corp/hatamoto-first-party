@@ -54,3 +54,35 @@ func TestSettingsDues(t *testing.T) {
 		t.Error("reminder days unset")
 	}
 }
+
+func TestSettingsDirectoryDefaults(t *testing.T) {
+	var zero settings
+	if zero.DirectoryEnabled || zero.dirMode() != "public" || !zero.dirApproval() || zero.dirConsentVersion() != 1 || zero.dirPageSize() != 24 {
+		t.Errorf("defaults: %+v", zero)
+	}
+	if zero.dirConsentText() != defaultDirConsent || (settings{DirectoryConsentText: "  "}).dirConsentText() != defaultDirConsent {
+		t.Error("an empty consent text must fall back to the neutral sentence")
+	}
+	if got := (settings{DirectoryConsentText: " Mine "}).dirConsentText(); got != "Mine" {
+		t.Errorf("consent text %q", got)
+	}
+	off := false
+	if (settings{DirectoryApproval: &off}).dirApproval() {
+		t.Error("approval switched off must stay off")
+	}
+	for in, want := range map[string]string{"": "public", "public": "public", "members": "members", "x": "public"} {
+		if got := (settings{DirectoryMode: in}).dirMode(); got != want {
+			t.Errorf("mode %q -> %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[int]int{-1: 1, 0: 1, 1: 1, 5: 5} {
+		if got := (settings{DirectoryConsentVersion: in}).dirConsentVersion(); got != want {
+			t.Errorf("consent version %d -> %d, want %d", in, got, want)
+		}
+	}
+	for in, want := range map[int]int{-3: 24, 0: 24, 1: 1, 30: 30, 48: 48, 49: 48, 500: 48} {
+		if got := (settings{DirectoryPageSize: in}).dirPageSize(); got != want {
+			t.Errorf("page size %d -> %d, want %d", in, got, want)
+		}
+	}
+}

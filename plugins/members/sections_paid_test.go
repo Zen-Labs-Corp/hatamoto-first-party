@@ -15,7 +15,7 @@ import (
 // renderData renders a section with the given whole data, as the host does.
 func renderData(t *testing.T, typ string, data map[string]any) string {
 	t.Helper()
-	tpl, err := template.ParseFiles("sections/" + typ + ".html")
+	tpl, err := template.ParseFiles("sections/"+typ+".html", "partials/directory_form.html")
 	if err != nil {
 		t.Fatal(err)
 	}

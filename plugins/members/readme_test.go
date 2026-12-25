@@ -29,7 +29,7 @@ func readmeSection(t *testing.T, name string) string {
 }
 
 func TestReadmeSections(t *testing.T) {
-	for _, h := range []string{"Use", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Import members", "Dashboard", "Members CSV", "Limits", "Security notes", "Build", "License"} {
+	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Import members", "Dashboard", "Members CSV", "Limits", "Security notes", "Build", "License"} {
 		readmeSection(t, h)
 	}
 	use := readmeSection(t, "Use")

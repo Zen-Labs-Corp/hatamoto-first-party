@@ -54,6 +54,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "GET /admin/members":
 		return serveAdminMembers(r), nil
 	case "POST /admin/members":
+		if directoryActionRequested(r) {
+			return serveAdminDirectoryAction(r), nil
+		}
 		return serveAdminAddMember(r), nil
 	case "POST /admin/members/{id}/labels":
 		return serveAdminLabels(r), nil

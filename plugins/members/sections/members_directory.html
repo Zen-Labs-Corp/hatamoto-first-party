@@ -1,0 +1,35 @@
+{{define "section-members_directory"}}{{$c := .Content}}{{if $c.mode}}<div class="hm-mb hm-dir">
+<style>
+.hm-dir{max-width:56rem;margin:0 auto;padding:2rem 1rem;line-height:1.5}
+.hm-dir h2{margin:0 0 .5rem}
+.hm-dir form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0}
+.hm-dir input,.hm-dir select{padding:.45rem .6rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit}
+.hm-dir button{display:inline-block;padding:.45rem 1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.hm-dir ul{list-style:none;margin:0;padding:0}
+.hm-dir .hm-dir-letters{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 1rem}
+.hm-dir .hm-dir-letters a,.hm-dir .hm-dir-pages a,.hm-dir .hm-dir-pages span{padding:.15rem .45rem;border:1px solid currentColor;border-radius:.3rem;text-decoration:none;color:inherit}
+.hm-dir [aria-current]{font-weight:700}
+.hm-dir .hm-dir-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem}
+.hm-dir .hm-dir-card{display:flex;gap:.75rem;align-items:center;padding:.75rem;border:1px solid currentColor;border-radius:.5rem}
+.hm-dir .hm-dir-initials{display:inline-flex;width:2.5rem;height:2.5rem;align-items:center;justify-content:center;border:1px solid currentColor;border-radius:50%}
+.hm-dir .hm-dir-pages{display:flex;flex-wrap:wrap;gap:.35rem;margin:1rem 0}
+.hm-dir small{opacity:.75;display:block}
+</style>
+{{if $c.title}}<h2>{{$c.title}}</h2>
+{{end}}{{if $c.intro}}<p>{{$c.intro}}</p>
+{{end}}{{if $c.locked}}<p>The directory is for members.</p>
+{{if $c.signin_url}}<p><a href="{{$c.signin_url}}">Sign in</a></p>
+{{end}}{{else}}<form method="get" action="/directory">
+<input type="search" name="q" value="{{$c.query}}" maxlength="100" aria-label="Search the directory">
+{{range $c.filters}}{{$sel := .selected}}<select name="{{.key}}" aria-label="{{.label}}"><option value="">{{.label}}: all</option>
+{{range .options}}{{if eq .value $sel}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}
+{{end}}</select>
+{{end}}<button type="submit">Search</button>{{if $c.reset_href}} <a href="{{$c.reset_href}}">Clear</a>{{end}}</form>
+{{if $c.letters}}<nav class="hm-dir-letters" aria-label="Names by letter">{{range $c.letters}}{{if .on}}<a href="{{.href}}" aria-current="true">{{.letter}}</a>{{else}}<a href="{{.href}}">{{.letter}}</a>{{end}}{{end}}</nav>
+{{end}}{{if $c.results}}<p><small>{{$c.count_text}}</small></p>
+<ul class="hm-dir-results">
+{{range $c.results}}<li class="hm-dir-card"><span class="hm-dir-initials" aria-hidden="true">{{.initials}}</span><span><a href="{{.href}}"><strong>{{.name}}</strong></a>{{if .line}}<small>{{.line}}</small>{{end}}{{if .since}}<small>Member since {{.since}}</small>{{end}}</span></li>
+{{end}}</ul>
+{{if $c.has_pages}}<nav class="hm-dir-pages" aria-label="Pages">{{if $c.prev_href}}<a href="{{$c.prev_href}}" rel="prev">Previous</a>{{end}}{{range $c.pages_links}}{{if .on}}<a href="{{.href}}" aria-current="page">{{.n}}</a>{{else}}<a href="{{.href}}">{{.n}}</a>{{end}}{{end}}{{if $c.next_href}}<a href="{{$c.next_href}}" rel="next">Next</a>{{end}}</nav>
+{{end}}{{else}}<p>No members match.</p>
+{{end}}{{end}}</div>{{end}}{{end}}
