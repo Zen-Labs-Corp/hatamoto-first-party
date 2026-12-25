@@ -341,7 +341,8 @@ report "block props" "$probs" "every contact_info address is an object"
 # members /directory is the member directory: only a kit built for an association carries that page
 omit_paths="members:/directory"
 case $name in
-  association) omit_paths="" ;;
+  # association: no courses, so no enrol page; it still carries /directory
+  association) omit_paths=" members:/enrol" ;;
   courses) omit_paths+=" members:/subscribe" ;;
   # band: no courses, so no enrol page (members /enrol is the course enrol page)
   band) omit_paths+=" members:/enrol" ;;
