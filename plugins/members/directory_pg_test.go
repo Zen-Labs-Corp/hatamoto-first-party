@@ -217,6 +217,47 @@ func TestDirectoryExpiredCompTierPg(t *testing.T) {
 	}
 }
 
+// TestDirectoryAdminListOrderPg: the 200-row cap keeps the oldest waiting
+// listings, and the other views the first names.
+func TestDirectoryAdminListOrderPg(t *testing.T) {
+	e := openPG(t)
+	useClock(t, clock0)
+	seed(t, e, `INSERT INTO members (email, status, source, added_by) SELECT 'a' || g || '@example.com', 'active', '', 'form' FROM generate_series(1, 250) g`)
+	// The newest listing has the first name; the oldest has the last.
+	seed(t, e, `INSERT INTO listings (member_id, name, state, created_at) SELECT id, 'n' || lpad((251 - row_number() OVER (ORDER BY id))::text, 3, '0'), 'pending', $1::timestamptz + id * interval '1 minute' FROM members`, clock0)
+	oldest := count(t, e, `SELECT min(member_id) FROM listings`)
+	var out struct {
+		Rows []struct {
+			MemberID int64 `json:"member_id"`
+		} `json:"rows"`
+	}
+	if err := dbJSON(sqlAdminDirectory, &out, "waiting"); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Rows) != 200 || out.Rows[0].MemberID != oldest {
+		t.Fatalf("%d rows, first %d, want the oldest %d", len(out.Rows), out.Rows[0].MemberID, oldest)
+	}
+	seed(t, e, `UPDATE listings SET state = 'listed'`)
+	if err := dbJSON(sqlAdminDirectory, &out, "listed"); err != nil {
+		t.Fatal(err)
+	}
+	last := count(t, e, `SELECT member_id FROM listings WHERE name = 'n200'`)
+	if !slices.ContainsFunc(out.Rows, func(r struct {
+		MemberID int64 `json:"member_id"`
+	}) bool {
+		return r.MemberID == last
+	}) {
+		t.Error("the listed view must keep the first 200 names")
+	}
+	if n := count(t, e, `SELECT member_id FROM listings WHERE name = 'n201'`); slices.ContainsFunc(out.Rows, func(r struct {
+		MemberID int64 `json:"member_id"`
+	}) bool {
+		return r.MemberID == n
+	}) {
+		t.Error("the listed view kept a name past the cap")
+	}
+}
+
 // TestDirectoryLeakPg: members-only values never reach an anonymous, free or
 // lapsed viewer, on the real statements; a current member sees them.
 func TestDirectoryLeakPg(t *testing.T) {

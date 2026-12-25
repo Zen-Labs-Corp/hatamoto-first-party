@@ -28,7 +28,8 @@ const sqlAdminDirectory = `SELECT jsonb_build_object(` +
 	`'since', l.member_since_year, 'slug', coalesce(l.slug, ''), 'updated', coalesce(l.changed_at, l.approved_at, l.created_at)) AS j ` +
 	`FROM listings l JOIN members m ON m.id = l.member_id WHERE ` +
 	`CASE $1::text WHEN 'waiting' THEN l.state = 'pending' OR (l.state = 'listed' AND l.changed_at IS NOT NULL) ` +
-	`WHEN 'hidden' THEN l.state IN ('hidden', 'declined') ELSE l.state = 'listed' END LIMIT 200) r), '[]'::jsonb))`
+	`WHEN 'hidden' THEN l.state IN ('hidden', 'declined') ELSE l.state = 'listed' END ` +
+	`ORDER BY CASE WHEN $1::text = 'waiting' THEN coalesce(l.changed_at, l.created_at) END, lower(l.name), l.member_id LIMIT 200) r), '[]'::jsonb))`
 
 // sqlAdminListing is the listing an action works on, or {}. Arguments: 1 member.
 const sqlAdminListing = `SELECT coalesce((SELECT jsonb_build_object('name', l.name, 'state', l.state, 'email', m.email) ` +
