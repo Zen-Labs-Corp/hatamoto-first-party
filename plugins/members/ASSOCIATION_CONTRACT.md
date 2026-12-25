@@ -58,11 +58,77 @@ Every plugin in the kit is granted `grant: all`.
 
 ## 3. Core facts used
 
-Filled below.
+| Name | Value | Notes |
+|---|---|---|
+| `page_path_prefixes` | SDK 0.27 | already used by members for `/courses/` |
+| `page_path_fallback` | SDK 0.34 | manifest `true`; the base page is the prefix without its slash (`/directory`); core calls `render.page` with the full path and `path_found`/`title` come back from the plugin; a real page at the path always wins; one owner per prefix; the response is `private, no-store`; the base page's JSON-LD is dropped |
+| `access.check` with media | SDK 0.32 | the value carries `media {id, level}`; the SDK media reference is owned by the fleet core contract |
+| `access.gate` | SDK 0.33 | gate section `<plugin>_gate` receives `{media_id, level, tiers?}` for media and answers 403; no `kind: file` is provided |
+| `access.visitor` | SDK 0.32 | members is asked for the visitor's level on gated media |
+| `render.head` | kind `jsonld` | kinds are `meta`, `link`, `script-src`, `jsonld`; the site organisation id is `<origin>#organization` |
+| `sitemap.urls` | file `misc` | additions only |
+| features | `content.access`, `media.access` | both present in core (SDK 0.36.0) |
+| page query cap | 16 keys | `page` counts when declared |
 
 ## 4. Routes, page paths and `page_query`
 
-Filled below.
+### Page paths
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| `page_paths` | `/directory` | `members-directory` | added to `/subscribe /signin /welcome /account /enrol` |
+| `page_path_prefixes` | `/directory/` | `members-directory` | added to `/courses/`; no other plugin owns it |
+| `page_path_fallback` | `true` | `members-directory` | only after the gap in § 20 closes |
+| profile URL, final | `/directory/<slug>` | `members-directory` | through `page_path_fallback`; title is the listing name |
+| profile URL, until then | `/directory?member=<slug>` | `members-directory` | key `member` in `page_query`; canonical with the query |
+
+Fallback answer rules: `path_found: true` only for a listed slug under `/directory/`; `path_found: false` for every other fallback call, including `/courses/<x>`, which keeps today's 404. A lapsed, hidden or unknown slug is a 404. A real page at `/directory/<slug>` wins over the fallback, so the kit never ships one (§ 18).
+
+### `page_query`
+
+Sixteen keys, the cap.
+
+| # | Key | Owner | Notes |
+|---|---|---|---|
+| 1 | `from` | existing | |
+| 2 | `join` | existing | |
+| 3 | `sent` | existing | |
+| 4 | `e` | existing | |
+| 5 | `t` | existing | |
+| 6 | `session_id` | existing | |
+| 7 | `claim` | existing | |
+| 8 | `course` | existing | |
+| 9 | `offer` | existing | |
+| 10 | `q` | `members-directory` | free-text search |
+| 11 | `type` | `members-directory` | tier |
+| 12 | `letter` | `members-directory` | initial letter, for example `letter=H` |
+| 13 | `page` | `members-directory` | result page |
+| 14 | `f1` | `members-directory` | first filter field |
+| 15 | `f2` | `members-directory` | second filter field |
+| 16 | `member` | `members-directory` | profile slug while the clean URL is unavailable |
+
+Owner-defined fields cannot be declared statically, so filters use two fixed slots: `f1` and `f2` are the first and second field with `filter: true` in `directory_fields` order. The Fields form refuses a third filter field. The first brief's example `/directory?q=timber&sector=merchant&page=2` is written `/directory?q=timber&f1=merchant&page=2` when Sector is the first filter field. `sector` and `region` are only the keys of the suggested field set (§ 5), never query keys.
+
+### HTTP routes
+
+| Route | Owner | Notes |
+|---|---|---|
+| `POST /directory/profile` | `members-directory` | save own listing |
+| `POST /directory/withdraw` | `members-directory` | withdraw consent and unlist |
+| `GET/POST /admin/directory` | `members-directory` | Waiting, Listed, Hidden |
+| `GET/POST /admin/directory/fields` | `members-directory` | owner only |
+| `POST /invoice` | `members-dues` | start an invoice sign-up or renewal |
+| `GET /invoice/confirm` | `members-dues` | emailed confirm link for a signed-out visitor |
+| `GET /admin/renewals` | `members-dues` | owner only |
+| `GET /admin/renewals.csv` | `members-dues` | owner only |
+| `/admin/members/{id}/delete`, `/export/me`, `/subscribe`, `/signin`, `/welcome`, `/account` | existing | `members-directory` adds data to erase and export (§ 8) |
+
+### Cron
+
+| Name | Every | Owner | Notes |
+|---|---|---|---|
+| `renewals` | `1h` | `members-dues` | renewal reminders; new, `send` is not reused |
+| `prune` | existing | `members-directory` | also hides listings of lapsed members |
 
 ## 5. Settings
 
