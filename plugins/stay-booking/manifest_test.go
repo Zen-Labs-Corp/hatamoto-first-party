@@ -80,7 +80,7 @@ func TestManifest(t *testing.T) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
 	// Contract section 3: Stripe plus the five channel hosts.
-	if wantHosts := []string{"api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"}; !slices.Equal(m.AllowedHosts, wantHosts) {
+	if wantHosts := []string{"api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com", "outlook.office365.com", "*.icloud.com"}; !slices.Equal(m.AllowedHosts, wantHosts) {
 		t.Errorf("allowed_hosts = %v, want %v", m.AllowedHosts, wantHosts)
 	}
 	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {

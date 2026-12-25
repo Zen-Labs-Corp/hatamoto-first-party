@@ -77,7 +77,7 @@ const SOURCE_LABELS = { direct: STRINGS.sourceDirect, manual: STRINGS.sourceManu
 const EXTRA_UNITS = { stay: "per stay", night: "per night", guest: "per guest", guest_night: "per guest per night" };
 const PAYMENT_MODES = { full: "Pay in full", deposit: "Deposit", pay_at_hotel: "Pay at hotel" };
 const FEE_KINDS = { per_stay: "per stay", per_night: "per night", per_person_night: "per person per night" };
-const CHANNELS = { booking: "Booking.com", airbnb: "Airbnb", expedia: "Expedia", vrbo: "Vrbo", google: "Google", other: "Other" };
+const CHANNELS = { booking: "Booking.com", airbnb: "Airbnb", expedia: "Expedia", vrbo: "Vrbo", google: "Google", outlook: "Outlook", icloud: "iCloud", other: "Other" };
 const EMAIL_KINDS = { confirmation: "Confirmation", cancellation: "Cancellation", pre_arrival: "Pre-arrival",
   guide_ready: "House guide",
   balance_due: "Balance due", balance_reminder: "Balance reminder", balance_paid: "Balance paid",

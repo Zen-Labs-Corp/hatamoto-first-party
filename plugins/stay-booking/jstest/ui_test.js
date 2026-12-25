@@ -356,6 +356,8 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   assert.ok(textOf(chan).includes("failed") && textOf(chan).includes("we keep the last good data"));
   // Booking.com already has a feed here: the select starts on the next free channel
   assert.equal(find(chan, (n) => n.tag === "select")[0].value, "airbnb");
+  const channelLabels = find(chan, (n) => n.tag === "select")[0].children.map((o) => o.textContent);
+  assert.ok(channelLabels.includes("Outlook") && channelLabels.includes("iCloud"), "Outlook and iCloud can be filed");
   const urlInput = find(chan, (n) => n.type === "url")[0];
   urlInput.value = "https://admin.booking.com/hotel/ical.html?t=secret";
   const saveBtn = find(chan, (n) => n.tag === "button" && n.textContent === "Save")[0];

@@ -210,7 +210,8 @@ func TestICalImportBudget(t *testing.T) {
 func TestICalFeedHostOK(t *testing.T) {
 	for host, want := range map[string]bool{
 		"admin.booking.com": true, "ADMIN.Booking.com": true, "a.b.airbnb.com": true, "www.expedia.com": true,
-		"www.vrbo.com": true, "calendar.google.com": true,
+		"www.vrbo.com": true, "calendar.google.com": true, "outlook.office365.com": true, "p42-caldav.icloud.com": true,
+		"icloud.com": false, "outlook.live.com": false, "www.holidu.com": false, "www.hipcamp.com": false, "office365.com": false,
 		"booking.com": false, "airbnb.com": false, "evil.booking.com.example.test": false,
 		"notbooking.com": false, "mail.google.com": false, "google.com": false, "": false,
 	} {
@@ -219,7 +220,13 @@ func TestICalFeedHostOK(t *testing.T) {
 		}
 	}
 	for raw, want := range map[string]bool{
-		feedTestURL:                                              true,
+		feedTestURL: true,
+		"https://outlook.office365.com/owa/calendar/abc/def/calendar.ics": true,
+		"https://p42-caldav.icloud.com/published/2/xyz":                   true,
+		"https://icloud.com/x":                                   false,
+		"https://outlook.live.com/x":                             false,
+		"https://www.holidu.com/x":                               false,
+		"webcal://p42-caldav.icloud.com/published/2/xyz":         false,
 		"http://admin.booking.com/x":                             false,
 		"https://user@admin.booking.com/x":                       false,
 		"https://admin.booking.com:8443/x":                       false,

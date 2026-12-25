@@ -11,7 +11,7 @@ import (
 // icalHosts are the channel hosts a feed may live on: the iCal part of the
 // allowed_hosts of plugin.json (contract section 3). "*.x" means subdomains of
 // x only.
-var icalHosts = []string{"*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"}
+var icalHosts = []string{"*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com", "outlook.office365.com", "*.icloud.com"}
 
 // maxFeedURL is the longest feed address kept.
 const maxFeedURL = 2048

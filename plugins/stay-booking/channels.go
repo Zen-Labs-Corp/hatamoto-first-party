@@ -10,7 +10,7 @@ import (
 )
 
 // channelNames are the channels a feed may be filed under (contract section 13).
-var channelNames = map[string]bool{"booking": true, "airbnb": true, "expedia": true, "vrbo": true, "google": true, "other": true}
+var channelNames = map[string]bool{"booking": true, "airbnb": true, "expedia": true, "vrbo": true, "google": true, "outlook": true, "icloud": true, "other": true}
 
 // exportPathPrefix is where the public export lives below the site; the token
 // is added as a query only in the one reply that creates it.

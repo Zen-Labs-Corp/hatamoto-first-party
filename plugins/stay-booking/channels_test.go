@@ -63,6 +63,12 @@ func TestChannelsSaveFeed(t *testing.T) {
 			t.Error("address logged")
 		}
 	}
+	for _, ch := range []string{"outlook", "icloud"} {
+		in := `{"action":"save_feed","room_type_id":"courtyard","channel":"` + ch + `","url":"https://p42-caldav.icloud.com/published/2/xyz"}`
+		if status, _ := adminPost(t, "/admin/channels", nil, asOwner, in); status != http.StatusOK {
+			t.Errorf("channel %s: status %d, want 200", ch, status)
+		}
+	}
 	for name, in := range map[string]string{
 		"http":      `{"action":"save_feed","room_type_id":"courtyard","channel":"booking","url":"http://admin.booking.com/x"}`,
 		"host":      `{"action":"save_feed","room_type_id":"courtyard","channel":"booking","url":"https://evil.example.test/x"}`,

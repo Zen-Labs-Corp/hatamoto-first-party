@@ -12,7 +12,7 @@
     "log",
     "data.seal"
   ],
-  "allowed_hosts": ["api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"],
+  "allowed_hosts": ["api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com", "outlook.office365.com", "*.icloud.com"],
   "request_headers": ["stripe-signature"],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
