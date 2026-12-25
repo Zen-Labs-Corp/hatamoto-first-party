@@ -142,3 +142,28 @@ func TestPGDatesPageSections(t *testing.T) {
 		}
 	}
 }
+
+func TestDatesPageNeverRefreshesTheCache(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"resource_type":"room","currency":"GBP"}`
+	h.answer = func(c call) (string, error) {
+		if c.sql == loadResourcesSQL {
+			return `[]`, nil
+		}
+		return "null", nil
+	}
+	p := sdk.PageContext{Path: datesPath, Blocks: []sdk.Block{{ID: "h", Type: "hero"}}}
+	if _, err := pageFilter(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, fn := range h.other {
+		if fn == sdk.FnEntitiesList {
+			t.Fatalf("a public render listed entities: %v", h.other)
+		}
+	}
+	for _, c := range h.calls {
+		if c.sql == resourcesRefreshedSQL || strings.Contains(c.sql, "INSERT INTO resources_cache") {
+			t.Errorf("a public render touched the cache refresh: %s", c.sql)
+		}
+	}
+}

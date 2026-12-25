@@ -43,7 +43,7 @@ func datesFilter(p sdk.PageContext) sdk.PageContext {
 	if err != nil || !datesOn(s) {
 		return p
 	}
-	rs, err := ensureResources(s)
+	rs, err := loadResources() // never refreshes: an anonymous hit must not reach the host; maintain and the admin do
 	if err != nil {
 		return p
 	}
