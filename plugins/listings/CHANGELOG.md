@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Staff mail subjects name the kind (`Test drive: <entry>`, `Finance: <entry>`, `Part exchange: <site name>`) and the site's name replaces "your site". Kinds the plugin does not know still read `Enquiry`.
+- The README says which mail is the lead mail and how to get one mail per lead.
+- Every word of the search text `q` must match (multi-word alerts now match per word, not as one phrase).
+- `q_attrs` takes up to eight attributes (was six).
+- Question rows in the Enquiries tab have no confirm action.
+- A confirm time without offset is read in the site's time zone, and the Enquiries tab shows it in that zone.
+- The default title of an alert with no filter is "All listings".
+- The alert confirm link shows a page with one Confirm button; its POST confirms the alert.
+- No new permission, setting, route or migration. The manifest still has 63 routes.
+
 ## 0.16.4
 
 - Every mail is sent private. A host on Hatamoto 1.5.10 or later keeps the time, the plugin, the status and the subject in its email log, drops the body and masks the addresses. Subjects never hold what a visitor typed.
