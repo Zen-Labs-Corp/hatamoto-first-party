@@ -173,3 +173,37 @@ func TestPastDueSinceColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestInvoiceAccessRule(t *testing.T) {
+	clock := time.Date(2027, 3, 10, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	epoch := time.Unix(0, 0).UTC()
+	active := func(due *time.Time) planState {
+		return planState{Tier: "pro", Status: "active", Collection: "invoice", InvoiceDueAt: due}
+	}
+	for _, c := range []struct {
+		name  string
+		plan  planState
+		grace int
+		paid  bool
+		live  bool
+	}{
+		{"nothing owed", active(nil), 7, true, true},
+		{"due tomorrow", active(at(clock.Add(day))), 7, true, true},
+		{"overdue inside the grace", active(at(clock.Add(-3 * day))), 7, true, true},
+		{"overdue past the grace", active(at(clock.Add(-8 * day))), 7, false, true},
+		{"grace ends exactly now", active(at(clock.Add(-7 * day))), 7, false, true},
+		{"first invoice under none (epoch)", active(&epoch), 7, false, true},
+		{"epoch, comp still grants", planState{Tier: "pro", Status: "active", InvoiceDueAt: &epoch, CompTier: "pro"}, 7, true, true},
+		{"canceled before the end, invoice overdue", planState{Tier: "pro", Status: "canceled", PeriodEnd: at(clock.Add(day)), InvoiceDueAt: at(clock.Add(-30 * day))}, 7, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got, _ := holdsPaid(c.plan, clock, c.grace); got != c.paid {
+				t.Errorf("holdsPaid %v, want %v", got, c.paid)
+			}
+			if got := liveSubscription(c.plan, clock, c.grace); got != c.live {
+				t.Errorf("liveSubscription %v, want %v", got, c.live)
+			}
+		})
+	}
+}

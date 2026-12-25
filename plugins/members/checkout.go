@@ -150,12 +150,13 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 // liveSubscription reports whether the plan's own subscription is trialing,
-// active or past due within the grace; a comp does not count.
+// active or past due within the grace; a comp does not count. An owed invoice
+// does not end it: the plan is still live and a second one would bill twice.
 func liveSubscription(p planState, at time.Time, graceDays int) bool {
 	if p.Status == "canceled" {
 		return false
 	}
-	p.CompTier, p.CompUntil = "", nil
+	p.CompTier, p.CompUntil, p.InvoiceDueAt = "", nil, nil
 	paid, _ := holdsPaid(p, at, graceDays)
 	return paid
 }

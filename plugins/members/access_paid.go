@@ -15,6 +15,8 @@ import (
 //   - past due keeps access for graceDays after the plan entered past due (the period
 //     end is no help: Stripe has already moved it to the end of the unpaid period);
 //   - canceled keeps access until the period end;
+//   - a subscription with an unpaid invoice (InvoiceDueAt) grants nothing once
+//     the due date plus graceDays has passed, whatever its status says;
 //   - a comp grants its tier until its end date, or without end when it has
 //     none; a comp with no tier grants paid but no tier slug.
 func holdsPaid(p planState, at time.Time, graceDays int) (paid bool, tiers []string) {
@@ -24,16 +26,18 @@ func holdsPaid(p planState, at time.Time, graceDays int) (paid bool, tiers []str
 			tiers = append(tiers, slug)
 		}
 	}
-	switch p.Status {
-	case "trialing", "active":
-		grant(p.Tier)
-	case "past_due":
-		if p.PastDueSince != nil && at.Before(p.PastDueSince.AddDate(0, 0, graceDays)) {
+	if p.InvoiceDueAt == nil || at.Before(p.InvoiceDueAt.AddDate(0, 0, graceDays)) {
+		switch p.Status {
+		case "trialing", "active":
 			grant(p.Tier)
-		}
-	case "canceled":
-		if p.PeriodEnd != nil && at.Before(*p.PeriodEnd) {
-			grant(p.Tier)
+		case "past_due":
+			if p.PastDueSince != nil && at.Before(p.PastDueSince.AddDate(0, 0, graceDays)) {
+				grant(p.Tier)
+			}
+		case "canceled":
+			if p.PeriodEnd != nil && at.Before(*p.PeriodEnd) {
+				grant(p.Tier)
+			}
 		}
 	}
 	if (p.CompUntil != nil && at.Before(*p.CompUntil)) || (p.CompTier != "" && p.CompUntil == nil) {

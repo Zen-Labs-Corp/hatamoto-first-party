@@ -35,11 +35,19 @@ type planState struct {
 
 	// PastDueSince is when the plan entered past_due; the grace counts from it.
 	PastDueSince *time.Time `json:"past_due_since"`
+
+	// Collection is "card" or "invoice" ("" before the first subscription).
+	Collection string `json:"collection"`
+	// InvoiceDueAt is the due date of the unpaid send_invoice invoice that
+	// decides access (the epoch for a first invoice that grants nothing until
+	// paid); nil when nothing is owed.
+	InvoiceDueAt *time.Time `json:"invoice_due_at"`
 }
 
 const sqlPlanOf = `SELECT coalesce((SELECT jsonb_build_object('tier', coalesce(tier_slug, ''), 'status', coalesce(plan_status, ''), ` +
 	`'interval', coalesce(plan_interval, ''), 'period_end', current_period_end, 'cancel_at_period_end', cancel_at_period_end, ` +
-	`'customer_id', coalesce(stripe_customer_id, ''), 'comp_tier', coalesce(comp_tier, ''), 'comp_until', comp_until, 'past_due_since', past_due_since) ` +
+	`'customer_id', coalesce(stripe_customer_id, ''), 'comp_tier', coalesce(comp_tier, ''), 'comp_until', comp_until, 'past_due_since', past_due_since, ` +
+	`'collection', coalesce(collection, ''), 'invoice_due_at', invoice_due_at) ` +
 	`FROM members WHERE id = $1::bigint), '{}'::jsonb)`
 
 // sqlSetCheckoutPlan keeps the status of a subscription a later event already
