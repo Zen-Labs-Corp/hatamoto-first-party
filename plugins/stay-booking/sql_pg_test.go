@@ -114,3 +114,32 @@ func TestPGMinNightlyHotelOnly(t *testing.T) {
 		t.Errorf("hotel only with the plan inactive: %d", c)
 	}
 }
+
+// TestPGRoomSyncKind: stay_kind is mirrored from the entry, turnover_nights is
+// owned by the admin and survives a re-sync.
+func TestPGRoomSyncKind(t *testing.T) {
+	e := openPG(t)
+	home := roomEntry{ID: "h1", Slug: "cabin", Name: "Cabin", Status: "published", Attributes: map[string]any{"stay_kind": "entire_place"}}
+	hotel := roomEntry{ID: "r1", Slug: "double", Name: "Double", Status: "published"}
+	rows := []map[string]any{roomRow(home), roomRow(hotel)}
+	if err := upsertRooms(rows, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_room_types WHERE (id = 'h1' AND stay_kind = 'entire_place') OR (id = 'r1' AND stay_kind = 'room')`); n != 2 {
+		t.Fatalf("%d rows with the expected stay_kind, want 2", n)
+	}
+	seed(t, e, `UPDATE stay_room_types SET turnover_nights = 2 WHERE id = 'h1'`)
+	if err := upsertRooms(rows, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT turnover_nights FROM stay_room_types WHERE id = 'h1'`); n != 2 {
+		t.Errorf("turnover_nights = %d after a re-sync, want 2", n)
+	}
+	home.Attributes = nil
+	if err := upsertRooms([]map[string]any{roomRow(home)}, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_room_types WHERE id = 'h1' AND stay_kind = 'room'`); n != 1 {
+		t.Error("a home whose entry lost stay_kind stays a home")
+	}
+}

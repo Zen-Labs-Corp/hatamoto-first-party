@@ -81,6 +81,19 @@ func attrInt(v any, lo, hi int) (n int, ok bool) {
 	return int(max(float64(lo), min(float64(hi), math.Trunc(f)))), true
 }
 
+const (
+	kindRoom = "room"
+	kindHome = "entire_place"
+)
+
+// stayKind is the entry's stay_kind: entire_place, else room (missing, empty or unknown).
+func stayKind(attrs map[string]any) string {
+	if v, _ := attrs["stay_kind"].(string); v == kindHome {
+		return kindHome
+	}
+	return kindRoom
+}
+
 // roomRow maps an entry to a stay_room_types row. The room schema allows
 // size_m2 0, the table does not: 0 or missing is NULL.
 func roomRow(e roomEntry) map[string]any {
@@ -96,7 +109,7 @@ func roomRow(e roomEntry) map[string]any {
 	return map[string]any{
 		"id": e.ID, "slug": e.Slug, "name": e.Name,
 		"max_adults": adults, "max_children": children, "size_m2": size,
-		"active": e.Status == "published",
+		"active": e.Status == "published", "stay_kind": stayKind(e.Attributes),
 	}
 }
 
@@ -109,11 +122,11 @@ func upsertRooms(rows []map[string]any, markMissing bool) error {
 		return err
 	}
 	return dbExec(`WITH r AS (SELECT * FROM jsonb_to_recordset($1::jsonb)
-    AS x(id text, slug text, name text, max_adults int, max_children int, size_m2 int, active boolean)),
- up AS (INSERT INTO stay_room_types (id, slug, name, max_adults, max_children, size_m2, active, updated_at)
-    SELECT id, slug, name, max_adults, max_children, size_m2, active, now() FROM r
+    AS x(id text, slug text, name text, max_adults int, max_children int, size_m2 int, active boolean, stay_kind text)),
+ up AS (INSERT INTO stay_room_types (id, slug, name, max_adults, max_children, size_m2, active, stay_kind, updated_at)
+    SELECT id, slug, name, max_adults, max_children, size_m2, active, COALESCE(stay_kind, 'room'), now() FROM r
     ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name, max_adults = EXCLUDED.max_adults,
-      max_children = EXCLUDED.max_children, size_m2 = EXCLUDED.size_m2, active = EXCLUDED.active, updated_at = now()
+      max_children = EXCLUDED.max_children, size_m2 = EXCLUDED.size_m2, active = EXCLUDED.active, stay_kind = EXCLUDED.stay_kind, updated_at = now()
     RETURNING id)
 UPDATE stay_room_types SET active = false, updated_at = now()
  WHERE $2::boolean AND active AND id NOT IN (SELECT id FROM r)`, string(b), markMissing)

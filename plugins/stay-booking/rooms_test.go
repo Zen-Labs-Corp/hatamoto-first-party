@@ -72,6 +72,20 @@ func TestRoomRow(t *testing.T) {
 	}
 }
 
+func TestRoomRowStayKind(t *testing.T) {
+	for name, attrs := range map[string]map[string]any{
+		"missing": nil, "room": {"stay_kind": "room"}, "empty": {"stay_kind": ""},
+		"other case": {"stay_kind": "Entire_Place"}, "not a string": {"stay_kind": 42},
+	} {
+		if got := roomRow(roomEntry{Status: "published", Attributes: attrs})["stay_kind"]; got != "room" {
+			t.Errorf("%s: stay_kind = %v, want room", name, got)
+		}
+	}
+	if got := roomRow(roomEntry{Attributes: map[string]any{"stay_kind": "entire_place"}})["stay_kind"]; got != "entire_place" {
+		t.Errorf("stay_kind = %v, want entire_place", got)
+	}
+}
+
 func TestUpsertRoomsMarksMissingInactive(t *testing.T) {
 	h := newFakeHost(t)
 	if err := upsertRooms([]map[string]any{{"id": "a"}}, true); err != nil {
@@ -81,7 +95,7 @@ func TestUpsertRoomsMarksMissingInactive(t *testing.T) {
 	if len(c) != 1 || len(c[0].args) != 2 || c[0].args[1] != true {
 		t.Fatalf("calls = %+v", c)
 	}
-	for _, want := range []string{"active = false", "NOT IN (SELECT id FROM r)", "ON CONFLICT (id) DO UPDATE"} {
+	for _, want := range []string{"active = false", "NOT IN (SELECT id FROM r)", "ON CONFLICT (id) DO UPDATE", "stay_kind = EXCLUDED.stay_kind"} {
 		if !strings.Contains(c[0].sql, want) {
 			t.Errorf("SQL lacks %q", want)
 		}
