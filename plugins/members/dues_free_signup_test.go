@@ -13,7 +13,7 @@ import (
 
 func askMembersAccess(t *testing.T, cookie string) sdk.AccessCheckValue {
 	t.Helper()
-	in, _ := json.Marshal(sdk.AccessCheckValue{Cookies: map[string]string{"s": cookie}, Required: sdk.AccessRequirement{Level: sdk.AccessMembers}})
+	in, _ := json.Marshal(sdk.AccessCheckValue{Cookies: map[string]string{"s": cookie}, Entity: sdk.EntityRef{ID: "e1"}, Required: sdk.AccessRequirement{Level: sdk.AccessMembers}})
 	out, err := guest.Handle(sdk.AccessCheck.Export(), in)
 	if err != nil {
 		t.Fatal(err)

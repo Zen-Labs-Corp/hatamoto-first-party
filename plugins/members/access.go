@@ -85,6 +85,7 @@ func accessOptions(limit int) ([]sdk.BuilderDataItem, error) {
 // that requires the tier "enrolled" is also granted to a member with an active
 // enrolment in its course, and any entry that requires a tier "course-<key>"
 // to one enrolled in that course (course_access.go); the other slugs decide as before.
+// A media item (SDK 0.32) is decided by the same rules; a value naming neither or both is denied.
 func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 	out = c
 	out.Granted, out.Level = false, ""
@@ -93,6 +94,9 @@ func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 			out.Granted, out.Level, err = false, "", nil
 		}
 	}()
+	if !wellFormedTarget(c) {
+		return out, nil
+	}
 	s, e := sessionStatus(c.Cookies[sessionCookie])
 	if e != nil {
 		logWarn("access: session " + hostCode(e))
