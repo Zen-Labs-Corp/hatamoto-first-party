@@ -40,6 +40,8 @@ type checkinView struct {
 	GuestName      string
 	GuestEmail     string
 	Room           string
+	RoomTypeID     string
+	Kind           string // stay_kind of the room type, set by the card page; "" = room
 	Unit           string
 	CheckIn        string
 	CheckOut       string
@@ -92,6 +94,7 @@ func checkinBySecretToken(tok string) (*checkinView, bool) {
 			Status       string `json:"status"`
 			GuestName    string `json:"guest_name"`
 			GuestEmail   string `json:"guest_email"`
+			RoomTypeID   string `json:"room_type_id"`
 			CheckIn      string `json:"check_in"`
 			CheckOut     string `json:"check_out"`
 			SiteOrigin   string `json:"site_origin"`
@@ -111,7 +114,7 @@ func checkinBySecretToken(tok string) (*checkinView, bool) {
 	}
 	v := &checkinView{
 		BookingID: doc.B.ID, Code: doc.B.Code, Status: doc.B.Status, GuestName: doc.B.GuestName,
-		GuestEmail: doc.B.GuestEmail, Room: doc.Room, Unit: doc.Unit, CheckIn: doc.B.CheckIn,
+		GuestEmail: doc.B.GuestEmail, Room: doc.Room, RoomTypeID: doc.B.RoomTypeID, Unit: doc.Unit, CheckIn: doc.B.CheckIn,
 		CheckOut: doc.B.CheckOut, SiteOrigin: doc.B.SiteOrigin, Currency: doc.B.Currency,
 		BookingArrival: doc.B.ArrivalTime, Adults: doc.B.Adults, Balance: doc.B.BalanceCents,
 		CityTax: doc.B.CityTaxCents, Guests: doc.G, Token: tok,

@@ -100,6 +100,17 @@ func attrHalves(v any, hi float64) float64 {
 	return min(hi, math.Round(f*2)/2)
 }
 
+// factFor is the published entry of one room type; the zero fact when the
+// entry is gone, unpublished or the host fails (callers then keep the room
+// wording: no page fails because of it).
+func factFor(roomTypeID string) roomFact {
+	facts, err := roomFacts([]string{roomTypeID})
+	if err != nil {
+		return roomFact{}
+	}
+	return facts[roomTypeID]
+}
+
 // roomPhoto is the first gallery image when it is an https URL or a path on
 // this site; the plugin cannot read media, so anything else is no photo.
 func roomPhoto(gallery any) string {

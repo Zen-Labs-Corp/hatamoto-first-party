@@ -229,7 +229,7 @@ func hotelFoot(s flowSettings) []string {
 // paid and what is left, the times, the links and the hotel contact.
 func confirmDoc(b *bookingView, s flowSettings) mailDoc {
 	rows := stayRows(b)
-	for _, l := range breakdownLines(b) {
+	for _, l := range breakdownLines(b, nounsOf(kindRoom).AtPlace) {
 		rows = append(rows, [2]string{l["label"], l["amount"]})
 	}
 	rows = append(rows, [2]string{"Total", formatMoney(b.TotalCents, b.Currency)})

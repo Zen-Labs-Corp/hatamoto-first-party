@@ -1,6 +1,6 @@
 {{define "section-stay_pay"}}{{$c := .Content}}{{if or $c.pay_href $c.restart}}<section class="sb sb-pay" style="max-width:720px;margin:0 auto">
 <h2>Secure payment</h2>
-{{with $c.held_until}}<p>Your room is held until {{.}}.</p>{{end}}
+{{with $c.held_until}}<p>Your {{or $c.held_noun "room"}} is held until {{.}}.</p>{{end}}
 {{if $c.pay_href}}<p>You pay {{$c.amount}} now, on Stripe's secure page. We never see your card details.</p>
 <p><a class="sb-button" href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
 {{else}}<p>{{$c.problem}}</p>

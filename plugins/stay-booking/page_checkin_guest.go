@@ -137,6 +137,10 @@ func cardContent(v *checkinView, s checkinSettings, step string) map[string]any 
 	if s.Flow.Base.CityTaxCollect == "hotel" && v.CityTax > 0 {
 		c["city_tax"] = formatMoney(v.CityTax, v.Currency)
 	}
+	if v.Kind == kindHome {
+		c["room_label"] = "Home"
+		c["at"] = nounsOf(v.Kind).AtPlace
+	}
 	if m := stepMessages[step]; m != "" {
 		c["message"] = m
 	}
