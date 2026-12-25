@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 )
 
@@ -79,8 +80,12 @@ func completeBalance(b *bookingView, sessionID, paymentIntent string, amount int
 		return "", err
 	}
 	_ = enqueueMail(mailOwnerAlert, b.ID, "")
-	if _, err := refundLate(b, sessionID, paymentIntent, amount, true); err != nil {
+	if _, err := refundLateMail(b, sessionID, paymentIntent, amount, true, mailLateRefund, balanceRefundPrefix+strconv.FormatInt(amount, 10)); err != nil {
 		return "", err
 	}
 	return outBalanceLate, nil
 }
+
+// balanceRefundPrefix starts the payload of the late_refund mail of a balance
+// payment that was paid back; the cents follow.
+const balanceRefundPrefix = "balance:"

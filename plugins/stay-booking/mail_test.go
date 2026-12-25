@@ -475,6 +475,22 @@ func TestBalanceMailsCompose(t *testing.T) {
 	}
 }
 
+// A refunded balance payment is told as that, with its own amount, not as the
+// deposit of a room that was released.
+func TestBalanceRefundMail(t *testing.T) {
+	h := newMailHost(t)
+	h.put(4, `"status":"confirmed"`, `"status":"cancelled"`)
+	_ = enqueueMail(mailLateRefund, 4, balanceRefundPrefix+"30000")
+	h.drain(t)
+	if len(h.sent) != 1 {
+		t.Fatalf("sent %d", len(h.sent))
+	}
+	text := h.sent[0].Text
+	if !strings.Contains(text, "for the balance of booking") || !strings.Contains(text, "EUR 300.00") || strings.Contains(text, "room was released") {
+		t.Errorf("text:\n%s", text)
+	}
+}
+
 func TestBalanceMailsSkipped(t *testing.T) {
 	paid := `"balance_due":"2027-05-20","balance_paid_at":"2027-05-01T10:00:00Z"`
 	for name, c := range map[string]struct {

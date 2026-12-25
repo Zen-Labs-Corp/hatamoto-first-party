@@ -139,6 +139,13 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 		if b.GuestEmail == "" {
 			return mailDoc{}, false
 		}
+		if cents, ok := strings.CutPrefix(payload, balanceRefundPrefix); ok {
+			paid, _ := strconv.ParseInt(cents, 10, 64)
+			return mailDoc{Subject: "Your payment is refunded " + code,
+				Lead: []string{greeting(b), "Your payment of " + formatMoney(paid, b.Currency) + " for the balance of booking " + code +
+					" could not be used, because the balance was paid already or the booking is cancelled. We refunded it in full."},
+				Rows: stayRows(b), Foot: hotelFoot(s)}, true
+		}
 		return mailDoc{Subject: "Your payment is refunded " + code,
 			Lead: []string{greeting(b), "Your payment arrived after the room was released, and no room was free for your dates. " +
 				"We refunded " + formatMoney(b.PayNowCents, b.Currency) + " in full. We are sorry."},

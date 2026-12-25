@@ -89,8 +89,8 @@ func TestBalanceDuringCancelPG(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 2)
 	id, _ := webhookBalanceBooking(t, s, rt, plan, "2027-06-01", "2027-06-03", "cs_cancel1")
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET guest_email = 'ana@example.com', cancel_claimed_at = now() WHERE id = $1`, id)
 	b := s.view(t, id)
-	seed(t, s.pgEnvT, `UPDATE stay_bookings SET cancel_claimed_at = now() WHERE id = $1`, id)
 
 	if out, err := completeBalance(b, "cs_cancel1", "pi_test_cs_cancel1", 30000, "eur"); err == nil {
 		t.Fatalf("balance paid during a cancellation was decided: %q", out)
@@ -105,5 +105,10 @@ func TestBalanceDuringCancelPG(t *testing.T) {
 	}
 	if len(s.fetches) != 1 || count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_cancel1' AND status = 'refunded' AND refunded_cents = 30000`) != 1 {
 		t.Errorf("the balance was not refunded: %v", s.fetches)
+	}
+	// The guest is told about the balance payment, with its amount.
+	var payload string
+	if err := dbJSON(`SELECT to_jsonb(payload) FROM stay_mail_queue WHERE kind = 'late_refund' AND ref_id = $1`, &payload, id); err != nil || payload != balanceRefundPrefix+"30000" {
+		t.Errorf("late_refund payload = %q %v", payload, err)
 	}
 }
