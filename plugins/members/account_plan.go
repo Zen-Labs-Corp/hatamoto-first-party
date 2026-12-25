@@ -288,7 +288,7 @@ func accountPerks(c map[string]any, t tier, memberID int64) {
 		return
 	}
 	r := rows[0]
-	to := "Collection"
+	to := "collection"
 	if r.Fulfilment == "delivery" {
 		to = strings.Join(nonEmpty(r.Line1, r.City), ", ")
 	}

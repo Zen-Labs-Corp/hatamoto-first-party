@@ -43,7 +43,7 @@ func TestAccountPerks(t *testing.T) {
 	t.Run("a member of the tier sees its perks, code and next run", func(t *testing.T) {
 		_, cookies := perksSite(t, active)
 		html, _ := accountHTML(t, cookies)
-		for _, want := range []string{`class="hm-perks"`, "<p>Free gift</p>", "<p>Early access</p>", `class="hm-perks__code">` + perksCode, "Next: Spring, 14 Mar 2027, 1 Example Road, London"} {
+		for _, want := range []string{`class="hm-perks"`, "<p>Free gift</p>", "<p>Early access</p>", `class="hm-perks__code">` + perksCode, "Next release: Spring, ships w/c 14 Mar 2027, to 1 Example Road, London"} {
 			if !strings.Contains(html, want) {
 				t.Errorf("missing %q in %s", want, html)
 			}
@@ -69,7 +69,7 @@ func TestAccountPerks(t *testing.T) {
 		lapsed := planState{Tier: "box", Status: "canceled", Interval: intervalQuarter, PeriodEnd: &t0}
 		for name, plan := range map[string]planState{"free": {}, "lapsed": lapsed} {
 			_, cookies := perksSite(t, plan)
-			if html, _ := accountHTML(t, cookies); strings.Contains(html, "hm-perks") || strings.Contains(html, perksCode) || strings.Contains(html, "Next:") {
+			if html, _ := accountHTML(t, cookies); strings.Contains(html, "hm-perks") || strings.Contains(html, perksCode) || strings.Contains(html, "Next release:") {
 				t.Errorf("%s: perks shown: %s", name, html)
 			}
 		}

@@ -288,3 +288,31 @@ func TestDeliveryCreateRunTwicePG(t *testing.T) {
 		t.Fatalf("%d runs: %v", n, err)
 	}
 }
+
+func TestAccountNextRunPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC))
+	seed(t, e, `INSERT INTO tiers (slug, name, currency, quarterly_amount, includes_delivery, pickup_allowed, delivery_countries) `+
+		`VALUES ('box', 'Box', 'EUR', 9900, true, true, string_to_array('GB', ','))`)
+	seed(t, e, `INSERT INTO members (email, status, source, added_by, tier_slug, plan_status, plan_interval, fulfilment, delivery_address) `+
+		`VALUES ('a@example.com', 'active', '/a', 'form', 'box', 'active', 'quarter', 'delivery', '{"line1":"4 Mill Lane","city":"Ashby"}'::jsonb)`)
+	var ids []struct {
+		Tier   int64 `json:"tier"`
+		Member int64 `json:"member"`
+	}
+	if err := dbJSON(`SELECT jsonb_build_array(jsonb_build_object('tier', (SELECT id FROM tiers WHERE slug = 'box'), 'member', (SELECT id FROM members WHERE email = 'a@example.com')))`, &ids); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 {
+		t.Fatalf("ids %v", ids)
+	}
+	if _, err := createRun(ids[0].Tier, "Spring", "2027-03-09"); err != nil {
+		t.Fatal(err)
+	}
+	c := map[string]any{}
+	accountPerks(c, tier{ID: ids[0].Tier, Slug: "box", IncludesDelivery: true, PickupAllowed: true}, ids[0].Member)
+	run, _ := c["next_run"].(map[string]any)
+	if run == nil || run["name"] != "Spring" || run["to"] != "4 Mill Lane, Ashby" || run["date"] != "9 Mar 2027" {
+		t.Fatalf("next_run %v", c["next_run"])
+	}
+}
