@@ -9,11 +9,17 @@
     stripeOff: "Stripe: not set up (enter the keys in the plugin settings)",
     check: "Check key", checking: "Checking...", keyOk: "Stripe accepted the key.",
     keyRefused: "Stripe refused the key.", keyDown: "Could not reach Stripe.", keyNone: "No key is saved yet.",
-    tier: "Tier", monthly: "Monthly", annual: "Annual", trial: "Trial", founding: "Founding", stripe: "Stripe",
+    tier: "Tier", monthly: "Monthly", quarterly: "Every 3 months", annual: "Annual", trial: "Trial", founding: "Founding", stripe: "Stripe",
     synced: "synced", notSynced: "not synced", archived: "archived",
     sync: "Sync", edit: "Edit", archive: "Archive", newTier: "New tier", noTiers: "No tiers yet.",
     name: "Name", slug: "Slug", benefits: "Benefits (one per line)", currency: "Currency", monthlyPrice: "Monthly price",
     annualPrice: "Annual price", trialDays: "Trial days", foundingTier: "Founding tier", foundingCap: "Seats (0 = no cap)", order: "Order",
+    quarterlyPrice: "Price every 3 months", includesDelivery: "Includes a delivery", pickupAllowed: "Pickup available",
+    deliveryCountries: "Delivery countries (codes such as GB, IE)",
+    pickupText: "Pickup details (shown with the pickup choice and in the ready to collect mail)",
+    perksText: "Perks (shown on the account page to members of this tier)",
+    perksCode: "Perks code (a promotion code you created in Stripe)",
+    confirmText: "Statement members tick before paying",
     invoiceTier: "Members may pay by invoice (needs an annual price)",
     save: "Save and sync", cancel: "Cancel", saved: "Tier saved.",
     syncedOk: "Tier synced with Stripe.", syncNotConfigured: "Saved. Stripe is not set up, so nothing was synced.",
@@ -80,7 +86,25 @@
     return { id: `hm-tier-f${fieldSeq}`, text };
   }
 
-  const helpers = { fieldIds, waitingLines, stripeLabel, syncMessage, keyMessage, priceLabel, foundingLabel, trialLabel, STR };
+  // parseCountries turns "gb, ie  fr" into ["GB", "IE", "FR"]: split on commas
+  // and spaces, upper-cased, empty parts dropped. The server checks the codes.
+  function parseCountries(text) {
+    return String(text || "").split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+  }
+
+  // tierBody is the save body from the typed form values (all strings or booleans).
+  function tierBody(v) {
+    return {
+      name: v.name.trim(), benefits: v.benefits, currency: v.currency.trim(),
+      monthly: v.monthly.trim(), quarterly_amount: v.quarterly.trim(), annual: v.annual.trim(), trial_days: Number(v.trial) || 0,
+      founding: v.founding, founding_cap: v.founding ? Number(v.cap) || 0 : 0,
+      sort_order: Number(v.order) || 0, invoice_allowed: v.invoice,
+      includes_delivery: v.includesDelivery, pickup_allowed: v.pickupAllowed, delivery_countries: parseCountries(v.countries),
+      pickup_text: v.pickupText, perks_text: v.perksText, perks_code: v.perksCode.trim(), confirm_text: v.confirmText,
+    };
+  }
+
+  const helpers = { fieldIds, parseCountries, tierBody, waitingLines, stripeLabel, syncMessage, keyMessage, priceLabel, foundingLabel, trialLabel, STR };
 
   if (typeof document !== "undefined") {
     const el = (tag, props = {}, ...kids) => {
@@ -136,7 +160,7 @@
           actions.append(button(STR.edit, () => openForm(t)), button(STR.archive, () => doArchive(t)));
         }
         return el("tr", {},
-          el("td", { textContent: t.name }), el("td", { textContent: priceLabel(t.currency, t.monthly) }),
+          el("td", { textContent: t.name }), el("td", { textContent: priceLabel(t.currency, t.monthly) }), el("td", { textContent: priceLabel(t.currency, t.quarterly_amount) }),
           el("td", { textContent: priceLabel(t.currency, t.annual) }), el("td", { textContent: trialLabel(t.trial_days) }),
           el("td", { textContent: foundingLabel(t) }), el("td", { textContent: stripe }), actions);
       }
@@ -163,7 +187,15 @@
           benefits: el("textarea", { rows: 4, className: "wide", value: v.benefits || "" }),
           currency: el("input", { type: "text", size: 4, maxLength: 3, value: v.currency }),
           monthly: el("input", { type: "text", size: 8, value: v.monthly || "" }),
+          quarterly: el("input", { type: "text", size: 8, value: v.quarterly_amount || "" }),
           annual: el("input", { type: "text", size: 8, value: v.annual || "" }),
+          includesDelivery: el("input", { type: "checkbox", checked: Boolean(v.includes_delivery) }),
+          pickupAllowed: el("input", { type: "checkbox", checked: Boolean(v.pickup_allowed) }),
+          countries: el("input", { type: "text", className: "wide", value: (v.delivery_countries || []).join(", ") }),
+          pickupText: el("textarea", { rows: 2, className: "wide", maxLength: 500, value: v.pickup_text || "" }),
+          perksText: el("textarea", { rows: 3, className: "wide", maxLength: 2000, value: v.perks_text || "" }),
+          perksCode: el("input", { type: "text", maxLength: 100, value: v.perks_code || "" }),
+          confirmText: el("textarea", { rows: 2, className: "wide", maxLength: 500, value: v.confirm_text || "" }),
           trial: el("input", { type: "number", min: 0, max: 730, value: String(v.trial_days || 0) }),
           founding: el("input", { type: "checkbox", checked: Boolean(v.founding) }),
           invoice: el("input", { type: "checkbox", checked: Boolean(v.invoice_allowed) }),
@@ -171,12 +203,13 @@
           order: el("input", { type: "number", value: String(v.sort_order || 0) }),
         };
         const submit = async () => {
-          const body = {
-            name: f.name.value.trim(), benefits: f.benefits.value, currency: f.currency.value.trim(),
-            monthly: f.monthly.value.trim(), annual: f.annual.value.trim(), trial_days: Number(f.trial.value) || 0,
-            founding: f.founding.checked, founding_cap: f.founding.checked ? Number(f.cap.value) || 0 : 0,
-            sort_order: Number(f.order.value) || 0, invoice_allowed: f.invoice.checked,
-          };
+          const body = tierBody({
+            name: f.name.value, benefits: f.benefits.value, currency: f.currency.value, monthly: f.monthly.value, quarterly: f.quarterly.value,
+            annual: f.annual.value, trial: f.trial.value, founding: f.founding.checked, cap: f.cap.value, order: f.order.value,
+            invoice: f.invoice.checked, includesDelivery: f.includesDelivery.checked, pickupAllowed: f.pickupAllowed.checked,
+            countries: f.countries.value, pickupText: f.pickupText.value, perksText: f.perksText.value, perksCode: f.perksCode.value,
+            confirmText: f.confirmText.value,
+          });
           if (editing) body.id = t.id; else body.slug = f.slug.value.trim();
           const data = await attempt(() => api("POST", "/admin/tiers", body));
           if (!data) return;
@@ -187,7 +220,9 @@
         const fields = el("div", { className: "fields" });
         for (const [text, control] of [
           [STR.name, f.name], [STR.slug, f.slug], [STR.benefits, f.benefits], [STR.currency, f.currency], [STR.monthlyPrice, f.monthly],
-          [STR.annualPrice, f.annual], [STR.invoiceTier, f.invoice], [STR.trialDays, f.trial], [STR.foundingTier, f.founding], [STR.foundingCap, f.cap], [STR.order, f.order],
+          [STR.quarterlyPrice, f.quarterly], [STR.annualPrice, f.annual], [STR.invoiceTier, f.invoice],
+          [STR.includesDelivery, f.includesDelivery], [STR.deliveryCountries, f.countries], [STR.pickupAllowed, f.pickupAllowed], [STR.pickupText, f.pickupText],
+          [STR.perksText, f.perksText], [STR.perksCode, f.perksCode], [STR.confirmText, f.confirmText], [STR.trialDays, f.trial], [STR.foundingTier, f.founding], [STR.foundingCap, f.cap], [STR.order, f.order],
         ]) fields.append(...field(text, control));
         state.form = el("div", { className: "panel-box" }, el("h2", { textContent: editing ? t.name : STR.newTier }), fields,
           el("div", { className: "row" }, button(STR.save, submit, { className: "primary" }),
@@ -210,7 +245,7 @@
       function draw() {
         const out = [header()];
         if (state.tiers.length) {
-          const head = el("tr", {}, ...[STR.tier, STR.monthly, STR.annual, STR.trial, STR.founding, STR.stripe, ""].map((x) => el("th", { textContent: x })));
+          const head = el("tr", {}, ...[STR.tier, STR.monthly, STR.quarterly, STR.annual, STR.trial, STR.founding, STR.stripe, ""].map((x) => el("th", { textContent: x })));
           const body = el("tbody");
           for (const t of state.tiers) body.append(row(t));
           out.push(el("div", { className: "table-scroll" }, el("table", {}, el("thead", {}, head), body)));
