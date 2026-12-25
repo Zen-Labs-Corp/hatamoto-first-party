@@ -82,6 +82,7 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 	if err != nil {
 		return feedFailed(f.ID, "the answer was not a calendar")
 	}
+	echo := loadEchoes(f.RoomTypeID, today)
 	var uids []string
 	for _, st := range stays {
 		if st.Cancelled || st.CheckOut.Format(dateLayout) <= today {
@@ -89,6 +90,11 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 		}
 		win, ok := clampToWindow(st, today)
 		if !ok {
+			continue
+		}
+		// Our own export read back: not stored; an echo stored before is dropped
+		// by the DELETE below.
+		if echo.isEcho(st, win) {
 			continue
 		}
 		if dl.left() <= 0 {

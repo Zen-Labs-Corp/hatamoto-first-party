@@ -27,6 +27,7 @@ type icalFetchHost struct {
 	fetches   int
 	dueFeeds  string
 	events    map[string]string
+	exports   string // the answer to the exported-runs query
 }
 
 func newICalFetchHost(t *testing.T) *icalFetchHost {
@@ -39,6 +40,11 @@ func newICalFetchHost(t *testing.T) *icalFetchHost {
 		switch {
 		case strings.Contains(c.sql, "FROM stay_ical_feeds WHERE next_due"):
 			return h.dueFeeds, nil
+		case strings.Contains(c.sql, "WITH act AS"):
+			if h.exports != "" {
+				return h.exports, nil
+			}
+			return "[]", nil
 		case strings.Contains(c.sql, "INSERT INTO stay_ical_events"):
 			if a, ok := h.events[c.args[1].(string)]; ok {
 				return a, nil
@@ -120,6 +126,32 @@ func TestICalImportSyncsEvents(t *testing.T) {
 	}
 	if h.fetches != 1 {
 		t.Errorf("%d fetches", h.fetches)
+	}
+}
+
+func TestICalImportIgnoresOwnExport(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = readTestdata(t, "echo.ics")
+	// Our export says 10-14 April is taken: the second event repeats it.
+	h.exports = `[{"first":"2027-04-10","end":"2027-04-14"}]`
+	runICal(newDeadline(icalBudget))
+
+	up := h.sqls("INSERT INTO stay_ical_events")
+	if len(up) != 1 || up[0].args[1] != "air-3002@example.test" {
+		t.Fatalf("event upserts = %v, want only the real booking", up)
+	}
+	if n := len(h.sqls("INSERT INTO stay_ical_clashes")); n != 1 {
+		t.Errorf("%d clash writes, want the one of the real booking", n)
+	}
+	rel := h.sqls("DELETE FROM stay_ical_events")
+	if len(rel) != 1 {
+		t.Fatalf("%d release statements", len(rel))
+	}
+	if uids, _ := rel[0].args[1].([]string); len(uids) != 1 || uids[0] != "air-3002@example.test" {
+		t.Errorf("kept uids = %v", rel[0].args[1])
+	}
+	if ok := h.sqls("SET last_ok_at = now()"); len(ok) != 1 || ok[0].args[1] != 1 {
+		t.Errorf("done update = %v", ok)
 	}
 }
 

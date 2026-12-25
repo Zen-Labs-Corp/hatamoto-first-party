@@ -181,11 +181,11 @@ func TestICalImportPGTakesOverLapsedHold(t *testing.T) {
 	if err != nil || res.Status != "held" {
 		t.Fatalf("hold = %+v, %v", res, err)
 	}
-	// A live hold wins over the import.
-	p.body = calendar("a 20270314 20270316")
+	// A live hold wins over the import (the feed differs from our export of the hold by a night).
+	p.body = calendar("a 20270313 20270316")
 	p.sync(t)
-	if n := p.icalNights(t); n != 0 {
-		t.Fatalf("import took %d nights of a live hold", n)
+	if n := p.icalNights(t); n != 1 {
+		t.Fatalf("import has %d nights, want only the free 13th", n)
 	}
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 2 {
 		t.Errorf("%d clashes, want 2", n)
@@ -194,8 +194,8 @@ func TestICalImportPGTakesOverLapsedHold(t *testing.T) {
 	seed(t, p.e, `UPDATE stay_nights SET expires_at = now() - interval '1 minute' WHERE hold_id IS NOT NULL`)
 	seed(t, p.e, `UPDATE stay_holds SET expires_at = now() - interval '1 minute'`)
 	p.sync(t)
-	if n := p.icalNights(t); n != 2 {
-		t.Errorf("%d imported nights after the hold lapsed, want 2", n)
+	if n := p.icalNights(t); n != 3 {
+		t.Errorf("%d imported nights after the hold lapsed, want 3", n)
 	}
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 0 {
 		t.Errorf("%d clashes after takeover", n)
@@ -418,5 +418,28 @@ func TestICalImportPGSlidingHorizonLeavesKeptNightsAlone(t *testing.T) {
 	}
 	if _, still := after[first[:4]+"-"+first[4:6]+"-"+first[6:]]; still {
 		t.Error("the night that is now past is still held")
+	}
+}
+
+func TestICalEchoPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	seed(t, p.e, `INSERT INTO stay_nights (unit_id, night, booking_id) SELECT id, d::date, 1 FROM stay_units, generate_series('2027-03-10'::date, '2027-03-13', interval '1 day') d`)
+	// A channel reads our export back: same dates under its own UID, and ours.
+	p.body = calendar("a 20270310 20270314", "b 20270310 20270314")
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 0 {
+		t.Errorf("%d event rows for an echo, want 0", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 0 {
+		t.Errorf("%d clash rows for an echo, want 0", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_feeds WHERE last_ok_at IS NOT NULL AND last_error IS NULL`); n != 1 {
+		t.Error("the read was not recorded as good")
+	}
+	// An echo stored before the filter existed goes on the next read.
+	seed(t, p.e, `INSERT INTO stay_ical_events (feed_id, uid, check_in, check_out) VALUES ($1, 'old@example.test', '2027-03-10', '2027-03-14')`, p.feed)
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 0 {
+		t.Errorf("%d event rows after the next read, want 0", n)
 	}
 }
