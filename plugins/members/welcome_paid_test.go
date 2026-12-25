@@ -312,3 +312,46 @@ func TestCheckoutCreatedMemberSignsInOnce(t *testing.T) {
 		t.Fatalf("other session: signIn %v err %v", signIn, err)
 	}
 }
+
+func TestWelcomeInvoiceNote(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active", Created: t0, LastActive: t0})
+	raw, _, err := createSession(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := map[string]string{sessionCookie: raw}
+	end := time.Date(2027, 12, 6, 0, 0, 0, 0, time.UTC)
+	note := func(q map[string]string, c map[string]string) any {
+		out, err := pageFilter(pageAt("/welcome", q, c))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return blockOf(t, out, "members_welcome").Content["paid_note"]
+	}
+
+	m.plans[1] = planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "invoice"}
+	want := "Your invoice is on its way to your billing email. Membership runs to 6 Dec 2027."
+	if got := note(map[string]string{"sent": "invoice"}, cookies); got != want {
+		t.Fatalf("note %v", got)
+	}
+	// Only after an invoice join, only for an invoice plan, only signed in.
+	if got := note(nil, cookies); got != nil {
+		t.Errorf("note without sent=invoice: %v", got)
+	}
+	if got := note(map[string]string{"sent": "invoice"}, nil); got != nil {
+		t.Errorf("note signed out: %v", got)
+	}
+	m.plans[1] = planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "card"}
+	if got := note(map[string]string{"sent": "invoice"}, cookies); got != nil {
+		t.Errorf("note for a card plan: %v", got)
+	}
+	// Fail open: an unreadable plan leaves the page as it was.
+	m.plans[1] = planState{Tier: "pro", Status: "active", PeriodEnd: &end, Collection: "invoice"}
+	h.db[sqlPlanOf] = func([]any) (string, int64, error) {
+		return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "boom"}
+	}
+	if got := note(map[string]string{"sent": "invoice"}, cookies); got != nil {
+		t.Errorf("note with an unreadable plan: %v", got)
+	}
+}

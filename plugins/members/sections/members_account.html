@@ -16,6 +16,8 @@
 {{end}}{{if not $c.no_plan}}<h2>Your plan</h2>
 <p><strong>{{$c.plan}}</strong></p>
 {{end}}{{if $c.plan_meta}}<p><small>{{$c.plan_meta}}</small></p>
+{{end}}{{if $c.lapsed}}<p>{{$c.lapsed.line}}</p>
+<p><a href="{{$c.lapsed.renew_href}}">Renew now</a></p>
 {{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>
 {{end}}{{if $c.plans_href}}<p><a href="{{$c.plans_href}}">See plans</a></p>
 {{end}}{{if $c.courses}}<section class="hm-crs hm-crs-account">

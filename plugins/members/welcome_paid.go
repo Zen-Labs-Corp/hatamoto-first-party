@@ -155,3 +155,19 @@ func paidWelcome(c map[string]any, ret returnOutcome) map[string]any {
 	}
 	return c
 }
+
+// invoiceNote is the welcome line after an invoice join: the invoice is on its
+// way, and the membership runs to the period end. It is empty unless the
+// member's plan is an invoice plan with an end date. The billing email is not
+// stored, so it is not echoed.
+func invoiceNote(sess *session) string {
+	p, err := planOf(sess.MemberID)
+	if err != nil {
+		logWarn("welcome: plan " + hostCode(err))
+		return ""
+	}
+	if p.Collection != "invoice" || p.PeriodEnd == nil {
+		return ""
+	}
+	return "Your invoice is on its way to your billing email. Membership runs to " + p.PeriodEnd.UTC().Format(cardDate) + "."
+}

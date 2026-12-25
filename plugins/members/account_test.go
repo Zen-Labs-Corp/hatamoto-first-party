@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -411,5 +412,61 @@ func TestExportMeOrdersByVerifiedAddress(t *testing.T) {
 		if !strings.Contains(sqlExportMe, want) {
 			t.Errorf("sqlExportMe lacks %s", want)
 		}
+	}
+}
+
+func TestAccountRenewsAndLapsed(t *testing.T) {
+	end := t0.AddDate(0, 6, 0)
+	past := t0.AddDate(0, 0, -40)
+	due := t0.AddDate(0, 0, -3)
+	epoch := time.Unix(0, 0)
+	for _, c := range []struct {
+		name       string
+		plan       planState
+		line       string
+		renews     map[string]any
+		lapsedLine string
+		ended      string
+	}{
+		{"card renews", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "card"}, "Renews 1 Jul 2027", map[string]any{"date": "1 Jul 2027", "by": "by card"}, "", ""},
+		{"no collection recorded is card", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end}, "Renews 1 Jul 2027", map[string]any{"date": "1 Jul 2027", "by": "by card"}, "", ""},
+		{"invoice renews", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "invoice"}, "Renews 1 Jul 2027, by invoice", map[string]any{"date": "1 Jul 2027", "by": "by invoice"}, "", ""},
+		{"invoice overdue inside the grace", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "invoice", InvoiceDueAt: &due}, "Invoice overdue", nil, "", ""},
+		{"invoice past due status", planState{Tier: "pro", Status: "past_due", Interval: "year", PeriodEnd: &end, Collection: "invoice", PastDueSince: &due}, "Invoice overdue", nil, "", ""},
+		{"card past due keeps its line", planState{Tier: "pro", Status: "past_due", Interval: "year", PeriodEnd: &end, Collection: "card", PastDueSince: &due}, "Payment failed: update your card", nil, "", ""},
+		{"canceled and ended", planState{Tier: "pro", Status: "canceled", Interval: "year", PeriodEnd: &past}, "", nil, "Your membership ended on 22 Nov 2026. Renew to get your member access back.", "22 Nov 2026"},
+		{"invoice lapsed after the grace", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "invoice", InvoiceDueAt: &past}, "", nil, "Your membership ended on 29 Nov 2026. Renew to get your member access back.", "29 Nov 2026"},
+		{"first invoice never paid", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, Collection: "invoice", InvoiceDueAt: &epoch}, "", nil, "Your membership has ended. Renew to get your member access back.", ""},
+		{"never had a plan", planState{}, "", nil, "", ""},
+		{"abandoned checkout", planState{Tier: "pro", Status: "incomplete_expired"}, "", nil, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, m, cookies := accountSetup(t)
+			h.db[sqlTierBySlug] = func([]any) (string, int64, error) {
+				return mustJSON([]tier{{Slug: "pro", Name: "Pro", Currency: "EUR", Annual: i64(9000)}}), 0, nil
+			}
+			m.plans[1] = c.plan
+			got := accountContentOf(t, cookies)
+			if c.line != "" && !strings.HasSuffix(got["plan_meta"].(string), c.line) {
+				t.Errorf("plan_meta %v, want it to end with %q", got["plan_meta"], c.line)
+			}
+			if r, _ := got["renews"].(map[string]any); !reflect.DeepEqual(r, c.renews) {
+				t.Errorf("renews %v, want %v", got["renews"], c.renews)
+			}
+			l, _ := got["lapsed"].(map[string]any)
+			if c.lapsedLine == "" {
+				if l != nil {
+					t.Errorf("lapsed %v", l)
+				}
+				return
+			}
+			if l["line"] != c.lapsedLine || l["ended"] != c.ended || l["renew_href"] != "/subscribe" {
+				t.Errorf("lapsed %v", l)
+			}
+			html := renderSection(t, "members_account", got)
+			if !strings.Contains(html, c.lapsedLine) || !strings.Contains(html, `<a href="/subscribe">Renew now</a>`) {
+				t.Errorf("page lacks the lapsed block:\n%s", html)
+			}
+		})
 	}
 }

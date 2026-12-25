@@ -76,6 +76,9 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if p.Query["claim"] == "held" && sess != nil {
 			ret.Note = heldNote
 		}
+		if p.Query["sent"] == "invoice" && sess != nil {
+			ret.Note = invoiceNote(sess)
+		}
 		out = placeBlock(p, welcomeType, paidWelcome(welcomeContent(p.Query["from"], sess, s), ret))
 	case pathSubscribe:
 		s, err := loadSettings()
