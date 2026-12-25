@@ -22,8 +22,8 @@ Plugin details: [quotes](../../plugins/quotes/README.md),
 - Three forms: Enquiry (event type, date, flexible dates, guests, space, package, budget, name, email,
   phone, how you heard, message and consent), Brochure (name, email, event type, date and consent) and
   Contact (name, email, message and consent). Each keeps its answers for 365 days and stores no IP
-  address. The Enquiry form starts with the date, guests, space and package you chose in Check a date,
-  when you came from there.
+  address. The Enquiry form starts with the date, guests and space you chose in Check a date, when you came
+  from there. The package is not carried over; the field is there to fill in.
 - 20 pages:
   - Two pages the `quotes` plugin serves: Dates (`/dates`, the date check and the month calendar) and
     Proposal (`/quote`, where a couple sees their proposal, holds the date and pays the deposit).
@@ -72,7 +72,9 @@ Three permissions are your own tick: nothing in the kit grants them. On the comm
 `--grant appointments:site.scripts,event-calendar:builder.island,event-calendar:http.fetch.any`.
 
 - `site.scripts` (`appointments`): shows the Cal or Calendly booking frame on the Viewings page.
-  Without it the section shows a link instead, and nothing else breaks.
+  Without it core drops the whole booking section, so the Viewings page (and any other page with
+  the section) shows only its text, with no calendar and no link. Tick it, or add your own link
+  block to those pages.
 - `builder.island` (`event-calendar`): interactive calendar widgets in the page builder. Without it
   the event lists still render, without the interactive parts.
 - `http.fetch.any` (`event-calendar`): lets an import read events from any address. Without it only
@@ -94,35 +96,37 @@ Three permissions are your own tick: nothing in the kit grants them. On the comm
    special dates and the closed dates.
 6. Set the hold rules in Quotes: `hold_days`, `hold_reminder_days`, `hold_expiry`, `queue`,
    `show_held`, `show_prices`, `hold_on_send` and `date_window_months`.
-7. Add packages under Content > Packages (price per guest in minor units, minimum guests) and the
+7. In Quotes set `units_label` to `Guests`, so the date check asks for guests (the default is
+   "People").
+8. Add packages under Content > Packages (price per guest in minor units, minimum guests) and the
    quote templates in Quotes. The package cards on the Home, Weddings, Meetings and events and
    Packages pages show no currency until you set `currency` on each of those blocks in the builder.
-8. Paste the Stripe secret key (`stripe_secret_key`) and the webhook signing secret
+9. Paste the Stripe secret key (`stripe_secret_key`) and the webhook signing secret
    (`stripe_webhook_secret`) in Quotes, test mode first. In Stripe add a webhook endpoint at
    `https://<your site>/p/quotes/stripe/webhook` with the events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and
    `checkout.session.expired`. You need the keys only if proposals take a deposit.
-9. In Quotes set the deposit rule (`deposit_rule`, with `deposit_percent` or `deposit_fixed_minor`),
+10. In Quotes set the deposit rule (`deposit_rule`, with `deposit_percent` or `deposit_fixed_minor`),
    `currency`, `tax_rate_bp`, `notify_email` and `valid_days`.
-10. Write your hire terms (`quote_terms`), your cancellation scale and the cooling-off notice
+11. Write your hire terms (`quote_terms`), your cancellation scale and the cooling-off notice
     (`cancellation_notice`). Dated leisure services are often exempt from a cooling-off period: check
     what applies where you work. Have a lawyer check all of it, and the Terms page.
-11. Viewings: in Appointments set `provider` and `link` (your Cal or Calendly address). Mark event
+12. Viewings: in Appointments set `provider` and `link` (your Cal or Calendly address). Mark event
     days busy in that calendar, or subscribe it to the private iCal feed from the Calendar tab in
     Quotes. Set `tour_page` in Quotes to `/viewings`.
-12. Open days: add them as Calendar events. The kit cannot place a list on a page, so on the Viewings
+13. Open days: add them as Calendar events. The kit cannot place a list on a page, so on the Viewings
     page add a list bound to **Event calendar: Upcoming events** in the builder.
-13. Brochure: upload the PDF in Media and put its link in the Brochure form's confirmation message
+14. Brochure: upload the PDF in Media and put its link in the Brochure form's confirmation message
     (Settings > Forms).
-14. Video tour: set the video address on the video tour block of the Thank you page. Until then the
+15. Video tour: set the video address on the video tour block of the Thank you page. Until then the
     block shows nothing.
-15. Reviews: set `google_place_id` (or the Trustpilot keys) in `reviews`, and set `review_link` in
+16. Reviews: set `google_place_id` (or the Trustpilot keys) in `reviews`, and set `review_link` in
     Quotes.
-16. Alerts: in `form-alerts` choose the channel and the forms to watch (`enquiry`, `brochure` and
+17. Alerts: in `form-alerts` choose the channel and the forms to watch (`enquiry`, `brochure` and
     `contact`).
-17. Real weddings: publish a story only with the couple's and guests' consent.
-18. Set the mail sender in Settings > Email, so holds and proposals arrive.
-19. Set up `payment-links` for balances, and replace the Terms and Privacy text.
+18. Real weddings: publish a story only with the couple's and guests' consent.
+19. Set the mail sender in Settings > Email, so holds and proposals arrive.
+20. Set up `payment-links` for balances, and replace the Terms and Privacy text.
 
 ## Data kept
 
@@ -145,12 +149,13 @@ version prints `already applied: nothing to change`.
 ## Apply
 
 ```
-hatamoto kit apply venue                                 # fresh site
+hatamoto kit apply venue \
+  --grant appointments:site.scripts                      # fresh site, with the booking embed
 hatamoto kit apply venue --activate-theme --homepage \
   --grant appointments:site.scripts,event-calendar:builder.island,event-calendar:http.fetch.any
                                                          # existing site, with the three ticks
 ```
 
 Add `--dry-run` to print the steps and change nothing. On a site that already has a page at `/dates`,
-`/quote`, `/enquire`, `/spaces`, `/packages` or `/stories`, rename or move it before you apply: two
-pages would claim the same address.
+`/quote`, `/enquire`, `/spaces`, `/packages` or `/stories`, rename or move it before you apply: the
+kit keeps your existing page and skips its own, so the kit's page at that address is not created.
