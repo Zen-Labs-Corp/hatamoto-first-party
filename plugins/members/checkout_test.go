@@ -296,3 +296,148 @@ func TestCheckoutSession(t *testing.T) {
 		}
 	})
 }
+
+func (r *checkoutRig) addTier(t tier) {
+	t.Currency, t.PriceCurrency = "EUR", "EUR"
+	r.tiers[t.Slug] = t
+}
+
+func quarterTier(slug string) tier {
+	return tier{ID: 10, Slug: slug, Name: "Quarter", Quarterly: i64(900), QuarterlyPriceID: "price_q1", QuarterlyPriceAmount: i64(900)}
+}
+
+func TestCheckoutQuarter(t *testing.T) {
+	r := newCheckoutRig(t)
+	q := quarterTier("box")
+	q.Monthly, q.MonthlyPriceID, q.MonthlyPriceAmount = i64(400), "price_bm", i64(400)
+	r.addTier(q)
+	post("/checkout", checkoutForm(url.Values{"tier": {"box"}, "interval": {"quarter"}}), nil)
+	calls := r.created()
+	if len(calls) != 1 {
+		t.Fatalf("%d session calls", len(calls))
+	}
+	f := calls[0].form()
+	if f.Get("line_items[0][price]") != "price_q1" || f.Get("metadata[hm_interval]") != "quarter" {
+		t.Fatalf("form %v", f)
+	}
+}
+
+func TestCheckoutQuarterFallback(t *testing.T) {
+	t.Run("a quarter-only tier charges its own period", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		r.addTier(quarterTier("box"))
+		post("/checkout", checkoutForm(url.Values{"tier": {"box"}, "interval": {"month"}}), nil)
+		f := r.created()[0].form()
+		if f.Get("line_items[0][price]") != "price_q1" || f.Get("metadata[hm_interval]") != "quarter" {
+			t.Fatalf("form %v", f)
+		}
+	})
+	t.Run("a month and year tier asked for quarter sells its own", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		post("/checkout", checkoutForm(url.Values{"interval": {"quarter"}}), nil)
+		f := r.created()[0].form()
+		if f.Get("line_items[0][price]") != "price_m1" || f.Get("metadata[hm_interval]") != "month" {
+			t.Fatalf("form %v", f)
+		}
+	})
+	t.Run("tiers without a 3-month price keep the old answers", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		post("/checkout", checkoutForm(url.Values{"interval": {"year"}}), nil)
+		if got := r.created()[0].form().Get("line_items[0][price]"); got != "price_y1" {
+			t.Fatalf("price %q", got)
+		}
+		res := post("/checkout", checkoutForm(url.Values{"tier": {"founding"}, "interval": {"year"}}), nil)
+		if res.Status != 422 || len(r.created()) != 1 {
+			t.Fatalf("%d, %d calls", res.Status, len(r.created()))
+		}
+	})
+}
+
+func TestCheckoutNeedsConfirm(t *testing.T) {
+	r := newCheckoutRig(t)
+	c := quarterTier("box")
+	c.ConfirmText = "I am over 18"
+	r.addTier(c)
+	res := post("/checkout", checkoutForm(url.Values{"tier": {"box"}, "interval": {"quarter"}}), nil)
+	if res.Status != 422 || len(r.created()) != 0 || len(r.st.calls) != 0 {
+		t.Fatalf("%d, %d calls", res.Status, len(r.st.calls))
+	}
+	res = post("/checkout", checkoutForm(url.Values{"tier": {"box"}, "interval": {"quarter"}, "confirm_box": {"1"}}), nil)
+	if res.Status != 200 || len(r.created()) != 1 {
+		t.Fatalf("%d, %d calls", res.Status, len(r.created()))
+	}
+}
+
+func TestCheckoutDelivery(t *testing.T) {
+	both := func() *checkoutRig {
+		r := newCheckoutRig(t)
+		d := quarterTier("box")
+		d.IncludesDelivery, d.PickupAllowed, d.DeliveryCountries = true, true, []string{"GB", "IE"}
+		r.addTier(d)
+		return r
+	}
+	form := func(fulfil string, extra url.Values) url.Values {
+		v := checkoutForm(url.Values{"tier": {"box"}, "interval": {"quarter"}})
+		if fulfil != "" {
+			v.Set("fulfil_box", fulfil)
+		}
+		for k, vs := range extra {
+			v[k] = vs
+		}
+		return v
+	}
+	t.Run("delivery sends the countries from the tier row", func(t *testing.T) {
+		r := both()
+		post("/checkout", form("delivery", url.Values{"delivery_countries": {"US"}}), nil)
+		f := r.created()[0].form()
+		if f.Get("shipping_address_collection[allowed_countries][0]") != "GB" || f.Get("shipping_address_collection[allowed_countries][1]") != "IE" ||
+			f.Get("shipping_address_collection[allowed_countries][2]") != "" || f.Get("metadata[hm_fulfil]") != "delivery" ||
+			f.Get("subscription_data[metadata][hm_fulfil]") != "delivery" {
+			t.Fatalf("form %v", f)
+		}
+	})
+	t.Run("pickup sends no address collection", func(t *testing.T) {
+		r := both()
+		post("/checkout", form("pickup", nil), nil)
+		f := r.created()[0].form()
+		if f.Get("metadata[hm_fulfil]") != "pickup" {
+			t.Fatalf("form %v", f)
+		}
+		for k := range f {
+			if strings.HasPrefix(k, "shipping_address_collection") {
+				t.Fatalf("pickup carries %s", k)
+			}
+		}
+	})
+	t.Run("a missing or unknown choice is refused before Stripe", func(t *testing.T) {
+		for _, v := range []string{"", "ship", "Delivery"} {
+			r := both()
+			res := post("/checkout", form(v, nil), nil)
+			if res.Status != 422 || len(r.st.calls) != 0 {
+				t.Errorf("%q: %d, %d calls", v, res.Status, len(r.st.calls))
+			}
+		}
+	})
+	t.Run("a tier with one option needs no choice", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		d := quarterTier("box")
+		d.PickupAllowed = true
+		r.addTier(d)
+		post("/checkout", form("", nil), nil)
+		if got := r.created()[0].form().Get("metadata[hm_fulfil]"); got != "pickup" {
+			t.Fatalf("fulfil %q", got)
+		}
+	})
+	t.Run("posted address and metadata keys change nothing", func(t *testing.T) {
+		r := both()
+		post("/checkout", form("delivery", nil), nil)
+		post("/checkout", form("delivery", url.Values{
+			"line1": {"1 Fake St"}, "country": {"US"}, "delivery_address": {"{}"},
+			"shipping_address_collection[allowed_countries][0]": {"US"}, "metadata[hm_tier]": {"pro"}, "metadata[extra]": {"x"},
+		}), nil)
+		calls := r.created()
+		if len(calls) != 2 || calls[0].body != calls[1].body {
+			t.Fatalf("%d calls; bodies differ:\n%v\n%v", len(calls), calls[0].body, calls[len(calls)-1].body)
+		}
+	})
+}

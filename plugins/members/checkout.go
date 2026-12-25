@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -22,6 +24,17 @@ func (t tier) priceFor(interval string) (id string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// ownInterval is the first period the tier sells (3 months, month, year), or
+// "" when it sells none: what a tier without the asked period charges instead.
+func (t tier) ownInterval() string {
+	for _, interval := range []string{intervalQuarter, "month", "year"} {
+		if _, ok := t.priceFor(interval); ok {
+			return interval
+		}
+	}
+	return ""
 }
 
 // serveCheckout is POST /checkout: it creates a Stripe Checkout session for a
@@ -64,7 +77,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 
 	slug, interval := form.Get("tier"), form.Get("interval")
-	if !tierSlugRe.MatchString(slug) || (interval != "month" && interval != "year") {
+	if !tierSlugRe.MatchString(slug) || (interval != "month" && interval != intervalQuarter && interval != "year") {
 		return unavailable("That plan is not available.")
 	}
 	t, err := tierBySlug(slug)
@@ -75,8 +88,31 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable("That plan is not available.")
 	}
 	priceID, ok := t.priceFor(interval)
+	// A tier without the asked period sells its own, but only where 3-month
+	// billing is in play, so older tiers answer exactly as before.
+	if !ok && (interval == intervalQuarter || t.Quarterly != nil) {
+		if own := t.ownInterval(); own != "" {
+			interval = own
+			priceID, ok = t.priceFor(own)
+		}
+	}
 	if !ok {
 		return unavailable("That plan is not available.")
+	}
+	if strings.TrimSpace(t.ConfirmText) != "" && form.Get("confirm_"+t.Slug) != "1" {
+		return unavailable("Tick the box to continue.")
+	}
+	fulfilment := ""
+	if t.delivers() {
+		fulfilment = form.Get("fulfil_" + t.Slug)
+		if !t.IncludesDelivery {
+			fulfilment = "pickup"
+		} else if !t.PickupAllowed {
+			fulfilment = "delivery"
+		}
+		if (fulfilment != "delivery" || !t.IncludesDelivery) && (fulfilment != "pickup" || !t.PickupAllowed) {
+			return unavailable("Choose delivery or pickup.")
+		}
 	}
 	if t.FoundingCap != nil {
 		taken, err := foundingTaken(slug)
@@ -132,6 +168,15 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if memberID != 0 {
 		f.Set("client_reference_id", strconv.FormatInt(memberID, 10))
+	}
+	if fulfilment != "" {
+		f.Set("metadata[hm_fulfil]", fulfilment)
+		f.Set("subscription_data[metadata][hm_fulfil]", fulfilment)
+	}
+	if fulfilment == "delivery" {
+		for i, c := range t.DeliveryCountries {
+			f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
+		}
 	}
 	if t.TrialDays > 0 {
 		f.Set("subscription_data[trial_period_days]", strconv.Itoa(t.TrialDays))
