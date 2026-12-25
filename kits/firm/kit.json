@@ -648,7 +648,7 @@
           "type": "content",
           "props": {
             "headline": "Book a consultation",
-            "body": "<p>[What to expect: the questions take about five minutes, then you choose a time. Please leave out anything confidential for now.]</p>"
+            "body": "<p>[What to expect: the questions take about five minutes, then you choose a time. Please leave out anything confidential for now.]</p><p><a href=\"/privacy\">How we use your details</a></p>"
           }
         },
         {
@@ -669,7 +669,7 @@
           "type": "content",
           "props": {
             "headline": "Thanks. We have your answers.",
-            "body": "<p>Pick a time below, or we will contact you within [one working day].</p>"
+            "body": "<p>Pick a time in the calendar below. If no calendar shows, we will contact you within [one working day] to arrange a time.</p>"
           }
         },
         {
@@ -679,7 +679,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Any fee is paid through the scheduler's own checkout.]</p>"
+            "body": "<p>[Any fee is paid through the scheduler's own checkout.] The booking link under the calendar opens in a new tab.</p>"
           }
         }
       ]
@@ -849,7 +849,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. We do not store IP addresses from these forms.]</p>"
+            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. The requests we store hold no IP address. Our web server's request log records the IP address and browser of every visit, form sends included, and keeps them for [how long your host keeps server logs]. Copies of requests we receive by email stay in our mailbox for [your mail retention].]</p>"
           }
         }
       ]
