@@ -38,7 +38,9 @@ page. The page editor has no fields for a payment button, so Store has none: add
 buttons in a template, as its README describes.
 
 Not included: sample releases, videos, shows, photos or links. The pages hold placeholders in
-`[brackets]` or empty lists for you to fill.
+`[brackets]` or empty lists for you to fill. The Links page starts with two buttons, Listen to the
+latest release (to Music) and Store; point them at your newest release and your shop in the page
+editor. The Press kit starts with a placeholder bio, one contact row and a hint where to add photos.
 
 ## Before you apply
 
@@ -81,6 +83,7 @@ See each plugin README for the details.
 ## After applying
 
 - [ ] Band name, logo and a short bio.
+- [ ] Links and Press kit: replace the placeholders.
 - [ ] Settings > SEO: Kind of organisation set to Music group, and your social profiles.
 - [ ] Settings > Embeds: turn on Apple Music and Bandcamp.
 - [ ] Appearance > Colour mode set to Dark. This is the band default, and a kit cannot set it.

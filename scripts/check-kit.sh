@@ -3,7 +3,7 @@
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
 # optional <slug>.settings.json, a kit's own contract/<slug>.json, kits/courses: the members course contract), block types, repeated page titles, page and menu
-# block prop shapes (contact_info address), targets (a listed public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# block prop shapes (contact_info address; no empty link_list, press_bio, press_contacts or press_photos without a hint), targets (a listed public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -330,11 +330,26 @@ probs=$(jq -r --arg tl "$title_layouts" '
 report headings "$probs" "no content headline repeats a page title its layout prints"
 
 # 5c. block props: a contact_info block's address is an object (core's section reads address.street etc.;
-# a string renders the section empty). The narrowest prop-type check; section schemas are not readable offline.
-probs=$(jq -r '.pages[]? | objects | .slug as $s | .blocks[]? | objects
-  | select(.type == "contact_info") | (.props? // {}) | select(has("address") and .address != null and (.address | type) != "object")
-  | "page \($s): contact_info address is a \(.address | type), want an object like {\"street\": \"...\"}"' "$k")
-report "block props" "$probs" "every contact_info address is an object"
+# a string renders the section empty). Band blocks (koi-no-yokan) must not ship empty, or a fresh page is bare
+# headings: a link_list needs a link with a label and a url, a press_bio a short bio, a press_contacts a row
+# with a role, and a press_photos without a photo needs a content block (the owner hint) straight after it.
+# The narrowest prop checks; section schemas are not readable offline.
+probs=$(jq -r '
+  def blank: (. // "") | tostring | gsub("<[^>]*>"; "") | test("\\S") | not;
+  .pages[]? | objects | .slug as $s | [.blocks[]? | objects] as $bs
+  | ($bs[] | select(.type == "contact_info") | (.props? // {}) | select(has("address") and .address != null and (.address | type) != "object")
+     | "page \($s): contact_info address is a \(.address | type), want an object like {\"street\": \"...\"}"),
+    ($bs | to_entries[] | .key as $i | .value as $b | ($b.props? // {}) as $p
+     | if $b.type == "link_list" and ([($p.links? // [])[]? | objects | select((.url | blank | not) and (.label | blank | not))] | length) == 0
+         then "page \($s): link_list has no link with a label and a url (the page shows only the next show)"
+       elif $b.type == "press_bio" and ($p.short | blank)
+         then "page \($s): press_bio short is empty (the page shows a bare heading)"
+       elif $b.type == "press_contacts" and ([($p.contacts? // [])[]? | objects | select(.role | blank | not)] | length) == 0
+         then "page \($s): press_contacts has no contact row with a role"
+       elif $b.type == "press_photos" and ([($p.photos? // [])[]? | objects | select(.image | blank | not)] | length) == 0 and (($bs[$i + 1].type? // "") != "content")
+         then "page \($s): press_photos has no photo and no content block straight after it (the owner hint)"
+       else empty end)' "$k")
+report "block props" "$probs" "every contact_info address is an object; no empty link_list or press block"
 
 # 6. page parity: one kit page per plugin page path (bar a per-kit omission), and no stray plugin page
 # courses: no plans page by owner decision; members serves nothing at /subscribe without a page
