@@ -348,19 +348,35 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
 
   // Restrictions: weekday masks round-trip (Mon=1 ... Sun=64); all or none boxes is null (every day)
   const RATES = {
-    ok: true, child_free_under_age: 3, room_types: [{ id: "casa", name: "Casa", active: true }], units: [], rate_plans: [], seasons: [], prices: [], fees: [],
+    ok: true, child_free_under_age: 3, room_types: [{ id: "casa", name: "Casa", active: true, stay_kind: "entire_place", turnover_nights: 1 }], units: [],
+    rate_plans: [{ id: 2, code: "long", name: "Long", payment_mode: "full", deposit_percent: 0, child_supplement_cents: 0, extra_adult_cents: 0, cancellation_key: "", active: true, cancel_days_before: null, weekly_discount_percent: 10, monthly_discount_percent: 20 }], seasons: [], prices: [], fees: [],
     restrictions: [{ id: 5, rate_plan_id: null, room_type_id: "casa", first_night: "2027-07-01", last_night: "2027-08-31", min_stay: 60, closed_arrival: false, closed_departure: false, arrival_days: 17, departure_days: null }],
   };
   ctx = await load({ respond: (m, p) => (p === "/admin/rates" && m === "GET" ? reply(200, RATES) : p === "/admin/rates" ? reply(200, { ok: true, id: 5 }) : quiet(m, p)) });
   await ctx.api.showTab("rates");
   const dayBoxes = find(ctx.els["#panel-rates"], (n) => n.className === "days");
+  let sent;
   const arrive = dayBoxes[0].children.map((l) => l.children[0].checked);
   same(arrive, [true, false, false, false, true, false, false], "Mon and Fri are checked");
   assert.ok(dayBoxes[1].children.every((l) => !l.children[0].checked), "no departure restriction shows no box checked");
-  const saveRow = () => find(ctx.els["#panel-rates"], (n) => n.tag === "button" && n.textContent === "Save")[0];
+  const saveButtons = () => find(ctx.els["#panel-rates"], (n) => n.tag === "button" && n.textContent === "Save");
+  const saveRow = () => saveButtons()[2]; // room type, rate plan, restriction
+
+  // Room types are a fixed table: kind shown, turnover edited, no Add, no Delete; only id and turnover are sent
+  assert.match(textOf(ctx.els["#panel-rates"]), /Whole home/);
+  ctx.routes.length = 0;
+  await saveButtons()[0].handlers.click();
+  same(ctx.routes.find((r) => r.method === "POST").body, { kind: "room_type", op: "save", row: { id: "casa", turnover_nights: 1 } });
+  ctx.routes.length = 0;
+  await saveButtons()[1].handlers.click();
+  sent = ctx.routes.find((r) => r.method === "POST").body.row;
+  assert.equal(sent.weekly_discount_percent, 10);
+  assert.equal(sent.monthly_discount_percent, 20);
+  const roomTable = find(ctx.els["#panel-rates"], (n) => n.tag === "table")[0];
+  assert.equal(find(roomTable, (n) => n.tag === "button" && /^(Add|Delete)$/.test(n.textContent)).length, 0, "no Add or Delete on room types");
   ctx.routes.length = 0;
   await saveRow().handlers.click();
-  let sent = ctx.routes.find((r) => r.method === "POST").body.row;
+  sent = ctx.routes.find((r) => r.method === "POST").body.row;
   assert.equal(sent.arrival_days, 17);
   assert.equal(sent.departure_days, null);
   assert.equal(sent.min_stay, 60);

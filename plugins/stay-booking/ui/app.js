@@ -37,7 +37,7 @@ const STRINGS = {
   payDesk: "Paid at the desk", payHotel: "Pay at hotel", noRoomsFree: "Not available",
   created: "Booking created.", blocked: "Dates blocked.", unblocked: "Block removed.",
   scopeUnit: "one room", scopeType: "a room type", scopeHotel: "the whole hotel",
-  readOnlyRooms: "Room types and their descriptions are edited in Content > Rooms.",
+  readOnlyRooms: "Room types and their descriptions are edited in Content > Rooms. Only the turnover nights are edited here.",
   childrenFree: "Children are free under age", save: "Save", delete: "Delete", add: "Add", saved: "Saved.", deleted: "Deleted.",
   deleteArmed: "Confirm delete", deleteHint: "Click Confirm delete to remove this row.",
   badMoney: "Enter an amount like 12.50.", badNumber: "Enter a whole number.",
@@ -686,7 +686,7 @@ function openCheckin() { return CheckinTab.open(); }
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 // fieldInput builds the control of one column and how to read it back.
-// Types: text, int, money, date, bool, select, days (weekday mask), keep (carried, not shown).
+// Types: text, int, money, date, bool, select, days (weekday mask), show (read only), keep (carried, not shown).
 function fieldInput(f, value, cur) {
   switch (f.type) {
     case "bool": {
@@ -739,6 +739,8 @@ function fieldInput(f, value, cur) {
       const node = el("input", { type: "date", value: value || "" });
       return { node, get: () => node.value };
     }
+    case "show": // read-only text, never sent back
+      return { node: el("span", { textContent: f.format ? f.format(value) : String(value ?? "") }), get: () => undefined };
     case "keep":
       return { node: null, get: () => value ?? "" };
     default: {
@@ -750,7 +752,8 @@ function fieldInput(f, value, cur) {
 
 // editTable renders rows of editable columns with Save and Delete, and a
 // blank row to add. post(op, row) sends one change; reload re-reads the tab.
-function editTable(fields, rows, { post, reload, cur, noID }) {
+// fixed hides Add and Delete: the rows exist and only their fields are edited.
+function editTable(fields, rows, { post, reload, cur, noID, fixed }) {
   const table = el("table", { className: "edit" }, el("thead", {}, el("tr", {}, ...fields.filter((f) => f.type !== "keep").map((f) => th(f.label)), th(""))));
   const body = el("tbody");
   const addRow = (row, isNew) => {
@@ -760,13 +763,13 @@ function editTable(fields, rows, { post, reload, cur, noID }) {
       try {
         out = {};
         if (!isNew && !noID) out.id = row.id;
-        fields.forEach((f, i) => { out[f.key] = inputs[i].get(); });
+        fields.forEach((f, i) => { if (f.type !== "show") out[f.key] = inputs[i].get(); });
       } catch (e) { say(e.message, true); return; }
       const ok = await run(() => post("save", out));
       if (ok) { say(STRINGS.saved); await reload(); }
     });
     const actions = el("td", { className: "actions" }, save);
-    if (!isNew) {
+    if (!isNew && !fixed) {
       actions.append(confirmButton(STRINGS.delete, STRINGS.deleteArmed, STRINGS.deleteHint, async () => {
         const ok = await run(() => post("delete", { id: row.id }));
         if (ok) { say(STRINGS.deleted); await reload(); }
@@ -775,7 +778,7 @@ function editTable(fields, rows, { post, reload, cur, noID }) {
     body.append(el("tr", {}, ...inputs.filter((i) => i.node).map((i) => cell(i.node)), actions));
   };
   for (const r of rows) addRow(r, false);
-  addRow({}, true);
+  if (!fixed) addRow({}, true);
   table.append(body);
   return scrolling(table);
 }
@@ -797,7 +800,11 @@ async function openRates() {
   const section = (title, fields, rows, kind, extra = {}) => {
     out.push(el("h2", { textContent: title }), editTable(fields, rows, { post: post(kind), reload, cur, ...extra }));
   };
-  out.push(el("h2", { textContent: "Room types" }), el("p", { textContent: data.room_types.map((r) => r.name).join(", ") }));
+  section("Room types", [
+    { key: "name", label: "Name", type: "show" },
+    { key: "stay_kind", label: "Kind", type: "show", format: (k) => (k === "entire_place" ? "Whole home" : "Room") },
+    { key: "turnover_nights", label: "Turnover nights", type: "int" },
+  ], data.room_types, "room_type", { fixed: true });
   section("Rooms", [
     { key: "room_type_id", label: "Room type", type: "select", options: typeOpts },
     { key: "label", label: "Room number", type: "text" }, { key: "active", label: "Active", ...yes, default: true },
@@ -808,6 +815,8 @@ async function openRates() {
     { key: "deposit_percent", label: "Deposit %", type: "int" },
     { key: "child_supplement_cents", label: "Child supplement", type: "money" }, { key: "extra_adult_cents", label: "Extra adult", type: "money" },
     { key: "cancel_days_before", label: "Free cancellation days", type: "int", nullable: true, placeholder: "non-refundable" },
+    { key: "weekly_discount_percent", label: "Weekly discount %", type: "int" },
+    { key: "monthly_discount_percent", label: "Monthly discount % (28+ nights)", type: "int" },
     { key: "cancellation_key", type: "keep" }, { key: "active", label: "Active", ...yes, default: true },
   ], data.rate_plans, "rate_plan");
   section("Seasons", [
