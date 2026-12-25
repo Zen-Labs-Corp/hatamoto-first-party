@@ -23,7 +23,7 @@ func newSyncRig(t *testing.T) *syncRig {
 	r := &syncRig{h: newFakeHost(t), writes: map[string][][]any{}}
 	r.st = useStripe(t)
 	useClock(t, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
-	for _, sql := range []string{sqlSetProduct, sqlSetMonthly, sqlSetAnnual, sqlClearMonthly, sqlClearAnnual, sqlClearCurrency, sqlMarkTierSynced} {
+	for _, sql := range []string{sqlSetProduct, sqlSetMonthly, sqlSetQuarterly, sqlSetAnnual, sqlClearMonthly, sqlClearQuarterly, sqlClearAnnual, sqlClearCurrency, sqlMarkTierSynced} {
 		r.h.db[sql] = func(a []any) (string, int64, error) {
 			r.writes[sql] = append(r.writes[sql], a)
 			return "", 1, nil
@@ -100,6 +100,24 @@ func TestTierSync(t *testing.T) {
 		}
 		if len(r.writes[sqlMarkTierSynced]) != 1 {
 			t.Error("synced_at not stored")
+		}
+	})
+
+	t.Run("quarter price", func(t *testing.T) {
+		r := newSyncRig(t)
+		tr := tier{ID: 5, Slug: "box", Name: "Box", Currency: "EUR", Quarterly: i64(9900)}
+		if res, err := syncTier(withStripe(), tr, deadline{}); err != nil || !res.Synced {
+			t.Fatalf("%+v %v", res, err)
+		}
+		if r.posts("/v1/products") != 1 || r.posts("/v1/prices") != 1 {
+			t.Fatalf("calls %+v", r.st.calls)
+		}
+		price := r.st.calls[1].form()
+		if price.Get("recurring[interval]") != "month" || price.Get("recurring[interval_count]") != "3" || price.Get("unit_amount") != "9900" {
+			t.Errorf("price form %v", price)
+		}
+		if q := r.writes[sqlSetQuarterly]; len(q) != 1 || q[0][1] != "price_2" || q[0][2] != float64(9900) {
+			t.Errorf("quarterly write %v", q)
 		}
 	})
 
