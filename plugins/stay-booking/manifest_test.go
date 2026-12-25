@@ -43,6 +43,8 @@ type manifestFile struct {
 		Properties map[string]struct {
 			WriteOnly bool `json:"writeOnly"`
 			Default   any  `json:"default"`
+			Minimum   any  `json:"minimum"`
+			Maximum   any  `json:"maximum"`
 		} `json:"properties"`
 	} `json:"settings_schema"`
 }
@@ -62,7 +64,7 @@ func loadManifest(t *testing.T) manifestFile {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "stay-booking" || m.Version != "0.2.1" {
+	if m.Name != "stay-booking" || m.Version != "0.3.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -78,7 +80,7 @@ func TestManifest(t *testing.T) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
 	// Contract section 3: Stripe plus the five channel hosts.
-	if wantHosts := []string{"api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"}; !slices.Equal(m.AllowedHosts, wantHosts) {
+	if wantHosts := []string{"api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com", "outlook.office365.com", "*.icloud.com"}; !slices.Equal(m.AllowedHosts, wantHosts) {
 		t.Errorf("allowed_hosts = %v, want %v", m.AllowedHosts, wantHosts)
 	}
 	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
@@ -111,6 +113,7 @@ func TestManifestSettings(t *testing.T) {
 		"city_tax_max_nights": 7.0, "city_tax_collect": "hotel", "child_free_under_age": 4.0,
 		"hold_minutes": 30.0, "retention_booking_days": 1095.0, "allow_pay_at_hotel": false,
 		"max_unpaid_holds": 0.0, "max_pay_at_hotel_per_email": 3.0, "max_stay_nights": 0.0,
+		"guide_days_before": 7.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"contact_email": "", "phone": "", "address": "", "timezone": "UTC",
 		"checkin_preset": "off", "checkin_days_before": 3.0, "retention_id_days": 30.0,
@@ -130,6 +133,9 @@ func TestManifestSettings(t *testing.T) {
 		if _, ok := want[k]; !ok {
 			t.Errorf("unexpected setting %q", k)
 		}
+	}
+	if g := m.Settings.Properties["guide_days_before"]; g.Minimum != 0.0 || g.Maximum != 30.0 {
+		t.Errorf("guide_days_before range = %v..%v, want 0..30", g.Minimum, g.Maximum)
 	}
 	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {
 		if !m.Settings.Properties[k].WriteOnly {
@@ -190,6 +196,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/extras", "owner"},
 	{"GET", "/admin/channels", "owner"},
 	{"POST", "/admin/channels", "owner"},
+	{"GET", "/admin/stayinfo/{room_type}", "owner"},
+	{"POST", "/admin/stayinfo/{room_type}", "owner"},
 	{"GET", "/ical/{room_type}", "public"},
 	{"POST", "/book/hold", "public"},
 	{"POST", "/book/details", "public"},
@@ -403,11 +411,11 @@ func TestContractCopy(t *testing.T) {
 	}
 }
 
-// TestManifestPagePaths pins the contract's six page paths (section 5) and
+// TestManifestPagePaths pins the contract's seven page paths (section 5) and
 // nine page_query keys (section 6), and the render.page timeout.
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
-	paths := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}
+	paths := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/my-stay", "/check-in", "/check-in/done"}
 	if !slices.Equal(slices.Sorted(slices.Values(m.PagePaths)), slices.Sorted(slices.Values(paths))) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
@@ -436,7 +444,7 @@ func TestFlowManifest(t *testing.T) {
 	if !slices.Contains(m.AllowedHosts, "api.stripe.com") || !slices.Contains(m.RequestHeaders, "stripe-signature") {
 		t.Errorf("allowed_hosts %v request_headers %v", m.AllowedHosts, m.RequestHeaders)
 	}
-	if want := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}; !slices.Equal(m.PagePaths, want) {
+	if want := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/my-stay", "/check-in", "/check-in/done"}; !slices.Equal(m.PagePaths, want) {
 		t.Errorf("page_paths = %v, want %v", m.PagePaths, want)
 	}
 	want := []string{"checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"}
@@ -475,7 +483,7 @@ func TestFlowManifest(t *testing.T) {
 	}
 	// The version of the current release. After each release
 	// the PR that bumps it must change it here and in TestManifest.
-	if m.Version != "0.2.1" {
+	if m.Version != "0.3.0" {
 		t.Errorf("version = %q", m.Version)
 	}
 	// Every func and every filter or action hook has its wasm export.

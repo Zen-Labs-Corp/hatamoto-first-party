@@ -55,33 +55,43 @@ func runICal(dl deadline) {
 }
 
 // syncFeed reads one feed and brings its events and nights in line. A failed
-// or incomplete read keeps every row and only records the reason. A feed that
-// runs out of time is left due. Every step can run again.
+// or incomplete read keeps every row and records the reason and counts the
+// failure; the third one in a row queues the owner's email (feedFailedSQL). A
+// storage error is no failure of the feed: only the reason is kept. A feed
+// that runs out of time is left due. Every step can run again.
 func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
-	err := readFeed(f, loc, today, dl)
+	reason, _, err := readFeed(f, loc, today, dl)
+	if reason != "" {
+		return feedFailed(f.ID, reason)
+	}
 	if err != nil {
 		// A database error must not leave "Last sync OK" on the feed. Nothing
 		// was released: the release step is the last one and never ran.
-		_ = feedFailed(f.ID, "the calendar could not be stored")
+		_ = feedNotStored(f.ID)
 	}
 	return err
 }
 
-func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
+// readFeed fetches one feed and stores its events. It returns the reason the
+// feed could not be read ("" = read, or not reached for lack of time), whether
+// it was read to the end (done: the good read is recorded) and a storage
+// error. It writes no failure itself.
+func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason string, done bool, err error) {
 	body, reason := fetchICal(f.URL, dl)
 	if reason == reasonNoTime {
-		return nil
+		return "", false, nil
 	}
 	if reason != "" {
-		return feedFailed(f.ID, reason)
+		return reason, false, nil
 	}
 	stays, err := parseICalStays(body, loc, today)
 	if errors.Is(err, errTooManyEvents) {
-		return feedFailed(f.ID, "the calendar has too many events")
+		return "the calendar has too many events", false, nil
 	}
 	if err != nil {
-		return feedFailed(f.ID, "the answer was not a calendar")
+		return "the answer was not a calendar", false, nil
 	}
+	echo := loadEchoes(f, today)
 	var uids []string
 	for _, st := range stays {
 		if st.Cancelled || st.CheckOut.Format(dateLayout) <= today {
@@ -91,16 +101,21 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 		if !ok {
 			continue
 		}
+		// Our own export read back: not stored. An event stored before stays
+		// whatever its dates (see isEcho).
+		if echo.isEcho(st, win) {
+			continue
+		}
 		if dl.left() <= 0 {
-			return nil
+			return "", false, nil
 		}
 		uids = append(uids, st.UID)
 		if err := syncEvent(f, st, win); err != nil {
-			return err
+			return "", false, err
 		}
 	}
 	if dl.left() <= 0 {
-		return nil
+		return "", false, nil
 	}
 	// Events that are gone from the feed (or cancelled, or past) release their
 	// nights; the nights and clashes follow the event by cascade.
@@ -109,11 +124,22 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 	}
 	if err := dbExec(`DELETE FROM stay_ical_events WHERE feed_id = $1
   AND uid NOT IN (SELECT jsonb_array_elements_text($2::jsonb))`, f.ID, uids); err != nil {
-		return err
+		return "", false, err
 	}
-	return dbExec(`UPDATE stay_ical_feeds SET last_ok_at = now(), last_error = NULL, last_count = $2::int,
-  next_due = now() + interval '15 minutes' WHERE id = $1`, f.ID, len(uids))
+	if err := dbExec(feedOKSQL, f.ID, len(uids)); err != nil {
+		return "", false, err
+	}
+	return "", true, nil
 }
+
+// feedOKSQL records a good read ($1 feed id, $2 events kept): it clears the
+// failure count and, when the owner had been told the feed is broken, queues
+// the recovered email. The old row is locked first so the mail is queued once
+// even when two reads finish together.
+const feedOKSQL = `WITH old AS (SELECT id, alerted_at FROM stay_ical_feeds WHERE id = $1 FOR UPDATE),
+up AS (UPDATE stay_ical_feeds f SET last_ok_at = now(), last_error = NULL, last_count = $2::int, fail_count = 0, alerted_at = NULL,
+  next_due = now() + interval '15 minutes' FROM old WHERE f.id = old.id RETURNING f.id)
+INSERT INTO stay_mail_queue (kind, ref_id, payload) SELECT 'owner_feed_recovered', old.id, '' FROM old JOIN up ON up.id = old.id WHERE old.alerted_at IS NOT NULL`
 
 // clampToWindow cuts an event to the import window, today up to the horizon,
 // so a long stay already under way, an owner block or a "not available" range
@@ -138,9 +164,26 @@ func clampToWindow(st icalStay, today string) (icalStay, bool) {
 	return st, st.CheckIn.Before(st.CheckOut)
 }
 
-// feedFailed records why a feed was not read and keeps its rows.
+// feedFailedSQL records a failed read ($1 feed id, $2 reason, $3 failures in a
+// row that make the feed broken). The old row is locked first, so the broken
+// email is queued only on the read that sets alerted_at.
+const feedFailedSQL = `WITH old AS (SELECT id, alerted_at FROM stay_ical_feeds WHERE id = $1 FOR UPDATE),
+up AS (UPDATE stay_ical_feeds f SET last_error = $2, fail_count = f.fail_count + 1, next_due = now() + interval '15 minutes',
+    alerted_at = CASE WHEN f.alerted_at IS NULL AND f.fail_count + 1 >= $3::int THEN now() ELSE f.alerted_at END
+  FROM old WHERE f.id = old.id RETURNING f.id, f.alerted_at)
+INSERT INTO stay_mail_queue (kind, ref_id, payload)
+SELECT 'owner_feed_broken', old.id, '' FROM old JOIN up ON up.id = old.id WHERE old.alerted_at IS NULL AND up.alerted_at IS NOT NULL`
+
+// feedFailed records why a feed was not read, counts the failure and keeps its rows.
 func feedFailed(id int64, reason string) error {
-	return dbExec(`UPDATE stay_ical_feeds SET last_error = $2, next_due = now() + interval '15 minutes' WHERE id = $1`, id, reason)
+	return dbExec(feedFailedSQL, id, reason, feedBrokenAfter)
+}
+
+// feedNotStored records that a read could not be stored. It is no failure of
+// the feed: the count is left alone.
+func feedNotStored(id int64) error {
+	return dbExec(`UPDATE stay_ical_feeds SET last_error = $2, next_due = now() + interval '15 minutes' WHERE id = $1`,
+		id, "the calendar could not be stored")
 }
 
 // syncEvent stores one event and places its nights when they are not all

@@ -69,7 +69,7 @@ func TestICalExportRoute(t *testing.T) {
 			window = c.args
 		}
 	}
-	if len(window) != 3 || window[0] != "courtyard" || window[1] != "2026-12-31" || window[2] != "2028-01-01" {
+	if len(window) != 4 || window[0] != "courtyard" || window[1] != "2026-12-31" || window[2] != "2028-01-01" || window[3] != true {
 		t.Errorf("window args = %v", window)
 	}
 }
@@ -152,7 +152,7 @@ func TestICalExportPG(t *testing.T) {
 	// 25-26: the whole hotel is closed.
 	seed(t, e, `INSERT INTO stay_closed_dates (first_night, last_night, note) VALUES ('2027-03-25', '2027-03-26', 'works')`)
 
-	got, err := exportRanges(rt, "2027-03-01", "2027-04-01")
+	got, err := exportRanges(rt, "2027-03-01", "2027-04-01", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestICalExportPG(t *testing.T) {
 	}
 
 	// The window cuts the ranges.
-	if got, _ = exportRanges(rt, "2027-03-26", "2027-04-01"); len(got) != 1 || !got[0].First.Equal(day("2027-03-26")) {
+	if got, _ = exportRanges(rt, "2027-03-26", "2027-04-01", true); len(got) != 1 || !got[0].First.Equal(day("2027-03-26")) {
 		t.Errorf("windowed = %v", got)
 	}
 

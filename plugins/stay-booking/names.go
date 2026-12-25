@@ -9,6 +9,7 @@ const (
 	pathDetails     = "/book/details"
 	pathConfirmed   = "/book/confirmed"
 	pathManage      = "/my-booking"
+	pathStay        = "/my-stay"
 	pathCheckIn     = "/check-in"
 	pathCheckInDone = "/check-in/done"
 
@@ -60,11 +61,13 @@ const (
 	routeWebhook    = "/stripe/webhook"
 
 	// Cron, section and funcs (contract sections 10 and 12).
-	cronMail       = "mail"
-	cronMaintain   = "maintain"
-	sectionSearch  = "booking_search"
-	funcFromPrice  = "from_price"
-	funcSearchDate = "search_date" // flow addition, CONTRACT.md section 19
+	cronMail          = "mail"
+	cronMaintain      = "maintain"
+	sectionSearch     = "booking_search"
+	sectionStayAccess = "stay_access"
+	sectionStayGuide  = "stay_guide"
+	funcFromPrice     = "from_price"
+	funcSearchDate    = "search_date" // flow addition, CONTRACT.md section 19
 
 	// Token kinds; check-in adds its own (checkin_names.go).
 	kindBooking = "booking"
@@ -80,9 +83,14 @@ const (
 	mailOwnerAlert         = "owner_alert"
 	mailLateRefund         = "late_refund"
 	mailExtrasRefund       = "extras_refund"
+	mailGuideReady         = "guide_ready" // pre-arrival email of a whole home: the stay page link
 	mailCancel             = "cancel"
 	mailOwnerCancel        = "owner_cancel"
 	mailAsk                = "ask"
+	mailOwnerFeedBroken    = "owner_feed_broken"    // ref_id = stay_ical_feeds.id, not a booking
+	mailOwnerFeedRecovered = "owner_feed_recovered" // ref_id = stay_ical_feeds.id
+
+	feedBrokenAfter = 3 // consecutive failed reads that make a feed broken (45 min at 15 min)
 
 	// Settings the scaffold struct does not read.
 	setStripeKey  = "stripe_secret_key"

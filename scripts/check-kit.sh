@@ -346,6 +346,8 @@ case $name in
   courses) omit_paths+=" members:/subscribe" ;;
   # band: no courses, so no enrol page (members /enrol is the course enrol page)
   band) omit_paths+=" members:/enrol" ;;
+  # hotel: no house guide page
+  hotel) omit_paths+=" stay-booking:/my-stay" ;;
 esac
 probs=""
 for p in "${plugs[@]}"; do

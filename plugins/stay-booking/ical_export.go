@@ -77,7 +77,7 @@ func serveICalExport(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	loc := loadFlowSettings().Loc
 	from, to := exportWindow(hotelToday(loc))
-	ranges, err := exportRanges(id, from, to)
+	ranges, err := exportRanges(id, from, to, true)
 	if err != nil {
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	}
@@ -101,7 +101,8 @@ func exportWindow(today string) (from, to string) {
 // exportRangesSQL lists the runs of nights [from, to) on which every active
 // unit of the room type is taken by a live night that was not imported, or is
 // closed. Imported nights are left out so a channel never reads its own
-// reservations back.
+// reservations back. $4 says whether live holds count (the export: yes; the
+// import's echo set: no, a hold is not a booking a channel has read).
 const exportRangesSQL = `WITH act AS (
   SELECT id FROM stay_units WHERE room_type_id = $1 AND active
 ), days AS (
@@ -111,7 +112,7 @@ const exportRangesSQL = `WITH act AS (
   WHERE (SELECT count(*) FROM act) > 0
     AND (SELECT count(*) FROM act a WHERE
       EXISTS (SELECT 1 FROM stay_nights n WHERE n.unit_id = a.id AND n.night = days.d
-              AND n.ical_event_id IS NULL AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
+              AND n.ical_event_id IS NULL AND (n.booking_id IS NOT NULL OR ($4::bool AND n.expires_at > now())))
       OR EXISTS (SELECT 1 FROM stay_closed_dates c WHERE c.first_night <= days.d AND c.last_night >= days.d
               AND (c.unit_id = a.id OR (c.unit_id IS NULL AND (c.room_type_id IS NULL OR c.room_type_id = $1))))
     ) = (SELECT count(*) FROM act)
@@ -122,12 +123,12 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('first', f, 'end', e) ORDER BY f), 
 FROM (SELECT min(d) AS f, max(d) + 1 AS e FROM islands GROUP BY grp) runs`
 
 // exportRanges runs exportRangesSQL and returns the runs as night ranges.
-func exportRanges(roomTypeID, from, to string) ([]nightRange, error) {
+func exportRanges(roomTypeID, from, to string, withHolds bool) ([]nightRange, error) {
 	var rows []struct {
 		First string `json:"first"`
 		End   string `json:"end"`
 	}
-	if err := dbJSON(exportRangesSQL, &rows, roomTypeID, from, to); err != nil {
+	if err := dbJSON(exportRangesSQL, &rows, roomTypeID, from, to, withHolds); err != nil {
 		return nil, err
 	}
 	out := make([]nightRange, 0, len(rows))

@@ -341,7 +341,8 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
 
   // Channels: the feed address field is empty after Save and only host…tail is shown
   const CH = { ok: true, site_origin: "https://hotel.example.test", room_types: [{ id: "courtyard", name: "Courtyard", active: true, units: 2,
-    feeds: [{ id: 3, channel: "booking", host: "admin.booking.com", tail: "ab12", last_ok_at: null, last_error: "blocked host", last_count: 0 }],
+    feeds: [{ id: 3, channel: "booking", host: "admin.booking.com", tail: "ab12", last_ok_at: null, last_error: "blocked host", last_count: 0, fail_count: 1 },
+      { id: 4, channel: "outlook", host: "outlook.office365.com", tail: "ics", last_ok_at: null, last_error: "blocked host", last_count: 0, fail_count: 3 }],
     export: { created_at: null, path: "/p/stay-booking/ical/courtyard" } }] };
   let saved = false;
   ctx = await load({ respond: (m, p, body) => {
@@ -354,8 +355,12 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   let chan = ctx.els["#panel-channels"];
   assert.ok(textOf(chan).includes("admin.booking.com…ab12"));
   assert.ok(textOf(chan).includes("failed") && textOf(chan).includes("we keep the last good data"));
+  assert.ok(textOf(chan).includes("failing") && textOf(chan).includes("Not synced yet".toLowerCase()), "three failed reads read failing");
+  assert.equal(textOf(chan).split("failing").length, 2, "one failed read is not yet failing");
   // Booking.com already has a feed here: the select starts on the next free channel
   assert.equal(find(chan, (n) => n.tag === "select")[0].value, "airbnb");
+  const channelLabels = find(chan, (n) => n.tag === "select")[0].children.map((o) => o.textContent);
+  assert.ok(channelLabels.includes("Outlook") && channelLabels.includes("iCloud"), "Outlook and iCloud can be filed");
   const urlInput = find(chan, (n) => n.type === "url")[0];
   urlInput.value = "https://admin.booking.com/hotel/ical.html?t=secret";
   const saveBtn = find(chan, (n) => n.tag === "button" && n.textContent === "Save")[0];
@@ -384,7 +389,7 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   ctx = await load({ respond: (m, p) => (p === "/admin/emails" && m === "GET" ? reply(200, EM) : p === "/admin/emails" ? reply(200, { ok: true }) : quiet(m, p)) });
   await ctx.api.showTab("emails");
   const kindLabels = find(ctx.els["#panel-emails"], (n) => n.tag === "button").map((n) => n.textContent);
-  for (const l of ["Balance due", "Balance reminder", "Balance paid", "Balance unpaid (to you)"]) assert.ok(kindLabels.includes(l), `emails tab: ${l}`);
+  for (const l of ["House guide", "Balance due", "Balance reminder", "Balance paid", "Balance unpaid (to you)"]) assert.ok(kindLabels.includes(l), `emails tab: ${l}`);
   const reset = find(ctx.els["#panel-emails"], (n) => n.tag === "button" && n.textContent === "Reset to default")[0];
   ctx.routes.length = 0;
   await reset.handlers.click();
@@ -449,6 +454,64 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   ctx.routes.length = 0;
   await find(ctx.els["#panel-extras"], (n) => n.tag === "button" && n.textContent === "Save")[0].handlers.click();
   same(ctx.routes[0].body, { op: "save", row: { id: 1, code: "breakfast", name: "Breakfast", unit: "guest_night", price_cents: 1200, cap_per_night: null, active: true, sort: 0 } });
+
+  // Stay info: the tab shows for an owner with a whole home only
+  const HOME = { id: "larch", name: "Larch Cabin", active: true, kind: "entire_place", units: [{ id: 3, label: "larch", active: true }] };
+  const SI = { ok: true, stay_info: { room_type_id: "larch", name: "Larch Cabin", address: "1 Larch Lane", arrival_window: "16:00-20:00", directions: "Turn left",
+    wifi_name: "Larch", access_code_hint: "•••• 19", wifi_password_hint: "", has_access_code: true, has_wifi_password: false,
+    check_in_from: "16:00", check_out_by: "10:00", guide_days_before: 7, updated_at: null } };
+  const loadHome = async (role) => {
+    const saved = ME.catalogue.room_types;
+    ME.catalogue.room_types = [...saved, HOME];
+    try {
+      return await load({ role, respond: (m, p) => (p === "/admin/stayinfo/larch" ? reply(200, SI) : quiet(m, p)) });
+    } finally { ME.catalogue.room_types = saved; }
+  };
+  ctx = await load({ respond: quiet });
+  assert.equal(ctx.els["#tab-stayinfo"].hidden, true, "no whole home: tab hidden");
+  assert.equal(ctx.api.homesOf(ME).length, 0);
+  ctx = await loadHome("editor");
+  assert.equal(ctx.els["#tab-stayinfo"].hidden, true, "editor: tab hidden");
+  ctx = await loadHome("owner");
+  assert.equal(ctx.els["#tab-stayinfo"].hidden, false, "owner with a home: tab shown");
+  assert.equal(ctx.api.homesOf(ctx.api.state.me).length, 1);
+  await ctx.api.showTab("stayinfo");
+  const siPanel = ctx.els["#panel-stayinfo"];
+  const shown = textOf(siPanel);
+  assert.ok(shown.includes("Shown to guests 7 days before arrival"), shown);
+  assert.ok(shown.includes("Check-in from 16:00"), shown);
+  assert.ok(find(siPanel, (n) => n.tag === "h2")[0].textContent.includes("Stay info \u203a"), "heading names the home");
+  const stackLabels = find(siPanel, (n) => n.tag === "label" && n.className === "stack");
+  assert.ok(stackLabels.length >= 6, "each field is a stacked label");
+  for (const l of stackLabels) assert.equal(l.children[0].className, "label-text", "text above its control");
+  assert.ok(find(siPanel, (n) => n.tag === "label" && n.className === "stack check").length >= 1, "Remove on its own line");
+  const inputs = find(siPanel, (n) => n.tag === "input" && n.type === "password");
+  assert.equal(inputs.length, 2);
+  assert.equal(inputs[0].placeholder, "•••• 19 (sealed, write-only)");
+  assert.equal(inputs[1].placeholder, "Leave empty to keep");
+  for (const i of inputs) { assert.equal(i.value, ""); assert.equal(i.autocomplete, "new-password"); }
+  assert.ok(!JSON.stringify(siPanel, (k, v) => (k === "handlers" || k === "classList" ? undefined : v)).includes("4819"));
+  // saving posts the secret only when typed, then clears the field
+  const siSave = () => find(ctx.els["#panel-stayinfo"], (n) => n.tag === "button" && n.textContent === "Save")[0];
+  ctx.routes.length = 0;
+  await siSave().handlers.click();
+  same(ctx.routes[0].body, { address: "1 Larch Lane", arrival_window: "16:00-20:00", directions: "Turn left", wifi_name: "Larch" });
+  assert.equal(ctx.routes[0].method, "POST");
+  assert.equal(ctx.routes[0].p, "/admin/stayinfo/larch");
+  const pw = find(ctx.els["#panel-stayinfo"], (n) => n.tag === "input" && n.type === "password");
+  pw[0].value = "4819";
+  ctx.routes.length = 0;
+  await siSave().handlers.click();
+  assert.equal(ctx.routes[0].body.access_code, "4819");
+  assert.ok(!("wifi_password" in ctx.routes[0].body));
+  assert.equal(pw[0].value, "", "the typed secret is cleared");
+  // the remove clearBox sends the clear flag
+  const clearBox = find(ctx.els["#panel-stayinfo"], (n) => n.tag === "input" && n.type === "checkbox")[0];
+  clearBox.checked = true;
+  clearBox.handlers.change();
+  ctx.routes.length = 0;
+  await siSave().handlers.click();
+  assert.equal(ctx.routes[0].body.clear_access_code, true);
 
   console.log("ui_test.js: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

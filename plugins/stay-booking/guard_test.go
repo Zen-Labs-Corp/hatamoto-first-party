@@ -68,6 +68,16 @@ func stepHTML(t *testing.T) map[string]string {
 	for k, v := range checkinStepHTML(t) {
 		out[k] = v
 	}
+	st := newStayHost(t)
+	stayAt(t, "2027-06-19T10:00:00Z")
+	for _, b := range stayPageOf(t, map[string]string{"t": detailToken()}).Blocks {
+		add("stay open", b)
+	}
+	stayAt(t, "2027-06-01T10:00:00Z")
+	add("stay locked", stayPageOf(t, map[string]string{"t": detailToken()}).Blocks[0])
+	st.openErr = errors.New("no key")
+	stayAt(t, "2027-06-19T10:00:00Z")
+	add("stay unopened", stayPageOf(t, map[string]string{"t": detailToken()}).Blocks[0])
 	return out
 }
 
@@ -172,6 +182,22 @@ func journeyLogs(t *testing.T) []string {
 	post(t, cancelPost(nil))
 	logs = append(logs, c.logs...)
 
+	// The stay page with host errors that carry the stay info.
+	sh := newStayHost(t)
+	stayAt(t, "2027-06-19T10:00:00Z")
+	stayPageOf(t, map[string]string{"t": detailToken()})
+	sh.openErr = leak(sdk.ErrUnavailable)
+	stayPageOf(t, map[string]string{"t": detailToken()})
+	sInner := sh.answer
+	sh.answer = func(x call) (string, error) {
+		if strings.Contains(x.sql, "FROM stay_info WHERE room_type_id") {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: stayTestAddress + " " + stayTestSpaced + " " + stayTestWifiPW}
+		}
+		return sInner(x)
+	}
+	stayPageOf(t, map[string]string{"t": detailToken()})
+	logs = append(logs, sh.logs...)
+
 	// Stripe trouble and a bad webhook leave no trace of the guest either.
 	p := newPayHost(t)
 	p.answers[stripeSess] = [2]string{"500", `{"error":"Ana Lopez ana@example.com"}`}
@@ -194,7 +220,7 @@ func TestNoGuestDataInLogs(t *testing.T) {
 	}
 	secret := detailSecret
 	for _, l := range logs {
-		for _, bad := range []string{"Ana", "Lopez", "ana@", "@example", "+34", "600", detailToken(), secret, askSentinel, "token", "sk_", "whsec_", "Bearer"} {
+		for _, bad := range []string{"Ana", "Lopez", "ana@", "@example", "+34", "600", detailToken(), secret, askSentinel, stayTestAddress, stayTestSpaced, "4819", stayTestWifi, stayTestWifiPW, "token", "sk_", "whsec_", "Bearer"} {
 			if strings.Contains(l, bad) {
 				t.Errorf("log %q carries %q", l, bad)
 			}

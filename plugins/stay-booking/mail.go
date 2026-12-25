@@ -30,13 +30,18 @@ func init() {
 }
 
 // mailCron is the five-minute job: it ends held bookings whose room ran out,
-// queues the pre-arrival check-in emails and the balance reminders, then sends queued mail. Each step swallows its own errors, so the cron never
+// queues the house guide and pre-arrival check-in emails and the balance reminders, then sends queued mail. Each step swallows its own errors, so the cron never
 // fails and the next run goes on where this one stopped.
 func mailCron(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
 	if err := expireHeldBookings(over); err != nil {
 		logMailStep("held", err)
+	}
+	if !over() { // before the check-in step: one email per booking
+		if err := queueGuideMail(); err != nil {
+			logMailStep("guide", err)
+		}
 	}
 	if !over() {
 		if err := queuePrearrival(); err != nil {

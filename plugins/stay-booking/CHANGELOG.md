@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased: whole homes
+## 0.3.0
 
-The plugin version stays 0.2.1 until this is released. Hotel sites are unchanged: every new setting and column defaults to the 0.2.1 behaviour.
+**Updating asks for your confirmation and clears this plugin's grants: re-grant it after updating.** This release reads two more calendar hosts (outlook.office365.com and *.icloud.com). Hotel sites get two things: the calendar feed alert emails (a feed that keeps failing, and the feed working again) and a filter for our own export read back from a feed, which on room types works by UID only (events carrying our own UID are not stored). The echo filter never removes or changes an event already stored; events leave only when the channel drops them from its calendar. Every other new setting and column defaults to the 0.2.1 behaviour.
 
 - Whole homes: a room entry whose stay kind is "entire place" is sold as one unit. The room sync keeps exactly one unit for it, so a home can never be booked twice for the same nights.
 - Arrival and departure weekdays on restrictions (for example Saturday to Saturday), and minimum stays up to 90 nights.
@@ -17,6 +17,12 @@ The plugin version stays 0.2.1 until this is released. Hotel sites are unchanged
 - Balance emails: balance due, reminders 7 and 1 days before the due date, balance received, and one owner email when the balance is still unpaid after the due date. Nothing is cancelled automatically.
 - Calendar banner and a **Balance due** filter on Bookings and the CSV.
 - The migration for this release (007) also adds the columns for the balance payment (due date, paid time, reminders) and the house guide.
+- House guide: each whole home has a **Stay info** tab (address, arrival window, directions, door code, wifi). The door code and the wifi password are sealed and write-only. Guests open `/my-stay` from their stay link; the private part shows from **Arrival details shown (days before)** until the day after check-out.
+- One pre-arrival email for homes carries the stay link, and the check-in link when online check-in is on.
+- iCal: Outlook and iCloud published calendars can be imported. Our own export coming back from a channel is ignored. A home's feeds older than 5 minutes are read again before a hold (2 seconds per feed, the stored data when a read fails).
+- Feed alerts: the owner gets one email when a feed fails 3 times in a row and one when it works again (needs the contact email).
+- Migration 008 adds the `stay_info` table.
+
 ## 0.2.1
 
 - When a room has only one rate on offer, the booking page selects it, so **Continue** works at once.

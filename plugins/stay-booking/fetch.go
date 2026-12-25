@@ -49,6 +49,17 @@ func (d deadline) left() int {
 	return int(time.Time(d).Sub(now()) / time.Millisecond)
 }
 
+// earlier is the sooner of two deadlines (a zero deadline is no limit).
+func earlier(a, b deadline) deadline {
+	switch {
+	case time.Time(a).IsZero():
+		return b
+	case time.Time(b).IsZero(), time.Time(a).Before(time.Time(b)):
+		return a
+	}
+	return b
+}
+
 // fetchJSON makes one http.fetch call and returns the status and body. A
 // truncated answer is an error. The URL must be https on an API host.
 func fetchJSON(method, rawURL string, headers map[string]string, body string, dl deadline) (int, []byte, error) {

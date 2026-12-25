@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -93,7 +94,27 @@ func TestRoomFactsKindAndHomeFields(t *testing.T) {
 	}
 	r1 := got["r1"]
 	want := roomFact{ID: "r1", Name: "Double", Slug: "double", Facts: "18 m² · queen bed", Kind: kindRoom}
-	if r1 != want || r1.home() {
+	if !reflect.DeepEqual(r1, want) || r1.home() {
 		t.Errorf("r1 = %+v, want %+v", r1, want)
+	}
+}
+
+func TestRoomFactsHouseGuideHomeOnly(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = keysSettings
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"items":[
+{"id":"h1","slug":"larch","name":"Larch Cabin","status":"published","attributes":{"stay_kind":"entire_place","house_guide":"<h3>Hot tub</h3><p>Cover it.</p>"}},
+{"id":"r1","slug":"double","name":"Double","status":"published","attributes":{"house_guide":"<h3>Hot tub</h3><p>Cover it.</p>"}}],"next_cursor":null}`, nil
+	}
+	got, err := roomFacts([]string{"h1", "r1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := got["h1"].Guide; len(g) != 1 || g[0].Title != "Hot tub" || g[0].Lines[0] != "Cover it." {
+		t.Errorf("home guide = %+v", g)
+	}
+	if got["r1"].Guide != nil {
+		t.Errorf("room guide = %+v", got["r1"].Guide)
 	}
 }

@@ -67,6 +67,10 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		st.Rate = ""
 		return ratesStep(stepNoRate) // no usable rate: say so, keep dates and room
 	}
+	fact := factFor(st.Room)
+	if fact.home() {
+		freshRead(st.Room, s.Loc, hotelToday(s.Loc)) // the quote and the hold see the channels' newest nights
+	}
 	quote, err := quoteStay(st.Q, st.Room, plan.ID)
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
@@ -80,7 +84,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	lines, _ := priceExtras(chosen, st.Q)
 	quote = withExtras(quote, lines, s.Base)
-	pay, _ := planPaymentFor(quote, plan, factFor(st.Room).Kind, st.Q.CheckIn, hotelToday(s.Loc))
+	pay, _ := planPaymentFor(quote, plan, fact.Kind, st.Q.CheckIn, hotelToday(s.Loc))
 
 	_, offerSlug, _ := offerForRate(plan.Code, hotelToday(s.Loc))
 	h, err := holdRoom(st.Q, st.Room, plan.ID)

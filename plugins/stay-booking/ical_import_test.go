@@ -27,6 +27,7 @@ type icalFetchHost struct {
 	fetches   int
 	dueFeeds  string
 	events    map[string]string
+	exports   string // the answer to the exported-runs query
 }
 
 func newICalFetchHost(t *testing.T) *icalFetchHost {
@@ -39,6 +40,13 @@ func newICalFetchHost(t *testing.T) *icalFetchHost {
 		switch {
 		case strings.Contains(c.sql, "FROM stay_ical_feeds WHERE next_due"):
 			return h.dueFeeds, nil
+		case strings.Contains(c.sql, "'uids'"):
+			return `{"kind":"entire_place","uids":[]}`, nil
+		case strings.Contains(c.sql, "WITH act AS"):
+			if h.exports != "" {
+				return h.exports, nil
+			}
+			return "[]", nil
 		case strings.Contains(c.sql, "INSERT INTO stay_ical_events"):
 			if a, ok := h.events[c.args[1].(string)]; ok {
 				return a, nil
@@ -123,6 +131,32 @@ func TestICalImportSyncsEvents(t *testing.T) {
 	}
 }
 
+func TestICalImportIgnoresOwnExport(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = readTestdata(t, "echo.ics")
+	// Our export says 10-14 April is taken: the second event repeats it.
+	h.exports = `[{"first":"2027-04-10","end":"2027-04-14"}]`
+	runICal(newDeadline(icalBudget))
+
+	up := h.sqls("INSERT INTO stay_ical_events")
+	if len(up) != 1 || up[0].args[1] != "air-3002@example.test" {
+		t.Fatalf("event upserts = %v, want only the real booking", up)
+	}
+	if n := len(h.sqls("INSERT INTO stay_ical_clashes")); n != 1 {
+		t.Errorf("%d clash writes, want the one of the real booking", n)
+	}
+	rel := h.sqls("DELETE FROM stay_ical_events")
+	if len(rel) != 1 {
+		t.Fatalf("%d release statements", len(rel))
+	}
+	if uids, _ := rel[0].args[1].([]string); len(uids) != 1 || uids[0] != "air-3002@example.test" {
+		t.Errorf("kept uids = %v", rel[0].args[1])
+	}
+	if ok := h.sqls("SET last_ok_at = now()"); len(ok) != 1 || ok[0].args[1] != 1 {
+		t.Errorf("done update = %v", ok)
+	}
+}
+
 func TestICalImportUnchangedFeedWritesNoNights(t *testing.T) {
 	h := newICalFetchHost(t)
 	h.body = readTestdata(t, "booking.ics")
@@ -173,7 +207,7 @@ func TestICalImportKeepsDataOnFailure(t *testing.T) {
 			if r, _ := bad[0].args[1].(string); r == "" || len(r) > 200 || strings.Contains(r, "booking.com") {
 				t.Errorf("reason = %q", r)
 			}
-			for _, w := range []string{"DELETE FROM", "INSERT INTO", "last_ok_at = now()"} {
+			for _, w := range []string{"DELETE FROM", "INSERT INTO stay_ical", "INSERT INTO stay_nights", "last_ok_at = now()"} {
 				if n := len(h.sqls(w)); n != 0 {
 					t.Errorf("%d statements with %q after a failed read", n, w)
 				}
@@ -210,7 +244,8 @@ func TestICalImportBudget(t *testing.T) {
 func TestICalFeedHostOK(t *testing.T) {
 	for host, want := range map[string]bool{
 		"admin.booking.com": true, "ADMIN.Booking.com": true, "a.b.airbnb.com": true, "www.expedia.com": true,
-		"www.vrbo.com": true, "calendar.google.com": true,
+		"www.vrbo.com": true, "calendar.google.com": true, "outlook.office365.com": true, "p42-caldav.icloud.com": true,
+		"icloud.com": false, "outlook.live.com": false, "www.holidu.com": false, "www.hipcamp.com": false, "office365.com": false,
 		"booking.com": false, "airbnb.com": false, "evil.booking.com.example.test": false,
 		"notbooking.com": false, "mail.google.com": false, "google.com": false, "": false,
 	} {
@@ -219,7 +254,13 @@ func TestICalFeedHostOK(t *testing.T) {
 		}
 	}
 	for raw, want := range map[string]bool{
-		feedTestURL:                                              true,
+		feedTestURL: true,
+		"https://outlook.office365.com/owa/calendar/abc/def/calendar.ics": true,
+		"https://p42-caldav.icloud.com/published/2/xyz":                   true,
+		"https://icloud.com/x":                                   false,
+		"https://outlook.live.com/x":                             false,
+		"https://www.holidu.com/x":                               false,
+		"webcal://p42-caldav.icloud.com/published/2/xyz":         false,
 		"http://admin.booking.com/x":                             false,
 		"https://user@admin.booking.com/x":                       false,
 		"https://admin.booking.com:8443/x":                       false,
@@ -269,7 +310,7 @@ func TestICalImportOverCapIsAnError(t *testing.T) {
 	if len(h.sqls("SET last_error = $2")) != 1 {
 		t.Fatal("no last_error recorded")
 	}
-	for _, w := range []string{"DELETE FROM", "INSERT INTO", "last_ok_at = now()"} {
+	for _, w := range []string{"DELETE FROM", "INSERT INTO stay_ical", "INSERT INTO stay_nights", "last_ok_at = now()"} {
 		if n := len(h.sqls(w)); n != 0 {
 			t.Errorf("%d statements with %q after an over-cap feed", n, w)
 		}
@@ -360,5 +401,23 @@ func TestICalImportDatabaseErrorIsRecorded(t *testing.T) {
 		if n := len(h.sqls(w)); n != 0 {
 			t.Errorf("%d statements with %q after a database error", n, w)
 		}
+	}
+}
+
+func TestReadFeedReturnsReasonAndWritesNothing(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.status = 500
+	f := feedRow{ID: 1, RoomTypeID: "courtyard", URL: feedTestURL}
+	reason, done, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget))
+	if reason == "" || done || err != nil {
+		t.Fatalf("reason %q, done %v, err %v", reason, done, err)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d statements from readFeed on a failed read", n)
+	}
+	h.status = 200
+	h.body = readTestdata(t, "booking.ics")
+	if reason, done, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget)); reason != "" || !done || err != nil {
+		t.Errorf("good read: reason %q, done %v, err %v", reason, done, err)
 	}
 }

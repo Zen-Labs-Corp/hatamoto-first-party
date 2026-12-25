@@ -64,6 +64,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveChannelsGet(r.User), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/channels":
 		return serveChannelsPost(r), true
+	case get && r.Pattern == "/admin/stayinfo/{room_type}":
+		return serveStayInfoGet(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/stayinfo/{room_type}":
+		return serveStayInfoPost(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }

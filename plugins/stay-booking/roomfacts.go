@@ -17,7 +17,8 @@ type roomFact struct {
 	Location, Beds               string // trimmed, capped at 120 and 60 runes
 	CheckInFrom, CheckOutBy      string // HH:MM when valid, else ""
 	Bedrooms                     int
-	Bathrooms                    float64 // halves allowed; 0 = unknown
+	Bathrooms                    float64     // halves allowed; 0 = unknown
+	Guide                        []guidePart // house_guide, home only; nil = none
 }
 
 // home reports a whole-home entry.
@@ -60,6 +61,8 @@ func factOf(e roomEntry) roomFact {
 		f.CheckOutBy = attrClock(e.Attributes["check_out_by"])
 		f.Bedrooms, _ = attrInt(e.Attributes["bedrooms"], 0, 50)
 		f.Bathrooms = attrHalves(e.Attributes["bathrooms"], 50)
+		guide, _ := e.Attributes["house_guide"].(string)
+		f.Guide = guideParts(guide)
 	}
 	return f
 }

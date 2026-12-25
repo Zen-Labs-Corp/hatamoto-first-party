@@ -116,6 +116,9 @@ func confirmedContent(s flowSettings, b *bookingView, tok string) map[string]any
 	if key, err := hmacSecret(); err == nil {
 		c["ics_href"] = routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, b.Secret))
 	}
+	if guideReady(f) {
+		c["stay_href"] = stayPath(tok)
+	}
 	l := newCheckinLinker(hotelToday(s.Loc))
 	if href := l.path(b.Secret, b.Status, b.CheckOut); href != "" {
 		c["checkin_href"] = href

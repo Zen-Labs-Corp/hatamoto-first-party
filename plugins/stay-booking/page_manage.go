@@ -80,6 +80,9 @@ func manageContent(s flowSettings, b *bookingView, st stepState) map[string]any 
 	if href := newCheckinLinker(hotelToday(s.Loc)).path(b.Secret, b.Status, b.CheckOut); href != "" {
 		c["checkin_href"] = href
 	}
+	if guideReady(f) {
+		c["stay_href"] = stayPath(st.Token)
+	}
 	if b.CancelDeadline != "" {
 		c["policy"] = "Free cancellation until " + shortDate(b.CancelDeadline) + "."
 	} else {

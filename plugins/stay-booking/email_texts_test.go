@@ -142,8 +142,11 @@ func TestEmailTextsRoutes(t *testing.T) {
 		t.Fatalf("%d %v", status, body)
 	}
 	emails := body["emails"].([]any)
-	if len(emails) != 7 {
+	if len(emails) != 10 {
 		t.Fatalf("emails = %v", emails)
+	}
+	if g := emails[3].(map[string]any); g["kind"] != "guide_ready" || g["custom"] != false || g["subject"] != "Your stay at {room} {code}" {
+		t.Errorf("guide_ready = %v", g)
 	}
 	conf, canc, pre := emails[0].(map[string]any), emails[1].(map[string]any), emails[2].(map[string]any)
 	if conf["kind"] != "confirmation" || conf["custom"] != false || conf["subject"] != "Booking confirmed {code}" {
