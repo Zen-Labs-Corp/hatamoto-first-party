@@ -1,13 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
 
 func directoryTestContent() map[string]any {
 	return map[string]any{
-		"mode": "public", "title": "Directory", "query": "timber", "count": 50, "page": 2, "pages": 3,
+		"mode": "public", "title": "Directory", "query": "timber", "count": 50, "page": 2, "pages": 3, "has_pages": true,
 		"filters": []map[string]any{{"key": "f1", "label": "Sector", "selected": "merchant",
 			"options": []map[string]any{{"value": "merchant", "label": "Merchant"}, {"value": "maker", "label": "Maker"}}}},
 		"letters":     []map[string]any{{"letter": "H", "href": "/directory?letter=H", "on": false}, {"letter": "T", "href": "/directory?letter=T", "on": true}},
@@ -52,5 +53,29 @@ func TestProfileSection(t *testing.T) {
 	gone := renderSection(t, "members_profile", map[string]any{"not_listed": true})
 	if !strings.Contains(gone, "Not a current member") || strings.Contains(gone, "<dl>") {
 		t.Errorf("not_listed view wrong: %s", gone)
+	}
+}
+
+// The host decodes the content from JSON, so every number reaches the template
+// as float64. The section must still render, and show the pager, for pages > 1.
+func TestDirectorySectionRendersWithJSONNumbers(t *testing.T) {
+	raw, err := json.Marshal(directoryTestContent())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c["pages"].(float64); !ok {
+		t.Fatalf("pages is %T, want float64", c["pages"])
+	}
+	out := renderSection(t, "members_directory", c)
+	if !strings.Contains(out, `class="hm-dir-pages"`) || !strings.Contains(out, `rel="next"`) {
+		t.Errorf("pager missing:\n%s", out)
+	}
+	c["has_pages"] = false
+	if strings.Contains(renderSection(t, "members_directory", c), `class="hm-dir-pages"`) {
+		t.Error("a single page must not show the pager")
 	}
 }

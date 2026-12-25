@@ -123,6 +123,7 @@ func directoryContent(q dirQuery, v dirViewer, d dirFields, s settings) map[stri
 	pages := max((pg.Count+size-1)/size, 1)
 	page := max(q.Page, 1)
 	c["query"], c["count"], c["page"], c["pages"] = q.Q, pg.Count, page, pages
+	c["has_pages"] = pages > 1 // a bool: JSON numbers reach the template as float64, which gt cannot compare with 1
 	c["filters"] = dirFilters(q, d, tiers)
 	c["letters"] = dirLetters(q)
 	c["results"] = results

@@ -30,6 +30,6 @@
 <ul class="hm-dir-results">
 {{range $c.results}}<li class="hm-dir-card"><span class="hm-dir-initials" aria-hidden="true">{{.initials}}</span><span><a href="{{.href}}"><strong>{{.name}}</strong></a>{{if .line}}<small>{{.line}}</small>{{end}}{{if .since}}<small>Member since {{.since}}</small>{{end}}</span></li>
 {{end}}</ul>
-{{if gt $c.pages 1}}<nav class="hm-dir-pages" aria-label="Pages">{{if $c.prev_href}}<a href="{{$c.prev_href}}" rel="prev">Previous</a>{{end}}{{range $c.pages_links}}{{if .on}}<a href="{{.href}}" aria-current="page">{{.n}}</a>{{else}}<a href="{{.href}}">{{.n}}</a>{{end}}{{end}}{{if $c.next_href}}<a href="{{$c.next_href}}" rel="next">Next</a>{{end}}</nav>
+{{if $c.has_pages}}<nav class="hm-dir-pages" aria-label="Pages">{{if $c.prev_href}}<a href="{{$c.prev_href}}" rel="prev">Previous</a>{{end}}{{range $c.pages_links}}{{if .on}}<a href="{{.href}}" aria-current="page">{{.n}}</a>{{else}}<a href="{{.href}}">{{.n}}</a>{{end}}{{end}}{{if $c.next_href}}<a href="{{$c.next_href}}" rel="next">Next</a>{{end}}</nav>
 {{end}}{{else}}<p>No members match.</p>
 {{end}}{{end}}</div>{{end}}{{end}}
