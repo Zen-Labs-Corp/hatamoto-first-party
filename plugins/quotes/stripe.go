@@ -154,6 +154,10 @@ type checkoutIn struct {
 	Amount                int64
 	SuccessURL, CancelURL string
 	ExpiresAt             time.Time
+	// DateID and HoldVersion name the date hold the deposit books; both are 0 on
+	// a site without dates, and the form is then exactly what it always was.
+	DateID      int64
+	HoldVersion int
 }
 
 // stripeCreateSession opens a payment-mode Checkout session for one deposit and
@@ -177,6 +181,10 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 	form.Set("metadata[quote_id]", strconv.FormatInt(o.QuoteID, 10))
 	form.Set("metadata[version]", strconv.Itoa(o.Version))
 	form.Set("metadata[acceptance_id]", strconv.FormatInt(o.AcceptanceID, 10))
+	if o.DateID > 0 {
+		form.Set("metadata[date_id]", strconv.FormatInt(o.DateID, 10))
+		form.Set("metadata[hold_version]", strconv.Itoa(o.HoldVersion))
+	}
 	form.Set("success_url", o.SuccessURL)
 	form.Set("cancel_url", o.CancelURL)
 	if o.Email != "" {

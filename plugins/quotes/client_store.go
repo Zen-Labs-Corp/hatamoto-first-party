@@ -69,6 +69,7 @@ type paymentRow struct {
 	Currency    string `json:"currency"`
 	Status      string `json:"status"`
 	ExpiresAt   string `json:"expires_at"`
+	DateID      *int64 `json:"date_id"`
 }
 
 // clientQuote is a quote as its customer sees it.
