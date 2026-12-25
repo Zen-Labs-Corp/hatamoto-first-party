@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk"
@@ -57,11 +58,43 @@ m AS (
   FROM quotes q WHERE q.id IN (SELECT quote_id FROM a) AND r.id = q.request_id AND r.status = 'quoted' RETURNING r.id),
 e AS (
   INSERT INTO request_events (request_id, from_status, to_status, actor, created_at)
-  SELECT id, 'quoted', 'accepted', 'webhook', $5::timestamptz FROM m)
+  SELECT id, 'quoted', 'accepted', 'webhook', $5::timestamptz FROM m),
+rq AS (
+  SELECT q.request_id, q.id AS quote_id, q.date_resource, q.date_on FROM quotes q WHERE q.id IN (SELECT quote_id FROM a) AND $10::boolean),
+hb AS (
+  UPDATE dates d SET state = 'booked', expires_at = NULL, updated_at = $5::timestamptz FROM rq
+  WHERE $8::text <> '' AND d.id = NULLIF($8::text, '')::bigint AND d.state = 'held' AND d.parent_id IS NULL
+    AND d.hold_version = $9::int AND d.request_id = rq.request_id
+  RETURNING d.id),
+nid AS (SELECT nextval('dates_id_seq') AS id),
+want AS (
+  SELECT rq.date_resource AS resource FROM rq WHERE $8::text = '' AND rq.date_on IS NOT NULL
+  UNION
+  SELECT jsonb_array_elements_text(rc.covers) FROM resources_cache rc, rq WHERE $8::text = '' AND rc.slug = rq.date_resource),
+fok AS (
+  SELECT 1 FROM rq WHERE $8::text = '' AND rq.date_on IS NOT NULL AND rq.date_resource IN (SELECT resource FROM want)
+    AND NOT EXISTS (SELECT 1 FROM dates WHERE date = rq.date_on AND resource IN (SELECT resource FROM want))),
+fb AS (
+  INSERT INTO dates (id, resource, date, state, request_id, quote_id, created_at, updated_at)
+  SELECT nid.id, rq.date_resource, rq.date_on, 'booked', rq.request_id, rq.quote_id, $5::timestamptz, $5::timestamptz
+  FROM nid, rq, fok WHERE $8::text = '' RETURNING id),
+fc AS (
+  INSERT INTO dates (resource, date, state, parent_id, created_at, updated_at)
+  SELECT w.resource, rq.date_on, 'covered', nid.id, $5::timestamptz, $5::timestamptz
+  FROM want w, rq, nid, fok WHERE w.resource <> rq.date_resource RETURNING id),
+expect AS (
+  SELECT 1 FROM rq WHERE $8::text <> '' OR rq.date_on IS NOT NULL)
 INSERT INTO webhook_events (event_id, type, session_id, outcome, received_at)
-SELECT $1::text, $3::text, $2::text, CASE WHEN EXISTS (SELECT 1 FROM p) THEN 'paid' ELSE 'ignored' END, $5::timestamptz
+SELECT $1::text, $3::text, $2::text,
+  CASE WHEN EXISTS (SELECT 1 FROM p) THEN
+    CASE WHEN EXISTS (SELECT 1 FROM expect) AND NOT EXISTS (SELECT 1 FROM hb) AND NOT EXISTS (SELECT 1 FROM fb) THEN 'lost_date' ELSE 'paid' END
+  ELSE 'ignored' END, $5::timestamptz
 WHERE EXISTS (SELECT 1 FROM p) OR EXISTS (SELECT 1 FROM payments WHERE session_id = $2::text AND status = 'paid')
 ON CONFLICT (event_id) DO NOTHING`
+
+	// markLostDateSQL records on the payment that its date was lost. The event
+	// row (outcome lost_date) is the source of truth; this is for reading.
+	markLostDateSQL = `UPDATE payments SET lost_date_at = $2::timestamptz WHERE session_id = $1::text AND lost_date_at IS NULL`
 
 	// webhookExpiredSQL closes a pending session and records the event.
 	webhookExpiredSQL = `WITH p AS (
@@ -148,7 +181,11 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !paymentIntentRe.MatchString(pi) {
 			pi = ""
 		}
-		n, err = dbExecN(webhookPaidSQL, ev.ID, obj.ID, ev.Type, pi, at, obj.AmountTotal, obj.Currency)
+		dateID, holdVersion, on := "", 0, datesOn(s)
+		if on {
+			dateID, holdVersion = holdMetadata(obj.Metadata)
+		}
+		n, err = guardedExec(webhookPaidSQL, ev.ID, obj.ID, ev.Type, pi, at, obj.AmountTotal, obj.Currency, dateID, holdVersion, on)
 	default: // completed with a delayed method: the money comes with async_payment_succeeded
 		return webhookReply(http.StatusOK, "ignored")
 	}
@@ -170,10 +207,61 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return webhookReply(http.StatusOK, "duplicate")
 	}
 	outcome := *recorded
-	if outcome == "paid" {
+	switch outcome {
+	case "paid":
+		notifyPaid(s, obj.ID)
+	case "lost_date":
+		if err := dbExec(markLostDateSQL, obj.ID, at); err != nil {
+			logf("warn", "quotes: lost date not marked on the payment")
+		}
+		notifyLostDate(s, obj.ID)
 		notifyPaid(s, obj.ID)
 	}
 	return webhookReply(http.StatusOK, outcome)
+}
+
+var digitsRe = regexp.MustCompile(`^[0-9]{1,18}$`)
+
+// holdMetadata reads the date hold a session was made for: the id as digits
+// ("" when absent or not digits) and the hold version. Neither is trusted for
+// anything but naming the hold the webhook statement then checks.
+func holdMetadata(md map[string]string) (dateID string, version int) {
+	if id := md["date_id"]; digitsRe.MatchString(id) {
+		dateID = id
+	}
+	if v, err := strconv.Atoi(md["hold_version"]); err == nil && v > 0 {
+		version = v
+	}
+	return dateID, version
+}
+
+// lostInfoSQL names the date a paid session could not book.
+const lostInfoSQL = `SELECT COALESCE((SELECT jsonb_build_object('ref', q.prefix || q.number, 'customer_name', c.name, 'customer_email', c.email,
+  'amount_minor', p.amount_minor, 'currency', p.currency, 'resource_name', COALESCE(rc.name, q.date_resource, ''),
+  'date', COALESCE(q.date_on::text, ''))
+  FROM payments p JOIN acceptances a ON a.id = p.acceptance_id JOIN quotes q ON q.id = a.quote_id
+  JOIN requests r ON r.id = q.request_id JOIN customers c ON c.id = r.customer_id
+  LEFT JOIN resources_cache rc ON rc.slug = q.date_resource
+  WHERE p.session_id = $1::text), 'null'::jsonb)`
+
+// notifyLostDate mails the owner that a deposit came in for a date that is no
+// longer free, so they can refund it. A failure is logged only.
+func notifyLostDate(s settings, sessionID string) {
+	var info *struct {
+		Ref           string `json:"ref"`
+		CustomerName  string `json:"customer_name"`
+		CustomerEmail string `json:"customer_email"`
+		AmountMinor   int64  `json:"amount_minor"`
+		Currency      string `json:"currency"`
+		ResourceName  string `json:"resource_name"`
+		Date          string `json:"date"`
+	}
+	if err := dbJSON(lostInfoSQL, &info, sessionID); err != nil || info == nil {
+		logf("warn", "quotes: lost date not readable for the owner mail")
+		return
+	}
+	notifyOwner(s, ownerNote{Kind: "lost_date", Ref: info.Ref, Customer: info.CustomerName, Email: info.CustomerEmail,
+		Deposit: formatMoney(info.AmountMinor, info.Currency), Resource: info.ResourceName, Day: info.Date})
 }
 
 // notifyPaid mails the owner that a session was paid. A failure is logged and

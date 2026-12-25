@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,8 +34,10 @@ type pgEnvT struct {
 	schema string
 	// settings is the JSON the fake host answers for settings.get; empty means {}.
 	settings string
-	// mails holds the arguments of each mail.send call.
-	mails []map[string]any
+	// mails holds the arguments of each mail.send call; mailMu guards it for
+	// the parallel tests.
+	mails  []map[string]any
+	mailMu sync.Mutex
 	// zone is the site time zone the fake host reports; empty means UTC.
 	zone string
 }
@@ -159,7 +162,9 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return nil
 	case sdk.FnMailSend:
 		a, _ := args.(map[string]any)
+		e.mailMu.Lock()
 		e.mails = append(e.mails, a)
+		e.mailMu.Unlock()
 		return nil
 	case sdk.FnSiteInfo:
 		zone := e.zone

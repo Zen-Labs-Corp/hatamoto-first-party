@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -149,6 +152,170 @@ func TestPGRaceHoldMixed(t *testing.T) {
 			WHERE h.date = $1::date AND h.resource IN ('hall', 'hall2') AND h.state = 'held' AND o.state <> 'covered'`, day)
 		if bad != 0 {
 			t.Fatalf("round %d: an exclusive hold shares its day with a non-covered row", r)
+		}
+	}
+}
+
+// ISC-7 and ISC-8: parallel paid events for two quotes on one date: one books,
+// the other is a lost date, and the date has one booked row.
+func TestPGRaceWebhookTwoQuotesOneDate(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	for r := 0; r < raceRounds; r++ {
+		q1, q2 := seedDatesQuote(t, e, 2*r+1), seedDatesQuote(t, e, 2*r+2)
+		day := guardDay(r)
+		seed(t, e, `UPDATE quotes SET date_resource = 'hall', date_on = $2::date WHERE id = $1`, q1.quote, day)
+		seed(t, e, `UPDATE quotes SET date_resource = 'lawn', date_on = $2::date WHERE id = $1`, q2.quote, day)
+		bodies := raceEvents(t, []string{q1.session, q2.session}, []string{"", ""}, r)
+		paid, lost := 0, 0
+		for _, b := range bodies {
+			switch {
+			case strings.Contains(b, `"paid"`):
+				paid++
+			case strings.Contains(b, `"lost_date"`):
+				lost++
+			default:
+				t.Fatalf("round %d: reply %s", r, b)
+			}
+		}
+		if paid != 1 || lost != 1 {
+			t.Fatalf("round %d: %d paid, %d lost", r, paid, lost)
+		}
+		if n := count(t, e, `SELECT count(*) FROM dates WHERE date = $1::date AND state = 'booked'`, day); n != 1 {
+			t.Fatalf("round %d: %d booked rows", r, n)
+		}
+	}
+}
+
+// raceEvents delivers one paid event per session behind a barrier.
+func raceEvents(t *testing.T, sessions, metadata []string, round int) []string {
+	t.Helper()
+	out := make([]string, len(sessions))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range sessions {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, out[i] = paidEvent(fmt.Sprintf("evt_r%dx%d", round, i), sessions[i], metadata[i])
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	return out
+}
+
+// The same event delivered in parallel books once and answers the rest as duplicates.
+func TestPGRaceWebhookSameEvent(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	q := seedDatesQuote(t, e, 1)
+	day := guardDay(1)
+	seed(t, e, `UPDATE quotes SET date_resource = 'hall', date_on = $2::date WHERE id = $1`, q.quote, day)
+	out := make([]string, 6)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, out[i] = paidEvent("evt_same", q.session, "")
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	paid := 0
+	for _, b := range out {
+		if strings.Contains(b, `"paid"`) {
+			paid++
+		} else if !strings.Contains(b, "duplicate") {
+			t.Errorf("reply %s", b)
+		}
+	}
+	if paid != 1 {
+		t.Errorf("%d paid replies, want 1", paid)
+	}
+	if n := count(t, e, `SELECT count(*) FROM dates WHERE date = $1::date`, day); n != 3 {
+		t.Errorf("rows = %d, want the booking and two covered rows", n)
+	}
+}
+
+// ISC-8: the expiry of a hold racing its paid event: exactly one of "booked"
+// and "released with a lost date".
+func TestPGRaceExpiryVsBook(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	for r := 0; r < raceRounds; r++ {
+		q := seedDatesQuote(t, e, r+1)
+		day := guardDay(r)
+		hold := seedHold(t, e, "lawn", day, q, 1)
+		seed(t, e, `UPDATE dates SET expires_at = now() - interval '1 hour' WHERE id = $1`, hold)
+		// The session ended long ago, so no pending-payment grace applies.
+		seed(t, e, `UPDATE payments SET expires_at = now() - interval '3 hours' WHERE session_id = $1`, q.session)
+		md := `"date_id":"` + strconv.FormatInt(hold, 10) + `","hold_version":"1"`
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var body string
+		var released int64
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, body = paidEvent(fmt.Sprintf("evt_%d", r), q.session, md)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			released, _ = dbExecN(expireHoldSQL, webhookAt, hold)
+		}()
+		close(start)
+		wg.Wait()
+		booked := count(t, e, `SELECT count(*) FROM dates WHERE id = $1 AND state = 'booked'`, hold)
+		gone := count(t, e, `SELECT count(*) FROM dates WHERE id = $1`, hold) == 0
+		switch {
+		case booked == 1 && released == 0 && strings.Contains(body, `"paid"`):
+		case gone && released == 1 && strings.Contains(body, `"lost_date"`):
+		default:
+			t.Fatalf("round %d: booked %d gone %v released %d reply %s", r, booked, gone, released, body)
+		}
+	}
+}
+
+// An exclusive booking from a paid event against a single hold on a covered
+// resource: one of them has the date.
+func TestPGRaceWebhookBookingVsSingleHold(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	s := guardSettings()
+	for r := 0; r < raceRounds; r++ {
+		q := seedDatesQuote(t, e, 2*r+1)
+		other := seedDatesQuote(t, e, 2*r+2)
+		day := guardDay(r)
+		seed(t, e, `UPDATE quotes SET date_resource = 'hall', date_on = $2::date WHERE id = $1`, q.quote, day)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var body string
+		var held bool
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, body = paidEvent(fmt.Sprintf("evt_%d", r), q.session, "")
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			held, _ = placeHold(s, "lawn", day, other.req, 1, time.Now().Add(48*time.Hour))
+		}()
+		close(start)
+		wg.Wait()
+		hall := count(t, e, `SELECT count(*) FROM dates WHERE resource = 'hall' AND date = $1::date AND state = 'booked'`, day)
+		switch {
+		case hall == 1 && !held && strings.Contains(body, `"paid"`):
+		case hall == 0 && held && strings.Contains(body, `"lost_date"`):
+		default:
+			t.Fatalf("round %d: hall booked %d, lawn held %v, reply %s", r, hall, held, body)
+		}
+		if n := count(t, e, `SELECT count(*) FROM dates WHERE date = $1::date AND resource = 'lawn'`, day); n != 1 {
+			t.Fatalf("round %d: %d lawn rows", r, n)
 		}
 	}
 }
