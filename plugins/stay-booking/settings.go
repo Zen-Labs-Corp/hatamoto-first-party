@@ -24,6 +24,9 @@ type settings struct {
 	// MaxHotelPayPerEmail caps the pay at hotel confirmations of one email
 	// address per day.
 	MaxHotelPayPerEmail int64 `json:"max_pay_at_hotel_per_email"`
+	// MaxStayNights is the longest stay in nights; 0 is per kind (30 for a
+	// room, 90 for a whole home).
+	MaxStayNights int64 `json:"max_stay_nights"`
 }
 
 // UnmarshalJSON starts from the defaults so a missing key keeps its default
@@ -79,6 +82,7 @@ func (s *settings) normalize() {
 	s.RetentionBookingDays = clamp(s.RetentionBookingDays, 365, 3650, d.RetentionBookingDays)
 	s.MaxUnpaidHolds = clamp(s.MaxUnpaidHolds, 0, 1000, d.MaxUnpaidHolds)
 	s.MaxHotelPayPerEmail = clamp(s.MaxHotelPayPerEmail, 1, 50, d.MaxHotelPayPerEmail)
+	s.MaxStayNights = clamp(s.MaxStayNights, 0, 90, d.MaxStayNights)
 }
 
 // clamp returns def when v is outside lo..hi.
