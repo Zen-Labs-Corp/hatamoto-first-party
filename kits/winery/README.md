@@ -37,7 +37,8 @@ rules and the adult-signature rule for your country or state are yours to meet.
     (`/gift-cards`), Thank you, Gift card balance and Gift card (`/gift-card`).
   - The shop pages `cart` serves: Cart, Checkout, Order, Your orders, Unsubscribe and Back in stock.
   - The club pages `members` serves: Join the club (`/subscribe`), Sign in, Welcome and Your
-    account. Your account also shows the member's orders.
+    account. Your account shows the club plan only: `members` does not share the member's identity
+    yet, so the orders of `cart` do not appear there (see Known limits).
   - Each plugin page holds the block the plugin fills, with a short fallback text for when it
     cannot. Events is a page built from the `event-calendar` list.
   - Placeholder text, in square brackets, you replace.
@@ -61,8 +62,8 @@ where you sell: write it yourself.
 - Make `itadakimasu` the active theme (a fresh site does this by itself).
 - Use Home as the homepage.
 - Both forms, Contact and Trade enquiry (each is ticked by default).
-- Four permissions are your own ticks (see Permissions): `site.scripts`, `builder.island`,
-  `http.fetch.any` and `client.key`.
+- Six permissions are your own ticks (see Permissions): `site.scripts`, `builder.island`,
+  `http.fetch.any`, `client.key`, `media.private` and `access.identity`.
 - Comments stay off: the kit does not use them.
 
 ## Permissions
@@ -73,7 +74,7 @@ stays a separate tick.
 - `table-booking`: `entities.read`, `db`, `settings`, `http.fetch`, `mail.send`, `log`, `data.seal`
   and `builder.data`, and the web address `api.stripe.com`.
 - `cart`: `entities.read`, `terms.read`, `db`, `settings`, `log`, `http.fetch`, `mail.send`,
-  `builder.data`, `media.read`, `media.private`, `access.read` and `access.identity`, and the web
+  `builder.data`, `media.read` and `access.read`, plus the two ticks below, and the web
   addresses `api.stripe.com` and `checkout.stripe.com`.
 - `members`: `db`, `kv`, `settings`, `mail.send`, `entities.read`, `terms.read`, `http.fetch`,
   `builder.data` and `log`, and the web addresses of Stripe and of the mail services it can send
@@ -89,7 +90,7 @@ stays a separate tick.
   chat and workflow services it can post to.
 - `popups`: `settings`.
 
-Four permissions are your own ticks: nothing in the kit grants them. On the command line each is
+Six permissions are your own ticks: nothing in the kit grants them. On the command line each is
 `--grant <plugin>:<permission>`.
 
 - `site.scripts` (`popups`): lets `popups` show an offer bar on your public pages, for example for a
@@ -103,29 +104,38 @@ Four permissions are your own ticks: nothing in the kit grants them. On the comm
 - `client.key` (`event-tickets`): reads keyed visitor and network identifiers of a booking request,
   only to cap how many unpaid bookings one connection holds open. Without it the plugin uses site-wide
   counts instead.
+- `media.private` (`cart`): lets `cart` send expiring links to private media files, for example a
+  digital download. Without it those links are not sent.
+- `access.identity` (`cart`): lets `cart` know who the signed-in visitor is. Without it the shop
+  cannot tie a signed-in visitor to their orders. Today `members` does not share identity, so it
+  changes nothing on this kit's pages.
 
 ## After applying
 
-1. Open Settings > Privacy & tracking > Age confirmation. Set the countries, the minimum age of each
+1. Tick the age check on the review screen if you have not. Then open Settings > Privacy &
+   tracking > Age confirmation. Set the countries, the minimum age of each
    (the default is 18, and 21 for the United States), a date of birth or a yes/no question and how many
-   days the visitor is remembered. The kit turns the check on; you check the ages for the places
-   you sell in.
+   days the visitor is remembered. The kit never switches the check on by itself: tick it on
+   the review screen (`--age-confirm` on the command line) or turn it on here. You check the ages for the
+   places you sell in.
 2. Open Settings > Business. Pick the type (Winery, Brewery or Distillery) and fill in the opening
    hours, holiday hours, address and map. The Visit page and the footer read them from there.
 3. Set up Stripe, test mode first, with a restricted key and a webhook for each of `table-booking`,
    `cart`, `members` and `event-tickets`. The plugins store the keys write-only. Check that Stripe
    allows alcohol in your country before you go live.
-4. In `cart`: the delivery zones and the regions you are licensed to ship to, the pickup point, the
+4. Open Appearance > Theme settings and set Currency symbol to match the currency of `cart`. It
+   shows `£` before shop prices until you change it.
+5. In `cart`: the delivery zones and the regions you are licensed to ship to, the pickup point, the
    tax mode, the case size steps and the card statement text.
-5. In `members`: create your club tiers: the price per delivery, how often it bills (every month,
+6. In `members`: create your club tiers: the price per delivery, how often it bills (every month,
    every 3 months or every year), delivery or pickup, the perks text and the member code. Make the
    same code in Stripe, and for a code that needs a minimum amount, set that there too.
-6. In `table-booking`: the tastings and tours (prices for tasters and non-drinkers), the slots, the
+7. In `table-booking`: the tastings and tours (prices for tasters and non-drinkers), the slots, the
    tasting bar covers, the private spaces, the gift cards and the age statement text.
-7. Add your events, your tasting list and your products with their specs (alcohol by volume,
+8. Add your events, your tasting list and your products with their specs (alcohol by volume,
    allergens) and photos. Create entries under Content > Products, Experience, Private space and
    Menu.
-8. Replace the placeholder text of every page, and write the legal pages: terms (sale, club and
+9. Replace the placeholder text of every page, and write the legal pages: terms (sale, club and
    bookings), delivery and returns, and the privacy notice. Point `form-alerts` at the two forms,
    and choose the mail sender under Settings > Email.
 
@@ -137,6 +147,9 @@ Four permissions are your own ticks: nothing in the kit grants them. On the comm
   gift card products, and the two systems keep separate balances.
 - The poster and menu links of `table-booking` look for a page at `/menu`. This kit's menu page is
   `/pouring`, so until the plugin lets you set that path they use each menu's own address.
+
+- Orders do not show on `/account` yet: that needs `members` to share identity. Until then the
+  account page shows the club plan only.
 
 ## Data kept
 
@@ -158,10 +171,13 @@ anything here. In short:
 Update the plugins first, then apply the kit again. Pages and menus that already exist are kept as
 they are: new pages are created, and new menu items go in by hand.
 
+Release order: `members` 0.2.0 and `itadakimasu` 0.3.0 must be listed in the registry before this kit
+is published.
+
 ## Apply
 
 ```
-hatamoto kit apply winery                                                      # fresh site
+hatamoto kit apply winery --age-confirm                                        # fresh site
 hatamoto kit apply winery --activate-theme --homepage --age-confirm            # existing site
 ```
 
