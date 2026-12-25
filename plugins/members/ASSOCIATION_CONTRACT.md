@@ -265,7 +265,22 @@ The Tiers form gains the checkbox "Members may pay by invoice" (`tiers.invoice_a
 
 ## 11. Stripe invoices
 
-Filled below.
+Subscriptions use `collection_method=send_invoice` with `days_until_due` from `invoice_days_until_due`. A company tax id goes to Stripe as `tax_id_data`, and the site keeps it as metadata `tax_id`. `mapEvent` and `applyStripeEvent` in `events.go` map events to member state.
+
+| Invoice state | Access |
+|---|---|
+| `open`, before the due date | first invoice: per `invoice_first_access`; renewal: unchanged |
+| `past_due`, due date passed | the existing grace rule from `past_due_since` |
+| `paid` | `active` |
+| `uncollectible` or `void`, subscription canceled | lapsed |
+
+Events handled (owner `members-dues`): `invoice.finalized`, `invoice.paid`, `invoice.overdue`, `invoice.payment_failed`, `invoice.marked_uncollectible`, `invoice.voided`, `customer.subscription.updated`, `customer.subscription.deleted`. `checkout.session.completed` stays as it is.
+
+- Each event is applied once through `stripe_events`.
+- Out-of-order events are ignored through `invoice_event_at`.
+- The site stores ids, amounts, states and dates only.
+- The host `api.stripe.com` is already allowed.
+- A signed-out `POST /invoice` mails a confirm link first; Stripe creates the customer and invoice only after `GET /invoice/confirm`. The rate limit per address and per IP is the one `/signup` uses.
 
 ## 12. Mails
 
@@ -279,7 +294,15 @@ Filled below.
 
 ## 13. Hooks, sitemap, JSON-LD
 
-Filled below.
+| Item | Value | Owner |
+|---|---|---|
+| `render.page` | answers `/directory` and, through the fallback, `/directory/<slug>` | `members-directory` |
+| `sitemap.urls` | file `misc`: `/directory` and one `loc` per listed profile; nothing in `members` mode or when the directory is off | `members-directory` |
+| `render.head` | returns early outside `/directory/`; kind `jsonld`, type `Organization` or `Person` (field driven), with `memberOf` `{"@id": "<origin>#organization"}` | `members-directory` |
+| pricing JSON-LD | `ProgramMembership` on `/subscribe`, through the same `render.head` filter | `members-dues` |
+| caching | plugin pages are `private, no-store`; the sitemap is cached, and a stale `loc` that turns 404 is accepted | |
+
+The fallback drops the base page's JSON-LD, which is why profiles emit their own through `render.head`.
 
 ## 14. Tests named
 
