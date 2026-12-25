@@ -3,8 +3,8 @@
 Sets a site up for an owner of 1 to 20 holiday homes and cabins: direct booking with the
 `stay-booking` plugin, calendar sync with the listing sites and a private house guide for every
 guest, plus `reviews`, `form-alerts`, `subscriber-sync` and `popups`, the `yuugen` theme, a page
-for each home, 16 pages and a header and a footer menu. It needs Hatamoto v1.4.7 or newer
-(`sdk ^0.30`). Plugin details:
+for each home, 16 pages and a header and a footer menu. It needs Hatamoto v1.5.7 or newer
+(`sdk ^0.35`). Plugin details:
 [stay-booking](../../plugins/stay-booking/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),

@@ -2,7 +2,7 @@
   "name": "rentals",
   "version": "0.1.0",
   "kit": 1,
-  "sdk": "^0.30",
+  "sdk": "^0.35",
   "title": "Holiday homes",
   "description": "Pages for each home, a booking engine with Stripe, calendar sync with the listing sites, and a private house guide for every guest.",
   "plugins": [
