@@ -272,9 +272,22 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 		_, _, err := applyCheckoutCompleted(p)
 		return err
 	case "invoice.paid", "invoice.payment_failed", "invoice.overdue":
-		return applyInvoice(p)
+		if err := applyInvoice(p); err != nil {
+			return err
+		}
+		return recordInvoice(p)
 	case "invoice.finalized", "invoice.marked_uncollectible", "invoice.voided":
-		return nil // no member effect of its own
+		return recordInvoice(p) // no member effect of its own
 	}
 	return applySubscription(p)
+}
+
+// recordInvoice keeps the invoice of an invoice event under the first-access
+// policy of the settings.
+func recordInvoice(p planPatch) error {
+	cfg, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	return applyInvoiceRecord(p, cfg.firstAccess())
 }

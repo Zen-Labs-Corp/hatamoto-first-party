@@ -57,6 +57,7 @@ const sqlSetCheckoutPlan = `UPDATE members SET stripe_customer_id = coalesce(nul
 	`cancel_at_period_end = CASE WHEN stripe_subscription_id IS DISTINCT FROM nullif($3::text, '') THEN false ELSE cancel_at_period_end END, ` +
 	`past_due_since = CASE WHEN plan_status IS NULL OR stripe_subscription_id IS DISTINCT FROM nullif($3::text, '') THEN NULL ELSE past_due_since END, ` +
 	`stripe_subscription_id = coalesce(nullif($3::text, ''), stripe_subscription_id), ` +
+	`collection = 'card', invoice_due_at = NULL, ` +
 	`tier_slug = $4::text, plan_interval = coalesce(nullif($5::text, ''), plan_interval) WHERE id = $1::bigint`
 
 // The tier of a subscription event is, in this order: the tier whose current
@@ -79,7 +80,9 @@ const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_sub
 	`past_due_since = CASE WHEN $4::text = 'past_due' THEN coalesce(members. past_due_since, to_timestamp($8::bigint)) ELSE NULL END, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +
 	`current_period_end = coalesce(to_timestamp($6::bigint), current_period_end), ` +
-	`cancel_at_period_end = coalesce($7::boolean, cancel_at_period_end), plan_event_at = to_timestamp($8::bigint) ` +
+	`cancel_at_period_end = coalesce($7::boolean, cancel_at_period_end), plan_event_at = to_timestamp($8::bigint), ` +
+	`collection = coalesce(nullif($10::text, ''), collection), ` +
+	`invoice_due_at = CASE WHEN $10::text = 'card' THEN NULL ELSE invoice_due_at END ` +
 	`WHERE id IN (SELECT id FROM m) AND (plan_event_at IS NULL OR plan_event_at <= to_timestamp($8::bigint)) RETURNING id) ` +
 	`SELECT jsonb_build_object('matched', (SELECT count(*) FROM m), 'updated', (SELECT count(*) FROM u), ` +
 	`'known', EXISTS (SELECT 1 FROM members WHERE stripe_customer_id = nullif($2::text, '')))`
@@ -184,7 +187,7 @@ func applySubscription(p planPatch) error {
 		Matched, Updated int
 		Known            bool
 	}
-	err := dbJSON(sqlApplySubscription, &res, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt, p.PriceID)
+	err := dbJSON(sqlApplySubscription, &res, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt, p.PriceID, p.Collection)
 	if err != nil {
 		return err
 	}
