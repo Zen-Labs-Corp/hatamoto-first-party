@@ -24,7 +24,8 @@ type deliveryOp struct {
 	Member int64  `json:"member"`
 }
 
-// runCounts is how many items of a run are in each state.
+// runCounts is how many items of a run are in each state, and how many in all.
+// It is counted by SQL, so it is the truth even when the item list is capped.
 type runCounts struct {
 	ToSend    int `json:"to_send"`
 	Sent      int `json:"sent"`
@@ -32,27 +33,7 @@ type runCounts struct {
 	Collected int `json:"collected"`
 	Hold      int `json:"hold"`
 	Problem   int `json:"problem"`
-}
-
-func countItems(items []runItem) runCounts {
-	var c runCounts
-	for _, it := range items {
-		switch it.State {
-		case itemToSend:
-			c.ToSend++
-		case itemSent:
-			c.Sent++
-		case itemToCollect:
-			c.ToCollect++
-		case itemCollected:
-			c.Collected++
-		case itemHold:
-			c.Hold++
-		case itemProblem:
-			c.Problem++
-		}
-	}
-	return c
+	Total     int `json:"total"`
 }
 
 // deliveryFail maps a store error to the answer; host text never reaches the client.
@@ -102,6 +83,10 @@ func serveDeliveryRun(id int64) sdk.HTTPResponse {
 	if err != nil {
 		return deliveryFail("run", err)
 	}
+	counts, err := runCountsOf(id)
+	if err != nil {
+		return deliveryFail("counts", err)
+	}
 	items, err := runItems(id)
 	if err != nil {
 		return deliveryFail("items", err)
@@ -109,7 +94,7 @@ func serveDeliveryRun(id int64) sdk.HTTPResponse {
 	if items == nil {
 		items = []runItem{}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "run": run, "counts": countItems(items), "items": items})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "run": run, "counts": counts, "items": items})
 }
 
 func serveAdminDeliveryAction(r sdk.HTTPRequest) sdk.HTTPResponse {

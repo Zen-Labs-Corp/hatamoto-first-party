@@ -19,6 +19,20 @@ func deliveryCSV(method string, user *sdk.HTTPUser, run string) sdk.HTTPResponse
 	return do(sdk.HTTPRequest{Method: method, Path: "/admin/members.csv", Pattern: "/admin/members.csv", User: user, Query: q})
 }
 
+// A run past the cap is refused with its true size, never cut to the cap.
+func TestDeliveriesCSVRefusesPastTheCap(t *testing.T) {
+	g := useDeliveryHost(t)
+	g.total = runItemsLimit + 300
+	res := deliveryCSV("GET", asOwner, "7")
+	if res.Status != 413 || !strings.Contains(res.Body, "2300") || strings.Contains(res.Body, "line1") {
+		t.Fatalf("%d %s", res.Status, res.Body)
+	}
+	g.total = runItemsLimit
+	if res := deliveryCSV("GET", asOwner, "7"); res.Status != 200 {
+		t.Fatalf("at the cap: %d %s", res.Status, res.Body)
+	}
+}
+
 func TestDeliveriesCSV(t *testing.T) {
 	g := useDeliveryHost(t)
 	paid := time.Date(2027, 6, 30, 5, 0, 0, 0, time.UTC)

@@ -114,6 +114,11 @@ const (
 		`FROM delivery_items i JOIN members m ON m.id = i.member WHERE i.run = $1::bigint ` +
 		`ORDER BY i.state, coalesce(nullif(m.name, ''), m.email), i.member LIMIT $2::int) x`
 
+	sqlRunCounts = `SELECT jsonb_build_object('to_send', count(*) FILTER (WHERE state = 'to_send'), 'sent', count(*) FILTER (WHERE state = 'sent'), ` +
+		`'to_collect', count(*) FILTER (WHERE state = 'to_collect'), 'collected', count(*) FILTER (WHERE state = 'collected'), ` +
+		`'hold', count(*) FILTER (WHERE state = 'hold'), 'problem', count(*) FILTER (WHERE state = 'problem'), 'total', count(*)) ` +
+		`FROM delivery_items WHERE run = $1::bigint`
+
 	sqlDeliveryTiers = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'slug', slug, 'name', name) ORDER BY sort_order, id), '[]'::jsonb) ` +
 		`FROM tiers WHERE (includes_delivery OR pickup_allowed) AND archived_at IS NULL`
 )
@@ -260,6 +265,13 @@ func listRuns() ([]runRow, error) {
 	var out []runRow
 	err := dbJSON(sqlListRuns, &out, runListLimit)
 	return out, err
+}
+
+// runCountsOf counts the items of a run by state, all of them.
+func runCountsOf(runID int64) (runCounts, error) {
+	var c runCounts
+	err := dbJSON(sqlRunCounts, &c, runID)
+	return c, err
 }
 
 // runItems answers the items of a run, with the member's name or email.

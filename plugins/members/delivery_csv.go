@@ -23,6 +23,16 @@ func serveDeliveriesCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return deliveryFail("csv run", err)
 	}
+	// The list is capped, and a packing list that silently drops boxes is worse
+	// than none: past the cap the export is refused.
+	counts, err := runCountsOf(id)
+	if err != nil {
+		return deliveryFail("csv counts", err)
+	}
+	if counts.Total > runItemsLimit {
+		return failReply(http.StatusRequestEntityTooLarge, "This run has "+strconv.Itoa(counts.Total)+" items; the packing list holds at most "+
+			strconv.Itoa(runItemsLimit)+". Split the run (a run per tier and date) or work it from the tab.")
+	}
 	items, err := runItems(id)
 	if err != nil {
 		return deliveryFail("csv items", err)

@@ -14,7 +14,7 @@
     markAllSent: "Mark all sent", tellReady: "Tell pickups it is ready", refresh: "Refresh list", close: "Close run", reopen: "Reopen run",
     packing: "Packing list", csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
     emptyItems: "No members in this run.", footer: "Marking sent mails the member; pickups get \"ready to collect\".",
-    pickup: "Pickup",
+    pickup: "Pickup", capped: "Showing {shown} of {total} items. Marking sent still covers all of them.",
   };
 
   // ---- Pure helpers (also run by node)
@@ -116,6 +116,8 @@
         const open = button(r.name, () => showRun(r.id));
         return [open, r.tier_name || "", dateOnly(r.date), r.state === "closed" ? STR.closed : STR.open, listCounts(r)];
       });
+      const total = n((data.counts || {}).total);
+      if (total > rows.length) out.push(text(STR.capped.replace("{shown}", String(rows.length)).replace("{total}", String(total)), "muted"));
       out.push(rows.length ? table([STR.run, STR.tier, STR.date, STR.state, ""], rows) : text(STR.emptyRuns, "muted"));
       panel.replaceChildren(...out);
     }

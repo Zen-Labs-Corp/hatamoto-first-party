@@ -16,6 +16,7 @@ type deliveryRig struct {
 	h       *fakeHost
 	state   string
 	created []any
+	total   int // the count the run answers
 	exec    []string
 }
 
@@ -44,6 +45,10 @@ func useDeliveryHost(t *testing.T) *deliveryRig {
 		{Member: 2, Name: "b***@example.com", Method: "pickup", State: itemToCollect},
 		{Member: 3, Name: "Cy", Method: "delivery", State: itemProblem, Reason: reasonNoAddress},
 	})
+	g.total = 3
+	h.db[sqlRunCounts] = func([]any) (string, int64, error) {
+		return mustJSON(runCounts{ToSend: 1, ToCollect: 1, Problem: 1, Total: g.total}), 0, nil
+	}
 	h.db[sqlTierByID] = func(a []any) (string, int64, error) {
 		switch a[0] {
 		case float64(1):

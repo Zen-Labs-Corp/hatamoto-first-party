@@ -83,6 +83,10 @@ func TestDeliveryRunSnapshotPG(t *testing.T) {
 		}
 	}
 
+	if c, err := runCountsOf(run); err != nil || c != (runCounts{ToSend: 1, ToCollect: 1, Hold: 1, Problem: 3, Total: 6}) {
+		t.Fatalf("counts %+v: %v", c, err)
+	}
+
 	// A sent item keeps its snapshot after the member's address changes.
 	seed(t, e, `UPDATE delivery_items SET state = 'sent', done_at = now() WHERE member = (SELECT id FROM members WHERE email = 'send@example.com')`)
 	seed(t, e, `UPDATE members SET delivery_address = '{"line1":"9 New Rd","country":"GB"}'::jsonb WHERE email = 'send@example.com'`)

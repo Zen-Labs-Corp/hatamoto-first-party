@@ -42,7 +42,7 @@ func TestDeliveryRunSQLShape(t *testing.T) {
 		t.Fatal("DO UPDATE must be guarded")
 	}
 	// Editors see runs: no amounts.
-	for _, q := range []string{sqlRefreshRun, sqlListRuns, sqlRunItems, sqlDeliveryTiers} {
+	for _, q := range []string{sqlRefreshRun, sqlListRuns, sqlRunItems, sqlRunCounts, sqlDeliveryTiers} {
 		if regexp.MustCompile(`(?i)amount|price`).MatchString(q) {
 			t.Fatalf("delivery query reads money: %.60s", q)
 		}
