@@ -79,7 +79,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | quote create | `POST /admin/requests/{id}/quote` | builder | one quote per request; returns the existing one |
 | request done | `POST /admin/requests/{id}/status` with `done` | client | accepted to done; no separate route |
 | quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
-| quote send | `POST /admin/quotes/{id}/send` | builder | |
+| quote send | `POST /admin/quotes/{id}/send` | builder | optional body `hold {resource, date}` (the Send dialog's hold box, with `hold_on_send`); a hold the request already has follows the new version; the reply adds `hold`: `held` or `taken` (a refused hold never fails the send); with `resource_type` empty `hold` is ignored |
 | quote print | `GET /admin/quotes/{id}/print` | builder | |
 | customers | `GET /admin/customers` | scaffold | |
 | customers export | `GET /admin/exports/customers.csv` | aftercare | role `owner` only |
@@ -364,6 +364,8 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `hm-quotes-datecheck`, `hm-quotes-result` | the date check and one answer in it | the answer also takes `hm-quotes-result--yes` or `--no` |
 | `hm-quotes-cal`, `hm-quotes-cal-free`, `hm-quotes-cal-held`, `hm-quotes-cal-booked`, `hm-quotes-cal-closed` | the calendar and its day states | |
 | `hm-quotes-pricegrid` | the price grid | |
+| `hm-quotes-hold-banner` | the quote page note "Your date is held for you until ..." or "Date secured"; it only says that another request is waiting, never whose | |
+| page state `s=holdshort` | the quote page after a refused payment start | banner "Ask us to extend your hold before paying." |
 
 ### Mail
 

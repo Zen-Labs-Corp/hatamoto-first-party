@@ -322,7 +322,8 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return notFound()
 	}
 	var body struct {
-		Rev int `json:"rev"`
+		Rev  int       `json:"rev"`
+		Hold *sendHold `json:"hold"`
 	}
 	if msg := decodeBody(r, &body); msg != "" {
 		return failReply(http.StatusBadRequest, msg)
@@ -374,6 +375,7 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		version, validUntil = q.Latest.Version, q.Latest.ValidUntil
 	}
+	hold := holdOnSend(s, q, version, body.Hold)
 	until, _ := time.Parse(dateLayout, validUntil)
 	subject, text, htmlBody := quoteMail(q.Ref, q.CustomerName, origin, token, until, siteTitle())
 	if err := sendQuoteMail(q.CustomerEmail, subject, text, htmlBody); err != nil {
@@ -384,7 +386,11 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err := markMailed(id, version); err != nil {
 		logf("warn", "quote mailed flag not saved for version %d", version)
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "version": version, "ref": q.Ref})
+	reply := map[string]any{"ok": true, "version": version, "ref": q.Ref}
+	if hold != "" {
+		reply["hold"] = hold
+	}
+	return jsonReply(http.StatusOK, reply)
 }
 
 // freezeFor builds what freezing the draft of q writes: the resolved terms and

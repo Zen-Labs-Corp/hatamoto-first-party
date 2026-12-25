@@ -68,6 +68,9 @@ func quotePage(p sdk.PageContext) sdk.PageContext {
 	if err != nil {
 		return p
 	}
+	if err := attachHold(cq, s); err != nil {
+		return p
+	}
 	view := cq.Latest
 	if v, err := strconv.Atoi(p.Query["v"]); err == nil && v > 0 && v != cq.Latest.Version {
 		old, err := loadSentVersion(cq.ID, v)
@@ -232,7 +235,11 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	if state == "pay" && pageState == "cancel" {
 		title, text = "Payment was not completed", "Your quote is accepted once the deposit is paid. You can pay again below."
 	}
+	if pageState == "holdshort" && (state == "pay" || state == "nopay") {
+		title, text = "Your date hold is about to end", "Ask us to extend your hold before paying."
+	}
 	c["banner_title"], c["banner_text"] = title, text
+	holdContent(c, cq.Hold, at, zone)
 	return c
 }
 

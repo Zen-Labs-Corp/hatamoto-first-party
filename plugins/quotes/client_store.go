@@ -85,6 +85,8 @@ type clientQuote struct {
 	Latest        *quoteVersion  `json:"latest"`
 	Acceptance    *acceptanceRow `json:"acceptance"`
 	Payment       *paymentRow    `json:"payment"`
+	// Hold is the date hold of the request; attachHold fills it while dates are on.
+	Hold *holdView `json:"-"`
 }
 
 // loadClient finds the quote a link token belongs to. Nil means no such quote
