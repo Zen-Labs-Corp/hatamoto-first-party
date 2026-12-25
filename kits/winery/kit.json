@@ -734,5 +734,743 @@
         "no_ip": true
       }
     }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "[Your region]",
+            "headline": "[Your wines, beers or spirits, made here]",
+            "subheadline": "[One line about your place and what you make. Replace this text.]",
+            "primaryCta": "Book a tasting",
+            "ctaUrl": "/tastings",
+            "secondaryCta": "Shop",
+            "secondaryCtaUrl": "/shop"
+          }
+        },
+        {
+          "type": "experience_cards",
+          "props": {}
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "New releases",
+            "schema": "product",
+            "order": "newest",
+            "limit": 4,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "New releases are coming soon.",
+            "moreLabel": "Visit the shop",
+            "moreUrl": "/shop"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Join the club",
+            "body": "<p>[Our club brings a selection to your door or your cellar door on a schedule you choose. Replace this text.]</p><p><a href=\"/subscribe\">See the club</a></p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Plan your visit",
+            "body": "<h3>Getting here</h3><p>[Directions, parking and how to find the door. Replace this text.]</p><h3>House rules</h3><p>[Age, dogs, groups and walk-ins. Replace this text.]</p><p>Opening hours, address and map come from Settings, Business.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "contact",
+            "heading": "Ask us",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tastings",
+      "name": "Tastings and tours",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Tastings and tours at the estate",
+            "body": "<h3>What to expect</h3><p>[What a tasting or tour includes, how long it takes and what it costs. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "experience_cards",
+          "props": {}
+        },
+        {
+          "type": "booking_widget",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "reserve",
+      "name": "Book a tasting",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Book a tasting",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Your details",
+      "schema": "table-booking-page",
+      "parent": "reserve",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Booking confirmed",
+      "schema": "table-booking-page",
+      "parent": "reserve",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-reservation",
+      "name": "Manage booking",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Manage your booking",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pouring",
+      "name": "What's pouring",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "On the list today",
+            "body": "<p>[What is open to taste or pour today, and how we charge for it. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "menu_board",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "cart",
+      "name": "Cart",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your cart",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "checkout",
+      "name": "Checkout",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Checkout",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "order",
+      "name": "Order",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your order",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "orders",
+      "name": "Your orders",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your orders",
+            "body": "<p>Sign in with your email to see your orders and order again.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "unsubscribe",
+      "name": "Unsubscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Unsubscribe",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alert",
+      "name": "Back in stock",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Back in stock alerts",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Join the club",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Choose your club",
+            "body": "<p>[Pick a club, how often you want it and whether we deliver or you collect. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Enter your email and we send you a link to sign in.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Thank you for joining. Say what happens next. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "members_account",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your orders",
+            "body": "<p>Sign in to see your orders and order again.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "page_doc": {
+        "v": 2,
+        "nodes": [
+          {
+            "id": "h1",
+            "t": "heading",
+            "p": {
+              "text": "Events",
+              "level": 1
+            }
+          },
+          {
+            "id": "c1",
+            "t": "container",
+            "p": {
+              "tag": "section",
+              "v1": true
+            },
+            "c": [
+              {
+                "id": "s1",
+                "t": "component",
+                "p": {
+                  "type": "content",
+                  "content": {
+                    "body": "<p>[Release days, dinners, live music and open days. Replace this text.]</p>"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "cal",
+            "t": "event-calendar_calendar",
+            "p": {
+              "view": "list"
+            },
+            "c": [
+              {
+                "id": "l1",
+                "t": "loop",
+                "p": {
+                  "from": "source",
+                  "source": "ext.event-calendar.upcoming",
+                  "limit": 12
+                },
+                "c": [
+                  {
+                    "id": "a1",
+                    "t": "container",
+                    "p": {
+                      "tag": "article"
+                    },
+                    "c": [
+                      {
+                        "id": "t1",
+                        "t": "heading",
+                        "b": {
+                          "text": "loop.item.title"
+                        }
+                      },
+                      {
+                        "id": "w1",
+                        "t": "text",
+                        "b": {
+                          "text": "loop.item.attributes.when"
+                        }
+                      },
+                      {
+                        "id": "v1",
+                        "t": "text",
+                        "b": {
+                          "text": "loop.item.attributes.venue_name"
+                        }
+                      },
+                      {
+                        "id": "d1",
+                        "t": "button",
+                        "p": {
+                          "text": "Details"
+                        },
+                        "b": {
+                          "href": "loop.item.url"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "e1",
+                    "t": "loopempty",
+                    "c": [
+                      {
+                        "id": "x1",
+                        "t": "text",
+                        "p": {
+                          "text": "No upcoming events."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "blocks": []
+    },
+    {
+      "slug": "private-events",
+      "name": "Private events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Host your event with us",
+            "body": "<p>[Weddings, dinners and corporate days: the rooms, the capacity and how to ask. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "space_cards",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "enquire",
+      "name": "Enquire",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Ask about a date",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sent",
+      "name": "Enquiry sent",
+      "schema": "table-booking-page",
+      "parent": "enquire",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Enquiry sent",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-cards",
+      "name": "Gift cards",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Give a gift card",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thank you",
+      "schema": "table-booking-page",
+      "parent": "gift-cards",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Thank you",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "balance",
+      "name": "Gift card balance",
+      "schema": "table-booking-page",
+      "parent": "gift-cards",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Check a gift card",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-card",
+      "name": "Gift card",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your gift card",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Gift card",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "Our story",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How it began",
+            "body": "<p>[Who you are, where the grapes, grain or fruit come from and how you make it. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "trade",
+      "name": "Trade",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Stock our range",
+            "body": "<p>[Who you supply, minimum orders and how trade pricing works. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "trade",
+            "heading": "Trade enquiry",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "delivery-and-returns",
+      "name": "Delivery and returns",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Delivery and returns policy",
+            "body": "<h3>Where we deliver</h3><p>[The regions you are licensed to ship to. Replace this text.]</p><h3>Adult signature</h3><p>[An adult must sign for every delivery. Replace this text.]</p><h3>Breakages</h3><p>[What to do if something arrives damaged. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions we hear often",
+            "body": "<h3>How do I book a tasting?</h3><p>[Answer. Replace this text.]</p><h3>Do you ship to my area?</h3><p>[Answer. Replace this text.]</p><h3>How does the club work?</h3><p>[Answer. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of sale, club and bookings",
+            "body": "<p>[Terms of sale, club membership and bookings. Have a lawyer check this text before you publish. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we use your details",
+            "body": "<p>[What you collect, why, how long you keep it and how people can ask about it. Replace this text.]</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Tastings",
+          "url": "/tastings"
+        },
+        {
+          "label": "Shop",
+          "url": "/shop"
+        },
+        {
+          "label": "Club",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "Visit",
+          "url": "/visit"
+        },
+        {
+          "label": "Cart",
+          "url": "/cart"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Our story",
+          "url": "/about"
+        },
+        {
+          "label": "What's pouring",
+          "url": "/pouring"
+        },
+        {
+          "label": "Private events",
+          "url": "/private-events"
+        },
+        {
+          "label": "Gift cards",
+          "url": "/gift-cards"
+        },
+        {
+          "label": "Trade",
+          "url": "/trade"
+        },
+        {
+          "label": "Delivery and returns",
+          "url": "/delivery-and-returns"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Manage booking",
+          "url": "/my-reservation"
+        }
+      ]
+    }
   ]
 }
