@@ -1,0 +1,656 @@
+{
+  "name": "conference",
+  "title": "Conference",
+  "kit": 1,
+  "version": "0.1.0",
+  "sdk": "^0.36",
+  "description": "Agenda, speakers, call for proposals, tickets and sponsors for a conference or meetup.",
+  "plugins": [
+    {
+      "name": "agenda",
+      "range": "^0.1.0",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": ">=0.8.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": ">=0.8.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "downloads",
+      "range": ">=0.1.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": ">=0.1.1 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": ">=0.1.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": ">=0.1.0 <1.0.0",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kyouka-suigetsu",
+      "range": "^0.2",
+      "activate": true
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  },
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Agenda",
+          "url": "/agenda"
+        },
+        {
+          "label": "Speakers",
+          "url": "/speakers"
+        },
+        {
+          "label": "Venue",
+          "url": "/venue"
+        },
+        {
+          "label": "Sponsors",
+          "url": "/sponsors"
+        },
+        {
+          "label": "Call for proposals",
+          "url": "/call-for-proposals"
+        },
+        {
+          "label": "Tickets",
+          "url": "/tickets"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Meetups",
+          "url": "/meetups"
+        },
+        {
+          "label": "Become a sponsor",
+          "url": "/become-a-sponsor"
+        },
+        {
+          "label": "Code of conduct",
+          "url": "/code-of-conduct"
+        },
+        {
+          "label": "Accessibility",
+          "url": "/accessibility"
+        },
+        {
+          "label": "Financial aid",
+          "url": "/financial-aid"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        }
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "session",
+      "name": "Sessions",
+      "settings": {
+        "url_pattern": "/sessions/{slug}",
+        "archive_path": "/sessions",
+        "archive_title": "Sessions"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Session",
+        "description": "A talk, workshop, panel or break on the agenda.",
+        "x-schema-org-type": "Event",
+        "x-schema-org-site-org": [
+          "organizer"
+        ],
+        "x-hm-order": [
+          "abstract",
+          "kind",
+          "format",
+          "level",
+          "track",
+          "day",
+          "start",
+          "end",
+          "room",
+          "speakers",
+          "video_url",
+          "slides_url",
+          "source_uid"
+        ],
+        "properties": {
+          "abstract": {
+            "type": "string",
+            "title": "Abstract",
+            "x-hm-field": "richtext",
+            "x-hm-group": "Session",
+            "x-schema-org-property": "description"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "A break spans all rooms.",
+            "enum": [
+              "session",
+              "break"
+            ],
+            "default": "session",
+            "x-hm-group": "Session"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "description": "One of the formats in the agenda settings.",
+            "maxLength": 60,
+            "x-hm-group": "Session"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "maxLength": 60,
+            "x-hm-group": "Session"
+          },
+          "track": {
+            "type": "string",
+            "title": "Track",
+            "maxLength": 60,
+            "x-hm-group": "Session"
+          },
+          "day": {
+            "type": "string",
+            "title": "Day",
+            "format": "date",
+            "x-hm-group": "When and where"
+          },
+          "start": {
+            "type": "string",
+            "title": "Starts",
+            "description": "Local time, HH:MM.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "x-hm-group": "When and where"
+          },
+          "end": {
+            "type": "string",
+            "title": "Ends",
+            "description": "Local time, HH:MM.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "x-hm-group": "When and where"
+          },
+          "room": {
+            "type": "string",
+            "title": "Room",
+            "description": "One of the rooms in the agenda settings.",
+            "maxLength": 80,
+            "x-hm-group": "When and where"
+          },
+          "speakers": {
+            "type": "array",
+            "title": "Speakers",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "speaker",
+            "maxItems": 8,
+            "x-hm-group": "Speakers"
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video link",
+            "format": "uri",
+            "maxLength": 300,
+            "x-hm-group": "After the event"
+          },
+          "slides_url": {
+            "type": "string",
+            "title": "Slides link",
+            "format": "uri",
+            "maxLength": 300,
+            "x-hm-group": "After the event"
+          },
+          "source_uid": {
+            "type": "string",
+            "title": "Source ID",
+            "description": "Set by the agenda plugin when it creates this page. Leave it as it is.",
+            "maxLength": 80,
+            "x-hm-group": "Source"
+          }
+        }
+      }
+    },
+    {
+      "slug": "speaker",
+      "name": "Speakers",
+      "settings": {
+        "url_pattern": "/speakers/{slug}",
+        "archive_path": "/speakers",
+        "archive_title": "Speakers"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Speaker",
+        "description": "A person who gives one or more sessions. No email address is kept here.",
+        "x-schema-org-type": "Person",
+        "x-hm-order": [
+          "photo",
+          "role",
+          "company",
+          "bio",
+          "links",
+          "source_uid"
+        ],
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "maxLength": 120,
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "jobTitle"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company or organisation",
+            "maxLength": 120,
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Speaker"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio",
+            "maxLength": 2000,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "description"
+          },
+          "links": {
+            "type": "array",
+            "title": "Links",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 300
+            },
+            "maxItems": 6,
+            "x-hm-field": "lines",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "sameAs"
+          },
+          "source_uid": {
+            "type": "string",
+            "title": "Source ID",
+            "description": "Set by the agenda plugin when it creates this page. Leave it as it is.",
+            "maxLength": 80,
+            "x-hm-group": "Source"
+          }
+        }
+      }
+    },
+    {
+      "slug": "sponsor",
+      "name": "Sponsors",
+      "settings": {
+        "url_pattern": "/sponsors/{slug}",
+        "archive_path": "/sponsors",
+        "archive_title": "Sponsors"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Sponsor",
+        "description": "An organisation that supports the event.",
+        "x-schema-org-type": "Organization",
+        "x-hm-order": [
+          "tier",
+          "logo",
+          "url",
+          "blurb",
+          "order"
+        ],
+        "properties": {
+          "tier": {
+            "type": "string",
+            "title": "Tier",
+            "enum": [
+              "gold",
+              "silver",
+              "community"
+            ],
+            "default": "gold",
+            "x-hm-group": "Sponsor"
+          },
+          "logo": {
+            "type": "string",
+            "title": "Logo",
+            "x-hm-field": "image",
+            "x-hm-group": "Sponsor",
+            "x-schema-org-property": "logo"
+          },
+          "url": {
+            "type": "string",
+            "title": "Website",
+            "format": "uri",
+            "maxLength": 300,
+            "x-hm-group": "Sponsor",
+            "x-schema-org-property": "url"
+          },
+          "blurb": {
+            "type": "string",
+            "title": "Short text",
+            "maxLength": 400,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Sponsor",
+            "x-schema-org-property": "description"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order within the tier",
+            "minimum": 0,
+            "maximum": 999,
+            "default": 0,
+            "x-hm-group": "Sponsor"
+          }
+        }
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "[Dates] · [City]",
+            "headline": "[Conference name]: [one line on who it is for]",
+            "subheadline": "<p>[Two sentences: how many days, rooms and sessions, and who runs it.]</p>",
+            "primaryCta": "Get tickets",
+            "ctaUrl": "/tickets",
+            "secondaryCta": "See the agenda",
+            "secondaryCtaUrl": "/agenda"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "What to expect",
+            "body": "<p>Everything you need to plan your visit is a click away.</p><ul><li><a href=\"/agenda\">Agenda</a>: [one line on the days, rooms and tracks].</li><li><a href=\"/speakers\">Speakers</a>: [one line on who is speaking].</li><li><a href=\"/call-for-proposals\">Call for proposals</a>: [one line on the deadline and topics].</li><li><a href=\"/venue\">Venue</a>: [one line on where and how to get there].</li><li><a href=\"/sponsors\">Sponsors</a>: the companies that make it possible.</li><li><a href=\"/meetups\">Meetups</a>: [one line on what happens between conferences].</li></ul>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "agenda",
+      "name": "Agenda",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Pick a day, filter by track and star the sessions you want to see. Stars stay in this browser; your picks are on <a href=\"/my-agenda\">My agenda</a>.</p>"
+          }
+        },
+        {
+          "type": "agenda_grid",
+          "props": {
+            "mode": "all"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-agenda",
+      "name": "My agenda",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>The sessions you starred on the <a href=\"/agenda\">agenda</a>, with clashes marked. Download them as a calendar file to keep them on your phone.</p>"
+          }
+        },
+        {
+          "type": "agenda_grid",
+          "props": {
+            "mode": "mine"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tickets",
+      "name": "Tickets",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ticket types",
+            "body": "<ul><li>Early bird: [price] until [date]</li><li>Standard: [price]</li><li>Student: [price]</li><li>Workshop add-on: [price]</li></ul><p>Tickets are sold on the conference's event page: [add the link to your Calendar event here].</p><p>Need an invoice for your company? [With Stripe, choose company details at checkout. PayPal buyers get a confirmation mail.]</p><p>Cannot afford a ticket? Read about <a href=\"/financial-aid\">financial aid</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "venue",
+      "name": "Venue",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Getting there",
+            "body": "<p>[Venue name and address]</p><h3>Public transport</h3><p>[Lines, stops and walking time.]</p><h3>Car and bike</h3><p>[Parking and bike racks.]</p><h3>Access</h3><p>[One line on step-free access.] Read more on the <a href=\"/accessibility\">accessibility</a> page.</p><h3>Map</h3><p>[Map: add the Event calendar venue widget here.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "travel",
+      "name": "Travel and hotels",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Where to stay",
+            "body": "<p>[Hotel suggestions, or a discount code for a partner hotel.]</p><h3>From the airport or train station</h3><p>[How to get to the venue, how long it takes and what it costs.]</p><h3>Local tips</h3><p>[Places to eat, things to see.]</p><p>The conference itself is at the <a href=\"/venue\">venue</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "call-for-proposals",
+      "name": "Call for proposals",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What we are looking for",
+            "body": "<p>We are looking for talks on:</p><ul><li>[Topic]</li><li>[Topic]</li><li>[Topic]</li></ul><p>Formats and lengths:</p><ul><li>[Format]: [length]</li><li>[Format]: [length]</li></ul><p>First-time speakers are welcome.</p><p>Read the <a href=\"/speaker-guide\">speaker guide</a> before you send a proposal. After you send it you get an email with a link to edit it until the call closes.</p>"
+          }
+        },
+        {
+          "type": "cfp_status",
+          "props": {}
+        },
+        {
+          "type": "cfp_form",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "speaker-guide",
+      "name": "Speaker guide",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Before you apply",
+            "body": "<h3>What speakers get</h3><ul><li>[Free ticket]</li><li>[Travel support]</li></ul><h3>Key dates</h3><ul><li>Call closes: [date]</li><li>Replies by: [date]</li><li>Conference: [dates]</li></ul><h3>Recording and publishing</h3><p>We ask for your consent in the proposal form before we record or publish your talk.</p><h3>Slides and accessibility</h3><p>Use large text, add captions to videos and describe images. Read our <a href=\"/code-of-conduct\">code of conduct</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cfp-edit",
+      "name": "Edit your proposal",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "cfp_form",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "cfp-confirm",
+      "name": "Your talk",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "cfp_answer",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "become-a-sponsor",
+      "name": "Become a sponsor",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why sponsor",
+            "body": "<p>[Who attends: numbers, roles, countries.]</p><h3>Tiers</h3><ul><li>Gold: [what it includes], [price]</li><li>Silver: [what it includes], [price]</li><li>Community: [what it includes], [price]</li></ul><p>Download the prospectus: [add the link from Downloads].</p><p>Send us an enquiry: [add the sponsor enquiry form here once you have made it].</p><p>See <a href=\"/sponsors\">our sponsors</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "meetups",
+      "name": "Meetups",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Between conferences",
+            "body": "<p>[Monthly meetup nights: where and when.]</p><p>Upcoming nights are on the calendar: [add the Event calendar upcoming events widget here].</p><p>Want to speak at a meetup? See the <a href=\"/call-for-proposals\">call for proposals</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "code-of-conduct",
+      "name": "Code of conduct",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Have it checked against your own event and local law.]</p><h3>Who it covers</h3><p>Attendees, speakers, sponsors, volunteers, staff and our online spaces.</p><h3>Expected behaviour</h3><p>[Be kind, respectful and welcoming. Add your own expectations.]</p><h3>Unacceptable behaviour</h3><p>[Harassment, discrimination, threats, unwanted photography or recording, and unwelcome attention. Add your own list.]</p><h3>How to report</h3><ul><li>In person: [staff wearing a recognisable badge or colour]</li><li>By phone: [number]</li><li>By email: [address]</li><li>With the report form: [add the form here once made]</li></ul><p>Reports are private.</p><h3>What happens after a report</h3><p>[Who reads it, how fast you reply and who decides.]</p><h3>Consequences</h3><p>[Warning, removal from the event, ban from future events.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility",
+      "name": "Accessibility",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Check each line against your venue and your plans.]</p><h3>Venue access</h3><p>Step-free access: [yes or no]. Lifts: [details]. Accessible toilets: [details].</p><h3>Seating and quiet room</h3><p>[Details.]</p><h3>Captions and sign language</h3><p>[Details.]</p><h3>Assistance animals</h3><p>[Policy.]</p><h3>Dietary needs</h3><p>[How to tell us.]</p><h3>Contact</h3><p>Email [address] at least [number] days before the event and tell us what you need.</p><h3>This website</h3><p>[Describe how the agenda works with a keyboard and a screen reader.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "financial-aid",
+      "name": "Financial aid",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Check the budget and the rules that apply to you.]</p><h3>Who can apply</h3><p>[Who is eligible.]</p><h3>What it covers</h3><ul><li>[Free ticket]</li><li>[Travel]</li><li>[Hotel]</li></ul><h3>How to apply</h3><p>[Add the financial aid form here once made.] Apply by [date].</p><h3>How we decide</h3><p>[Describe the process.]</p><p>Applications are private and only seen by [the organisers who decide].</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions we hear often",
+            "body": "<h3>Can I get a refund or transfer my ticket?</h3><p>[Policy.]</p><h3>Is there a student or group price?</h3><p>[Answer.]</p><h3>Do I get an invoice?</h3><p>[With Stripe, yes: choose company details at checkout and you get an invoice PDF. PayPal buyers get a confirmation mail.]</p><h3>Will talks be recorded?</h3><p>[Answer.]</p><h3>Is food included?</h3><p>[Answer.]</p><h3>Where do I pick up my badge?</h3><p>[Answer.]</p><h3>Can I star sessions without an account?</h3><p>Yes. Stars stay in your browser.</p><h3>How do I contact you?</h3><p>[Email address.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Have it checked against your own event, processors and local law.]</p><h3>Tickets</h3><p>We collect your name, email, answers to ticket questions and, when you ask for an invoice, your company name, address and tax ID. Payments are handled by Stripe or PayPal; card details never reach this site.</p><h3>Call for proposals</h3><p>We collect your name, email, bio, links, talk details and consent choices, and keep them for the review. Declined and withdrawn proposals are deleted [6] months after the event. Accepted speakers get a public speaker page without their email address.</p><h3>My agenda</h3><p>Stars are kept only in your browser; the site stores nothing about them. A calendar file you download is built from the session list in its link.</p><h3>Forms and newsletter</h3><p>[What each form asks.] The newsletter is sent only with your consent, through [email provider].</p><h3>Access and deletion</h3><p>Contact [email] to see or delete your data. Retention and processors: [list].</p>"
+          }
+        }
+      ]
+    }
+  ]
+}
