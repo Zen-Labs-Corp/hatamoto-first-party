@@ -304,7 +304,7 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 		return rsvpOK(map[string]any{"tickets": paths})
 	}
 
-	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, event{ID: c.E.ID, Name: c.E.Name, URL: c.E.URL}, g.Email, q)
+	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, event{ID: c.E.ID, Name: c.E.Name, URL: c.E.URL}, orderIn{Name: g.Name, Email: g.Email}, q)
 	if err != nil {
 		_, _ = releaseHold(orderID, "cancelled")
 		return failReply(http.StatusServiceUnavailable, laterError)

@@ -337,7 +337,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return rsvpOK(map[string]any{"tickets": tickets})
 	}
 
-	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, env.E, g.Email, q)
+	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, env.E, orderIn{Name: g.Name, Email: g.Email, Company: company, CompanyAddress: address, TaxID: taxID}, q)
 	if err != nil {
 		_, _ = releaseHold(orderID, "cancelled")
 		return failReply(http.StatusServiceUnavailable, laterError)
@@ -501,10 +501,11 @@ func seatCart(eventID, currency, code string, types []ticketType, lines []cartLi
 // its reference and returns the page to send the buyer to. The page is
 // checked against the checkout hosts before it is returned. On an error the
 // caller releases the hold.
-func openPayment(s settings, key []byte, provider string, orderID int64, payCode, origin string, e event, email string, q quote) (string, error) {
+func openPayment(s settings, key []byte, provider string, orderID int64, payCode, origin string, e event, buyer orderIn, q quote) (string, error) {
 	tok := signCode(key, kindOrder, payCode)
 	in := payIn{
-		OrderID: orderID, PayCode: payCode, Email: email, Title: "Tickets: " + capRunes(plainText(eventTitle(e), false), titleRunes),
+		OrderID: orderID, PayCode: payCode, Email: buyer.Email, Company: buyer.Company, Address: buyer.CompanyAddress, TaxID: buyer.TaxID,
+		Invoice: s.InvoiceDetails, Title: "Tickets: " + capRunes(plainText(eventTitle(e), false), titleRunes),
 		Currency: q.Currency, Total: q.Total,
 		SuccessURL: origin + "/p/event-tickets/return/" + tok, CancelURL: origin + "/p/event-tickets/cancel/" + tok,
 	}

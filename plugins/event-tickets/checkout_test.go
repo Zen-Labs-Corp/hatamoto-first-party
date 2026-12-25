@@ -59,6 +59,7 @@ func newPayHost(t *testing.T) *payHost {
 		clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC),
 	}
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"200", `{"id":"cus_test_1"}`}
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions/cs_test_1/expire"] = [2]string{"200", `{}`}
 	h.answers["POST "+sandboxAPI+"/v1/oauth2/token"] = [2]string{"200", `{"access_token":"` + testPayPalToken + `","expires_in":32400}`}
 	h.answers["POST "+sandboxAPI+"/v2/checkout/orders"] = [2]string{"201", `{"id":"ORD1","links":[{"rel":"payer-action","href":"https://www.sandbox.paypal.com/checkoutnow?token=ORD1"}]}`}
@@ -892,5 +893,48 @@ func TestQuoteAcceptsCompanyDetails(t *testing.T) {
 	h := newPayHost(t)
 	if code, m := postQuote(t, h, companyFields); code != 200 {
 		t.Errorf("%d %v", code, m)
+	}
+}
+
+// The buyer's company reaches Stripe as a customer and an invoice request
+// only with the switch on; with it off the session is the 0.7.4 one.
+func TestCheckoutStripeCustomerAndInvoiceFollowTheSwitch(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	if code, m := h.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.fetches) != 2 || h.fetches[0].url != "https://api.stripe.com/v1/customers" {
+		t.Fatalf("fetches %+v", h.fetches)
+	}
+	form, _ := url.ParseQuery(h.fetches[1].body)
+	if form.Get("customer") != "cus_test_1" || form.Get("invoice_creation[enabled]") != "true" || form.Get("customer_email") != "" ||
+		form.Get("invoice_creation[invoice_data][custom_fields][0][value]") != "SE556000000001" {
+		t.Errorf("session form %v", form)
+	}
+
+	off := newPayHost(t)
+	if code, m := off.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(off.fetches) != 1 {
+		t.Fatalf("fetches %+v", off.fetches)
+	}
+	form, _ = url.ParseQuery(off.fetches[0].body)
+	if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" || strings.Contains(off.fetches[0].body, "invoice_creation") {
+		t.Errorf("session form with the switch off %v", form)
+	}
+}
+
+// A customer the provider refuses releases the hold and answers busy.
+func TestCheckoutReleasesTheHoldWhenTheCustomerIsRefused(t *testing.T) {
+	h := newPayHost(t)
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"400", `{}`}
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	if code, _ := h.checkout(t, companyFields); code != 503 {
+		t.Errorf("%d", code)
+	}
+	if len(h.with("WITH o AS (UPDATE orders SET status = $2")) != 1 {
+		t.Error("the hold was not released")
 	}
 }
