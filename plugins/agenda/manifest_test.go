@@ -104,6 +104,15 @@ func TestManifestShape(t *testing.T) {
 	}
 }
 
+// The host passes If-None-Match to the routes only when the manifest names it;
+// without it agenda.ics can never answer 304.
+func TestManifestRequestHeaders(t *testing.T) {
+	m, _ := loadManifest(t)
+	if want := []string{"If-None-Match"}; !reflect.DeepEqual(m.RequestHeaders, want) {
+		t.Errorf("request_headers = %v, want %v", m.RequestHeaders, want)
+	}
+}
+
 func TestManifestSettingsDescribed(t *testing.T) {
 	_, raw := loadManifest(t)
 	var doc struct {

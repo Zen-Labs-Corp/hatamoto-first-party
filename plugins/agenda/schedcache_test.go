@@ -19,6 +19,7 @@ func isVersionQuery(args any) bool {
 // cacheHost fakes the version and the schedule query and counts both.
 type cacheHost struct {
 	version  string // JSON object answered to the version query
+	settings string // JSON answered to settings.get; empty means two rooms
 	verErr   error
 	dataErr  error
 	rows     []publicRow
@@ -33,6 +34,9 @@ func (h *cacheHost) install(t *testing.T) {
 	callHost = func(fn string, args, out any) error {
 		switch fn {
 		case "settings.get":
+			if h.settings != "" {
+				return json.Unmarshal([]byte(h.settings), out)
+			}
 			return json.Unmarshal([]byte(`{"rooms":["Main","Studio"]}`), out)
 		case "db.query":
 			if isVersionQuery(args) {

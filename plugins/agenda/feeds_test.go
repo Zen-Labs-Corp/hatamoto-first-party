@@ -5,13 +5,15 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 const feedRows = `[{"entry_id":"` + testID + `","slug":"talk","title":"Talk","url":"/s/talk","day":"2026-06-04","start_min":630,"end_min":660,"room":"Main","kind":"session","updated_at":"2026-05-01T10:00:00Z"}]`
 
 func TestAgendaICS(t *testing.T) {
 	n := funcHost(t, feedRows, nil)
-	res := serveAgendaICS()
+	res := serveAgendaICS(sdk.HTTPRequest{})
 	if res.Status != 200 || *n != 1 {
 		t.Fatalf("status %d, queries %d", res.Status, *n)
 	}
@@ -58,7 +60,7 @@ func TestSessionICSNotFound(t *testing.T) {
 
 func TestFeedsDBErrorIs503(t *testing.T) {
 	funcHost(t, "", errors.New("secret host text"))
-	a, b := serveAgendaICS(), serveSessionICS("talk.ics")
+	a, b := serveAgendaICS(sdk.HTTPRequest{}), serveSessionICS("talk.ics")
 	for _, res := range []struct {
 		s    int
 		body string
@@ -82,7 +84,7 @@ func TestFeedsOneQuery(t *testing.T) {
 		}
 		return json.Unmarshal([]byte(`{}`), out)
 	}
-	serveAgendaICS()
+	serveAgendaICS(sdk.HTTPRequest{})
 	serveSessionICS("talk.ics")
 	if queries != 2 {
 		t.Errorf("queries = %d, want 2", queries)
@@ -104,5 +106,88 @@ func TestSessionICSSameLocaleAsAgendaICS(t *testing.T) {
 	res := serveSessionICS("keynote.ics")
 	if res.Status != 200 || !strings.Contains(res.Body, "UID:"+fr+"@") || strings.Contains(res.Body, en) {
 		t.Errorf("status %d body %s", res.Status, res.Body)
+	}
+}
+
+// icsHost installs the version-aware fake and clears the feed memo.
+func icsHost(t *testing.T) *cacheHost {
+	t.Helper()
+	h := newCacheHost(t)
+	icsMemo.key, icsMemo.body = "", ""
+	t.Cleanup(func() { icsMemo.key, icsMemo.body = "", "" })
+	return h
+}
+
+func icsRequest(name, value string) sdk.HTTPRequest {
+	return sdk.HTTPRequest{Headers: map[string]string{name: value}}
+}
+
+func TestAgendaICSETag(t *testing.T) {
+	h := icsHost(t)
+	first := serveAgendaICS(sdk.HTTPRequest{})
+	tag := first.Headers["ETag"]
+	if first.Status != 200 || tag == "" || tag[0] != '"' {
+		t.Fatalf("status %d, ETag %q", first.Status, tag)
+	}
+	if again := serveAgendaICS(sdk.HTTPRequest{}); again.Headers["ETag"] != tag || again.Body != first.Body {
+		t.Errorf("same data, different answer: %q", again.Headers["ETag"])
+	}
+	h.settings = `{"rooms":["Main"],"time_zone":"Europe/Paris"}`
+	if other := serveAgendaICS(sdk.HTTPRequest{}); other.Headers["ETag"] == tag {
+		t.Errorf("another time zone kept the ETag %q", tag)
+	}
+	h.settings = ""
+	h.version = `{"sc":3,"sm":"x","pc":1,"pm":"y"}`
+	if other := serveAgendaICS(sdk.HTTPRequest{}); other.Headers["ETag"] == tag {
+		t.Errorf("another data version kept the ETag %q", tag)
+	}
+}
+
+func TestAgendaICSNotModified(t *testing.T) {
+	h := icsHost(t)
+	tag := serveAgendaICS(sdk.HTTPRequest{}).Headers["ETag"]
+	resetScheduleCache()
+	h.schedule = 0
+	for name, header := range map[string]string{
+		"exact": tag, "weak": "W/" + tag, "list": `"x", ` + tag, "star": "*",
+	} {
+		res := serveAgendaICS(icsRequest("if-none-match", header))
+		if res.Status != 304 || res.Body != "" || res.Headers["ETag"] != tag || res.Headers["Cache-Control"] != "public, max-age=300" {
+			t.Errorf("%s: status %d body %q headers %v", name, res.Status, res.Body, res.Headers)
+		}
+		if _, has := res.Headers["Content-Disposition"]; has {
+			t.Errorf("%s: a 304 carries a file name", name)
+		}
+	}
+	if h.schedule != 0 {
+		t.Errorf("a 304 ran %d schedule queries", h.schedule)
+	}
+	if res := serveAgendaICS(icsRequest("If-None-Match", `"stale"`)); res.Status != 200 || res.Body == "" {
+		t.Errorf("a stale tag answered %d", res.Status)
+	}
+}
+
+func TestAgendaICSMemo(t *testing.T) {
+	h := icsHost(t)
+	serveAgendaICS(sdk.HTTPRequest{})
+	resetScheduleCache() // even a cold row cache must not rebuild the body
+	h.schedule = 0
+	if res := serveAgendaICS(sdk.HTTPRequest{}); res.Status != 200 || !strings.Contains(res.Body, "BEGIN:VCALENDAR") {
+		t.Fatalf("status %d", res.Status)
+	}
+	if icsMemo.key == "" {
+		t.Error("the body was not kept")
+	}
+}
+
+func TestAgendaICSVersionErrorServesUntagged(t *testing.T) {
+	h := icsHost(t)
+	h.verErr = errors.New("boom")
+	res := serveAgendaICS(icsRequest("If-None-Match", "*"))
+	if res.Status != 200 || res.Body == "" {
+		t.Fatalf("status %d", res.Status)
+	}
+	if _, has := res.Headers["ETag"]; has {
+		t.Errorf("tagged without a version: %v", res.Headers)
 	}
 }
