@@ -2,7 +2,7 @@
 
 Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.
 
-Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Visitors star sessions in their browser and open their own agenda with clashes marked, and download it as a calendar file.
+Version 0.1.1 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Visitors star sessions in their browser and open their own agenda with clashes marked, and download it as a calendar file.
 
 The content types are named by settings (`session_type` and `speaker_type`). All times are local to the `time_zone` setting.
 
@@ -115,8 +115,8 @@ Nothing else: no `builder.island`, no `http.fetch`, no `forms.read`, no `entitie
 
 All of it lives in the plugin's own database schema:
 
-- `idx_sessions`: one row per session page (title, day, times, room, track, format, speakers). Derived and rebuilt hourly. No personal data.
-- `idx_speakers`: one row per speaker page. Derived and rebuilt hourly.
+- `idx_sessions`: one row per session page (title, day, times, room, track, format, speakers). Derived; updated when a page is saved or a change set is published, and checked hourly. No personal data.
+- `idx_speakers`: one row per speaker page. Derived; updated when a page is saved or a change set is published, and checked hourly.
 - `speakers_map`: one row per speaker email (lower-cased), with name, role, company, bio and links, and the date of the last talk.
 - `proposals`: talks sent in through the call for proposals, with a slot number that enforces the limit per email.
 - `scores`: reviewers' scores of a proposal.

@@ -124,3 +124,21 @@ func TestUIHasNoVerticalWords(t *testing.T) {
 		}
 	}
 }
+
+// The admin page is sandboxed without allow-forms: a form never submits, so
+// every action is a type=button with a click listener.
+func TestUIHasNoFormSubmit(t *testing.T) {
+	html, js := readUI(t, "index.html"), readUI(t, "app.js")
+	if strings.Contains(html, "<form") || strings.Contains(html, `type="submit"`) {
+		t.Error("ui/index.html has a form or a submit button")
+	}
+	if !regexp.MustCompile(`<button id="r-save" type="button">`).MatchString(html) {
+		t.Error("#r-save is not a type=button")
+	}
+	if strings.Contains(js, `"submit"`) || strings.Contains(js, "requestSubmit") {
+		t.Error("ui/app.js listens to a form submit")
+	}
+	if !strings.Contains(js, `$("#r-save").addEventListener("click", saveReview)`) {
+		t.Error("Save and next is not bound to its click")
+	}
+}

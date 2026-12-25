@@ -169,13 +169,30 @@ func TestCFPPostSilentRefusals(t *testing.T) {
 		{"honeypot", func() string { return postBody(map[string]string{"website": "x"}, tokenIssuedAgo(time.Minute)) }, "sent"},
 		{"forged token", func() string { return postBody(nil, "1.deadbeef") }, "sent"},
 		{"no token", func() string { return postBody(nil, "") }, "sent"},
-		{"too young", func() string { return postBody(nil, tokenIssuedAgo(2*time.Second)) }, "sent"},
+		{"too young", func() string { return postBody(nil, tokenIssuedAgo(2*time.Second)) }, "early"},
 		{"stale", func() string { return postBody(nil, tokenIssuedAgo(25*time.Hour)) }, "expired"},
 	} {
 		h := newRouteHost(t)
 		wantLocation(t, answer(t, post("/cfp", c.body(), nil)), "/call-for-proposals?cfp="+c.loc)
 		if len(h.writes) != 0 {
 			t.Errorf("%s: writes = %v", c.name, h.writes)
+		}
+	}
+}
+
+// A signed token younger than the minimum age answers "early" on every public
+// post, stores nothing and is not spent.
+func TestCFPEarlyPostAnswersEarly(t *testing.T) {
+	inCall(t)
+	young := tokenIssuedAgo(2 * time.Second)
+	for _, c := range []struct{ pattern, body, loc string }{
+		{"/cfp/edit", editBody(map[string]string{"ft": young}), "/cfp-edit?cfp=early&token=" + routeToken},
+		{"/cfp/withdraw", editBody(map[string]string{"ft": young}), "/cfp-edit?cfp=early&token=" + routeToken},
+	} {
+		h := newRouteHost(t)
+		wantLocation(t, answer(t, post(c.pattern, c.body, nil)), c.loc)
+		if len(h.writes)+len(h.tokenOps) != 0 {
+			t.Errorf("%s: writes %v, token %v", c.pattern, h.writes, h.tokenOps)
 		}
 	}
 }

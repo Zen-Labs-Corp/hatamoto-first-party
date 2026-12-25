@@ -93,13 +93,21 @@ func TestAnswerHoneypotStoresNothing(t *testing.T) {
 	for name, body := range map[string]string{
 		"honeypot": answerBody(map[string]string{"website": "x"}),
 		"forged":   answerBody(map[string]string{"ft": "1.deadbeef"}),
-		"young":    answerBody(map[string]string{"ft": tokenIssuedAgo(time.Second)}),
 	} {
 		h := newRouteHost(t)
 		wantLocation(t, answer(t, post("/cfp/answer", body, nil)), "/cfp-confirm?token="+routeToken)
 		if len(h.writes) != 0 || len(h.tokenOps) != 0 {
 			t.Errorf("%s: writes %v, token ops %v", name, h.writes, h.tokenOps)
 		}
+	}
+}
+
+func TestAnswerEarlyAnswersEarly(t *testing.T) {
+	inCall(t)
+	h := newRouteHost(t)
+	wantLocation(t, answer(t, post("/cfp/answer", answerBody(map[string]string{"ft": tokenIssuedAgo(time.Second)}), nil)), "/cfp-confirm?cfp=early&token="+routeToken)
+	if len(h.writes) != 0 || len(h.tokenOps) != 0 {
+		t.Errorf("writes %v, token ops %v", h.writes, h.tokenOps)
 	}
 }
 

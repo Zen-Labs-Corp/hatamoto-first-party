@@ -36,7 +36,7 @@ func TestManifestHooksHaveExports(t *testing.T) {
 	}
 	has := func(name string) bool { return strings.Contains(string(src), "//go:wasmexport "+name+"\n") }
 
-	want := []string{"on_entity_updated", "on_entity_published", "on_entity_deleted"}
+	want := []string{"on_entity_updated", "on_entity_published", "on_entity_deleted", "on_import_completed"}
 	for _, c := range m.Cron {
 		want = append(want, "on_cron_"+c.Name)
 	}

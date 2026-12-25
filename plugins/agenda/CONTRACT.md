@@ -141,7 +141,7 @@ not a run on a site. So the run is used twice, about 15 talks per click:
 
 1. Step `speakers` stages speaker drafts for speakers with no entry yet.
 2. The owner publishes them.
-3. The next `GET /admin/drafts` lists the published speakers and records `speakers_map.entry_id` (a changeset publish fires `import.completed`, not `entity.published`). Speakers are staged `published`, sessions `draft`; `proposals.session_entry_id` is recorded the same way.
+3. The next `GET /admin/drafts` lists the published speakers and records `speakers_map.entry_id` (a changeset publish fires `import.completed`, not `entity.published`; the plugin also reindexes on `import.completed` when the source is `changeset`, including a change set that only deletes; other import sources are left to the hourly job, and `GET /admin/drafts` still links). Speakers are staged `published`, sessions `draft`; `proposals.session_entry_id` is recorded the same way.
 4. Step `sessions` stages session drafts with `speakers` set to published speaker entry ids
    (packed by `GET /admin/drafts`). A session whose speaker has no entry yet is held back and listed.
 

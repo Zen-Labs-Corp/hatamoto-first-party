@@ -17,10 +17,24 @@ func init() {
 	guest.OnAction(sdk.EntityUpdated, onEntity)
 	guest.OnAction(sdk.EntityPublished, onEntity)
 	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
+	guest.OnAction(sdk.ImportCompleted, onImport)
 	guest.OnCron("index", func(sdk.CronEvent) error {
 		_ = reconcileOnce(loadSettings(), clock().Add(reconcileBudget))
 		return nil
 	})
+}
+
+// onImport reindexes after a published change set, which fires no
+// entity.published per entry and whose event carries no ids, so it runs the
+// bounded reconcile of the hourly job. A change set that only deletes
+// reconciles too. Other import sources arrive in many batches and are left to
+// the hourly job. It never returns an error.
+func onImport(ev sdk.ImportEvent) error {
+	if ev.Source != "changeset" {
+		return nil
+	}
+	_ = reconcileOnce(loadSettings(), clock().Add(reconcileBudget))
+	return nil
 }
 
 func tableOf(kind string) string {

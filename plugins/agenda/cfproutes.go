@@ -22,12 +22,13 @@ type cfpPost struct {
 }
 
 // guardPost runs the checks every public post shares, in this order: settings
-// readable, form parsed, honeypot, signed and fresh form token that is not yet
-// used up, call open (only with needOpen: an answer to an acceptance comes
+// readable, form parsed, honeypot, signed and old and fresh enough form token
+// that is not yet used up, call open (only with needOpen: an answer to an acceptance comes
 // after the call closed, and goes back to the answer page). It answers with a
 // non-nil response when the post stops here. Honeypot hits and forged tokens
 // get the same "sent" answer as a real post (a plain redirect for an answer)
-// and store nothing; a used up token gets "expired". The token is spent later
+// and store nothing; a signed token younger than the minimum age gets "early"
+// and a used up one "expired". The token is spent later
 // by spend, once the post is valid. All of it fails closed.
 func guardPost(r sdk.HTTPRequest, withToken, needOpen bool) (*cfpPost, *sdk.HTTPResponse) {
 	stop := func(res sdk.HTTPResponse) (*cfpPost, *sdk.HTTPResponse) { return nil, &res }
@@ -61,8 +62,11 @@ func guardPost(r sdk.HTTPRequest, withToken, needOpen bool) (*cfpPost, *sdk.HTTP
 	}
 	signed, age := formTokenCheck(key, v.Get("ft"))
 	switch {
-	case !signed || age < formTokenMinAge:
+	case !signed:
 		return silent()
+	case age < formTokenMinAge:
+		// a person who sends fast (autofill, paste) is told to resend
+		return stop(back(p.page, "early", p.q))
 	case age > formTokenMaxAge:
 		return stop(back(p.page, "expired", p.q))
 	}

@@ -29,6 +29,7 @@ var cfpMessages = map[string]struct {
 	"confirmed": {"Thank you. You are on the agenda; we will send the day and room once it is set.", false},
 	"declined":  {"Thank you for telling us. Your talk is withdrawn.", false},
 	"answered":  {"This talk already has an answer.", true},
+	"early":     {"This was sent too quickly after the page opened, so nothing was saved. Go back, wait a few seconds and send it again.", true},
 	"expired":   {"This form or link has expired. Please open the page again.", true},
 	"error":     {"Something went wrong on our side. Please try again in a few minutes.", true},
 }
@@ -131,6 +132,17 @@ func fillCFP(p sdk.PageContext) sdk.PageContext {
 	for k, v := range msg {
 		status[k] = v
 	}
+	hasStatus := false
+	for _, b := range p.Blocks {
+		if b.Type == typeCFPStatus {
+			hasStatus = true
+			break
+		}
+	}
+	formMsg := msg
+	if hasStatus {
+		formMsg = map[string]any{} // the status block says it; the form would repeat it
+	}
 	var form map[string]any
 	var formBuilt bool
 	blocks := append([]sdk.Block(nil), p.Blocks...)
@@ -140,7 +152,7 @@ func fillCFP(p sdk.PageContext) sdk.PageContext {
 			blocks[i].Content = status
 		case typeCFPForm:
 			if !formBuilt {
-				form, formBuilt = buildCFPForm(p, s, phase, msg), true
+				form, formBuilt = buildCFPForm(p, s, phase, formMsg), true
 			}
 			if form != nil {
 				blocks[i].Content = form

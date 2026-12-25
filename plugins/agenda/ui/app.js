@@ -133,7 +133,7 @@ async function load() {
 
 // Decisions and the two steps are the owner's; the server refuses anyone else.
 const RUN = "create_session_pages";
-let decisionArmed = "", drafts = null;
+let decisionArmed = "", decisionConfirmed = "", drafts = null;
 
 async function loadDrafts() {
   try {
@@ -312,6 +312,7 @@ async function openProposal(id) {
   cur = d;
   revealArmed = false;
   decisionArmed = "";
+  decisionConfirmed = "";
   renderDecision(d);
   $("#p-detail").hidden = false;
   $("#d-title").textContent = d.title;
@@ -361,21 +362,34 @@ function renderDecision(d) {
   show("#dec-msg", "");
 }
 
+const LABELS = { accepted: "Accept", waitlisted: "Waitlist", declined: "Decline" };
+
 async function decide(outcome) {
   if (!cur) return;
+  if (decisionArmed !== outcome) {
+    decisionArmed = outcome;
+    const sent = cur.decision && cur.decision.mail_sent;
+    show("#dec-msg", sent
+      ? `The speaker already has a mail. Press ${LABELS[outcome]} again to send the new decision.`
+      : `This mails the speaker. Press ${LABELS[outcome]} again to send it.`);
+    return;
+  }
   let r;
   try {
-    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: decisionArmed === outcome });
+    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: decisionConfirmed === outcome || !!(cur.decision && cur.decision.mail_sent) });
   } catch (err) {
+    decisionArmed = "";
+    decisionConfirmed = "";
     show("#dec-msg", err.message);
     return;
   }
   if (r.needs_confirm) {
-    decisionArmed = outcome;
-    show("#dec-msg", "The speaker already has a mail. Press again to send the new decision.");
+    decisionConfirmed = outcome;
+    show("#dec-msg", `The speaker already has a mail. Press ${LABELS[outcome]} again to send the new decision.`);
     return;
   }
   decisionArmed = "";
+  decisionConfirmed = "";
   await openProposal(cur.id);
   if (r.no_origin) show("#dec-msg", "Set Site address in Settings so the speaker's mail can carry a link.");
   await loadProposals();
@@ -387,8 +401,7 @@ function reviewState(msg, ok) {
   $("#r-state").classList.toggle("ok", !!ok);
 }
 
-async function saveReview(ev) {
-  ev.preventDefault();
+async function saveReview() {
   if (!cur) return;
   const scores = {};
   cur.criteria.forEach((name, i) => {
@@ -400,18 +413,21 @@ async function saveReview(ev) {
     return;
   }
   const body = $("#r-comment").value.trim();
+  const save = $("#r-save");
+  save.disabled = true;
   try {
     await api("POST", "/admin/score", null, { proposal_id: cur.id, scores });
     if (body) await api("POST", "/admin/comment", null, { proposal_id: cur.id, body });
+    const order = (plist.proposals || []).map((p) => p.id);
+    const next = order[order.indexOf(cur.id) + 1];
+    await loadProposals();
+    if (next) await openProposal(next);
+    else reviewState("Saved. That was the last proposal in this list.", true);
   } catch (err) {
     reviewState(err.message);
-    return;
+  } finally {
+    save.disabled = false;
   }
-  const order = (plist.proposals || []).map((p) => p.id);
-  const next = order[order.indexOf(cur.id) + 1];
-  await loadProposals();
-  if (next) await openProposal(next);
-  else reviewState("Saved. That was the last proposal in this list.", true);
 }
 
 async function reveal() {
@@ -448,7 +464,7 @@ for (const [sel, key] of [["#f-track", "track"], ["#f-format", "format"], ["#f-s
 }
 $("#tab-agenda").addEventListener("click", () => switchTab("agenda"));
 $("#tab-proposals").addEventListener("click", () => switchTab("proposals"));
-$("#review").addEventListener("submit", saveReview);
+$("#r-save").addEventListener("click", saveReview);
 $("#reveal").addEventListener("click", reveal);
 for (const o of OUTCOMES) $("#dec-" + o).addEventListener("click", () => decide(o));
 for (const step of ["speakers", "sessions"]) {

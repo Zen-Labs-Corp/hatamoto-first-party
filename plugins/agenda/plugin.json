@@ -1,6 +1,6 @@
 {
   "name": "agenda",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.36",
   "description": "Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.",
   "permissions": [
@@ -38,6 +38,7 @@
       "entity.published": 5000,
       "entity.updated": 5000,
       "entity.deleted": 5000,
+      "import.completed": 10000,
       "on_cron_index": 10000,
       "on_cron_mail": 10000,
       "on_cron_tidy": 10000,
