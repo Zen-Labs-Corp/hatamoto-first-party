@@ -9,6 +9,7 @@ const (
 	pathDetails     = "/book/details"
 	pathConfirmed   = "/book/confirmed"
 	pathManage      = "/my-booking"
+	pathStay        = "/my-stay"
 	pathCheckIn     = "/check-in"
 	pathCheckInDone = "/check-in/done"
 
@@ -60,11 +61,13 @@ const (
 	routeWebhook    = "/stripe/webhook"
 
 	// Cron, section and funcs (contract sections 10 and 12).
-	cronMail       = "mail"
-	cronMaintain   = "maintain"
-	sectionSearch  = "booking_search"
-	funcFromPrice  = "from_price"
-	funcSearchDate = "search_date" // flow addition, CONTRACT.md section 19
+	cronMail          = "mail"
+	cronMaintain      = "maintain"
+	sectionSearch     = "booking_search"
+	sectionStayAccess = "stay_access"
+	sectionStayGuide  = "stay_guide"
+	funcFromPrice     = "from_price"
+	funcSearchDate    = "search_date" // flow addition, CONTRACT.md section 19
 
 	// Token kinds; check-in adds its own (checkin_names.go).
 	kindBooking = "booking"

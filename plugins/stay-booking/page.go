@@ -11,7 +11,7 @@ func init() { guest.OnFilter(sdk.RenderPage, pageFilter) }
 
 const mainBlockID = "stay-booking-main"
 
-// pageFilter fills the four booking pages and the two check-in pages (the
+// pageFilter fills the four booking pages, the stay page and the two check-in pages (the
 // latter work without Stripe keys). Every other path returns at once, before
 // any host call: the hook runs on every public page view of the site. It never
 // fails a render: a host error or a panic leaves the page as it was.
@@ -70,6 +70,8 @@ func stepPage(path string) func(sdk.PageContext, flowSettings) sdk.PageContext {
 		return pageConfirmed
 	case pathManage:
 		return pageManage
+	case pathStay:
+		return pageStay
 	}
 	return nil
 }

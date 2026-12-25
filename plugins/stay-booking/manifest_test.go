@@ -411,11 +411,11 @@ func TestContractCopy(t *testing.T) {
 	}
 }
 
-// TestManifestPagePaths pins the contract's six page paths (section 5) and
+// TestManifestPagePaths pins the contract's seven page paths (section 5) and
 // nine page_query keys (section 6), and the render.page timeout.
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
-	paths := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}
+	paths := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/my-stay", "/check-in", "/check-in/done"}
 	if !slices.Equal(slices.Sorted(slices.Values(m.PagePaths)), slices.Sorted(slices.Values(paths))) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
@@ -444,7 +444,7 @@ func TestFlowManifest(t *testing.T) {
 	if !slices.Contains(m.AllowedHosts, "api.stripe.com") || !slices.Contains(m.RequestHeaders, "stripe-signature") {
 		t.Errorf("allowed_hosts %v request_headers %v", m.AllowedHosts, m.RequestHeaders)
 	}
-	if want := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}; !slices.Equal(m.PagePaths, want) {
+	if want := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/my-stay", "/check-in", "/check-in/done"}; !slices.Equal(m.PagePaths, want) {
 		t.Errorf("page_paths = %v, want %v", m.PagePaths, want)
 	}
 	want := []string{"checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"}

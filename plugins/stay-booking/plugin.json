@@ -57,7 +57,7 @@
     { "method": "POST", "path": "/checkin/sign", "public": true },
     { "method": "GET", "path": "/qr/{token}", "public": true }
   ],
-  "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
+  "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/my-stay", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
   "funcs": ["search_date", "from_price"],
   "limits": {

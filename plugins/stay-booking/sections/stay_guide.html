@@ -1,0 +1,6 @@
+{{define "section-stay_guide"}}{{$c := .Content}}{{if $c.parts}}<section class="sb sb-stay sb-stay--guide" style="max-width:720px;margin:0 auto">
+<h2>House guide</h2>
+<dl>{{range $c.parts}}{{with .title}}<dt>{{.}}</dt>
+{{end}}<dd>{{range .lines}}<p>{{.}}</p>{{end}}</dd>
+{{end}}</dl>
+</section>{{end}}{{end}}

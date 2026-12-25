@@ -1,0 +1,17 @@
+{{define "section-stay_access"}}{{$c := .Content}}{{if $c.home}}<section class="sb sb-stay" style="max-width:720px;margin:0 auto">
+<h2>Your stay</h2>
+<p>{{$c.home}}<br>{{$c.arrival}}</p>
+{{with $c.address}}<h3>Getting here</h3>
+<p>{{.}}</p>
+{{end}}{{with $c.arrival_window}}<p>Arrival: {{.}}</p>
+{{end}}{{with $c.directions}}<p>{{.}}</p>
+{{end}}{{with $c.access_code}}<h3>Door code</h3>
+<p class="sb-stay__code"><strong>{{.}}</strong></p>
+{{end}}{{with $c.wifi_name}}<h3>Wifi</h3>
+<p>Network: {{.}}{{with $c.wifi_password}}<br>Password: {{.}}{{end}}</p>
+{{else}}{{with $c.wifi_password}}<h3>Wifi</h3>
+<p>Password: {{.}}</p>
+{{end}}{{end}}{{with $c.window_note}}<p>{{.}}</p>
+{{end}}{{with $c.locked_note}}<p>{{.}}</p>
+{{end}}{{with $c.ended_note}}<p>{{.}}</p>
+{{end}}</section>{{end}}{{end}}
