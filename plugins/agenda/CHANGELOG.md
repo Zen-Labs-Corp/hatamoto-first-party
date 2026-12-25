@@ -22,7 +22,7 @@ First version: the index, the admin overview, the call for proposals, review and
 - A single-use answer link on `/cfp-confirm`: an accepted speaker confirms or withdraws.
 - Reminders at 7 and 2 days left, and an optional notice to `notify_email` when a speaker answers.
 - The `create_session_pages` run: step 1 stages speaker pages, step 2 stages session drafts linked to them, packed by the Agenda tab.
-- Star buttons on the agenda and on session pages; stars stay in the visitor's browser, with no account and no cookie.
+- Star buttons on the agenda and on session pages; stars stay in the visitor's browser, with no account and no cookie; the calendar link sends the starred session ids to the site.
 - The star count for the theme header, through an element with `data-agenda-count`.
 - `/my-agenda`: only the starred sessions, with clashes marked.
 - `/p/agenda/mine.ics?ids=...`: a calendar file of the starred sessions, up to 60 ids, not cached.

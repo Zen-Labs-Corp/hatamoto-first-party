@@ -36,11 +36,11 @@ Add a page at `/agenda` that holds the `agenda_grid` section.
 
 Add a page at `/my-agenda` that holds the `agenda_grid` section.
 
-- Visitors star sessions with the star button on the agenda and on session pages. Stars are kept in the visitor's browser only: no account, no cookie, nothing is sent to the site.
+- Visitors star sessions with the star button on the agenda and on session pages. Stars are kept in the visitor's browser: no account, no cookie, and the page itself sends nothing. The calendar link is the one exception: it puts the starred session ids in the address, so the site (and any proxy or log in front of it) sees them.
 - `/my-agenda` shows only the starred sessions, by day, and marks sessions that overlap in time with "Clashes with a starred talk at HH:MM". Back-to-back sessions are not a clash.
 - Put an element with the attribute `data-agenda-count` in the theme header; the script fills it with the number of stars.
-- `/p/agenda/mine.ics?ids=a,b` is a calendar file of the listed sessions: at most 60 ids, separated by commas, more than that is refused. It is not cached, and the plugin stores and logs nothing about it.
-- Without JavaScript the star buttons stay hidden and `/my-agenda` says that stars need JavaScript.
+- `/p/agenda/mine.ics?ids=a,b` is a calendar file of the listed sessions: at most 60 ids, separated by commas, more than that is refused. It is not cached, and the plugin stores and logs nothing about it (session ids are public).
+- Without JavaScript the star buttons stay hidden and `/my-agenda` says that stars need JavaScript and browser storage.
 
 ## Theme blocks
 

@@ -171,6 +171,9 @@ func TestAgendaGridMineRender(t *testing.T) {
 			t.Errorf("missing %s\n%s", want, out)
 		}
 	}
+	if !strings.Contains(out, "sends the starred session ids to this site") || strings.Contains(out, "nothing sent") {
+		t.Errorf("privacy copy must say the calendar link sends the ids:\n%s", out)
+	}
 	for _, bad := range []string{"<table", "<script", "ZgotmplZ", "Only the first sessions"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("unexpected %q", bad)
