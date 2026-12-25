@@ -12,7 +12,11 @@ The plugin version stays 0.2.1 until this is released. Hotel sites are unchanged
 - Guest pages and emails say "home" and "on arrival" for whole homes, and confirmations show the registration number. A home's own check-in and check-out times replace the site times.
 - Home pages get VacationRental structured data (type, sleeps, bedrooms, bathrooms, check-in and check-out times, area, registration number as licence number); a site that sells only whole homes marks its home page as a lodging business instead of a hotel.
 - Phone bookings can override a changeover day or turnover night rule, with a warning.
-- The migration for this release (007) also adds the columns that the balance payment and house guide features need; nothing reads them yet.
+- Calendar and balance: a home's booking page shows a two-month calendar (arrival day, then departure day) made of plain radio groups, no script. Only two months are shown; later dates use the date form. Keyboard: arrow keys move through the days of a group.
+- Balance payment: a deposit plan takes the rest later. The guest pays it from the manage page, or pays in full at once when arrival is inside the plan's balance window. A paid balance is refunded with the deposit when the booking is cancelled.
+- Balance emails: balance due, reminders 7 and 1 days before the due date, balance received, and one owner email when the balance is still unpaid after the due date. Nothing is cancelled automatically.
+- Calendar banner and a **Balance due** filter on Bookings and the CSV.
+- The migration for this release (007) also adds the columns for the balance payment (due date, paid time, reminders) and the house guide.
 ## 0.2.1
 
 - When a room has only one rate on offer, the booking page selects it, so **Continue** works at once.
