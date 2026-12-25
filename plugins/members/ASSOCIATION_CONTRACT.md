@@ -430,4 +430,86 @@ Proposed core fix, for the programme to schedule: make the runtime checks test "
 
 ## 21. Name index
 
-Filled below.
+Names the six lane briefs cite that no section above needs. They are listed so one search finds each of them. Line numbers are approximate and drift.
+
+Exclusions: the briefs cite five paths under the programme notes folder and one empty name. They are not copied, because this repository is public. The text says "the fleet core contract" and "the content-access part" instead.
+
+### Commits
+
+| Name | What it is | Owner |
+|---|---|---|
+| `34ef452` | first-party commit the first brief was written against (members 0.1.1) | |
+| `da21527a5` | core commit the first brief was written against | |
+| `d5a0eb6` | themes commit the first brief was written against | |
+| `f078ef6` | themes commit (kazahana 1.2.1) the theme brief was written against | |
+| `git show origin/main:backend/pkg/sdk/version.go` | how the SDK version of core main is read | |
+| `git commit -s` | every commit is signed off | all |
+| `feat(kazahana): association layouts ...` | commit subject shape for the theme lane | `kazahana-association` |
+
+### Lane names
+
+| Name | What it is | Owner |
+|---|---|---|
+| `ext-core-release` | the core release that carries the SDK features | |
+| `members-household` | club part that builds on the directory fields | |
+| `members-season` | club part: season renewal dates and instalments | |
+| `members-paid` | the existing paid-subscription part | |
+| `media-access` | the core media access part; it owns the 403 page | |
+| `new-association-theme` | an earlier name for the theme lane | |
+| `kit-forms` | fleet part for forms in kits; not available, so the kit ships no forms | |
+| `yuugen` | theme of the hotel kit, a sibling | |
+| `kits/hotel`, `site-types/hotel` | sibling kit and site type used as models | |
+| `site-types/publisher`, `site-types/publisher/seed.json` | sibling site type used as a model | |
+| `publisher-fixture`, `dev/association-fixture.html`, `dev/site-type` | theme preview fixtures | `kazahana-association` |
+
+### Code anchors in members
+
+| Name | What it is |
+|---|---|
+| `plugins/members/access.go:accessCheck (~L83)`, `accessCheck` | the `access.check` handler; `members` level and the paid levels |
+| `plugins/members/access_paid.go:holdsPaid (~L20)`, `access_paid.go:holdsPaid (~L20)`, `paidGrant` | grace rule and paid grant |
+| `access_options` | access option list for the editor |
+| `plugins/members/events.go:mapEvent (~L119)` | Stripe event mapping |
+| `applyStripeEvent (~L207)` | applies a mapped event |
+| `plugins/members/checkout.go:serveCheckout` | checkout route |
+| `plugins/members/pricing_page.go:tierCard (~L45)`, `priceFor (~L17)` | pricing card |
+| `plugins/members/page.go:pageFilter (~L31)`, `page.go:currentSession (~L89)`, `page.go:welcomeContent (~L171)`, `placeBlock (~L110)` | page dispatch |
+| `plugins/members/account.go`, `plugins/members/admin.go (~L118)`, `plugins/members/admin_tiers.go`, `plugins/members/claim.go`, `plugins/members/erase.go`, `plugins/members/mail.go` | files the lanes read or touch (§ 8) |
+| `plugins/members/sections/members_gate.html`, `sections/members_pricing.html`, `sections/members_welcome.html`, `members_pricing.html` | existing section templates |
+| `migrations/002_paid.sql` | `tiers` table |
+| `ui/app.js`, `ui/tiers.js` | existing admin scripts |
+| `members.collection`, `members.billing_company` | E2 columns on `members` (§ 7) |
+| `members_*` | the members section family |
+| `http_handle` | plugin HTTP entry |
+| `enrolled` | course state used by `welcomeContent` |
+| `private-media`, `public_url` | media privacy and URL terms from the core media part |
+| `plugins/downloads/download.go (~L84-L91)` | where downloads serves files (not gated by `media.access`) |
+
+### Core anchors and permissions
+
+| Name | What it is |
+|---|---|
+| `backend/internal/kit/features.go:present` | where core lists its features |
+| `backend/internal/server/media_handlers.go:handleServeMedia (~L231)` | media serve path |
+| `render_handlers.go:serve (~L471)` | page resolution that 404s before a plugin runs, which the fallback fixes |
+| `core/contract.md` | the fleet core contract file, which owns the SDK media reference |
+| `docs/KITS.md`, `docs/PLUGIN_API.md` | core docs the facts come from |
+| `builder.data`, `http.fetch`, `mail.send`, `db`, `entities.write.own` | permissions seen in plugin manifests |
+| `requires: content.access` | the publisher kit's `requires` line |
+
+### Theme and tooling
+
+| Name | What it is |
+|---|---|
+| `site-types/README.md` | site-type format reference |
+| `theme.json`, `themes/kazahana/theme.json`, `themes/kazahana/assets/css/publisher.css` | kazahana files |
+| `color_mode`, `density`, `members_links` | kazahana theme settings |
+| `/events`, `/events/{slug}` | event-calendar pages; the kit page `/events` is a plain page |
+| `*.example`, `.example` | reserved domains used in seeds |
+| `https?` | the URL schemes a profile link may use |
+| `hatamoto kit apply association` | apply command |
+| `scripts/dev-site.sh`, `dev-site.sh association`, `dev-site.sh publisher`, `scripts/dev-site.sh association themes/kazahana` | local preview of a site type |
+| `scripts/check.sh`, `scripts/check.sh themes/kazahana` | theme check |
+| `scripts/seed-site.py` | seed loader |
+| `cdp.mjs`, `screens/`, `shots` | screenshot tooling for the preview |
+| `home` | the home page slug |
