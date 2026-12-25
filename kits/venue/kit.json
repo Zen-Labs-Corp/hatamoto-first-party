@@ -1071,6 +1071,154 @@
           }
         }
       ]
+    },
+    {
+      "slug": "brochure",
+      "name": "Brochure",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Brochure",
+            "body": "<p>Leave your details and we will email you the brochure with prices, spaces and packages.</p><p>[form slug=\"brochure\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "suppliers",
+      "name": "Suppliers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Suppliers",
+            "body": "<p>Replace this with the suppliers you recommend or require, and how a supplier can ask to be added.</p>"
+          }
+        },
+        {
+          "type": "supplier_list",
+          "props": {
+            "heading": "Suppliers we work with"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Getting here",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Getting here",
+            "body": "<p>Replace this with your address, parking, the nearest station, accessibility and places to stay nearby.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions",
+            "body": "<h3>Can we have the venue to ourselves?</h3><p>Replace this with your exclusive use rules. Hire prices are on the <a href=\"/prices\">prices page</a>.</p><h3>Can you hold a date while we decide?</h3><p>Replace this with how long a hold lasts and what happens when it ends.</p><h3>How much is the deposit?</h3><p>Replace this with your deposit and when the balance is due.</p><h3>Can we visit first?</h3><p>Yes. <a href=\"/viewings\">Book a viewing</a> or <a href=\"/enquire\">send us an enquiry</a>.</p><h3>Can we bring our own suppliers?</h3><p>Replace this with your supplier rules.</p><h3>Is the venue accessible?</h3><p>Replace this with step-free access, lifts, parking and accessible toilets.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Replace this with the story of the venue: its building, its history and the people who run it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>For a date or a price, the <a href=\"/enquire\">enquiry form</a> is quickest. For anything else, write to us here.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of hire",
+            "body": "<p>Replace this with your hire terms: holds, deposit, balance, the cancellation scale and, where it applies, the cooling-off notice. Have a lawyer check them.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this with your privacy notice. It should say what we keep when you use our forms or receive a proposal: name, email, phone, event date, number of guests and budget band. Form answers are kept for 365 days. Enquiries that never booked are kept for 12 months. Booked events are kept for 6 years. Card details are only ever handled by Stripe. The public calendar shows only whether a date is free, held or booked.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "dates",
+      "name": "Dates",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "quotes_date_check",
+          "props": {}
+        },
+        {
+          "type": "quotes_calendar_month",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "quote",
+      "name": "Proposal",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quotes",
+            "headline": "Your proposal",
+            "body": "<p>Open the link in your proposal email to see your proposal, hold your date and pay the deposit.</p>"
+          }
+        }
+      ]
     }
   ],
   "switches": {
