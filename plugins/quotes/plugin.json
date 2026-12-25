@@ -202,6 +202,14 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/admin/quotes/{id}/template",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/admin/templates",
       "roles": [
