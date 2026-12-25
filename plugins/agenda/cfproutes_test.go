@@ -293,6 +293,22 @@ func TestCFPNewSiteCap(t *testing.T) {
 	wantLocation(t, res, "/call-for-proposals?cfp=error")
 }
 
+// A failed post names the invalid fields from the fixed list in the redirect,
+// never what the visitor typed.
+func TestCFPInvalidNamesFields(t *testing.T) {
+	inCall(t)
+	ft := tokenIssuedAgo(time.Minute)
+	newRouteHost(t)
+	res := answer(t, post("/cfp", postBody(map[string]string{"title": "", "email": "typed-secret"}, ft), nil))
+	wantLocation(t, res, "/call-for-proposals?cfp=invalid&f=title%2Cemail")
+	if strings.Contains(res.Headers["Location"], "secret") {
+		t.Error("typed text in the redirect")
+	}
+	newRouteHost(t)
+	res = answer(t, post("/cfp/edit", editBody(map[string]string{"title": "", "bio": strings.Repeat("x", maxBio+1)}), nil))
+	wantLocation(t, res, "/cfp-edit?cfp=invalid&f=title%2Cbio&token="+routeToken)
+}
+
 func TestCFPPostOutcomes(t *testing.T) {
 	inCall(t)
 	ft := tokenIssuedAgo(time.Minute)
@@ -302,7 +318,7 @@ func TestCFPPostOutcomes(t *testing.T) {
 		extra map[string]string
 		loc   string
 	}{
-		{"invalid", nil, map[string]string{"title": ""}, "invalid"},
+		{"invalid", nil, map[string]string{"title": ""}, "invalid&f=title"},
 		{"busy by rate", func(h *routeHost) { h.mails = "5" }, nil, "busy"},
 		{"just under the rate", func(h *routeHost) { h.mails = "4" }, nil, "sent"},
 		{"limit", func(h *routeHost) { h.insert = `{"id":0,"slot":null}` }, nil, "limit"},
@@ -380,7 +396,7 @@ func TestCFPEdit(t *testing.T) {
 	wantLocation(t, answer(t, post("/cfp/edit", editBody(nil), nil)), "/cfp-edit?cfp=busy&token="+routeToken)
 
 	h = newRouteHost(t)
-	wantLocation(t, answer(t, post("/cfp/edit", editBody(map[string]string{"title": ""}), nil)), "/cfp-edit?cfp=invalid&token="+routeToken)
+	wantLocation(t, answer(t, post("/cfp/edit", editBody(map[string]string{"title": ""}), nil)), "/cfp-edit?cfp=invalid&f=title&token="+routeToken)
 	if len(h.writes) != 0 {
 		t.Errorf("writes = %v", h.writes)
 	}

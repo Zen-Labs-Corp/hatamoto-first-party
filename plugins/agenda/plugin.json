@@ -282,7 +282,8 @@
     "day",
     "track",
     "token",
-    "cfp"
+    "cfp",
+    "f"
   ],
   "request_headers": [
     "If-None-Match"

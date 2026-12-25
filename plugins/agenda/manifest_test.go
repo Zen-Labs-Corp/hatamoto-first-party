@@ -87,7 +87,7 @@ func TestManifestShape(t *testing.T) {
 			t.Errorf("func %s has no timeout", f)
 		}
 	}
-	if want := []string{"day", "track", "token", "cfp"}; !reflect.DeepEqual(m.PageQuery, want) {
+	if want := []string{"day", "track", "token", "cfp", "f"}; !reflect.DeepEqual(m.PageQuery, want) {
 		t.Errorf("page_query = %v, want %v", m.PageQuery, want)
 	}
 	if m.Version != "0.1.1" {

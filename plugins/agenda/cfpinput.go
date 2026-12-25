@@ -93,19 +93,23 @@ func cleanLinks(raw string) ([]string, bool) {
 	return links, true
 }
 
+// cfpFields are the form fields in form order: the only names an error
+// redirect may carry.
+var cfpFields = []string{"title", "format", "level", "track", "abstract", "notes", "name", "email", "bio", "links", "consent"}
+
 // cleanProposal reads the form fields title, abstract, format, level, track,
-// notes, name, email, bio, links and consent. ok is false when the post is
-// invalid: a required field is empty, a value is over its cap, format, level
-// or track is not in a non-empty settings list, a link is not an http(s) URL,
-// the email is not one plain address or (for a new proposal) consent is
-// missing. With forEdit the email is not read (it is not editable) and consent
-// is not asked again.
-func cleanProposal(v url.Values, s settings, forEdit bool) (in proposalInput, ok bool) {
-	ok = true
+// notes, name, email, bio, links and consent. bad names, in form order, the
+// fields that are invalid, and is empty when the post is valid: a required
+// field is empty, a value is over its cap, format, level or track is not in a
+// non-empty settings list, a link is not an http(s) URL, the email is not one
+// plain address or (for a new proposal) consent is missing. With forEdit the
+// email is not read (it is not editable) and consent is not asked again.
+func cleanProposal(v url.Values, s settings, forEdit bool) (in proposalInput, bad []string) {
+	failed := map[string]bool{}
 	take := func(dst *string, key string, max int, required bool) {
 		var good bool
 		if *dst, good = field(v, key, max, required); !good {
-			ok = false
+			failed[key] = true
 		}
 	}
 	take(&in.Title, "title", maxTitle, true)
@@ -129,27 +133,32 @@ func cleanProposal(v url.Values, s settings, forEdit bool) (in proposalInput, ok
 	}{{&in.Format, "format", formats}, {&in.Level, "level", s.Levels}, {&in.Track, "track", tracks}} {
 		name, good := pick(c.list, singleLine(v.Get(c.key)))
 		if !good {
-			ok = false
+			failed[c.key] = true
 		}
 		*c.dst = name
 	}
 
 	var good bool
 	if in.Links, good = cleanLinks(v.Get("links")); !good {
-		ok = false
+		failed["links"] = true
 	}
 	if !forEdit {
 		var email string
 		if email, good = field(v, "email", maxEmail, true); !good {
-			ok = false
+			failed["email"] = true
 		}
 		in.Email = strings.ToLower(email)
 		if !plainEmail(in.Email) {
-			ok = false
+			failed["email"] = true
 		}
 		if strings.TrimSpace(v.Get("consent")) == "" {
-			ok = false
+			failed["consent"] = true
 		}
 	}
-	return in, ok
+	for _, f := range cfpFields {
+		if failed[f] {
+			bad = append(bad, f)
+		}
+	}
+	return in, bad
 }

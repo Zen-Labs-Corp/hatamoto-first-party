@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -107,9 +108,9 @@ func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if res != nil {
 		return *res
 	}
-	in, ok := cleanProposal(p.v, p.s, false)
-	if !ok {
-		return back(pathCFP, "invalid", nil)
+	in, bad := cleanProposal(p.v, p.s, false)
+	if len(bad) > 0 {
+		return back(pathCFP, "invalid", url.Values{"f": {strings.Join(bad, ",")}})
 	}
 	now := clock()
 	n, err := recentMails(in.Email, now)
@@ -162,9 +163,14 @@ func serveCFPEdit(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if cur == nil {
 		return back(pathCFP, "expired", nil)
 	}
-	in, ok := cleanProposal(p.v, p.s, true)
-	if !ok {
-		return back(p.page, "invalid", p.q)
+	in, bad := cleanProposal(p.v, p.s, true)
+	if len(bad) > 0 {
+		q := url.Values{}
+		for k, v := range p.q {
+			q[k] = v
+		}
+		q.Set("f", strings.Join(bad, ","))
+		return back(p.page, "invalid", q)
 	}
 	n, err := recentMails(cur.Email, now)
 	if err != nil {
