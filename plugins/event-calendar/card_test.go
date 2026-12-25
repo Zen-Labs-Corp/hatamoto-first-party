@@ -300,6 +300,25 @@ func TestEventCardTickets(t *testing.T) {
 	}
 }
 
+func TestEventCardCancelledHasNoTicketOrCalendarLinks(t *testing.T) {
+	links := []string{"ticket_url", "ics_url", "google_url", "outlook_url", "yahoo_url"}
+	a := cardTicketAttrs(t, `,"event_status":"cancelled","ticket_availability":"on_sale"`)
+	for _, k := range links {
+		if v, ok := a[k]; ok {
+			t.Errorf("cancelled card has %s=%q", k, v)
+		}
+	}
+	if a["status"] != "Cancelled" {
+		t.Errorf("status = %q", a["status"])
+	}
+	a = cardTicketAttrs(t, `,"event_status":"scheduled","ticket_availability":"on_sale"`)
+	for _, k := range links {
+		if a[k] == "" {
+			t.Errorf("scheduled card lacks %s: %v", k, a)
+		}
+	}
+}
+
 func TestEventCardRescheduledAndLineup(t *testing.T) {
 	a := cardTicketAttrs(t, `,"event_status":"rescheduled","previous_start_at":"2099-06-02T19:00:00Z","lineup":["A","B"]`)
 	if a["status"] != "Rescheduled" || a["previous_when"] != "Tue 2 Jun 2099" || a["lineup"] != "A · B" {

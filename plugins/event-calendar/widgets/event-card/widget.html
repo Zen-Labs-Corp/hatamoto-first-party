@@ -16,5 +16,5 @@
 {{if .P.embed_url}}<div class="video" data-embed="{{.P.embed_url}}"><a class="btn play" href="{{.P.embed_url}}">Play video</a></div>{{end}}
 {{if .P.zoom_url}}<p class="zoom"><a class="btn" href="{{.P.zoom_url}}">Join on Zoom</a></p>{{end}}
 {{if .P.ticket_url}}<p class="tickets"><a class="btn" href="{{.P.ticket_url}}">Get tickets</a></p>{{end}}
-<p class="cal">Add to calendar: {{if .P.google_url}}<a href="{{.P.google_url}}">Google</a>{{end}} {{if .P.outlook_url}}<a href="{{.P.outlook_url}}">Outlook</a>{{end}} {{if .P.ics_url}}<a href="{{.P.ics_url}}">Apple/iCal</a>{{end}} {{if .P.yahoo_url}}<a href="{{.P.yahoo_url}}">Yahoo</a>{{end}}</p>
+{{if or .P.google_url .P.outlook_url .P.ics_url .P.yahoo_url}}<p class="cal">Add to calendar: {{if .P.google_url}}<a href="{{.P.google_url}}">Google</a>{{end}} {{if .P.outlook_url}}<a href="{{.P.outlook_url}}">Outlook</a>{{end}} {{if .P.ics_url}}<a href="{{.P.ics_url}}">Apple/iCal</a>{{end}} {{if .P.yahoo_url}}<a href="{{.P.yahoo_url}}">Yahoo</a>{{end}}</p>{{end}}
 </section>
