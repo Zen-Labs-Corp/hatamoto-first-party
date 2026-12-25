@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.17.0
+
 - Staff mail subjects name the kind (`Test drive: <entry>`, `Finance: <entry>`, `Part exchange: <site name>`) and the site's name replaces "your site". Kinds the plugin does not know still read `Enquiry`.
 - The README says which mail is the lead mail and how to get one mail per lead.
 - Every word of the search text `q` must match (multi-word alerts now match per word, not as one phrase).
