@@ -10,6 +10,7 @@
 # Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, and check-contract.sh there too; CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 # Association cases: only /enrol may lack a members page.
+# Band block cases: link_list and press_* blocks must not ship empty (step 5c).
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
@@ -320,6 +321,14 @@ expect_fail "hero without a theme that lists it" 'FAIL  sections'
 ci='.themes += [{"name":"murasaki","range":"^0.5"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"contact_info","props":{"address":ADDR}}]'
 fixture; mutate "${ci/ADDR/\"[Office address]\"}"; expect_fail "contact_info address as a string" 'FAIL  block props'
 fixture; mutate "${ci/ADDR/\{\"street\":\"[Office address]\"\}}"; passes "contact_info address as an object passes"
+# block props: band blocks (koi-no-yokan) must not ship empty
+knblocks() { mutate ".themes += [{\"name\":\"koi-no-yokan\",\"range\":\"^0.2\"}] | (.pages[] | select(.slug == \"faq\")).blocks += $1"; }
+fixture; knblocks '[{"type":"link_list","props":{"links":[]}}]'; expect_fail "link_list without links" 'FAIL  block props'
+fixture; knblocks '[{"type":"link_list","props":{"links":[{"label":"Store","url":""}]}}]'; expect_fail "link_list link without a url" 'FAIL  block props'
+fixture; knblocks '[{"type":"press_bio","props":{"heading":"Biography","short":""}}]'; expect_fail "press_bio without a short bio" 'FAIL  block props'
+fixture; knblocks '[{"type":"press_contacts","props":{"contacts":[]}}]'; expect_fail "press_contacts without a row" 'FAIL  block props'
+fixture; knblocks '[{"type":"press_photos","props":{"photos":[]}}]'; expect_fail "press_photos empty and no hint after it" 'FAIL  block props'
+fixture; knblocks '[{"type":"link_list","props":{"links":[{"label":"Store","url":"/faq"}]}},{"type":"press_bio","props":{"short":"[Bio]"}},{"type":"press_photos","props":{"photos":[]}},{"type":"content","props":{"body":"<p>[Add photos]</p>"}},{"type":"press_contacts","props":{"contacts":[{"role":"Press","name":"[Name]"}]}}]'; passes "filled link_list and press blocks pass"
 
 # headings: a page of a TITLE_LAYOUTS theme:schema whose content headline repeats the page name
 hd='.themes += [{"name":"kasumi","range":"^0.1"}] | .schemas += [{"slug":"class-booking-page","name":"Booking pages","schema":{"type":"object","properties":{}},"settings":{"url_pattern":"/{path}"}}] | (.pages[] | select(.slug == "faq")).schema = "class-booking-page"'
