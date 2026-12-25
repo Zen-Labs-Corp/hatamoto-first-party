@@ -8,7 +8,7 @@ It covers what The Events Calendar, Events Manager and Google Calendar Events do
 
 1. Install the plugin and grant the permissions it asks for. The content types ship with it: installing creates **Calendar event**, **Venue**, **Organizer**, **Series** and **Category** (slugs `calendar-event`, `calendar-venue`, `calendar-organizer`, `calendar-series` and `calendar-category`). There is nothing to paste. If your site already has a content type with one of those slugs that was not made by this plugin, the install is refused: rename that type first. An existing `event` type from version 0.1 keeps working (see Event content type below).
 
-2. Add events as normal content. An event needs a start; an event whose start cannot be read is left out everywhere. Only published events are used. An event can point to a venue, organizers, a series and categories; if a reference cannot be read, the plain text venue fields of the event are used instead. A cancelled or postponed event stays in the lists and the feeds and is marked as such.
+2. Add events as normal content. An event needs a start; an event whose start cannot be read is left out everywhere. Only published events are used. An event can point to a venue, organizers, a series and categories; if a reference cannot be read, the plain text venue fields of the event are used instead. A cancelled or postponed event stays in the lists and the feeds and is marked as such. A cancelled event offers no ticket link and no calendar links.
 
 3. Show the details of an event on its page. The default theme has no layout of its own for calendar events, so the card does not appear by itself:
    - **Widget (main path).** In the page builder, add the **Event details** widget to the event page (or to the layout events use). It shows the card: date and time, status, venue, a link to the venue, organizer, price, an online link for online and hybrid events, the series, a **Get tickets** button and the add-to-calendar links. It reads the data source **This event** (`ext.event-calendar.event`) for the page's own event and needs no setup.
@@ -42,7 +42,7 @@ It covers what The Events Calendar, Events Manager and Google Calendar Events do
    - `/p/event-calendar/events.ics`: all upcoming events.
    - `/p/event-calendar/event/<slug>.ics`: one event (past events work too), the `<slug>` being the event's slug.
 
-   An unknown, draft or other-type slug answers 404. A cancelled event is written with `STATUS:CANCELLED`, a postponed one with `STATUS:TENTATIVE`. The feed URLs and the event ids in them are the same as in version 0.1, so existing subscriptions keep working.
+   An unknown, draft or other-type slug answers 404. A cancelled event is written with `STATUS:CANCELLED`, a postponed one with `STATUS:TENTATIVE`. The feed URLs and the event ids in them are the same as in version 0.1, so existing subscriptions keep working. The feed carries an `ETag`: a request with a matching `If-None-Match` gets `304 Not Modified`. The built feed is kept for 5 minutes and dropped as soon as an event is saved, deleted or imported, or the settings change.
 
 10. In a theme template, `when` renders the date and time as plain text, for example `Sat 14 Feb, 7:00 to 9:30 pm`:
 
