@@ -151,7 +151,7 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
-| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; activates a pending alert at once (an active alert is not changed, so a scanner cannot renew; the renewal mail links `GET /alerts/manage/{token}` instead, where keeping is a POST button); answers 303 to `alerts_path?t=confirmed`; 404 for an unknown token |
+| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; changes nothing: for a pending alert it mints a 30 minute view token and answers 303 to `alerts_path?t=confirm-<view>`, a page with one Confirm button whose POST `/alerts/confirm` (with `next=confirmed`) activates the alert and lands on `alerts_path?t=confirmed`; 404 for an unknown token or an alert that is not pending (so a scanner cannot renew; the renewal mail links `GET /alerts/manage/{token}`) |
 | `GET /alerts/manage/{token}` | public | alerts | `{token}` is the mail token; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the manage view masks the email |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
 | `POST /alerts/update` | public | alerts | field `t`; frequency only in 0.4.0 (a visitor saves a new search to change filters) |
@@ -949,7 +949,7 @@ An entry of a profile type that has ended gets `{"@type": "WebPage", "url", "nam
 
 Decisions (0.16.1, a patch release that adds two routes and one text key):
 
-- D1. A mail link that changes data must survive a mail scanner that opens every link. The confirm link confirms when opened, because a wrongly confirmed alert is mailbox-local, rate limited and has a one-click unsubscribe in every later mail. Unsubscribe never deletes on GET: the body link opens a page with one button, and mail clients use the RFC 8058 POST.
+- D1. A mail link that changes data must survive a mail scanner that opens every link. The confirm link opens a page with one Confirm button, and only its POST confirms; the unsubscribe link does the same with one Unsubscribe button, and mail clients use the RFC 8058 POST.
 - D2. The page query keys stay at 16 of 16. The one-button view is reached as `t=stop-<view token>`, a third value form of the key `t`.
 - D3. The plugin stays generic. The words "entries" come from `defaultText`, and a kit sets its own words in the prop `text`. The one new key is `alert_all`, the alert title when no filter is chosen.
 - D4. The site name for mails is the `site.info` title, else the host of the site address, read once per run or request.

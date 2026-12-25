@@ -3,6 +3,8 @@
 {{with $l.stop}}<div class="lst-alerts-stop"><p class="lst-alert-title">{{.title}}</p><p>{{.question}}</p>
 <form method="post" action="{{.base}}/unsubscribe"><input type="hidden" name="t" value="{{.t}}"><input type="hidden" name="id" value="{{.id}}"><button type="submit">{{.button}}</button></form>
 <p><a href="{{.manage_href}}">{{.manage_text}}</a></p></div>{{end}}
+{{with $l.confirm}}<div class="lst-alerts-confirm"><p class="lst-alert-title">{{.title}}</p><p>{{.question}}</p>
+<form method="post" action="{{.base}}/confirm"><input type="hidden" name="t" value="{{.t}}"><input type="hidden" name="id" value="{{.id}}"><input type="hidden" name="next" value="confirmed"><button type="submit">{{.button}}</button></form></div>{{end}}
 {{with $l.manage}}{{$m := .}}<h2 class="lst-alerts-title">{{.title}}</h2>
 <p class="lst-alerts-email">{{.email}}</p>
 <ul class="lst-alerts-list">{{range .alerts}}<li class="lst-alert-item"><span class="lst-alert-title">{{.title}}</span>{{if .pending}} <span class="lst-alert-state">{{$m.pending_text}}</span>{{end}}
