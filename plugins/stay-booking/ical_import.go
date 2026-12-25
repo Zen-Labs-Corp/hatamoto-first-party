@@ -91,7 +91,7 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason 
 	if err != nil {
 		return "the answer was not a calendar", false, nil
 	}
-	echo := loadEchoes(f.RoomTypeID, today)
+	echo := loadEchoes(f, today)
 	var uids []string
 	for _, st := range stays {
 		if st.Cancelled || st.CheckOut.Format(dateLayout) <= today {
@@ -101,8 +101,8 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason 
 		if !ok {
 			continue
 		}
-		// Our own export read back: not stored; an echo stored before is dropped
-		// by the DELETE below.
+		// Our own export read back: not stored. An event stored before stays
+		// whatever its dates (see isEcho).
 		if echo.isEcho(st, win) {
 			continue
 		}

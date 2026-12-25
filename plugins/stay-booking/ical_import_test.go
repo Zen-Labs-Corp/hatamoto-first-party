@@ -40,6 +40,8 @@ func newICalFetchHost(t *testing.T) *icalFetchHost {
 		switch {
 		case strings.Contains(c.sql, "FROM stay_ical_feeds WHERE next_due"):
 			return h.dueFeeds, nil
+		case strings.Contains(c.sql, "'uids'"):
+			return `{"kind":"entire_place","uids":[]}`, nil
 		case strings.Contains(c.sql, "WITH act AS"):
 			if h.exports != "" {
 				return h.exports, nil

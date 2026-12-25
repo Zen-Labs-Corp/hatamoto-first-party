@@ -181,11 +181,11 @@ func TestICalImportPGTakesOverLapsedHold(t *testing.T) {
 	if err != nil || res.Status != "held" {
 		t.Fatalf("hold = %+v, %v", res, err)
 	}
-	// A live hold wins over the import (the feed differs from our export of the hold by a night).
-	p.body = calendar("a 20270313 20270316")
+	// A live hold wins over the import.
+	p.body = calendar("a 20270314 20270316")
 	p.sync(t)
-	if n := p.icalNights(t); n != 1 {
-		t.Fatalf("import has %d nights, want only the free 13th", n)
+	if n := p.icalNights(t); n != 0 {
+		t.Fatalf("import took %d nights of a live hold", n)
 	}
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 2 {
 		t.Errorf("%d clashes, want 2", n)
@@ -194,8 +194,8 @@ func TestICalImportPGTakesOverLapsedHold(t *testing.T) {
 	seed(t, p.e, `UPDATE stay_nights SET expires_at = now() - interval '1 minute' WHERE hold_id IS NOT NULL`)
 	seed(t, p.e, `UPDATE stay_holds SET expires_at = now() - interval '1 minute'`)
 	p.sync(t)
-	if n := p.icalNights(t); n != 3 {
-		t.Errorf("%d imported nights after the hold lapsed, want 3", n)
+	if n := p.icalNights(t); n != 2 {
+		t.Errorf("%d imported nights after the hold lapsed, want 2", n)
 	}
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 0 {
 		t.Errorf("%d clashes after takeover", n)
@@ -423,6 +423,7 @@ func TestICalImportPGSlidingHorizonLeavesKeptNightsAlone(t *testing.T) {
 
 func TestICalEchoPG(t *testing.T) {
 	p := newICalPG(t, 1)
+	seed(t, p.e, `UPDATE stay_room_types SET stay_kind = 'entire_place' WHERE id = $1`, p.rt)
 	seed(t, p.e, `INSERT INTO stay_nights (unit_id, night, booking_id) SELECT id, d::date, 1 FROM stay_units, generate_series('2027-03-10'::date, '2027-03-13', interval '1 day') d`)
 	// A channel reads our export back: same dates under its own UID, and ours.
 	p.body = calendar("a 20270310 20270314", "b 20270310 20270314")
@@ -436,10 +437,56 @@ func TestICalEchoPG(t *testing.T) {
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_feeds WHERE last_ok_at IS NOT NULL AND last_error IS NULL`); n != 1 {
 		t.Error("the read was not recorded as good")
 	}
-	// An echo stored before the filter existed goes on the next read.
+	// An event stored before the filter existed stays, with its clashes: it is
+	// never reclassified, whatever its dates.
 	seed(t, p.e, `INSERT INTO stay_ical_events (feed_id, uid, check_in, check_out) VALUES ($1, 'old@example.test', '2027-03-10', '2027-03-14')`, p.feed)
+	p.body = calendar("old 20270310 20270314")
 	p.sync(t)
-	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 0 {
-		t.Errorf("%d event rows after the next read, want 0", n)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Errorf("%d event rows after the next read, want the stored one", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 4 {
+		t.Errorf("%d clashes for the stored event, want 4", n)
+	}
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Errorf("%d event rows after a second read, want 1", n)
+	}
+}
+
+// TestICalEchoHoldIsNotEchoPG: a channel booking on the dates of a live hold
+// is a real double booking, not an echo, and stays after the hold is paid.
+func TestICalEchoHoldIsNotEchoPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	seed(t, p.e, `UPDATE stay_room_types SET stay_kind = 'entire_place' WHERE id = $1`, p.rt)
+	res, err := hold(stayReq(p.rt, p.plan, "2027-03-14", "2027-03-16"))
+	if err != nil || res.Status != "held" {
+		t.Fatalf("hold = %+v, %v", res, err)
+	}
+	p.body = calendar("a 20270314 20270316")
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Fatalf("%d event rows, want 1", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 2 {
+		t.Errorf("%d clashes, want 2", n)
+	}
+	// The hold turns into a booking with the same run: the event stays.
+	seed(t, p.e, `UPDATE stay_nights SET booking_id = 1, hold_id = NULL, expires_at = 'infinity' WHERE hold_id IS NOT NULL`)
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Errorf("%d event rows after the booking, want 1", n)
+	}
+}
+
+// TestICalEchoRoomsNoDateRulePG: on a room type (not a whole home) equal dates
+// are no echo; only our UID is.
+func TestICalEchoRoomsNoDateRulePG(t *testing.T) {
+	p := newICalPG(t, 1)
+	seed(t, p.e, `INSERT INTO stay_nights (unit_id, night, booking_id) SELECT id, d::date, 1 FROM stay_units, generate_series('2027-03-10'::date, '2027-03-13', interval '1 day') d`)
+	p.body = calendar("a 20270310 20270314")
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Errorf("%d event rows for a room type, want 1", n)
 	}
 }

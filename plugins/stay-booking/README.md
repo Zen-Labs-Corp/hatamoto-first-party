@@ -6,7 +6,7 @@ This release has the data and API layer (rooms, units, rates, availability, pric
 
 ## Updating to 0.3.0
 
-Updating to 0.3.0 asks for your confirmation and clears the plugin's grants on every site, because it reads two new calendar hosts; re-grant the plugin after updating. Hotel sites behave as before.
+Updating to 0.3.0 asks for your confirmation and clears the plugin's grants on every site, because it reads two new calendar hosts; re-grant the plugin after updating. Hotel sites get the calendar feed alert emails (a feed that keeps failing, and the feed working again) and a filter that ignores our own export when a channel reads it back; on rooms the filter goes by UID only, so a channel booking is never dropped for having the same dates as one of ours. The echo filter never removes or changes an event already stored; events leave only when the channel drops them from its calendar. Everything else behaves as before.
 
 ## Use
 
