@@ -27,6 +27,10 @@ func stepHTML(t *testing.T) map[string]string {
 		add("results", page.Blocks[0])
 	}
 	add("search", searchForm(sdk.PageContext{}, stepState{}, testToday, "x").Blocks[0])
+	for name, q := range map[string]map[string]string{"calendar": {"room": "h1"}, "calendar leave": {"room": "h1", "checkin": "2027-01-05"}} {
+		cal, _ := calPage(t, calCell, q)
+		add(name, cal.Blocks[0])
+	}
 	out["booking_search (booking_search)"] = renderSection(t, "booking_search", map[string]any{"note": "Best rate here"})
 	out["room_from_price (room_from_price)"] = renderSection(t, "room_from_price", map[string]any{"room": "r1"})
 
