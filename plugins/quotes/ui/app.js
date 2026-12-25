@@ -446,6 +446,23 @@ function templateActions(r) {
   return el("div", {}, row, slot);
 }
 
+// applyTemplateTo makes the quote when the request has none, then fills it.
+// A new quote starts as a draft at rev 1; the request still holds the old null.
+async function applyTemplateTo(r, templateId) {
+  let quoteId = r.quote ? r.quote.id : 0;
+  let rev = r.quote && qs.draft ? qs.draft.rev : 0;
+  if (!quoteId) {
+    const made = await run(() => api("POST", `/admin/requests/${r.id}/quote`));
+    if (!made) return;
+    quoteId = made.id;
+    rev = 1;
+  }
+  const doc = await run(() => api("POST", `/admin/quotes/${quoteId}/template`, { template_id: templateId, rev }));
+  if (!doc) return;
+  await openRequest(r.id);
+  say(doc.unpriced > 0 ? STRINGS.unpriced : STRINGS.templateApplied, doc.unpriced > 0);
+}
+
 async function openTemplatePicker(r, slot) {
   const data = await run(() => api("GET", "/admin/templates"));
   if (!data) return;
@@ -454,17 +471,7 @@ async function openTemplatePicker(r, slot) {
     ...data.templates.map((t) => el("option", { value: String(t.id), textContent: t.name })));
   const apply = async () => {
     if (!sel.value) { say(STRINGS.pickTemplate, true); return; }
-    let quoteId = r.quote ? r.quote.id : 0;
-    if (!quoteId) {
-      const made = await run(() => api("POST", `/admin/requests/${r.id}/quote`));
-      if (!made) return;
-      quoteId = made.id;
-    }
-    const rev = r.quote && qs.draft ? qs.draft.rev : 0;
-    const doc = await run(() => api("POST", `/admin/quotes/${quoteId}/template`, { template_id: Number(sel.value), rev }));
-    if (!doc) return;
-    await openRequest(r.id);
-    say(doc.unpriced > 0 ? STRINGS.unpriced : STRINGS.templateApplied, doc.unpriced > 0);
+    await applyTemplateTo(r, Number(sel.value));
   };
   const hasLines = Boolean(r.quote && qs.draft && qs.draft.lines.length > 0);
   slot.replaceChildren(el("div", { className: "row" }, sel,
@@ -742,5 +749,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues };
+  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues, applyTemplateTo };
 }

@@ -12,7 +12,7 @@ class Node {
 }
 global.document = { createElement: (tag) => new Node(tag), querySelector: () => new Node("div") };
 global.hatamoto = { ready: new Promise(() => {}) };
-const { photoLine, clashBadge, requestValues } = require("./app.js");
+const { photoLine, clashBadge, requestValues, applyTemplateTo } = require("./app.js");
 
 // No photos: no "Photos: 0" line.
 assert.equal(photoLine({ photo_count: 0, form_slug: "quote-request" }), null);
@@ -33,3 +33,18 @@ assert.deepEqual(rows.map((r) => r[0]), ["Date asked", "Space", "Guests", "Budge
 assert.ok(rows[0][1].endsWith("(3 enquiries for this date)"));
 assert.equal(rows[1][1], "North Hall");
 assert.equal(requestValues({ units: 5 })[0][0], "Units");
+
+// A request with no quote: the new draft is at rev 1, so the template is applied with rev 1.
+(async () => {
+  const calls = [];
+  global.hatamoto.route = async (method, path, body) => {
+    calls.push([method, path, body]);
+    if (path === "/admin/requests/7/quote") return { status: 200, body: JSON.stringify({ id: 42 }) };
+    if (path === "/admin/quotes/42/template") return { status: 200, body: JSON.stringify({ unpriced: 0 }) };
+    return { status: 500, body: "{}" }; // the reload after applying is not under test
+  };
+  await applyTemplateTo({ id: 7, quote: null }, 3);
+  const apply = calls.find((c) => c[1] === "/admin/quotes/42/template");
+  assert.ok(apply, "template route called");
+  assert.deepEqual(apply[2], { template_id: 3, rev: 1 });
+})().catch((e) => { console.error(e); process.exit(1); });
