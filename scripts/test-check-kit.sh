@@ -7,7 +7,7 @@
 # Feed cases: <archive_path>/feed.xml and /atom.xml of a type with settings.feed true are menu and redirect targets.
 # Saas cases: contract/<slug>.json and contract/forms.json (the kit forms array) must equal the kit's entries.
 # Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
-# Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json and check-contract.sh are allowed only in kits/conference, CONTRACT.md never.
+# Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, and check-contract.sh there too; CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 # Association cases: only /enrol may lack a members page.
 #

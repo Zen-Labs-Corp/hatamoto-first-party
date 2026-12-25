@@ -94,10 +94,10 @@ listed above under "What the owner ticks on the review screen" stay your own tic
    PayPal. Turn on `invoice_details` ("Ask for company details") and Stripe makes an invoice PDF for companies.
    PayPal buyers get a confirmation mail instead.
 3. **Call for proposals.** In `agenda` settings, set `time_zone`, `cfp_opens_at`, `cfp_closes_at`, `formats`,
-   `tracks`, `levels`, `review_criteria` and `anonymous_review`. Add the reviewers as editor accounts. An editor's first sign-in opens
-   Complete your profile with the Name field empty, even when you gave a name when you made the account: they
-   type their name and save to go on. Write the
-   mail texts `mail_accepted`, `mail_waitlisted`, `mail_declined` and `mail_reminder`, and set `sender_name`,
+   `tracks`, `levels`, `review_criteria` and `anonymous_review`. Add the reviewers as editor accounts. An editor's
+   first sign-in opens Complete your profile with the Name field empty, even when you gave a name when you made the
+   account: they type their name and save to go on. Write the mail texts `mail_accepted`, `mail_waitlisted`,
+   `mail_declined` and `mail_reminder`, and set `sender_name`,
    `site_url` and `main_event` (the slug of the conference's Calendar event).
 4. **Forms.** Make the four forms listed below.
 5. **Downloads.** Add the sponsor prospectus and a "convince your boss" PDF in Downloads, and link them on
@@ -136,10 +136,9 @@ wins.
 
 ## Updating an existing site
 
-On a site that already has a Header or Footer menu or a Home page, the kit keeps them as they are: none of the
-13 menu items (Header 6, Footer 7, listed under What it creates) is added and the conference home is not
-created. The review screen lists them at the bottom under "Already on this site (kept as is)". Add the menu
-items by hand and build the home on your Home page.
+Any of the Header menu, the Footer menu or the Home page that already exists on the site is kept as it is: its
+items (Header 6, Footer 7, listed under What it creates) or the conference home are not added. The review screen
+lists those at the bottom under "Already on this site (kept as is)". Add them by hand.
 
 Update the plugins and `kyouka-suigetsu` first, then apply the kit again. Pages and menus that already exist
 are kept as they are, never updated: new ones are created, and new menu items go in by hand. On a site that

@@ -17,11 +17,13 @@ bad() { printf 'FAIL  %-4s %s\n' "$1" "${2//$'\n'/$'\n'            }"; fails=$((
 # section <file> <heading>: the lines under "## <heading>" up to the next "## "
 section() { awk -v h="## $2" '$0==h{on=1;next} /^## /{on=0} on' "$1"; }
 
-# V1: version 0.1.1 and the newest CHANGELOG entry is ## 0.1.1
-p=""
-[ "$(jq -r .version $kj)" = 0.1.1 ] || p="$p"$'\n'"kit.json version is $(jq -r .version $kj), want 0.1.1"
-[ "$(grep -m1 '^## ' $cl)" = "## 0.1.1" ] || p="$p"$'\n'"first CHANGELOG heading is '$(grep -m1 '^## ' $cl)', want '## 0.1.1'"
-[ -z "$p" ] && ok V1 "version 0.1.1 and CHANGELOG entry" || bad V1 "${p#$'\n'}"
+# V1: kit.json version is the newest CHANGELOG entry and is past 0.1.0
+p=
+v=$(jq -r .version $kj)
+h=$(grep -m1 '^## ' $cl)
+[ "$h" = "## $v" ] || p="$p"$'\n'"kit.json version is $v, first CHANGELOG heading is '$h'"
+[ "$v" != 0.1.0 ] || p="$p"$'\n'"kit.json version is still 0.1.0"
+[ -z "$p" ] && ok V1 "version $v and CHANGELOG entry" || bad V1 "${p#$'\n'}"
 
 # warn: core's warn set (TestWarnSet in core backend/internal/permtext/permtext_test.go, core in .hatamoto-core).
 # Core never lets a kit grant these, nor any ui.allow:* (backend/internal/kit/grant.go ownerTick). Re-sync on a core change.
