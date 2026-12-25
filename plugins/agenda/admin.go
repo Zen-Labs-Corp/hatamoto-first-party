@@ -53,6 +53,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveCFPEdit(r), nil
 	case "POST /cfp/withdraw":
 		return serveCFPWithdraw(r), nil
+	case "POST /cfp/answer":
+		return serveCFPAnswer(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
