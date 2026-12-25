@@ -417,6 +417,11 @@ func TestSessionMetaRender(t *testing.T) {
 			t.Errorf("missing %q in %s", want, out)
 		}
 	}
+	for _, want := range []string{`class="agenda agenda-meta"`, ".agenda [hidden]{display:none!important}", ".agenda-star{"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the star button needs the hide rule and its style: missing %q", want)
+		}
+	}
 	only := renderPartial(t, "session_meta", map[string]string{"when": "Thu 4 June, 10:30-11:00"})
 	if !strings.Contains(only, "<p>Thu 4 June, 10:30-11:00</p>") || strings.Contains(only, "calendar") {
 		t.Errorf("a session with only a time: %s", only)
