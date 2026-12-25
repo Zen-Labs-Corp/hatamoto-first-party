@@ -143,3 +143,24 @@ func TestPGRoomSyncKind(t *testing.T) {
 		t.Error("a home whose entry lost stay_kind stays a home")
 	}
 }
+
+// TestPGAllHomes: the home page is a LodgingBusiness only when the site has
+// active room types and every one of them is a whole home.
+func TestPGAllHomes(t *testing.T) {
+	e := openPG(t)
+	if allHomes() {
+		t.Error("no room types: all_homes")
+	}
+	seed(t, e, `INSERT INTO stay_room_types (id, name, stay_kind) VALUES ('cabin', 'Larch Cabin', 'entire_place')`)
+	if !allHomes() {
+		t.Error("one home: not all_homes")
+	}
+	seed(t, e, `INSERT INTO stay_room_types (id, name) VALUES ('double', 'Double')`)
+	if allHomes() {
+		t.Error("a room beside a home: all_homes")
+	}
+	seed(t, e, `UPDATE stay_room_types SET active = false WHERE id = 'double'`)
+	if !allHomes() {
+		t.Error("inactive room ignored: expected all_homes")
+	}
+}

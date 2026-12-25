@@ -40,23 +40,28 @@ func roomFacts(ids []string) (map[string]roomFact, error) {
 		if !want[e.ID] || e.Status != "published" {
 			continue
 		}
-		f := roomFact{ID: e.ID, Name: e.Name, Slug: e.Slug, Photo: roomPhoto(e.Attributes["gallery"])}
-		f.MaxAdults, _ = attrInt(e.Attributes["max_adults"], 1, 20)
-		f.MaxChildren, _ = attrInt(e.Attributes["max_children"], 0, 20)
-		f.Facts = factsLine(e.Attributes)
-		f.Kind = stayKind(e.Attributes)
-		if f.home() { // hotel entries keep every home field empty
-			f.Registration = capRunes(cleanLine(e.Attributes["registration_number"]), 64)
-			f.Location = capRunes(cleanLine(e.Attributes["location"]), 120)
-			f.Beds = capRunes(cleanLine(e.Attributes["beds"]), 60)
-			f.CheckInFrom = attrClock(e.Attributes["check_in_from"])
-			f.CheckOutBy = attrClock(e.Attributes["check_out_by"])
-			f.Bedrooms, _ = attrInt(e.Attributes["bedrooms"], 0, 50)
-			f.Bathrooms = attrHalves(e.Attributes["bathrooms"], 50)
-		}
-		out[e.ID] = f
+		out[e.ID] = factOf(e)
 	}
 	return out, nil
+}
+
+// factOf is what a guest page shows of one room entry.
+func factOf(e roomEntry) roomFact {
+	f := roomFact{ID: e.ID, Name: e.Name, Slug: e.Slug, Photo: roomPhoto(e.Attributes["gallery"])}
+	f.MaxAdults, _ = attrInt(e.Attributes["max_adults"], 1, 20)
+	f.MaxChildren, _ = attrInt(e.Attributes["max_children"], 0, 20)
+	f.Facts = factsLine(e.Attributes)
+	f.Kind = stayKind(e.Attributes)
+	if f.home() { // hotel entries keep every home field empty
+		f.Registration = capRunes(cleanLine(e.Attributes["registration_number"]), 64)
+		f.Location = capRunes(cleanLine(e.Attributes["location"]), 120)
+		f.Beds = capRunes(cleanLine(e.Attributes["beds"]), 60)
+		f.CheckInFrom = attrClock(e.Attributes["check_in_from"])
+		f.CheckOutBy = attrClock(e.Attributes["check_out_by"])
+		f.Bedrooms, _ = attrInt(e.Attributes["bedrooms"], 0, 50)
+		f.Bathrooms = attrHalves(e.Attributes["bathrooms"], 50)
+	}
+	return f
 }
 
 // cleanLine is a text attribute without control characters, trimmed.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -178,5 +179,62 @@ func TestJSONLDKeylessNoCardOffer(t *testing.T) {
 	}
 	if c := h.dbCalls(); len(c) != 1 || c[0].args[1] != true {
 		t.Errorf("the lowest price must count pay at hotel plans only: %+v", c)
+	}
+}
+
+const homeEntry = `{"id":"r1","name":"Larch Cabin","status":"published","attributes":{"stay_kind":"entire_place","max_adults":4,"max_children":2,` +
+	`"bedrooms":2,"bathrooms":1.5,"beds":"1 double, 2 singles","location":"Near the lake","check_in_from":"16:00","check_out_by":"10:00",` +
+	`"registration_number":"ESFCTU00001234567"}}`
+
+func TestEnrichVacationRental(t *testing.T) {
+	h := enrichHost(t)
+	h.entities = func(string, map[string]any) (string, error) { return homeEntry, nil }
+	got := enrich(t, roomDoc()).Doc
+	want := map[string]any{
+		"@context": "https://schema.org", "@type": []any{"VacationRental"}, "name": "Double", "url": "https://hotel.example/rooms/double",
+		"identifier": "r1",
+		"containsPlace": map[string]any{"@type": "Accommodation", "additionalType": "EntirePlace",
+			"occupancy":        map[string]any{"@type": "QuantitativeValue", "maxValue": float64(6)},
+			"numberOfBedrooms": float64(2), "numberOfBathroomsTotal": 1.5, "bed": "1 double, 2 singles"},
+		"checkinTime": "16:00", "checkoutTime": "10:00",
+		"address":            map[string]any{"@type": "PostalAddress", "addressLocality": "Near the lake"},
+		"additionalProperty": []any{map[string]any{"@type": "PropertyValue", "name": "licenseNum", "value": "ESFCTU00001234567"}},
+		"offers": map[string]any{"@type": "Offer", "price": "139.00", "priceCurrency": "EUR",
+			"availability": "https://schema.org/InStock", "url": "https://hotel.example/book?room=r1"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %#v\nwant %#v", got, want)
+	}
+	if _, has := got["knowsLanguage"]; has {
+		t.Error("knowsLanguage is set")
+	}
+
+	// Minimal home: the site times, no registration, address or counts.
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"id":"r1","name":"Cabin","status":"published","attributes":{"stay_kind":"entire_place"}}`, nil
+	}
+	got = enrich(t, roomDoc()).Doc
+	if got["checkinTime"] != "15:00" || got["checkoutTime"] != "11:00" || got["additionalProperty"] != nil || got["address"] != nil {
+		t.Errorf("minimal home = %v", got)
+	}
+	if place := got["containsPlace"].(map[string]any); len(place) != 2 {
+		t.Errorf("place = %v", place)
+	}
+}
+
+func TestEnrichAllHomesSiteIsLodgingBusiness(t *testing.T) {
+	h := enrichHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "all_homes") {
+			return `{"all_homes":true}`, nil
+		}
+		return `{"cents":13900}`, nil
+	}
+	if got := enrich(t, homeDoc()).Doc["@type"]; got != "LodgingBusiness" {
+		t.Errorf("all homes: @type = %v", got)
+	}
+	h.answer = func(c call) (string, error) { return "", errors.New("db down") }
+	if got := enrich(t, homeDoc()).Doc["@type"]; got != "Hotel" {
+		t.Errorf("db error: @type = %v", got)
 	}
 }
