@@ -177,3 +177,86 @@ func TestCFPPageOtherPathsUntouched(t *testing.T) {
 	}
 	fill(t, sdk.PageContext{Path: "/call-for-proposals", Blocks: []sdk.Block{{Type: "text"}}})
 }
+
+const answerRow = `{"title":"Fast pages","format":"Talk","track":"Web","answer_by":"2027-03-20"}`
+
+func answerPage(q map[string]string) sdk.PageContext {
+	return sdk.PageContext{Path: "/cfp-confirm", Query: q, Blocks: []sdk.Block{{ID: "a", Type: "cfp_answer"}, {ID: "x", Type: "text"}}}
+}
+
+func TestCFPAnswerFillsOpen(t *testing.T) {
+	h := &cfpPageHost{settings: pageSettings, editable: answerRow}
+	h.install(t)
+	fixedClock(t, time.Date(2027, 3, 1, 6, 30, 0, 0, time.UTC))
+	c := content(t, fill(t, answerPage(map[string]string{"token": routeToken})), "a")
+	if c["state"] != "open" || c["title"] != "Fast pages" || c["line"] != "Talk, 30 minutes, Web track" || c["answer_by"] != "20 March" ||
+		c["token"] != routeToken || c["ft"] == "" || c["action"] != "/p/agenda/cfp/answer" || c["message"] != nil {
+		t.Errorf("content = %v", c)
+	}
+	for k, v := range c {
+		if s, ok := v.(string); ok && strings.Contains(s, "@") {
+			t.Errorf("%s carries an address: %q", k, s)
+		}
+	}
+	if len(h.queries) != 1 || !strings.Contains(h.queries[0], "purpose = 'answer'") {
+		t.Errorf("queries = %v", h.queries)
+	}
+	if x := content(t, fill(t, answerPage(map[string]string{"token": routeToken})), "x"); x != nil {
+		t.Errorf("other block changed: %v", x)
+	}
+}
+
+func TestCFPAnswerGoneToken(t *testing.T) {
+	for name, c := range map[string]struct {
+		token, row, msg string
+		queries         int
+	}{
+		"not live":  {routeToken, `null`, "This form or link has expired. Please open the page again.", 1},
+		"malformed": {"nope", `null`, "This form or link has expired. Please open the page again.", 0},
+		"no token":  {"", `null`, "This form or link has expired. Please open the page again.", 0},
+	} {
+		h := &cfpPageHost{settings: pageSettings, editable: c.row}
+		h.install(t)
+		got := content(t, fill(t, answerPage(map[string]string{"token": c.token})), "a")
+		if got["state"] != "gone" || got["message"] != c.msg || got["alert"] != true || len(h.queries) != c.queries {
+			t.Errorf("%s: %v, queries %d", name, got, len(h.queries))
+		}
+	}
+}
+
+func TestCFPAnswerMessageCodes(t *testing.T) {
+	for code, want := range map[string]string{
+		"confirmed": "Thank you. You are on the agenda; we will send the day and room once it is set.",
+		"declined":  "Thank you for telling us. Your talk is withdrawn.",
+		"answered":  "This talk already has an answer.",
+	} {
+		(&cfpPageHost{settings: pageSettings, editable: `null`}).install(t)
+		c := content(t, fill(t, answerPage(map[string]string{"token": routeToken, "cfp": code})), "a")
+		if c["state"] != "gone" || c["message"] != want {
+			t.Errorf("%s: %v", code, c)
+		}
+	}
+	(&cfpPageHost{settings: pageSettings, editable: answerRow}).install(t)
+	fixedClock(t, time.Date(2027, 3, 1, 6, 30, 0, 0, time.UTC))
+	c := content(t, fill(t, answerPage(map[string]string{"token": routeToken, "cfp": "error"})), "a")
+	if c["state"] != "open" || c["alert"] != true || c["message"] == nil {
+		t.Errorf("error on a live token: %v", c)
+	}
+}
+
+func TestCFPAnswerFailsOpen(t *testing.T) {
+	(&cfpPageHost{setErr: errors.New("down")}).install(t)
+	if c := content(t, fill(t, answerPage(map[string]string{"token": routeToken})), "a"); c != nil {
+		t.Errorf("unreadable settings changed the block: %v", c)
+	}
+	(&cfpPageHost{settings: pageSettings}).install(t)
+	callHost = func(fn string, args, out any) error {
+		if fn == "db.query" {
+			return errors.New("down")
+		}
+		return jsonInto(pageSettings, out)
+	}
+	if c := content(t, fill(t, answerPage(map[string]string{"token": routeToken})), "a"); c != nil {
+		t.Errorf("host error changed the block: %v", c)
+	}
+}

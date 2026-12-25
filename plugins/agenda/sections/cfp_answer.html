@@ -1,0 +1,15 @@
+{{define "section-cfp_answer"}}{{template "plugin/agenda/style" .}}{{$c := .Content}}{{if eq $c.state "open"}}<section class="cfp-answer" aria-label="Your talk">{{if $c.message}}{{if $c.alert}}<p role="alert">{{$c.message}}</p>{{else}}<p role="status">{{$c.message}}</p>{{end}}{{end}}
+<h2>Your talk is in</h2>
+<p>Accepted: {{$c.title}}</p>{{if $c.line}}
+<p>{{$c.line}}</p>{{end}}{{if $c.answer_by}}
+<p>Please answer by {{$c.answer_by}}.</p>{{end}}
+<form class="cfp-form" method="post" action="{{$c.action}}">
+<input type="hidden" name="ft" value="{{$c.ft}}"><input type="hidden" name="token" value="{{$c.token}}"><input type="hidden" name="action" value="confirm">
+<div class="cfp-hp" hidden><label for="cfp-answer-website-yes">Leave this field empty</label><input id="cfp-answer-website-yes" name="website" autocomplete="off"></div>
+<p><button type="submit">Yes, I will speak</button></p>
+</form>
+<form class="cfp-form" method="post" action="{{$c.action}}">
+<input type="hidden" name="ft" value="{{$c.ft}}"><input type="hidden" name="token" value="{{$c.token}}"><input type="hidden" name="action" value="decline">
+<div class="cfp-hp" hidden><label for="cfp-answer-website-no">Leave this field empty</label><input id="cfp-answer-website-no" name="website" autocomplete="off"></div>
+<p><button type="submit">I can no longer come</button></p>
+</form></section>{{else if eq $c.state "gone"}}<section class="cfp-answer" aria-label="Your talk">{{if $c.alert}}<p role="alert">{{$c.message}}</p>{{else}}<p role="status">{{$c.message}}</p>{{end}}</section>{{end}}{{end}}
