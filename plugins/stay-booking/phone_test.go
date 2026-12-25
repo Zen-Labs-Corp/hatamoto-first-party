@@ -197,7 +197,7 @@ func TestPhoneBookingValidation(t *testing.T) {
 		"arrival":     {`18:00`, strings.Repeat("1", 21)},
 		"note":        {`Late arrival`, strings.Repeat("n", 2001)},
 		"dates":       {`2027-05-13`, `2027-05-09`},
-		"long stay":   {`2027-05-13`, `2027-07-13`},
+		"long stay":   {`2027-05-13`, `2027-08-13`},
 		"adults":      {`"adults":2`, `"adults":0`},
 		"room":        {`"room_type_id":"r1"`, `"room_type_id":"a/b"`},
 		"plan":        {`"rate_plan_id":1`, `"rate_plan_id":0`},

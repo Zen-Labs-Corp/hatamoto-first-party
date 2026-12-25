@@ -126,13 +126,43 @@ func TestAvailabilityReasons(t *testing.T) {
 	}
 }
 
+// A 60-night stay: a whole home sells it, a room refuses it with max_stay, and the
+// setting lowers the limit of both kinds.
+func TestAvailabilityMaxStay(t *testing.T) {
+	d, q := fixture()
+	q.CheckOut = addDays(q.CheckIn, 60)
+	for _, c := range []struct {
+		kind    string
+		setting int64
+		want    string
+	}{
+		{"entire_place", 0, ""}, {"room", 0, "max_stay"}, {"", 0, "max_stay"},
+		{"entire_place", 30, "max_stay"}, {"room", 30, "max_stay"}, {"room", 60, ""}, {"entire_place", 59, "max_stay"},
+	} {
+		dd := d
+		dd.RoomTypes = []roomType{d.RoomTypes[0]}
+		dd.RoomTypes[0].StayKind = c.kind
+		s := defaultSettings()
+		s.MaxStayNights = c.setting
+		got := evaluate(dd, q, s)
+		if len(got) != 1 || got[0].Reason != c.want || got[0].Available != (c.want == "") {
+			t.Errorf("%q setting %d: %+v, want reason %q", c.kind, c.setting, got, c.want)
+		}
+	}
+	// Exactly the limit is allowed.
+	q.CheckOut = addDays(q.CheckIn, 30)
+	if o := reasonOf(t, d, q); !o.Available {
+		t.Errorf("30 nights in a room = %+v", o)
+	}
+}
+
 func TestAvailabilityInvalid(t *testing.T) {
 	d, q := fixture()
 	for name, mod := range map[string]func(*availQuery){
 		"bad date":     func(q *availQuery) { q.CheckIn = "2027-13-01" },
 		"out == in":    func(q *availQuery) { q.CheckOut = q.CheckIn },
 		"out < in":     func(q *availQuery) { q.CheckOut = "2027-05-01" },
-		"31 nights":    func(q *availQuery) { q.CheckOut = "2027-06-10" },
+		"91 nights":    func(q *availQuery) { q.CheckOut = "2027-08-09" },
 		"0 adults":     func(q *availQuery) { q.Adults = 0 },
 		"21 adults":    func(q *availQuery) { q.Adults = 21 },
 		"age 18":       func(q *availQuery) { q.ChildAges = []int{18} },

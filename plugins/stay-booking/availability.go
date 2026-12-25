@@ -29,6 +29,10 @@ type roomType struct {
 	MaxChildren int     `json:"max_children"`
 	Closed      bool    `json:"closed"`     // a room-type or hotel block overlaps a night
 	FreeUnits   []int64 `json:"free_units"` // ascending ids
+	// StayKind is room (or empty) or entire_place; TurnoverNights is the
+	// nights kept free after each stay of a whole home.
+	StayKind       string `json:"stay_kind,omitempty"`
+	TurnoverNights int    `json:"turnover_nights,omitempty"`
 }
 
 type restriction struct {
@@ -66,7 +70,7 @@ type offer struct {
 // overlaps a night. Restrictions are read up to and including the check-out day.
 const availabilitySQL = `WITH w AS (SELECT $1::date AS ci, $2::date AS co, $3::text AS rt, $4::bigint AS rp),
 rts AS (
-  SELECT r.id, r.name, r.max_adults, r.max_children FROM stay_room_types r, w
+  SELECT r.id, r.name, r.max_adults, r.max_children, r.stay_kind, r.turnover_nights FROM stay_room_types r, w
   WHERE r.active AND (w.rt = '' OR r.id = w.rt) ORDER BY r.id LIMIT 100
 ),
 pl AS (
@@ -79,6 +83,7 @@ se AS (
 SELECT jsonb_build_object(
   'room_types', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'id', r.id, 'name', r.name, 'max_adults', r.max_adults, 'max_children', r.max_children,
+      'stay_kind', r.stay_kind, 'turnover_nights', r.turnover_nights,
       'closed', EXISTS (SELECT 1 FROM stay_closed_dates c, w
                         WHERE c.unit_id IS NULL AND (c.room_type_id IS NULL OR c.room_type_id = r.id)
                           AND c.first_night < w.co AND c.last_night >= w.ci),
@@ -186,7 +191,7 @@ func availability(q availQuery) ([]offer, error) {
 }
 
 // evaluate is pure. Reasons, first match wins: invalid, capacity, closed,
-// closed_arrival, closed_departure, min_stay, sold_out, no_price.
+// closed_arrival, closed_departure, min_stay, max_stay, sold_out, no_price.
 func evaluate(d availData, q availQuery, s settings) []offer {
 	if validQuery(q) != nil {
 		return invalidOffers()
@@ -202,7 +207,7 @@ func evaluate(d availData, q availQuery, s settings) []offer {
 				continue
 			}
 			o := offer{RoomTypeID: rt.ID, RatePlanID: p.ID, FreeUnits: len(rt.FreeUnits)}
-			if o.Reason = refusal(d, q, rt, p, len(days)); o.Reason == "" {
+			if o.Reason = refusal(d, q, rt, p, len(days), s); o.Reason == "" {
 				o.Reason = priceOffer(&o, d, q, rt, p, days, s)
 			}
 			o.Available = o.Reason == ""
@@ -216,7 +221,7 @@ func evaluate(d availData, q availQuery, s settings) []offer {
 }
 
 // refusal is the first reason that rules the offer out before pricing, or "".
-func refusal(d availData, q availQuery, rt roomType, p plan, count int) string {
+func refusal(d availData, q availQuery, rt roomType, p plan, count int, s settings) string {
 	switch {
 	case q.Adults > rt.MaxAdults || len(q.ChildAges) > rt.MaxChildren:
 		return "capacity"
@@ -245,6 +250,8 @@ func refusal(d availData, q availQuery, rt roomType, p plan, count int) string {
 		return "closed_departure"
 	case count < minStay:
 		return "min_stay"
+	case count > maxStay(rt.StayKind, s.MaxStayNights):
+		return "max_stay"
 	case len(rt.FreeUnits) == 0:
 		return "sold_out"
 	}

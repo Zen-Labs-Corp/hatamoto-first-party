@@ -9,8 +9,20 @@ import (
 // Prices are int64 minor units (cents); there are no floats. Every function in
 // this file is pure: it reads neither settings nor the database.
 
-// maxNights is the longest stay.
-const maxNights = 30
+// maxNightsCap is the longest stay of any kind; a room type may allow less (see maxStay).
+const maxNightsCap = 90
+
+// maxStay is the longest stay of a room type: the setting when set, else 30
+// nights for a room and 90 for a whole home.
+func maxStay(kind string, setting int64) int {
+	if setting > 0 {
+		return int(setting)
+	}
+	if kind == kindHome {
+		return maxNightsCap
+	}
+	return 30
+}
 
 const dateLayout = "2006-01-02"
 
@@ -57,8 +69,8 @@ func nights(checkIn, checkOut string) ([]string, error) {
 		return nil, errors.New("check_out is not a date")
 	}
 	n := int(out.Sub(in).Hours() / 24) // both UTC midnights: exact days
-	if n < 1 || n > maxNights {
-		return nil, errors.New("a stay is 1 to 30 nights")
+	if n < 1 || n > maxNightsCap {
+		return nil, errors.New("a stay is 1 to 90 nights")
 	}
 	days := make([]string, n)
 	for i := range days {

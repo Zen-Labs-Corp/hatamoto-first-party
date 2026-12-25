@@ -31,7 +31,7 @@ type phoneReq struct {
 var quoteReasons = map[string]string{
 	"invalid": "check the dates and guests", "capacity": "too many guests for this room type",
 	"closed": "the hotel is closed on those nights", "closed_arrival": "no arrivals on that day",
-	"closed_departure": "no departures on that day", "min_stay": "shorter than the minimum stay",
+	"closed_departure": "no departures on that day", "min_stay": "shorter than the minimum stay", "max_stay": "longer than the longest stay",
 	"sold_out": "no free room of this type on those nights", "no_price": "no price for these guests",
 	"not_found": "unknown room type or rate plan",
 }

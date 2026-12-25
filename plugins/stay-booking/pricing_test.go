@@ -9,13 +9,31 @@ func TestPriceNightsRange(t *testing.T) {
 	if err != nil || len(got) != 3 || got[0] != "2027-02-27" || got[2] != "2027-03-01" {
 		t.Fatalf("nights = %v, %v", got, err)
 	}
-	for _, c := range [][2]string{{"2027-03-02", "2027-03-02"}, {"2027-03-03", "2027-03-02"}, {"x", "2027-03-02"}, {"2027-03-01", "2027-04-01"}} {
+	for _, c := range [][2]string{{"2027-03-02", "2027-03-02"}, {"2027-03-03", "2027-03-02"}, {"x", "2027-03-02"}, {"2027-06-01", "2027-09-01"}} {
 		if _, err := nights(c[0], c[1]); err == nil {
 			t.Errorf("nights(%v) accepted", c)
 		}
 	}
 	if got, err := nights("2027-03-01", "2027-03-31"); err != nil || len(got) != 30 {
 		t.Errorf("30 nights = %d, %v", len(got), err)
+	}
+	if got, err := nights("2027-06-01", "2027-08-30"); err != nil || len(got) != 90 {
+		t.Errorf("90 nights = %d, %v", len(got), err)
+	}
+	if got, err := nights("2027-06-01", "2027-07-31"); err != nil || len(got) != 60 {
+		t.Errorf("60 nights = %d, %v", len(got), err)
+	}
+}
+
+func TestMaxStay(t *testing.T) {
+	for _, c := range []struct {
+		kind    string
+		setting int64
+		want    int
+	}{{"room", 0, 30}, {"", 0, 30}, {"entire_place", 0, 90}, {"room", 45, 45}, {"entire_place", 14, 14}} {
+		if got := maxStay(c.kind, c.setting); got != c.want {
+			t.Errorf("maxStay(%q, %d) = %d, want %d", c.kind, c.setting, got, c.want)
+		}
 	}
 }
 
