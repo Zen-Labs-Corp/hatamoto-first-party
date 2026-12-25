@@ -90,7 +90,7 @@ func TestSnapshotSizeAndBareSearch(t *testing.T) {
 		t.Error("snapshot does not pass the signed field")
 	}
 	empty := snapshot("/buy", spec, readQuery(nil, spec, nil), nil, s)
-	if empty.Title != "All entries" || len(empty.Filters) != 0 || len(empty.Q) != 0 {
+	if empty.Title != "All listings" || len(empty.Filters) != 0 || len(empty.Q) != 0 {
 		t.Errorf("empty = %+v", empty)
 	}
 	if bad := snapshot("//evil", spec, q, nil, s); bad.Path != "" {
@@ -106,7 +106,7 @@ func TestAlertTitle(t *testing.T) {
 	only := func(vals map[string]string) string {
 		return alertTitle(spec, readQuery(vals, spec, nil), nil, s)
 	}
-	if got := only(map[string]string{"x": "y"}); got != "All entries" {
+	if got := only(map[string]string{"x": "y"}); got != "All listings" {
 		t.Errorf("unknown key = %q", got)
 	}
 	words := spec

@@ -47,7 +47,7 @@ func TestAlertsPageWithoutTokenIsAllEntriesForm(t *testing.T) {
 	newFakeHost(t)
 	out, _ := searchPage(alertsCtx("", alertsBlock()))
 	a, _ := alertsLst(t, out)["alert"].(map[string]any)
-	if a == nil || a["title"] != "All entries" {
+	if a == nil || a["title"] != "All listings" {
 		t.Fatalf("alert = %v", a)
 	}
 	key, _ := hmacSecret()

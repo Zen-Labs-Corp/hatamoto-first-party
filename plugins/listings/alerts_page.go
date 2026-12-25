@@ -14,7 +14,7 @@ const alertsSectionType = "listing_alerts"
 var alertsText = map[string]string{
 	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
-	"alert_all": "All entries", "weekly": "Weekly", "manage": "Your alerts", "change": "Change", "confirm": "Confirm", "renew": "Keep this alert",
+	"alert_all": "All listings", "weekly": "Weekly", "manage": "Your alerts", "change": "Change", "confirm": "Confirm", "renew": "Keep this alert",
 	"pending": "Waiting for your confirmation", "delete": "Delete", "delete_all": "Delete all my alerts",
 	"sent": "Check your inbox. Nothing is sent until you confirm.", "limit": "Too many alerts were created from here today. Try again tomorrow.",
 	"gone": "Your alert was deleted.", "unavailable": "Alerts are not available right now.",
