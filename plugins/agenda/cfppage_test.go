@@ -100,13 +100,16 @@ func TestCFPPageMessages(t *testing.T) {
 	if m, _ := st["message"].(string); !strings.Contains(m, "receipt") || st["alert"] != false {
 		t.Errorf("sent = %v", st)
 	}
-	st = content(t, fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "limit"})), "s")
-	if st["alert"] != true {
-		t.Errorf("limit = %v", st)
-	}
-	st = content(t, fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "early"})), "s")
-	if m, _ := st["message"].(string); !strings.Contains(m, "wait") || st["alert"] != true {
-		t.Errorf("early = %v", st)
+	// an alert sits next to the fields while the form shows
+	for code, text := range map[string]string{"limit": "most proposals", "full": "last hour", "early": "wait"} {
+		out := fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": code}))
+		f := content(t, out, "f")
+		if m, _ := f["message"].(string); !strings.Contains(m, text) || f["alert"] != true {
+			t.Errorf("%s: form = %v", code, f)
+		}
+		if _, ok := content(t, out, "s")["message"]; ok {
+			t.Errorf("%s: status repeats the alert", code)
+		}
 	}
 	st = content(t, fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "<b>x</b>"})), "s")
 	if _, ok := st["message"]; ok {
@@ -114,13 +117,22 @@ func TestCFPPageMessages(t *testing.T) {
 	}
 }
 
-// The outcome is said once: by the status block when the page has one, else by the form.
+// The outcome is said once. An alert goes into the form when the form shows its
+// fields, any other message into the status block when the page has one, and
+// into the form when it stands alone.
 func TestCFPMessageShownOnce(t *testing.T) {
 	(&cfpPageHost{settings: pageSettings}).install(t)
 	fixedClock(t, time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC))
 	out := fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "invalid"}))
+	if _, ok := content(t, out, "s")["message"]; ok {
+		t.Error("status repeats the alert")
+	}
+	if content(t, out, "f")["message"] == nil {
+		t.Error("form has no alert")
+	}
+	out = fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "sent"}))
 	if content(t, out, "s")["message"] == nil {
-		t.Error("status has no message")
+		t.Error("status lost the receipt message")
 	}
 	if _, ok := content(t, out, "f")["message"]; ok {
 		t.Error("form repeats the message")
@@ -128,6 +140,41 @@ func TestCFPMessageShownOnce(t *testing.T) {
 	only := sdk.PageContext{Path: "/call-for-proposals", Query: map[string]string{"cfp": "sent"}, Blocks: []sdk.Block{{ID: "f", Type: "cfp_form"}}}
 	if content(t, fill(t, only), "f")["message"] == nil {
 		t.Error("form alone lost the message")
+	}
+	// the call is closed: no fields, so the status block keeps the alert
+	fixedClock(t, time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC))
+	out = fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "invalid"}))
+	if content(t, out, "s")["message"] == nil {
+		t.Error("status lost the alert while the form is closed")
+	}
+	if _, ok := content(t, out, "f")["message"]; ok {
+		t.Error("closed form repeats the alert")
+	}
+}
+
+// The field names in "f" count only with cfp=invalid, only from the fixed list
+// and only for fields the form shows.
+func TestCFPFieldErrorsParse(t *testing.T) {
+	(&cfpPageHost{settings: pageSettings}).install(t)
+	fixedClock(t, time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC))
+	form := func(q map[string]string) map[string]any {
+		return content(t, fill(t, cfpPage("/call-for-proposals", q)), "f")
+	}
+	if inv := form(map[string]string{"cfp": "sent", "f": "title,email"})["invalid"].(map[string]string); len(inv) != 0 {
+		t.Errorf("f without cfp=invalid: %v", inv)
+	}
+	f := form(map[string]string{"cfp": "invalid", "f": "email,<script>,title,title,x,consent"})
+	errs := f["errors"].([]map[string]string)
+	if len(errs) != 3 || errs[0]["field"] != "title" || errs[1]["field"] != "email" || errs[2]["field"] != "consent" || errs[0]["href"] != "#cfp-title" {
+		t.Errorf("errors = %v", errs)
+	}
+	if aria := f["aria"].(map[string]map[string]string); aria["title"]["invalid"] != "true" || aria["title"]["err"] != "cfp-title-err" || aria["bio"]["invalid"] != "false" {
+		t.Errorf("aria = %v", aria)
+	}
+	editPage := sdk.PageContext{Path: "/cfp-edit", Query: map[string]string{"token": routeToken, "cfp": "invalid", "f": "email,consent,bio"}, Blocks: []sdk.Block{{ID: "f", Type: "cfp_form"}}}
+	(&cfpPageHost{settings: pageSettings, editable: `{"id":7,"title":"Old","email":"ada@example.org","links":[]}`}).install(t)
+	if errs := content(t, fill(t, editPage), "f")["errors"].([]map[string]string); len(errs) != 1 || errs[0]["field"] != "bio" {
+		t.Errorf("edit form lists fields it does not show: %v", errs)
 	}
 }
 

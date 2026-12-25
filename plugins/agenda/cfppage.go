@@ -25,6 +25,7 @@ var cfpMessages = map[string]struct {
 	"closed":    {"The call for proposals is closed.", true},
 	"limit":     {"This email address has already sent the most proposals allowed.", true},
 	"busy":      {"Too many changes for this email address in the last hour. Please try again later.", true},
+	"full":      {"Many proposals arrived in the last hour. Please try again in an hour.", true},
 	"invalid":   {"Some fields were not filled in as asked. Please check them and send again.", true},
 	"confirmed": {"Thank you. You are on the agenda; we will send the day and room once it is set.", false},
 	"declined":  {"Thank you for telling us. Your talk is withdrawn.", false},
@@ -32,6 +33,54 @@ var cfpMessages = map[string]struct {
 	"early":     {"This was sent too quickly after the page opened, so nothing was saved. Go back, wait a few seconds and send it again.", true},
 	"expired":   {"This form or link has expired. Please open the page again.", true},
 	"error":     {"Something went wrong on our side. Please try again in a few minutes.", true},
+}
+
+// cfpFieldErrors are the visitor texts for a field named in the query key "f".
+var cfpFieldErrors = map[string]struct{ Label, Text string }{
+	"title": {"Title", "Enter a title."}, "format": {"Format", "Choose one of the formats."},
+	"level": {"Level", "Choose one of the levels."}, "track": {"Track", "Choose one of the tracks."},
+	"abstract": {"Abstract", "Enter an abstract."}, "notes": {"Notes for the reviewers", "Shorten the notes."},
+	"name": {"Name", "Enter your name."}, "email": {"Email", "Enter one email address, like name@example.org."},
+	"bio": {"Short bio", "Shorten the bio."}, "links": {"Links", "Enter up to 5 web addresses, separated by spaces."},
+	"consent": {"Consent", "Tick the box to agree."},
+}
+
+// fieldErrors reads the fields a failed post named in the query key "f". Only
+// names of the fixed field list count, and only for fields the form shows;
+// anything else is dropped, so no visitor text ever reaches the page. invalid
+// maps a field to its error text, errs lists them in form order for the summary
+// and aria gives each field its aria-invalid value and the id of its error text
+// (the template may not branch inside a tag).
+func fieldErrors(q map[string]string, c map[string]any) (invalid map[string]string, errs []map[string]string, aria map[string]map[string]string) {
+	invalid, aria = map[string]string{}, map[string]map[string]string{}
+	for _, key := range cfpFields {
+		aria[key] = map[string]string{"invalid": "false", "err": ""}
+	}
+	if q["cfp"] != "invalid" {
+		return invalid, nil, aria
+	}
+	named := map[string]bool{}
+	for _, f := range strings.Split(q["f"], ",") {
+		named[f] = true
+	}
+	shown := func(key string) bool {
+		switch key {
+		case "format", "level", "track":
+			list, _ := c[key+"s"].([]option)
+			return len(list) > 0
+		case "email", "consent":
+			return c["mode"] == "new"
+		}
+		return true
+	}
+	for _, key := range cfpFields {
+		if e, ok := cfpFieldErrors[key]; ok && named[key] && shown(key) {
+			invalid[key] = e.Text
+			aria[key] = map[string]string{"invalid": "true", "err": "cfp-" + key + "-err"}
+			errs = append(errs, map[string]string{"field": key, "href": "#cfp-" + key, "label": e.Label, "text": e.Text})
+		}
+	}
+	return invalid, errs, aria
 }
 
 func wantsCFP(p sdk.PageContext) bool {
@@ -139,21 +188,33 @@ func fillCFP(p sdk.PageContext) sdk.PageContext {
 			break
 		}
 	}
-	formMsg := msg
-	if hasStatus {
-		formMsg = map[string]any{} // the status block says it; the form would repeat it
-	}
 	var form map[string]any
-	var formBuilt bool
+	for _, b := range p.Blocks {
+		if b.Type == typeCFPForm {
+			form = buildCFPForm(p, s, phase)
+			break
+		}
+	}
+	// An alert goes next to the fields when the form shows them; any other
+	// message is said once, by the status block when the page has one.
+	formShown := form != nil && (form["mode"] == "new" || form["mode"] == "edit")
+	if formShown && msg["alert"] == true {
+		delete(status, "message")
+		delete(status, "alert")
+	} else if hasStatus {
+		msg = map[string]any{}
+	}
+	for k, v := range msg {
+		if form != nil {
+			form[k] = v
+		}
+	}
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	for i, b := range blocks {
 		switch b.Type {
 		case typeCFPStatus:
 			blocks[i].Content = status
 		case typeCFPForm:
-			if !formBuilt {
-				form, formBuilt = buildCFPForm(p, s, phase, formMsg), true
-			}
 			if form != nil {
 				blocks[i].Content = form
 			}
@@ -192,6 +253,8 @@ func formContent(s settings, ft string, v *editView) map[string]any {
 	return map[string]any{
 		"ft":      ft,
 		"values":  map[string]string{},
+		"invalid": map[string]string{},
+		"aria":    map[string]map[string]string{},
 		"formats": options(formats, format),
 		"levels":  options(s.Levels, level),
 		"tracks":  options(tracks, track),
@@ -201,7 +264,9 @@ func formContent(s settings, ft string, v *editView) map[string]any {
 	}
 }
 
-func buildCFPForm(p sdk.PageContext, s settings, phase string, msg map[string]any) map[string]any {
+// buildCFPForm is the content of a cfp_form block: the form to fill in, the
+// closed state, or nil when the block must stay as it was.
+func buildCFPForm(p sdk.PageContext, s settings, phase string) map[string]any {
 	var c map[string]any
 	switch {
 	case phase != phaseOpen:
@@ -236,8 +301,6 @@ func buildCFPForm(p sdk.PageContext, s settings, phase string, msg map[string]an
 		c["values"] = map[string]string{"title": v.Title, "abstract": v.Abstract, "notes": v.Notes, "email": v.Email,
 			"name": v.Name, "bio": v.Bio, "links": strings.Join(v.Links, " ")}
 	}
-	for k, v := range msg {
-		c[k] = v
-	}
+	c["invalid"], c["errors"], c["aria"] = fieldErrors(p.Query, c)
 	return c
 }

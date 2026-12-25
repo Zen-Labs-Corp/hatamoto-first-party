@@ -87,11 +87,11 @@ func TestManifestShape(t *testing.T) {
 			t.Errorf("func %s has no timeout", f)
 		}
 	}
-	if want := []string{"day", "track", "token", "cfp"}; !reflect.DeepEqual(m.PageQuery, want) {
+	if want := []string{"day", "track", "token", "cfp", "f"}; !reflect.DeepEqual(m.PageQuery, want) {
 		t.Errorf("page_query = %v, want %v", m.PageQuery, want)
 	}
-	if m.Version != "0.1.1" {
-		t.Errorf("version = %q, want 0.1.1", m.Version)
+	if m.Version != "0.1.2" {
+		t.Errorf("version = %q, want 0.1.2", m.Version)
 	}
 	if m.RenderPage != nil {
 		t.Error("page sections are not part of this release")
@@ -101,6 +101,15 @@ func TestManifestShape(t *testing.T) {
 	}
 	if regexp.MustCompile(`writeOnly`).Match(raw) {
 		t.Error("no setting is write-only")
+	}
+}
+
+// A declared request header makes the update a widened-access one: core then
+// asks the owner to confirm and switches site.scripts off by default.
+func TestManifestNoRequestHeaders(t *testing.T) {
+	m, _ := loadManifest(t)
+	if len(m.RequestHeaders) != 0 {
+		t.Errorf("request_headers = %v, want none", m.RequestHeaders)
 	}
 }
 

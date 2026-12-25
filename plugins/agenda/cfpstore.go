@@ -89,6 +89,18 @@ func insertProposal(in proposalInput, perEmail int, now time.Time) (int64, error
 	return 0, errBusy
 }
 
+// cfpNewPerHour caps the new proposals the whole site takes per hour. It bounds
+// a flood of made-up speakers and receipts; a cap per visitor would need the
+// client key permission.
+const cfpNewPerHour = 30
+
+// recentProposals counts the proposals created in the last hour.
+func recentProposals(now time.Time) (int, error) {
+	var n int
+	err := dbJSON(`SELECT to_jsonb(count(*)) FROM proposals WHERE created_at > $1::timestamptz - interval '1 hour'`, &n, stamp(now))
+	return n, err
+}
+
 // recentMails counts the mails queued in the last hour for proposals of one
 // speaker email.
 func recentMails(email string, now time.Time) (int, error) {

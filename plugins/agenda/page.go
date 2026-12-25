@@ -35,6 +35,15 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	s := loadSettings()
 	rows, capped, err := loadSchedule()
 	if err != nil {
+		// A returned error would fail open and bring the empty grid back, so
+		// the blocks themselves say the agenda is unavailable.
+		blocks := append([]sdk.Block(nil), p.Blocks...)
+		for i, b := range blocks {
+			if m := gridMode(p, b); m == "all" || m == "mine" {
+				blocks[i].Content = map[string]any{"unavailable": true}
+			}
+		}
+		p.Blocks = blocks
 		return p, nil
 	}
 	locale := ""

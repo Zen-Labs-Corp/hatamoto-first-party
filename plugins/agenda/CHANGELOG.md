@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+Fixes from the first load and accessibility test.
+
+- The agenda page and `agenda.ics` are faster: the schedule is kept in memory until sessions or speakers change.
+- `agenda.ics` sends an ETag and keeps its last build while the schedule is unchanged. The "not modified" answer needs the `If-None-Match` header from the host and is left for later, so updating needs no extra confirmation.
+- When the agenda cannot be loaded, the page says so instead of showing an empty agenda (the page status stays 200 for now).
+- At most 30 new proposals per hour for the whole site; mails about decisions and edits go before receipts.
+- The proposal form names the fields to fix, marks them for screen readers, moves focus to the first one and keeps what was typed (also after "sent too quickly").
+
 ## 0.1.1
 
 Fixes from a first full run of the call for proposals.

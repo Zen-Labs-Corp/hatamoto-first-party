@@ -71,9 +71,13 @@ func TestFeedsDBErrorIs503(t *testing.T) {
 
 func TestFeedsOneQuery(t *testing.T) {
 	queries := 0
+	resetScheduleCache()
+	t.Cleanup(resetScheduleCache)
 	callHost = func(fn string, args, out any) error {
 		if fn == "db.query" {
-			queries++
+			if !isVersionQuery(args) {
+				queries++
+			}
 			return json.Unmarshal([]byte(`{"rows":[[`+feedRows+`]]}`), out)
 		}
 		return json.Unmarshal([]byte(`{}`), out)
@@ -100,5 +104,60 @@ func TestSessionICSSameLocaleAsAgendaICS(t *testing.T) {
 	res := serveSessionICS("keynote.ics")
 	if res.Status != 200 || !strings.Contains(res.Body, "UID:"+fr+"@") || strings.Contains(res.Body, en) {
 		t.Errorf("status %d body %s", res.Status, res.Body)
+	}
+}
+
+// icsHost installs the version-aware fake and clears the feed memo.
+func icsHost(t *testing.T) *cacheHost {
+	t.Helper()
+	h := newCacheHost(t)
+	icsMemo.key, icsMemo.body = "", ""
+	t.Cleanup(func() { icsMemo.key, icsMemo.body = "", "" })
+	return h
+}
+
+func TestAgendaICSETag(t *testing.T) {
+	h := icsHost(t)
+	first := serveAgendaICS()
+	tag := first.Headers["ETag"]
+	if first.Status != 200 || tag == "" || tag[0] != '"' {
+		t.Fatalf("status %d, ETag %q", first.Status, tag)
+	}
+	if again := serveAgendaICS(); again.Headers["ETag"] != tag || again.Body != first.Body {
+		t.Errorf("same data, different answer: %q", again.Headers["ETag"])
+	}
+	h.settings = `{"rooms":["Main"],"time_zone":"Europe/Paris"}`
+	if other := serveAgendaICS(); other.Headers["ETag"] == tag {
+		t.Errorf("another time zone kept the ETag %q", tag)
+	}
+	h.settings = ""
+	h.version = `{"sc":3,"sm":"x","pc":1,"pm":"y"}`
+	if other := serveAgendaICS(); other.Headers["ETag"] == tag {
+		t.Errorf("another data version kept the ETag %q", tag)
+	}
+}
+
+func TestAgendaICSMemo(t *testing.T) {
+	h := icsHost(t)
+	serveAgendaICS()
+	resetScheduleCache() // even a cold row cache must not rebuild the body
+	h.schedule = 0
+	if res := serveAgendaICS(); res.Status != 200 || !strings.Contains(res.Body, "BEGIN:VCALENDAR") {
+		t.Fatalf("status %d", res.Status)
+	}
+	if icsMemo.key == "" {
+		t.Error("the body was not kept")
+	}
+}
+
+func TestAgendaICSVersionErrorServesUntagged(t *testing.T) {
+	h := icsHost(t)
+	h.verErr = errors.New("boom")
+	res := serveAgendaICS()
+	if res.Status != 200 || res.Body == "" {
+		t.Fatalf("status %d", res.Status)
+	}
+	if _, has := res.Headers["ETag"]; has {
+		t.Errorf("tagged without a version: %v", res.Headers)
 	}
 }

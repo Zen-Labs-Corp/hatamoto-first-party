@@ -18,6 +18,7 @@ type pageHost struct {
 }
 
 func (h *pageHost) install() {
+	resetScheduleCache()
 	callHost = func(fn string, args, out any) error {
 		h.calls = append(h.calls, fn)
 		h.args = append(h.args, args)
@@ -42,10 +43,11 @@ func (h *pageHost) install() {
 	}
 }
 
+// count counts the calls of fn; the schedule version reads are not counted.
 func (h *pageHost) count(fn string) int {
 	n := 0
-	for _, c := range h.calls {
-		if c == fn {
+	for i, c := range h.calls {
+		if c == fn && !isVersionQuery(h.args[i]) {
 			n++
 		}
 	}
@@ -78,7 +80,7 @@ func TestPageFilterOneQuery(t *testing.T) {
 	if _, err := pageFilter(gridPage("/agenda", nil)); err != nil {
 		t.Fatal(err)
 	}
-	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 2 {
+	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 3 {
 		t.Errorf("calls = %v", h.calls)
 	}
 }
@@ -105,7 +107,7 @@ func TestPageFilterMyAgendaMine(t *testing.T) {
 	if days := c["days"].([]map[string]any); len(days) != 2 {
 		t.Errorf("want both days and locales, no break: %+v", days)
 	}
-	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 2 {
+	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 3 {
 		t.Errorf("calls = %v", h.calls)
 	}
 	if out.Blocks[1].Content != nil {
@@ -133,9 +135,37 @@ func TestPageFilterMyAgendaHostError(t *testing.T) {
 	h := &pageHost{err: errors.New("down")}
 	h.install()
 	in := gridPage("/my-agenda", nil)
-	out, _ := pageFilter(in)
-	if !reflect.DeepEqual(in, out) {
-		t.Errorf("page changed on a host error: %+v", out)
+	out, err := pageFilter(in)
+	if err != nil {
+		t.Fatalf("a load failure must not be a filter error: %v", err)
+	}
+	if want := map[string]any{"unavailable": true}; !reflect.DeepEqual(out.Blocks[0].Content, want) {
+		t.Errorf("grid block = %+v", out.Blocks[0].Content)
+	}
+	if out.Blocks[1].Content != nil || in.Blocks[0].Content != nil {
+		t.Errorf("other block or the input changed: %+v", out.Blocks[1])
+	}
+}
+
+func TestPageFilterAgendaHostError(t *testing.T) {
+	h := &pageHost{err: errors.New("down")}
+	h.install()
+	in := sdk.PageContext{Path: "/elsewhere", Blocks: []sdk.Block{
+		{ID: "a", Type: "agenda_grid", Fields: map[string]any{"mode": "all"}},
+		{ID: "m", Type: "agenda_grid", Fields: map[string]any{"mode": "mine"}},
+		{ID: "o", Type: "agenda_grid"},
+	}}
+	out, err := pageFilter(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"unavailable": true}
+	if !reflect.DeepEqual(out.Blocks[0].Content, want) || !reflect.DeepEqual(out.Blocks[1].Content, want) || out.Blocks[2].Content != nil {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+	out, _ = pageFilter(gridPage("/agenda", nil))
+	if !reflect.DeepEqual(out.Blocks[0].Content, want) {
+		t.Errorf("/agenda block = %+v", out.Blocks[0].Content)
 	}
 }
 
@@ -154,8 +184,8 @@ func TestPageFilterFailOpen(t *testing.T) {
 	h.install()
 	in := gridPage("/agenda", nil)
 	out, err := pageFilter(in)
-	if err != nil || !reflect.DeepEqual(in, out) {
-		t.Errorf("out=%+v err=%v", out, err)
+	if err != nil || out.Blocks[0].Content["unavailable"] != true {
+		t.Errorf("a host error shows the notice: out=%+v err=%v", out, err)
 	}
 	callHost = func(string, any, any) error { panic("boom") }
 	if out, err := pageFilter(in); err != nil || !reflect.DeepEqual(in, out) {

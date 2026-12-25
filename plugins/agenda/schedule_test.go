@@ -12,11 +12,15 @@ import (
 func scheduleHost(t *testing.T, cell string) *int {
 	t.Helper()
 	queries := 0
-	callHost = func(fn string, _, out any) error {
+	resetScheduleCache()
+	t.Cleanup(resetScheduleCache)
+	callHost = func(fn string, args, out any) error {
 		if fn != "db.query" {
 			t.Fatalf("unexpected host call %q", fn)
 		}
-		queries++
+		if !isVersionQuery(args) {
+			queries++
+		}
 		return json.Unmarshal([]byte(`{"rows":[[`+cell+`]]}`), out)
 	}
 	return &queries

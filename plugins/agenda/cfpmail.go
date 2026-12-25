@@ -39,8 +39,10 @@ type outboxRow struct {
 	DecisionRef string `json:"decision_ref"` // ref a decision mail has while its decision is current
 }
 
-// pendingMailSQL lists the rows to send. $1 max tries, $2 batch size, $3 whether
-// a site origin is known: without one the mails with an answer link wait.
+// pendingMailSQL lists the rows to send, receipts last: a flood of new
+// proposals must not hold back decisions, answers, reminders or edit notices.
+// $1 max tries, $2 batch size, $3 whether a site origin is known: without one
+// the mails with an answer link wait.
 const pendingMailSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x)), '[]'::jsonb) FROM (
   SELECT o.id, o.mail, o.proposal_id, p.title, COALESCE(s.email, '') AS email, COALESCE(s.name, '') AS name,
     o.ref, p.format, p.track, p.status, COALESCE(d.outcome, '') AS outcome, COALESCE(d.answer, '') AS answer,
@@ -51,7 +53,7 @@ const pendingMailSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x)), '[]'::jsonb) FRO
     AND o.mail IN ('proposal-received', 'proposal-edited', 'decision-accepted', 'decision-waitlisted', 'decision-declined', 'answer-reminder', 'answer-received')
     AND (s.email IS NOT NULL OR o.mail = 'answer-received')
     AND ($3::bool OR o.mail NOT IN ('decision-accepted', 'answer-reminder'))
-  ORDER BY o.id LIMIT $2::int) x`
+  ORDER BY (o.mail = 'proposal-received'), o.id LIMIT $2::int) x`
 
 // answerTokenSQL sets the answer deadline when it is not set yet and stores a
 // hashed answer token that stops working at local midnight after it. It gives

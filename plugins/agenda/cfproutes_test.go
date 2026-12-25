@@ -21,6 +21,7 @@ type routeHost struct {
 	used        string // reply to the token-used statement
 	consume     string // reply to the form-token statement
 	mails       string // reply to the mails-per-hour count
+	recent      string // reply to the proposals-per-hour count
 	insert      string
 	editable    string
 	update      string
@@ -38,7 +39,7 @@ func newRouteHost(t *testing.T) *routeHost {
 	t.Helper()
 	keyCache = testKey
 	t.Cleanup(func() { keyCache = nil })
-	h := &routeHost{t: t, settings: routeSettings, used: "false", consume: "true", mails: "0", insert: `{"id":7,"slot":1}`,
+	h := &routeHost{t: t, settings: routeSettings, used: "false", consume: "true", mails: "0", recent: "0", insert: `{"id":7,"slot":1}`,
 		editable: `{"id":7,"email":"ada@example.org"}`, update: "true", withdraw: "true", answerRes: "true", answerState: "false"}
 	callHost = func(fn string, args, out any) error {
 		switch fn {
@@ -62,6 +63,8 @@ func newRouteHost(t *testing.T) *routeHost {
 				return fakeCell(out, h.used)
 			case strings.Contains(q, "FROM outbox o"):
 				return fakeCell(out, h.mails)
+			case strings.Contains(q, "FROM proposals WHERE created_at"):
+				return fakeCell(out, h.recent)
 			case strings.Contains(q, "SET used_at"):
 				h.writes = append(h.writes, "answer")
 				h.answerArgs = args.(map[string]any)["args"].([]any)
@@ -267,6 +270,45 @@ func TestCFPRejectedPostKeepsToken(t *testing.T) {
 	}
 }
 
+// The site takes at most cfpNewPerHour new proposals an hour; a refused post
+// stores nothing and keeps the form token. Edits are not capped.
+func TestCFPNewSiteCap(t *testing.T) {
+	inCall(t)
+	ft := tokenIssuedAgo(time.Minute)
+	h := newRouteHost(t)
+	h.recent = "30"
+	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=full")
+	if len(h.writes) != 0 || len(h.tokenOps) != 0 {
+		t.Errorf("a refused post wrote %v, token ops %v", h.writes, h.tokenOps)
+	}
+	h = newRouteHost(t)
+	h.recent = "29"
+	wantLocation(t, answer(t, post("/cfp", postBody(nil, ft), nil)), "/call-for-proposals?cfp=sent")
+	h = newRouteHost(t)
+	h.recent = "30"
+	wantLocation(t, answer(t, post("/cfp/edit", editBody(nil), nil)), "/cfp-edit?cfp=saved&token="+routeToken)
+	h = newRouteHost(t)
+	h.dbErr = errors.New("pq: secret detail")
+	res := answer(t, post("/cfp", postBody(nil, ft), nil))
+	wantLocation(t, res, "/call-for-proposals?cfp=error")
+}
+
+// A failed post names the invalid fields from the fixed list in the redirect,
+// never what the visitor typed.
+func TestCFPInvalidNamesFields(t *testing.T) {
+	inCall(t)
+	ft := tokenIssuedAgo(time.Minute)
+	newRouteHost(t)
+	res := answer(t, post("/cfp", postBody(map[string]string{"title": "", "email": "typed-secret"}, ft), nil))
+	wantLocation(t, res, "/call-for-proposals?cfp=invalid&f=title%2Cemail")
+	if strings.Contains(res.Headers["Location"], "secret") {
+		t.Error("typed text in the redirect")
+	}
+	newRouteHost(t)
+	res = answer(t, post("/cfp/edit", editBody(map[string]string{"title": "", "bio": strings.Repeat("x", maxBio+1)}), nil))
+	wantLocation(t, res, "/cfp-edit?cfp=invalid&f=title%2Cbio&token="+routeToken)
+}
+
 func TestCFPPostOutcomes(t *testing.T) {
 	inCall(t)
 	ft := tokenIssuedAgo(time.Minute)
@@ -276,7 +318,7 @@ func TestCFPPostOutcomes(t *testing.T) {
 		extra map[string]string
 		loc   string
 	}{
-		{"invalid", nil, map[string]string{"title": ""}, "invalid"},
+		{"invalid", nil, map[string]string{"title": ""}, "invalid&f=title"},
 		{"busy by rate", func(h *routeHost) { h.mails = "5" }, nil, "busy"},
 		{"just under the rate", func(h *routeHost) { h.mails = "4" }, nil, "sent"},
 		{"limit", func(h *routeHost) { h.insert = `{"id":0,"slot":null}` }, nil, "limit"},
@@ -354,7 +396,7 @@ func TestCFPEdit(t *testing.T) {
 	wantLocation(t, answer(t, post("/cfp/edit", editBody(nil), nil)), "/cfp-edit?cfp=busy&token="+routeToken)
 
 	h = newRouteHost(t)
-	wantLocation(t, answer(t, post("/cfp/edit", editBody(map[string]string{"title": ""}), nil)), "/cfp-edit?cfp=invalid&token="+routeToken)
+	wantLocation(t, answer(t, post("/cfp/edit", editBody(map[string]string{"title": ""}), nil)), "/cfp-edit?cfp=invalid&f=title&token="+routeToken)
 	if len(h.writes) != 0 {
 		t.Errorf("writes = %v", h.writes)
 	}

@@ -15,12 +15,16 @@ const testID = "11111111-2222-3333-4444-555555555555"
 func funcHost(t *testing.T, cell string, dbErr error) *int {
 	t.Helper()
 	queries := 0
-	callHost = func(fn string, _, out any) error {
+	resetScheduleCache()
+	t.Cleanup(resetScheduleCache)
+	callHost = func(fn string, args, out any) error {
 		switch fn {
 		case "settings.get":
 			return json.Unmarshal([]byte(`{"rooms":["Main","Studio"]}`), out)
 		case "db.query":
-			queries++
+			if !isVersionQuery(args) {
+				queries++
+			}
 			if dbErr != nil {
 				return dbErr
 			}
