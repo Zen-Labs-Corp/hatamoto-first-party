@@ -60,6 +60,9 @@ func TestBalanceWebhookPG(t *testing.T) {
 	if mails("balance_paid", id) != 1 || count(t, s.pgEnvT, `SELECT count(*) FROM stay_webhook_events WHERE event_id = 'evt_b1'`) != 1 {
 		t.Error("mail or event not recorded once")
 	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'balance_paid' AND ref_id = $1 AND payload = '30000'`, id); n != 1 {
+		t.Error("the balance_paid mail does not carry the amount paid")
+	}
 	// The same event, and a new event of the same session: duplicates, nothing changes.
 	for _, evt := range []string{"evt_b1", "evt_b2"} {
 		if out := hookOutcome(t, balanceEventBody(evt, done, "cs_bal1", pc, 30000)); out != `{"status":"duplicate"}` {

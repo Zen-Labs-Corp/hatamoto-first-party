@@ -467,8 +467,8 @@ func TestBalanceMailsCompose(t *testing.T) {
 		}
 	}
 	h := newMailHost(t)
-	h.put(4, `"balance_cents":0`, `"balance_cents":42350,"balance_due":"2027-05-20","balance_paid_at":"2027-05-01T10:00:00Z"`)
-	_ = enqueueMail(mailBalancePaid, 4, "")
+	h.put(4, `"balance_cents":0`, `"balance_cents":0,"balance_due":"2027-05-20","balance_paid_at":"2027-05-01T10:00:00Z"`)
+	_ = enqueueMail(mailBalancePaid, 4, "42350") // the booking's balance is 0 once paid; the payload keeps the amount
 	h.drain(t)
 	if len(h.sent) != 1 || !strings.Contains(h.sent[0].Text, "We received the balance of EUR 423.50") {
 		t.Errorf("balance_paid: %+v", h.sent)

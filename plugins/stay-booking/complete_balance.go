@@ -13,7 +13,7 @@ const (
 // session row (kind balance, open or expired, same amount and currency)
 // becomes paid; the booking, when it is confirmed or arrived and its balance
 // is unpaid, gets balance_paid_at, paid_cents plus the amount and
-// balance_cents 0; the balance_paid mail is queued. It is one statement, so a
+// balance_cents 0; the balance_paid mail is queued, its payload the amount paid. It is one statement, so a
 // replay changes nothing. The result says what happened: balance_paid,
 // duplicate (the session was paid before), late (the booking cannot take the
 // balance) or mismatch (amount or currency differ from the session's).
@@ -24,7 +24,7 @@ p AS (UPDATE stay_payments SET status = 'paid', payment_intent = $3::text, updat
     AND (SELECT status FROM b) IN ('confirmed', 'arrived') AND (SELECT balance_paid_at FROM b) IS NULL RETURNING amount_cents),
 u AS (UPDATE stay_bookings SET balance_paid_at = now(), paid_cents = paid_cents + (SELECT amount_cents FROM p), balance_cents = 0, updated_at = now()
   WHERE id = $1 AND EXISTS (SELECT 1 FROM p) RETURNING id),
-q AS (INSERT INTO stay_mail_queue (kind, ref_id, payload) SELECT 'balance_paid', id, '' FROM u RETURNING 1)
+q AS (INSERT INTO stay_mail_queue (kind, ref_id, payload) SELECT 'balance_paid', id, (SELECT amount_cents FROM p)::text FROM u RETURNING 1)
 SELECT jsonb_build_object('outcome', CASE WHEN EXISTS (SELECT 1 FROM u) THEN 'balance_paid'
   WHEN (SELECT status FROM stay_payments WHERE booking_id = $1 AND session_id = $2) IN ('paid', 'refunded') THEN 'duplicate'
   WHEN (SELECT status FROM b) NOT IN ('confirmed', 'arrived') OR (SELECT balance_paid_at FROM b) IS NOT NULL THEN 'late'

@@ -211,7 +211,8 @@ func fullDate(day string) string {
 
 // balanceMailDoc is the content of the four balance mails. Each is skipped
 // (false) unless the booking is in the state it speaks of: balance still owed,
-// or for balance_paid, paid. payload of a reminder is the days left.
+// or for balance_paid, paid. payload of a reminder is the days left, of
+// balance_paid the cents paid.
 func balanceMailDoc(kind string, b *bookingView, s flowSettings, payload string, fact func() roomFact) (mailDoc, bool) {
 	amount := formatMoney(b.BalanceCents, b.Currency)
 	due := fullDate(b.BalanceDue)
@@ -244,6 +245,8 @@ func balanceMailDoc(kind string, b *bookingView, s flowSettings, payload string,
 		if b.BalancePaidAt == "" || b.BalanceDue == "" {
 			return mailDoc{}, false
 		}
+		paid, _ := strconv.ParseInt(payload, 10, 64) // the booking's own balance is 0 once paid
+		amount = formatMoney(paid, b.Currency)
 		doc = mailDoc{Subject: "Balance received " + b.Code,
 			Lead: []string{greeting(b), "Thank you. We received the balance of " + amount + ". Nothing more is due before your stay."},
 			Rows: stayRows(b), Foot: hotelFoot(s)}
