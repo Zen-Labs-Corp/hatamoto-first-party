@@ -221,7 +221,7 @@ func TestMaintainRetentionMonths(t *testing.T) {
 	if c == nil || c.args[0] != 24 || c.args[1] != retainBatch {
 		t.Fatalf("default retention = %+v", c)
 	}
-	for _, want := range []string{"answers = '{}'::jsonb", "anonymised_at = now()", "o.anonymised_at IS NULL", "coalesce(e.ends_at, e.starts_at, o.created_at)", "make_interval(months => $1)", "LIMIT $2"} {
+	for _, want := range []string{"answers = '{}'::jsonb", "company = NULL, company_address = NULL, tax_id = NULL", "anonymised_at = now()", "o.anonymised_at IS NULL", "coalesce(e.ends_at, e.starts_at, o.created_at)", "make_interval(months => $1)", "LIMIT $2"} {
 		if !strings.Contains(c.sql, want) {
 			t.Errorf("anonymise statement lacks %q", want)
 		}

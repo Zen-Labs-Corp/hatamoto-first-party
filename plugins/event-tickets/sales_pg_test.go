@@ -131,3 +131,17 @@ func TestPGHoldCartStoresCompanyDetails(t *testing.T) {
 		t.Errorf("an order without details has them NULL: %s", got)
 	}
 }
+
+// Real Postgres: the retention job clears the company details with name and email.
+func TestPGAnonymiseClearsCompanyDetails(t *testing.T) {
+	d := needPG(t)
+	d.applyMigrations(t, "")
+	d.sql(t, `INSERT INTO events (entity_id, name, starts_at, ends_at) VALUES ('e1', 'Show', now() - interval '5 years', now() - interval '5 years' + interval '2 hours');
+INSERT INTO orders (event_id, name, email, company, company_address, tax_id)
+VALUES ('e1', 'Ana', 'ana@example.org', 'Halden Studio AB', 'Storgatan 1', 'SE556000000001');`)
+	d.install(t, `{}`)
+	anonymise(24, func() bool { return false })
+	if got := d.sql(t, `SELECT count(*) FROM orders WHERE anonymised_at IS NOT NULL AND name = '' AND email = '' AND company IS NULL AND company_address IS NULL AND tax_id IS NULL;`); got != "1" {
+		t.Errorf("anonymised orders with no details left: %s", got)
+	}
+}

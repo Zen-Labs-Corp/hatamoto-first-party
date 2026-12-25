@@ -306,6 +306,9 @@ func TestOrdersList(t *testing.T) {
 	if st == nil || !strings.Contains(st.sql, "'type_name', t.name || coalesce(', ' || a.seat_label, '')") {
 		t.Errorf("an order's tickets print their seats: %+v", st)
 	}
+	if st == nil || !strings.Contains(st.sql, "coalesce(o.company, '') AS company") || !strings.Contains(st.sql, "coalesce(o.tax_id, '') AS tax_id") {
+		t.Errorf("an order lists its company details: %+v", st)
+	}
 	if st == nil || !same(st.args[0], "paid") || !same(st.args[1], "e1") || !same(st.args[2], `%50\%\_off%`) || !same(st.args[3], 20) || !same(st.args[4], 101) {
 		t.Fatalf("args %+v", st)
 	}

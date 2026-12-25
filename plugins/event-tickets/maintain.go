@@ -163,7 +163,7 @@ WHERE t.id = x.id AND t.taken <> x.n AND t.touched_at < now() - interval '10 min
 // deletes name $1 only to keep the call shape of the other steps.
 func anonymise(months int, over func() bool) {
 	steps := []string{
-		`UPDATE orders SET name = '', email = '', answers = '{}'::jsonb, manage_hash = NULL, anonymised_at = now()
+		`UPDATE orders SET name = '', email = '', answers = '{}'::jsonb, company = NULL, company_address = NULL, tax_id = NULL, manage_hash = NULL, anonymised_at = now()
 WHERE id IN (SELECT o.id FROM orders o LEFT JOIN events e ON e.entity_id = o.event_id
   LEFT JOIN slots sl ON sl.id = o.slot_id
   WHERE o.anonymised_at IS NULL AND coalesce(sl.ends_at, coalesce(e.ends_at, e.starts_at, o.created_at)) < now() - make_interval(months => $1) LIMIT $2)`,
