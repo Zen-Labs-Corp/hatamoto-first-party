@@ -179,11 +179,64 @@ Suggested field set (offered by the Fields form, not a default): Sector (`sector
 
 ## 7. Tables and migrations
 
-Filled below.
+Last migration on main is `011_course_finish.sql`. Both files ship in the one 0.1.13 release, so goose never sees 013 without 012.
+
+| Part | Migration | Owner | Contents |
+|---|---|---|---|
+| E1 | `012_directory.sql` | `members-directory` | see below |
+| E2 | `013_dues.sql` | `members-dues` | see below |
+| E3 | none | `members-gated-media` | |
+
+E1 tables:
+
+| Table | Columns |
+|---|---|
+| `listings` | `member_id` primary key, foreign key `ON DELETE CASCADE`; `slug` unique (a clash gets a `-2` suffix); `name`; `state` (`pending`, `listed`, `hidden`, `declined`); `approved_at`; `changed_at`; `member_since_year` |
+| `listing_values` | `member_id`, `field_key`, `value` |
+| `listing_consents` | `member_id`, `version`, `given_at`, `withdrawn_at` |
+
+E2 changes:
+
+| Table | Change |
+|---|---|
+| `tiers` | add `invoice_allowed` |
+| `members` | add `collection` (`card` or `invoice`), `billing_company`, `invoice_event_at` |
+| `invoices` | new: Stripe invoice id, `member_id`, `status`, `amount`, `currency`, `due_at`, `paid_at` |
+| `renewal_reminders` | new: `member_id`, `period_end`, `sent_at` |
+| `stripe_events`, `pending_claims` | reused; `pending_claims` holds the invoice confirm tokens |
+
+The two migrations touch no common table, and the new-file sets in § 8 share no path.
 
 ## 8. Files per part and shared-file ownership
 
-Filled below.
+### New files
+
+| Part | Files |
+|---|---|
+| E1 `members-directory` | `directory*.go` and their tests, `sections/members_directory.html`, `sections/members_profile.html`, `ui/directory.js`, `ui/directory_test.js`, `migrations/012_directory.sql` |
+| E2 `members-dues` | `dues*.go`, `invoice*.go`, `renewals*.go` and their tests, `ui/renewals.js`, `ui/renewals_test.js`, `migrations/013_dues.sql` |
+| E3 `members-gated-media` | `access_media.go`, `access_media_test.go`, `sections/members_gate.html` edits |
+
+No path appears in two rows.
+
+### Shared files
+
+| File | E1 block | E2 block | E3 | `members-release` |
+|---|---|---|---|---|
+| `plugin.json` | `page_paths`, `page_path_prefixes`, `page_path_fallback`, the new `page_query` keys; `directory_*` settings appended after `stripe_tax`; routes appended at the end | settings after `past_due_grace_days`; routes after the Stripe webhook route; cron `renewals` | none | `version`, `sdk` |
+| `README.md` | `## Directory` after `### Courses`; rows in `## Settings` and `## Data kept` | `### Invoices and renewals` in `## Paid subscriptions`; rows in `## Settings` and `## Data kept` | none | the "Requires Hatamoto" line |
+| `CHANGELOG.md` | none | none | none | the `## 0.1.13` entry |
+| `ui/index.html` | `tab-directory` after `tab-members`, plus its panel | `tab-renewals` after `tab-tiers`, plus its panel | none | none |
+| `admin.go` | `directory` after `members` in both tab lists | `renewals` after `tiers` in the owner list only | none | none |
+| `routes.go` | one case block before `default:` | one case block before `default:` | none | none |
+| `settings.go` | block after the last field | block after `past_due_grace_days` | none | none |
+| `account.go`, `sections/members_account.html` | `listing {state, edit_url}` | `renews {date, by}` | none | none |
+| `access.go` | none | the members-level predicate call | one media dispatch line | none |
+| `page.go` | path dispatch; `welcomeContent` opt-in | `/signin` branch for `free_signup` | none | none |
+| `erase.go`, `prune.go` | cascade covers erase; hide-on-lapse in `prune` | none | none | none |
+| `/export/me` | one line | one line | none | none |
+
+Rule: the second lane to merge rebases; neither edits the other's block. No lane edits `version` or `CHANGELOG.md`.
 
 ## 9. Sections and props
 
