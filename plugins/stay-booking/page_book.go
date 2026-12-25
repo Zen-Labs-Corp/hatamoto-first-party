@@ -144,13 +144,18 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 	}
 	back := stayHref(stepState{Rate: st.Rate})
 	hints := freeFromHints(st.Q, avail, facts)
-	rooms, bookable := []map[string]any{}, false
+	rooms, bookable, allHomes := []map[string]any{}, false, true
 	for _, a := range avail {
 		f, ok := facts[a.RoomTypeID]
 		if !ok {
 			continue
 		}
 		card := map[string]any{"name": f.Name, "facts": f.Facts, "available": a.Available}
+		if f.home() {
+			card["select_label"] = "Select this " + nounsOf(f.Kind).Room
+		} else {
+			allHomes = false
+		}
 		if f.Photo != "" {
 			card["photo"] = f.Photo
 		}
@@ -163,6 +168,9 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 			card["href"] = stayHref(stepState{Q: st.Q, Room: a.RoomTypeID, Rate: st.Rate})
 		} else {
 			card["reason_text"] = reasonOr(a.Reason)
+			if f.home() && a.Reason == "capacity" {
+				card["reason_text"] = "Too many guests for this " + nounsOf(f.Kind).Room + "."
+			}
 			if t := ruleText(a.Reason, a.Rule, a.Kind, st.Q, today); t != "" {
 				card["reason_text"] = t
 			}
@@ -180,7 +188,11 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 	if !s.Base.PricesIncludeTax {
 		note = "Prices for the whole stay, plus tax."
 	}
-	c := map[string]any{"title": "Choose your room", "summary": summaryLine(st.Q), "change_href": back,
+	title := "Choose your room"
+	if allHomes && len(rooms) > 0 {
+		title = "Choose your " + nounsOf(kindHome).Room
+	}
+	c := map[string]any{"title": title, "summary": summaryLine(st.Q), "change_href": back,
 		"note": note, "rooms": rooms}
 	if t := offerTitle(st.Rate, today); t != "" {
 		c["offer"] = t
@@ -309,6 +321,17 @@ func gapText(r *ruleInfo, q stayQuery, today string) string {
 		return text + ": choose " + alts[0] + "."
 	}
 	return text + ": choose " + alts[0] + " or " + alts[1] + "."
+}
+
+// nouns are the words of a stay kind. The hotel values are the 0.2.1 literals.
+type nouns struct{ Room, Rooms, AtPlace string }
+
+// nounsOf is the wording of a stay kind: a whole home says home and "on arrival".
+func nounsOf(kind string) nouns {
+	if kind == kindHome {
+		return nouns{"home", "homes", "on arrival"}
+	}
+	return nouns{"room", "rooms", "at the hotel"}
 }
 
 func reasonOr(reason string) string {

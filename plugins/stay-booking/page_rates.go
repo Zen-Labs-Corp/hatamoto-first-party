@@ -46,7 +46,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	var offered []map[string]any
 	for _, pl := range plans {
 		if q, ok := rates[pl.ID]; ok && q.OK && s.planSellable(pl.PayMode) {
-			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel))
+			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel, room.Kind))
 		}
 	}
 	ruleLine := firstRuleText(plans, rates, st.Q, hotelToday(s.Loc))
@@ -67,9 +67,13 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	if t := offerTitle(st.Rate, hotelToday(s.Loc)); t != "" {
 		c["offer"] = t
 	}
+	noun := nounsOf(room.Kind)
+	if room.home() {
+		c["back_label"] = "Back to " + noun.Rooms
+	}
 	switch st.Step {
 	case stepTaken:
-		c["problem"] = "Someone just booked the last one. Please choose another rate, another room or other dates."
+		c["problem"] = "Someone just booked the last one. Please choose another rate, another " + noun.Room + " or other dates."
 	case stepRule:
 		c["problem"] = "Those dates no longer work. Please choose again."
 		if ruleLine != "" {
@@ -97,8 +101,9 @@ func firstRuleText(plans []ratePlan, rates map[int64]quoteResult, q stayQuery, t
 }
 
 // planCard is one rate plan of the form. key is the plan code the form posts.
-func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool) map[string]any {
+func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool, kind string) map[string]any {
 	pay := planPayment(q, pl, false)
+	at := nounsOf(kind).AtPlace // "at the hotel" for rooms
 	card := map[string]any{"key": pl.Code, "name": pl.Name, "price": shortMoney(q.Total, q.Currency),
 		"checked": pl.Code == st.Rate}
 	if d, ok := cancelDeadline(st.Q.CheckIn, pl); ok {
@@ -110,14 +115,14 @@ func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool) map[str
 	}
 	switch pay.Mode {
 	case "pay_at_hotel":
-		card["pay_text"] = "Pay at the hotel."
+		card["pay_text"] = "Pay " + at + "."
 	case "deposit":
-		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " at the hotel."
+		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " " + at + "."
 	default:
 		// The details step offers both buttons for a refundable plan when the
 		// owner allows pay at hotel (see payButtons), so say so here too.
 		if _, refundable := cancelDeadline(st.Q.CheckIn, pl); allowHotel && refundable {
-			card["pay_text"] = "Pay now or at the hotel."
+			card["pay_text"] = "Pay now or " + at + "."
 			break
 		}
 		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now."

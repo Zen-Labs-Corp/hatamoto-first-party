@@ -238,3 +238,63 @@ func TestRatesRuleStep(t *testing.T) {
 		t.Errorf("problem = %v", p)
 	}
 }
+
+const homesList = `{"items":[
+{"id":"r1","slug":"larch-cabin","name":"Larch Cabin","status":"published","attributes":{"stay_kind":"entire_place","max_adults":2,"max_children":1}},
+{"id":"r2","slug":"pine-house","name":"Pine House","status":"published","attributes":{"stay_kind":"entire_place","max_adults":2,"max_children":1}}],"next_cursor":null}`
+
+// homeHost is flowHost whose room entries are whole homes.
+func homeHost(t *testing.T) *flowHostT {
+	h := flowHost(t)
+	get := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return get(fn, a)
+		}
+		return homesList, nil
+	}
+	return h
+}
+
+func TestHomeWordingOnResultsAndRates(t *testing.T) {
+	h := homeHost(t)
+	out := ratesPage(t, h, map[string]string{"room": ""})
+	c := out.Blocks[0].Content
+	if c["title"] != "Choose your home" {
+		t.Errorf("title = %v", c["title"])
+	}
+	html := renderSection(t, "stay_results", c)
+	if !strings.Contains(html, ">Select this home<") || strings.Contains(html, "Select this room") {
+		t.Errorf("results: %s", html)
+	}
+	h.avail = strings.Replace(twoPlanCell, `"name":"Double","max_adults":2`, `"name":"Double","max_adults":4`, 1)
+	over := ratesPage(t, h, map[string]string{"room": "", "adults": "3"})
+	if html := renderSection(t, "stay_results", over.Blocks[0].Content); !strings.Contains(html, "Too many guests for this home.") {
+		t.Errorf("capacity: %s", html)
+	}
+
+	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"deposit","deposit_percent":30,"cancel_days_before":14},
+{"id":2,"code":"saver","name":"Saver","payment_mode":"pay_at_hotel","deposit_percent":0,"cancel_days_before":null}]`
+	c = ratesPage(t, h, nil).Blocks[0].Content
+	plans := c["plans"].([]map[string]any)
+	if plans[0]["pay_text"] != "Pay EUR 90 now, EUR 210 on arrival." || plans[1]["pay_text"] != "Pay on arrival." {
+		t.Errorf("plans = %+v", plans)
+	}
+	html = renderSection(t, "stay_rates", c)
+	if !strings.Contains(html, ">Back to homes<") || strings.Contains(html, "hotel") {
+		t.Errorf("rates: %s", html)
+	}
+}
+
+// A hotel room keeps every 0.2.1 word (the golden pages are the byte check).
+func TestHotelWordingOnResultsAndRates(t *testing.T) {
+	h := flowHost(t)
+	c := ratesPage(t, h, map[string]string{"room": ""}).Blocks[0].Content
+	html := renderSection(t, "stay_results", c)
+	if c["title"] != "Choose your room" || !strings.Contains(html, ">Select this room<") {
+		t.Errorf("results: %v %s", c["title"], html)
+	}
+	if html := renderSection(t, "stay_rates", ratesPage(t, h, nil).Blocks[0].Content); !strings.Contains(html, ">Back to rooms<") {
+		t.Errorf("rates: %s", html)
+	}
+}
