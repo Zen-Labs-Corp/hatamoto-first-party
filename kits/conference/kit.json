@@ -557,6 +557,100 @@
           "props": {}
         }
       ]
+    },
+    {
+      "slug": "become-a-sponsor",
+      "name": "Become a sponsor",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why sponsor",
+            "body": "<p>[Who attends: numbers, roles, countries.]</p><h3>Tiers</h3><ul><li>Gold: [what it includes], [price]</li><li>Silver: [what it includes], [price]</li><li>Community: [what it includes], [price]</li></ul><p>Download the prospectus: [add the link from Downloads].</p><p>Send us an enquiry: [add the sponsor enquiry form here once you have made it].</p><p>See <a href=\"/sponsors\">our sponsors</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "meetups",
+      "name": "Meetups",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Between conferences",
+            "body": "<p>[Monthly meetup nights: where and when.]</p><p>Upcoming nights are on the calendar: [add the Event calendar upcoming events widget here].</p><p>Want to speak at a meetup? See the <a href=\"/call-for-proposals\">call for proposals</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "code-of-conduct",
+      "name": "Code of conduct",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Have it checked against your own event and local law.]</p><h3>Who it covers</h3><p>Attendees, speakers, sponsors, volunteers, staff and our online spaces.</p><h3>Expected behaviour</h3><p>[Be kind, respectful and welcoming. Add your own expectations.]</p><h3>Unacceptable behaviour</h3><p>[Harassment, discrimination, threats, unwanted photography or recording, and unwelcome attention. Add your own list.]</p><h3>How to report</h3><ul><li>In person: [staff wearing a recognisable badge or colour]</li><li>By phone: [number]</li><li>By email: [address]</li><li>With the report form: [add the form here once made]</li></ul><p>Reports are private.</p><h3>What happens after a report</h3><p>[Who reads it, how fast you reply and who decides.]</p><h3>Consequences</h3><p>[Warning, removal from the event, ban from future events.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility",
+      "name": "Accessibility",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Check each line against your venue and your plans.]</p><h3>Venue access</h3><p>Step-free access: [yes or no]. Lifts: [details]. Accessible toilets: [details].</p><h3>Seating and quiet room</h3><p>[Details.]</p><h3>Captions and sign language</h3><p>[Details.]</p><h3>Assistance animals</h3><p>[Policy.]</p><h3>Dietary needs</h3><p>[How to tell us.]</p><h3>Contact</h3><p>Email [address] at least [number] days before the event and tell us what you need.</p><h3>This website</h3><p>[Describe how the agenda works with a keyboard and a screen reader.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "financial-aid",
+      "name": "Financial aid",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Check the budget and the rules that apply to you.]</p><h3>Who can apply</h3><p>[Who is eligible.]</p><h3>What it covers</h3><ul><li>[Free ticket]</li><li>[Travel]</li><li>[Hotel]</li></ul><h3>How to apply</h3><p>[Add the financial aid form here once made.] Apply by [date].</p><h3>How we decide</h3><p>[Describe the process.]</p><p>Applications are private and only seen by [the organisers who decide].</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions we hear often",
+            "body": "<h3>Can I get a refund or transfer my ticket?</h3><p>[Policy.]</p><h3>Is there a student or group price?</h3><p>[Answer.]</p><h3>Do I get an invoice?</h3><p>Yes. Choose company details at checkout.</p><h3>Will talks be recorded?</h3><p>[Answer.]</p><h3>Is food included?</h3><p>[Answer.]</p><h3>Where do I pick up my badge?</h3><p>[Answer.]</p><h3>Can I star sessions without an account?</h3><p>Yes. Stars stay in your browser.</p><h3>How do I contact you?</h3><p>[Email address.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing.</strong> This is starter text. [Have it checked against your own event, processors and local law.]</p><h3>Tickets</h3><p>We collect your name, email, answers to ticket questions and, when you ask for an invoice, your company name, address and tax ID. Payments are handled by Stripe or PayPal; card details never reach this site.</p><h3>Call for proposals</h3><p>We collect your name, email, bio, links, talk details and consent choices, and keep them for the review. Declined and withdrawn proposals are deleted [6] months after the event. Accepted speakers get a public speaker page without their email address.</p><h3>My agenda</h3><p>Stars are kept only in your browser; the site stores nothing about them. A calendar file you download is built from the session list in its link.</p><h3>Forms and newsletter</h3><p>[What each form asks.] The newsletter is sent only with your consent, through [email provider].</p><h3>Access and deletion</h3><p>Contact [email] to see or delete your data. Retention and processors: [list].</p>"
+          }
+        }
+      ]
     }
   ]
 }
