@@ -126,9 +126,12 @@ func worse(a, b string) string {
 // daily mode: the cron mails that response later.
 func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent, instant bool) mailStatus {
 	var st mailStatus
-	site := ""
-	if e == nil {
-		site = siteName("")
+	// site names the site in a staff mail about no entry; read only when one is built.
+	site := func() string {
+		if e == nil {
+			return siteName("")
+		}
+		return ""
 	}
 	staff := func(m outMail, step string) {
 		err := sendMail(m)
@@ -141,16 +144,18 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 	case rt.Kind == "submitter":
 		sendSubmitterMails(s, rt, e, kind, ev, instant, &st, staff)
 	case rt.Kind == "contributors":
-		text, html := staffBody(s, e, kind, ev, site)
-		subject := staffSubject(s, kind, e, site)
+		name := site()
+		text, html := staffBody(s, e, kind, ev, name)
+		subject := staffSubject(s, kind, e, name)
 		for _, to := range rt.Managers {
 			staff(outMail{To: to, Subject: subject, Text: text, HTML: html}, "manager")
 		}
 	case rt.To == "":
 		st.Staff = statusNone
 	default:
-		text, html := staffBody(s, e, kind, ev, site)
-		m := outMail{To: rt.To, Subject: staffSubject(s, kind, e, site), Text: text, HTML: html}
+		name := site()
+		text, html := staffBody(s, e, kind, ev, name)
+		m := outMail{To: rt.To, Subject: staffSubject(s, kind, e, name), Text: text, HTML: html}
 		staff(m, "staff")
 		if rt.Kind == "contact" && s.OwnerCopy && s.OwnerEmail != "" && !strings.EqualFold(s.OwnerEmail, rt.To) {
 			m.To, m.Subject = s.OwnerEmail, "Copy: "+m.Subject
