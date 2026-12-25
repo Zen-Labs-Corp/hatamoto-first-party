@@ -13,6 +13,9 @@ import (
 const (
 	// maxFormBody caps a posted form.
 	maxFormBody = 8192
+	// maxPrefsBody caps POST /prefs, which also carries the directory listing
+	// form: 16 fields of up to 2000 characters, urlencoded.
+	maxPrefsBody = 65536
 	// maxPath caps a stored or redirected path.
 	maxPath = 512
 	// tokenLen is the length of newToken's output.
@@ -22,6 +25,11 @@ const (
 // readForm applies the checks every public POST shares: a urlencoded body, no
 // base64 body, at most maxFormBody bytes. A non-nil response is the refusal.
 func readForm(r sdk.HTTPRequest) (url.Values, *sdk.HTTPResponse) {
+	return readFormMax(r, maxFormBody)
+}
+
+// readFormMax is readForm with its own body cap.
+func readFormMax(r sdk.HTTPRequest, limit int) (url.Values, *sdk.HTTPResponse) {
 	refuse := func(code int, msg string) (url.Values, *sdk.HTTPResponse) {
 		res := plain(code, msg)
 		res.Headers["Cache-Control"] = "no-store"
@@ -33,7 +41,7 @@ func readForm(r sdk.HTTPRequest) (url.Values, *sdk.HTTPResponse) {
 	if r.BodyB64 != "" {
 		return refuse(http.StatusBadRequest, "bad request")
 	}
-	if len(r.Body) > maxFormBody {
+	if len(r.Body) > limit {
 		return refuse(http.StatusRequestEntityTooLarge, "request too large")
 	}
 	form, err := url.ParseQuery(r.Body)

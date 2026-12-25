@@ -115,3 +115,23 @@ func TestListingWithdraw(t *testing.T) {
 		t.Errorf("a lapsed member may still withdraw: %d %q %+v", res.Status, loc(res), got)
 	}
 }
+
+func TestListingFullSizeFormSaves(t *testing.T) {
+	cookies, csrf, got, h := listingRoutesSetup(t, paidPlan)
+	h.settings = `{"directory_enabled":true,"directory_consent_version":2,"directory_fields":[` +
+		`{"key":"a","label":"A","kind":"long_text","visibility":"public"},` +
+		`{"key":"b","label":"B","kind":"long_text","visibility":"public"}]}`
+	long := strings.Repeat("ά", 2000)
+	f := listingForm(csrf, "v_a", long, "v_b", long)
+	if n := len(f.Encode()); n <= maxFormBody {
+		t.Fatalf("form is %d bytes, not over the shared cap", n)
+	}
+	res := post("/prefs", f, cookies)
+	if res.Status != 303 || loc(res) != "/account#listing" || !strings.Contains(got.values, long) {
+		t.Fatalf("a full-size listing must save: %d %q", res.Status, loc(res))
+	}
+	big := url.Values{"csrf": {csrf}, "directory": {"profile"}, "junk": {strings.Repeat("x", maxPrefsBody)}}
+	if res := post("/prefs", big, cookies); res.Status != 413 {
+		t.Errorf("an oversize body: %d", res.Status)
+	}
+}

@@ -189,7 +189,12 @@ func validEntityID(s string) bool {
 // is set and there is no session), or 403 for a missing or wrong CSRF token
 // (when needCSRF is set).
 func memberForm(r sdk.HTTPRequest, needCSRF, signIn bool) (url.Values, *session, *sdk.HTTPResponse) {
-	form, refused := readForm(r)
+	return memberFormMax(r, needCSRF, signIn, maxFormBody)
+}
+
+// memberFormMax is memberForm with its own body cap.
+func memberFormMax(r sdk.HTTPRequest, needCSRF, signIn bool, limit int) (url.Values, *session, *sdk.HTTPResponse) {
+	form, refused := readFormMax(r, limit)
 	if refused != nil {
 		return nil, nil, refused
 	}
@@ -282,7 +287,7 @@ func serveUnsave(r sdk.HTTPRequest) sdk.HTTPResponse {
 // servePrefs answers POST /prefs: the posted lists replace the member's
 // lists, and the change is recorded as a confirmed consent.
 func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
-	form, sess, res := memberForm(r, true, false)
+	form, sess, res := memberFormMax(r, true, false, maxPrefsBody)
 	if res != nil {
 		return *res
 	}
