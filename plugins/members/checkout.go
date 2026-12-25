@@ -48,6 +48,18 @@ func (t tier) ownInterval() string {
 	return ""
 }
 
+// anyTierSellsQuarter is the pricing page's quarterAny: some offered tier sells
+// 3 months, so the page shows every other tier at its own period.
+func anyTierSellsQuarter() (bool, error) {
+	tiers, err := offeredTiers()
+	for _, t := range tiers {
+		if t.Quarterly != nil {
+			return true, nil
+		}
+	}
+	return false, err
+}
+
 // serveCheckout is POST /checkout: it creates a Stripe Checkout session for a
 // tier and interval and answers a page with one link to it. The price, the
 // trial and the tier come from the server's tier row, never from the form; the
@@ -100,13 +112,22 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	priceID, ok := t.priceFor(interval)
 	// A tier that does not sell the asked period at all charges its own, but
-	// only where 3-month billing is in play, so older tiers answer exactly as
-	// before. A period it sells that is not synced or is out of date stays "not
+	// only where 3-month billing is in play (the asked period is 3 months, or the
+	// tier or some offered tier sells it: the pricing page's rule), so older
+	// sites answer exactly as before. A period it sells that is not synced or is out of date stays "not
 	// available": the buyer never pays for a period they did not pick.
-	if !ok && !t.sells(interval) && (interval == intervalQuarter || t.Quarterly != nil) {
-		if own := t.ownInterval(); own != "" {
-			interval = own
-			priceID, ok = t.priceFor(own)
+	if !ok && !t.sells(interval) {
+		quarter := interval == intervalQuarter || t.Quarterly != nil
+		if !quarter {
+			if quarter, err = anyTierSellsQuarter(); err != nil {
+				return tryLater()
+			}
+		}
+		if quarter {
+			if own := t.ownInterval(); own != "" {
+				interval = own
+				priceID, ok = t.priceFor(own)
+			}
 		}
 	}
 	if !ok {

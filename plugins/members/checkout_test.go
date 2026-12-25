@@ -32,6 +32,13 @@ func newCheckoutRig(t *testing.T) *checkoutRig {
 		}
 		return "[]", 0, nil
 	}
+	h.db[sqlListTiers] = func([]any) (string, int64, error) {
+		var all []tier
+		for _, t := range r.tiers {
+			all = append(all, t)
+		}
+		return mustJSON(all), 0, nil
+	}
 	h.db[sqlFoundingTaken] = func([]any) (string, int64, error) { return mustJSON(map[string]int{"n": r.taken}), 0, nil }
 	cap5 := 5
 	r.tiers["pro"] = tier{ID: 1, Slug: "pro", Name: "Pro", Currency: "EUR", Monthly: i64(500), Annual: i64(5000), TrialDays: 14,
@@ -354,6 +361,25 @@ func TestCheckoutQuarterFallback(t *testing.T) {
 			if res.Status != 422 || len(r.created()) != 0 {
 				t.Errorf("%s: status %d, %d session calls", name, res.Status, len(r.created()))
 			}
+		}
+	})
+	t.Run("the page and checkout agree for a tier without the asked period", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		r.addTier(quarterTier("box"))
+		twelve := tier{ID: 11, Slug: "twelve", Name: "Twelve", Annual: i64(9000), AnnualPriceID: "price_t12", AnnualPriceAmount: i64(9000)}
+		r.addTier(twelve)
+		r.h.db[sqlListTiers] = func([]any) (string, int64, error) { return mustJSON([]tier{r.tiers["box"], r.tiers["twelve"]}), 0, nil }
+		cards := pricingContent(nil, "/", settings{})["tiers"].([]map[string]any)
+		if cards[1]["monthly"] != cards[1]["annual"] || cards[1]["monthly"] == "" {
+			t.Fatalf("page shows %v", cards[1])
+		}
+		post("/checkout", checkoutForm(url.Values{"tier": {"twelve"}, "interval": {"month"}}), nil)
+		calls := r.created()
+		if len(calls) != 1 {
+			t.Fatalf("%d session calls", len(calls))
+		}
+		if f := calls[0].form(); f.Get("line_items[0][price]") != "price_t12" || f.Get("metadata[hm_interval]") != "year" {
+			t.Fatalf("form %v", f)
 		}
 	})
 	t.Run("tiers without a 3-month price keep the old answers", func(t *testing.T) {
