@@ -55,7 +55,7 @@ const STRINGS = {
 
 const STATUS_LABELS = { new: "New", quoted: "Quoted", accepted: "Accepted", done: "Done", lost: "Lost" };
 const STATUSES = ["new", "quoted", "accepted", "done", "lost"];
-const TABS = ["inbox", "customers", "calendar", "prices", "help"];
+const TABS = ["inbox", "customers", "calendar", "prices", "templates", "help"];
 // Tabs that exist only while dated resources are on (their route answers 404 otherwise).
 const OPTIONAL_TABS = ["calendar", "prices"];
 
@@ -167,7 +167,7 @@ function who(name) { return name || "No name"; }
 // ---- Tabs
 
 function show(panel) {
-  for (const id of ["inbox", "request", "quote-preview", "customers", "calendar", "prices", "help"]) $(`#panel-${id}`).hidden = id !== panel;
+  for (const id of ["inbox", "request", "quote-preview", "customers", "calendar", "prices", "templates", "help"]) $(`#panel-${id}`).hidden = id !== panel;
   for (const t of TABS) $(`#tab-${t}`).classList.toggle("active", t === (panel === "request" || panel === "quote-preview" ? "inbox" : panel));
 }
 
@@ -178,6 +178,7 @@ async function showTab(tab) {
   if (tab === "customers") return openCustomers();
   if (tab === "calendar") return openCalendar();
   if (tab === "prices") return openPrices();
+  if (tab === "templates") return openTemplates();
   return openHelp();
 }
 

@@ -80,7 +80,7 @@ func serveTemplates(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "templates": list, "packages": listPackages(),
-		"units_label": s.Dates.UnitsLabel, "day_groups": groups, "dates_on": datesOn(s),
+		"currency": s.Currency, "units_label": s.Dates.UnitsLabel, "day_groups": groups, "dates_on": datesOn(s),
 	})
 }
 
