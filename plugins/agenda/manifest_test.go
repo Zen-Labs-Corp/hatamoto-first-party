@@ -70,13 +70,19 @@ func TestManifestShape(t *testing.T) {
 	if want := map[string]string{"index": "1h", "mail": "5m", "tidy": "24h"}; !reflect.DeepEqual(crons, want) {
 		t.Errorf("cron = %v, want %v", crons, want)
 	}
-	if want := []string{"session_when", "session_speakers", "speaker_sessions", "session_info", "session_ics", "speaker_session_url"}; !reflect.DeepEqual(m.Funcs, want) {
+	if want := []string{"session_when", "session_speakers", "speaker_sessions", "session_info", "session_ics", "speaker_session_url", "cfp_open"}; !reflect.DeepEqual(m.Funcs, want) {
 		t.Errorf("funcs = %v, want %v", m.Funcs, want)
 	}
 	for _, f := range m.Funcs {
 		if m.Limits.HookTimeoutsMS["func_"+f] == 0 {
 			t.Errorf("func %s has no timeout", f)
 		}
+	}
+	if want := []string{"day", "track", "token", "cfp"}; !reflect.DeepEqual(m.PageQuery, want) {
+		t.Errorf("page_query = %v, want %v", m.PageQuery, want)
+	}
+	if m.Version != "0.1.0" {
+		t.Errorf("version = %q, want 0.1.0 (unreleased)", m.Version)
 	}
 	if m.RenderPage != nil {
 		t.Error("page sections are not part of this release")

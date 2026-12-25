@@ -18,12 +18,6 @@ func fire(t *testing.T, export string, payload any) []byte {
 	return out
 }
 
-func TestCronStubsDoNothing(t *testing.T) {
-	callHost = func(string, any, any) error { t.Error("a stub called the host"); return nil }
-	fire(t, guest.CronExport("mail"), sdk.CronEvent{})
-	fire(t, guest.CronExport("tidy"), sdk.CronEvent{})
-}
-
 func TestRunStepFailsNotReady(t *testing.T) {
 	var reason string
 	callHost = func(fn string, args, _ any) error {
@@ -40,12 +34,26 @@ func TestRunStepFailsNotReady(t *testing.T) {
 
 func TestDeclaredRoutesAnswer404(t *testing.T) {
 	for _, r := range []sdk.HTTPRequest{
-		{Method: "GET", Path: "/mine.ics"},
-		{Method: "POST", Path: "/mine"},
+		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
+		{Method: "POST", Path: "/mine", Pattern: "/mine"},
+		{Method: "POST", Path: "/cfp/answer", Pattern: "/cfp/answer"},
+		{Method: "POST", Path: "/admin/decision", Pattern: "/admin/decision", User: ownerUser},
+		{Method: "GET", Path: "/admin/drafts", Pattern: "/admin/drafts", User: ownerUser},
+		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
 	} {
 		res, err := serve(r)
 		if err != nil || res.Status != 404 {
 			t.Errorf("%s %s = %+v, %v; want status 404", r.Method, r.Path, res, err)
+		}
+	}
+}
+
+func TestReviewRoutesServed(t *testing.T) {
+	newWriteHost(t, reviewSettings, "{}")
+	for _, p := range []string{"/admin/score", "/admin/comment", "/admin/reveal"} {
+		res, err := serve(postJSON(p, ownerUser, "{}"))
+		if err != nil || res.Status != 400 {
+			t.Errorf("POST %s = %+v, %v; want status 400", p, res, err)
 		}
 	}
 }

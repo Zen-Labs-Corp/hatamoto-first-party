@@ -1,0 +1,2 @@
+{{define "section-cfp_status"}}{{template "plugin/agenda/style" .}}{{$c := .Content}}{{if $c.state}}<section class="cfp-status" aria-label="Call for proposals"><p>{{$c.line}}</p>
+{{if $c.message}}{{if $c.alert}}<p role="alert">{{$c.message}}</p>{{else}}<p role="status">{{$c.message}}</p>{{end}}{{end}}</section>{{end}}{{end}}

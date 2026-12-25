@@ -68,18 +68,37 @@ func TestUIAgendaScreen(t *testing.T) {
 	if !strings.Contains(html, "Editing stays in Content") {
 		t.Error("index.html lacks the help sentence")
 	}
-	if strings.Count(html, "<button") != 1 || !strings.Contains(html, ">Agenda</button>") {
-		t.Error("the tab bar must show only Agenda")
+	tabs := regexp.MustCompile(`(?s)<nav id="tabs".*?</nav>`).FindString(html)
+	if strings.Count(tabs, "<button") != 2 || !strings.Contains(tabs, ">Agenda</button>") || !strings.Contains(tabs, ">Proposals</button>") {
+		t.Error("the tab bar must show only Agenda and Proposals")
+	}
+	for _, want := range []string{"Anonymous review on", "Download CSV", "Only the first 1,000 proposals are shown.", "Your review", "Comment for the team (speakers never see it)", "Save and next", "Show speaker"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html lacks %q", want)
+		}
+	}
+	// Decisions belong to a later version.
+	for _, name := range []string{"index.html", "app.js"} {
+		src := readUI(t, name)
+		for _, b := range []string{">Accept<", ">Decline<", `"/admin/decision"`} {
+			if strings.Contains(src, b) {
+				t.Errorf("ui/%s contains %q", name, b)
+			}
+		}
 	}
 	if !strings.Contains(js, "Set it in Settings > Time zone") {
 		t.Error("app.js lacks the time zone warning")
 	}
-	for _, m := range regexp.MustCompile(`api\("[A-Z]+", "([^"]*)"`).FindAllStringSubmatch(js, -1) {
-		if m[1] != "/admin/overview" && m[1] != "/admin/clashes" {
-			t.Errorf("app.js calls %q", m[1])
+	allowed := map[string]bool{
+		"GET /admin/overview": true, "GET /admin/clashes": true, "GET /admin/proposals": true, "GET /admin/proposal/": true,
+		"POST /admin/score": true, "POST /admin/comment": true, "POST /admin/reveal": true,
+	}
+	for _, m := range regexp.MustCompile(`api\("([A-Z]+)", "([^"]*)"`).FindAllStringSubmatch(js, -1) {
+		if !allowed[m[1]+" "+m[2]] {
+			t.Errorf("app.js calls %s %q", m[1], m[2])
 		}
 	}
-	for _, want := range []string{"No clashes", "(continues)", "not in Settings > Rooms", "no day or time yet", "Only the first 2,000 sessions are shown", "No sessions yet"} {
+	for _, want := range []string{"No clashes", "(continues)", "not in Settings > Rooms", "no day or time yet", "Only the first 2,000 sessions are shown", "No sessions yet", "No proposals yet.", "speaker hidden", "Score every criterion."} {
 		if !strings.Contains(html+js, want) {
 			t.Errorf("ui lacks %q", want)
 		}

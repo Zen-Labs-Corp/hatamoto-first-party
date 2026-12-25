@@ -23,6 +23,9 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
+	if wantsCFP(p) {
+		return fillCFP(p), nil
+	}
 	if !wantsGrid(p) {
 		return p, nil
 	}

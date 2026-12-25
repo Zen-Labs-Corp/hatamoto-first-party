@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"time"
 )
 
 const testID = "11111111-2222-3333-4444-555555555555"
@@ -141,5 +142,34 @@ func TestSpeakerTextOnlyNames(t *testing.T) {
 	got, _ := sessionSpeakersFunc(idArg(testID))
 	if got != "Ann" {
 		t.Errorf("speaker text = %q", got)
+	}
+}
+
+func TestCFPOpenFunc(t *testing.T) {
+	old := clock
+	t.Cleanup(func() { clock = old })
+	clock = func() time.Time { return time.Date(2027, 2, 10, 12, 0, 0, 0, time.UTC) }
+	for _, c := range []struct{ settings, want string }{
+		{`{"cfp_opens_at":"2027-03-01T09:00"}`, "soon"},
+		{`{"cfp_opens_at":"2027-02-01T09:00","cfp_closes_at":"2027-03-01T09:00"}`, "open"},
+		{`{"cfp_opens_at":"2027-02-20T09:00","cfp_closes_at":"2027-03-01T09:00"}`, "soon"},
+		{`{"cfp_opens_at":"2027-01-01T09:00","cfp_closes_at":"2027-02-01T09:00"}`, "closed"},
+		{`{}`, "closed"},
+	} {
+		fakeSettings(t, c.settings)
+		if got, err := cfpOpenFunc(nil); err != nil || got != c.want {
+			t.Errorf("cfp_open(%s) = %q, %v, want %q", c.settings, got, err, c.want)
+		}
+	}
+}
+
+func TestCFPOpenFuncFailsOpen(t *testing.T) {
+	callHost = func(string, any, any) error { return errors.New("host down") }
+	if got, err := cfpOpenFunc(nil); err != nil || got != "" {
+		t.Errorf("unreadable settings = %q, %v, want blank", got, err)
+	}
+	fakeSettings(t, `{}`)
+	if got, err := cfpOpenFunc([]jsontext.Value{jsontext.Value(`"x"`)}); err != nil || got != "" {
+		t.Errorf("bad argument = %q, %v, want blank", got, err)
 	}
 }

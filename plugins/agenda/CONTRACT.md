@@ -9,6 +9,8 @@ series. Content type slugs are settings values. The Phase/owner column names the
 each item: `contract`, `new-agenda-scaffold`, `agenda-schedule`, `agenda-mine`, `agenda-cfp`,
 `agenda-decisions`, `agenda-release`.
 
+Amended 2026-12-25 (agenda-cfp): scoring, team comments and "Show speaker" moved from agenda-decisions to agenda-cfp; see § 7, § 10, § 12.
+
 `scripts/new-plugin.sh` refuses an existing folder: the scaffold moves this file aside and back.
 
 ## 1. Plugin
@@ -47,6 +49,7 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `day` | page query key | agenda-schedule | filter links `?day=` on the grid |
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
+| `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `busy`, `invalid`, `expired`, `error` |
 | `mine` | cookie | agenda-mine | session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
 | `filter_builder_data` | hook `builder.data` | agenda-schedule | serves the builder source `ext.agenda.sessions` |
@@ -106,10 +109,10 @@ Public routes are served at `/p/agenda/<path>`.
 | `GET /admin/clashes` | admin route, owner and editor | agenda-schedule | same room or speaker at the same time |
 | `GET /admin/proposals` | admin route, owner and editor | agenda-cfp | |
 | `GET /admin/proposal/{id}` | admin route, owner and editor | agenda-cfp | |
-| `POST /admin/score` | admin route, owner and editor | agenda-decisions | |
-| `POST /admin/comment` | admin route, owner and editor | agenda-decisions | |
+| `POST /admin/score` | admin route, owner and editor | agenda-cfp | JSON `{proposal_id, scores:{<criterion>:1-5}}`; every current criterion; upsert per reviewer, proposal and criterion |
+| `POST /admin/comment` | admin route, owner and editor | agenda-cfp | JSON `{proposal_id, body}`; 1-2,000 characters; author = user id |
 | `POST /admin/decision` | admin route, owner | agenda-decisions | |
-| `POST /admin/reveal` | admin route, owner | agenda-decisions | shows names during anonymous review |
+| `POST /admin/reveal` | admin route, owner | agenda-cfp | shows names during anonymous review; owner only; recorded on `decisions` (`revealed_by`, `revealed_at`), first reveal kept, no undo |
 | `GET /admin/proposals.csv` | admin route, owner and editor | agenda-cfp | |
 | `GET /admin/drafts` | admin route, owner | agenda-decisions | packs the run inputs, section 8 |
 
@@ -141,12 +144,13 @@ not a run on a site. So the run is used twice, about 15 talks per click:
 |---|---|---|---|
 | `index` | cron, every hour | agenda-schedule | reconciles `idx_sessions` and `idx_speakers` with the entries |
 | `mail` | cron, every 5 minutes | agenda-cfp | sends the `outbox` |
-| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders |
+| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders; retention of withdrawn and declined proposals, token and form-token expiry ship with agenda-cfp |
 
 ## 10. Tables and columns
 
 All tables are created in `001_init.sql`. Columns are an author decision and append-only: a later
 part may add a column, never rename or drop one.
+`002_cfp.sql` (agenda-cfp) adds `meta`, `proposals.slot` and the reveal columns of `decisions`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -187,25 +191,28 @@ part may add a column, never rename or drop one.
 | `proposals.session_entry_id` | text, null | agenda-decisions | set once the session page is published |
 | `proposals.created_at` | timestamptz | agenda-cfp | |
 | `proposals.updated_at` | timestamptz | agenda-cfp | |
-| `scores` | table | agenda-decisions | |
-| `scores.proposal_id` | bigint | agenda-decisions | primary key with `reviewer` and `criterion` |
-| `scores.reviewer` | text | agenda-decisions | user id |
-| `scores.criterion` | text | agenda-decisions | one of `review_criteria` |
-| `scores.score` | smallint, 1 to 5 | agenda-decisions | |
-| `scores.created_at` | timestamptz | agenda-decisions | |
-| `comments` | table | agenda-decisions | |
-| `comments.id` | bigserial | agenda-decisions | |
-| `comments.proposal_id` | bigint | agenda-decisions | |
-| `comments.author` | text | agenda-decisions | user id |
-| `comments.body` | text | agenda-decisions | |
-| `comments.created_at` | timestamptz | agenda-decisions | |
-| `decisions` | table | agenda-decisions | |
+| `proposals.slot` | smallint, null | agenda-cfp | 1 to `cfp_per_email`; unique per speaker among proposals not withdrawn (`002_cfp.sql`) |
+| `scores` | table | agenda-cfp | |
+| `scores.proposal_id` | bigint | agenda-cfp | primary key with `reviewer` and `criterion` |
+| `scores.reviewer` | text | agenda-cfp | user id |
+| `scores.criterion` | text | agenda-cfp | one of `review_criteria` |
+| `scores.score` | smallint, 1 to 5 | agenda-cfp | |
+| `scores.created_at` | timestamptz | agenda-cfp | |
+| `comments` | table | agenda-cfp | |
+| `comments.id` | bigserial | agenda-cfp | |
+| `comments.proposal_id` | bigint | agenda-cfp | |
+| `comments.author` | text | agenda-cfp | user id |
+| `comments.body` | text | agenda-cfp | |
+| `comments.created_at` | timestamptz | agenda-cfp | |
+| `decisions` | table | agenda-decisions | a row may exist with `outcome` null once an owner revealed the speaker (agenda-cfp, `002_cfp.sql`); agenda-decisions writes outcomes with `INSERT ... ON CONFLICT (proposal_id) DO UPDATE` and treats `outcome IS NULL` as not decided |
 | `decisions.proposal_id` | bigint, primary key | agenda-decisions | |
-| `decisions.outcome` | text | agenda-decisions | `accepted`, `waitlisted` or `declined` |
-| `decisions.decided_by` | text | agenda-decisions | user id |
-| `decisions.decided_at` | timestamptz | agenda-decisions | |
+| `decisions.outcome` | text | agenda-decisions | `accepted`, `waitlisted` or `declined`; null until decided (002_cfp.sql) |
+| `decisions.decided_by` | text | agenda-decisions | user id; null until decided (002_cfp.sql) |
+| `decisions.decided_at` | timestamptz | agenda-decisions | null until decided (002_cfp.sql) |
 | `decisions.answer` | text, null | agenda-decisions | `confirmed` or `declined` |
 | `decisions.answered_at` | timestamptz, null | agenda-decisions | |
+| `decisions.revealed_by` | text, null | agenda-cfp | user id of the owner who pressed "Show speaker" |
+| `decisions.revealed_at` | timestamptz, null | agenda-cfp | when; set once |
 | `tokens` | table | agenda-cfp | SHA-256 hashes, never the token itself; tokens for mail links are minted by the `mail` cron at send time |
 | `tokens.hash` | bytea, primary key | agenda-cfp | SHA-256 of the token |
 | `tokens.proposal_id` | bigint | agenda-cfp | |
@@ -232,6 +239,10 @@ part may add a column, never rename or drop one.
 | `outbox.sent_at` | timestamptz, null | agenda-cfp | |
 | `outbox.tries` | integer | agenda-cfp | |
 | `outbox.last_error` | text, null | agenda-cfp | |
+| `meta` | table | agenda-cfp | signing key and used form tokens; no personal data (`002_cfp.sql`) |
+| `meta.key` | text, primary key | agenda-cfp | |
+| `meta.value` | text | agenda-cfp | |
+| `meta.expires_at` | timestamptz, null | agenda-cfp | the `tidy` cron deletes expired rows |
 
 ## 11. Mails
 
@@ -263,8 +274,8 @@ All mails are sent with `private: true`; no personal data in subjects.
 | `cfp_closes_at` | local date-time in `time_zone` | agenda-cfp | |
 | `cfp_per_email` | integer 1-10, default 3 | agenda-cfp | proposals per email address |
 | `cfp_consent` | text | agenda-cfp | the publish and record line |
-| `review_criteria` | 2-4 names, default "Relevance", "Clarity" | agenda-decisions | |
-| `anonymous_review` | boolean, default true | agenda-decisions | |
+| `review_criteria` | 2-4 names, default "Relevance", "Clarity" | agenda-cfp | |
+| `anonymous_review` | boolean, default true | agenda-cfp | |
 | `mail_accepted` | plain text with `{name}`, `{title}`, `{link}`, `{answer_by}` | agenda-decisions | |
 | `mail_waitlisted` | plain text, same placeholders | agenda-decisions | |
 | `mail_declined` | plain text, same placeholders | agenda-decisions | |

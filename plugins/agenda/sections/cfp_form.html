@@ -1,0 +1,22 @@
+{{define "section-cfp_form"}}{{template "plugin/agenda/style" .}}{{$c := .Content}}{{if or (eq $c.mode "new") (eq $c.mode "edit")}}{{$v := $c.values}}{{if $c.message}}{{if $c.alert}}<p role="alert">{{$c.message}}</p>{{else}}<p role="status">{{$c.message}}</p>{{end}}{{end}}
+<form class="cfp-form" method="post" action="{{$c.action}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">{{if eq $c.mode "edit"}}<input type="hidden" name="token" value="{{$c.token}}">{{end}}
+<div class="cfp-hp" hidden><label for="cfp-website">Leave this field empty</label><input id="cfp-website" name="website" autocomplete="off"></div>
+<p><label for="cfp-title">Title</label><input id="cfp-title" name="title" required maxlength="{{$c.caps.title}}" value="{{$v.title}}"></p>
+{{if $c.formats}}<p><label for="cfp-format">Format</label><select id="cfp-format" name="format" required>{{range $c.formats}}{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}</select></p>{{end}}
+{{if $c.levels}}<p><label for="cfp-level">Level</label><select id="cfp-level" name="level" required>{{range $c.levels}}{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}</select></p>{{end}}
+{{if $c.tracks}}<p><label for="cfp-track">Track</label><select id="cfp-track" name="track" required>{{range $c.tracks}}{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}</select></p>{{end}}
+<p><label for="cfp-abstract">Abstract</label><input id="cfp-abstract" name="abstract" required maxlength="{{$c.caps.abstract}}" value="{{$v.abstract}}" aria-describedby="cfp-abstract-hint"><span id="cfp-abstract-hint" class="cfp-hint">Public if your proposal is accepted.</span></p>
+<p><label for="cfp-notes">Notes for the reviewers</label><input id="cfp-notes" name="notes" maxlength="{{$c.caps.notes}}" value="{{$v.notes}}" aria-describedby="cfp-notes-hint"><span id="cfp-notes-hint" class="cfp-hint">Only reviewers see this.</span></p>
+<fieldset><legend>About you</legend>
+<p><label for="cfp-name">Name</label><input id="cfp-name" name="name" required maxlength="{{$c.caps.name}}" autocomplete="name" value="{{$v.name}}"></p>
+{{if eq $c.mode "edit"}}<p>Email: {{$v.email}}</p>{{else}}<p><label for="cfp-email">Email</label><input id="cfp-email" name="email" type="email" required maxlength="{{$c.caps.email}}" autocomplete="email"></p>{{end}}
+<p><label for="cfp-bio">Short bio</label><input id="cfp-bio" name="bio" maxlength="{{$c.caps.bio}}" value="{{$v.bio}}"></p>
+<p><label for="cfp-links">Links</label><input id="cfp-links" name="links" maxlength="{{$c.caps.links}}" value="{{$v.links}}" aria-describedby="cfp-links-hint"><span id="cfp-links-hint" class="cfp-hint">Up to 5 web addresses, separated by spaces.</span></p>
+</fieldset>
+{{if eq $c.mode "new"}}<p><input type="checkbox" id="cfp-consent" name="consent" value="1" required><label for="cfp-consent">{{$c.consent}}</label></p>{{end}}
+<p><button type="submit">{{if eq $c.mode "edit"}}Save changes{{else}}Send proposal{{end}}</button></p>
+</form>
+{{if eq $c.mode "edit"}}<p>You can edit until {{$c.until}}.</p>
+<form class="cfp-form" method="post" action="{{$c.withdraw}}"><input type="hidden" name="ft" value="{{$c.ft}}"><input type="hidden" name="token" value="{{$c.token}}"><p><button type="submit">Withdraw this proposal</button></p></form>{{end}}
+{{else if eq $c.mode "gone"}}<p role="alert">This link has expired or the call for proposals is closed.</p>{{end}}{{end}}

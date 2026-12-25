@@ -15,6 +15,7 @@ func init() {
 	guest.OnFunc("session_info", sessionInfoFunc)
 	guest.OnFunc("session_ics", sessionICSFunc)
 	guest.OnFunc("speaker_session_url", speakerSessionURLFunc)
+	guest.OnFunc("cfp_open", cfpOpenFunc)
 }
 
 const speakerSessionsLimit = 20
@@ -47,6 +48,20 @@ func funcIDIndex(args []jsontext.Value) (string, int, bool) {
 		return "", 0, false
 	}
 	return id, n, true
+}
+
+// cfpOpenFunc answers open, soon or closed for the call. It fails open: an
+// unreadable setting or a bad argument gives "" and never an error.
+func cfpOpenFunc(args []jsontext.Value) (out string, err error) {
+	defer guard(&out, &err)
+	if len(args) != 0 {
+		return "", nil
+	}
+	s := loadSettings()
+	if s.unread {
+		return "", nil
+	}
+	return s.cfpPhase(clock()), nil
 }
 
 // guard turns a panic into "" and no error.
