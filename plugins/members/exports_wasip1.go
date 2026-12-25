@@ -43,6 +43,9 @@ func onEntityDeleted() int32 { return guest.Run(sdk.EntityDeleted.Export()) }
 //go:wasmexport on_cron_send
 func onCronSend() int32 { return guest.Run(guest.CronExport("send")) }
 
+//go:wasmexport on_cron_renewals
+func onCronRenewals() int32 { return guest.Run(guest.CronExport("renewals")) }
+
 //go:wasmexport on_cron_snapshot
 func onCronSnapshot() int32 { return guest.Run(guest.CronExport("snapshot")) }
 

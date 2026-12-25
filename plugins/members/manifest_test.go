@@ -169,8 +169,8 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PagePathPrefixes, []string{"/courses/"}) {
 		t.Fatalf("page_path_prefixes %v", m.PagePathPrefixes)
 	}
-	if len(m.Cron) != 3 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
-		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" {
+	if len(m.Cron) != 4 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
+		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" || m.Cron[3].Name != "renewals" || m.Cron[3].Every != "1h" {
 		t.Fatalf("cron %+v", m.Cron)
 	}
 	if m.Limits.MaxInstances != 5 {
@@ -273,11 +273,11 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, match[1])
 	}
 	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "on_cron_prune",
-		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send", "on_cron_snapshot"}
+		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send", "on_cron_snapshot", "on_cron_renewals"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
 	}
-	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 3 {
+	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 4 {
 		t.Fatalf("manifest no longer matches the exports: routes %d, access %v, cron %v", len(m.Routes), m.AccessProvider, m.Cron)
 	}
 }

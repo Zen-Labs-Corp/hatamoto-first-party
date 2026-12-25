@@ -28,7 +28,8 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "on_cron_send": 10000,
-      "on_cron_snapshot": 10000
+      "on_cron_snapshot": 10000,
+      "on_cron_renewals": 10000
     }
   },
   "settings_schema": {
@@ -734,6 +735,10 @@
     },
     {
       "name": "snapshot",
+      "every": "1h"
+    },
+    {
+      "name": "renewals",
       "every": "1h"
     }
   ]
