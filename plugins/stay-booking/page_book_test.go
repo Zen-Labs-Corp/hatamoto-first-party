@@ -80,6 +80,42 @@ func TestBookBadDatesProblem(t *testing.T) {
 	}
 }
 
+// A search over 30 nights on a hotel site (no whole home, no setting) is the
+// 0.2.1 "dates" problem, and the home site asks for up to 90.
+func TestBookLongStaySearch(t *testing.T) {
+	long := map[string]string{"checkin": "2027-05-10", "checkout": "2027-06-24", "adults": "2", "children": "0"} // 45 nights
+	stubSiteMax(t, 30)
+	out, _ := bookPage(t, twoPlanCell, long)
+	if c := out.Blocks[0].Content; out.Blocks[0].Type != "stay_search" || c["problem"] != problemText["dates"] {
+		t.Errorf("hotel, 45 nights: %+v", out.Blocks[0])
+	}
+	stubSiteMax(t, 90)
+	homes := strings.ReplaceAll(twoPlanCell, `"closed":false`, `"closed":false,"stay_kind":"entire_place"`)
+	if out, _ = bookPage(t, homes, long); out.Blocks[0].Type != "stay_results" {
+		t.Errorf("home site, 45 nights: %+v", out.Blocks[0])
+	}
+	long["checkout"] = "2027-08-09" // 91 nights
+	out, _ = bookPage(t, twoPlanCell, long)
+	if c := out.Blocks[0].Content; out.Blocks[0].Type != "stay_search" || c["problem"] != "Please choose a check-in date from today and a stay of 1 to 90 nights." {
+		t.Errorf("home site, 91 nights: %+v", out.Blocks[0])
+	}
+}
+
+func TestProblemMessageNamesTheLimit(t *testing.T) {
+	if got := problemMessage("dates", nil); got != problemText["dates"] {
+		t.Errorf("no limit: %q", got)
+	}
+	if got := problemMessage("dates", &nightLimit{setting: 20}); got != problemText["dates"] {
+		t.Errorf("setting 20: %q", got)
+	}
+	if got := problemMessage("dates", &nightLimit{setting: 60}); got != "Please choose a check-in date from today and a stay of 1 to 60 nights." {
+		t.Errorf("setting 60: %q", got)
+	}
+	if got := problemMessage("guests", &nightLimit{setting: 60}); got != problemText["guests"] {
+		t.Errorf("guests: %q", got)
+	}
+}
+
 func TestBookResultsCards(t *testing.T) {
 	q := map[string]string{"rate": "saver"}
 	for k, v := range searchQuery {

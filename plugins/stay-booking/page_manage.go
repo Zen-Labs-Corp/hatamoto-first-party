@@ -18,7 +18,7 @@ var manageSteps = map[string]string{
 // us" form. The token is the booking's own; a bad one and a booking that was
 // never confirmed look the same as an unknown booking.
 func pageManage(p sdk.PageContext, s flowSettings) sdk.PageContext {
-	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc))
+	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc), newNightLimit(s.Base))
 	if problem != "" || st.Token == "" {
 		return notice(p, s, "bad_link")
 	}

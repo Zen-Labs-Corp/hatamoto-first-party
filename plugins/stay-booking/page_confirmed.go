@@ -17,7 +17,7 @@ const reconcileBudget = 3 * time.Second
 // request. A held booking with an open session is checked once with Stripe
 // (the webhook may not have arrived yet) and confirmed when it was paid.
 func pageConfirmed(p sdk.PageContext, s flowSettings) sdk.PageContext {
-	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc))
+	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc), newNightLimit(s.Base))
 	if problem != "" || st.Token == "" {
 		return notice(p, s, "bad_link")
 	}

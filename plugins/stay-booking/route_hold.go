@@ -25,10 +25,11 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(status)
 	}
 	today := hotelToday(s.Loc)
-	st, problem := stateFromForm(v, today)
+	limit := newNightLimit(s.Base)
+	st, problem := stateFromForm(v, today, limit)
 	if problem == "rate" { // a malformed rate code: keep the search and the room, ask for a rate
 		v.Del(fRate)
-		st, problem = stateFromForm(v, today)
+		st, problem = stateFromForm(v, today, limit)
 	}
 	if problem != "" || st.Q.CheckIn == "" || st.Room == "" {
 		return see303(pathBook, nil)

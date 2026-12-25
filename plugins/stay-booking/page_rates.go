@@ -29,7 +29,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	}
 	rates, err := roomRates(st.Q, st.Room)
 	if errors.Is(err, errInvalidSearch) {
-		return searchForm(p, stepState{}, hotelToday(s.Loc), problemText["dates"])
+		return searchForm(p, stepState{}, hotelToday(s.Loc), problemMessage("dates", newNightLimit(s.Base)))
 	}
 	if err != nil {
 		return notice(p, s, "error")

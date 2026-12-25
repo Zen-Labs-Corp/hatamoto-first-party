@@ -13,9 +13,10 @@ import (
 // one shows the search form with a fixed message.
 func pageBook(p sdk.PageContext, s flowSettings) sdk.PageContext {
 	today := hotelToday(s.Loc)
-	st, problem := stateFromQuery(p.Query, today)
+	limit := newNightLimit(s.Base)
+	st, problem := stateFromQuery(p.Query, today, limit)
 	if problem != "" {
-		return searchForm(p, stepState{}, today, problemText[problem])
+		return searchForm(p, stepState{}, today, problemMessage(problem, limit))
 	}
 	if st.Q.CheckIn == "" {
 		return searchForm(p, st, today, "")
@@ -31,6 +32,15 @@ var problemText = map[string]string{
 	"guests": "Please choose 1 to 8 adults and up to 6 children.",
 	"room":   "That link does not work. Please search again.",
 	"rate":   "That link does not work. Please search again.",
+}
+
+// problemMessage is the fixed text of a problem key. The dates text names the
+// longest stay once the site allows more than 30 nights.
+func problemMessage(problem string, limit *nightLimit) string {
+	if n := limit.known(); problem == "dates" && n > maxSearchNights {
+		return "Please choose a check-in date from today and a stay of 1 to " + strconv.Itoa(n) + " nights."
+	}
+	return problemText[problem]
 }
 
 // searchForm is the stay_search section. The dates start at today and
@@ -118,7 +128,7 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 	}
 	avail, err := availRooms(st.Q, sellable)
 	if errors.Is(err, errInvalidSearch) {
-		return searchForm(p, stepState{}, today, problemText["dates"])
+		return searchForm(p, stepState{}, today, problemMessage("dates", newNightLimit(s.Base)))
 	}
 	if err != nil {
 		return notice(p, s, "error")
