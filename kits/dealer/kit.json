@@ -1223,7 +1223,10 @@
             "q_attrs": [
               "make",
               "model",
-              "variant"
+              "variant",
+              "fuel",
+              "colour",
+              "year"
             ],
             "per_page": 12,
             "text": {

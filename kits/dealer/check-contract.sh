@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-contract.sh: acceptance A1 to A12 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
+# check-contract.sh: acceptance A1 to A13 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
 # Usage: bash kits/dealer/check-contract.sh   (env HATAMOTO_BIN as scripts/check-kit.sh)
 # A2 and A3 run the real checkers (scripts/check-kit.sh on a throwaway kit) and need no change when core's rules move.
 set -euo pipefail

@@ -7,7 +7,8 @@ applies again with `appointments` 0.2.0: its range is now `>=0.2.0 <1.0.0`, and 
 `form-alerts`, `crm-sync` and `share-buttons` accept any later 0.x version, as `listings` and
 `hinata` already did. The README now says exactly where lead mail goes after applying: the kit
 cannot set the Notification email or `owner_email`; the setup wizard fills an empty Notification
-email with your address, Settings > Kits and `hatamoto kit apply` do not. No page, form or menu
+email with your address, Settings > Kits and `hatamoto kit apply` do not. The Used cars search box now also matches fuel, colour and year, and every word must match.
+No page, form or menu
 changes.
 
 ## 0.1.1
