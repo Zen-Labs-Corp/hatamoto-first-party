@@ -102,7 +102,98 @@ Each plugin's README says what every permission is for.
 
 ## After applying
 
+1. Open Settings > Business. Set the business type to Museum (if your Hatamoto lists it, otherwise
+   leave the default), your address and opening hours, special hours for closures, and whether
+   entry is free.
+2. Set up Stripe, in test mode first. Use one Stripe account and add four webhook endpoints, one for
+   each paying plugin. Paste each signing secret (`whsec_`) into that plugin's settings.
+   - `https://<your site>/p/event-tickets/stripe/webhook`, with the events
+     `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+     `checkout.session.async_payment_failed` and `checkout.session.expired`.
+   - `https://<your site>/p/members/hooks/stripe`, with the events `checkout.session.completed`,
+     `customer.subscription.created`, `customer.subscription.updated`,
+     `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`
+     and `checkout.session.expired`.
+   - `https://<your site>/p/donations/stripe/webhook`, with the events
+     `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+     `checkout.session.async_payment_failed`, `invoice.paid`, `invoice.payment_failed`,
+     `customer.subscription.updated`, `customer.subscription.deleted` and `charge.refunded`.
+   - `https://<your site>/p/cart/stripe/webhook`, with the events `checkout.session.completed`,
+     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+     `checkout.session.expired` and `charge.refunded`.
+
+   If an event list here differs from a plugin README, the plugin README wins.
+3. Open event-tickets > Times and make the `tickets` entry of the Admission type bookable (Make an
+   entry bookable, then Edit schedule). Set the times, the places per time, the ticket types with
+   their prices and the closed dates. Add free types such as Member, Under 5 and Carer. Give the
+   entry a meeting point, for example the entrance. Do the same for each ticketed exhibition. Add
+   the Book a time widget to the Tickets page only if your theme version does not show it there.
+4. Open Members. Turn off free sign-up (`free_signup`) so the Membership page shows no Free card.
+   Make tiers that have a yearly price only: the page then shows prices as "a year". Add the
+   benefits. Write a members-only post that carries the shop promotion code you made in Stripe.
+   Member entry is checked at the desk, with a membership card or a sign-in on a phone. A Member
+   ticket is a free ticket: the plugin does not check membership when it is booked.
+5. Open Donations. Add funds (for example Where most needed, Conservation and Learning), the preset
+   amounts with what each buys, your charity number, and turn Gift Aid on or off.
+6. Open Cart. Add products, stock and delivery zones, a pickup point named "Front desk", and turn
+   on `allow_promotion_codes` if you use a promotion code.
+7. The three forms exist already. Set the `form-alerts` recipients for them.
+8. Set up the collection. Add the term kinds you need (for example type, period, place and theme).
+   Import objects and makers from a CSV file with the column map below. Give every image a
+   `rights` value.
+9. Write the legal texts: terms for tickets and shop orders, the Privacy page (use the table under
+   Data kept) and the Accessibility statement. The starter text of the statement says "Edit before
+   publishing".
+10. Open What's on and add the Event calendar list or calendar.
+11. Set the Book tickets link of the theme (`book_url`, or the header button URL) to `/tickets`.
+
+### CSV column map
+
+Common collection-system export columns, and the object field each one goes to:
+
+| Export column | Field |
+|---|---|
+| ObjectNumber | `object_number` |
+| Title | entry name |
+| Maker | `maker_text` |
+| DateMade | `date_made` |
+| Medium | `medium` |
+| Dimensions | `dimensions` |
+| CreditLine | `credit_line` |
+
+Never import a storage location. The `location` field is the public gallery name only.
+
+### Gift Aid
+
+Gift Aid applies to gifts made through Donations only. Gift Aid on admission has its own rules: take
+advice before you offer it.
+
+### Image rights
+
+Every object has a `rights` value: `public_domain`, `cc0`, `cc_by`, `cc_by_nc`, `in_copyright`,
+`unknown` or `no_images`.
+
+- The download link shows only for `public_domain`, `cc0` and `cc_by`.
+- `no_images` shows no image at all.
+- Works by living artists, or still in copyright, need the artist's or the estate's licence before
+  you publish their images.
+- A `content_note` puts the images behind a note that the visitor opens first.
+
 ## Data kept
+
+Use this table for your Privacy page. Card data stays with Stripe: payments use hosted Checkout and
+signed webhooks, and free tickets take no payment. The kit keeps no data about children beyond a
+ticket count. School bookings are an enquiry.
+
+| Who | Plugin | Kept |
+|---|---|---|
+| Ticket buyers | `event-tickets` | Names and emails are erased some months after the event (setting "Keep attendee details for (months)", default 24). |
+| Members | `members` | Deleted 24 months after the last activity or lapse (`retention_months`, default 24). |
+| Donors | `donations` | 7 years by default, for the Gift Aid audit (you can choose 1 to 10 years). |
+| Shop buyers | `cart` | Order contact data for 6 years (`retention_years`, default 6). |
+| Enquiries (the three forms) | Hatamoto forms | 365 days, no IP address. |
+
+If a number here differs from a plugin README, the plugin README wins.
 
 ## Updating an existing site
 
