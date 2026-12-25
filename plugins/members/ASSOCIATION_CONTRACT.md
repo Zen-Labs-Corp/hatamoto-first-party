@@ -402,6 +402,7 @@ Checks: `hatamoto kit check kits/association` and `scripts/check-kit.sh kits/ass
 | # | Check | Method | Result | Date |
 |---|---|---|---|---|
 | A3 | profile pages under `/directory/` render, a lapsed profile is 404 | the core fallback tests, run on core `d3d01ce85` with `go test ./internal/server/ ./internal/pluginhost/ -run Fallback` and `go test . -run Fallback` in the SDK module | pass: `TestPageFallbackClaimed`, `TestPageFallbackRealPageWins`, `TestPageFallbackNeedsFlag`, `TestPageFallbackFailsClosed`, `TestPageFallbackDropsBaseViewParts`, `TestPageFallbackGatedBase`, `TestPageFallbackTrailingSlash`, `TestPageFallbackCanonicalOverride` (server); `TestPageFallbackPrefix`, `TestPageFallbackRefusedAtLoad` and six more (pluginhost); `TestContractPagePathFallback`, `TestPagePathFallbackValidate` (SDK). Verified by core tests, not by a members build: members has no fallback code yet. A lapsed profile is a 404 by the rule `path_found: false` in § 4. | 2026-12-20 |
+| A4 | a gated `resource` entry shows `members_gate` at the cut | fallback method, no local site was brought up: in this repo `cd plugins/members && go test . -run 'Access|Gate' -count=1`; in core `d3d01ce85` `cd backend && go test ./internal/server/ -run 'Gated|AccessCheck' -count=1` | pass, both `ok`. Verified by tests, not by a local site. Media gating (E3) stays unverifiable until G1 closes. | 2026-12-20 |
 
 ## 20. Gaps and open items
 
