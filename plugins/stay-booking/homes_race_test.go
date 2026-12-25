@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -173,5 +174,71 @@ func TestHomeOfferAgreesWithHold(t *testing.T) {
 	}
 	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut, false); err != nil || len(units) != 1 {
 		t.Errorf("free phone list: %v %v", units, err)
+	}
+}
+
+// A whole home is one unit of capacity: a second active unit must not sell the
+// same nights again, in the hold, the offer or the phone list, and the Rooms
+// admin refuses to add or reactivate one.
+func TestPGHomeSecondUnitIsNotSecondCapacity(t *testing.T) {
+	e := openPG(t)
+	rt, plan := homeFixture(t, e, 0)
+	seed(t, e, `INSERT INTO stay_units (room_type_id, label) VALUES ($1, '102')`, rt)
+	reqs := repeat(stayReq(rt, plan, "2027-03-10", "2027-03-17"), 10)
+	if held, _ := tally(raceHolds(t, reqs)); held != 1 {
+		t.Errorf("held %d of 10 on a home with two active units, want 1", held)
+	}
+	if res, err := hold(stayReq(rt, plan, "2027-03-12", "2027-03-14")); err != nil || res.Status == "held" {
+		t.Errorf("overlapping hold: %+v %v", res, err)
+	}
+	q := availQuery{CheckIn: "2027-03-12", CheckOut: "2027-03-14", Adults: 2, RoomTypeID: rt, RatePlanID: plan}
+	if offers, err := availability(q); err != nil || len(offers) != 1 || offers[0].Available {
+		t.Errorf("offer: %+v %v", offers, err)
+	}
+	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut, false); err != nil || len(units) != 0 {
+		t.Errorf("phone list: %v %v", units, err)
+	}
+	// Free dates are still sold, once.
+	if res, err := hold(stayReq(rt, plan, "2027-04-10", "2027-04-12")); err != nil || res.Status != "held" {
+		t.Errorf("free dates: %+v %v", res, err)
+	}
+}
+
+func TestPGHomeAdminRefusesSecondUnit(t *testing.T) {
+	e := openPG(t)
+	rt, _ := homeFixture(t, e, 0)
+	run := func(s saveSQL) (id string, refused bool) {
+		t.Helper()
+		var out struct {
+			ID      any  `json:"id"`
+			Refused bool `json:"refused"`
+		}
+		if err := dbJSON(s.sql, &out, s.args...); err != nil {
+			t.Fatal(err)
+		}
+		if out.ID != nil {
+			id = "set"
+		}
+		return id, out.Refused
+	}
+	row := func(js string) saveSQL { return unitSave([]byte(js)) }
+	if id, refused := run(row(`{"room_type_id":"` + rt + `","label":"102","active":true}`)); id != "" || !refused {
+		t.Errorf("active insert: id %q refused %v", id, refused)
+	}
+	if id, refused := run(row(`{"room_type_id":"` + rt + `","label":"102","active":false}`)); id == "" || refused {
+		t.Errorf("inactive insert: id %q refused %v", id, refused)
+	}
+	u2 := count(t, e, `SELECT id FROM stay_units WHERE label = '102'`)
+	reactivate := `{"id":` + fmt.Sprint(u2) + `,"room_type_id":"` + rt + `","label":"102","active":true}`
+	if id, refused := run(row(reactivate)); id != "" || !refused {
+		t.Errorf("reactivation: id %q refused %v", id, refused)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_units WHERE active`); n != 1 {
+		t.Errorf("%d active units, want 1", n)
+	}
+	// A hotel type is not limited.
+	seed(t, e, `UPDATE stay_room_types SET stay_kind = 'room'`)
+	if id, refused := run(row(reactivate)); id == "" || refused {
+		t.Errorf("hotel reactivation: id %q refused %v", id, refused)
 	}
 }

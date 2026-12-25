@@ -129,11 +129,17 @@ func unitSave(raw json.RawMessage) saveSQL {
 		return bad("the room number is 1 to 20 characters")
 	}
 	if r.ID > 0 {
-		return saveSQL{sql: `WITH r AS (UPDATE stay_units SET label = $3, active = $4 WHERE id = $1 AND room_type_id = $2 RETURNING id)
-SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: []any{r.ID, r.RoomTypeID, r.Label, r.Active}}
+		return saveSQL{sql: `WITH k AS (SELECT $4::boolean AND NOT COALESCE((SELECT active FROM stay_units WHERE id = $1), false)
+      AND EXISTS (SELECT 1 FROM stay_room_types t WHERE t.id = $2 AND t.stay_kind = 'entire_place')
+      AND EXISTS (SELECT 1 FROM stay_units x WHERE x.room_type_id = $2 AND x.active AND x.id <> $1) AS refused),
+r AS (UPDATE stay_units SET label = $3, active = $4 WHERE id = $1 AND room_type_id = $2 AND NOT (SELECT refused FROM k) RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM r), 'refused', (SELECT refused FROM k))`, args: []any{r.ID, r.RoomTypeID, r.Label, r.Active}}
 	}
-	return saveSQL{sql: `WITH r AS (INSERT INTO stay_units (room_type_id, label, active) VALUES ($1, $2, $3) RETURNING id)
-SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: []any{r.RoomTypeID, r.Label, r.Active}}
+	return saveSQL{sql: `WITH k AS (SELECT $3::boolean
+      AND EXISTS (SELECT 1 FROM stay_room_types t WHERE t.id = $1 AND t.stay_kind = 'entire_place')
+      AND EXISTS (SELECT 1 FROM stay_units x WHERE x.room_type_id = $1 AND x.active) AS refused),
+r AS (INSERT INTO stay_units (room_type_id, label, active) SELECT $1, $2, $3 WHERE NOT (SELECT refused FROM k) RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM r), 'refused', (SELECT refused FROM k))`, args: []any{r.RoomTypeID, r.Label, r.Active}}
 }
 
 type roomTypeRow struct {
@@ -457,10 +463,14 @@ func runSave(s saveSQL) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, s.msg)
 	}
 	var out struct {
-		ID json.RawMessage `json:"id"` // a number, or a text for a room type
+		ID      json.RawMessage `json:"id"` // a number, or a text for a room type
+		Refused bool            `json:"refused"`
 	}
 	if err := dbJSON(s.sql, &out, s.args...); err != nil {
 		return writeError(err)
+	}
+	if out.Refused {
+		return failReply(http.StatusConflict, "a whole home has one unit: it is one place to sell, so keep a single active unit")
 	}
 	if len(out.ID) == 0 || string(out.ID) == "null" {
 		return failReply(http.StatusNotFound, "not found")

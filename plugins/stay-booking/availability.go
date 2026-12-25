@@ -135,22 +135,22 @@ SELECT jsonb_build_object(
           SELECT su.id FROM stay_units su, w
           WHERE su.room_type_id = r.id AND su.active
             AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                            WHERE n.unit_id = su.id AND n.night >= w.ci - r.tn AND n.night < w.co + r.tn
+                            WHERE (n.unit_id = su.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.ci - r.tn AND n.night < w.co + r.tn
                               AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
             AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                             WHERE c.unit_id = su.id AND c.first_night < w.co AND c.last_night >= w.ci)
           ORDER BY su.id LIMIT 60) f), '[]'::jsonb),
       'gap', (SELECT jsonb_build_object(
           'before', (SELECT to_char(max(n.night), 'YYYY-MM-DD') FROM stay_nights n
-                     WHERE n.unit_id = g.id AND n.night >= w.ci - r.tn AND n.night < w.ci
+                     WHERE (n.unit_id = g.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.ci - r.tn AND n.night < w.ci
                        AND (n.booking_id IS NOT NULL OR n.expires_at > now())),
           'after', (SELECT to_char(min(n.night), 'YYYY-MM-DD') FROM stay_nights n
-                    WHERE n.unit_id = g.id AND n.night >= w.co AND n.night < w.co + r.tn
+                    WHERE (n.unit_id = g.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.co AND n.night < w.co + r.tn
                       AND (n.booking_id IS NOT NULL OR n.expires_at > now())))
         FROM (SELECT su.id FROM stay_units su, w
               WHERE r.tn > 0 AND su.room_type_id = r.id AND su.active
                 AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                                WHERE n.unit_id = su.id AND n.night >= w.ci AND n.night < w.co
+                                WHERE (n.unit_id = su.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.ci AND n.night < w.co
                                   AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
                 AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                                 WHERE c.unit_id = su.id AND c.first_night < w.co AND c.last_night >= w.ci)

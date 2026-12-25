@@ -83,19 +83,20 @@ ck AS (SELECT
        AND w.co BETWEEN z.first_night AND z.last_night
        AND z.departure_days IS NOT NULL AND (z.departure_days::int & (1 << (extract(isodow FROM w.co)::int - 1))) = 0) AS depart_ok
   FROM w),
-base AS (SELECT su.id, su.hold_seq FROM stay_units su, w
+hm AS (SELECT COALESCE((SELECT k.stay_kind = 'entire_place' FROM stay_room_types k, w WHERE k.id = w.rt), false) AS home),
+base AS (SELECT su.id, su.hold_seq FROM stay_units su, w, hm
       WHERE su.room_type_id = w.rt AND su.active
         AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                        WHERE n.unit_id = su.id AND n.night >= w.ci AND n.night < w.co
+                        WHERE (n.unit_id = su.id OR (hm.home AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = w.rt))) AND n.night >= w.ci AND n.night < w.co
                           AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
         AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                         WHERE c.first_night < w.co AND c.last_night >= w.ci
                           AND (c.unit_id = su.id OR (c.unit_id IS NULL AND (c.room_type_id IS NULL OR c.room_type_id = su.room_type_id))))
       ORDER BY su.id),
-u AS (SELECT b.id, b.hold_seq FROM base b, ck, t, w
+u AS (SELECT b.id, b.hold_seq FROM base b, ck, t, w, hm
       WHERE ck.arrive_ok AND ck.depart_ok
         AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                        WHERE n.unit_id = b.id AND n.night >= w.ci - t.n AND n.night < w.co + t.n
+                        WHERE (n.unit_id = b.id OR (hm.home AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = w.rt))) AND n.night >= w.ci - t.n AND n.night < w.co + t.n
                           AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
       ORDER BY b.id LIMIT 1),
 lk AS (UPDATE stay_units su SET hold_seq = su.hold_seq + 1 FROM u WHERE su.id = u.id AND su.hold_seq = u.hold_seq RETURNING su.id),

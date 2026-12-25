@@ -81,10 +81,12 @@ func quoteReason(code string) string {
 // It reads only.
 const freeUnitsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', su.id, 'label', su.label) ORDER BY su.label, su.id), '[]'::jsonb)
 FROM stay_units su,
-     LATERAL (SELECT CASE WHEN $4::boolean THEN 0 ELSE COALESCE((SELECT turnover_nights FROM stay_room_types WHERE id = su.room_type_id), 0) END AS n) t
+     LATERAL (SELECT CASE WHEN $4::boolean THEN 0 ELSE COALESCE((SELECT turnover_nights FROM stay_room_types WHERE id = su.room_type_id), 0) END AS n) t,
+     LATERAL (SELECT COALESCE((SELECT k.stay_kind = 'entire_place' FROM stay_room_types k WHERE k.id = su.room_type_id), false) AS home) hm
 WHERE su.room_type_id = $1 AND su.active
   AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                  WHERE n.unit_id = su.id AND n.night >= $2::date - t.n AND n.night < $3::date + t.n
+                  WHERE (n.unit_id = su.id OR (hm.home AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = su.room_type_id)))
+                    AND n.night >= $2::date - t.n AND n.night < $3::date + t.n
                     AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
   AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                   WHERE c.first_night < $3::date AND c.last_night >= $2::date
