@@ -188,13 +188,27 @@ func TestImportCompletedIndexes(t *testing.T) {
 	if len(h.with("INSERT INTO idx_speakers")) != 1 || len(h.with("INSERT INTO idx_sessions")) != 1 {
 		t.Errorf("execs = %+v", h.execs)
 	}
+	// A change set that only deletes reconciles too.
 	h.reset()
 	fire(t, sdk.ImportCompleted.Export(), sdk.ImportEvent{Source: "changeset"})
+	if !h.listed() {
+		t.Error("a delete-only change set did not reconcile")
+	}
+	// Other import sources are left to the hourly job.
+	h.reset()
+	fire(t, sdk.ImportCompleted.Export(), sdk.ImportEvent{Source: "wordpress", Created: 1000})
+	if h.listed() {
+		t.Error("a bulk import reconciled")
+	}
+}
+
+func (h *hookHost) listed() bool {
 	for _, c := range h.calls {
 		if c == "entities.list" {
-			t.Fatal("listed for an empty import")
+			return true
 		}
 	}
+	return false
 }
 
 func sessionDocs(ids ...string) []string {

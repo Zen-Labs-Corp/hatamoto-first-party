@@ -6,7 +6,7 @@ Fixes from a first full run of the call for proposals.
 
 - Proposals tab: "Save and next" saves the review again; it did nothing in the admin's frame.
 - Accept, Waitlist and Decline ask for a second press before the speaker is mailed.
-- Speaker and session pages published from a change set are on the agenda and session pages at once, not after the hourly check.
+- Speaker and session pages published from a change set are on the agenda and session pages at once, not after the hourly check. The agenda reindexes when a change set is published (`import.completed`, source `changeset`), deletions included. Bulk imports wait for the hourly check.
 - A proposal sent within three seconds of opening the page is no longer dropped silently: the page asks to wait a moment and send again.
 - The call for proposals page shows its sent or error message once.
 

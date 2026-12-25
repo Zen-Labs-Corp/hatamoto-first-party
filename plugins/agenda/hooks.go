@@ -24,11 +24,13 @@ func init() {
 	})
 }
 
-// onImport reindexes after an import or a published changeset: neither fires
-// entity.published per entry and the event carries no ids, so it runs the
-// bounded reconcile of the hourly job. It never returns an error.
+// onImport reindexes after a published change set, which fires no
+// entity.published per entry and whose event carries no ids, so it runs the
+// bounded reconcile of the hourly job. A change set that only deletes
+// reconciles too. Other import sources arrive in many batches and are left to
+// the hourly job. It never returns an error.
 func onImport(ev sdk.ImportEvent) error {
-	if ev.Created+ev.Updated == 0 {
+	if ev.Source != "changeset" {
 		return nil
 	}
 	_ = reconcileOnce(loadSettings(), clock().Add(reconcileBudget))
