@@ -482,3 +482,24 @@ func TestPGTidyRetention(t *testing.T) {
 		t.Errorf("speakers after the cutoff = %d, want 1", n)
 	}
 }
+
+// A flood of receipts must not push a decision mail out of the first batch.
+func TestPGMailReceiptsLast(t *testing.T) {
+	e := openPG(t)
+	sp := pgSpeaker(t, e, "ada@example.org", "Ada", "", "https://example.org")
+	id := pgProposal(t, e, sp, "Talk", "declined", 1)
+	seed(t, e, `INSERT INTO outbox (mail, proposal_id) SELECT 'proposal-received', $1 FROM generate_series(1, 25)`, id)
+	seed(t, e, `INSERT INTO outbox (mail, proposal_id) VALUES ('decision-declined', $1)`, id)
+	var rows []outboxRow
+	if err := dbJSON(pendingMailSQL, &rows, mailMaxTries, mailBatch, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != mailBatch || rows[0].Mail != "decision-declined" {
+		t.Fatalf("first batch has %d rows, first is %q", len(rows), rows[0].Mail)
+	}
+	for _, r := range rows[1:] {
+		if r.Mail != "proposal-received" {
+			t.Errorf("unexpected %q after the decision", r.Mail)
+		}
+	}
+}

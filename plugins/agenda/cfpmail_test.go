@@ -71,6 +71,13 @@ func newMailHost(t *testing.T) *mailHost {
 
 var linkRe = regexp.MustCompile(`https://example\.org/cfp-edit\?token=([0-9a-f]{64})`)
 
+// Receipts go last, so a flood of them never delays another kind of mail.
+func TestPendingMailReceiptsLast(t *testing.T) {
+	if !strings.Contains(pendingMailSQL, "ORDER BY (o.mail = 'proposal-received'), o.id") {
+		t.Error("pendingMailSQL does not order receipts last")
+	}
+}
+
 func TestMailSendsOnceWithHashedToken(t *testing.T) {
 	h := newMailHost(t)
 	sendOutbox(clock().Add(time.Minute))
