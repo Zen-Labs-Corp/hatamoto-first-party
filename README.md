@@ -65,6 +65,7 @@ comment settings, reviewed and ticked by the owner.
 | `restaurant` | [kits/restaurant](kits/restaurant) | Restaurant or cafe: food and drink menus with diet tags and allergens, table booking, private dining enquiries and gift cards (table-booking, reviews, social-feeds, popups, form-alerts, subscriber-sync), the itadakimasu theme, menu, experience and private space content types, pages and header and footer navigation |
 | `realty` | [kits/realty](kits/realty) | Estate and letting agents: homes for sale and to rent with search, map, valuations, viewings and alerts (listings, appointments, reviews, form-alerts, crm-sync, subscriber-sync, share-buttons), the hinata theme, properties, agents and areas, pages and menus |
 | `agency` | [kits/agency](kits/agency) | Marketing, design or development agency: case studies, services, a project brief that leads to a discovery call, and careers (appointments, form-alerts, crm-sync, subscriber-sync, reviews, share-buttons), the murasaki theme, work, services and roles, pages and menus |
+| `association` | [kits/association](kits/association) | Associations and trade bodies: membership dues by card or invoice, a member directory, events with tickets and a members-only resource library (members, event-calendar, event-tickets, downloads, form-alerts, share-buttons), the kazahana theme, resources, pages and menus |
 
 ## Layout
 
