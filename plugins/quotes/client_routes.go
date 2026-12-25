@@ -241,6 +241,16 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 	if hold != nil && hold.State != "held" {
 		hold = nil
 	}
+	if hold != nil && hold.Version != v.Version {
+		// A send that could not move the hold leaves it on an older version, which
+		// the webhook would not book: re-point it once, or refuse before taking money.
+		n, err := dbExecN(followHoldSQL, cq.ID, v.Version, now().UTC().Format(time.RFC3339Nano))
+		if err != nil || n == 0 {
+			logf("warn", "quotes: hold not moved to version %d", v.Version)
+			return backToQuote(c.token, "holdshort")
+		}
+		hold.Version = v.Version
+	}
 	if hold == nil && datesOn(c.s) {
 		var taken bool
 		if err := dbJSON(dateTakenSQL, &taken, cq.ID); err != nil {

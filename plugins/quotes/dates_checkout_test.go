@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"testing"
@@ -133,6 +134,52 @@ func TestCheckoutMetadataCarriesThePaidVersion(t *testing.T) {
 	form, _ := url.ParseQuery(e.fetches[0]["body"].(string))
 	if got := form.Get("metadata[hold_version]"); got != "2" { // the quote version, not the hold's 1
 		t.Errorf("hold_version = %q", got)
+	}
+	var moved bool
+	for _, c := range e.writes() {
+		moved = moved || c.sql == followHoldSQL
+	}
+	if !moved {
+		t.Error("the stale hold was not moved to the paid version")
+	}
+}
+
+func TestCheckoutRefusesAHoldThatCannotFollowTheVersion(t *testing.T) {
+	for name, fail := range map[string]func(*clientEnv){
+		"db error": func(e *clientEnv) {
+			inner := e.answer
+			e.answer = func(c call) (string, error) {
+				if c.sql == followHoldSQL {
+					return "", errors.New("db down")
+				}
+				return inner(c)
+			}
+		},
+		"no row moved": func(e *clientEnv) {
+			e.affected = func(c call) int64 {
+				if c.sql == followHoldSQL {
+					return 0
+				}
+				return 1
+			}
+		},
+	} {
+		e := holdCheckoutEnv(t, 3*time.Hour)
+		inner := e.answer
+		e.answer = func(c call) (string, error) {
+			if c.sql == clientHoldSQL {
+				return `{"id":9,"date":"2027-03-20","resource":"hall","state":"held","version":1,"queue":0,"expires_at":"` +
+					now().Add(3*time.Hour).UTC().Format(time.RFC3339) + `"}`, nil
+			}
+			return inner(c)
+		}
+		fail(e)
+		if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != "/quote?s=holdshort&t="+e.token {
+			t.Errorf("%s: location = %q", name, loc)
+		}
+		if len(e.fetches) != 0 {
+			t.Errorf("%s: reached Stripe", name)
+		}
 	}
 }
 
