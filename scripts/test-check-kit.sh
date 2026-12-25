@@ -7,6 +7,7 @@
 # Feed cases: <archive_path>/feed.xml and /atom.xml of a type with settings.feed true are menu and redirect targets.
 # Saas cases: contract/<slug>.json and contract/forms.json (the kit forms array) must equal the kit's entries.
 # Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
+# Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -352,6 +353,20 @@ bandfix; bandparity "band contract files are allowed" '^ok    files'
 bandfix; bandparity "band contract file equals pass schema parity" '^ok    schema parity'
 bandfix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/band/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/band/kit.json"; bandparity "band schema drift" 'kit schema release differs'
 bandfix; touch "$r/kits/band/contract/notes.txt"; bandparity "band unexpected contract file" 'FAIL  files'
+
+# kits/conference: contract/<slug>.json equals the kit schema entry (no CONTRACT.md)
+conffix() { fixture; mv "$r/kits/hn" "$r/kits/conference"; jq "$fm | .name = \"conference\" | .schemas += [.schemas[0] | .slug = \"session\" | .name = \"Sessions\"]" "$r/kits/conference/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/conference/kit.json"
+  mkdir "$r/kits/conference/contract"; jq '.schemas[1]' "$r/kits/conference/kit.json" >"$r/kits/conference/contract/session.json"; }
+confparity() { # <label> <regex>: the conference fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/conference 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+conffix; confparity "conference contract files are allowed" '^ok    files'
+conffix; confparity "conference contract file equal passes schema parity" '^ok    schema parity'
+conffix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/conference/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/conference/kit.json"; confparity "conference schema drift" 'kit schema session differs'
+conffix; touch "$r/kits/conference/contract/notes.txt"; confparity "conference unexpected contract file" 'FAIL  files'
+conffix; touch "$r/kits/conference/CONTRACT.md"; confparity "conference CONTRACT.md is refused" 'FAIL  files'
 fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo, saas and band" 'FAIL  files'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }

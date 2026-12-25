@@ -134,7 +134,7 @@ done | jq -cs .)
 # also carry their contract sources as flat files, kits/tours carries contract/tour.json and contract/guide.json, and
 # kits/clinic carries contract/condition.json, which `kit pack` leaves out; kits/photo carries CONTRACT.md and
 # contract/<slug>.json, which `kit pack` leaves out; kits/saas carries CONTRACT.md, contract/<slug>.json and
-# contract/forms.json, and kits/band carries CONTRACT.md, contract/release.json and contract/video.json, which `kit pack` leaves out)
+# contract/forms.json, kits/band carries CONTRACT.md, contract/release.json and contract/video.json, and kits/conference carries contract/session.json, contract/speaker.json and contract/sponsor.json (no CONTRACT.md: its contract lives in plugins/agenda/CONTRACT.md), which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
@@ -145,6 +145,7 @@ case $name in
   photo) allow="$allow|CONTRACT\.md|contract/project\.json|contract/package\.json" ;;
   saas) allow="$allow|CONTRACT\.md|contract/feature\.json|contract/customer\.json|contract/update\.json|contract/forms\.json" ;;
   band) allow="$allow|CONTRACT\.md|contract/release\.json|contract/video\.json" ;;
+  conference) allow="$allow|contract/session\.json|contract/speaker\.json|contract/sponsor\.json" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')
@@ -228,9 +229,9 @@ for p in "${plugs[@]}"; do
   bad_diff=$(jq -nc --argjson w "$want" --argjson h "$have" --argjson c "$core_attrs" '{extra: ($h - $w), missing: (($w - $h) - $c)}')
   jq -e '.extra == [] and .missing == []' <<<"$bad_diff" >/dev/null || probs+="$p: kit schema $s fields $have, plugin entity_fields $want (only core attribute keys may be missing from the schema)"$'\n'
 done
-# contract/<slug>.json in the kit folder (kits/photo, kits/saas and kits/band): the contract source the kit inlines verbatim (whole entry:
+# contract/<slug>.json in the kit folder (kits/photo, kits/saas, kits/band and kits/conference): the contract source the kit inlines verbatim (whole entry:
 # slug, name, settings, schema); contract/forms.json is the kit forms array, verbatim. The folder is named contract/, not schemas/: core's kit pack refuses a schemas/ directory.
-case $name in photo|saas|band)
+case $name in photo|saas|band|conference)
   for f in "$dir"/contract/*.json; do
     [ -f "$f" ] || continue
     s=$(basename "$f" .json)
