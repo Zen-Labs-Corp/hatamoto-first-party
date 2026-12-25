@@ -597,5 +597,31 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
     assert.ok(!("seats_each" in sc.bodies[0]) && !("whole_slot" in sc.bodies[0]));
   }
 
+  // the sale window: shown in the event's zone, posted as typed ("" clears)
+  {
+    assert.equal(api.zoneLocal("2027-02-01T08:00:00Z", "Europe/Paris"), "2027-02-01T09:00");
+    assert.equal(api.zoneLocal("2027-07-01T22:30:00Z", "Europe/Paris"), "2027-07-02T00:30");
+    assert.equal(api.zoneLocal("2027-02-01T08:00:00Z", "UTC"), "2027-02-01T08:00");
+    assert.equal(api.zoneLocal(null, "UTC"), "");
+    const sw = await load({ respond: (m, p) => (p.endsWith("/types") ? reply(200, { types: [] }) : quiet(m, p)) });
+    sw.api.state.settings = { currency: "EUR" };
+    sw.api.state.editing = { id: "e1", name: "Show", timeZone: "Europe/Paris", types: [], fields: [], bundles: [], splits: [], maps: [], mapPick: "" };
+    const row = sw.api.typeRow({ id: 4, name: "Early", capacity: 20, taken: 0, waitlist: false, on_sale: true, position: 0, price_cents: 1000, sale_starts_at: "2027-02-01T08:00:00Z", sale_ends_at: null });
+    const [starts, ends] = kidsOf(row, "input").filter((i) => i.type === "datetime-local");
+    assert.equal(starts.value, "2027-02-01T09:00");
+    assert.equal(ends.value, "");
+    assert.ok(kidsOf(row, "span").some((x) => x.textContent === "Times in Europe/Paris"), "the zone is named");
+    ends.value = "2027-02-28T18:00";
+    starts.value = "";
+    sw.bodies.length = 0;
+    await kidsOf(row, "button").find((b) => b.textContent === "Save").handlers.click();
+    assert.equal(sw.bodies[0].sale_starts_at, "");
+    assert.equal(sw.bodies[0].sale_ends_at, "2027-02-28T18:00");
+    // the orders list names the company
+    const tr = sw.api.orderRow({ id: 1, name: "Ada", email: "ada@example.org", company: "Halden Studio AB", status: "pending", total_cents: 0, refunded_cents: 0, currency: "EUR", lines: [] });
+    const muted = kidsOf(tr, "span")[0];
+    assert.equal(muted.textContent, "ada@example.org · Halden Studio AB");
+  }
+
   console.log("ok");
 })().catch((e) => { console.error(e); process.exit(1); });

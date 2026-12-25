@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // holdWindow sets the sale window of the fixture's type as SQL expressions (null for open).
@@ -143,5 +144,34 @@ VALUES ('e1', 'Ana', 'ana@example.org', 'Halden Studio AB', 'Storgatan 1', 'SE55
 	anonymise(24, func() bool { return false })
 	if got := d.sql(t, `SELECT count(*) FROM orders WHERE anonymised_at IS NOT NULL AND name = '' AND email = '' AND company IS NULL AND company_address IS NULL AND tax_id IS NULL;`); got != "1" {
 		t.Errorf("anonymised orders with no details left: %s", got)
+	}
+}
+
+// Real Postgres: the type writes store the sale window, keep it on a change
+// that carries it, and clear it with nulls; the window CHECK refuses an end
+// that is not after the start.
+func TestPGSaveTypeStoresTheSaleWindow(t *testing.T) {
+	d := needPG(t)
+	d.applyMigrations(t, "")
+	d.install(t, "{}")
+	d.sql(t, `INSERT INTO events (entity_id, name) VALUES ('e1', 'Walk');`)
+	from := time.Date(2027, 2, 1, 8, 0, 0, 0, time.UTC)
+	to := from.Add(48 * time.Hour)
+	if err := saveType(ticketType{EventID: "e1", Name: "Early", Capacity: 5, OnSale: true, SaleStartsAt: &from, SaleEndsAt: &to}); err != nil {
+		t.Fatal(err)
+	}
+	read := `SELECT to_char(sale_starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' ' || coalesce(to_char(sale_ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), 'none') FROM ticket_types;`
+	if got := d.sql(t, read); got != "2027-02-01 08:00 2027-02-03 08:00" {
+		t.Errorf("insert: %s", got)
+	}
+	id := d.id(t, `SELECT id FROM ticket_types;`)
+	if err := saveType(ticketType{ID: id, EventID: "e1", Name: "Early", Capacity: 5, OnSale: true, SaleStartsAt: &from}); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.sql(t, read); got != "2027-02-01 08:00 none" {
+		t.Errorf("update with the end cleared: %s", got)
+	}
+	if err := saveType(ticketType{ID: id, EventID: "e1", Name: "Early", Capacity: 5, OnSale: true, Unbind: true, SaleEndsAt: &from, SaleStartsAt: &to}); err == nil {
+		t.Error("an end before the start must be refused")
 	}
 }

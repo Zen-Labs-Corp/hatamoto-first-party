@@ -18,7 +18,7 @@ func TestSaveTypeAdds(t *testing.T) {
 		t.Fatal("no insert")
 	}
 	// defaults: the default capacity of the settings, waitlist and sale on
-	if got := jsonText(c.args); got != `["e1","Standard",30,true,true,2,20,0,1,false]` {
+	if got := jsonText(c.args); got != `["e1","Standard",30,true,true,2,20,0,1,false,null,null]` {
 		t.Errorf("args %s", got)
 	}
 	if !strings.Contains(c.sql, "price_cents") {
@@ -78,14 +78,14 @@ func TestSaveTypePlaces(t *testing.T) {
 	if code, body := post(t, "/admin/events/{id}/types", "e1", editor, `{"name":"Family","seats_each":4,"whole_slot":true}`); code != 200 {
 		t.Fatalf("%d %v", code, body)
 	}
-	if got := jsonText(h.sawSQL("INSERT INTO ticket_types").args); got != `["e1","Family",30,true,true,0,20,0,4,true]` {
+	if got := jsonText(h.sawSQL("INSERT INTO ticket_types").args); got != `["e1","Family",30,true,true,0,20,0,4,true,null,null]` {
 		t.Errorf("insert args %s", got)
 	}
 	h.types = `[{"id":7,"event_id":"e1","name":"Family","capacity":30,"seats_each":4,"whole_slot":true}]`
 	if code, _ := post(t, "/admin/events/{id}/types", "e1", editor, `{"id":7,"name":"Family","capacity":5}`); code != 200 {
 		t.Fatal(code)
 	}
-	if got := jsonText(h.sawSQL("UPDATE ticket_types SET name").args); got != `[7,"e1","Family",5,true,true,0,0,4,true]` {
+	if got := jsonText(h.sawSQL("UPDATE ticket_types SET name").args); got != `[7,"e1","Family",5,true,true,0,0,4,true,null,null]` {
 		t.Errorf("an unchanged update keeps the places: %s", got)
 	}
 }
@@ -226,14 +226,14 @@ func TestSaveTypeWithPrice(t *testing.T) {
 	}
 	c := h.sawSQL("INSERT INTO ticket_types")
 	// a priced type has no waitlist, whatever was sent
-	if got := jsonText(c.args); got != `["e1","VIP",30,false,true,0,20,2500,1,false]` {
+	if got := jsonText(c.args); got != `["e1","VIP",30,false,true,0,20,2500,1,false,null,null]` {
 		t.Errorf("insert args %s", got)
 	}
 	if code, _ := post(t, "/admin/events/{id}/types", "e1", editor, `{"id":7,"name":"VIP","capacity":5,"price_cents":99999999}`); code != 200 {
 		t.Fatal(code)
 	}
 	u := h.sawSQL("UPDATE ticket_types SET name")
-	if !strings.Contains(u.sql, "price_cents = $8") || jsonText(u.args) != `[7,"e1","VIP",5,false,true,0,99999999,1,false]` {
+	if !strings.Contains(u.sql, "price_cents = $8") || jsonText(u.args) != `[7,"e1","VIP",5,false,true,0,99999999,1,false,null,null]` {
 		t.Errorf("update %s %s", u.sql, jsonText(u.args))
 	}
 }
@@ -252,7 +252,7 @@ func TestSaveBoundAdd(t *testing.T) {
 		t.Fatal("no bound statement")
 	}
 	// the form capacity never reaches the statement; the section sets it
-	if got := jsonText(c.args); got != `["e1","Stalls",true,0,2500,12,20]` {
+	if got := jsonText(c.args); got != `["e1","Stalls",true,0,2500,12,20,null,null]` {
 		t.Errorf("args %s", got)
 	}
 	for _, want := range []string{"INSERT INTO ticket_types", "sec.cap", "$5::bigint > 0", "os.map_id <> (SELECT map_id FROM sec)",
@@ -273,7 +273,7 @@ func TestSaveBoundChange(t *testing.T) {
 		t.Fatalf("%d %v", code, body)
 	}
 	c := h.sawSQL("WITH sec AS")
-	if got := jsonText(c.args); got != `[7,"e1","Stalls",true,0,2500,12]` {
+	if got := jsonText(c.args); got != `[7,"e1","Stalls",true,0,2500,12,null,null]` {
 		t.Errorf("args %s", got)
 	}
 	for _, want := range []string{"c.section_id = $7 OR c.taken = 0", "c.taken <= s.cap", "o.id <> $1", "FOR UPDATE", "section_id = sec.id"} {
@@ -326,7 +326,7 @@ func TestSaveTypeKeepsOrDropsBinding(t *testing.T) {
 	if code, _ := post(t, "/admin/events/{id}/types", "e1", editor, `{"id":7,"name":"Stalls","price_cents":2500}`); code != 200 {
 		t.Fatal(code)
 	}
-	if c := h.sawSQL("WITH sec AS"); c == nil || c.args[len(c.args)-1] != int64(12) {
+	if c := h.sawSQL("WITH sec AS"); c == nil || c.args[6] != int64(12) {
 		t.Errorf("kept binding: %+v", c)
 	}
 	// section_id 0: unbound, only while nothing is sold
@@ -449,5 +449,75 @@ func TestSaleText(t *testing.T) {
 	}
 	if got := (ticketType{SaleEndsAt: ts("2027-01-20T18:00:00+01:00")}).saleText(at, nil); got != "Ends 20 January, 17:00" {
 		t.Errorf("nil zone is UTC: %q", got)
+	}
+}
+
+func TestSaveTypeSaleWindow(t *testing.T) {
+	const cur = `[{"id":7,"event_id":"e1","name":"Standard","capacity":30,"taken":0,"waitlist":true,"on_sale":true,"position":0,"sale_starts_at":"2027-01-01T00:00:00Z","sale_ends_at":"2027-02-01T00:00:00Z"}]`
+	save := func(h *adminHost, body string) (int, map[string]any) {
+		return post(t, "/admin/events/{id}/types", "e1", editor, body)
+	}
+	window := func(h *adminHost) string {
+		c := h.sawSQL("UPDATE ticket_types SET name")
+		if c == nil {
+			return "no update"
+		}
+		return jsonText(c.args[10:])
+	}
+	// set: local times are read in the event's zone (Paris here)
+	h := newAdminHost(t)
+	h.types = cur
+	if code, body := save(h, `{"id":7,"name":"Standard","capacity":30,"sale_starts_at":"2027-02-01T09:00","sale_ends_at":"2027-02-28T18:30"}`); code != 200 {
+		t.Fatalf("set: %d %v", code, body)
+	}
+	if got := window(h); got != `["2027-02-01T09:00:00+01:00","2027-02-28T18:30:00+01:00"]` {
+		t.Errorf("set: %s", got)
+	}
+	// missing keys keep the stored window
+	h = newAdminHost(t)
+	h.types = cur
+	if code, _ := save(h, `{"id":7,"name":"Renamed","capacity":30}`); code != 200 {
+		t.Fatal(code)
+	}
+	if got := window(h); got != `["2027-01-01T00:00:00Z","2027-02-01T00:00:00Z"]` {
+		t.Errorf("keep: %s", got)
+	}
+	// "" clears one bound and keeps the other
+	h = newAdminHost(t)
+	h.types = cur
+	if code, _ := save(h, `{"id":7,"name":"Standard","capacity":30,"sale_ends_at":""}`); code != 200 {
+		t.Fatal(code)
+	}
+	if got := window(h); got != `["2027-01-01T00:00:00Z",null]` {
+		t.Errorf("clear: %s", got)
+	}
+	// an end that is not after the start, and text that is no time, are refused before any write
+	for _, body := range []string{
+		`{"name":"X","sale_starts_at":"2027-02-01T09:00","sale_ends_at":"2027-02-01T09:00"}`,
+		`{"name":"X","sale_starts_at":"2027-02-02T09:00","sale_ends_at":"2027-02-01T09:00"}`,
+		`{"id":7,"name":"X","sale_ends_at":"2026-12-31T00:00"}`,
+		`{"name":"X","sale_starts_at":"next week"}`,
+	} {
+		h = newAdminHost(t)
+		h.types = cur
+		if code, _ := save(h, body); code != 400 || h.sawSQL("INSERT INTO ticket_types") != nil || h.sawSQL("UPDATE ticket_types SET name") != nil {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	// a new type with a window
+	h = newAdminHost(t)
+	if code, _ := save(h, `{"name":"Early","sale_ends_at":"2027-02-01T00:00:00Z"}`); code != 200 {
+		t.Fatal(code)
+	}
+	if c := h.sawSQL("INSERT INTO ticket_types"); c == nil || jsonText(c.args[10:]) != `[null,"2027-02-01T00:00:00Z"]` {
+		t.Errorf("insert: %+v", c)
+	}
+}
+
+func TestEventDetailNamesTheTimeZone(t *testing.T) {
+	newAdminHost(t)
+	_, body := get(t, "/admin/events/{id}", "e1", editor, nil)
+	if z := body["event"].(map[string]any)["time_zone"]; z != "Europe/Paris" {
+		t.Errorf("time_zone = %v", z)
 	}
 }
