@@ -331,11 +331,13 @@ report headings "$probs" "no content headline repeats a page title its layout pr
 
 # 6. page parity: one kit page per plugin page path (bar a per-kit omission), and no stray plugin page
 # courses: no plans page by owner decision; members serves nothing at /subscribe without a page
-omit_paths=""
+# members /directory is the member directory: only a kit built for an association carries that page
+omit_paths="members:/directory"
 case $name in
-  courses) omit_paths="members:/subscribe" ;;
+  association) omit_paths="" ;;
+  courses) omit_paths+=" members:/subscribe" ;;
   # band: no courses, so no enrol page (members /enrol is the course enrol page)
-  band) omit_paths="members:/enrol" ;;
+  band) omit_paths+=" members:/enrol" ;;
 esac
 probs=""
 for p in "${plugs[@]}"; do
