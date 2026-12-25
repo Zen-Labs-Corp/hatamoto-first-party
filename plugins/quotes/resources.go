@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -74,6 +75,32 @@ func listResourceEntries(s settings) ([]resource, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
 	return out, nil
+}
+
+// matchResource finds the resource whose slug or name equals text, case-insensitive.
+func matchResource(rs []resource, text string) (resource, bool) {
+	text = strings.TrimSpace(text)
+	for _, r := range rs {
+		if strings.EqualFold(r.Slug, text) || strings.EqualFold(r.Name, text) {
+			return r, true
+		}
+	}
+	return resource{}, false
+}
+
+// resourcesToMatch returns the resources to match typed space text against,
+// or nil when dates are off or any read fails (fail open: the admin then
+// shows the text as typed).
+func resourcesToMatch() []resource {
+	s, err := loadSettings()
+	if err != nil || !datesOn(s) {
+		return nil
+	}
+	rs, err := ensureResources(s)
+	if err != nil {
+		return nil
+	}
+	return rs
 }
 
 // resolveCovers sets what each resource takes with it on a date. A slug in the

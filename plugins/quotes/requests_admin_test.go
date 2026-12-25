@@ -262,3 +262,60 @@ func TestPGAdminReads(t *testing.T) {
 		t.Fatalf("missing -> %d", resp.Status)
 	}
 }
+
+func TestInboxCarriesEnquiryValues(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "jsonb_object_agg") {
+			return inboxAnswer(c)
+		}
+		return `[{"id":9,"name":"Ana","service":"","postcode":"","urgency":"","photo_count":0,"created_at":"2027-01-01T00:00:00Z",
+			"asked_date":"2027-06-12","units":110,"resource":"North Hall","budget":"20k","clash":2}]`, nil
+	}
+	for _, q := range []string{inboxListSQL, requestSQL} {
+		for _, key := range []string{"'asked_date'", "'units'", "'resource'", "'budget'", "'clash'"} {
+			if !strings.Contains(q, key) {
+				t.Errorf("SQL lacks %s: %.60s", key, q)
+			}
+		}
+	}
+	resp := serveInbox(req(editor, "", ""))
+	if resp.Status != 200 {
+		t.Fatalf("status %d: %s", resp.Status, resp.Body)
+	}
+	it := replyMap(t, resp)["items"].([]any)[0].(map[string]any)
+	if it["asked_date"] != "2027-06-12" || it["units"] != 110.0 || it["resource"] != "North Hall" || it["budget"] != "20k" || it["clash"] != 2.0 {
+		t.Errorf("item = %v", it)
+	}
+	if _, ok := it["resource_name"]; ok {
+		t.Error("dates are off: the space must show as typed")
+	}
+}
+
+func TestInboxFailsOpenWhenResourcesFail(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"resource_type":"room"}` // dates on; entities.list fails
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "jsonb_object_agg") {
+			return inboxAnswer(c)
+		}
+		return `[{"id":9,"name":"Ana","resource":"North Hall","clash":0}]`, nil
+	}
+	resp := serveInbox(req(editor, "", ""))
+	if resp.Status != 200 {
+		t.Fatalf("status %d: %s", resp.Status, resp.Body)
+	}
+	if it := replyMap(t, resp)["items"].([]any)[0].(map[string]any); it["resource"] != "North Hall" || it["resource_name"] != nil {
+		t.Errorf("item = %v", it)
+	}
+}
+
+func TestMatchResource(t *testing.T) {
+	rs := []resource{{Slug: "north-hall", Name: "North Hall"}, {Slug: "lawn", Name: "The Lawn"}}
+	for text, want := range map[string]string{"north hall": "north-hall", " NORTH-HALL ": "north-hall", "the lawn": "lawn", "Barn": "", "": ""} {
+		got, ok := matchResource(rs, text)
+		if got.Slug != want || ok != (want != "") {
+			t.Errorf("matchResource(%q) = %q, %v; want %q", text, got.Slug, ok, want)
+		}
+	}
+}

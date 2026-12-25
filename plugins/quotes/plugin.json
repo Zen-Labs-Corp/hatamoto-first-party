@@ -1,6 +1,6 @@
 {
   "name": "quotes",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "sdk": "^0.36",
   "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
   "permissions": [
@@ -202,6 +202,38 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/admin/quotes/{id}/template",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/templates",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/templates",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/templates/{id}/delete",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/admin/calendar",
       "roles": [
@@ -367,6 +399,26 @@
                   "maxLength": 64,
                   "title": "Consent"
                 },
+                "date": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Date"
+                },
+                "units": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Units"
+                },
+                "resource": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Space or resource"
+                },
+                "budget": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Budget"
+                },
                 "photos": {
                   "type": "array",
                   "items": {
@@ -407,6 +459,20 @@
               "phone": "phone",
               "postcode": "postcode",
               "consent": "consent"
+            }
+          },
+          {
+            "form": "enquiry",
+            "map": {
+              "name": "name",
+              "email": "email",
+              "phone": "phone",
+              "message": "message",
+              "consent": "consent",
+              "date": "date",
+              "units": "units",
+              "resource": "resource",
+              "budget": "budget"
             }
           }
         ]

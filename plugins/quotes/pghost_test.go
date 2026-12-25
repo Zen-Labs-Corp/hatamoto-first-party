@@ -310,7 +310,7 @@ func count(t *testing.T, e *pgEnvT, sql string, args ...any) int64 {
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
 	for _, tbl := range []string{"customers", "requests", "request_events", "quotes", "quote_versions", "quote_lines",
-		"acceptances", "payments", "webhook_events", "followups", "review_requests"} {
+		"acceptances", "payments", "webhook_events", "followups", "review_requests", "templates", "template_lines", "quote_minimums"} {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
@@ -354,6 +354,35 @@ func TestPGUpgradeFrom050(t *testing.T) {
 		t.Fatalf("quote after upgrade: %d rows with null new columns, want 1", n)
 	}
 	for _, tbl := range []string{"resources_cache", "dates", "date_queue", "seasons", "date_prices", "special_dates", "cal_tokens"} {
+		if n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl); n != 1 {
+			t.Errorf("table %s missing after upgrade", tbl)
+		}
+	}
+}
+
+// TestPGUpgradeFrom051 applies 001-005, seeds a request and a quote, then
+// applies 006 and checks the request kept its row with empty new columns.
+func TestPGUpgradeFrom051(t *testing.T) {
+	url := os.Getenv(pgEnv)
+	if url == "" {
+		t.Skip(pgEnv + " not set: skipping real-Postgres tests")
+	}
+	e := openPGBare(t)
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil || len(files) < 6 {
+		t.Fatalf("migrations = %v, %v", files, err)
+	}
+	sort.Strings(files)
+	e.applyMigrations(t, files[:5])
+	seed(t, e, `INSERT INTO customers (name, email, email_key) VALUES ('Priya Shah', 'priya@example.com', 'priya@example.com')`)
+	seed(t, e, `INSERT INTO requests (id, form_id, form_slug, submission_id, customer_id, status, submitted_at)
+		SELECT 1, 'f', 'quote-request', 's1', id, 'quoted', now() FROM customers`)
+	seed(t, e, `INSERT INTO quotes (id, request_id, number, prefix) VALUES (1, 1, 1001, 'Q-')`)
+	e.applyMigrations(t, files[5:])
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE id = 1 AND asked_date IS NULL AND units IS NULL AND resource = '' AND budget = ''`); n != 1 {
+		t.Fatalf("request after upgrade: %d rows with empty new columns, want 1", n)
+	}
+	for _, tbl := range []string{"templates", "template_lines", "quote_minimums"} {
 		if n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl); n != 1 {
 			t.Errorf("table %s missing after upgrade", tbl)
 		}

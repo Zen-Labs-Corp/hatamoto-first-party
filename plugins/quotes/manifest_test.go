@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.5.1" || m.SDK != "^0.36" {
+	if m.Name != "quotes" || m.Version != "0.5.2" || m.SDK != "^0.36" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -157,6 +157,10 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/exports/customers.csv", "owner"},
 	{"GET", "/admin/prices", "owner,editor"},
 	{"POST", "/admin/prices", "owner,editor"},
+	{"POST", "/admin/quotes/{id}/template", "owner,editor"},
+	{"GET", "/admin/templates", "owner,editor"},
+	{"POST", "/admin/templates", "owner,editor"},
+	{"POST", "/admin/templates/{id}/delete", "owner,editor"},
 	{"GET", "/admin/calendar", "owner,editor"},
 	{"POST", "/admin/dates/hold", "owner,editor"},
 	{"POST", "/admin/dates/close", "owner,editor"},
@@ -290,14 +294,14 @@ func TestManifestSettings(t *testing.T) {
 		}
 	}
 	forms, ok := p["request_forms"].Default.([]any)
-	if !ok || len(forms) != 2 {
+	if !ok || len(forms) != 3 {
 		t.Fatalf("request_forms default = %v", p["request_forms"].Default)
 	}
 	var slugs []string
 	for _, f := range forms {
 		slugs = append(slugs, f.(map[string]any)["form"].(string))
 	}
-	if !reflect.DeepEqual(slugs, []string{"quote-request", "callback"}) {
+	if !reflect.DeepEqual(slugs, []string{"quote-request", "callback", "enquiry"}) {
 		t.Errorf("default forms = %v", slugs)
 	}
 }

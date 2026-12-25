@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.5.1` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV), then 0.5.1 for dates (see "Dates and templates") | the plugin's own semver |
+| version | `0.5.2` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV), then 0.5.1 for dates, then 0.5.2 for templates (see "Dates and templates") | the plugin's own semver |
 | `sdk` | `^0.32` | aftercare | the lowest range that serves `mail.send` headers (the one-click unsubscribe of the review mail) and the admin bridge calls `hatamoto.openAdmin` and `hatamoto.download`; `go.mod` requires `hatamoto.dev/sdk v0.33.0` (no 0.32 tag exists), and the code uses nothing newer than 0.32. The page feature-detects both bridge calls with `typeof` |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
@@ -95,8 +95,8 @@ Every key has a default that works without editing, because a kit cannot set plu
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `request_forms` | list of `{form: <slug>, map: {role: field_id}}`; default `quote-request` and `callback` | scaffold | roles `name`, `email`, `phone`, `postcode`, `service`, `message`, `urgency`, `consent`, `photos` (a list of field ids); unmapped fields are shown as label/value, never parsed |
-| mapping roles added later | `date`, `units`, `resource`, `budget` | venue (later part) | additive roles; no role is renamed (section 18) |
+| `request_forms` | list of `{form: <slug>, map: {role: field_id}}`; default `quote-request`, `callback` and `enquiry` (the ids of `enquiry` equal its roles); upgrade to 0.5.2: a site on the untouched default now treats a form slugged `enquiry` as a quote request, so set `request_forms` explicitly to opt out | scaffold | roles `name`, `email`, `phone`, `postcode`, `service`, `message`, `urgency`, `consent`, `photos` (a list of field ids), and since 0.5.2 `date` (`YYYY-MM-DD`), `units` (a whole number, 1 to 100000), `resource` (up to 200 characters, matched to a resource by slug or name, any case) and `budget` (up to 200 characters); an answer to `date` or `units` that does not parse is not mapped, so it stays in the unmapped answers and stores nothing; unmapped fields are shown as label/value, never parsed |
+| mapping roles added later | `date`, `units`, `resource`, `budget` | added in 0.5.2 | additive roles; no role is renamed (section 18) |
 | `notify_email` | empty | scaffold | owner notices; empty turns them off and shows an admin warning |
 | `currency` | `EUR` | builder | ISO 4217 |
 | `tax_rate_bp` | `0` | builder | 0 to 10000; 0 means no tax line |
@@ -129,6 +129,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 | `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions`; `quote_numbers` is a sequence that starts at 1001, the shown reference is `prefix` plus the number and a number is never reused |
 | `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 1 hour (`expires_at`), so a session with more than 5 minutes left is reused) |
 | `004_aftercare.sql` | `review_requests`, `customers.opted_out_at` | aftercare | `review_requests` has one row per request (primary key `request_id`, claimed before the mail is sent) and `optout_hash`, the SHA-256 of the opt-out token; the token itself is never stored |
+| `006_templates.sql` | `templates`, `template_lines`, `quote_minimums`, four `requests` columns | templates | see "Tables (`006_templates.sql`)" under "Dates and templates" |
 | quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send). Every send mints a new token and replaces the stored hash (only the hash is kept, so a resend cannot reuse the old link); the previous link stops working |
 | version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance. Canonical field order (`version_hash.go`): `ref`, `version`, `currency`, `lines` (`description`, `qty_h`, `unit`, `unit_price_minor`, `optional`, `ticked`), `tax_rate_bp`, `prices_include_tax`, `deposit_rule`, `deposit_percent`, `deposit_fixed_minor`, `valid_until` (YYYY-MM-DD), `terms`, `notice`, `subtotal_minor`, `tax_minor`, `total_minor`, `deposit_minor` |
 
@@ -328,7 +329,7 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | Name | Here | Shared contract | Why |
 |---|---|---|---|
 | `resource_type` default | empty (off) | `space` | a site that only quotes jobs must work as before; the kit that needs dates sets it |
-| plugin version | `0.5.1`, `sdk` `^0.36` | patch release of a `0.1` line, range `^0.1` | quotes is on the `0.5` line; a kit that requires quotes needs `^0.5` (0.5.1 or later), and `^0.36` serves `render_page.sections` |
+| plugin version | `0.5.2`, `sdk` `^0.36` | patch release of a `0.1` line, range `^0.1` | quotes is on the `0.5` line; a kit that requires quotes needs `^0.5` (0.5.2 or later), and `^0.36` serves `render_page.sections` |
 | `tour_page` setting | added, empty by default | not listed | the source of `tourBookingPage` in the business structured data |
 | `covers` editing | edited in Settings; the Calendar tab shows the effective covers read-only | "Calendar tab" | plugin pages do not write settings |
 | `GET /admin/prices?year=` | also carries the `currency` | not listed | the Prices tab parses and formats money in that currency |
@@ -347,6 +348,28 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `cal_tokens` | `resource` (null = all), `token_hash`, `created_at`, `id` | SHA-256 only; one token per scope; `id` is an addition |
 | `payments` (columns) | `date_id`, `lost_date_at`, `refunded_at`, `refund_id` | additions |
 | `quotes` (columns) | `date_resource`, `date_on` | additions: the date a quote is for |
+
+### Tables (`006_templates.sql`)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `templates` | `id`, `name`, `package_entry_id`, `min_total_minor`, `min_by_day_group` (json: day group key to `{min_units, min_total_minor}`), `notes`, `created_at`, `updated_at` | owner content, at most 200; `package_entry_id` is only a note of where "From package" started and is never read back |
+| `template_lines` | `id`, `template_id`, `position`, `kind` (`fixed`, `per_unit`, `date_price`), `label`, `unit_price_minor`, `min_units`, `optional` | unique `(template_id, position)`; at most 49 lines per template (one slot is left for the top-up); `id` is an addition |
+| `quote_minimums` | `quote_id`, `template_id`, `min_total_minor`, `updated_at` | addition: the minimum spend a quote keeps from the template applied last; goes with its quote |
+| `requests` (columns) | `asked_date`, `units`, `resource`, `budget` | additions: what an enquiry asked for; null or empty when the form does not map them |
+
+### Templates
+
+A template is resolved into ordinary quote lines when it is applied (`POST /admin/quotes/{id}/template`); the lines are then edited, saved, sent and frozen like any other, so the version hash and the accept and checkout amounts are unchanged.
+
+- `fixed`: quantity 1 at the line price.
+- `per_unit`: quantity is the larger of the request's `units` and the minimum units; unknown units give the minimum, or 1 when there is none. The unit text is `units_label`. The minimum units of the template's day group (the weekday of the date) replace the line's `min_units` when above 0.
+- `date_price`: the price of the held resource and date of the quote, else of the request's date and the resource its text matches; with no date, no resource or no price that day the line is 0 and the reply says how many are `unpriced`.
+- `optional` lines are applied optional and not ticked.
+- Minimum spend: the template's `min_total_minor`, or the day group's when above 0. When the non-optional lines (in the price basis they are entered in, before tax when prices exclude tax) total less, a line "Minimum spend top-up" of the difference is added. The minimum is kept in `quote_minimums` and every draft save drops that line and adds a fresh one, so it follows edits; at 50 lines the save answers 400. Any non-optional line with exactly that description is treated as the top-up.
+- Applying replaces the draft whole (same revision check as a save); a quote that is only sent starts the next version.
+- Same date: `clash` on an inbox item and a request is the number of requests with the same `asked_date` in status `new`, `quoted` or `accepted`, whatever the resource; it is 0 for a request in any other status, and the page shows the note from 2.
+- Space: the inbox and request show the resource the text matches by slug or name, any case; text that matches nothing, or any failure to read the resources, shows as typed.
 
 ### Settings
 
@@ -403,6 +426,9 @@ Composed in Go like the other mails; the subject holds the quote reference only 
 | Name | Value | Notes |
 |---|---|---|
 | prices | `GET\|POST /admin/prices` | roles `owner`, `editor`; `GET ?year=` lists the currency, seasons, day groups, resources, prices and special dates of a year; `GET ?resource=&date=` answers the price of one day and its quote line; `POST` replaces one year (seasons, prices, special dates); 404 while `resource_type` is empty |
+| templates | `GET\|POST /admin/templates` | roles `owner`, `editor`; `GET` lists the templates with their lines, the published `package` entries to start from and the day groups; `POST` creates (`id` 0) or replaces one template whole |
+| quote template | `POST /admin/quotes/{id}/template` | roles `owner`, `editor`; body `{template_id, rev}`; replaces the draft with the template resolved against the request and the held date, keeps the template minimum spend on the quote; the reply is the quote plus `unpriced`, the number of date-priced lines left at 0 |
+| template delete | `POST /admin/templates/{id}/delete` | roles `owner`, `editor`; quotes built from the template keep their lines |
 | calendar | `GET /admin/calendar` | roles `owner`, `editor`; `?month=YYYY-MM` (default the current month at the site); lists the resources with their effective covers (read-only), the dates rows of the month with the request ref and customer name (admin only), the queue of the month, the number of holds ending within a week and which feed scopes have a token; 404 while `resource_type` is empty |
 | hold | `POST /admin/dates/hold` | roles `owner`, `editor`; body `{resource, date, request_id}`; holds until the end of the day `hold_days` after today at the site; the hold carries the latest sent quote version when there is one; `409 taken` when the date is not free |
 | extend | `POST /admin/dates/{id}/extend` | roles `owner`, `editor`; optional body `{days}` (1 to 90, default `hold_days`); re-arms the reminder |

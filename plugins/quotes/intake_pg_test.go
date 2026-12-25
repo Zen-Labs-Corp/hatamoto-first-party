@@ -83,3 +83,22 @@ func TestPGIntakeUnwatched(t *testing.T) {
 		t.Fatalf("customers %d, requests %d, events %d; want none", c, r, n)
 	}
 }
+
+func TestPGIntakeEnquiryValues(t *testing.T) {
+	e := openPG(t)
+	if err := onFormSubmitted(enquiryEvent()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE asked_date = '2027-06-12' AND units = 110 AND resource = 'North Hall' AND budget = '20,000 to 30,000'`); n != 1 {
+		t.Fatalf("enquiry values not stored (%d rows)", n)
+	}
+	bad := enquiryEvent()
+	bad.SubmissionID = "sub-10"
+	bad.Fields["date"], bad.Fields["units"] = "soon", "many"
+	if err := onFormSubmitted(bad); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM requests WHERE submission_id = 'sub-10' AND asked_date IS NULL AND units IS NULL`); n != 1 {
+		t.Fatalf("unparsed values must store NULL (%d rows)", n)
+	}
+}

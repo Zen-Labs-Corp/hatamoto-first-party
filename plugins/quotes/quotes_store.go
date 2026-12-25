@@ -39,6 +39,7 @@ INSERT INTO quote_versions (quote_id, version, rev) SELECT id, 1, 1 FROM q`
   'id', q.id, 'ref', q.prefix || q.number, 'request_id', q.request_id, 'request_status', r.status,
   'customer_name', c.name, 'customer_email', c.email,
   'mailed_at', q.mailed_at, 'mailed_version', q.mailed_version,
+  'min_total_minor', COALESCE((SELECT m.min_total_minor FROM quote_minimums m WHERE m.quote_id = q.id), 0),
   'draft', (SELECT ` + versionObjectSQL + ` FROM quote_versions v WHERE v.quote_id = q.id AND v.sent_at IS NULL),
   'latest', (SELECT ` + versionObjectSQL + ` FROM quote_versions v WHERE v.quote_id = q.id AND v.sent_at IS NOT NULL ORDER BY v.version DESC LIMIT 1),
   'sent', COALESCE((SELECT jsonb_agg(jsonb_build_object('version', s.version, 'sent_at', s.sent_at,
@@ -164,6 +165,7 @@ type quoteRow struct {
 	Draft         *quoteVersion `json:"draft"`
 	Latest        *quoteVersion `json:"latest"`
 	Sent          []sentSummary `json:"sent"`
+	MinTotalMinor int64         `json:"min_total_minor"`
 }
 
 // draftDeposit is the deposit override of a draft: rule "" follows the settings.

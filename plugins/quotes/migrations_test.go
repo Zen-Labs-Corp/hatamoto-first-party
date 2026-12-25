@@ -24,10 +24,11 @@ func TestMigrationFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(files)
-	if len(files) != 5 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" ||
+	if len(files) != 6 || filepath.Base(files[0]) != "001_requests.sql" || filepath.Base(files[1]) != "002_quotes.sql" ||
 		filepath.Base(files[2]) != "003_acceptance.sql" || filepath.Base(files[3]) != "004_aftercare.sql" ||
-		filepath.Base(files[4]) != "005_dates.sql" {
-		t.Fatalf("migrations = %v, want 001_requests.sql, 002_quotes.sql, 003_acceptance.sql, 004_aftercare.sql and 005_dates.sql", files)
+		filepath.Base(files[4]) != "005_dates.sql" ||
+		filepath.Base(files[5]) != "006_templates.sql" {
+		t.Fatalf("migrations = %v, want 001_requests.sql, 002_quotes.sql, 003_acceptance.sql, 004_aftercare.sql, 005_dates.sql and 006_templates.sql", files)
 	}
 	for _, f := range files {
 		checkMigration(t, f)
@@ -50,6 +51,8 @@ func checkMigration(t *testing.T, file string) {
 			"optout_hash text NOT NULL UNIQUE", "ADD COLUMN opted_out_at timestamptz"},
 		"005_dates.sql": {"-- +goose Up", "CREATE UNIQUE INDEX dates_resource_date ON dates (resource, date)",
 			`"from" date NOT NULL`, `"to" date NOT NULL`, "ADD COLUMN lost_date_at timestamptz"},
+		"006_templates.sql": {"-- +goose Up", "UNIQUE (template_id, position)",
+			"quote_id bigint PRIMARY KEY REFERENCES quotes (id) ON DELETE CASCADE", "ADD COLUMN asked_date date"},
 	}[filepath.Base(file)]
 	for _, want := range wants {
 		if !strings.Contains(sql, want) {

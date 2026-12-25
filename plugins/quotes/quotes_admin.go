@@ -12,15 +12,16 @@ import (
 )
 
 const (
-	maxQuoteLines    = 50
-	maxQuoteBody     = 64 << 10
-	maxDescRunes     = 200
-	maxUnitRunes     = 20
-	dateLayout       = "2006-01-02"
-	msgQuoteChanged  = "The quote changed. Reload and try again."
-	msgNeedEmail     = "Add the customer's email before sending the quote."
-	msgNeedQuotePage = "Add the /quote page to the site before sending."
-	msgTooLarge      = "The quote total is too large."
+	maxQuoteLines        = 50
+	maxQuoteBody         = 64 << 10
+	maxDescRunes         = 200
+	maxUnitRunes         = 20
+	dateLayout           = "2006-01-02"
+	msgTooManyForMinimum = "Too many lines to add the minimum spend line."
+	msgQuoteChanged      = "The quote changed. Reload and try again."
+	msgNeedEmail         = "Add the customer's email before sending the quote."
+	msgNeedQuotePage     = "Add the /quote page to the site before sending."
+	msgTooLarge          = "The quote total is too large."
 )
 
 // siteToday is today's date (YYYY-MM-DD) in the site time zone.
@@ -133,7 +134,7 @@ func quoteReply(q *quoteRow, s settings) map[string]any {
 		"ok": true, "id": q.ID, "ref": q.Ref, "request_id": q.RequestID, "request_status": q.RequestStatus,
 		"customer": map[string]any{"name": q.CustomerName, "email": q.CustomerEmail},
 		"currency": s.Currency, "sent": q.Sent, "latest": q.Latest,
-		"mailed_at": q.MailedAt, "mailed_version": q.MailedVersion, "draft": nil,
+		"mailed_at": q.MailedAt, "mailed_version": q.MailedVersion, "draft": nil, "min_total_minor": q.MinTotalMinor,
 		"defaults": map[string]any{
 			"tax_rate_bp": s.TaxRateBP, "prices_include_tax": s.PricesIncludeTax, "deposit_rule": s.DepositRule,
 			"deposit_percent": s.DepositPercent, "deposit_fixed_minor": s.DepositFixedMinor, "valid_days": s.ValidDays,
@@ -205,7 +206,10 @@ func serveQuote(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return quoteDocument(id)
 }
 
-func quoteDocument(id int64) sdk.HTTPResponse {
+func quoteDocument(id int64) sdk.HTTPResponse { return quoteDocumentWith(id, nil) }
+
+// quoteDocumentWith is quoteDocument plus extra keys on the reply.
+func quoteDocumentWith(id int64, extra map[string]any) sdk.HTTPResponse {
 	s, err := loadSettings()
 	if err != nil {
 		return unavailable()
@@ -217,7 +221,11 @@ func quoteDocument(id int64) sdk.HTTPResponse {
 	if q == nil {
 		return notFound()
 	}
-	return jsonReply(http.StatusOK, quoteReply(q, s))
+	reply := quoteReply(q, s)
+	for k, v := range extra {
+		reply[k] = v
+	}
+	return jsonReply(http.StatusOK, reply)
 }
 
 // validateDraft checks and tidies a draft; msg is a plain sentence, empty when fine.
@@ -287,6 +295,15 @@ func serveQuoteSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadSettings()
 	if err != nil {
 		return unavailable()
+	}
+	var minimum int64
+	if err := dbJSON(quoteMinimumSQL, &minimum, id); err != nil {
+		return unavailable()
+	}
+	if minimum > 0 {
+		if body.Lines, err = withMinimumSpend(body.Lines, minimum); err != nil {
+			return failReply(http.StatusBadRequest, msgTooManyForMinimum)
+		}
 	}
 	candidate := &quoteVersion{Lines: body.Lines, DepositRule: body.Deposit.Rule, DepositPercent: body.Deposit.Percent, DepositFixedMinor: body.Deposit.FixedMinor}
 	if _, err := draftTotals(candidate, s); err != nil {
