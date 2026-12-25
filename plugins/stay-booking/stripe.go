@@ -35,6 +35,7 @@ type payIn struct {
 	SuccessURL string
 	CancelURL  string
 	ExpiresAt  time.Time
+	Kind       string // metadata[kind] of the session; "" (a deposit) sends none
 }
 
 // stripeSession is the part of a checkout session the plugin reads.
@@ -96,6 +97,9 @@ func stripeCreateSession(f flowSettings, o payIn) (id, pageURL string, err error
 	form.Set("line_items[0][price_data][product_data][name]", o.Title)
 	form.Set("client_reference_id", o.PayCode)
 	form.Set("metadata[booking_id]", strconv.FormatInt(o.BookingID, 10))
+	if o.Kind != "" {
+		form.Set("metadata[kind]", o.Kind)
+	}
 	form.Set("success_url", o.SuccessURL)
 	form.Set("cancel_url", o.CancelURL)
 	form.Set("expires_at", strconv.FormatInt(o.ExpiresAt.Unix(), 10))

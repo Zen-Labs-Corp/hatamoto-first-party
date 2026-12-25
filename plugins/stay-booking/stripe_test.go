@@ -384,3 +384,28 @@ func TestStripeCreateSessionSameSiteURLs(t *testing.T) {
 		t.Errorf("%v", form)
 	}
 }
+
+// Only a balance session carries metadata[kind]; a deposit form has none, as
+// before, so the idempotency keys of existing sessions stay the same.
+func TestCreateSessionKindMetadata(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	in := payIn{BookingID: 42, PayCode: "paycode", Currency: "USD", Amount: 1250, Title: "Stay",
+		SuccessURL: "https://example.org/a", CancelURL: "https://example.org/b", ExpiresAt: now().Add(31 * time.Minute)}
+	bal := in
+	bal.Kind = payKindBalance
+	for _, o := range []payIn{in, bal} {
+		if _, _, err := stripeCreateSession(stripeSettings(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(h.calls) != 2 || strings.Contains(h.calls[0].body, "kind") {
+		t.Fatalf("deposit form carries a kind: %d calls", len(h.calls))
+	}
+	if !strings.Contains(h.calls[1].body, "metadata%5Bkind%5D=balance") || !strings.Contains(h.calls[1].body, "metadata%5Bbooking_id%5D=42") {
+		t.Errorf("balance form: %s", h.calls[1].body)
+	}
+	if h.calls[0].headers["Idempotency-Key"] == h.calls[1].headers["Idempotency-Key"] {
+		t.Error("a balance session shares the key of a deposit session")
+	}
+}

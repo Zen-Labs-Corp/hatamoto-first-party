@@ -26,6 +26,9 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if r.Method == http.MethodPost && r.Pattern == routeCancel {
 		return serveCancel(r), true
 	}
+	if r.Method == http.MethodPost && r.Pattern == routePayBalance {
+		return serveBalancePay(r), true
+	}
 	if r.Method == http.MethodPost && r.Pattern == routeCheckinStep {
 		return serveCheckinStep(r), true
 	}

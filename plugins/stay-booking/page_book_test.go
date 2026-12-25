@@ -202,13 +202,24 @@ func TestStepsHaveNoScript(t *testing.T) {
 	html := renderSection(t, "stay_results", out.Blocks[0].Content)
 	search := searchForm(sdk.PageContext{}, stepState{}, testToday, "x")
 	html += renderSection(t, "stay_search", search.Blocks[0].Content)
+	forms := 1
+	for _, q := range []map[string]string{{"room": "h1"}, {"room": "h1", "checkin": "2027-01-05"}} {
+		cal, _ := calPage(t, calCell, q)
+		html += renderSection(t, "stay_calendar", cal.Blocks[0].Content)
+		forms++
+	}
 	for _, bad := range []string{"<script", "javascript:", "<textarea", "formaction"} {
 		if strings.Contains(strings.ToLower(html), bad) {
 			t.Errorf("html contains %q", bad)
 		}
 	}
-	if strings.Count(html, "<form") != 1 {
-		t.Errorf("want only the GET search form:\n%s", html)
+	for _, bad := range []string{" onclick=", " onchange=", " onload=", " onerror=", " onfocus=", " oninput="} {
+		if strings.Contains(strings.ToLower(html), bad) {
+			t.Errorf("html contains %q", bad)
+		}
+	}
+	if strings.Count(html, "<form") != forms || strings.Count(html, `<form method="get" action="/book">`) != forms {
+		t.Errorf("want only GET forms to /book, one per section (%d):\n%s", forms, html)
 	}
 }
 

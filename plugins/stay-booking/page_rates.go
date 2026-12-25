@@ -46,7 +46,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	var offered []map[string]any
 	for _, pl := range plans {
 		if q, ok := rates[pl.ID]; ok && q.OK && s.planSellable(pl.PayMode) {
-			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel, room.Kind))
+			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel, room.Kind, hotelToday(s.Loc)))
 		}
 	}
 	ruleLine := firstRuleText(plans, rates, st.Q, hotelToday(s.Loc))
@@ -101,8 +101,8 @@ func firstRuleText(plans []ratePlan, rates map[int64]quoteResult, q stayQuery, t
 }
 
 // planCard is one rate plan of the form. key is the plan code the form posts.
-func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool, kind string) map[string]any {
-	pay := planPayment(q, pl, false)
+func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool, kind, today string) map[string]any {
+	pay, inWindow := planPaymentFor(q, pl, kind, st.Q.CheckIn, today)
 	at := nounsOf(kind).AtPlace // "at the hotel" for rooms
 	card := map[string]any{"key": pl.Code, "name": pl.Name, "price": shortMoney(q.Total, q.Currency),
 		"checked": pl.Code == st.Rate}
@@ -113,10 +113,14 @@ func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool, kind st
 	} else {
 		card["policy"] = "No refund if you cancel."
 	}
-	switch pay.Mode {
-	case "pay_at_hotel":
+	switch {
+	case inWindow:
+		card["pay_text"] = "Pay in full now (arrival within " + strconv.Itoa(pl.BalanceDaysBefore) + " days)."
+	case pay.Mode == "deposit" && kind == kindHome:
+		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " by " + shortDate(balanceDueDate(st.Q.CheckIn, pl)) + "."
+	case pay.Mode == "pay_at_hotel":
 		card["pay_text"] = "Pay " + at + "."
-	case "deposit":
+	case pay.Mode == "deposit":
 		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " " + at + "."
 	default:
 		// The details step offers both buttons for a refundable plan when the

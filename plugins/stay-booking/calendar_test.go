@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 func TestCalendarUnitsPerPage(t *testing.T) {
@@ -213,5 +215,36 @@ SELECT u.id, d::date, ev.id, 'ical', 'infinity' FROM stay_units u, stay_ical_eve
 	}
 	if len(seen) != 3+17 {
 		t.Errorf("%d units over all pages, want 20", len(seen))
+	}
+}
+
+// The banner sum is in the reply only when a booking owes a balance, and a
+// failed read leaves it out without failing the calendar.
+func TestCalendarBalanceBanner(t *testing.T) {
+	h := newFakeHost(t)
+	sum := `{"count":3,"cents":124000}`
+	var fail bool
+	h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "balance_paid_at IS NULL") && fail:
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		case strings.Contains(c.sql, "balance_paid_at IS NULL"):
+			return sum, nil
+		}
+		return `{"units":[],"next_unit":0}`, nil
+	}
+	_, body := adminGet(t, "/admin/calendar", asOwner, nil)
+	b, _ := body["balance_due"].(map[string]any)
+	if b["count"] != 3.0 || b["cents"] != 124000.0 || b["currency"] != "EUR" {
+		t.Errorf("balance_due = %v", body["balance_due"])
+	}
+	sum = `{"count":0,"cents":0}`
+	if _, body = adminGet(t, "/admin/calendar", asOwner, nil); body["balance_due"] != nil {
+		t.Errorf("count 0: %v", body["balance_due"])
+	}
+	fail = true
+	status, body := adminGet(t, "/admin/calendar", asOwner, nil)
+	if status != http.StatusOK || body["balance_due"] != nil || body["units"] == nil {
+		t.Errorf("read error: %d %v", status, body)
 	}
 }

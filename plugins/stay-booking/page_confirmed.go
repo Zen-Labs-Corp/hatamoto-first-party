@@ -100,7 +100,9 @@ func confirmedContent(s flowSettings, b *bookingView, tok string) map[string]any
 	}
 	if b.PaidCents > 0 {
 		c["payment_text"] = "Paid " + formatMoney(b.PaidCents, b.Currency)
-		if b.BalanceCents > 0 {
+		if label, value, ok := balanceLine(b); ok && b.BalanceCents > 0 {
+			c["balance_text"] = label + ": " + value
+		} else if b.BalanceCents > 0 {
 			c["balance_text"] = "Balance " + shortMoney(b.BalanceCents, b.Currency) + " " + at
 		}
 	} else {

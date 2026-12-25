@@ -48,6 +48,11 @@ func maintain(budget time.Duration) {
 			logStep("checkin", err)
 		}
 	}
+	if !over() {
+		if err := alertUnpaidBalances(); err != nil {
+			logStep("balance", err)
+		}
+	}
 }
 
 // logStep writes one warn line for a failed step: the step name and the host

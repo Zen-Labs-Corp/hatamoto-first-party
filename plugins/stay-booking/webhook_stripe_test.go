@@ -411,3 +411,51 @@ func TestDuplicateQueuesNothingWhenMailed(t *testing.T) {
 		}
 	}
 }
+
+func TestStripeWebhookBalanceForgedSignature(t *testing.T) {
+	h := hookHost(t)
+	h.kind = `"balance"`
+	body := stripeBody("evt_1", "checkout.session.completed", "paid")
+	ts := strconv.FormatInt(now().Unix(), 10)
+	if status, _ := postHook(t, hookRequest(body, "t="+ts+",v1="+sign("whsec_other0000000", ts, body))); status != 400 {
+		t.Errorf("status %d, want 400", status)
+	}
+	if h.writes() != 0 || len(h.dbCalls()) != 0 {
+		t.Errorf("a forged event reached the database: %d calls", len(h.dbCalls()))
+	}
+}
+
+func TestStripeWebhookBalanceNeverTakesDepositPath(t *testing.T) {
+	h := hookHost(t)
+	h.kind = `"balance"`
+	h.answers[refundsURL] = [2]string{"500", `{}`}
+	h.answer = wrapAnswer(h.answer, func(c call) (string, bool) {
+		if c.sql == balancePaidSQL {
+			return `{"outcome":"balance_paid"}`, true
+		}
+		return "", false
+	})
+	for i, typ := range []string{"checkout.session.completed", "checkout.session.expired"} {
+		if status, out := postHook(t, signedHook(stripeBody("evt_"+strconv.Itoa(i), typ, "paid"))); status != 200 || out == "" {
+			t.Fatalf("%s: %d %s", typ, status, out)
+		}
+	}
+	for _, sub := range []string{"WITH b AS (SELECT id, hold_id, status, pay_now_cents", "UPDATE stay_bookings SET status = $2::text"} {
+		if len(h.statements(sub)) != 0 {
+			t.Errorf("a balance event ran the deposit statement %q", sub)
+		}
+	}
+	if len(h.fetches) != 0 {
+		t.Errorf("Stripe was called: %v", h.fetches)
+	}
+}
+
+// wrapAnswer tries first and falls back to the host's own answer.
+func wrapAnswer(inner func(call) (string, error), first func(call) (string, bool)) func(call) (string, error) {
+	return func(c call) (string, error) {
+		if s, ok := first(c); ok {
+			return s, nil
+		}
+		return inner(c)
+	}
+}

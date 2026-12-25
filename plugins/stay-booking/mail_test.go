@@ -35,6 +35,8 @@ func newMailHost(t *testing.T) *mailHostT {
 		switch {
 		case strings.Contains(c.sql, "UPDATE stay_bookings SET status = 'expired'"):
 			return `[]`, nil
+		case strings.Contains(c.sql, "'balance_reminder'") || strings.Contains(c.sql, "'owner_balance_unpaid'"):
+			return `null`, nil // the balance steps: nothing is due
 		case strings.Contains(c.sql, "stay_checkin"):
 			return `[]`, nil // the pre-arrival claim: nothing is due
 		case strings.Contains(c.sql, "FROM stay_bookings b"):
@@ -362,8 +364,9 @@ func TestMailCronDrainsAndNeverFails(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "ana@example.com"}
 	}
 	mailCron(8 * time.Second)
-	if len(h.logs) != 3 || h.logs[0] != "stay-booking mail held failed: unavailable" ||
-		h.logs[1] != "stay-booking mail prearrival failed: unavailable" || h.logs[2] != "stay-booking mail drain failed: unavailable" {
+	if len(h.logs) != 4 || h.logs[0] != "stay-booking mail held failed: unavailable" ||
+		h.logs[1] != "stay-booking mail prearrival failed: unavailable" || h.logs[2] != "stay-booking mail balance failed: unavailable" ||
+		h.logs[3] != "stay-booking mail drain failed: unavailable" {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
@@ -426,5 +429,106 @@ func TestConfirmMailHotelAndFailOpen(t *testing.T) {
 	h.drain(t)
 	if len(h.sent) != 1 || !strings.Contains(h.sent[0].Text, "To pay at the hotel") || strings.Contains(h.sent[0].Text, "Registration no.") {
 		t.Errorf("fail open: %+v", h.sent)
+	}
+}
+
+// owedMods turns the fixture booking into a confirmed whole-home stay with a
+// balance of EUR 423.50 due on the given day.
+func owedMods(due string, more ...string) []string {
+	return append([]string{`"balance_cents":0`, `"balance_cents":42350,"balance_due":"` + due + `"`}, more...)
+}
+
+func TestBalanceMailsCompose(t *testing.T) {
+	for _, c := range []struct {
+		kind, payload, to, subject, text string
+	}{
+		{mailBalanceDue, "", "ana@example.com", "Balance due by 20 May AB-2345", "due by 20 May."},
+		{mailBalanceReminder, "7", "ana@example.com", "Reminder: balance due by 20 May AB-2345", "is due in 7 days (by 20 May)."},
+		{mailBalanceReminder, "1", "ana@example.com", "Reminder: balance due by 20 May AB-2345", "is due tomorrow (by 20 May)."},
+		{mailOwnerBalanceUnpaid, "", "desk@hotel.example", "Balance not paid AB-2345", "Nothing was cancelled."},
+	} {
+		h := newMailHost(t)
+		due := "2027-05-20"
+		if c.kind == mailOwnerBalanceUnpaid {
+			due = "2020-05-20" // overdue
+		}
+		h.put(4, owedMods(due)...)
+		_ = enqueueMail(c.kind, 4, c.payload)
+		h.drain(t)
+		if len(h.sent) != 1 {
+			t.Fatalf("%s: sent %d", c.kind, len(h.sent))
+		}
+		m := h.sent[0]
+		if m.To != c.to || !strings.Contains(m.Subject, c.subject) || !strings.Contains(m.Text, c.text) || !strings.Contains(m.Text, "EUR 423.50") {
+			t.Errorf("%s:\nto %s subject %q\n%s", c.kind, m.To, m.Subject, m.Text)
+		}
+		if c.to != "desk@hotel.example" && !strings.Contains(m.Text, "Pay the balance: https://hotel.example/my-booking?") {
+			t.Errorf("%s: no manage link:\n%s", c.kind, m.Text)
+		}
+	}
+	h := newMailHost(t)
+	h.put(4, `"balance_cents":0`, `"balance_cents":0,"balance_due":"2027-05-20","balance_paid_at":"2027-05-01T10:00:00Z"`)
+	_ = enqueueMail(mailBalancePaid, 4, "42350") // the booking's balance is 0 once paid; the payload keeps the amount
+	h.drain(t)
+	if len(h.sent) != 1 || !strings.Contains(h.sent[0].Text, "We received the balance of EUR 423.50") {
+		t.Errorf("balance_paid: %+v", h.sent)
+	}
+}
+
+// A refunded balance payment is told as that, with its own amount, not as the
+// deposit of a room that was released.
+func TestBalanceRefundMail(t *testing.T) {
+	h := newMailHost(t)
+	h.put(4, `"status":"confirmed"`, `"status":"cancelled"`)
+	_ = enqueueMail(mailLateRefund, 4, balanceRefundPrefix+"30000")
+	h.drain(t)
+	if len(h.sent) != 1 {
+		t.Fatalf("sent %d", len(h.sent))
+	}
+	text := h.sent[0].Text
+	if !strings.Contains(text, "for the balance of booking") || !strings.Contains(text, "EUR 300.00") || strings.Contains(text, "room was released") {
+		t.Errorf("text:\n%s", text)
+	}
+}
+
+func TestBalanceMailsSkipped(t *testing.T) {
+	paid := `"balance_due":"2027-05-20","balance_paid_at":"2027-05-01T10:00:00Z"`
+	for name, c := range map[string]struct {
+		kind string
+		mods []string
+	}{
+		"due, paid":              {mailBalanceDue, []string{`"balance_cents":0`, `"balance_cents":42350,` + paid}},
+		"reminder, cancelled":    {mailBalanceReminder, owedMods("2027-05-20", `"status":"confirmed"`, `"status":"cancelled"`)},
+		"due, no balance date":   {mailBalanceDue, nil},
+		"paid, not paid":         {mailBalancePaid, owedMods("2027-05-20")},
+		"owner, not yet overdue": {mailOwnerBalanceUnpaid, owedMods("2099-05-20")},
+		"owner, balance is paid": {mailOwnerBalanceUnpaid, []string{`"balance_cents":0`, `"balance_cents":42350,` + paid}},
+		"owner, no balance date": {mailOwnerBalanceUnpaid, nil},
+	} {
+		h := newMailHost(t)
+		h.put(4, c.mods...)
+		_ = enqueueMail(c.kind, 4, "7")
+		h.drain(t)
+		if len(h.sent) != 0 {
+			t.Errorf("%s: sent %d mails: %+v", name, len(h.sent), h.sent[0])
+		}
+	}
+	h := newMailHost(t)
+	h.settings = strings.Replace(mailSettings, `"contact_email":"desk@hotel.example",`, "", 1)
+	h.put(4, owedMods("2020-05-20")...)
+	_ = enqueueMail(mailOwnerBalanceUnpaid, 4, "")
+	h.drain(t)
+	if len(h.sent) != 0 {
+		t.Errorf("owner mail without a contact email was sent: %+v", h.sent)
+	}
+}
+
+func TestConfirmMailSaysBalanceDueBy(t *testing.T) {
+	h := newMailHost(t)
+	h.put(4, owedMods("2027-05-20", `"paid_cents":51600`, `"paid_cents":9000`)...)
+	_ = enqueueMail(mailConfirm, 4, "")
+	h.drain(t)
+	if m := h.sent[0].Text; !strings.Contains(m, "Balance due by 20 May: EUR 423.50") || strings.Contains(m, "To pay") {
+		t.Errorf("confirmation:\n%s", m)
 	}
 }

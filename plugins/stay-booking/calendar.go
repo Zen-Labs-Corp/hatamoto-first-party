@@ -32,12 +32,28 @@ type calUnit struct {
 	Bars     []calBar `json:"bars"`
 }
 
+// balanceSum is the banner above the calendar: how many bookings still owe a
+// balance and how much, in the site currency.
+type balanceSum struct {
+	Count    int    `json:"count"`
+	Cents    int64  `json:"cents"`
+	Currency string `json:"currency"`
+}
+
+// balanceDueSQL counts the bookings that owe a balance and sums the amounts.
+// It takes no argument; the predicate is the one of the "Balance due" filter.
+const balanceDueSQL = `SELECT jsonb_build_object('count', count(*), 'cents', COALESCE(sum(b.balance_cents), 0))
+FROM stay_bookings b WHERE ` + balanceOwedSQL
+
 type calReply struct {
 	OK       bool      `json:"ok"`
 	From     string    `json:"from"`
 	Days     int       `json:"days"`
 	Units    []calUnit `json:"units"`
 	NextUnit int64     `json:"next_unit"` // 0 = no more units; pass it as unit_after
+	// BalanceDue is set only when some booking owes a balance, so a hotel
+	// reply is unchanged.
+	BalanceDue *balanceSum `json:"balance_due,omitempty"`
 }
 
 // unitsPerPage keeps a page under 1000 bars and well under the 1 MiB answer.
@@ -143,5 +159,17 @@ func serveCalendar(r sdk.HTTPRequest) sdk.HTTPResponse {
 			}
 		}
 	}
+	out.BalanceDue = owedBalances()
 	return jsonReply(http.StatusOK, out)
+}
+
+// owedBalances is the banner sum, or nil when nothing is owed or the read
+// fails: the banner never fails the calendar.
+func owedBalances() *balanceSum {
+	var sum balanceSum
+	if err := dbJSON(balanceDueSQL, &sum); err != nil || sum.Count == 0 {
+		return nil
+	}
+	sum.Currency = loadFlowSettings().Base.Currency
+	return &sum
 }

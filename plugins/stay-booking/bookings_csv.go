@@ -116,7 +116,7 @@ func serveBookingsCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 			after = rows[len(rows)-1].ID
 		}
 		var batch []csvBooking
-		if err := dbJSON(bookingCSVSQL, &batch, f.pattern, f.status, f.source, f.from, f.to, after); err != nil {
+		if err := dbJSON(bookingCSVSQL, &batch, f.pattern, f.status, f.source, f.from, f.to, after, f.balance); err != nil {
 			return unavailable()
 		}
 		rows = append(rows, batch...)

@@ -57,8 +57,8 @@ func TestMaintainSwallowsHostErrors(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrTimeout, Message: "timeout"} }
 	maintain(time.Second)      // returns nothing and must not panic
-	if len(h.dbCalls()) != 4 { // held, expire, prune and the check-in retention each fail once
-		t.Errorf("%d calls, want 4", len(h.dbCalls()))
+	if len(h.dbCalls()) != 5 { // held, expire, prune, the check-in retention and the balance alert each fail once
+		t.Errorf("%d calls, want 5", len(h.dbCalls()))
 	}
 }
 
@@ -106,7 +106,7 @@ func TestMaintainLogsFailedSteps(t *testing.T) {
 	maintain(time.Second)
 	want := []string{"stay-booking maintain held failed: timeout", "stay-booking maintain expire failed: timeout",
 		"stay-booking maintain rooms failed: unavailable", "stay-booking maintain prune failed: timeout",
-		"stay-booking maintain checkin failed: timeout"}
+		"stay-booking maintain checkin failed: timeout", "stay-booking maintain balance failed: timeout"}
 	if len(h.logs) != len(want) {
 		t.Fatalf("logs = %q, want %q", h.logs, want)
 	}

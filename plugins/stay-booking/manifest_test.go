@@ -92,7 +92,7 @@ func TestManifest(t *testing.T) {
 	}
 	// The public routes are the booking flow's rows of contract section 7.
 	allowed := map[string]bool{"POST /book/hold": true, "POST /book/details": true, "POST /book/pay": true,
-		"POST /stripe/webhook": true, "POST /my-booking/cancel": true, "GET /ics/{token}": true,
+		"POST /stripe/webhook": true, "POST /my-booking/cancel": true, "POST /my-booking/pay-balance": true, "GET /ics/{token}": true,
 		"GET /ical/{room_type}": true, "POST /checkin/step": true, "POST /checkin/sign": true, "GET /qr/{token}": true}
 	for _, r := range m.Routes {
 		if r.Public && !allowed[r.Method+" "+r.Path] {
@@ -196,6 +196,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/book/pay", "public"},
 	{"POST", "/stripe/webhook", "public"},
 	{"POST", "/my-booking/cancel", "public"},
+	{"POST", "/my-booking/pay-balance", "public"},
 	{"GET", "/ics/{token}", "public"},
 	{"POST", "/checkin/step", "public"},
 	{"POST", "/checkin/sign", "public"},
@@ -448,7 +449,7 @@ func TestFlowManifest(t *testing.T) {
 			public = append(public, r.Method+" "+r.Path)
 		}
 	}
-	wantRoutes := []string{"GET /ical/{room_type}", "GET /ics/{token}", "GET /qr/{token}", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /checkin/sign", "POST /checkin/step", "POST /my-booking/cancel", "POST /stripe/webhook"}
+	wantRoutes := []string{"GET /ical/{room_type}", "GET /ics/{token}", "GET /qr/{token}", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /checkin/sign", "POST /checkin/step", "POST /my-booking/cancel", "POST /my-booking/pay-balance", "POST /stripe/webhook"}
 	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
 		t.Errorf("public routes = %v, want %v", public, wantRoutes)
 	}

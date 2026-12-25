@@ -4,7 +4,15 @@
 {{end}}{{with $c.status_text}}<p><strong>{{.}}</strong></p>
 {{end}}<p>{{$c.room}}<br>{{$c.dates}}<br>{{$c.guests}}{{with $c.plan}}<br>{{.}}{{end}}</p>{{with $c.registration}}<p class="sb-reg">{{.}}</p>{{end}}
 <p>{{$c.paid}}</p>
-<p>{{$c.policy}}</p>
+{{with $c.balance}}<div class="sb-balance"><p>{{.}}</p>
+{{with $c.balance_href}}<p><a href="{{.}}">Continue to payment</a></p>
+{{end}}{{if $c.can_pay_balance}}<form method="post" action="/p/stay-booking/my-booking/pay-balance">
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">Pay the balance</button>
+</form>
+{{end}}{{with $c.balance_note}}<p>{{.}}</p>
+{{end}}</div>
+{{end}}<p>{{$c.policy}}</p>
 {{with $c.ics_href}}<p><a href="{{.}}">Add to your calendar</a></p>
 {{end}}{{with $c.checkin_href}}<p><a href="{{.}}">Check in online</a></p>
 {{end}}{{with $c.refund_text}}<p><strong>{{.}}</strong></p>

@@ -37,6 +37,7 @@ type payHostT struct {
 	hotelCount string   // answer of the pay at hotel count of the address
 	opens      string   // answer of the list of every open payment
 	paying     string   // answer of who a paid session of a confirmed booking is for
+	kind       string   // answer of the kind of a session of the booking
 }
 
 // heldBookingCell is the Screen 4 booking with the columns the routes read.
@@ -50,7 +51,7 @@ func heldBookingCell(mods ...string) string {
 
 func newPayHost(t *testing.T, mods ...string) *payHostT {
 	h := &payHostT{flowHostT: flowHost(t), answers: map[string][2]string{stripeSess: {"200", sessionOK}},
-		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`, opens: `[]`, paying: `"own"`, hotelCount: `0`}
+		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`, opens: `[]`, paying: `"own"`, kind: `"deposit"`, hotelCount: `0`}
 	h.booking = heldBookingCell(mods...)
 	h.held = `{"held":true,"hold_id":8,"code":"ABCDEFGHJK","unit_id":12,"expires_at":"2027-05-10T10:30:00Z"}`
 	inner := h.answer
@@ -81,6 +82,8 @@ func newPayHost(t *testing.T, mods ...string) *payHostT {
 			return `false`, nil
 		case c.sql == payingSessionSQL:
 			return h.paying, nil
+		case strings.Contains(c.sql, "SELECT to_jsonb(kind) FROM stay_payments"):
+			return h.kind, nil
 		case strings.Contains(c.sql, "ORDER BY id), '[]'::jsonb)"):
 			return h.opens, nil
 		case strings.Contains(c.sql, "FROM stay_payments WHERE booking_id"):

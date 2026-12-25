@@ -71,10 +71,10 @@ func TestPGPaymentStatements(t *testing.T) {
 	if p, err := openPayment(id); err != nil || p != nil {
 		t.Fatalf("no session yet: %+v %v", p, err)
 	}
-	if err := recordPayment(id, "cs_test_a1", "https://checkout.stripe.com/c/pay/cs_test_a1", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_a1", "https://checkout.stripe.com/c/pay/cs_test_a1", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
-	if err := recordPayment(id, "cs_test_a2", "https://checkout.stripe.com/c/pay/cs_test_a2", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_a2", "https://checkout.stripe.com/c/pay/cs_test_a2", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := openPayment(id); err != nil || p == nil || p.SessionID != "cs_test_a2" || !strings.HasPrefix(p.CheckoutURL, "https://checkout.stripe.com/") {
@@ -139,7 +139,7 @@ func TestPGLatePaymentRetakes(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
-	if err := recordPayment(id, "cs_test_late1", "https://checkout.stripe.com/c/pay/cs_test_late1", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_late1", "https://checkout.stripe.com/c/pay/cs_test_late1", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	s.lapse(t, id)
@@ -175,7 +175,7 @@ func TestPGLatePaymentRefundsWhenTaken(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
-	if err := recordPayment(id, "cs_test_late2", "https://checkout.stripe.com/c/pay/cs_test_late2", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_late2", "https://checkout.stripe.com/c/pay/cs_test_late2", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := saveGuest(id, guestIn{Name: "Ana Lopez", Email: "ana@example.com"}); err != nil {
@@ -222,7 +222,7 @@ func TestPGWebhookConfirmsOnce(t *testing.T) {
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
 	payCode := s.view(t, id).PayCode
-	if err := recordPayment(id, "cs_test_hook1", "https://checkout.stripe.com/c/pay/cs_test_hook1", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_hook1", "https://checkout.stripe.com/c/pay/cs_test_hook1", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	body := func(evt string) string {
@@ -253,7 +253,7 @@ func TestPGWebhookConfirmsOnce(t *testing.T) {
 	// A wrong amount flags the booking and mails nobody.
 	id2, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-07-01", "2027-07-03", nil)
 	pc2 := s.view(t, id2).PayCode
-	if err := recordPayment(id2, "cs_test_hook2", "https://checkout.stripe.com/c/pay/cs_test_hook2", 20000, "EUR"); err != nil {
+	if err := recordPayment(id2, "cs_test_hook2", "https://checkout.stripe.com/c/pay/cs_test_hook2", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	bad := strings.NewReplacer("cs_test_hook1", "cs_test_hook2", payCode, pc2, "20000", "100").Replace(body("evt_z"))
@@ -319,7 +319,7 @@ func TestPGConfirmationMailAfterCrash(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
-	if err := recordPayment(id, "cs_test_crash1", "https://checkout.stripe.com/c/pay/cs_test_crash1", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_crash1", "https://checkout.stripe.com/c/pay/cs_test_crash1", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := saveGuest(id, guestIn{Name: "Ana Lopez", Email: "ana@example.com"}); err != nil {
@@ -362,7 +362,7 @@ func TestPGPaidAfterLocalExpiryKeepsIntent(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
-	if err := recordPayment(id, "cs_test_exp1", "https://checkout.stripe.com/c/pay/cs_test_exp1", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_exp1", "https://checkout.stripe.com/c/pay/cs_test_exp1", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	if err := markSessionExpired(id, "cs_test_exp1"); err != nil {
@@ -374,8 +374,8 @@ func TestPGPaidAfterLocalExpiryKeepsIntent(t *testing.T) {
 	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_exp1' AND status = 'paid' AND payment_intent = 'pi_test_exp1'`); n != 1 {
 		t.Fatal("a session closed in the books was not stored as paid with its intent")
 	}
-	if p, err := paidPayment(id); err != nil || p == nil || p.PaymentIntent != "pi_test_exp1" {
-		t.Errorf("paidPayment = %+v %v", p, err)
+	if p, err := paidPayments(id); err != nil || len(p) != 1 || p[0].PaymentIntent != "pi_test_exp1" {
+		t.Errorf("paidPayments = %+v %v", p, err)
 	}
 }
 
@@ -384,7 +384,7 @@ func TestPGExpiryKeepsSessionOpenWhenStripeRefuses(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
-	if err := recordPayment(id, "cs_test_exp2", "https://checkout.stripe.com/c/pay/cs_test_exp2", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_exp2", "https://checkout.stripe.com/c/pay/cs_test_exp2", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	s.lapse(t, id)
@@ -412,7 +412,7 @@ func TestPGSecondPaidSessionIsRefunded(t *testing.T) {
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
 	for _, cs := range []string{"cs_test_sa", "cs_test_sb"} {
-		if err := recordPayment(id, cs, "https://checkout.stripe.com/c/pay/"+cs, 20000, "EUR"); err != nil {
+		if err := recordPayment(id, cs, "https://checkout.stripe.com/c/pay/"+cs, 20000, "EUR", payKindDeposit); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -454,7 +454,7 @@ func TestPGOwnSessionRepeatIsNotRefunded(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
-	if err := recordPayment(id, "cs_test_own", "https://checkout.stripe.com/c/pay/cs_test_own", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_own", "https://checkout.stripe.com/c/pay/cs_test_own", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := completeStripe(s.view(t, id), "cs_test_own", "pi_test_own", 20000, "eur"); err != nil || out != outConfirmed {
@@ -481,7 +481,7 @@ func TestPGLatePaymentRefundsWhenExtraTaken(t *testing.T) {
 		t.Fatal("first booking refused")
 	}
 	b := s.view(t, id)
-	if err := recordPayment(id, "cs_test_x1", "https://checkout.stripe.com/c/pay/cs_test_x1", b.PayNowCents, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_x1", "https://checkout.stripe.com/c/pay/cs_test_x1", b.PayNowCents, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	s.lapse(t, id)
@@ -520,7 +520,7 @@ func TestPGSurplusSessionIsNotThePayingOne(t *testing.T) {
 	s := openShop(t)
 	rt, plan := pgFixture(t, s.pgEnvT, 1)
 	id := confirmedPG(t, s, rt, plan, "2027-06-01", "2027-06-03", "cs_test_pa")
-	if err := recordPayment(id, "cs_test_pb", "https://checkout.stripe.com/c/pay/cs_test_pb", 20000, "EUR"); err != nil {
+	if err := recordPayment(id, "cs_test_pb", "https://checkout.stripe.com/c/pay/cs_test_pb", 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	s.failing = true

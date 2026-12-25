@@ -35,6 +35,11 @@ const (
 	stepAsked     = "asked"
 	stepTryAgain  = "tryagain"
 
+	// Steps of the balance payment (manage page).
+	stepBalancePay  = "balance_pay"  // a balance session is open: "Continue to payment"
+	stepBalanceDone = "balance_done" // back from Stripe
+	stepBalanceFail = "balance_fail" // the payment could not be opened
+
 	// Form fields of the POST bodies (not page_query keys).
 	fRate   = "rate"
 	fExtra  = "extra"
@@ -45,13 +50,14 @@ const (
 	placeholderType   = "stay_booking"
 
 	// Public routes (contract section 7), served at routePrefix + path.
-	routePrefix  = "/p/stay-booking"
-	routeHold    = "/book/hold"
-	routeDetails = "/book/details"
-	routePay     = "/book/pay"
-	routeCancel  = "/my-booking/cancel"
-	routeICS     = "/ics/{token}"
-	routeWebhook = "/stripe/webhook"
+	routePrefix     = "/p/stay-booking"
+	routeHold       = "/book/hold"
+	routeDetails    = "/book/details"
+	routePay        = "/book/pay"
+	routeCancel     = "/my-booking/cancel"
+	routePayBalance = "/my-booking/pay-balance"
+	routeICS        = "/ics/{token}"
+	routeWebhook    = "/stripe/webhook"
 
 	// Cron, section and funcs (contract sections 10 and 12).
 	cronMail       = "mail"
@@ -65,14 +71,18 @@ const (
 	kindICS     = "ics"
 
 	// Mail kinds (stay_mail_queue.kind).
-	mailConfirm      = "confirm"
-	mailOwnerNew     = "owner_new"
-	mailOwnerAlert   = "owner_alert"
-	mailLateRefund   = "late_refund"
-	mailExtrasRefund = "extras_refund"
-	mailCancel       = "cancel"
-	mailOwnerCancel  = "owner_cancel"
-	mailAsk          = "ask"
+	mailConfirm            = "confirm"
+	mailBalanceDue         = "balance_due"
+	mailBalanceReminder    = "balance_reminder"
+	mailBalancePaid        = "balance_paid"
+	mailOwnerBalanceUnpaid = "owner_balance_unpaid" // "owner" prefix: goes to the contact email
+	mailOwnerNew           = "owner_new"
+	mailOwnerAlert         = "owner_alert"
+	mailLateRefund         = "late_refund"
+	mailExtrasRefund       = "extras_refund"
+	mailCancel             = "cancel"
+	mailOwnerCancel        = "owner_cancel"
+	mailAsk                = "ask"
 
 	// Settings the scaffold struct does not read.
 	setStripeKey  = "stripe_secret_key"

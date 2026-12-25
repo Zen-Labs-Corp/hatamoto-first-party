@@ -68,6 +68,11 @@ func flowHost(t *testing.T) *flowHostT {
 func (h *flowHostT) statements(sub string) []call {
 	var out []call
 	for _, c := range h.dbCalls() {
+		// The confirmation statement carries the balance mail insert of whole homes;
+		// a search for queued mails means the mails the flow queues itself.
+		if sub == "INSERT INTO stay_mail_queue" && strings.HasPrefix(c.sql, "WITH b AS (SELECT id, hold_id") {
+			continue
+		}
 		if strings.Contains(c.sql, sub) {
 			out = append(out, c)
 		}

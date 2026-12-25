@@ -167,7 +167,7 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 			return outLapsed, nil
 		}
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
-		return refundLateMail(b, sessionID, paymentIntent, amount, true, mailExtrasRefund)
+		return refundLateMail(b, sessionID, paymentIntent, amount, true, mailExtrasRefund, "")
 	}
 	out, err := confirmBooking(b.ID, amount, cur)
 	if err != nil {
@@ -195,11 +195,11 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 // an error: the webhook answers 503 and Stripe sends the event again. The
 // owner was told before the refund was tried.
 func refundLate(b *bookingView, sessionID, paymentIntent string, amount int64, tell bool) (string, error) {
-	return refundLateMail(b, sessionID, paymentIntent, amount, tell, mailLateRefund)
+	return refundLateMail(b, sessionID, paymentIntent, amount, tell, mailLateRefund, "")
 }
 
-// refundLateMail is refundLate with the kind of guest mail to queue.
-func refundLateMail(b *bookingView, sessionID, paymentIntent string, amount int64, tell bool, kind string) (string, error) {
+// refundLateMail is refundLate with the kind and payload of the guest mail to queue.
+func refundLateMail(b *bookingView, sessionID, paymentIntent string, amount int64, tell bool, kind, payload string) (string, error) {
 	s, ok := readFlowSettings()
 	if !ok {
 		return "", errors.New("settings unavailable")
@@ -212,7 +212,7 @@ func refundLateMail(b *bookingView, sessionID, paymentIntent string, amount int6
 		return "", err
 	}
 	if tell && b.GuestEmail != "" {
-		_ = enqueueMail(kind, b.ID, "")
+		_ = enqueueMail(kind, b.ID, payload)
 	}
 	return outRefunded, nil
 }

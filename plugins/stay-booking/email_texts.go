@@ -20,13 +20,15 @@ const (
 
 // emailKinds are the texts the owner edits. pre_arrival rewords the check-in
 // invitation.
-var emailKinds = []string{"confirmation", "cancellation", "pre_arrival"}
+var emailKinds = []string{"confirmation", "cancellation", "pre_arrival",
+	"balance_due", "balance_reminder", "balance_paid", "owner_balance_unpaid"}
 
 // emailPlaceholders are the only words a text may use; anything else stays as typed.
 var emailPlaceholders = []string{"{guest}", "{room}", "{check_in}", "{check_out}", "{code}", "{link}"}
 
 // mailKindText maps a mail kind of the flow to the text kind that rewords it.
-var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation", mailCheckinInvite: "pre_arrival"}
+var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation", mailCheckinInvite: "pre_arrival",
+	mailBalanceDue: "balance_due", mailBalanceReminder: "balance_reminder", mailBalancePaid: "balance_paid", mailOwnerBalanceUnpaid: "owner_balance_unpaid"}
 
 // defaultEmail is the subject and body used until the owner saves a text.
 func defaultEmail(kind string) (subject, body string) {
@@ -38,6 +40,14 @@ func defaultEmail(kind string) (subject, body string) {
 	case "pre_arrival":
 		return "Check in online before you arrive {code}",
 			"Your stay in {room} starts on {check_in}. Save time at the desk and check in online: {link}"
+	case "balance_due":
+		return "Balance due {code}", "The balance for your stay in {room} from {check_in} is due soon. You can pay it from your booking: {link}"
+	case "balance_reminder":
+		return "Reminder: balance due {code}", "The balance for your stay in {room} from {check_in} is still open. You can pay it from your booking: {link}"
+	case "balance_paid":
+		return "Balance received {code}", "Thank you. We received the balance for your stay in {room} from {check_in}."
+	case "owner_balance_unpaid":
+		return "Balance not paid {code}", "{guest} has not paid the balance for {room} from {check_in} to {check_out}. The guest can still pay from their booking link. Nothing was cancelled."
 	}
 	return "", ""
 }

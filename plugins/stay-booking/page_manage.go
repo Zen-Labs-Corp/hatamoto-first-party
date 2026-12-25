@@ -8,9 +8,11 @@ import (
 
 // manageSteps are the messages the cancel route sends the guest back with.
 var manageSteps = map[string]string{
-	stepCancelled: "Your booking is cancelled.",
-	stepAsked:     "Thank you. We received your message and will get back to you by email.",
-	stepTryAgain:  "We could not cancel the booking just now. Nothing was changed. Please try again in a moment.",
+	stepCancelled:   "Your booking is cancelled.",
+	stepAsked:       "Thank you. We received your message and will get back to you by email.",
+	stepBalanceDone: "Thank you. We'll email you when the payment arrives.",
+	stepBalanceFail: "Nothing was charged. Please try again.",
+	stepTryAgain:    "We could not cancel the booking just now. Nothing was changed. Please try again in a moment.",
 }
 
 // pageManage is /my-booking?t=<token>, Screen 6: the booking, what a
@@ -83,6 +85,7 @@ func manageContent(s flowSettings, b *bookingView, st stepState) map[string]any 
 	} else {
 		c["policy"] = "This rate cannot be refunded."
 	}
+	addBalance(c, b, st)
 	if b.Status == "cancelled" {
 		c["status_text"] = "This booking is cancelled."
 		if b.RefundedCents > 0 {
@@ -108,4 +111,30 @@ func manageContent(s flowSettings, b *bookingView, st stepState) map[string]any 
 		c["refund_text"] = "This booking can no longer be cancelled online."
 	}
 	return c
+}
+
+// addBalance puts the balance block of a whole-home booking in the content: the
+// amount and date owed, the pay button and, once a payment session is open, the
+// link to it. A booking without a balance step gets nothing. The amount is the
+// booking's balance_cents, never the request's.
+func addBalance(c map[string]any, b *bookingView, st stepState) {
+	if b.BalanceDue == "" || b.Status == "cancelled" {
+		return
+	}
+	if b.BalancePaidAt != "" {
+		c["balance"] = "Balance paid. Thank you."
+		return
+	}
+	if !owesBalance(b) {
+		return
+	}
+	c["balance"] = "Balance of " + formatMoney(b.BalanceCents, b.Currency) + " due by " + fullDate(b.BalanceDue) + "."
+	c["balance_note"] = "We send a reminder 7 days and 1 day before the due date. Unpaid after that, we'll contact you before anything changes."
+	c["can_pay_balance"] = true
+	if st.Step != stepBalancePay {
+		return
+	}
+	if open, err := openBalancePayment(b.ID); err == nil && open != nil && checkoutURLOK(open.CheckoutURL) {
+		c["balance_href"] = open.CheckoutURL
+	}
 }

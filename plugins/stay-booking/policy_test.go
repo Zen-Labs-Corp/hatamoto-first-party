@@ -142,3 +142,28 @@ func loadLoc(t *testing.T, name string) *time.Location {
 	}
 	return loc
 }
+
+func TestPlanPaymentFor(t *testing.T) {
+	q := quoteResult{Total: 30000}
+	dep := ratePlan{PayMode: "deposit", DepositPct: 30, BalanceDaysBefore: 30}
+	cases := []struct {
+		name     string
+		plan     ratePlan
+		kind     string
+		today    string
+		mode     string
+		payNow   int64
+		inWindow bool
+	}{
+		{"home, due tomorrow", dep, kindHome, "2027-05-19", "deposit", 9000, false},
+		{"home, due today", dep, kindHome, "2027-05-20", "full", 30000, true},
+		{"room, due long past", dep, "room", "2027-06-18", "deposit", 9000, false},
+		{"home, full plan", ratePlan{PayMode: "full", BalanceDaysBefore: 30}, kindHome, "2027-06-18", "full", 30000, false},
+	}
+	for _, c := range cases {
+		got, in := planPaymentFor(q, c.plan, c.kind, "2027-06-19", c.today)
+		if got.Mode != c.mode || got.PayNow != c.payNow || in != c.inWindow {
+			t.Errorf("%s: %+v inWindow %v", c.name, got, in)
+		}
+	}
+}

@@ -82,6 +82,7 @@ Manifest path; served at `/p/stay-booking<path>`; `public: true`, no roles. Rout
 | `POST /book/pay` | public | booking-flow | start or restart Stripe Checkout for a held booking |
 | `POST /stripe/webhook` | public | booking-flow | uses `stripe-signature` |
 | `POST /my-booking/cancel` | public | booking-flow | |
+| `POST /my-booking/pay-balance` | public | sb-calendar-balance | token `t` in the form; the amount is the booking's balance, never the request; 303 back to `/my-booking` |
 | `GET /ics/{token}` | public | booking-flow | guest calendar file |
 | `GET /ical/{room_type}` | public, query `token` | admin-ical | iCal export per room type |
 | `POST /checkin/step` | public | checkin | |
@@ -253,7 +254,7 @@ Added by the booking-flow part. Sections 1 to 18 are unchanged.
 | column | `stay_rate_plans.cancel_days_before` in `003_bookings.sql` | booking-flow | `cancel_days_before` NULL means non-refundable |
 | column | `stay_rate_plans.cancellation_key` (002) | scaffold-inventory | not read by booking-flow |
 | func | `search_date` (template `plugin_stay_booking_search_date <day offset>`) | booking-flow | hotel-local `YYYY-MM-DD` for search defaults |
-| sections | `stay_search`, `stay_results`, `stay_rates`, `stay_details`, `stay_pay`, `stay_confirmed`, `stay_manage`, `stay_notice` | booking-flow | informative; rendered by `render.page` |
+| sections | `stay_search`, `stay_results`, `stay_rates`, `stay_details`, `stay_pay`, `stay_confirmed`, `stay_manage`, `stay_notice`, `stay_calendar` | booking-flow, sb-calendar-balance | informative; rendered by `render.page` |
 | placeholder block | `fields.anchor` `stay-booking`, or type `stay_booking` | booking-flow | the page hook replaces it; without one it appends a block |
 | page gate | the booking pages are open when both Stripe keys are set, or when `allow_pay_at_hotel` is on and an active rate plan has payment mode `pay_at_hotel` | stay-booking-demo | without keys only pay at hotel plans are offered; otherwise the page says online booking opens soon |
 | token kinds | `booking`, `ics` | booking-flow | check-in adds `checkin` |
@@ -331,9 +332,9 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | column `stay_ical_feeds.fail_count` | `int NOT NULL DEFAULT 0` | sb-house-guide-ical (column in 007) | hotel: counted too (generic) |
 | column `stay_ical_feeds.alerted_at` | `timestamptz` | sb-house-guide-ical (column in 007) | hotel: see owner feed emails |
 | column `stay_payments.kind` | `text NOT NULL DEFAULT 'deposit'`, CHECK `deposit`/`balance` | sb-calendar-balance (column in 007) | `stay_payments` has one row per Checkout session and no kind today; `cancel.go` `paidPayment` refunds only the latest paid session and `payments.go` `payingSessionSQL` calls a second paid session `surplus`, so a balance session needs its own kind; hotel: unchanged (every row `deposit`) |
-| column `stay_bookings.balance_due` | `date` | sb-calendar-balance (column in 007) | NULL = no balance step; hotel: unchanged (always NULL) |
-| column `stay_bookings.balance_paid_at` | `timestamptz` | sb-calendar-balance (column in 007) | hotel: unchanged |
-| column `stay_bookings.balance_reminded` | `smallint NOT NULL DEFAULT 0` | sb-calendar-balance (column in 007) | reminders sent (0-2); hotel: unchanged |
+| column `stay_bookings.balance_due` | `date` | sb-calendar-balance (column in 007) | NULL = no balance step; set when the booking is confirmed (`confirmSQL`) for a whole-home deposit plan; hotel: unchanged (always NULL) |
+| column `stay_bookings.balance_paid_at` | `timestamptz` | sb-calendar-balance (column in 007) | set when the balance is paid; hotel: unchanged |
+| column `stay_bookings.balance_reminded` | `smallint NOT NULL DEFAULT 0` | sb-calendar-balance (column in 007) | reminders sent (0-2): 1 from 7 days before `balance_due`, 2 from the day before; the counter is claimed in the statement that queues the mail, so each reminder is queued once; none after the balance is paid or the due date has passed; hotel: unchanged |
 | CHECK `stay_email_templates.kind` | widened with the 7 template keys below | sb-whole-home (CHECK in 007) | hotel: unchanged (old kinds valid) |
 | migration `008_stay_info.sql` | table `stay_info` | sb-house-guide-ical | hotel: unchanged (empty table) |
 | table `stay_info` | `room_type_id text PRIMARY KEY REFERENCES stay_room_types`, `address text`, `arrival_window text`, `directions text`, `access_code_sealed text`, `wifi_name text`, `wifi_password_sealed text`, `updated_at timestamptz` | sb-house-guide-ical | private part of `/my-stay`, shown only inside the guide window, only for a booking with status `confirmed` or `arrived`, read with the booking token kind `kindBooking` (the kind `/my-booking` uses, `bookingByToken(tok, kindBooking)`); a cancelled, expired or `attention` booking sees the public part only; hotel: unchanged |
@@ -341,11 +342,11 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | page path `/my-stay` | kit slug `my-stay` (root), schema `stay-page` | sb-house-guide-ical | manifest `page_paths` becomes 7 paths; `page_query` key `t` (section 6, no new key); sections `stay_guide`, `stay_access`; a kit without the page needs `<kit>) omit_paths="stay-booking:/my-stay"` in `scripts/check-kit.sh` step 6, added for `hotel` by the same PR; hotel: no page, `/my-stay` not linked |
 | public route | `POST /my-booking/pay-balance` | sb-calendar-balance | booking token `t` in the form; amount always from the booking, never the request; hotel: unchanged (no balance due) |
 | admin route | `GET /admin/stayinfo/{room_type}`, `POST /admin/stayinfo/{room_type}` | sb-house-guide-ical | owner only (no `roles`); hotel: unchanged (not shown without `entire_place`) |
-| admin filter | `GET /admin/bookings?balance=due` | sb-calendar-balance | query on the existing route, no new path; hotel: unchanged (empty) |
+| admin filter | `GET /admin/bookings?balance=due`, also on the bookings CSV | sb-calendar-balance | query on the existing routes, no new path; confirmed or arrived bookings with `balance_due` set and the balance unpaid; the calendar reply carries `balance_due` (count, cents, currency) for the banner above it, only when something is owed; hotel: unchanged (empty, no banner) |
 | Stripe metadata `kind` | `balance` on balance Checkout sessions | sb-calendar-balance | besides `booking_id`; absent = deposit or full (0.2 sessions); idempotent by event id (`stay_webhook_events`); the webhook branches on `kind=balance` before the confirm, duplicate or surplus path (`completeStripe`, `settleDuplicate`), so a balance session never goes through `settleDuplicate` and is never auto-refunded as surplus; `stay_payments.kind` records it; cancel and refund cover both the deposit and the balance session (`paidPayment` today reads the latest paid session only); hotel: unchanged |
-| cron `mail` | 5m, unchanged name | sb-calendar-balance, sb-house-guide-ical | adds balance email, reminders 7 and 1 days before `balance_due`, guide email `guide_days_before` before arrival, owner feed broken/recovered; hotel: only the feed emails (generic) |
+| cron `mail` | 5m, unchanged name | sb-calendar-balance, sb-house-guide-ical | adds balance email, reminders 7 and 1 days before `balance_due` (`balance_reminded` 1 and 2), guide email `guide_days_before` before arrival, owner feed broken/recovered; hotel: only the feed emails (generic) |
 | cron `ical` | 15m, unchanged name | sb-house-guide-ical | adds `fail_count` and the alert (`alerted_at`); fresh read before a hold, `entire_place` types only (5 min stale, 2 s per feed, at most 6 s over all feeds through the existing `deadline`; a feed not reached is skipped, fail open, so the hold never waits out the 10 s `http_handle` limit); hotel: no fresh read before a hold (unchanged), the `fail_count` counting applies too (generic) |
-| cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance still unpaid after `balance_due` (authoritative, not an alert on arrival day); no auto-cancel; hotel: unchanged |
+| cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance still unpaid after `balance_due` (authoritative, not an alert on arrival day); the once-marker is the `stay_meta` key `bu:<booking id>`, inserted in the queuing statement and pruned when the booking no longer owes (paid, cancelled, deleted); no auto-cancel; hotel: unchanged |
 | template `balance_due` | email key (Emails tab) | sb-calendar-balance | hotel: unchanged (never sent) |
 | template `balance_reminder` | email key | sb-calendar-balance | hotel: unchanged |
 | template `balance_paid` | email key | sb-calendar-balance | hotel: unchanged |
@@ -369,6 +370,8 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | theme class `.yg-reg` | registration line | yuugen-homes | only when `registration_number` is set; hotel: unchanged |
 | theme class `.yg-map` | area map link from `location` | yuugen-homes | hotel: unchanged |
 | theme class `.yg-cta--dates` | "See dates and prices" to `/book?room=<entry id>` | yuugen-homes | hotel: unchanged |
+| calendar | `stay_calendar` section on `/book?room=<home>` without dates | sb-calendar-balance | native radio groups in one GET form, no script and no `site.scripts`; two server steps through the `checkin` query key: with `checkin` and no `checkout` the page lists the valid check-out days; arrow keys move between days in a group (the radio model), not by week; two months are shown, later dates use the date form below it; hotel: unchanged (rooms keep the search form) |
+| balance payment | full payment inside the window | sb-calendar-balance | a rate plan with a deposit and `balance_days_before` takes the whole amount when arrival is within that many days; the card says "Pay in full now (arrival within N days)"; hotel: unchanged |
 | plugin classes | `.sb-cal`, `.sb-cal__day--free`, `.sb-cal__day--taken`, `.sb-cal__day--noarrive`, `.sb-balance`, `.sb-stay` | sb-calendar-balance, sb-house-guide-ical | styled by the theme; the theme never names `plugin_stay_booking_*`; hotel: unchanged |
 
 Not covered: personal Outlook.com calendars (host `outlook.live.com`), not confirmed as a published-calendar host, so owners of those get "the address is not allowed".
