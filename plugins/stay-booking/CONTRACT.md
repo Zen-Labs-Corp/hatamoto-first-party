@@ -315,7 +315,7 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | setting `max_stay_nights` | integer 0-90, default 0 | sb-whole-home | 0 = per kind: 30 nights for `room`, 90 for `entire_place`; replaces const `maxNights`; hotel: unchanged (30) |
 | setting `guide_days_before` | integer 0-30, default 7 | sb-house-guide-ical | 0 = the private guide part opens only on arrival day; window ends checkout + 1 day; hotel: unchanged (no guide without `entire_place`) |
 | setting `hotel_name` | key unchanged; title "Name shown to guests" | sb-whole-home | title change only; hotel: same value, new label |
-| migration `007_homes.sql` | all column changes below | sb-whole-home | shipped whole by sb-whole-home; later parts never edit it, a missed column takes the next number; hotel: unchanged (defaults keep 0.2 behaviour) |
+| migration `007_homes.sql` | all column changes below | sb-whole-home | shipped whole by sb-whole-home, every column and CHECK change of this section is in it, including `stay_payments.kind`; later parts never edit it; a change that was missed takes the next free number after 008 (`008_stay_info.sql` stays reserved for `stay_info`); hotel: unchanged (defaults keep 0.2 behaviour) |
 | column `stay_room_types.stay_kind` | `text NOT NULL DEFAULT 'room'`, CHECK `room`/`entire_place` | sb-whole-home | hotel: unchanged |
 | column `stay_room_types.turnover_nights` | `int NOT NULL DEFAULT 0`, CHECK 0-3 | sb-whole-home | blocked nights after each stay; hotel: unchanged (0) |
 | column `stay_rate_plans.weekly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 7+ nights; hotel: unchanged (0) |
@@ -328,6 +328,7 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | CHECK `stay_ical_feeds.channel` | adds `outlook` and `icloud` | sb-house-guide-ical (CHECK in 007) | `UNIQUE (room_type_id, channel)` kept; hotel: unchanged |
 | column `stay_ical_feeds.fail_count` | `int NOT NULL DEFAULT 0` | sb-house-guide-ical (column in 007) | hotel: counted too (generic) |
 | column `stay_ical_feeds.alerted_at` | `timestamptz` | sb-house-guide-ical (column in 007) | hotel: see owner feed emails |
+| column `stay_payments.kind` | `text NOT NULL DEFAULT 'deposit'`, CHECK `deposit`/`balance` | sb-calendar-balance (column in 007) | `stay_payments` has one row per Checkout session and no kind today; `cancel.go` `paidPayment` refunds only the latest paid session and `payments.go` `payingSessionSQL` calls a second paid session `surplus`, so a balance session needs its own kind; hotel: unchanged (every row `deposit`) |
 | column `stay_bookings.balance_due` | `date` | sb-calendar-balance (column in 007) | NULL = no balance step; hotel: unchanged (always NULL) |
 | column `stay_bookings.balance_paid_at` | `timestamptz` | sb-calendar-balance (column in 007) | hotel: unchanged |
 | column `stay_bookings.balance_reminded` | `smallint NOT NULL DEFAULT 0` | sb-calendar-balance (column in 007) | reminders sent (0-2); hotel: unchanged |
