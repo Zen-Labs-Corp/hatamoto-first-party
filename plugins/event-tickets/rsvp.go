@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -63,6 +64,10 @@ type tokenType struct {
 	PriceText string `json:"price"`
 	SeatsEach int    `json:"seats_each"`
 	WholeSlot bool   `json:"whole_slot"`
+	// SaleState is soon, on or ended; SaleText is the sale window in words, in
+	// the event's time zone, for the form to print as it is.
+	SaleState string `json:"sale_state"`
+	SaleText  string `json:"sale_text"`
 }
 
 func rsvpOK(extra map[string]any) sdk.HTTPResponse {
@@ -87,12 +92,19 @@ func serveToken(query map[string][]string) sdk.HTTPResponse {
 	}
 	cfg := loadSettings()
 	currency := cfg.Currency
+	// The event only gives the zone of the sale text: a failed read is UTC.
+	loc := time.UTC
+	if e, ok, err := readEvent(eventID, cfg); err == nil && ok && e.Zone != nil {
+		loc = e.Zone
+	}
+	at := now()
 	out := []tokenType{}
 	for _, t := range types {
 		if t.OnSale {
 			left := max(t.Capacity-t.Taken, 0)
 			out = append(out, tokenType{ID: t.ID, Name: t.Name, Left: left, SoldOut: left == 0, Waitlist: t.Waitlist && t.Price == 0,
-				Price: t.Price, PriceText: formatMoney(t.Price, currency), SeatsEach: max(t.SeatsEach, 1), WholeSlot: t.WholeSlot})
+				Price: t.Price, PriceText: formatMoney(t.Price, currency), SeatsEach: max(t.SeatsEach, 1), WholeSlot: t.WholeSlot,
+				SaleState: t.saleState(at), SaleText: t.saleText(at, loc)})
 		}
 	}
 	if len(out) == 0 {
@@ -108,11 +120,12 @@ func serveToken(query map[string][]string) sdk.HTTPResponse {
 	}
 	issued := strconv.FormatInt(now().UnixMilli(), 10)
 	return jsonReply(http.StatusOK, map[string]any{
-		"token":     issued + "." + tokenMAC(key, issued),
-		"types":     out,
-		"fields":    fields,
-		"currency":  currency,
-		"providers": cfg.providers(),
+		"token":           issued + "." + tokenMAC(key, issued),
+		"types":           out,
+		"fields":          fields,
+		"currency":        currency,
+		"providers":       cfg.providers(),
+		"invoice_details": cfg.InvoiceDetails,
 	})
 }
 

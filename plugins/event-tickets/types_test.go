@@ -423,3 +423,31 @@ func TestSaleOpenSQLAliases(t *testing.T) {
 		t.Errorf("bare: %s", got)
 	}
 }
+
+func TestSaleText(t *testing.T) {
+	paris, _ := time.LoadLocation("Europe/Paris")
+	at := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	ts := func(s string) *time.Time { v, _ := time.Parse(time.RFC3339, s); return &v }
+	cases := map[string]struct {
+		t    ticketType
+		want string
+	}{
+		"soon":             {ticketType{SaleStartsAt: ts("2027-02-01T00:00:00+01:00")}, "On sale from 1 February"},
+		"soon with time":   {ticketType{SaleStartsAt: ts("2027-02-01T09:30:00+01:00")}, "On sale from 1 February, 09:30"},
+		"on with end":      {ticketType{SaleStartsAt: ts("2027-01-01T00:00:00Z"), SaleEndsAt: ts("2027-01-20T18:00:00+01:00")}, "Ends 20 January, 18:00"},
+		"on without end":   {ticketType{SaleStartsAt: ts("2027-01-01T00:00:00Z")}, ""},
+		"no window":        {ticketType{}, ""},
+		"ended":            {ticketType{SaleEndsAt: ts("2027-01-05T00:00:00Z")}, "Sale ended"},
+		"midnight end":     {ticketType{SaleEndsAt: ts("2027-02-01T00:00:00+01:00")}, "Ends 31 January"},
+		"other year start": {ticketType{SaleStartsAt: ts("2028-03-02T00:00:00+01:00")}, "On sale from 2 March 2028"},
+		"other year end":   {ticketType{SaleEndsAt: ts("2028-06-01T00:00:00+02:00")}, "Ends 31 May 2028"},
+	}
+	for name, c := range cases {
+		if got := c.t.saleText(at, paris); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	if got := (ticketType{SaleEndsAt: ts("2027-01-20T18:00:00+01:00")}).saleText(at, nil); got != "Ends 20 January, 17:00" {
+		t.Errorf("nil zone is UTC: %q", got)
+	}
+}

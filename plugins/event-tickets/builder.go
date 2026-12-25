@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -108,6 +109,13 @@ func ticketItem(t ticketType, currency string) sdk.BuilderDataItem {
 		if t.Waitlist {
 			attrs["waitlist"] = "1"
 		}
+	}
+	attrs["sale_state"] = t.saleState(now())
+	if t.SaleStartsAt != nil {
+		attrs["sale_starts_at"] = t.SaleStartsAt.UTC().Format(time.RFC3339)
+	}
+	if t.SaleEndsAt != nil {
+		attrs["sale_ends_at"] = t.SaleEndsAt.UTC().Format(time.RFC3339)
 	}
 	return sdk.BuilderDataItem{Title: capString(t.Name), Attrs: attrs}
 }

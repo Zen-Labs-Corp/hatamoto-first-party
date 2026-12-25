@@ -80,6 +80,43 @@ func (t ticketType) sellable(at time.Time) bool {
 	return t.OnSale && t.saleState(at) == "on"
 }
 
+// saleText is what the form prints for the sale window in loc: "On sale from
+// 1 February", "Ends 31 January", "Sale ended", or "" for a type with no end
+// that is on sale. The year is added when it is not the year of at, the time
+// unless it is local midnight, and an end at local midnight names the day before.
+func (t ticketType) saleText(at time.Time, loc *time.Location) string {
+	switch t.saleState(at) {
+	case "soon":
+		return "On sale from " + saleWhen(*t.SaleStartsAt, at, loc, false)
+	case "ended":
+		return "Sale ended"
+	}
+	if t.SaleEndsAt != nil {
+		return "Ends " + saleWhen(*t.SaleEndsAt, at, loc, true)
+	}
+	return ""
+}
+
+// saleWhen formats one window bound; an end at local midnight is the day before.
+func saleWhen(bound, at time.Time, loc *time.Location, isEnd bool) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	b := bound.In(loc)
+	midnight := b.Hour() == 0 && b.Minute() == 0
+	if isEnd && midnight {
+		b = b.AddDate(0, 0, -1)
+	}
+	layout := "2 January"
+	if b.Year() != at.In(loc).Year() {
+		layout += " 2006"
+	}
+	if !midnight {
+		layout += ", 15:04"
+	}
+	return b.Format(layout)
+}
+
 // field is a question asked once per order.
 type field struct {
 	Key      string   `json:"key"`

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
@@ -78,10 +79,10 @@ func TestBuilderItems(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 	std, vip := items[0], items[1]
-	if std.Title != "Standard" || len(std.Attrs) != 6 {
+	if std.Title != "Standard" || len(std.Attrs) != 7 {
 		t.Errorf("standard = %+v", std)
 	}
-	want := map[string]string{"type_id": "5", "event_id": "e1", "price": "Free", "left": "6", "sold_out": "", "waitlist": ""}
+	want := map[string]string{"type_id": "5", "event_id": "e1", "price": "Free", "left": "6", "sold_out": "", "waitlist": "", "sale_state": "on"}
 	for k, v := range want {
 		if got, ok := std.Attrs[k]; !ok || got != v {
 			t.Errorf("standard attr %s = %q (set %v), want %q", k, got, ok, v)
@@ -158,5 +159,31 @@ func TestBuilderDBErrorFailsTheFilterSoThePageIsNotCached(t *testing.T) {
 	// still fail open: the render gets an empty result for its request
 	if len(out.Results) != 1 || len(out.Results[0].Items) != 0 || out.Results[0].Error != "" {
 		t.Errorf("results = %+v", out.Results)
+	}
+}
+
+func TestBuilderItemsCarryTheSaleWindow(t *testing.T) {
+	now = func() time.Time { return time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { now = time.Now })
+	builderHost(t, `[{"id":1,"event_id":"e1","name":"Soon","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":0,"sale_starts_at":"2027-02-01T09:00:00+01:00"},
+{"id":2,"event_id":"e1","name":"Over","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":1,"sale_ends_at":"2027-01-05T00:00:00Z"},
+{"id":3,"event_id":"e1","name":"Open","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":2,"sale_starts_at":"2027-01-01T00:00:00Z","sale_ends_at":"2027-01-31T00:00:00Z"}]`, nil)
+	got, _ := runBuilder(t, ticketsQuery("e1"))
+	items := got.Results[0].Items
+	if len(items) != 3 {
+		t.Fatalf("items (a type outside its window stays listed): %+v", items)
+	}
+	soon, over, open := items[0].Attrs, items[1].Attrs, items[2].Attrs
+	if soon["sale_state"] != "soon" || soon["sale_starts_at"] != "2027-02-01T08:00:00Z" {
+		t.Errorf("soon = %+v", soon)
+	}
+	if _, ok := soon["sale_ends_at"]; ok {
+		t.Errorf("an unset end is absent: %+v", soon)
+	}
+	if over["sale_state"] != "ended" || over["sale_ends_at"] != "2027-01-05T00:00:00Z" {
+		t.Errorf("over = %+v", over)
+	}
+	if open["sale_state"] != "on" || open["sale_starts_at"] == "" || open["sale_ends_at"] == "" {
+		t.Errorf("open = %+v", open)
 	}
 }
