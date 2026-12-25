@@ -354,10 +354,11 @@ report "block props" "$probs" "every contact_info address is an object; no empty
 # 6. page parity: one kit page per plugin page path (bar a per-kit omission), and no stray plugin page
 # courses: no plans page by owner decision; members serves nothing at /subscribe without a page
 # members /directory is the member directory: only a kit built for an association carries that page
-omit_paths="members:/directory"
+# quotes /dates is the date check and calendar: only a kit built for dated resources carries that page
+omit_paths="members:/directory quotes:/dates"
 case $name in
   # association: no courses, so no enrol page; it still carries /directory
-  association) omit_paths=" members:/enrol" ;;
+  association) omit_paths=" members:/enrol quotes:/dates" ;;
   courses) omit_paths+=" members:/subscribe" ;;
   # band: no courses, so no enrol page (members /enrol is the course enrol page)
   band) omit_paths+=" members:/enrol" ;;
