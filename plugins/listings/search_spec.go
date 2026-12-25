@@ -388,9 +388,9 @@ func parseQFields(v any) []string {
 }
 
 // maxQAttrs bounds the q_attrs prop.
-const maxQAttrs = 6
+const maxQAttrs = 8
 
-// parseQAttrs reads the q_attrs prop: up to 6 distinct valid dotted attribute
+// parseQAttrs reads the q_attrs prop: up to 8 distinct valid dotted attribute
 // paths, in order; anything else is skipped.
 func parseQAttrs(v any) []string {
 	var out []string

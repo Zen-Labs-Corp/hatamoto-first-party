@@ -82,6 +82,28 @@ func statusCond(list []string, not bool) cond {
 	}}
 }
 
+// maxQWords bounds the words of q that count; the rest are ignored.
+const maxQWords = 6
+
+// qWords splits the search text on spaces, drops repeats (any case) and keeps
+// the first maxQWords words.
+func qWords(q string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range strings.Fields(q) {
+		k := strings.ToLower(w)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, w)
+		if len(out) == maxQWords {
+			break
+		}
+	}
+	return out
+}
+
 // buildSearch turns the spec and the accepted query into conditions.
 func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searchSQL {
 	b := searchSQL{Order: orders["newest"], Near: q.Near, Radius: s.AreaRadiusM}
@@ -119,31 +141,34 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 			return "jsonb_build_array(facets -> " + a.add(attr) + "::text) <@ " + a.add(jsonText(vals)) + "::jsonb"
 		}})
 	}
-	if q.Q != "" {
+	if words := qWords(q.Q); len(words) > 0 {
 		cols := b.cols[:3]
 		fields := spec.QFields
 		qattrs := spec.QAttrs
-		pattern := "%" + likeEscape(q.Q) + "%"
 		b.User = append(b.User, cond{Key: "q", Build: func(a *argList) string {
-			p := a.add(pattern)
-			var parts []string
-			for _, f := range qFieldsOrDefault(fields) {
-				switch f {
-				case "address":
-					for _, c := range cols {
-						parts = append(parts, "COALESCE(facets ->> "+a.add(c)+"::text, '') ILIKE "+p+`::text ESCAPE '\'`)
+			groups := make([]string, 0, len(words))
+			for _, w := range words {
+				p := a.add("%" + likeEscape(w) + "%")
+				var parts []string
+				for _, f := range qFieldsOrDefault(fields) {
+					switch f {
+					case "address":
+						for _, c := range cols {
+							parts = append(parts, "COALESCE(facets ->> "+a.add(c)+"::text, '') ILIKE "+p+`::text ESCAPE '\'`)
+						}
+					case "name":
+						parts = append(parts, "name ILIKE "+p+`::text ESCAPE '\'`)
+					case "text":
+						parts = append(parts, "search_text ILIKE "+p+`::text ESCAPE '\'`)
 					}
-				case "name":
-					parts = append(parts, "name ILIKE "+p+`::text ESCAPE '\'`)
-				case "text":
-					parts = append(parts, "search_text ILIKE "+p+`::text ESCAPE '\'`)
 				}
+				for _, attr := range qattrs {
+					_, text := facetRefs(a, attr)
+					parts = append(parts, "COALESCE("+text+", '') ILIKE "+p+`::text ESCAPE '\'`)
+				}
+				groups = append(groups, "("+strings.Join(parts, " OR ")+")")
 			}
-			for _, attr := range qattrs {
-				_, text := facetRefs(a, attr)
-				parts = append(parts, "COALESCE("+text+", '') ILIKE "+p+`::text ESCAPE '\'`)
-			}
-			return "(" + strings.Join(parts, " OR ") + ")"
+			return strings.Join(groups, " AND ")
 		}})
 	}
 	for _, f := range spec.Filters {

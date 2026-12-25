@@ -201,6 +201,22 @@ func TestPGSearchText(t *testing.T) {
 	}
 }
 
+// TestPGSearchWords: every word of q must match some searched field or attribute.
+func TestPGSearchWords(t *testing.T) {
+	e := searchFixture(t)
+	seed(t, e, `UPDATE lst_entries SET facets = facets || '{"series":"alpha","colour":"blue"}'::jsonb WHERE entity_id = 'e01'`)
+	seed(t, e, `UPDATE lst_entries SET facets = facets || '{"series":"alpha","colour":"red"}'::jsonb WHERE entity_id = 'e02'`)
+	props := searchProps2()
+	props["q_attrs"] = []any{"series", "colour"}
+	for q, want := range map[string][]string{"alpha blue": {"e01"}, "blue alpha": {"e01"}, "alpha": {"e01", "e02"}, "alpha green": nil} {
+		ids, _, _ := runSearch(t, props, map[string]string{"q": q})
+		slices.Sort(ids)
+		if !slices.Equal(ids, want) {
+			t.Errorf("q %q: %v, want %v", q, ids, want)
+		}
+	}
+}
+
 // dirFixture indexes four directory entries: l1 in area A3 (A3 < A2 < A1) with
 // three categories, the first below the category c0; l2 in A2; l3 in A1; l4
 // with no references.

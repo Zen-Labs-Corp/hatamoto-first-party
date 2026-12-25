@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,7 +58,7 @@ func TestSearchSQLBindsEverything(t *testing.T) {
 				t.Errorf("%s: args lack %q: %s", name, secret, joined)
 			}
 		}
-		if !strings.Contains(fmt.Sprint(st.args), "DROP TABLE") {
+		if !strings.Contains(fmt.Sprint(st.args), "%DROP%") || !strings.Contains(fmt.Sprint(st.args), "%TABLE%") {
 			t.Errorf("%s: q text is not bound", name)
 		}
 		for i := range st.args {
@@ -145,6 +146,52 @@ func TestQAttrsSQL(t *testing.T) {
 	}
 	if again, _ := where(map[string]any{"q_attrs": []any{}}); again != def {
 		t.Errorf("no q_attrs must keep the SQL:\n%s\n%s", again, def)
+	}
+}
+
+func TestQWordsAndSQL(t *testing.T) {
+	s := defaultSettings()
+	spec := parseSpec(map[string]any{"q_attrs": []any{"style"}}, s)
+	where := func(q string) (string, []any) {
+		return alertWhere(spec, readQuery(map[string]string{"q": q}, spec, nil), s)
+	}
+	one, oneArgs := where("tall")
+	two, twoArgs := where("alpha beta")
+	if strings.Count(two, " AND (COALESCE") != strings.Count(one, " AND (COALESCE")+1 {
+		t.Errorf("one word must stay one group: %s", one)
+	}
+	if strings.Count(two, "ILIKE") != 2*strings.Count(one, "ILIKE") {
+		t.Errorf("two words must double the ILIKEs: %s", two)
+	}
+	var pats []string
+	for _, a := range twoArgs {
+		if p, ok := a.(string); ok && strings.HasPrefix(p, "%") {
+			pats = append(pats, p)
+		}
+	}
+	if !slices.Equal(pats, []string{"%alpha%", "%beta%"}) {
+		t.Errorf("patterns = %v", pats)
+	}
+	if slices.Contains(oneArgs, any("%tall%")) == false {
+		t.Errorf("one word args = %v", oneArgs)
+	}
+	for q, want := range map[string]int{"a a A": 1, "a b c d e f g h": 6, "  ": 0} {
+		if got := len(qWords(q)); got != want {
+			t.Errorf("qWords(%q) = %d words, want %d", q, got, want)
+		}
+	}
+	if qWords("  ") != nil {
+		t.Error("blank q must give no words")
+	}
+	w, a := where("a b c d e f g h")
+	n := 0
+	for _, x := range a {
+		if p, ok := x.(string); ok && strings.HasPrefix(p, "%") {
+			n++
+		}
+	}
+	if n != 6 || strings.Count(w, " AND (COALESCE") != strings.Count(one, " AND (COALESCE")+5 {
+		t.Errorf("8 words: %d patterns, %s", n, w)
 	}
 }
 
