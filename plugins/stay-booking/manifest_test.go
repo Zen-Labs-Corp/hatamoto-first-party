@@ -43,6 +43,8 @@ type manifestFile struct {
 		Properties map[string]struct {
 			WriteOnly bool `json:"writeOnly"`
 			Default   any  `json:"default"`
+			Minimum   any  `json:"minimum"`
+			Maximum   any  `json:"maximum"`
 		} `json:"properties"`
 	} `json:"settings_schema"`
 }
@@ -111,6 +113,7 @@ func TestManifestSettings(t *testing.T) {
 		"city_tax_max_nights": 7.0, "city_tax_collect": "hotel", "child_free_under_age": 4.0,
 		"hold_minutes": 30.0, "retention_booking_days": 1095.0, "allow_pay_at_hotel": false,
 		"max_unpaid_holds": 0.0, "max_pay_at_hotel_per_email": 3.0, "max_stay_nights": 0.0,
+		"guide_days_before": 7.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"contact_email": "", "phone": "", "address": "", "timezone": "UTC",
 		"checkin_preset": "off", "checkin_days_before": 3.0, "retention_id_days": 30.0,
@@ -130,6 +133,9 @@ func TestManifestSettings(t *testing.T) {
 		if _, ok := want[k]; !ok {
 			t.Errorf("unexpected setting %q", k)
 		}
+	}
+	if g := m.Settings.Properties["guide_days_before"]; g.Minimum != 0.0 || g.Maximum != 30.0 {
+		t.Errorf("guide_days_before range = %v..%v, want 0..30", g.Minimum, g.Maximum)
 	}
 	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {
 		if !m.Settings.Properties[k].WriteOnly {

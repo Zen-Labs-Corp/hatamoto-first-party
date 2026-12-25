@@ -205,6 +205,14 @@
         "minimum": 0,
         "maximum": 90
       },
+      "guide_days_before": {
+        "type": "integer",
+        "title": "Arrival details shown (days before)",
+        "description": "Days before arrival from which a whole-home guest sees the address, door code and wifi on their stay page. 0 means on arrival day only.",
+        "default": 7,
+        "minimum": 0,
+        "maximum": 30
+      },
       "stripe_secret_key": {
         "type": "string",
         "title": "Stripe secret key",

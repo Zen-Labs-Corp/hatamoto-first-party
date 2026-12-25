@@ -27,6 +27,9 @@ type settings struct {
 	// MaxStayNights is the longest stay in nights; 0 is per kind (30 for a
 	// room, 90 for a whole home).
 	MaxStayNights int64 `json:"max_stay_nights"`
+	// GuideDaysBefore is how many days before arrival a whole-home guest sees
+	// the private arrival details; 0 is the arrival day only.
+	GuideDaysBefore int64 `json:"guide_days_before"`
 }
 
 // UnmarshalJSON starts from the defaults so a missing key keeps its default
@@ -44,7 +47,7 @@ func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", CheckinFrom: "15:00", CheckoutBy: "11:00",
 		PricesIncludeTax: true, CityTaxMaxNights: 7, CityTaxCollect: "hotel",
-		ChildFreeUnderAge: 4, HoldMinutes: 30, RetentionBookingDays: 1095, MaxHotelPayPerEmail: 3,
+		ChildFreeUnderAge: 4, HoldMinutes: 30, RetentionBookingDays: 1095, MaxHotelPayPerEmail: 3, GuideDaysBefore: 7,
 	}
 }
 
@@ -83,6 +86,7 @@ func (s *settings) normalize() {
 	s.MaxUnpaidHolds = clamp(s.MaxUnpaidHolds, 0, 1000, d.MaxUnpaidHolds)
 	s.MaxHotelPayPerEmail = clamp(s.MaxHotelPayPerEmail, 1, 50, d.MaxHotelPayPerEmail)
 	s.MaxStayNights = clamp(s.MaxStayNights, 0, 90, d.MaxStayNights)
+	s.GuideDaysBefore = clamp(s.GuideDaysBefore, 0, 30, d.GuideDaysBefore)
 }
 
 // clamp returns def when v is outside lo..hi.

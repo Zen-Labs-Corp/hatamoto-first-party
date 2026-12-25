@@ -54,6 +54,11 @@ func TestSettingsRanges(t *testing.T) {
 		{"max stay 90", `{"max_stay_nights":90}`, func(s settings) bool { return s.MaxStayNights == 90 }},
 		{"max stay 91", `{"max_stay_nights":91}`, func(s settings) bool { return s.MaxStayNights == 0 }},
 		{"max stay -1", `{"max_stay_nights":-1}`, func(s settings) bool { return s.MaxStayNights == 0 }},
+		{"guide days default", `{}`, func(s settings) bool { return s.GuideDaysBefore == 7 }},
+		{"guide days 0", `{"guide_days_before":0}`, func(s settings) bool { return s.GuideDaysBefore == 0 }},
+		{"guide days 30", `{"guide_days_before":30}`, func(s settings) bool { return s.GuideDaysBefore == 30 }},
+		{"guide days 31", `{"guide_days_before":31}`, func(s settings) bool { return s.GuideDaysBefore == 7 }},
+		{"guide days -1", `{"guide_days_before":-1}`, func(s settings) bool { return s.GuideDaysBefore == 7 }},
 		{"pay at hotel", `{"allow_pay_at_hotel":true}`, func(s settings) bool { return s.AllowPayAtHotel }},
 	}
 	for _, c := range cases {
