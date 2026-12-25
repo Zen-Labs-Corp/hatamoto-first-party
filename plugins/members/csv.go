@@ -94,6 +94,9 @@ func serveMembersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if first(r.Query["view"]) == "renewals" {
 		return ownerRoute(r, serveRenewalsCSV)
 	}
+	if first(r.Query["view"]) == "deliveries" {
+		return adminRoute(r, serveDeliveriesCSV)
+	}
 	return adminRoute(r, func(sdk.HTTPRequest) sdk.HTTPResponse {
 		var buf bytes.Buffer
 		w := csv.NewWriter(&buf)
