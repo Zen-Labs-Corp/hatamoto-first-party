@@ -115,8 +115,8 @@ Nothing else: no `builder.island`, no `http.fetch`, no `forms.read`, no `entitie
 
 All of it lives in the plugin's own database schema:
 
-- `idx_sessions`: one row per session page (title, day, times, room, track, format, speakers). Derived and rebuilt hourly. No personal data.
-- `idx_speakers`: one row per speaker page. Derived and rebuilt hourly.
+- `idx_sessions`: one row per session page (title, day, times, room, track, format, speakers). Derived; updated when a page is saved or a change set is published, and checked hourly. No personal data.
+- `idx_speakers`: one row per speaker page. Derived; updated when a page is saved or a change set is published, and checked hourly.
 - `speakers_map`: one row per speaker email (lower-cased), with name, role, company, bio and links, and the date of the last talk.
 - `proposals`: talks sent in through the call for proposals, with a slot number that enforces the limit per email.
 - `scores`: reviewers' scores of a proposal.

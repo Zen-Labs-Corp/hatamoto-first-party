@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+Fixes from a first full run of the call for proposals.
+
+- Proposals tab: "Save and next" saves the review again; it did nothing in the admin's frame.
+- Accept, Waitlist and Decline ask for a second press before the speaker is mailed.
+- Speaker and session pages published from a change set are on the agenda and session pages at once, not after the hourly check.
+- A proposal sent within three seconds of opening the page is no longer dropped silently: the page asks to wait a moment and send again.
+- The call for proposals page shows its sent or error message once.
+
 ## 0.1.0
 
 First version: the index, the admin overview, the call for proposals, review and decisions.
