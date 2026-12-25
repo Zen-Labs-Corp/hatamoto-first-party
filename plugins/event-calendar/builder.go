@@ -139,7 +139,8 @@ func toItem(e Event, s settings, at time.Time) sdk.BuilderDataItem {
 	set("venue_name", e.Venue)
 	set("venue_address", e.Address)
 	avail := effectiveAvailability(e, at)
-	if avail != "sold_out" {
+	cancelled := e.EventStatus == "cancelled"
+	if avail != "sold_out" && !cancelled {
 		set("ticket_url", e.TicketURL)
 	}
 	set("ticket_availability", avail)
@@ -149,7 +150,7 @@ func toItem(e Event, s settings, at time.Time) sdk.BuilderDataItem {
 	}
 	set("lineup", lineupText(e))
 	set("previous_when", previousWhen(e, s, loc, at))
-	if e.Slug != "" {
+	if e.Slug != "" && !cancelled {
 		set("ics_url", icsPathPrefix+e.Slug+".ics")
 	}
 	return sdk.BuilderDataItem{

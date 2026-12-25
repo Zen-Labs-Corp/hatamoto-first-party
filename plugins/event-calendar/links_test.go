@@ -103,8 +103,19 @@ func addlinkCall(t *testing.T, args string) string {
 	return string(out)
 }
 
+func TestAddlinkCancelledGivesNothing(t *testing.T) {
+	doc := strings.Replace(evJazz, `"attributes":{`, `"attributes":{"event_status":"cancelled",`, 1)
+	(&fakeHost{entities: []string{doc}}).install(t)
+	for _, p := range []string{"google", "outlook", "yahoo", "ics"} {
+		if got := addlinkCall(t, `["`+p+`","3f2a"]`); got != "" {
+			t.Errorf("%s = %q", p, got)
+		}
+	}
+}
+
 func TestAddlinkFunc(t *testing.T) {
-	(&fakeHost{entities: []string{evHybrid, venueDoc, evJazz}}).install(t)
+	scheduled := strings.Replace(evHybrid, `"event_status":"cancelled"`, `"event_status":"scheduled"`, 1)
+	(&fakeHost{entities: []string{scheduled, venueDoc, evJazz}}).install(t)
 	if got := addlinkCall(t, `["google","h1"]`); !strings.HasPrefix(got, "https://calendar.google.com/") ||
 		!strings.Contains(got, "Old%20Mill") || !strings.Contains(got, "20270214T190000Z") {
 		t.Errorf("google = %q", got)
