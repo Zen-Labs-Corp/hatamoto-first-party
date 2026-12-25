@@ -139,15 +139,20 @@ p=$(jq -r '.pages[] | select(.slug == ("contact", "home")) | .slug as $s
     elif ($b[0] | test("[0-9]{1,2}[:.][0-9]{2}|[0-9] ?(am|pm)\\b"; "i")) then "\($s): hours block holds a clock time" else empty end' "$k")
 [ -z "$p" ] && ok A11 "hours and visiting block on contact and home, no clock times" || bad A11 "$p"
 
-# A12: version 0.1.1, requires are core feature names, only core's top-level keys, the v1.5.8 requirement is stated
+# A12: version 0.1.2, requires are core feature names, only core's top-level keys, the v1.5.10 requirement is stated
 p=""
-jq -e '.version == "0.1.1"' "$k" >/dev/null || p="kit.json version is not 0.1.1"
+jq -e '.version == "0.1.2"' "$k" >/dev/null || p="kit.json version is not 0.1.2"
 jq -e '(.requires | type == "array") and all(.requires[]; type == "string")' "$k" >/dev/null || p="$p"$'\n'"requires is not an array of strings"
 x=$(jq -r 'keys[] | select(. as $key | ["name","version","kit","sdk","title","description","requires","plugins","themes","theme_settings","schemas","forms","pages","menus","switches"] | index($key) | not)' "$k")
 [ -z "$x" ] || p="$p"$'\n'"unknown top-level keys: $x"
-grep -qF 'Needs Hatamoto v1.5.8 or later' "$d/README.md" || p="$p"$'\n'"README lacks \"Needs Hatamoto v1.5.8 or later\""
-awk '/^## 0\.1\.1/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.8' || p="$p"$'\n'"CHANGELOG has no 0.1.1 entry naming v1.5.8"
-[ -z "$p" ] && ok A12 "version 0.1.1, requires, top-level keys, v1.5.8 stated" || bad A12 "${p#$'\n'}"
+grep -qF 'Needs Hatamoto v1.5.10 or later' "$d/README.md" || p="$p"$'\n'"README lacks \"Needs Hatamoto v1.5.10 or later\""
+awk '/^## 0\.1\.2/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.10' || p="$p"$'\n'"CHANGELOG has no 0.1.2 entry naming v1.5.10"
+[ -z "$p" ] && ok A12 "version 0.1.2, requires, top-level keys, v1.5.10 stated" || bad A12 "${p#$'\n'}"
+
+# A13: every plugin and theme range accepts later additive minors (>=X.Y.Z <1.0.0), so a new registry minor never refuses the kit
+p=$(jq -r '(.plugins[], .themes[]) | select(.range | test("^>=[0-9]+\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$") | not) | "\(.name): range \(.range) is not >=X.Y.Z <1.0.0"' "$k")
+jq -e '.plugins[] | select(.name == "appointments") | .range == ">=0.2.0 <1.0.0"' "$k" >/dev/null || p="$p"$'\n'"appointments range is not >=0.2.0 <1.0.0"
+[ -z "${p#$'\n'}" ] && ok A13 "plugin and theme ranges accept later minors" || bad A13 "${p#$'\n'}"
 
 # no en or em dash in the contract sources, kit.json and the kit docs
 dashfiles=("$c" "$s" "$f" "$d/check-contract.sh" "$k")
