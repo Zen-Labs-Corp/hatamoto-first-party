@@ -9,6 +9,7 @@
 # Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
 # Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
+# Association cases: only /enrol may lack a members page.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
@@ -94,6 +95,21 @@ coursesfix; cmutate '.schemas[0].settings.url_pattern="/x/{slug}"'; coursesout "
 coursesfix; echo '{"slug":"other","name":"Other","schema":{},"settings":{}}' >"$r/plugins/members/courses/schemas/other.json"; coursesout "courses contract entry missing" 'kit has no schema other'
 coursesfix; rm "$r"/plugins/members/courses/schemas/*.json; coursesout "courses contract folder empty" 'no contract file'
 coursesfix; cmutate 'del(.pages[] | select(.slug=="reply"))'; coursesout "courses kit still needs its plugin pages" 'FAIL  page parity'
+
+# kits/association: members /enrol may lack a page, /directory may not
+assocfix() { fixture; rm -rf "$r/kits/hn"; cp -r kits/association "$r/kits/association"
+  for p in members event-calendar event-tickets downloads form-alerts share-buttons; do
+    mkdir -p "$r/plugins/$p"; cp "plugins/$p/plugin.json" "$r/plugins/$p/"
+    for d in sections partials schemas kit-schemas; do if [ -d "plugins/$p/$d" ]; then cp -r "plugins/$p/$d" "$r/plugins/$p/"; fi; done
+  done; }
+assocout() { # <label> <regex>: the association fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/association 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+amutate() { jq "$1" "$r/kits/association/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/association/kit.json"; }
+assocfix; assocout "association kit needs no /enrol page" '^ok    page parity'
+assocfix; amutate 'del(.pages[] | select(.slug=="directory"))'; assocout "association kit needs /directory" 'FAIL  page parity'
 
 # kit-schemas: a kit type the plugin reads (cart's reference product type, used through the hn fixture)
 ksp='.schemas += [{"slug":"product","name":"Products","schema":$s[0],"settings":{"url_pattern":"/products/{slug}","archive_path":"/shop"}}]'
