@@ -42,6 +42,15 @@ type settings struct {
 	StripeTax      bool   `json:"stripe_tax"`
 
 	OrderRetentionYears int `json:"order_retention_years"`
+
+	DirectoryEnabled        bool             `json:"directory_enabled"`
+	DirectoryMode           string           `json:"directory_mode"`
+	DirectoryApproval       *bool            `json:"directory_approval"`
+	DirectoryIntro          string           `json:"directory_intro"`
+	DirectoryConsentText    string           `json:"directory_consent_text"`
+	DirectoryConsentVersion int              `json:"directory_consent_version"`
+	DirectoryFields         []directoryField `json:"directory_fields"`
+	DirectoryPageSize       int              `json:"directory_page_size"`
 }
 
 func loadSettings() (settings, error) {
@@ -171,4 +180,38 @@ func (s settings) coursesMode() string {
 		return s.CoursesEnabled
 	}
 	return "auto"
+}
+
+// defaultDirConsent is the consent sentence when the owner wrote none.
+const defaultDirConsent = "Show my listing name and the details I choose in the public directory."
+
+// dirMode is "members" when the directory is for members on a current plan,
+// "public" otherwise.
+func (s settings) dirMode() string {
+	if s.DirectoryMode == "members" {
+		return "members"
+	}
+	return "public"
+}
+
+// dirApproval is on unless the owner switched it off: a first listing waits for the office.
+func (s settings) dirApproval() bool { return s.DirectoryApproval == nil || *s.DirectoryApproval }
+
+// dirConsentVersion is the wording version, at least 1.
+func (s settings) dirConsentVersion() int { return max(s.DirectoryConsentVersion, 1) }
+
+// dirPageSize is the listings per page: 1 to 48, 24 when unset.
+func (s settings) dirPageSize() int {
+	if s.DirectoryPageSize < 1 {
+		return 24
+	}
+	return min(s.DirectoryPageSize, 48)
+}
+
+// dirConsentText is the owner's consent wording, or the neutral default.
+func (s settings) dirConsentText() string {
+	if t := strings.TrimSpace(s.DirectoryConsentText); t != "" {
+		return t
+	}
+	return defaultDirConsent
 }
