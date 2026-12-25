@@ -1,0 +1,177 @@
+{
+  "name": "association",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Association",
+  "description": "Membership dues by card or invoice, a member directory, events with tickets and a library members sign in to read. Adds; never removes what your site already has.",
+  "plugins": [
+    {
+      "name": "members",
+      "range": "^0.1.13",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "downloads",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kazahana",
+      "range": "^1.7",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "resource",
+      "name": "Resources",
+      "schema": {
+        "type": "object",
+        "title": "Resource",
+        "description": "A guide, template, standard, recording or briefing for members.",
+        "x-schema-org-type": "DigitalDocument",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "maxLength": 300,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "description"
+          },
+          "file": {
+            "type": "string",
+            "format": "uri",
+            "x-media": true,
+            "title": "File"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Type",
+            "enum": [
+              "Guide",
+              "Template",
+              "Standard",
+              "Recording",
+              "Briefing"
+            ]
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "minimum": 1900,
+            "maximum": 2100
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "x-hm-order": [
+          "summary",
+          "file",
+          "resource_type",
+          "year"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/resources/{slug}",
+        "archive_path": "/resources",
+        "archive_title": "Resources"
+      }
+    }
+  ],
+  "pages": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Membership",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Find a member",
+          "url": "/directory"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "Resources",
+          "url": "/resources"
+        },
+        {
+          "label": "News",
+          "url": "/news"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Sign in",
+          "url": "/signin"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Partners",
+          "url": "/partners"
+        },
+        {
+          "label": "Governance",
+          "url": "/governance"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Membership terms",
+          "url": "/membership-terms"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  },
+  "requires": [
+    "content.access",
+    "kit.page-doc",
+    "media.access"
+  ]
+}
