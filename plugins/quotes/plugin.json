@@ -422,7 +422,10 @@
           "maximum": 60
         },
         "maxItems": 5,
-        "default": [3, 7]
+        "default": [
+          3,
+          7
+        ]
       },
       "early_start_request": {
         "type": "boolean",
@@ -459,6 +462,193 @@
         "default": "",
         "writeOnly": true,
         "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "resource_type": {
+        "type": "string",
+        "title": "Resource content type",
+        "description": "The slug of the content type whose entries can be booked by date, for example the one your rooms or pitches use. Empty turns dated resources off.",
+        "maxLength": 64,
+        "pattern": "^$|^[a-z0-9][a-z0-9-]*$",
+        "default": ""
+      },
+      "resource_capacity_field": {
+        "type": "string",
+        "title": "Capacity field",
+        "description": "The number attribute of a resource that holds how many units it fits.",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "default": "seated"
+      },
+      "resource_exclusive_field": {
+        "type": "string",
+        "title": "Exclusive field",
+        "description": "The true or false attribute that marks a resource as taking every other resource with it on a date.",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "default": "exclusive"
+      },
+      "covers": {
+        "type": "object",
+        "title": "Covers",
+        "description": "Resource slug to the slugs it also takes on a date. Overrides the exclusive attribute for that resource.",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "maxItems": 64
+        },
+        "default": {}
+      },
+      "day_groups": {
+        "type": "array",
+        "title": "Day groups",
+        "description": "Groups of weekdays that share a price. A weekday is in one group.",
+        "maxItems": 7,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "title": "Label",
+              "maxLength": 40
+            },
+            "days": {
+              "type": "array",
+              "title": "Days",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri",
+                  "sat",
+                  "sun"
+                ]
+              },
+              "maxItems": 7
+            }
+          },
+          "required": [
+            "label",
+            "days"
+          ]
+        },
+        "default": [
+          {
+            "label": "Mon to Wed",
+            "days": [
+              "mon",
+              "tue",
+              "wed"
+            ]
+          },
+          {
+            "label": "Thu and Sun",
+            "days": [
+              "thu",
+              "sun"
+            ]
+          },
+          {
+            "label": "Friday",
+            "days": [
+              "fri"
+            ]
+          },
+          {
+            "label": "Saturday",
+            "days": [
+              "sat"
+            ]
+          }
+        ]
+      },
+      "hold_days": {
+        "type": "integer",
+        "title": "Hold length (days)",
+        "description": "How long a hold on a date lasts.",
+        "minimum": 1,
+        "maximum": 90,
+        "default": 7
+      },
+      "hold_reminder_days": {
+        "type": "integer",
+        "title": "Hold reminder (days before the end)",
+        "description": "Remind the customer and the owner this many days before a hold ends. 0 sends none.",
+        "minimum": 0,
+        "maximum": 30,
+        "default": 2
+      },
+      "hold_expiry": {
+        "type": "string",
+        "title": "When a hold ends",
+        "description": "release frees the date and passes it on; warn keeps it and tells the owner.",
+        "enum": [
+          "release",
+          "warn"
+        ],
+        "default": "release"
+      },
+      "queue": {
+        "type": "boolean",
+        "title": "Queue",
+        "description": "When on, a hold that ends passes to the next request in line.",
+        "default": true
+      },
+      "show_held": {
+        "type": "string",
+        "title": "Show held dates",
+        "description": "held shows a held date as held on the public pages; free shows it as free.",
+        "enum": [
+          "held",
+          "free"
+        ],
+        "default": "held"
+      },
+      "show_prices": {
+        "type": "boolean",
+        "title": "Show prices",
+        "description": "Show the price of a free date on the public pages.",
+        "default": true
+      },
+      "date_window_months": {
+        "type": "integer",
+        "title": "Booking window (months)",
+        "description": "How far ahead dates can be held, booked and shown.",
+        "minimum": 1,
+        "maximum": 60,
+        "default": 36
+      },
+      "enquire_path": {
+        "type": "string",
+        "title": "Enquiry page",
+        "description": "The page the Enquire links on the date check go to. A path on this site.",
+        "maxLength": 200,
+        "default": "/enquire"
+      },
+      "units_label": {
+        "type": "string",
+        "title": "Units label",
+        "description": "The word for what the capacity counts, shown next to the numbers.",
+        "maxLength": 40,
+        "default": "People"
+      },
+      "tour_page": {
+        "type": "string",
+        "title": "Tour booking page",
+        "description": "A path on this site where visitors can book a visit; it is added to the structured data of the business. Empty adds nothing.",
+        "maxLength": 200,
+        "default": ""
+      },
+      "hold_on_send": {
+        "type": "boolean",
+        "title": "Hold the date on send",
+        "description": "The Send dialog starts with Hold this date ticked.",
+        "default": true
       }
     }
   }

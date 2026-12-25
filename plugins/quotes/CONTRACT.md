@@ -330,6 +330,27 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `payments` (columns) | `date_id`, `lost_date_at`, `refunded_at`, `refund_id` | additions |
 | `quotes` (columns) | `date_resource`, `date_on` | additions: the date a quote is for |
 
+### Settings
+
+| Name | Value | Notes |
+|---|---|---|
+| `resource_type` | empty (off) | differs from the shared contract, which names `space` as the default; the kit sets it |
+| `resource_capacity_field` | `seated` | number attribute |
+| `resource_exclusive_field` | `exclusive` | boolean attribute |
+| `covers` | `{}` | object map resource slug to `[slug]`; overrides the exclusive attribute |
+| `day_groups` | Mon to Wed; Thu and Sun; Friday; Saturday | `{label, days[mon..sun]}`; the stored key of a group is its days joined by `-`, for example `mon-tue-wed` |
+| `hold_days` | `7` | 1 to 90 |
+| `hold_reminder_days` | `2` | 0 to 30, below `hold_days` |
+| `hold_expiry` | `release` | `release` or `warn` |
+| `queue` | `true` | |
+| `show_held` | `held` | `held` or `free` |
+| `show_prices` | `true` | |
+| `date_window_months` | `36` | 1 to 60 |
+| `enquire_path` | `/enquire` | same-site path |
+| `units_label` | `People` | up to 40 characters |
+| `hold_on_send` | `true` | |
+| `tour_page` | empty | addition; a same-site path printed as `tourBookingPage`; empty prints nothing |
+
 ## Appendix: service-area schema
 
 ```json

@@ -223,8 +223,8 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if len(m.Settings.Properties) != 22 {
-		t.Errorf("settings_schema has %d keys, want 22", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 38 {
+		t.Errorf("settings_schema has %d keys, want 38", len(m.Settings.Properties))
 	}
 	p := m.Settings.Properties
 	for k, want := range map[string]any{

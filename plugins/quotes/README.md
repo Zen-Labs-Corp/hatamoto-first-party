@@ -54,6 +54,22 @@ Each form field is matched to a part of the request by its id (see Settings). Fi
 - `review_request`: whether to email the customer once after a request is marked done, on by default. Every finished job gets the same email.
 - `review_link`: the address of your review page; empty means no review email.
 - `early_start_text`: the words next to that tick, up to 300 characters, stored with each acceptance as shown. Have a lawyer check this text before you turn the tick on.
+- `resource_type`: the slug of the content type whose entries can be booked by date. Empty (the default) turns every dated-resource feature off and the plugin works as before.
+- `resource_capacity_field`: the number attribute of a resource that holds its capacity, `seated` by default.
+- `resource_exclusive_field`: the true or false attribute that marks a resource as taking every other resource on a date, `exclusive` by default.
+- `covers`: a map from a resource slug to the slugs it also takes on a date, empty by default. It overrides the exclusive attribute for that resource.
+- `day_groups`: weekday groups that share a price, by default Mon to Wed, Thu and Sun, Friday and Saturday. A weekday is in one group.
+- `hold_days`: how long a hold lasts, 7 by default (1 to 90).
+- `hold_reminder_days`: how many days before a hold ends the customer and the owner are reminded, 2 by default; 0 sends none.
+- `hold_expiry`: `release` (default) frees the date when a hold ends; `warn` keeps it and tells the owner.
+- `queue`: when on (default), a released date is held for the next request in line.
+- `show_held`: `held` (default) shows a held date as held on the public pages; `free` shows it as free.
+- `show_prices`: show the price of a free date on the public pages, on by default.
+- `date_window_months`: how far ahead dates can be held and shown, 36 by default.
+- `enquire_path`: the page the Enquire links go to, `/enquire` by default.
+- `units_label`: the word for what the capacity counts, `People` by default.
+- `tour_page`: a path on this site for booking a visit, added to the business structured data. Empty adds nothing.
+- `hold_on_send`: the Send dialog starts with Hold this date ticked, on by default.
 - `stripe_secret_key`: a Stripe secret or restricted key for deposits on Stripe Checkout. It is write-only: stored, never shown again.
 - `stripe_webhook_secret`: the signing secret of the Stripe webhook endpoint. It is write-only too.
 
