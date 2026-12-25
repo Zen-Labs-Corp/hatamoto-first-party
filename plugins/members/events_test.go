@@ -489,7 +489,7 @@ func TestInvoiceEvents(t *testing.T) {
 			invoicePatch{ID: "in_dues1", Status: "paid", Currency: "eur", Amount: 48000, DueAt: &due, PaidAt: &paidAt, First: true, SendInvoice: true}},
 		{"invoice.overdue", "open", "", true, false,
 			invoicePatch{ID: "in_dues1", Status: "open", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
-		{"invoice.payment_failed", "open", "", true, false,
+		{"invoice.payment_failed", "open", "", false, false,
 			invoicePatch{ID: "in_dues1", Status: "open", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
 		{"invoice.voided", "void", "", false, false,
 			invoicePatch{ID: "in_dues1", Status: "void", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
@@ -512,6 +512,14 @@ func TestInvoiceEvents(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a declined attempt on a card invoice is past due", func(t *testing.T) {
+		ev := invoiceEvent("invoice.payment_failed", "open", "")
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), `"send_invoice"`, `"charge_automatically"`, 1))
+		if p, handled, _ := mapEvent(ev); !handled || !p.PastDue {
+			t.Errorf("handled %v %+v", handled, p)
+		}
+	})
 
 	t.Run("the subscription id from the parent", func(t *testing.T) {
 		ev := invoiceEvent("invoice.finalized", "open", "")

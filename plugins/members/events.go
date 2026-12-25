@@ -247,8 +247,11 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 		p.Invoice = o.patch()
 		switch ev.Type {
 		case "invoice.payment_failed", "invoice.overdue":
-			p.PastDue = true // a failed or overdue payment never moves the period end
-			return p, true, nil
+			// A declined attempt on an invoice that is not yet due leaves the
+			// subscription active at Stripe; access then ends at the due date
+			// plus grace (invoice.overdue and the invoice_due_at gate).
+			p.PastDue = ev.Type == "invoice.overdue" || o.CollectionMethod != "send_invoice"
+			return p, true, nil // a failed or overdue payment never moves the period end
 		case "invoice.finalized", "invoice.marked_uncollectible", "invoice.voided":
 			return p, true, nil // recorded only: no period end, no past due
 		}

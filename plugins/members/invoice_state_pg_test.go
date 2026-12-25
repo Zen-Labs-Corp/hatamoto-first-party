@@ -114,6 +114,13 @@ func TestInvoiceStateTable(t *testing.T) {
 			{"uncollectible", ev(dueInvoice("invoice.marked_uncollectible", "uncollectible", "in_h2", false, 395, 396)), 396, true},
 			{"grace over", nil, 403, false},
 		}},
+		{name: "card declined on the hosted page before the due date", steps: []dueStep{
+			{"first invoice paid", paid("in_l1", true, 30, 1), 1, true},
+			{"renewal open", fin("in_l2", false, 395, 365), 365, true},
+			{"card declined", ev(dueInvoice("invoice.payment_failed", "open", "in_l2", false, 395, 366)), 380, true},
+			{"past the grace after the decline, before due", nil, 390, true},
+			{"due plus grace", nil, 403, false},
+		}},
 		{name: "paid replayed, then an older finalized event", steps: []dueStep{
 			{"first invoice paid", paid("in_i1", true, 30, 10), 10, true},
 			{"paid replayed", paid("in_i1", true, 30, 10), 10, true},
