@@ -302,6 +302,7 @@
       "http_handle": 10000,
       "render.page": 5000,
       "jsonld.enrich": 1000,
+      "render.site_graph": 500,
       "on_cron_maintain": 10000,
       "on_cron_purge": 10000
     }

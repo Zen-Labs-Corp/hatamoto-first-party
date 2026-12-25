@@ -138,7 +138,7 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 |---|---|---|---|
 | `maintain` | every 1h | client | follow-ups, expiry and review mails; with `resource_type` set also the resource cache refresh (when older than an hour) and the holds: reminders (`hold_reminder_days` before the end, once), expiry (`release` frees the hold, mails `hold_ended`, then offers the date to the queue; `warn` keeps it and tells the owner once) and the hand-over to the next request in the queue (a hold of `hold_days`, `queue_hold_passed`, an owner notice). A hold with a payment session still open, or ended less than an hour ago, is not released |
 | `purge` | every 24h | aftercare | retention (section 7); with `resource_type` set it also drops queue rows of passed dates and lost requests (dates rows stay) |
-| hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
+| hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `render.site_graph` 500, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
 
 ## 10. Hooks
 
@@ -148,7 +148,8 @@ All hooks fail open: a hook never fails a render or a request because of its own
 |---|---|---|---|
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
 | `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest declares `render_page.sections` for the three date sections only (section "Dates and templates"), which needs `sdk` `^0.36`; a page without a date section returns at once |
-| `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
+| `jsonld.enrich` | `service-area` entity nodes; with dates on, also the entries of `resource_type` | areas, dates | section 17 |
+| `render.site_graph` | the business node (dates on only) | dates | section 17; no permission; timeout 500 |
 
 ## 11. Sections and CSS hooks
 
@@ -284,7 +285,8 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 |---|---|---|---|
 | quotes | `jsonld.enrich` on `service-area` entity nodes only: `areaServed` (the towns as `Place` names) and `provider` `{"@id": "<base>#organization"}` | areas | the id is the site organization node of core `backend/internal/render/graph_org.go` |
 | service-booking | `jsonld.enrich` on `service` entity nodes only | service-booking | `plugins/service-booking/CONTRACT.md` section 12 |
-| core business node | untouched by both | core | `#localbusiness-<id>`, its `@type`, `telephone` and `areaServed` (core `backend/internal/render/graph_lb.go`); the owner sets Business type and Areas served in Settings > Business |
+| quotes (dates on) | `jsonld.enrich` on entries of `resource_type`: `@type` `EventVenue`, `maximumAttendeeCapacity` (the capacity attribute, when set), `containedInPlace` `{"@id": "<base>#organization"}`; `render.site_graph` on the business node (the `#organization` node, else a `#localbusiness` node): `containsPlace` (up to 64 `EventVenue` places from `resources_cache`, with `url` and `maximumAttendeeCapacity` when known) and `tourBookingPage` (origin plus the `tour_page` setting, when set) | dates | adds keys the node lacks, never `@id` or `@type`, never overwrites; dates off or any host error leaves nodes as they came |
+| core business node | untouched by quotes unless dates are on, and by service-booking | core | `#localbusiness-<id>`, its `@type`, `telephone` and `areaServed` (core `backend/internal/render/graph_lb.go`); the owner sets Business type and Areas served in Settings > Business |
 
 ## 18. Extensibility
 
