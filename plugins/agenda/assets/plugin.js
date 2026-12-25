@@ -138,6 +138,7 @@
       function paintMine() {
         var shown = items.filter(function (it) { return stars.indexOf(it.id) >= 0; });
         var clash = clashes(shown);
+        var next = nextFocus(shown);
         items.forEach(function (it) {
           var on = shown.indexOf(it) >= 0;
           it.el.hidden = !on;
@@ -157,6 +158,31 @@
         setHidden(mine, '[data-agenda-mine-ics]', stars.length === 0);
         var link = mine.querySelector('[data-agenda-ics]');
         if (link) link.setAttribute('href', icsHref(base, stars));
+        if (next) {
+          var target = next.btn || mine.querySelector('[data-agenda-mine-empty]');
+          if (target) {
+            if (!next.btn) target.setAttribute('tabindex', '-1');
+            if (target.focus) target.focus();
+          }
+        }
+      }
+
+      // nextFocus answers {btn} (the star button of the next, else the
+      // previous, still starred item) when the focused star button belongs to
+      // an item that is about to be hidden; {btn: null} when none is left; null
+      // when focus is elsewhere.
+      function nextFocus(shown) {
+        var active = doc.activeElement;
+        if (!active) return null;
+        var at = -1;
+        for (var i = 0; i < items.length; i++) {
+          if (all(items[i].el, '[data-agenda-star]').indexOf(active) >= 0) at = i;
+        }
+        if (at < 0 || shown.indexOf(items[at]) >= 0) return null;
+        var pick = null;
+        for (var j = at + 1; j < items.length && !pick; j++) if (shown.indexOf(items[j]) >= 0) pick = items[j];
+        for (var k = at - 1; k >= 0 && !pick; k--) if (shown.indexOf(items[k]) >= 0) pick = items[k];
+        return { btn: pick ? pick.el.querySelector('[data-agenda-star]') : null };
       }
 
       function toggle(id) {

@@ -28,6 +28,7 @@ function el(attrs, kids) {
     getAttribute: function (k) { return k in this.attrs ? this.attrs[k] : null; },
     setAttribute: function (k, v) { this.attrs[k] = String(v); },
     addEventListener: function (n, f) { (listeners[n] = listeners[n] || []).push(f); },
+    focus: function () { if (this.doc) this.doc.activeElement = this; },
     click: function () { (listeners.click || []).forEach(function (f) { f({}); }); },
     listenerCount: function () { return Object.keys(listeners).reduce(function (n, k) { return n + listeners[k].length; }, 0); },
     querySelectorAll: function (sel) {
@@ -92,7 +93,7 @@ function minePage(complete, items) {
 
 function doc(kids) {
   var root = page(kids);
-  return { querySelector: root.querySelector.bind(root), querySelectorAll: root.querySelectorAll.bind(root) };
+  return { activeElement: null, querySelector: root.querySelector.bind(root), querySelectorAll: root.querySelectorAll.bind(root) };
 }
 
 var KEY = 'hm-agenda:stars:';
@@ -308,7 +309,6 @@ test('stars from two tabs on one storage are both kept', function () {
   assert.strictEqual(a2.getAttribute('aria-pressed'), 'true');
 });
 
-
 test('a storage event or pageshow repaints from storage', function () {
   var st = storage();
   var b = star(A); var count = el({ 'data-agenda-count': '' });
@@ -326,7 +326,6 @@ test('a storage event or pageshow repaints from storage', function () {
   assert.strictEqual(count.textContent, '');
 });
 
-
 test('my agenda: a complete page that lists nothing keeps the stars', function () {
   var st = storage(); st.data[KEY] = JSON.stringify([A, GONE]);
   p.run(win(st), doc([minePage('true', []).root]), '');
@@ -334,5 +333,23 @@ test('my agenda: a complete page that lists nothing keeps the stars', function (
   assert.strictEqual(st.writes, 1); // the storage probe only, no write of the stars
 });
 
+test('my agenda: unstarring moves focus to the next item, the previous, then the empty text', function () {
+  var m = minePage('true', [mineItem(A, 'd1', 540, 600), mineItem(B, 'd1', 600, 660), mineItem(C, 'd1', 660, 720)]);
+  var d = doc([m.root]);
+  var st = storage(); st.data[KEY] = JSON.stringify([A, B, C]);
+  p.run(win(st), d, '');
+  var items = m.root.querySelectorAll('[data-agenda-item]');
+  var btn = function (i) { return items[i].querySelector('[data-agenda-star]'); };
+  items.forEach(function (i) { i.doc = d; i.querySelector('[data-agenda-star]').doc = d; });
+  m.empty.doc = d;
+  d.activeElement = btn(1); btn(1).click();
+  assert.strictEqual(d.activeElement, btn(2));
+  d.activeElement = btn(2); btn(2).click();
+  assert.strictEqual(d.activeElement, btn(0));
+  d.activeElement = btn(0); btn(0).click();
+  assert.strictEqual(d.activeElement, m.empty);
+  assert.strictEqual(m.empty.hidden, false);
+  assert.strictEqual(m.empty.getAttribute('tabindex'), '-1');
+});
 
 if (failures) { console.log(failures + ' failed'); process.exitCode = 1; } else console.log('all ok');
