@@ -214,6 +214,7 @@ type memberRow struct {
 	Created, LastActive                        time.Time
 	Confirmed, CompUntil                       *time.Time
 	CompTier, CheckoutRef                      string
+	Address                                    bool // fulfilment and delivery_address are set
 }
 
 type consentRow struct {
@@ -838,6 +839,20 @@ func (h *fakeHost) usePruneModel(m *model) {
 		return slices.ContainsFunc(m.claims, func(cl *claimRow) bool {
 			return cl.MemberID == r.ID && cl.Status != "canceled" && cl.Status != "incomplete_expired"
 		})
+	}
+	h.db[sqlPruneDelivery] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var n int64
+		for _, r := range m.members {
+			p := m.plans[r.ID]
+			if n < int64(limit) && r.Address && !slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) &&
+				(p.PeriodEnd == nil || p.PeriodEnd.Before(cutoff)) && (r.CompUntil == nil || r.CompUntil.Before(cutoff)) &&
+				!(r.CompTier != "" && r.CompUntil == nil) {
+				r.Address = false
+				n++
+			}
+		}
+		return "null", n, nil
 	}
 	h.db[sqlPruneMembers] = members(func(r *memberRow, c, oc time.Time) bool {
 		onList := func(id int64) bool {

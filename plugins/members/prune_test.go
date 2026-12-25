@@ -192,10 +192,10 @@ func TestPruneDatabaseError(t *testing.T) {
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 14 {
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 15 {
 		t.Fatalf("%d statements", n)
 	}
-	if len(h.logs) != 14 {
+	if len(h.logs) != 15 {
 		t.Fatalf("logs %v", h.logs)
 	}
 	assertNoSecrets(t, h.logs)
@@ -205,7 +205,7 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	steps := 0
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
+	for _, q := range []string{sqlPruneMembers, sqlPruneDelivery, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
 		steps++
 		h.db[q] = func(a []any) (string, int64, error) {
 			*clock = clock.Add(400 * time.Millisecond)
@@ -238,7 +238,7 @@ func TestPruneDeadlineIsForTheWholeRun(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	var last time.Time
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
+	for _, q := range []string{sqlPruneMembers, sqlPruneDelivery, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
 		h.db[q] = func(a []any) (string, int64, error) {
 			last = *clock
 			*clock = clock.Add(2 * time.Second)
@@ -462,5 +462,30 @@ func TestPruneDeliveryRunsAfter24Months(t *testing.T) {
 	}
 	if strings.Contains(sqlPruneDeliveryRuns, "delivery_items") {
 		t.Error("items go by the cascade, not by a second delete")
+	}
+}
+
+// A lapsed member who stays on a list keeps the membership but loses the
+// delivery address once the plan ended more than the retention ago.
+func TestPruneClearsDeliveryDetailsAfterRetention(t *testing.T) {
+	_, m := site(t)
+	m.segments = []*segmentRow{{ID: 1, Kind: "list", Slug: "news"}}
+	add := func(id int64, p planState) {
+		addMember(m, id, "active", monthsAgo(1), monthsAgo(30))
+		m.memberSegs[[2]int64{id, 1}] = true
+		m.members[len(m.members)-1].Address = true
+		m.plans[id] = p
+	}
+	old, recent := monthsAgo(25), monthsAgo(3)
+	add(1, planState{Status: "canceled", PeriodEnd: &old})
+	add(2, planState{Status: "canceled", PeriodEnd: &recent})
+	add(3, planState{Status: "active", PeriodEnd: &old})
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]bool{1: false, 2: true, 3: true} {
+		if got := m.member(id); got == nil || got.Address != want {
+			t.Errorf("member %d: %+v, address kept want %v", id, got, want)
+		}
 	}
 }

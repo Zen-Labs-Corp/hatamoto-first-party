@@ -229,3 +229,31 @@ func TestDeliveryPruneCascadesPG(t *testing.T) {
 		t.Fatalf("left %+v", left)
 	}
 }
+
+// The delivery choice and address go once the plan ended a retention ago, even
+// for a member who stays on a list; a live plan and a recent end keep them.
+func TestPruneDeliveryDetailsPG(t *testing.T) {
+	e := openPG(t)
+	at := time.Date(2029, 5, 10, 3, 0, 0, 0, time.UTC)
+	useClock(t, at)
+	addr := `'delivery', '{"name":"A","line1":"1 High St","city":"T","postcode":"X1","country":"GB"}'::jsonb`
+	for _, r := range []struct{ email, status, end string }{
+		{"old", "canceled", "2026-01-01"}, {"recent", "canceled", "2029-03-01"}, {"live", "active", "2026-01-01"}} {
+		seed(t, e, `INSERT INTO members (email, status, source, added_by, plan_status, current_period_end, fulfilment, delivery_address) `+
+			`VALUES ($1 || '@example.com', 'active', '/a', 'form', $2, $3::timestamptz, `+addr+`)`, r.email, r.status, r.end)
+	}
+	if _, err := dbExecN(sqlPruneDelivery, timeArg(at.AddDate(0, -24, 0)), pruneBatch); err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	if err := dbJSON(`SELECT coalesce(jsonb_agg(split_part(email, '@', 1) ORDER BY email), '[]'::jsonb) FROM members WHERE delivery_address IS NOT NULL`, &kept); err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != 2 || kept[0] != "live" || kept[1] != "recent" {
+		t.Fatalf("kept %v", kept)
+	}
+	var total int
+	if err := dbJSON(`SELECT count(*) FROM members`, &total); err != nil || total != 3 {
+		t.Fatalf("members %d: %v", total, err)
+	}
+}
