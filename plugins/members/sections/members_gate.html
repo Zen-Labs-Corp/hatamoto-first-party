@@ -4,7 +4,11 @@
 .hm-members-gate .hm-gate-title{margin:0 0 .75rem;font-weight:600}
 .hm-members-gate .hm-gate-btn{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;color:inherit;text-decoration:none}
 </style>
-{{$enrolled := false}}{{if eq (print .Content.signup_action) "/p/members/enrol"}}{{if eq (print .Content.level) "tiers"}}{{range .Content.tiers}}{{if eq . "enrolled"}}{{$enrolled = true}}{{end}}{{end}}{{end}}{{end}}{{if eq (print .Content.level) "members"}}<p class="hm-gate-title">This post is for members.</p>
+{{$enrolled := false}}{{if eq (print .Content.signup_action) "/p/members/enrol"}}{{if eq (print .Content.level) "tiers"}}{{range .Content.tiers}}{{if eq . "enrolled"}}{{$enrolled = true}}{{end}}{{end}}{{end}}{{end}}{{if .Content.media_id}}<p class="hm-gate-title">This file is for members.</p>
+<p>Someone shared a link to a members-only file. Sign in to open it.</p>
+<p><a class="hm-gate-btn" href="/signin?from={{.Page.Path}}">Sign in</a></p>
+<p><small>{{if eq (print .Content.level) "members"}}Not a member? <a href="/signin?join=1&from={{.Page.Path}}">Join free</a>{{else}}Not a subscriber? <a href="/subscribe?from={{.Page.Path}}">See plans</a>{{end}}</small></p>
+{{else if eq (print .Content.level) "members"}}<p class="hm-gate-title">This post is for members.</p>
 <p><a class="hm-gate-btn" href="/signin?join=1&from={{.Page.Path}}">Join free</a></p>
 {{else if $enrolled}}<div class="hm-crs-gate">
 <style>.hm-members-gate .hm-crs-btn{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;color:inherit;text-decoration:none}</style>
@@ -14,5 +18,5 @@
 {{end}}</div>
 {{else}}<p class="hm-gate-title">This post is for paying subscribers.</p>
 <p><a class="hm-gate-btn" href="/subscribe?from={{.Page.Path}}">See plans</a></p>
-{{end}}<p><small>Already a member? <a href="/signin?from={{.Page.Path}}">Sign in</a></small></p>
-</div>{{end}}
+{{end}}{{if not .Content.media_id}}<p><small>Already a member? <a href="/signin?from={{.Page.Path}}">Sign in</a></small></p>
+{{end}}</div>{{end}}

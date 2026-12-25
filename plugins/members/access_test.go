@@ -57,7 +57,7 @@ func TestAccessCheck(t *testing.T) {
 				h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrInternal, Message: "boom " + raw}
 			}
 			execBefore := len(h.callsOf(sdk.FnDBExec))
-			in, _ := json.Marshal(sdk.AccessCheckValue{Cookies: map[string]string{"s": cookie}, Required: c.required})
+			in, _ := json.Marshal(sdk.AccessCheckValue{Cookies: map[string]string{"s": cookie}, Entity: sdk.EntityRef{ID: "e1"}, Required: c.required})
 			out, err := guest.Handle(sdk.AccessCheck.Export(), in)
 			if err != nil {
 				t.Fatalf("filter returned an error: %v", err)
@@ -95,7 +95,7 @@ func TestAccessCheckRecoversFromPanic(t *testing.T) {
 	h.useModel()
 	// A handler that panics must still end in "not granted".
 	h.db[sqlSessionByHash] = func([]any) (string, int64, error) { panic("boom") }
-	out, err := accessCheck(sdk.AccessCheckValue{Cookies: map[string]string{"s": newToken()}, Required: sdk.AccessRequirement{Level: sdk.AccessMembers}})
+	out, err := accessCheck(sdk.AccessCheckValue{Cookies: map[string]string{"s": newToken()}, Entity: sdk.EntityRef{ID: "e1"}, Required: sdk.AccessRequirement{Level: sdk.AccessMembers}})
 	if err != nil || out.Granted || out.Level != "" {
 		t.Fatalf("%+v %v", out, err)
 	}

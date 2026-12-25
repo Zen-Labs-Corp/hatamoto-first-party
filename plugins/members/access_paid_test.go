@@ -72,7 +72,7 @@ func TestAccessCheckPaid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in, _ := json.Marshal(sdk.AccessCheckValue{Cookies: map[string]string{"s": raw}, Required: req})
+		in, _ := json.Marshal(sdk.AccessCheckValue{Cookies: map[string]string{"s": raw}, Entity: sdk.EntityRef{ID: "e1"}, Required: req})
 		before := len(h.callsOf(sdk.FnDBExec))
 		out, err := guest.Handle(sdk.AccessCheck.Export(), in)
 		if err != nil {

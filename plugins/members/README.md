@@ -4,7 +4,7 @@ Members, paid subscriptions and newsletters: email sign-in, free and paid tiers 
 
 This version covers free and paid members: visitors sign up with their email address and a recorded consent, sign in with a single-use link (no password), keep a small account with saved posts and email preferences, and download their own data. The owner can add paid tiers, billed monthly or yearly through Stripe, and restrict posts to paying subscribers. The site team gets a Members tab with search, labels, a manual add, complimentary plans and a CSV export, and the owner a Tiers tab. It also sends a post as an email to the readers you choose (see Newsletter), imports members from a CSV file with a dry run first (see Import members), and shows a growth dashboard (see Dashboard).
 
-**Requires Hatamoto v1.5.5 or later.** v1.5.5 is the first core that asks the plugin for the gate's plan data (`access.gate`, SDK 0.33), and the plugin's manifest requires that SDK, so an older core refuses to install it. v1.5.1 was the first core that enforces the plugin's access answers on members-only posts and sends the `hm_attr` signup source.
+**Requires Hatamoto v1.5.4 or later (SDK 0.32); v1.5.5 adds files behind sign-in and the plan picker.** Hosts v1.5.1 to v1.5.3 are not supported by this version. v1.5.5 is the first core that asks the plugin for the gate's plan data (`access.gate`, SDK 0.33) and keeps files behind sign-in (`access.check` for media). The manifest admits SDK 0.32 and 0.33 (`>=0.32.0 <0.34.0`); on v1.5.4 the plugin installs but shows the plain gate and the core has no members-only files. The plan picker on the gate runs under the host's 250 ms filter default, so it may be skipped when the plugin is slow, and the gate then fails open to the plain gate.
 
 ## Use
 
@@ -39,6 +39,10 @@ On a members-only post the core also asks for the gate's plan data (`access.gate
 Everyone else sees the teaser (the part before the cut) and, below it, the gate card. The card is the `members_gate` section: "This post is for members" with a Join free link, or "This post is for paying subscribers" with a See plans link, and a sign-in link. It carries no tier names and nothing about the visitor, because it sits in the shared cached page. A theme that defines its own `members_gate` section replaces it. A lesson locked with **Students of this lesson's course** requires the tier slug `enrolled`. For that case the gate data holds one plan, whose id starts with `course-`, named after the course, with the lesson and preview counts as features and the price (or "Enrolment opens soon") as the summary. A theme author who draws the gate from the plan data should treat this plan as a course to join and not as a tier to buy, and send the visitor to the form targets given with it. The page of a signed-in visitor is not stored in the shared page cache. Access is decided from the plan the plugin keeps, never by a call to Stripe while a page loads, and any doubt or error shows the teaser, never the full post.
 
 The teaser page is cached for up to 60 seconds, so a reader who pays while a post is open may need to reload it once to see the full text.
+
+### Members-only files
+
+A file set to Members, Paid subscribers or a tier in the media library follows the same rules as a post. A visitor without access gets a 403 page with the `members_gate` card ("This file is for members", a Sign in link, and Join free or See plans). The plugin decides from the plan it keeps, never from Stripe, and any doubt denies. A file set to "Students of this lesson's course" is not supported; use "Students of <course>" instead. The response is `private, no-store` (set by the core). A download link that redirects to the file (for example a download counter) counts the click even when the file is then refused.
 
 ### Courses
 
