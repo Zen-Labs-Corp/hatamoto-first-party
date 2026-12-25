@@ -29,7 +29,7 @@ func newShop(h *checkinHost, bs ...*shopBooking) *shop {
 		switch {
 		case strings.Contains(c.sql, "FROM stay_meta"):
 			return `"` + testKeyHex + `"`, nil
-		case strings.Contains(c.sql, "INSERT INTO stay_mail_queue"):
+		case strings.Contains(c.sql, "INSERT INTO stay_mail_queue") && strings.Contains(c.sql, "checkin_invite"):
 			today, until := c.args[0].(string), c.args[1].(string)
 			var out []int64
 			n := 0
@@ -205,7 +205,7 @@ func TestCheckinPrearrivalCronOrder(t *testing.T) {
 		case strings.Contains(c.sql, "stay_bookings SET status = 'expired'"):
 			order = append(order, "held")
 			return `[]`, nil
-		case strings.Contains(c.sql, "INSERT INTO stay_mail_queue"):
+		case strings.Contains(c.sql, "INSERT INTO stay_mail_queue") && strings.Contains(c.sql, "checkin_invite"):
 			order = append(order, "prearrival")
 		case strings.Contains(c.sql, "FROM stay_mail_queue WHERE next_at"):
 			order = append(order, "drain")

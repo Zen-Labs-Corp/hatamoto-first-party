@@ -35,6 +35,8 @@ func newMailHost(t *testing.T) *mailHostT {
 		switch {
 		case strings.Contains(c.sql, "UPDATE stay_bookings SET status = 'expired'"):
 			return `[]`, nil
+		case strings.Contains(c.sql, "'balance_reminder'") || strings.Contains(c.sql, "'owner_balance_unpaid'"):
+			return `null`, nil // the balance steps: nothing is due
 		case strings.Contains(c.sql, "stay_checkin"):
 			return `[]`, nil // the pre-arrival claim: nothing is due
 		case strings.Contains(c.sql, "FROM stay_bookings b"):
@@ -362,8 +364,9 @@ func TestMailCronDrainsAndNeverFails(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "ana@example.com"}
 	}
 	mailCron(8 * time.Second)
-	if len(h.logs) != 3 || h.logs[0] != "stay-booking mail held failed: unavailable" ||
-		h.logs[1] != "stay-booking mail prearrival failed: unavailable" || h.logs[2] != "stay-booking mail drain failed: unavailable" {
+	if len(h.logs) != 4 || h.logs[0] != "stay-booking mail held failed: unavailable" ||
+		h.logs[1] != "stay-booking mail prearrival failed: unavailable" || h.logs[2] != "stay-booking mail balance failed: unavailable" ||
+		h.logs[3] != "stay-booking mail drain failed: unavailable" {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
