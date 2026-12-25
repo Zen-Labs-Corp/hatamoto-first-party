@@ -25,6 +25,7 @@ var cfpMessages = map[string]struct {
 	"closed":    {"The call for proposals is closed.", true},
 	"limit":     {"This email address has already sent the most proposals allowed.", true},
 	"busy":      {"Too many changes for this email address in the last hour. Please try again later.", true},
+	"full":      {"Many proposals arrived in the last hour. Please try again in an hour.", true},
 	"invalid":   {"Some fields were not filled in as asked. Please check them and send again.", true},
 	"confirmed": {"Thank you. You are on the agenda; we will send the day and room once it is set.", false},
 	"declined":  {"Thank you for telling us. Your talk is withdrawn.", false},

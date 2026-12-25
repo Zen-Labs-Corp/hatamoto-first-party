@@ -119,6 +119,13 @@ func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if n >= cfpMailsPerHour {
 		return back(pathCFP, "busy", nil)
 	}
+	total, err := recentProposals(now)
+	if err != nil {
+		return back(pathCFP, "error", nil)
+	}
+	if total >= cfpNewPerHour {
+		return back(pathCFP, "full", nil)
+	}
 	if res := p.spend(); res != nil {
 		return *res
 	}
