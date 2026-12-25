@@ -9,6 +9,13 @@ import (
 
 func init() { guest.OnCron("prune", onPrune) }
 
+// deliveryRunMonths is how long a delivery run, and with it its items and the
+// addresses they snapshot, is kept after its date.
+const deliveryRunMonths = 24
+
+// sqlPruneDeliveryRuns deletes runs dated before the UTC day of $1; their items cascade.
+const sqlPruneDeliveryRuns = `DELETE FROM delivery_runs WHERE id IN (SELECT id FROM delivery_runs WHERE date < ($1::timestamptz AT TIME ZONE 'UTC')::date LIMIT $2::int)`
+
 const (
 	pruneBatch = 1000
 	// pruneBudget is the time one run may spend starting batches, across all
@@ -117,7 +124,8 @@ func onPrune(sdk.CronEvent) error {
 		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour), nil},
 		step{"import rows", sqlPruneImportRows, t.Add(-importRowsTTL), nil},
 		step{"import runs", sqlPruneImportRuns, t.AddDate(0, -13, 0), nil},
-		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0), nil})
+		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0), nil},
+		step{"delivery runs", sqlPruneDeliveryRuns, t.AddDate(0, -deliveryRunMonths, 0), nil})
 	for i, st := range steps {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
 		pruneStep(st.name, st.sql, st.cutoff, now().Add(share), st.extra...)

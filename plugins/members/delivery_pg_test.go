@@ -206,3 +206,26 @@ func TestDeliveryMarkOpsPG(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// Runs go 24 months after their date, with their items; a younger run stays.
+func TestDeliveryPruneCascadesPG(t *testing.T) {
+	e := openPG(t)
+	at := time.Date(2029, 5, 10, 3, 0, 0, 0, time.UTC)
+	useClock(t, at)
+	seed(t, e, `INSERT INTO tiers (slug, name, currency, quarterly_amount, includes_delivery, pickup_allowed) VALUES ('box', 'Box', 'EUR', 9900, true, true)`)
+	seed(t, e, `INSERT INTO members (email, status, source, added_by) VALUES ('a@example.com', 'active', '/a', 'form')`)
+	seed(t, e, `INSERT INTO delivery_runs (tier, name, date, created_at) SELECT id, 'Old', '2027-05-09', now() FROM tiers`)
+	seed(t, e, `INSERT INTO delivery_runs (tier, name, date, created_at) SELECT id, 'Edge', '2027-05-10', now() FROM tiers`)
+	seed(t, e, `INSERT INTO delivery_items (run, member, method, state) SELECT r.id, m.id, 'pickup', 'to_collect' FROM delivery_runs r, members m`)
+	n, err := dbExecN(sqlPruneDeliveryRuns, timeArg(at.AddDate(0, -deliveryRunMonths, 0)), pruneBatch)
+	if err != nil || n != 1 {
+		t.Fatalf("pruned %d: %v", n, err)
+	}
+	var left struct{ Runs, Items int }
+	if err := dbJSON(`SELECT jsonb_build_object('Runs', (SELECT count(*) FROM delivery_runs), 'Items', (SELECT count(*) FROM delivery_items))`, &left); err != nil {
+		t.Fatal(err)
+	}
+	if left.Runs != 1 || left.Items != 1 {
+		t.Fatalf("left %+v", left)
+	}
+}

@@ -192,10 +192,10 @@ func TestPruneDatabaseError(t *testing.T) {
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 13 {
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 14 {
 		t.Fatalf("%d statements", n)
 	}
-	if len(h.logs) != 13 {
+	if len(h.logs) != 14 {
 		t.Fatalf("logs %v", h.logs)
 	}
 	assertNoSecrets(t, h.logs)
@@ -205,7 +205,7 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	steps := 0
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots} {
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
 		steps++
 		h.db[q] = func(a []any) (string, int64, error) {
 			*clock = clock.Add(400 * time.Millisecond)
@@ -238,7 +238,7 @@ func TestPruneDeadlineIsForTheWholeRun(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	var last time.Time
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots} {
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
 		h.db[q] = func(a []any) (string, int64, error) {
 			last = *clock
 			*clock = clock.Add(2 * time.Second)
@@ -420,5 +420,47 @@ func TestPruneLeavesListingsAlone(t *testing.T) {
 		if strings.Contains(sql, "listing") {
 			t.Errorf("the %s prune statement mentions listings", name)
 		}
+	}
+}
+
+// deliveryPrune holds the dates of the delivery runs the fake host keeps.
+var deliveryPrune []time.Time
+
+// useDeliveryPrune registers the delivery run delete, applying the UTC-day
+// cutoff and the batch size it is given, as the statement does.
+func (h *fakeHost) useDeliveryPrune() {
+	deliveryPrune = nil
+	h.db[sqlPruneDeliveryRuns] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0).UTC().Truncate(24*time.Hour), int(argInt(a, 1))
+		var n int
+		deliveryPrune = slices.DeleteFunc(deliveryPrune, func(d time.Time) bool {
+			if n < limit && d.Before(cutoff) {
+				n++
+				return true
+			}
+			return false
+		})
+		return "null", int64(n), nil
+	}
+}
+
+func TestPruneDeliveryRunsAfter24Months(t *testing.T) {
+	h, m := site(t)
+	h.usePruneModel(m)
+	day := t0.Truncate(24 * time.Hour)
+	deliveryPrune = []time.Time{day.AddDate(0, -24, -1), day.AddDate(0, -24, 0), day.AddDate(0, -23, 0), day}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(deliveryPrune) != 3 || !deliveryPrune[0].Equal(day.AddDate(0, -24, 0)) {
+		t.Fatalf("runs left %v", deliveryPrune)
+	}
+	for _, want := range []string{"DELETE FROM delivery_runs", "date < ", "LIMIT $2"} {
+		if !strings.Contains(sqlPruneDeliveryRuns, want) {
+			t.Errorf("statement lacks %q", want)
+		}
+	}
+	if strings.Contains(sqlPruneDeliveryRuns, "delivery_items") {
+		t.Error("items go by the cascade, not by a second delete")
 	}
 }

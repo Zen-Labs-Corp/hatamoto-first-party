@@ -801,6 +801,7 @@ func (m *model) chosenAfter(c *consentRow) bool {
 func (h *fakeHost) usePruneModel(m *model) {
 	h.useNewsletterPrune()
 	h.useImportPrune()
+	h.useDeliveryPrune()
 	members := func(match func(*memberRow, time.Time, time.Time) bool) dbHandler {
 		return func(a []any) (string, int64, error) {
 			cutoff, limit, orderCutoff := argTime(a, 0), int(argInt(a, 1)), argTime(a, 2)
