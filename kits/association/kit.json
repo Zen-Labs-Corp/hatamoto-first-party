@@ -1,0 +1,653 @@
+{
+  "name": "association",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Association",
+  "description": "Membership dues by card or invoice, a member directory, events with tickets and a library members sign in to read. Adds; never removes what your site already has.",
+  "plugins": [
+    {
+      "name": "members",
+      "range": "^0.1.13",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "downloads",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kazahana",
+      "range": "^1.7",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "resource",
+      "name": "Resources",
+      "schema": {
+        "type": "object",
+        "title": "Resource",
+        "description": "A guide, template, standard, recording or briefing for members.",
+        "x-schema-org-type": "DigitalDocument",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "maxLength": 300,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "description"
+          },
+          "file": {
+            "type": "string",
+            "format": "uri",
+            "x-media": true,
+            "title": "File"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Type",
+            "enum": [
+              "Guide",
+              "Template",
+              "Standard",
+              "Recording",
+              "Briefing"
+            ]
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "minimum": 1900,
+            "maximum": 2100
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "x-hm-order": [
+          "summary",
+          "file",
+          "resource_type",
+          "year"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/resources/{slug}",
+        "archive_path": "/resources",
+        "archive_title": "Resources"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "[One line on who you represent]",
+            "eyebrow": "Your association",
+            "subheadline": "<p>[Two sentences on what members get.]</p>",
+            "primaryCta": "Become a member",
+            "ctaUrl": "/subscribe",
+            "secondaryCta": "Find a member",
+            "secondaryCtaUrl": "/directory"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who the association is for, what it does and why members join. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "News",
+            "schema": "post",
+            "order": "newest",
+            "limit": 3,
+            "display": "cards",
+            "showExcerpt": true,
+            "moreLabel": "All news",
+            "moreUrl": "/news",
+            "emptyText": "No news yet."
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Join us",
+            "subheadline": "[One sentence on what membership costs and gives.]",
+            "buttonText": "See membership",
+            "buttonUrl": "/subscribe"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Membership",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Membership"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Choose a membership to join or renew.</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Sign in"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Members sign in here.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Welcome"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Account"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Your membership, invoices and directory listing.</p>"
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "directory",
+      "name": "Find a member",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Find a member"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Search the members who have chosen to be listed.</p>"
+          }
+        },
+        {
+          "type": "members_directory",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "page_doc": {
+        "v": 2,
+        "nodes": [
+          {
+            "id": "h1",
+            "t": "heading",
+            "p": {
+              "text": "Events",
+              "level": 1
+            }
+          },
+          {
+            "id": "c1",
+            "t": "container",
+            "p": {
+              "tag": "section",
+              "v1": true
+            },
+            "c": [
+              {
+                "id": "s1",
+                "t": "component",
+                "p": {
+                  "type": "content",
+                  "content": {
+                    "body": "<p>[Conferences, briefings and member meetings. Replace this text.]</p>"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "cal",
+            "t": "event-calendar_calendar",
+            "p": {
+              "view": "list"
+            },
+            "c": [
+              {
+                "id": "l1",
+                "t": "loop",
+                "p": {
+                  "from": "source",
+                  "source": "ext.event-calendar.upcoming",
+                  "limit": 12
+                },
+                "c": [
+                  {
+                    "id": "a1",
+                    "t": "container",
+                    "p": {
+                      "tag": "article"
+                    },
+                    "c": [
+                      {
+                        "id": "t1",
+                        "t": "heading",
+                        "b": {
+                          "text": "loop.item.title"
+                        }
+                      },
+                      {
+                        "id": "w1",
+                        "t": "text",
+                        "b": {
+                          "text": "loop.item.attributes.when"
+                        }
+                      },
+                      {
+                        "id": "v1",
+                        "t": "text",
+                        "b": {
+                          "text": "loop.item.attributes.venue_name"
+                        }
+                      },
+                      {
+                        "id": "d1",
+                        "t": "button",
+                        "p": {
+                          "text": "Details"
+                        },
+                        "b": {
+                          "href": "loop.item.url"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "e1",
+                    "t": "loopempty",
+                    "c": [
+                      {
+                        "id": "x1",
+                        "t": "text",
+                        "p": {
+                          "text": "No upcoming events."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "news",
+      "name": "News",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "News"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No news yet."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "About"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Who the association is, when it was founded and what it stands for. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "board",
+      "name": "Board and committees",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Board and committees"
+          }
+        },
+        {
+          "type": "team",
+          "props": {
+            "heading": "[Board]",
+            "variant": "cards",
+            "members": [
+              {
+                "name": "[Name]",
+                "title": "[Role]",
+                "bio": "[One line.]"
+              },
+              {
+                "name": "[Name]",
+                "title": "[Role]",
+                "bio": "[One line.]"
+              },
+              {
+                "name": "[Name]",
+                "title": "[Role]",
+                "bio": "[One line.]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<h2>Committees</h2><p>[List each committee, what it does and how a member can join. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "governance",
+      "name": "Governance",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Governance"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<h2>Articles</h2><p>[Link or summarise the articles of association.]</p><h2>Bylaws</h2><p>[Link the bylaws.]</p><h2>Minutes</h2><p>[Link the minutes of general meetings.]</p><h2>Annual report</h2><p>[Link the latest annual report.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "partners",
+      "name": "Partners",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Partners"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who supports the association. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "[Our partners]",
+            "variant": "static",
+            "logos": [
+              {
+                "name": "[Partner]"
+              },
+              {
+                "name": "[Partner]"
+              },
+              {
+                "name": "[Partner]"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Contact"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Postal address, phone number and email address.]</p><p>Add a contact form under Forms and place it here; form-alerts can send it to Slack, Telegram, Chat or Teams.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Privacy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice.</p><p>[Say what you keep about members, why and for how long.]</p><h2>Member directory</h2><p>[Paste the directory consent wording here: what a listing shows, who sees it and how a member removes it.]</p><h2>Payments</h2><p>Card and bank details are handled by Stripe and never stored on this site.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "membership-terms",
+      "name": "Membership terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Membership terms"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice.</p><p>[Who can join, what dues cost, when they renew and how to leave.]</p><p>Members-only resources are not a place to share prices, fees or other commercially sensitive information.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Membership",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Find a member",
+          "url": "/directory"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "Resources",
+          "url": "/resources"
+        },
+        {
+          "label": "News",
+          "url": "/news"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Sign in",
+          "url": "/signin"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Partners",
+          "url": "/partners"
+        },
+        {
+          "label": "Governance",
+          "url": "/governance"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Membership terms",
+          "url": "/membership-terms"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  },
+  "requires": [
+    "content.access",
+    "kit.page-doc",
+    "media.access"
+  ]
+}

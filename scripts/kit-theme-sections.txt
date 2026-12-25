@@ -46,6 +46,13 @@ kazahana entry_list
 # kazahana 1.6+ (courses kit): the FAQ page uses core's default-theme faq section through the lookup chain
 # (kazahana bundles core's section CSS). Props: heading, subheading, faqs ({question, answer})
 kazahana faq
+# kazahana 1.7+ (association kit): the board, partners and home pages use core's default-theme team,
+# logo_strip and cta sections through the lookup chain (kazahana-association styles them in association.css).
+# Props: team: heading, variant, members ({name, title, bio}); logo_strip: heading, variant, logos ({name});
+# cta: headline, subheadline, buttonText, buttonUrl
+kazahana team
+kazahana logo_strip
+kazahana cta
 # omotenashi 0.1 (the shared charity theme; parish and museum extend it): sections/story_hero.html and
 # sections/card_grid.html; the charity kit home also uses core's default-theme stats section through the lookup chain.
 # Props the theme must honour: story_hero: headline, line, image, image_alt, caption, button_label, button_url,
