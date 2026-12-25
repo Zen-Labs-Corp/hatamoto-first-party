@@ -452,6 +452,18 @@ What lane `members-dues` (E2) built where the code forced a shape other than the
 
 Open: § 13 gives `members-dues` a `ProgramMembership` JSON-LD block on `/subscribe` through the `render.head` filter. It is not built: core keeps one function per export and the filter is E1's. A follow-up after E1 merges can add a `dues_head.go` helper that E1's filter calls for `/subscribe`.
 
+### association-kit as built
+
+What lane `association-kit` built where the kit forced a shape other than the one named above. Appended; no section above is renamed or renumbered.
+
+| Contract name | As built | Why |
+|---|---|---|
+| event-tickets `^0.7` (§ 2) | `^0.8`, kit `sdk` `^0.36` | main and the registry are at 0.8.0; the registry lists one version per name; event-tickets 0.8 declares `^0.36` |
+| Resources page (§ 18) | no page; `/resources` is the `resource` type archive | a page at the archive path is served instead of the archive |
+| `/events` "plain page" (§ 21) | page_doc page with the event-calendar calendar widget, list view, no-JS seed loop; `requires` gains `kit.page-doc` | the brief's list island; the pinned core has the feature |
+| kit pages vs `/enrol` (§ 18) | no `/enrol` page; `scripts/check-kit.sh` omits `members:/enrol` for association | the kit has no courses |
+| theme settings | none; the README tells the owner to pick the institutional preset | the preset exists from kazahana 1.7 only; `members_links` would duplicate Sign in |
+
 ## 21. Name index
 
 Names the six lane briefs cite that no section above needs. They are listed so one search finds each of them. Line numbers are approximate and drift.
