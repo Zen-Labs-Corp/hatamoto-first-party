@@ -458,7 +458,7 @@ func ptr[T any](v T) *T { return &v }
 // The company columns come after time and before the custom fields; each cell is neutralised.
 func TestCSVCompanyColumns(t *testing.T) {
 	rows, _, err := attendeesCSV([]field{{Key: "diet", Label: "Diet"}}, []csvRow{
-		{AttendeeID: 1, Company: "Halden Studio AB", CompanyAddress: "Storgatan 1\n111 22 Halden", TaxID: "SE556000000001", Answers: map[string]string{"diet": "none"}},
+		{AttendeeID: 1, Company: "Example Co", CompanyAddress: "1 Example Street\n11122 Exampleville", TaxID: "SE556000000001", Answers: map[string]string{"diet": "none"}},
 		{AttendeeID: 2, Company: "=cmd()", CompanyAddress: "+1", TaxID: "@x"},
 	}, maxCSVBytes)
 	if err != nil {
@@ -471,7 +471,7 @@ func TestCSVCompanyColumns(t *testing.T) {
 	if got := strings.Join(recs[0][9:], ","); got != "time,company,company_address,tax_id,Diet" {
 		t.Errorf("header tail %s", got)
 	}
-	if got := recs[1][10:]; got[0] != "Halden Studio AB" || got[1] != "Storgatan 1\n111 22 Halden" || got[2] != "SE556000000001" || got[3] != "none" {
+	if got := recs[1][10:]; got[0] != "Example Co" || got[1] != "1 Example Street\n11122 Exampleville" || got[2] != "SE556000000001" || got[3] != "none" {
 		t.Errorf("row 1 %q", got)
 	}
 	if got := recs[2][10:13]; got[0] != "'=cmd()" || got[1] != "'+1" || got[2] != "'@x" {

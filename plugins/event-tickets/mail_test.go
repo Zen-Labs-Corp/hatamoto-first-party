@@ -501,17 +501,17 @@ func TestConfirmMailShowsTheManageLinkOnlyWhenSet(t *testing.T) {
 
 func TestConfirmMailPrintsTheCompanyDetails(t *testing.T) {
 	h := newMailHost(t)
-	h.order = strings.Replace(paidOrder, `"anonymised":false`, `"anonymised":false,"company":"Halden <b>Studio</b> AB","company_address":"Storgatan 1\n111 22 Halden","tax_id":"SE556000000001"`, 1)
+	h.order = strings.Replace(paidOrder, `"anonymised":false`, `"anonymised":false,"company":"Example <b>Co</b>","company_address":"1 Example Street\n11122 Exampleville","tax_id":"SE556000000001"`, 1)
 	m, ok, err := composeConfirm(7)
 	if err != nil || !ok {
 		t.Fatalf("%v %v", ok, err)
 	}
-	for _, want := range []string{"Invoice to", "Storgatan 1", "111 22 Halden", "Tax ID: SE556000000001"} {
+	for _, want := range []string{"Invoice to", "1 Example Street", "11122 Exampleville", "Tax ID: SE556000000001"} {
 		if !strings.Contains(m.HTML, want) || !strings.Contains(m.Text, want) {
 			t.Errorf("lacks %q\n%s\n%s", want, m.HTML, m.Text)
 		}
 	}
-	if !strings.Contains(m.HTML, "Halden &lt;b&gt;Studio&lt;/b&gt; AB") || !strings.Contains(m.Text, "Halden <b>Studio</b> AB") {
+	if !strings.Contains(m.HTML, "Example &lt;b&gt;Co&lt;/b&gt;") || !strings.Contains(m.Text, "Example <b>Co</b>") {
 		t.Errorf("company not escaped in HTML / plain in text: %s", m.HTML)
 	}
 	if !strings.Contains(h.orderSQL, "'company', coalesce(o.company, '')") || !strings.Contains(h.orderSQL, "'tax_id'") {
@@ -523,8 +523,8 @@ func TestConfirmMailPrintsTheCompanyDetails(t *testing.T) {
 	if m, _, _ = composeConfirm(7); strings.Contains(m.HTML, "Invoice to") || strings.Contains(m.Text, "Invoice to") {
 		t.Error("an order without a company prints the block")
 	}
-	h.order = strings.Replace(paidOrder, `"anonymised":false`, `"anonymised":false,"company":"Halden AB"`, 1)
-	if m, _, _ = composeConfirm(7); !strings.Contains(m.Text, "Halden AB") || strings.Contains(m.Text, "Tax ID") || strings.Contains(m.HTML, "Tax ID") {
+	h.order = strings.Replace(paidOrder, `"anonymised":false`, `"anonymised":false,"company":"Example Co"`, 1)
+	if m, _, _ = composeConfirm(7); !strings.Contains(m.Text, "Example Co") || strings.Contains(m.Text, "Tax ID") || strings.Contains(m.HTML, "Tax ID") {
 		t.Errorf("company only: %s", m.Text)
 	}
 }

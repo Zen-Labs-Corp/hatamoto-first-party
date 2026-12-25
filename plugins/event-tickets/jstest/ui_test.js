@@ -618,9 +618,9 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
     assert.equal(sw.bodies[0].sale_starts_at, "");
     assert.equal(sw.bodies[0].sale_ends_at, "2027-02-28T18:00");
     // the orders list names the company
-    const tr = sw.api.orderRow({ id: 1, name: "Ada", email: "ada@example.org", company: "Halden Studio AB", status: "pending", total_cents: 0, refunded_cents: 0, currency: "EUR", lines: [] });
+    const tr = sw.api.orderRow({ id: 1, name: "Ada", email: "ada@example.org", company: "Example Co", status: "pending", total_cents: 0, refunded_cents: 0, currency: "EUR", lines: [] });
     const muted = kidsOf(tr, "span")[0];
-    assert.equal(muted.textContent, "ada@example.org · Halden Studio AB");
+    assert.equal(muted.textContent, "ada@example.org · Example Co");
   }
 
   console.log("ok");

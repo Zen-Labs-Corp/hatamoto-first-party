@@ -650,7 +650,7 @@ function fillBuyer(form) {
     buttons(b, "plus")[0].click();
     await tick();
     fillBuyer(form);
-    by("company").value = "Halden Studio AB";
+    by("company").value = "Example Co";
     by("tax_id").value = " SE5560 ";
     await buttons(b, "pay")[0].click();
     let sent = JSON.parse(posts(calls).filter((c) => c.url === "/p/event-tickets/checkout")[0].opts.body);
@@ -658,11 +658,11 @@ function fillBuyer(form) {
     by("invoice").checked = true;
     by("invoice").handlers.change();
     assert.equal(b.querySelector(".invoice-details").hidden, false);
-    by("company_address").value = "Storgatan 1\n111 22 Halden";
+    by("company_address").value = "1 Example Street\n11122 Exampleville";
     await buttons(b, "pay")[0].click();
     sent = JSON.parse(posts(calls).filter((c) => c.url === "/p/event-tickets/checkout")[1].opts.body);
-    assert.equal(sent.company, "Halden Studio AB");
-    assert.equal(sent.company_address, "Storgatan 1\n111 22 Halden");
+    assert.equal(sent.company, "Example Co");
+    assert.equal(sent.company_address, "1 Example Street\n11122 Exampleville");
     assert.equal(sent.tax_id, "SE5560");
   }
   assert.equal("company" in s.buildPayload({ event: "e1", qty: { 5: 1 }, invoice: { company: "X" } }), false, "the RSVP payload never carries a company");

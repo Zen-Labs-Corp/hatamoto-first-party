@@ -839,7 +839,7 @@ func TestQuoteAndCheckoutRefuseATypeOutsideItsSaleWindow(t *testing.T) {
 	}
 }
 
-var companyFields = map[string]any{"company": "Halden Studio AB", "company_address": "Storgatan 1\n111 22 Halden", "tax_id": "SE556000000001"}
+var companyFields = map[string]any{"company": "Example Co", "company_address": "1 Example Street\n11122 Exampleville", "tax_id": "SE556000000001"}
 
 // With the switch on the company details are stored with the order ($18..$20).
 func TestCheckoutStoresCompanyDetailsWhenTheSwitchIsOn(t *testing.T) {
@@ -849,7 +849,7 @@ func TestCheckoutStoresCompanyDetailsWhenTheSwitchIsOn(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	ar := h.with("INSERT INTO orders")[0].args
-	if len(ar) != 20 || !same(ar[17], "Halden Studio AB") || !same(ar[18], "Storgatan 1\n111 22 Halden") || !same(ar[19], "SE556000000001") {
+	if len(ar) != 20 || !same(ar[17], "Example Co") || !same(ar[18], "1 Example Street\n11122 Exampleville") || !same(ar[19], "SE556000000001") {
 		t.Errorf("hold args %v", ar)
 	}
 }

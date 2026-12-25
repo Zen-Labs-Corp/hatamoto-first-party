@@ -359,7 +359,7 @@ func TestStripeCreateSessionWithCompanyDetails(t *testing.T) {
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
 	_, _, err := stripeCreateSession(stripeSettings(), payIn{
 		OrderID: 42, PayCode: "paycode", Email: "ana@example.com", Title: "Tickets", Currency: "USD", Total: 1250,
-		Company: "Halden Studio AB", Address: "Storgatan 1\n\n111 22 Halden", TaxID: "SE556000000001", Invoice: true,
+		Company: "Example Co", Address: "1 Example Street\n\n11122 Exampleville", TaxID: "SE556000000001", Invoice: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +372,7 @@ func TestStripeCreateSessionWithCompanyDetails(t *testing.T) {
 		t.Errorf("customer call %s %v", cust.url, cust.headers)
 	}
 	cf, _ := url.ParseQuery(cust.body)
-	if cf.Get("name") != "Halden Studio AB" || cf.Get("email") != "ana@example.com" || cf.Get("address[line1]") != "Storgatan 1, 111 22 Halden" || len(cf) != 3 {
+	if cf.Get("name") != "Example Co" || cf.Get("email") != "ana@example.com" || cf.Get("address[line1]") != "1 Example Street, 11122 Exampleville" || len(cf) != 3 {
 		t.Errorf("customer form %v", cf)
 	}
 	form, _ := url.ParseQuery(sess.body)

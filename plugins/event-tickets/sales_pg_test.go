@@ -118,14 +118,14 @@ func TestPGHoldCartStoresCompanyDetails(t *testing.T) {
 	d := needPG(t)
 	f := slotFixture(t, d, 8, adultType)
 	in := f.cart(0, "firm", "stripe", item{"adult", 1})
-	in.Buyer.Company, in.Buyer.CompanyAddress, in.Buyer.TaxID = "Halden Studio AB", "Storgatan 1\n111 22 Halden", "SE556000000001"
+	in.Buyer.Company, in.Buyer.CompanyAddress, in.Buyer.TaxID = "Example Co", "1 Example Street\n11122 Exampleville", "SE556000000001"
 	if res, err := holdCart(in); err != nil || res.OrderID == nil {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if res, err := holdCart(f.cart(0, "plain", "stripe", item{"adult", 1})); err != nil || res.OrderID == nil {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if got := d.sql(t, `SELECT company || '|' || replace(company_address, E'\n', '/') || '|' || tax_id FROM orders WHERE name = 'firm';`); got != "Halden Studio AB|Storgatan 1/111 22 Halden|SE556000000001" {
+	if got := d.sql(t, `SELECT company || '|' || replace(company_address, E'\n', '/') || '|' || tax_id FROM orders WHERE name = 'firm';`); got != "Example Co|1 Example Street/11122 Exampleville|SE556000000001" {
 		t.Errorf("stored %q", got)
 	}
 	if got := d.sql(t, `SELECT count(*) FROM orders WHERE name = 'plain' AND company IS NULL AND company_address IS NULL AND tax_id IS NULL;`); got != "1" {
@@ -139,7 +139,7 @@ func TestPGAnonymiseClearsCompanyDetails(t *testing.T) {
 	d.applyMigrations(t, "")
 	d.sql(t, `INSERT INTO events (entity_id, name, starts_at, ends_at) VALUES ('e1', 'Show', now() - interval '5 years', now() - interval '5 years' + interval '2 hours');
 INSERT INTO orders (event_id, name, email, company, company_address, tax_id)
-VALUES ('e1', 'Ana', 'ana@example.org', 'Halden Studio AB', 'Storgatan 1', 'SE556000000001');`)
+VALUES ('e1', 'Ana', 'ana@example.org', 'Example Co', '1 Example Street', 'SE556000000001');`)
 	d.install(t, `{}`)
 	anonymise(24, func() bool { return false })
 	if got := d.sql(t, `SELECT count(*) FROM orders WHERE anonymised_at IS NOT NULL AND name = '' AND email = '' AND company IS NULL AND company_address IS NULL AND tax_id IS NULL;`); got != "1" {
