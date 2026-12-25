@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"hatamoto.dev/sdk"
 )
@@ -268,14 +269,20 @@ func dirTierName(slug string, tiers map[string]string) string {
 	return slug
 }
 
-// initials are the first letters of the first two words of a name.
+// initials are the first letter or digit of the first two words of a name that
+// have one; punctuation such as the "&" in "Ash & Kiln" is skipped.
 func initials(name string) string {
 	var out []rune
 	for _, w := range strings.Fields(name) {
 		if len(out) == 2 {
 			break
 		}
-		out = append(out, []rune(strings.ToUpper(w))[0])
+		for _, r := range w {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				out = append(out, unicode.ToUpper(r))
+				break
+			}
+		}
 	}
 	return string(out)
 }

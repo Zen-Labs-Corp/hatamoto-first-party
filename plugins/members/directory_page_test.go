@@ -180,3 +180,14 @@ func TestDirectoryMembersSeeMembersOnly(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+func TestInitialsSkipPunctuation(t *testing.T) {
+	for in, want := range map[string]string{
+		"Ash & Kiln": "AK", "Oak Co": "OC", "Calder Woodworks Ltd": "CW", "  (the) Mill": "TM",
+		"Élan": "É", "7 Seas": "7S", "& ": "", "": "",
+	} {
+		if got := initials(in); got != want {
+			t.Errorf("initials(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
