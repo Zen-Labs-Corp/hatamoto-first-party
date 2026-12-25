@@ -459,3 +459,21 @@ func TestHoldRuleRefusalIsTheRuleStep(t *testing.T) {
 		}
 	}
 }
+
+// A guest hold never carries the phone override.
+func TestHoldGuestNeverOverrides(t *testing.T) {
+	h := flowHost(t)
+	body := holdForm(t, url.Values{"override": {"true"}})
+	res, _ := serve(body)
+	if res.Status != http.StatusSeeOther {
+		t.Fatalf("status %d", res.Status)
+	}
+	for _, c := range h.dbCalls() {
+		if c.sql == holdUnitSQL && c.args[9] != false {
+			t.Errorf("guest hold override arg = %v", c.args[9])
+		}
+	}
+	if n := len(h.statements("INSERT INTO stay_nights")); n != 1 {
+		t.Errorf("%d hold statements, want 1", n)
+	}
+}

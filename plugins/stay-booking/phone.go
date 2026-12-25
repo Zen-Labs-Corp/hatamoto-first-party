@@ -25,6 +25,36 @@ type phoneReq struct {
 	ArrivalTime string `json:"arrival_time"`
 	Note        string `json:"note"`
 	Payment     string `json:"payment"` // paid_desk or pay_at_hotel
+	// Override books against the changeover weekdays and the turnover nights.
+	Override bool `json:"override"`
+}
+
+// overridable are the refusals staff may book against, with a warning. A
+// capacity, closed, stay length or overlap refusal never is.
+var overridable = map[string]bool{"arrival_day": true, "departure_day": true, "gap": true}
+
+// ruleMessage is the staff sentence of a refusal: the guest sentence of a
+// stay rule when there is one, else the short staff reason.
+func ruleMessage(quote quoteResult, q stayQuery) string {
+	if t := ruleText(quote.Reason, quote.Rule, quote.kind, q, now().UTC().Format(dateLayout)); t != "" {
+		return t
+	}
+	return quoteReason(quote.Reason)
+}
+
+// overrideWarning is the warning of a booking made with Override: the rule
+// that the same stay breaks without it, "" when it breaks none.
+func overrideWarning(q stayQuery, in phoneReq, planID int64) (string, error) {
+	plain, err := quoteStay(q, in.RoomTypeID, planID)
+	if err != nil || plain.OK || !overridable[plain.Reason] {
+		return "", err
+	}
+	return "Booked against a stay rule. " + ruleMessage(plain, q), nil
+}
+
+// overridableReply is a refusal that staff may override: the message and the flag.
+func overridableReply(code int, msg string) sdk.HTTPResponse {
+	return jsonReply(code, map[string]any{"ok": false, "error": msg, "overridable": true})
 }
 
 // quoteReasons say why a stay cannot be sold, for the staff form.
@@ -60,9 +90,9 @@ WHERE su.room_type_id = $1 AND su.active
                   WHERE c.first_night < $3::date AND c.last_night >= $2::date
                     AND (c.unit_id = su.id OR (c.unit_id IS NULL AND (c.room_type_id IS NULL OR c.room_type_id = su.room_type_id))))`
 
-func freeUnits(rt, in, out string) ([]meUnit, error) {
+func freeUnits(rt, in, out string, ignoreTurnover bool) ([]meUnit, error) {
 	units := []meUnit{}
-	err := dbJSON(freeUnitsSQL, &units, rt, in, out, false)
+	err := dbJSON(freeUnitsSQL, &units, rt, in, out, ignoreTurnover)
 	return units, err
 }
 
@@ -135,29 +165,40 @@ func servePhoneBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	default:
 		return failReply(http.StatusBadRequest, msg)
 	}
-	quote, err := quoteStay(q, in.RoomTypeID, plan.ID)
+	quote, err := quoteStayWith(q, in.RoomTypeID, plan.ID, in.Override)
 	if err != nil {
 		return unavailable()
 	}
+	warning := ""
+	if in.Override && quote.OK {
+		if warning, err = overrideWarning(q, in, plan.ID); err != nil {
+			return unavailable()
+		}
+	}
 	if in.QuoteOnly {
-		return phoneQuote(in, q, quote)
+		return phoneQuote(in, q, quote, warning)
 	}
 	if msg := validGuest(in); msg != "" {
 		return failReply(http.StatusBadRequest, msg)
 	}
 	if !quote.OK {
+		if overridable[quote.Reason] {
+			return overridableReply(http.StatusConflict, ruleMessage(quote, q))
+		}
 		return failReply(http.StatusConflict, quoteReason(quote.Reason))
 	}
 	pay := payPlan{Mode: "full", PayNow: quote.Total}
 	if in.Payment == "pay_at_hotel" {
 		pay = planPayment(quote, plan, true)
 	}
-	h, err := holdRoom(q, in.RoomTypeID, plan.ID)
+	h, err := holdRoomWith(q, in.RoomTypeID, plan.ID, in.Override)
 	switch {
 	case err != nil:
 		return unavailable()
 	case h.Status == "invalid":
 		return failReply(http.StatusBadRequest, "check the dates and guests")
+	case h.Status != "held" && overridable[h.Reason]:
+		return overridableReply(http.StatusConflict, quoteReason(h.Reason))
 	case h.Status != "held":
 		return failReply(http.StatusConflict, "taken: "+quoteReason("sold_out"))
 	}
@@ -195,6 +236,9 @@ func servePhoneBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 	}
 	reply := map[string]any{"ok": true, "id": id, "code": code, "unit_id": h.UnitID}
+	if warning != "" {
+		reply["warning"] = warning
+	}
 	if in.UnitID > 0 && in.UnitID != h.UnitID {
 		moved, err := moveBooking(id, in.UnitID)
 		if err == nil && moved {
@@ -212,11 +256,12 @@ func servePhoneBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 // phoneQuote answers quote_only: the price and the free units, nothing written.
-func phoneQuote(in phoneReq, q stayQuery, quote quoteResult) sdk.HTTPResponse {
+// A refusal that staff may override says so; an overridden stay carries the warning.
+func phoneQuote(in phoneReq, q stayQuery, quote quoteResult, warning string) sdk.HTTPResponse {
 	units := []meUnit{}
 	if quote.OK {
 		var err error
-		if units, err = freeUnits(in.RoomTypeID, q.CheckIn, q.CheckOut); err != nil {
+		if units, err = freeUnits(in.RoomTypeID, q.CheckIn, q.CheckOut, in.Override); err != nil {
 			return unavailable()
 		}
 	}
@@ -225,9 +270,17 @@ func phoneQuote(in phoneReq, q stayQuery, quote quoteResult) sdk.HTTPResponse {
 		if quote.OK {
 			reason = "sold_out"
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "available": false, "reason": reason,
-			"message": quoteReason(reason), "available_units": []meUnit{}})
+		reply := map[string]any{"ok": true, "available": false, "reason": reason,
+			"message": quoteReason(reason), "available_units": []meUnit{}}
+		if !quote.OK && overridable[reason] {
+			reply["message"], reply["overridable"] = ruleMessage(quote, q), true
+		}
+		return jsonReply(http.StatusOK, reply)
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "available": true, "available_units": units,
-		"total_cents": quote.Total, "currency": quote.Currency, "lines": quote.Lines})
+	reply := map[string]any{"ok": true, "available": true, "available_units": units,
+		"total_cents": quote.Total, "currency": quote.Currency, "lines": quote.Lines}
+	if warning != "" {
+		reply["warning"] = warning
+	}
+	return jsonReply(http.StatusOK, reply)
 }

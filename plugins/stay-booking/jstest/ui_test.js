@@ -204,6 +204,29 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   assert.ok(ctx.els["#tab-today"].classes.has("active"), "Today stays highlighted");
   assert.ok(!ctx.els["#tab-bookings"].classes.has("active"), "Bookings is not highlighted");
 
+  // phone booking: "Book anyway" appears only for an overridable refusal; ticking it asks again with override
+  const phoneReplies = (overridable) => (m, p, body) => {
+    if (p === "/admin/bookings" && m === "POST" && body.quote_only) {
+      if (!body.override) return reply(200, { ok: true, available: false, reason: overridable ? "arrival_day" : "sold_out", message: "This home takes arrivals on Friday.", overridable, available_units: [] });
+      return reply(200, { ok: true, available: true, available_units: [{ id: 1, label: "104" }], total_cents: 30000, currency: "EUR", warning: "Booked against a stay rule. This home takes arrivals on Friday." });
+    }
+    return quiet(m, p);
+  };
+  const phoneCheckbox = () => find(ctx.els["#panel-phone"], (n) => n.tag === "input" && n.type === "checkbox");
+  for (const overridable of [false, true]) {
+    ctx = await load({ respond: phoneReplies(overridable) });
+    await find(ctx.els["#panel-today"], (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0].handlers.click();
+    await find(ctx.els["#panel-phone"], (n) => n.tag === "button" && n.textContent === "Check availability")[0].handlers.click();
+    assert.equal(phoneCheckbox().length, overridable ? 1 : 0, `override box for overridable=${overridable}`);
+    assert.ok(!ctx.routes.some((r) => r.body && r.body.override), "the first check does not override");
+  }
+  const box = phoneCheckbox()[0];
+  box.checked = true;
+  await box.handlers.change();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(ctx.routes[ctx.routes.length - 1].body.override, true);
+  assert.match(textOf(ctx.els["#panel-phone"]), /Booked against a stay rule/);
+
   // Today: an imported arrival shows the channel and "at OTA", no guest
   const T = { ...TODAY, arriving: 1, arrivals: [{ id: 0, code: "", guest: "", room: "201 Balcony", arrival_time: "", check_in: "2027-03-12", check_out: "2027-03-14", nights: 2, source: "ical", status: "confirmed", currency: "", balance_cents: 0, channel: "Booking.com" }],
     clashes: [{ text: "201 Balcony: Booking.com 14-16 Mar overlaps Ito (direct)" }] };

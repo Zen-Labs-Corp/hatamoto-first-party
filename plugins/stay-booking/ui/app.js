@@ -32,7 +32,7 @@ const STRINGS = {
   cancelled: "Booking cancelled.", refunded: "Booking cancelled and refunded.",
   printCard: "Print registration card",
   checkinHint: "opens the card on the Check-in tab",
-  checkAvail: "Check availability", createBooking: "Create booking", cancel: "Cancel", block: "Block",
+  bookAnyway: "Book anyway (breaks the changeover or turnover rule)", checkAvail: "Check availability", createBooking: "Create booking", cancel: "Cancel", block: "Block",
   availableRooms: "Available", totalIncl: "Total", unit: "Room",
   payDesk: "Paid at the desk", payHotel: "Pay at hotel", noRoomsFree: "Not available",
   created: "Booking created.", blocked: "Dates blocked.", unblocked: "Block removed.",
@@ -602,20 +602,28 @@ function openPhone(pre) {
   const guest = el("div", { hidden: true });
   const stay = () => ({
     check_in: f.in.value, check_out: f.out.value, adults: Number(f.adults.value), children: Number(f.children.value),
-    room_type_id: f.room.value, rate_plan_id: Number(f.plan.value),
+    room_type_id: f.room.value, rate_plan_id: Number(f.plan.value), ...(override ? { override: true } : {}),
   });
   let unit = null;
+  let override = false; // book against the changeover and turnover rules
   const check = async () => {
     guest.hidden = true;
     const data = await run(() => api("POST", "/admin/bookings", { ...stay(), quote_only: true }));
     if (!data) return;
     if (!data.available) {
-      result.replaceChildren(p(`${STRINGS.noRoomsFree}: ${data.message}`, "notice error"));
+      const kids = [p(`${STRINGS.noRoomsFree}: ${data.message}`, "notice error")];
+      if (data.overridable) {
+        const box = el("input", { type: "checkbox", checked: override });
+        box.addEventListener("change", () => { override = box.checked; check(); });
+        kids.push(el("label", {}, box, STRINGS.bookAnyway));
+      }
+      result.replaceChildren(...kids);
       return;
     }
     unit = select(data.available_units.map((u) => [String(u.id), u.label]), String(pre.unitID || data.available_units[0].id));
     result.replaceChildren(el("div", { className: "row" }, el("span", { textContent: `${STRINGS.availableRooms}: ${data.available_units.map((u) => u.label).join(", ")}` }),
       el("span", { textContent: `${STRINGS.totalIncl} ${money(data.total_cents, data.currency)}` }), labelled(STRINGS.unit, unit)));
+    if (data.warning) result.append(p(data.warning, "notice error"));
     guest.hidden = false;
   };
   const create = async () => {
@@ -626,7 +634,7 @@ function openPhone(pre) {
     const data = await run(() => api("POST", "/admin/bookings", body));
     if (!data) return;
     if (data.moved === false) say(data.message || STRINGS.created);
-    else say(STRINGS.created);
+    else say(data.warning ? `${STRINGS.created} ${data.warning}` : STRINGS.created);
     openDetail(data.id);
   };
   guest.append(
@@ -634,7 +642,7 @@ function openPhone(pre) {
     el("div", { className: "row" }, labelled("Payment", f.pay), button(STRINGS.cancel, () => showTab(state.prev)), button(STRINGS.createBooking, create, { className: "primary" })));
   panel.replaceChildren(el("h2", { textContent: STRINGS.newPhone }),
     el("div", { className: "row" }, labelled("Check-in", f.in), labelled("Check-out", f.out), labelled("Adults", f.adults), labelled("Children", f.children)),
-    el("div", { className: "row" }, labelled("Room type", f.room), labelled("Rate plan", f.plan), button(STRINGS.checkAvail, check)),
+    el("div", { className: "row" }, labelled("Room type", f.room), labelled("Rate plan", f.plan), button(STRINGS.checkAvail, () => { override = false; return check(); })),
     result, guest);
 }
 

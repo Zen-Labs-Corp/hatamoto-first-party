@@ -149,7 +149,7 @@ func TestHomeOfferAgreesWithHold(t *testing.T) {
 	if err != nil || len(offers) != 1 || offers[0].Reason != "gap" || offers[0].Rule == nil || offers[0].Rule.GapBefore != "2027-03-08" || offers[0].Rule.GapAfter != "" {
 		t.Fatalf("offer: %+v %v", offers, err)
 	}
-	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut); err != nil || len(units) != 0 {
+	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut, false); err != nil || len(units) != 0 {
 		t.Errorf("phone list: %v %v", units, err)
 	}
 	if res, err := hold(stayReq(rt, plan, q.CheckIn, q.CheckOut)); err != nil || res.Reason != "gap" {
@@ -171,7 +171,7 @@ func TestHomeOfferAgreesWithHold(t *testing.T) {
 	if err != nil || !offers[0].Available {
 		t.Fatalf("free offer: %+v %v", offers, err)
 	}
-	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut); err != nil || len(units) != 1 {
+	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut, false); err != nil || len(units) != 1 {
 		t.Errorf("free phone list: %v %v", units, err)
 	}
 }
