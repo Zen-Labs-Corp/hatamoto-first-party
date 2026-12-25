@@ -378,6 +378,9 @@ func confirmDoc(b *bookingView, s flowSettings, f roomFact) mailDoc {
 				{"Manage or cancel your booking", origin + pathManage + "?" + manage.Encode()},
 				{"Add to your calendar", origin + routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, b.Secret))},
 			}
+			if guideReady(f) {
+				doc.Links = append(doc.Links, [2]string{"Your stay and house guide", stayURL(origin, signCode(key, kindBooking, b.Secret))})
+			}
 		}
 	}
 	return doc

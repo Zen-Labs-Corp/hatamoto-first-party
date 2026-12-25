@@ -19,5 +19,6 @@
 {{with $c.times}}<p>{{.}}</p>{{end}}
 {{with $c.deadline_text}}<p>{{.}}</p>{{end}}
 <p><a href="{{$c.ics_href}}">Add to your calendar</a></p>
-<p><a href="{{$c.manage_href}}">Manage or cancel your booking</a></p>
+{{with $c.stay_href}}<p><a href="{{.}}">Your stay and house guide</a></p>
+{{end}}<p><a href="{{$c.manage_href}}">Manage or cancel your booking</a></p>
 </section>{{end}}{{end}}
