@@ -23,7 +23,7 @@ Amended 2026-12-25 (agenda-decisions): status mapping, outbox refs, notify_email
 |---|---|---|---|
 | `name` | `agenda` | new-agenda-scaffold | manifest `name` |
 | `description` | Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions. | new-agenda-scaffold | at most 200 characters, exactly this text |
-| `version` | `0.1.0` | agenda-release | the plugin's own semver |
+| `version` | `0.1.2` | agenda-release | the plugin's own semver |
 | `sdk` | `^0.36` | new-agenda-scaffold | decision D2: `mail.send` accepts `private` from SDK 0.36; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod` (`v0.36.0`) |
 | `plugin_agenda` | DB schema | new-agenda-scaffold | one schema per plugin |
 
@@ -54,7 +54,9 @@ never for sections), `http.fetch`, `forms.read`, `entities.write.own`, `kv`,
 | `day` | page query key | agenda-schedule | filter links `?day=` on the grid |
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
-| `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `busy`, `invalid`, `expired`, `error`, `confirmed`, `declined`, `answered` |
+| `f` | page query key | agenda-cfp | with `cfp=invalid`: the invalid form fields, names from a fixed list joined with `,`, never visitor text |
+| `If-None-Match` | request header (`request_headers`, not a permission) | agenda-schedule | read by `agenda.ics` for the 304; declaring it makes the host ask the owner to confirm the update |
+| `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `full`, `busy`, `invalid`, `expired`, `error`, `confirmed`, `declined`, `answered` |
 | `mine` | cookie | agenda-mine | Withdrawn by D5a: not declared. Session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
 | `filter_builder_data` | hook `builder.data` | agenda-schedule | serves the builder source `ext.agenda.sessions` |
@@ -108,7 +110,7 @@ Public routes are served at `/p/agenda/<path>`.
 | `POST /cfp/edit` | public route | agenda-cfp | edit with a `token` |
 | `POST /cfp/withdraw` | public route | agenda-cfp | withdraw with a `token` |
 | `POST /cfp/answer` | public route | agenda-decisions | confirm or decline |
-| `GET /agenda.ics` | public route, served at `/p/agenda/agenda.ics` | agenda-schedule | whole agenda |
+| `GET /agenda.ics` | public route, served at `/p/agenda/agenda.ics` | agenda-schedule | whole agenda; sends an `ETag` and answers 304 to a matching `If-None-Match` |
 | `GET /session/{file}` | public route, served at `/p/agenda/session/<slug>.ics` | agenda-schedule | one session, file `<slug>.ics` |
 | `GET /mine.ics` | public route, query `ids` | agenda-mine | ids joined with `,`, dashed or not, at most 60, 400 beyond; `Cache-Control: no-store`; nothing stored or logged (D5a) |
 | `POST /mine` | public route; form fields `id`, `action` (`add` or `remove`), `back` (same-site path) | agenda-mine | Withdrawn by D5a: not declared. |

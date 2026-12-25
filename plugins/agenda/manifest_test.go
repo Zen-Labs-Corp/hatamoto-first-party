@@ -90,8 +90,8 @@ func TestManifestShape(t *testing.T) {
 	if want := []string{"day", "track", "token", "cfp", "f"}; !reflect.DeepEqual(m.PageQuery, want) {
 		t.Errorf("page_query = %v, want %v", m.PageQuery, want)
 	}
-	if m.Version != "0.1.1" {
-		t.Errorf("version = %q, want 0.1.1", m.Version)
+	if m.Version != "0.1.2" {
+		t.Errorf("version = %q, want 0.1.2", m.Version)
 	}
 	if m.RenderPage != nil {
 		t.Error("page sections are not part of this release")

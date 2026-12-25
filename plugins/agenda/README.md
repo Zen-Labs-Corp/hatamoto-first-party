@@ -2,7 +2,7 @@
 
 Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.
 
-Version 0.1.1 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Visitors star sessions in their browser and open their own agenda with clashes marked, and download it as a calendar file.
+Version 0.1.2 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript; a notice shows when the agenda cannot be loaded), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Visitors star sessions in their browser and open their own agenda with clashes marked, and download it as a calendar file.
 
 The content types are named by settings (`session_type` and `speaker_type`). All times are local to the `time_zone` setting.
 
@@ -55,6 +55,8 @@ The funcs behind them are `plugin_agenda_session_when`, `plugin_agenda_session_s
 
 `/p/agenda/agenda.ics` holds the whole agenda and `/p/agenda/session/<slug>.ics` one session. Times are in UTC and each event has a stable UID, `<id>@agenda.hatamoto`. The files may be cached for 5 minutes; sites with this plugin may serve them uncached, so calendar apps may download them again.
 
+`agenda.ics` carries an ETag and answers "not modified" to a calendar app that already has the current file. For that the plugin asks to receive the `If-None-Match` request header. It is not a permission, but updating to 0.1.2 asks the owner to confirm the update, and the owner then grants the plugin's permissions again.
+
 ## Search engines
 
 Each session page gets an Event with its performers (name and link only), dates, and room. When the `main_event` setting names a page, the session has that page as `superEvent` and that page lists the sessions as `subEvent`.
@@ -67,8 +69,9 @@ Add two pages: `/call-for-proposals` holding the sections `cfp_status` and `cfp_
 - One speaker per proposal. `cfp_per_email` is how many proposals one email may have; a withdrawn proposal does not count.
 - Each proposal gets a receipt mail with a private edit link. The link works until the call closes and never after. Moving the close later does not extend links already mailed; the next edit mail carries a new one. A speaker can change the proposal or withdraw it on that page.
 - If a mail has no link, set Settings > Site address.
-- Spam guard: a hidden field, a signed form token (valid from 3 seconds to 24 hours, single use), the host's limit of 10 requests a second per address, and at most 5 receipt or edit mails per email per hour.
+- Spam guard: a hidden field, a signed form token (valid from 3 seconds to 24 hours, single use), the host's limit of 10 requests a second per address, at most 5 receipt or edit mails per email per hour, and at most 30 new proposals per hour for the whole site (the form then asks to try again in an hour). When mails queue up, decision, answer, reminder and edit mails go before receipts.
 - The fields are single-line: plugin sections cannot hold multi-line boxes, so line breaks in an abstract or bio are lost. Links go in one field, up to 5, separated by spaces.
+- When a post is refused, the form names the fields to fix, marks them for screen readers and shows the message above the form. With JavaScript, what was typed is kept in this browser tab only (session storage) until the proposal is sent, and focus moves to the first field to fix. The consent box is never refilled.
 
 ## Review
 
