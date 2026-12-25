@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+Needs Hatamoto v1.5.10 or later: the `listings` version the registry serves needs it. The kit
+applies again with `appointments` 0.2.0: its range is now `>=0.2.0 <1.0.0`, and `reviews`,
+`form-alerts`, `crm-sync` and `share-buttons` accept any later 0.x version, as `listings` and
+`hinata` already did. The README now says exactly where lead mail goes after applying: the kit
+cannot set the Notification email or `owner_email`; the setup wizard fills an empty Notification
+email with your address, Settings > Kits and `hatamoto kit apply` do not. No page, form or menu
+changes.
+
 ## 0.1.1
 
 Needs Hatamoto v1.5.8 or later. Every page now starts with a title (`h1`), and all 19 pages carry
