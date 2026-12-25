@@ -156,3 +156,35 @@ func TestAccessCheckMediaMalformed(t *testing.T) {
 		})
 	}
 }
+
+func TestGateSectionFile(t *testing.T) {
+	const signIn = `href="/signin?from=%2fmedia%2f2026%2f12%2fchecklist.pdf"`
+	for name, c := range map[string]struct {
+		content  map[string]any
+		wantJoin bool
+	}{
+		"members": {map[string]any{"media_id": testMediaID, "level": "members"}, true},
+		"paid":    {map[string]any{"media_id": testMediaID, "level": "paid"}, false},
+		"tiers":   {map[string]any{"media_id": testMediaID, "level": "tiers", "tiers": []string{"pro"}}, false},
+	} {
+		out := renderData(t, "members_gate", map[string]any{
+			"Content": c.content,
+			"Page":    map[string]any{"Path": "/media/2026/12/checklist.pdf"},
+		})
+		if !strings.Contains(out, "This file is for members.") {
+			t.Errorf("%s: no file title in %s", name, out)
+		}
+		if n := strings.Count(out, signIn); n != 1 {
+			t.Errorf("%s: %d sign-in links, want 1, in %s", name, n, out)
+		}
+		if strings.Contains(out, "Join free") != c.wantJoin || strings.Contains(out, "See plans") == c.wantJoin {
+			t.Errorf("%s: wrong secondary link in %s", name, out)
+		}
+		for _, bad := range []string{"This post is", "This lesson", "pro", "Already a member"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s: unexpected %q in %s", name, bad, out)
+			}
+		}
+		noScript(t, out)
+	}
+}
