@@ -147,6 +147,39 @@ func TestDirectoryStatesPg(t *testing.T) {
 	}
 }
 
+// TestDirectoryHideSurvivesWithdrawPg: with approval off, a listing the office
+// hid stays hidden after remove and add, and cannot be unhidden without consent.
+func TestDirectoryHideSurvivesWithdrawPg(t *testing.T) {
+	e := openPG(t)
+	useClock(t, clock0)
+	seed(t, e, `INSERT INTO members (email, status, source, added_by, plan_status, tier_slug) VALUES ('h@example.com', 'active', '', 'form', 'active', 'gold')`)
+	id := count(t, e, `SELECT id FROM members WHERE email = 'h@example.com'`)
+	off := false
+	s := settings{DirectoryEnabled: true, DirectoryApproval: &off}
+	if err := saveListing(id, "Hid", nil, true, s); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE listings SET state = 'hidden'`)
+	if err := withdrawListing(id); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM listing_values`); n != 0 {
+		t.Errorf("withdraw left %d values", n)
+	}
+	if err := dbExec(sqlListingUnhide, id); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM listings WHERE state = 'hidden'`); n != 1 {
+		t.Error("the office could unhide a listing nobody consents to")
+	}
+	if err := saveListing(id, "Hid", nil, true, s); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM listings WHERE state = 'hidden'`); n != 1 {
+		t.Errorf("a hidden listing went live by remove and add")
+	}
+}
+
 // TestDirectoryLeakPg: members-only values never reach an anonymous, free or
 // lapsed viewer, on the real statements; a current member sees them.
 func TestDirectoryLeakPg(t *testing.T) {

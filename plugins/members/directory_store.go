@@ -84,9 +84,10 @@ const sqlConsentLatest = `SELECT coalesce((SELECT jsonb_build_object('version', 
 	`WHERE member_id = $1::bigint AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1), '{}'::jsonb)`
 
 // sqlListingWithdraw stamps the open consents (kept as proof) and deletes the
-// values and the listing, in one statement. Arguments: 1 member, 2 now.
+// values and the listing, in one statement. A listing the office hid stays as
+// a hidden row, so that listing again cannot make it live. Arguments: 1 member, 2 now.
 const sqlListingWithdraw = `WITH c AS (UPDATE listing_consents SET withdrawn_at = $2::timestamptz WHERE member_id = $1::bigint AND withdrawn_at IS NULL), ` +
-	`v AS (DELETE FROM listing_values WHERE member_id = $1::bigint) DELETE FROM listings WHERE member_id = $1::bigint`
+	`v AS (DELETE FROM listing_values WHERE member_id = $1::bigint) DELETE FROM listings WHERE member_id = $1::bigint AND state <> 'hidden'`
 
 // sqlListingApprove lists a listing: sets its slug (kept when it has one), the
 // approval time and, once, the year of joining. Arguments: 1 member, 2 slug, 3 now.
@@ -302,7 +303,7 @@ func approveListing(memberID int64, name string, at time.Time) error {
 }
 
 // withdrawListing unlists a member: the consent is stamped and kept, the
-// listing and its values are deleted.
+// listing and its values are deleted (an office-hidden listing keeps its row).
 func withdrawListing(memberID int64) error {
 	return dbExec(sqlListingWithdraw, memberID, timeArg(now()))
 }

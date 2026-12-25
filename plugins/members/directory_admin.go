@@ -38,7 +38,8 @@ const sqlAdminListing = `SELECT coalesce((SELECT jsonb_build_object('name', l.na
 const (
 	sqlListingDecline = `UPDATE listings SET state = 'declined' WHERE member_id = $1::bigint AND state = 'pending'`
 	sqlListingHide    = `UPDATE listings SET state = 'hidden' WHERE member_id = $1::bigint AND state = 'listed'`
-	sqlListingUnhide  = `UPDATE listings SET state = 'listed' WHERE member_id = $1::bigint AND state = 'hidden'`
+	sqlListingUnhide  = `UPDATE listings SET state = 'listed' WHERE member_id = $1::bigint AND state = 'hidden' ` +
+		`AND EXISTS (SELECT 1 FROM listing_consents c WHERE c.member_id = listings.member_id AND c.withdrawn_at IS NULL)`
 	sqlListingSeen    = `UPDATE listings SET changed_at = NULL WHERE member_id = $1::bigint AND state = 'listed'`
 	sqlListingSince   = `UPDATE listings SET member_since_year = $2::int WHERE member_id = $1::bigint`
 	sqlListingSlug    = `UPDATE listings SET slug = $2::text WHERE member_id = $1::bigint`
