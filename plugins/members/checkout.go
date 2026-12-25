@@ -26,6 +26,17 @@ func (t tier) priceFor(interval string) (id string, ok bool) {
 	return "", false
 }
 
+// sells reports whether the owner priced the tier at the interval, whether or
+// not Stripe has caught up.
+func (t tier) sells(interval string) bool {
+	for _, side := range t.sides() {
+		if side.interval == interval {
+			return side.want != nil
+		}
+	}
+	return false
+}
+
 // ownInterval is the first period the tier sells (3 months, month, year), or
 // "" when it sells none: what a tier without the asked period charges instead.
 func (t tier) ownInterval() string {
@@ -88,9 +99,11 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable("That plan is not available.")
 	}
 	priceID, ok := t.priceFor(interval)
-	// A tier without the asked period sells its own, but only where 3-month
-	// billing is in play, so older tiers answer exactly as before.
-	if !ok && (interval == intervalQuarter || t.Quarterly != nil) {
+	// A tier that does not sell the asked period at all charges its own, but
+	// only where 3-month billing is in play, so older tiers answer exactly as
+	// before. A period it sells that is not synced or is out of date stays "not
+	// available": the buyer never pays for a period they did not pick.
+	if !ok && !t.sells(interval) && (interval == intervalQuarter || t.Quarterly != nil) {
 		if own := t.ownInterval(); own != "" {
 			interval = own
 			priceID, ok = t.priceFor(own)

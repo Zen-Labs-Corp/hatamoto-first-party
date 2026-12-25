@@ -340,6 +340,22 @@ func TestCheckoutQuarterFallback(t *testing.T) {
 			t.Fatalf("form %v", f)
 		}
 	})
+	t.Run("a period the tier sells but has not synced is not swapped", func(t *testing.T) {
+		for name, stale := range map[string]func(*tier){
+			"stale amount": func(q *tier) { q.MonthlyPriceAmount = i64(300) },
+			"no price id":  func(q *tier) { q.MonthlyPriceID = "" },
+		} {
+			r := newCheckoutRig(t)
+			q := quarterTier("box")
+			q.Monthly, q.MonthlyPriceID, q.MonthlyPriceAmount = i64(400), "price_bm", i64(400)
+			stale(&q)
+			r.addTier(q)
+			res := post("/checkout", checkoutForm(url.Values{"tier": {"box"}, "interval": {"month"}}), nil)
+			if res.Status != 422 || len(r.created()) != 0 {
+				t.Errorf("%s: status %d, %d session calls", name, res.Status, len(r.created()))
+			}
+		}
+	})
 	t.Run("tiers without a 3-month price keep the old answers", func(t *testing.T) {
 		r := newCheckoutRig(t)
 		post("/checkout", checkoutForm(url.Values{"interval": {"year"}}), nil)
