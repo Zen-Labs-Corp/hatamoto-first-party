@@ -117,7 +117,7 @@ func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
 		tabs := []string{"members", "emails"}
 		if allow(r.User, ownerOnly) {
-			tabs = []string{"dashboard", "members", "emails", "tiers", "import"}
+			tabs = []string{"dashboard", "members", "emails", "tiers", "renewals", "import"}
 		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs})
 	})
@@ -151,6 +151,9 @@ type adminMember struct {
 }
 
 func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if first(r.Query["view"]) == "renewals" {
+		return ownerRoute(r, serveRenewals)
+	}
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
 		q := oneLine(first(r.Query["q"]))
 		if utf8.RuneCountInString(q) > maxSearch {

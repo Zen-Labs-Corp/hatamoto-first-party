@@ -91,6 +91,9 @@ func (m csvMember) record(at time.Time, graceDays int) []string {
 // page by id; a file past csvMaxBytes is refused with 413 because a cut file
 // would look complete.
 func serveMembersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if first(r.Query["view"]) == "renewals" {
+		return ownerRoute(r, serveRenewalsCSV)
+	}
 	return adminRoute(r, func(sdk.HTTPRequest) sdk.HTTPResponse {
 		var buf bytes.Buffer
 		w := csv.NewWriter(&buf)
