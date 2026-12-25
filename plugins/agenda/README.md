@@ -2,7 +2,7 @@
 
 Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.
 
-Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Later 0.1 versions add personal agendas.
+Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Visitors star sessions in their browser and open their own agenda with clashes marked, and download it as a calendar file.
 
 The content types are named by settings (`session_type` and `speaker_type`). All times are local to the `time_zone` setting.
 
@@ -31,6 +31,16 @@ Add a page at `/agenda` that holds the `agenda_grid` section.
 - Breaks span all rooms and long sessions span several rows.
 - Rooms missing from the settings come last.
 - Under 720 px wide the grid becomes a list.
+
+## My agenda
+
+Add a page at `/my-agenda` that holds the `agenda_grid` section.
+
+- Visitors star sessions with the star button on the agenda and on session pages. Stars are kept in the visitor's browser only: no account, no cookie, nothing is sent to the site.
+- `/my-agenda` shows only the starred sessions, by day, and marks sessions that overlap in time with "Clashes with a starred talk at HH:MM". Back-to-back sessions are not a clash.
+- Put an element with the attribute `data-agenda-count` in the theme header; the script fills it with the number of stars.
+- `/p/agenda/mine.ics?ids=a,b` is a calendar file of the listed sessions: at most 60 ids, separated by commas, more than that is refused. It is not cached, and the plugin stores and logs nothing about it.
+- Without JavaScript the star buttons stay hidden and `/my-agenda` says that stars need JavaScript.
 
 ## Theme blocks
 
@@ -97,8 +107,9 @@ About 15 talks fit in one click; press the step again for the rest after publish
 - `settings`: reads the settings (type slugs, rooms, time zone, the call dates, review criteria and the mail sender).
 - `mail.send`: sends the receipt and edit mails for proposals (later: decisions and reminders), always as private mail.
 - `builder.data`: gives theme bands a list of sessions.
+- `site.scripts`: the small browser script that keeps stars in the visitor's browser, fills the star count and the personal agenda. Without the grant the stars stay hidden.
 
-Nothing else: no `builder.island`, no `http.fetch`, no `forms.read`, no `entities.write.own`, no `kv` and no `site.scripts`.
+Nothing else: no `builder.island`, no `http.fetch`, no `forms.read`, no `entities.write.own`, and no `kv`.
 
 ## Data kept
 

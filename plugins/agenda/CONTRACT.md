@@ -9,6 +9,8 @@ series. Content type slugs are settings values. The Phase/owner column names the
 each item: `contract`, `new-agenda-scaffold`, `agenda-schedule`, `agenda-mine`, `agenda-cfp`,
 `agenda-decisions`, `agenda-release`.
 
+Amended 2026-12-25 (agenda-mine): stars in the browser with site.scripts (D5a); cookie mine and POST /mine withdrawn; see § 2, § 3, § 4, § 13, § 16.
+
 Amended 2026-12-25 (agenda-cfp): scoring, team comments and "Show speaker" moved from agenda-decisions to agenda-cfp; see § 7, § 10, § 12.
 
 Amended 2026-12-25 (agenda-decisions): status mapping, outbox refs, notify_email, linking after publish, speaker erasure moved to a later part; see § 7, § 8, § 9, § 10, § 11, § 12.
@@ -34,9 +36,10 @@ Amended 2026-12-25 (agenda-decisions): status mapping, outbox refs, notify_email
 | `settings` | permission | new-agenda-scaffold | section 12 |
 | `mail.send` | permission | agenda-cfp | receipts, decisions, reminders; every mail is sent with `private: true` |
 | `builder.data` | permission | agenda-schedule | builder source, section 6 |
+| `site.scripts` | permission | agenda-mine | `assets/plugin.js` (stars, count, my agenda); decision D5a |
 
 Not requested: `builder.island` (decision D5: core serves `island.js` only for builder widgets,
-never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write.own`, `kv`,
+never for sections), `http.fetch`, `forms.read`, `entities.write.own`, `kv`,
 `client.key`.
 
 ## 3. Manifest
@@ -52,7 +55,7 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
 | `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `busy`, `invalid`, `expired`, `error`, `confirmed`, `declined`, `answered` |
-| `mine` | cookie | agenda-mine | session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
+| `mine` | cookie | agenda-mine | Withdrawn by D5a: not declared. Session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
 | `filter_builder_data` | hook `builder.data` | agenda-schedule | serves the builder source `ext.agenda.sessions` |
 | `filter_jsonld_enrich` | hook `jsonld.enrich` | agenda-schedule | adds `performer`, `startDate`, `endDate`, `location` to a session node (section 14) |
@@ -66,12 +69,14 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `agenda_grid` | section; content field `mode`: `all` or `mine` | agenda-schedule | the agenda and the personal agenda; filters are server links `?day=` `?track=`; each session has a star form posting to `POST /mine` |
+| `agenda_grid` | section; content field `mode`: `all` or `mine` | agenda-schedule | the agenda and the personal agenda; filters are server links `?day=` `?track=`; each session has a star button for the island (D5a); mode `mine` on `/my-agenda` |
 | `cfp_status` | section | agenda-cfp | open, soon or closed text with the dates |
 | `cfp_form` | section | agenda-cfp | new proposal; on `/cfp-edit` with `token` the edit form |
 | `cfp_answer` | section | agenda-decisions | confirm or decline an accepted talk; `/cfp-confirm?token=` |
 | `partials/session_meta` | partial, file `partials/session_meta.html`; call `{{template "plugin/agenda/session_meta" (dict "entry" .EntityID)}}`, argument `entry`: session entry id | agenda-schedule | a partial runs no plugin code: it prints what the funcs return (plugin templates may call only the plugin's own funcs, `t` and the builtins, not core funcs such as `fromJSON` or `dict`) |
 | `partials/speaker_sessions` | partial, file `partials/speaker_sessions.html`; call `{{template "plugin/agenda/speaker_sessions" (dict "entry" .EntityID)}}`, argument `entry`: speaker entry id | agenda-schedule | same; qualified because `speaker_sessions` is also a func |
+| `data-agenda-count` | attribute on an element of the theme header | agenda-mine | the island sets its text to the number of stars, empty when none (D5a) |
+| `data-agenda-star` | attribute on a star button | agenda-mine | the session entry id, lower case without dashes (D5a) |
 
 ## 5. Funcs
 
@@ -105,8 +110,8 @@ Public routes are served at `/p/agenda/<path>`.
 | `POST /cfp/answer` | public route | agenda-decisions | confirm or decline |
 | `GET /agenda.ics` | public route, served at `/p/agenda/agenda.ics` | agenda-schedule | whole agenda |
 | `GET /session/{file}` | public route, served at `/p/agenda/session/<slug>.ics` | agenda-schedule | one session, file `<slug>.ics` |
-| `GET /mine.ics` | public route, query `ids`, same format as cookie `mine` (ids joined with `.`), at most 50 ids | agenda-mine | nothing stored |
-| `POST /mine` | public route; form fields `id`, `action` (`add` or `remove`), `back` (same-site path) | agenda-mine | sets cookie `mine`; answers 303 to `back`; decision D5 |
+| `GET /mine.ics` | public route, query `ids` | agenda-mine | ids joined with `,`, dashed or not, at most 60, 400 beyond; `Cache-Control: no-store`; nothing stored or logged (D5a) |
+| `POST /mine` | public route; form fields `id`, `action` (`add` or `remove`), `back` (same-site path) | agenda-mine | Withdrawn by D5a: not declared. |
 | `GET /admin/overview` | admin route, owner and editor | agenda-cfp | |
 | `GET /admin/clashes` | admin route, owner and editor | agenda-schedule | same room or speaker at the same time |
 | `GET /admin/proposals` | admin route, owner and editor | agenda-cfp | |
@@ -330,7 +335,8 @@ All mails are sent with `private: true`; no personal data in subjects.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `D2` | `sdk` `^0.36` | contract | `mail.send` `private` keeps speaker mails out of the site's email log (SDK 0.36); it also covers changeset `status` (0.28.1); same as listings |
-| `D5` | no JavaScript: cookie `mine`, route `POST /mine`, no `builder.island` | contract | core serves `island.js` only for builder widgets; day and track filters are server links; the personal agenda is the cookie (at most 50 ids joined with `.`, within the 2 KiB limit); the proposal form is a plain HTML POST with the form token rendered by `render.page` |
+| `D5` | no JavaScript: cookie `mine`, route `POST /mine`, no `builder.island` | contract | core serves `island.js` only for builder widgets; day and track filters are server links; the personal agenda is the cookie (at most 50 ids joined with `.`, within the 2 KiB limit); the proposal form is a plain HTML POST with the form token rendered by `render.page`; personal agenda part superseded by D5a |
+| `D5a` | stars in `localStorage` via `site.scripts` + `assets/plugin.js`; no cookie, no `POST /mine`; still no `builder.island` | agenda-mine | a section plugin loads a script only through `site.scripts`; ids are public session ids, the server stores and logs nothing; `mine.ics` takes up to 60 ids joined with `,` |
 | `D6` | JSON-LD root `Event` with `performer`, dates and location added by `jsonld.enrich` | contract | the session schema carries `x-schema-org-site-org: ["organizer"]` and annotates only `abstract` |
 
 Decisions D0, D1 and D3 are in `plugins/event-tickets/CONTRACT-sales.md`. Decision D4: the three
