@@ -133,7 +133,7 @@ async function load() {
 
 // Decisions and the two steps are the owner's; the server refuses anyone else.
 const RUN = "create_session_pages";
-let decisionArmed = "", drafts = null;
+let decisionArmed = "", decisionConfirmed = "", drafts = null;
 
 async function loadDrafts() {
   try {
@@ -312,6 +312,7 @@ async function openProposal(id) {
   cur = d;
   revealArmed = false;
   decisionArmed = "";
+  decisionConfirmed = "";
   renderDecision(d);
   $("#p-detail").hidden = false;
   $("#d-title").textContent = d.title;
@@ -375,17 +376,20 @@ async function decide(outcome) {
   }
   let r;
   try {
-    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: true });
+    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: decisionConfirmed === outcome || !!(cur.decision && cur.decision.mail_sent) });
   } catch (err) {
     decisionArmed = "";
+    decisionConfirmed = "";
     show("#dec-msg", err.message);
     return;
   }
   if (r.needs_confirm) {
-    show("#dec-msg", "Something changed. Press again to send the decision.");
+    decisionConfirmed = outcome;
+    show("#dec-msg", `The speaker already has a mail. Press ${LABELS[outcome]} again to send the new decision.`);
     return;
   }
   decisionArmed = "";
+  decisionConfirmed = "";
   await openProposal(cur.id);
   if (r.no_origin) show("#dec-msg", "Set Site address in Settings so the speaker's mail can carry a link.");
   await loadProposals();

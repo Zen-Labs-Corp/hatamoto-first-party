@@ -30,6 +30,7 @@ const document = {
 };
 
 const calls = [];
+let needsConfirm = false;
 const detail = {
   id: 'p1', title: 'T', criteria: ['Relevance', 'Clarity'], role: 'owner', status: 'submitted',
   decision: {}, means: [], comments: [], speaker: {},
@@ -39,6 +40,9 @@ const hatamoto = {
   download() {},
   route(method, p, body) {
     calls.push({ method, p, body });
+    if (p === '/admin/decision' && needsConfirm && !body.confirm) {
+      return Promise.resolve({ status: 200, body: JSON.stringify({ needs_confirm: true }) });
+    }
     let b = { ok: true, days: [], sessions: [], clashes: [], rooms: [] };
     if (p.startsWith('/admin/proposal/')) b = detail;
     else if (p === '/admin/proposals') b = { proposals: [{ id: 'p1' }] };
@@ -82,7 +86,7 @@ function check(ok, msg) {
   check(els['#dec-msg'].textContent.includes('again'), 'first press shows no confirm line');
   await click('#dec-declined');
   check(decisions().length === 1, 'second press did not send exactly one decision');
-  check(decisions()[0] && decisions()[0].body.outcome === 'declined' && decisions()[0].body.confirm === true, 'decision body');
+  check(decisions()[0] && decisions()[0].body.outcome === 'declined' && decisions()[0].body.confirm === false, 'decision body');
 
   // Opening a proposal disarms the button.
   await openProposal('p1');
@@ -91,6 +95,19 @@ function check(ok, msg) {
   calls.length = 0;
   await click('#dec-declined');
   check(decisions().length === 0, 'arming survived opening a proposal');
+
+  // The server is the authority: needs_confirm keeps the button armed and the
+  // press after that sends confirm.
+  needsConfirm = true;
+  await openProposal('p1');
+  calls.length = 0;
+  await click('#dec-declined');
+  await click('#dec-declined');
+  check(decisions().length === 1 && decisions()[0].body.confirm === false, 'second press must not force confirm');
+  check(els['#dec-msg'].textContent.includes('already has a mail'), 'needs_confirm shows the already-mailed line');
+  await click('#dec-declined');
+  check(decisions().length === 2 && decisions()[1].body.confirm === true, 'press after needs_confirm sends confirm');
+  needsConfirm = false;
 
   if (failed) process.exit(1);
   console.log('ok');
