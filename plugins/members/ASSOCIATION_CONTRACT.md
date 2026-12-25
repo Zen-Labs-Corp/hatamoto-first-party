@@ -240,11 +240,28 @@ Rule: the second lane to merge rebases; neither edits the other's block. No lane
 
 ## 9. Sections and props
 
-Filled below.
+Existing sections kept: `members_signin`, `members_welcome`, `members_signup`, `members_account`, `members_pricing`, `members_gate` and the course sections.
+
+| Section | Owner | `content` props |
+|---|---|---|
+| `members_directory` | `members-directory` | `title`, `intro`, `query`, `filters[] {key,label,options[],selected}` (key is `f1`, `f2` or `type`), `letters[]`, `results[] {slug,name,initials,line,since,tier}`, `count`, `page`, `pages`, `mode` (`public` or `members`) |
+| `members_profile` | `members-directory` | `name`, `tier`, `since`, `current`, `fields[] {label,value,kind}`, `members_only_hidden`, `signin_url`, `not_listed` |
+| `members_pricing` | `members-dues` | existing props plus `annual_only`, `show_free`, per-tier `invoice`, and the block `invoice_form` |
+| `members_account` | `members-directory`, `members-dues` | existing props plus `listing {state, edit_url}` (E1) and `renews {date, by}` (E2) |
+| `members_gate` | `members-gated-media` | core gives `{media_id, level, tiers?}` for files; `kind: file` is not provided, so the section shows the neutral copy "This file is for members" whenever `media_id` is set |
+
+Markup rules for the two new sections: every value is escaped; a `url` field renders only for `https` or `http` and carries `rel="nofollow ugc"`; `email` and `phone` fields never render for an anonymous visitor.
 
 ## 10. Admin tabs
 
-Filled below.
+Existing tabs: editors see `members`, `emails`; the owner sees `dashboard`, `members`, `emails`, `tiers`, `import`. The panel `tab-courses` also exists in `ui/index.html`.
+
+| Tab | Owner | Who | Contents |
+|---|---|---|---|
+| `directory` | `members-directory` | editors and owner | Waiting, Listed, Hidden; a Fields sub-tab for the owner only |
+| `renewals` | `members-dues` | owner only | due in 30, 60 and 90 days, in grace, lapsed, dues this year by tier; editors see no amounts |
+
+The Tiers form gains the checkbox "Members may pay by invoice" (`tiers.invoice_allowed`, E2).
 
 ## 11. Stripe invoices
 
@@ -252,7 +269,13 @@ Filled below.
 
 ## 12. Mails
 
-Filled below.
+| Mail | Owner | Notes |
+|---|---|---|
+| `invoice_sent` | `members-dues` | links to Stripe's hosted invoice |
+| `renewal_reminder` | `members-dues` | once per `period_end` (`renewal_reminders`) |
+| `listing_approved` | `members-directory` | |
+| `office_listing_waiting` | `members-directory` | daily digest to the owner, off by default |
+| `listing_hidden_on_lapse` | `members-directory` | none: no mail is sent, the listing hides silently |
 
 ## 13. Hooks, sitemap, JSON-LD
 
