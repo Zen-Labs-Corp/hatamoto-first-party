@@ -71,6 +71,26 @@ func TestFormFor(t *testing.T) {
 	}
 }
 
+func TestDefaultEnquiryForm(t *testing.T) {
+	newFakeHost(t).settings = "{}"
+	s, err := loadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.RequestForms) != 3 {
+		t.Fatalf("default forms = %d, want 3", len(s.RequestForms))
+	}
+	f, ok := s.formFor("enquiry")
+	if !ok || f.Map.Date != "date" || f.Map.Units != "units" || f.Map.Resource != "resource" || f.Map.Budget != "budget" {
+		t.Fatalf("enquiry = %+v %v", f, ok)
+	}
+	for _, id := range []string{"date", "units", "resource", "budget"} {
+		if !f.Map.mapped()[id] {
+			t.Errorf("%s is not in mapped()", id)
+		}
+	}
+}
+
 func TestLoadSettingsCustomAndMalformed(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{"request_forms":[{"form":"x","map":{"email":"mail","photos":["p"]}}],"notify_email":"a@b.c"}`

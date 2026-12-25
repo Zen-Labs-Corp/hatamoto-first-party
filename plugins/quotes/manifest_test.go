@@ -290,14 +290,14 @@ func TestManifestSettings(t *testing.T) {
 		}
 	}
 	forms, ok := p["request_forms"].Default.([]any)
-	if !ok || len(forms) != 2 {
+	if !ok || len(forms) != 3 {
 		t.Fatalf("request_forms default = %v", p["request_forms"].Default)
 	}
 	var slugs []string
 	for _, f := range forms {
 		slugs = append(slugs, f.(map[string]any)["form"].(string))
 	}
-	if !reflect.DeepEqual(slugs, []string{"quote-request", "callback"}) {
+	if !reflect.DeepEqual(slugs, []string{"quote-request", "callback", "enquiry"}) {
 		t.Errorf("default forms = %v", slugs)
 	}
 }

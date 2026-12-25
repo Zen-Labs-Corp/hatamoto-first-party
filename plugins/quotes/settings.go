@@ -22,6 +22,10 @@ type fieldMap struct {
 	Message  string   `json:"message"`
 	Urgency  string   `json:"urgency"`
 	Consent  string   `json:"consent"`
+	Date     string   `json:"date"`
+	Units    string   `json:"units"`
+	Resource string   `json:"resource"`
+	Budget   string   `json:"budget"`
 	Photos   []string `json:"photos"`
 }
 
@@ -125,6 +129,10 @@ var defaultRequestForms = []requestForm{
 		Photos: []string{"photo_1", "photo_2", "photo_3"},
 	}},
 	{Form: "callback", Map: fieldMap{Name: "name", Phone: "phone", Postcode: "postcode", Consent: "consent"}},
+	{Form: "enquiry", Map: fieldMap{
+		Name: "name", Email: "email", Phone: "phone", Message: "message", Consent: "consent",
+		Date: "date", Units: "units", Resource: "resource", Budget: "budget",
+	}},
 }
 
 // loadSettings reads the settings. request_forms that is missing, null or not
@@ -290,7 +298,7 @@ func (s settings) formFor(slug string) (requestForm, bool) {
 // mapped is the set of every field id a role uses, photos included.
 func (m fieldMap) mapped() map[string]bool {
 	set := map[string]bool{}
-	for _, id := range append([]string{m.Name, m.Email, m.Phone, m.Postcode, m.Service, m.Message, m.Urgency, m.Consent}, m.Photos...) {
+	for _, id := range append([]string{m.Name, m.Email, m.Phone, m.Postcode, m.Service, m.Message, m.Urgency, m.Consent, m.Date, m.Units, m.Resource, m.Budget}, m.Photos...) {
 		if id != "" {
 			set[id] = true
 		}

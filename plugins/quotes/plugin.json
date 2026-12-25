@@ -367,6 +367,26 @@
                   "maxLength": 64,
                   "title": "Consent"
                 },
+                "date": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Date"
+                },
+                "units": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Units"
+                },
+                "resource": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Space or resource"
+                },
+                "budget": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Budget"
+                },
                 "photos": {
                   "type": "array",
                   "items": {
@@ -407,6 +427,20 @@
               "phone": "phone",
               "postcode": "postcode",
               "consent": "consent"
+            }
+          },
+          {
+            "form": "enquiry",
+            "map": {
+              "name": "name",
+              "email": "email",
+              "phone": "phone",
+              "message": "message",
+              "consent": "consent",
+              "date": "date",
+              "units": "units",
+              "resource": "resource",
+              "budget": "budget"
             }
           }
         ]
