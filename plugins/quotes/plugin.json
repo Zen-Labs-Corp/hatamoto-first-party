@@ -172,6 +172,22 @@
       "method": "POST",
       "path": "/coverage",
       "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/prices",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/prices",
+      "roles": [
+        "owner",
+        "editor"
+      ]
     }
   ],
   "cron": [

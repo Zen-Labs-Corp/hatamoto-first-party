@@ -43,6 +43,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveQuoteSend(r), nil
 	case get && r.Pattern == "/admin/quotes/{id}/print":
 		return servePrint(r), nil
+	case (get || post) && r.Pattern == "/admin/prices":
+		return servePrices(r), nil
 	case get && r.Pattern == "/admin/customers":
 		return serveCustomers(r), nil
 	case get && r.Pattern == "/admin/exports/customers.csv":

@@ -351,6 +351,12 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `hold_on_send` | `true` | |
 | `tour_page` | empty | addition; a same-site path printed as `tourBookingPage`; empty prints nothing |
 
+### Routes
+
+| Name | Value | Notes |
+|---|---|---|
+| prices | `GET\|POST /admin/prices` | roles `owner`, `editor`; `GET ?year=` lists the seasons, day groups, resources, prices and special dates of a year; `GET ?resource=&date=` answers the price of one day and its quote line; `POST` replaces one year (seasons, prices, special dates); 404 while `resource_type` is empty |
+
 ## Appendix: service-area schema
 
 ```json

@@ -159,3 +159,14 @@ func resourcesStale(at time.Time) bool {
 	}
 	return at.Sub(*got.At) > resourcesMaxAge
 }
+
+// ensureResources reads the cache and refreshes it first when it is empty or
+// stale, for admin screens that must name the current resources.
+func ensureResources(s settings) ([]resource, error) {
+	if resourcesStale(now()) {
+		if err := refreshResources(s); err != nil {
+			logf("warn", "resources refresh failed")
+		}
+	}
+	return loadResources()
+}
