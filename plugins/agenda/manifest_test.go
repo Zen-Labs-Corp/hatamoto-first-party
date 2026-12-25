@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -38,7 +39,7 @@ func TestManifestSDKValidate(t *testing.T) {
 
 func TestManifestPermissions(t *testing.T) {
 	m, _ := loadManifest(t)
-	want := []string{"builder.data", "db", "entities.read", "mail.send", "settings"}
+	want := []string{"builder.data", "db", "entities.read", "mail.send", "settings", "site.scripts"}
 	got := make([]string, 0, len(m.Permissions))
 	for _, p := range m.Permissions {
 		got = append(got, string(p))
@@ -57,8 +58,16 @@ func TestManifestShape(t *testing.T) {
 	if len(m.Runs) != 1 || len(m.Runs[0].Inputs) != 16 {
 		t.Errorf("want one run with 16 inputs, got %+v", m.Runs)
 	}
-	if len(m.Routes) != 18 {
-		t.Errorf("routes = %d, want 18", len(m.Routes))
+	if len(m.Routes) != 17 {
+		t.Errorf("routes = %d, want 17", len(m.Routes))
+	}
+	if strings.Contains(string(raw), "\"cookies\"") {
+		t.Error("manifest declares cookies; stars live in the browser only")
+	}
+	for _, p := range m.Permissions {
+		if p == "builder.island" {
+			t.Error("builder.island must not be requested")
+		}
 	}
 	if m.SDK != "^0.36" {
 		t.Errorf("sdk = %q, want ^0.36", m.SDK)

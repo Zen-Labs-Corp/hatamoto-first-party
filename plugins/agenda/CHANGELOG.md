@@ -8,7 +8,7 @@ First version: the index, the admin overview, the call for proposals, review and
 - The Agenda admin page (owners and editors) shows the sessions by day and room, with a button per day, breaks across all rooms and rooms missing from the settings flagged.
 - Lists clashes: two sessions in one room at once, or a speaker in two places at once. Back-to-back sessions are fine.
 - Says how many sessions have no day or time yet, and warns while the time zone is still UTC.
-- Creates the tables for the call for proposals, review and decisions. Later 0.1 versions add personal agendas.
+- Creates the tables for the call for proposals, review and decisions.
 - The public agenda on `/agenda`: by day, room and track, a list on phones, no JavaScript needed.
 - Calendar files for the whole agenda and for each session, at `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`.
 - Session and speaker page blocks, and the `sessions` source for theme bands.
@@ -22,3 +22,7 @@ First version: the index, the admin overview, the call for proposals, review and
 - A single-use answer link on `/cfp-confirm`: an accepted speaker confirms or withdraws.
 - Reminders at 7 and 2 days left, and an optional notice to `notify_email` when a speaker answers.
 - The `create_session_pages` run: step 1 stages speaker pages, step 2 stages session drafts linked to them, packed by the Agenda tab.
+- Star buttons on the agenda and on session pages; stars stay in the visitor's browser, with no account and no cookie; the calendar link sends the starred session ids to the site.
+- The star count for the theme header, through an element with `data-agenda-count`.
+- `/my-agenda`: only the starred sessions, with clashes marked.
+- `/p/agenda/mine.ics?ids=...`: a calendar file of the starred sessions, up to 60 ids, not cached.

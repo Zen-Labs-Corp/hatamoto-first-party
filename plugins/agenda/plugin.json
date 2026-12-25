@@ -8,7 +8,8 @@
     "db",
     "settings",
     "mail.send",
-    "builder.data"
+    "builder.data",
+    "site.scripts"
   ],
   "funcs": [
     "session_when",
@@ -282,9 +283,6 @@
     "token",
     "cfp"
   ],
-  "cookies": [
-    "mine"
-  ],
   "builder_sources": [
     {
       "name": "sessions",
@@ -343,11 +341,6 @@
     {
       "method": "GET",
       "path": "/mine.ics",
-      "public": true
-    },
-    {
-      "method": "POST",
-      "path": "/mine",
       "public": true
     },
     {

@@ -291,7 +291,7 @@ func placeRows(visible []publicRow, rooms []gridRoom, s settings) ([]map[string]
 			case sl.used:
 			default:
 				cells = append(cells, map[string]any{"kind": "empty", "title": "", "url": "", "meta": "", "speakers": "",
-					"colspan": "1", "rowspan": "1", "colour": "", "ics": ""})
+					"colspan": "1", "rowspan": "1", "colour": "", "ics": "", "id": ""})
 			}
 		}
 		grid = append(grid, map[string]any{"time": hhmm(t), "cells": cells})
@@ -326,21 +326,21 @@ func sessionICS(r publicRow) string {
 }
 
 func gridCell(r publicRow, s settings, colspan, rowspan int) map[string]any {
-	kind, colour, meta, speakers, ics := "break", "", "", "", ""
+	kind, colour, meta, speakers, ics, id := "break", "", "", "", "", ""
 	if r.Kind != "break" {
-		kind = "session"
+		kind, id = "session", starID(r.EntryID)
 		_, colour, _ = s.trackIndex(r.Track)
 		meta, speakers, ics = rowMeta(r), speakerNames(r), sessionICS(r)
 	}
 	return map[string]any{"kind": kind, "title": r.Title, "url": r.URL, "meta": meta, "speakers": speakers,
-		"colspan": strconv.Itoa(colspan), "rowspan": strconv.Itoa(rowspan), "colour": colour, "ics": ics}
+		"colspan": strconv.Itoa(colspan), "rowspan": strconv.Itoa(rowspan), "colour": colour, "ics": ics, "id": id}
 }
 
 func listItem(r publicRow, continues string) map[string]any {
-	kind := "session"
+	kind, id := "session", starID(r.EntryID)
 	if r.Kind == "break" {
-		kind = "break"
+		kind, id = "break", ""
 	}
 	return map[string]any{"time": hhmm(r.StartMin), "room": r.Room, "title": r.Title, "url": r.URL,
-		"speakers": speakerNames(r), "meta": rowMeta(r), "kind": kind, "continues": continues}
+		"speakers": speakerNames(r), "meta": rowMeta(r), "kind": kind, "continues": continues, "id": id}
 }

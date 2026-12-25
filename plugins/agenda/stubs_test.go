@@ -20,7 +20,6 @@ func fire(t *testing.T, export string, payload any) []byte {
 
 func TestDeclaredRoutesAnswer404(t *testing.T) {
 	for _, r := range []sdk.HTTPRequest{
-		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
 		{Method: "POST", Path: "/mine", Pattern: "/mine"},
 		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
 	} {

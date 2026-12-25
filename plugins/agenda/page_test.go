@@ -14,6 +14,7 @@ type pageHost struct {
 	calls []string
 	args  []any
 	err   error
+	rows  []publicRow // replaces the default two sessions when set
 }
 
 func (h *pageHost) install() {
@@ -27,10 +28,14 @@ func (h *pageHost) install() {
 			if h.err != nil {
 				return h.err
 			}
-			rows, _ := json.Marshal([]publicRow{
-				{EntryID: "a", Slug: "a", Title: "Opening", Day: "2026-06-03", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Web"},
-				{EntryID: "b", Slug: "b", Title: "Later", Day: "2026-06-04", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Data"},
-			})
+			list := h.rows
+			if list == nil {
+				list = []publicRow{
+					{EntryID: "a", Slug: "a", Title: "Opening", Day: "2026-06-03", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Web"},
+					{EntryID: "b", Slug: "b", Title: "Later", Day: "2026-06-04", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Data"},
+				}
+			}
+			rows, _ := json.Marshal(list)
 			return json.Unmarshal([]byte(`{"rows":[[`+string(rows)+`]]}`), out)
 		}
 		return errors.New("unexpected " + fn)
@@ -78,13 +83,59 @@ func TestPageFilterOneQuery(t *testing.T) {
 	}
 }
 
-func TestPageFilterMyAgendaUntouched(t *testing.T) {
-	h := &pageHost{}
+func mineRows() []publicRow {
+	return []publicRow{
+		{EntryID: idA, Slug: "a", Title: "Opening", Day: "2026-06-03", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Web", Locale: "en"},
+		{EntryID: idB, Slug: "b", Title: "Later", Day: "2026-06-04", StartMin: 600, EndMin: 660, Room: "Main", Kind: "session", Track: "Data", Locale: "fr"},
+		{EntryID: idC, Title: "Lunch", Day: "2026-06-03", StartMin: 700, EndMin: 760, Kind: "break"},
+	}
+}
+
+func TestPageFilterMyAgendaMine(t *testing.T) {
+	h := &pageHost{rows: mineRows()}
+	h.install()
+	out, err := pageFilter(gridPage("/my-agenda", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := out.Blocks[0].Content
+	if c == nil || c["mine"] != true || c["complete"] != "true" {
+		t.Fatalf("content = %+v", c)
+	}
+	if days := c["days"].([]map[string]any); len(days) != 2 {
+		t.Errorf("want both days and locales, no break: %+v", days)
+	}
+	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 2 {
+		t.Errorf("calls = %v", h.calls)
+	}
+	if out.Blocks[1].Content != nil {
+		t.Errorf("other block filled: %+v", out.Blocks[1])
+	}
+	h2 := &pageHost{rows: mineRows()}
+	h2.install()
+	out2, _ := pageFilter(gridPage("/my-agenda", map[string]string{"day": "2026-06-04", "track": "x"}))
+	if !reflect.DeepEqual(c, out2.Blocks[0].Content) {
+		t.Errorf("query changed the mine content: %+v", out2.Blocks[0].Content)
+	}
+}
+
+func TestPageFilterModeMineField(t *testing.T) {
+	h := &pageHost{rows: mineRows()}
+	h.install()
+	in := sdk.PageContext{Path: "/elsewhere", Blocks: []sdk.Block{{ID: "g", Type: "agenda_grid", Fields: map[string]any{"mode": "mine"}}}}
+	out, _ := pageFilter(in)
+	if c := out.Blocks[0].Content; c == nil || c["mine"] != true {
+		t.Errorf("content = %+v", c)
+	}
+}
+
+func TestPageFilterMyAgendaHostError(t *testing.T) {
+	h := &pageHost{err: errors.New("down")}
 	h.install()
 	in := gridPage("/my-agenda", nil)
 	out, _ := pageFilter(in)
-	if !reflect.DeepEqual(in, out) || len(h.calls) != 0 {
-		t.Errorf("my-agenda changed or called the host: %v", h.calls)
+	if !reflect.DeepEqual(in, out) {
+		t.Errorf("page changed on a host error: %+v", out)
 	}
 }
 

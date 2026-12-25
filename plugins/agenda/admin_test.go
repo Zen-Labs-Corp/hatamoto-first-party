@@ -202,7 +202,6 @@ func TestOtherRoutesAnswer404(t *testing.T) {
 	(&adminHost{settings: `{}`, sessions: `[]`}).install(t)
 	for _, r := range []sdk.HTTPRequest{
 		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
-		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
 		{Method: "POST", Path: "/admin/overview", Pattern: "/admin/overview", User: editor},
 	} {
 		if res := call(t, r); res.Status != http.StatusNotFound || res.Body != "not found" {

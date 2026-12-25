@@ -47,6 +47,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveReveal(r), nil
 	case "GET /agenda.ics":
 		return serveAgendaICS(), nil
+	case "GET /mine.ics":
+		return serveMineICS(r.Query), nil
 	case "GET /session/{file}":
 		return serveSessionICS(r.PathValues["file"]), nil
 	case "POST /cfp":
