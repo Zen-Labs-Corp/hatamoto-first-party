@@ -11,12 +11,21 @@ const (
 	freshFeedsMax = 6               // most feeds read before one hold
 )
 
-// staleFeedsSQL lists the feeds of a room type that are not fresh ($1 room type
-// id, $2 most feeds): never read, or last read more than freshStale ago.
-// Oldest first.
-const staleFeedsSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]'::jsonb) FROM (
-  SELECT id, room_type_id, url FROM stay_ical_feeds WHERE room_type_id = $1
-    AND (last_ok_at IS NULL OR last_ok_at < now() - interval '5 minutes') ORDER BY last_ok_at NULLS FIRST, id LIMIT $2::int) t`
+// staleFeedsSQL lists the feeds of a room type that are not fresh ($1 room
+// type id, $2 most feeds): never read, or last read more than freshStale ago,
+// oldest first. It also claims each of them: the stay_meta key 'fr:<feed id>'
+// is upserted with now() only when its last claim is over freshStale old, and
+// only feeds whose claim succeeded are returned. So a feed is read at most once
+// per freshStale whatever the outcome, and parallel holds do not both read it.
+// Claims of deleted feeds are pruned.
+const staleFeedsSQL = `WITH gone AS (DELETE FROM stay_meta m WHERE m.key LIKE 'fr:%' AND NOT EXISTS (
+    SELECT 1 FROM stay_ical_feeds f WHERE 'fr:' || f.id = m.key) RETURNING 1),
+c AS (SELECT id, room_type_id, url, last_ok_at FROM stay_ical_feeds WHERE room_type_id = $1
+    AND (last_ok_at IS NULL OR last_ok_at < now() - interval '5 minutes') ORDER BY last_ok_at NULLS FIRST, id LIMIT $2::int),
+claim AS (INSERT INTO stay_meta (key, value) SELECT 'fr:' || id, now()::text FROM c
+  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE stay_meta.value::timestamptz < now() - interval '5 minutes' RETURNING key)
+SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'room_type_id', c.room_type_id, 'url', c.url) ORDER BY c.last_ok_at NULLS FIRST, c.id), '[]'::jsonb)
+FROM c WHERE 'fr:' || c.id IN (SELECT key FROM claim)`
 
 // freshRead re-reads the stale feeds of one whole-home room type before a hold.
 // Each feed gets at most freshPerFeed and all of them freshBudget; a feed that

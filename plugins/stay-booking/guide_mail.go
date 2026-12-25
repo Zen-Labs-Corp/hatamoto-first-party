@@ -16,11 +16,10 @@ const stayInfoIDsSQL = `SELECT COALESCE(jsonb_agg(room_type_id ORDER BY room_typ
 // guide-ready home that arrives inside the window and has had no check-in
 // email. The once-marker is the stay_meta key 'gm:<booking id>', inserted in
 // the same statement (markers of stays that ended over 30 days ago are pruned).
-// When the check-in email is on ($5), the same statement claims
-// prearrival_sent_at, so the check-in step does not send a second email.
+// The same statement always claims prearrival_sent_at, so the check-in step
+// never sends a second email, even when check-in is switched on later.
 // $1 is the hotel-local today (date), $2 today plus guide_days_before (date),
-// $3 a JSON array of the guide-ready room type ids, $4 now (RFC 3339),
-// $5 whether the check-in email is on (a preset is chosen and days before > 0).
+// $3 a JSON array of the guide-ready room type ids, $4 now (RFC 3339).
 const queueGuideSQL = `WITH gone AS (DELETE FROM stay_meta m WHERE m.key LIKE 'gm:%' AND NOT EXISTS (
     SELECT 1 FROM stay_bookings b WHERE 'gm:' || b.id = m.key AND b.check_out >= $1::date - 30) RETURNING 1),
 due AS (SELECT b.id FROM stay_bookings b LEFT JOIN stay_checkin c ON c.booking_id = b.id
@@ -30,7 +29,7 @@ due AS (SELECT b.id FROM stay_bookings b LEFT JOIN stay_checkin c ON c.booking_i
     AND NOT EXISTS (SELECT 1 FROM stay_meta m WHERE m.key = 'gm:' || b.id)
   ORDER BY b.check_in, b.id LIMIT 50),
 mark AS (INSERT INTO stay_meta (key, value) SELECT 'gm:' || id, $4::text FROM due ON CONFLICT (key) DO NOTHING RETURNING substr(key, 4)::bigint AS id),
-ck AS (INSERT INTO stay_checkin (booking_id, prearrival_sent_at) SELECT id, $4::timestamptz FROM mark WHERE $5::bool
+ck AS (INSERT INTO stay_checkin (booking_id, prearrival_sent_at) SELECT id, $4::timestamptz FROM mark
   ON CONFLICT (booking_id) DO UPDATE SET prearrival_sent_at = EXCLUDED.prearrival_sent_at WHERE stay_checkin.prearrival_sent_at IS NULL RETURNING 1)
 INSERT INTO stay_mail_queue (kind, ref_id, payload) SELECT 'guide_ready', id, '' FROM mark`
 
@@ -76,9 +75,7 @@ func queueGuideMail() error {
 		return err
 	}
 	until := d.AddDate(0, 0, int(s.Base.GuideDaysBefore)).Format(dateLayout)
-	cs, ok := loadCheckinSettings()
-	checkinOn := ok && cs.Preset != "off" && cs.DaysBefore > 0
-	return dbExec(queueGuideSQL, today, until, string(list), now().UTC().Format(time.RFC3339), checkinOn)
+	return dbExec(queueGuideSQL, today, until, string(list), now().UTC().Format(time.RFC3339))
 }
 
 // guideReadyDoc is the pre-arrival email of a whole home: the greeting, the

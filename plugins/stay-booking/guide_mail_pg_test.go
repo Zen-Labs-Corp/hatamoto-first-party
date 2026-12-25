@@ -133,7 +133,8 @@ func TestGuideMailPGCheckinFirst(t *testing.T) {
 	}
 }
 
-// With check-in off the guide email is the only one and no check-in row is made.
+// With check-in off the guide email claims the check-in email too, so
+// switching check-in on later never sends a second pre-arrival email.
 func TestGuideMailPGCheckinOff(t *testing.T) {
 	g := pgGuideHost(t)
 	g.seedHome(t)
@@ -144,8 +145,16 @@ VALUES (2, 'GM-0002', '00000000000000000000000000000002', 'paycode-gm-0002', 'ca
 	if err := queueGuideMail(); err != nil {
 		t.Fatal(err)
 	}
-	if g.queued(t, "guide_ready") != 1 || count(t, g.pgEnvT, `SELECT count(*) FROM stay_checkin`) != 0 {
-		t.Errorf("guides %d, check-in rows %d", g.queued(t, "guide_ready"), count(t, g.pgEnvT, `SELECT count(*) FROM stay_checkin`))
+	if n := count(t, g.pgEnvT, `SELECT count(*) FROM stay_checkin WHERE booking_id = 1 AND prearrival_sent_at IS NOT NULL`); g.queued(t, "guide_ready") != 1 || n != 1 {
+		t.Errorf("guides %d, claimed check-in rows %d", g.queued(t, "guide_ready"), n)
+	}
+	// The owner switches check-in on before arrival: no invite for this booking.
+	g.settings = `{"hold_minutes":30,"checkin_preset":"basic","checkin_days_before":10}`
+	if err := queuePrearrival(); err != nil {
+		t.Fatal(err)
+	}
+	if n := g.queued(t, "checkin_invite"); n != 0 {
+		t.Errorf("%d check-in invites after the guide email", n)
 	}
 	// The marker of a stay that ended long ago is pruned.
 	seed(t, g.pgEnvT, `INSERT INTO stay_meta (key, value) VALUES ('gm:99', 'x')`)

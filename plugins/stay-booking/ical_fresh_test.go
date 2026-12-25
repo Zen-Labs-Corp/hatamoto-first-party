@@ -153,3 +153,30 @@ func TestFreshReadFailurePG(t *testing.T) {
 		t.Errorf("%d mails queued by a fresh read", n)
 	}
 }
+
+// TestFreshReadBackOffPG: a feed that keeps failing is read once per 5 minutes,
+// not on every hold; two holds in a row fetch it once.
+func TestFreshReadBackOffPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.status = 500
+	seed(t, p.e, `UPDATE stay_ical_feeds SET last_ok_at = now() - interval '6 minutes'`)
+	var fetches int
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnHTTPFetch {
+			fetches++
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	freshRead(p.rt, time.UTC, "2027-01-01")
+	freshRead(p.rt, time.UTC, "2027-01-01")
+	if fetches != 1 {
+		t.Fatalf("%d fetches for two holds on a failing feed, want 1", fetches)
+	}
+	seed(t, p.e, `UPDATE stay_meta SET value = (now() - interval '6 minutes')::text WHERE key LIKE 'fr:%'`)
+	freshRead(p.rt, time.UTC, "2027-01-01")
+	if fetches != 2 {
+		t.Fatalf("%d fetches after the back-off, want 2", fetches)
+	}
+}

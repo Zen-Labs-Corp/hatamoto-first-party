@@ -484,7 +484,7 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   assert.equal(inputs.length, 2);
   assert.equal(inputs[0].placeholder, "•••• 19 (sealed, write-only)");
   assert.equal(inputs[1].placeholder, "Leave empty to keep");
-  for (const i of inputs) { assert.equal(i.value, ""); assert.equal(i.autocomplete, "off"); }
+  for (const i of inputs) { assert.equal(i.value, ""); assert.equal(i.autocomplete, "new-password"); }
   assert.ok(!JSON.stringify(siPanel, (k, v) => (k === "handlers" || k === "classList" ? undefined : v)).includes("4819"));
   // saving posts the secret only when typed, then clears the field
   const siSave = () => find(ctx.els["#panel-stayinfo"], (n) => n.tag === "button" && n.textContent === "Save")[0];

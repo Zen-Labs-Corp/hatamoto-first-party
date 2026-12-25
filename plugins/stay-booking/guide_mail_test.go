@@ -149,17 +149,8 @@ func TestQueueGuideMailArguments(t *testing.T) {
 		t.Fatalf("calls = %+v", h.dbCalls())
 	}
 	a := q[0].args
-	if a[0] != "2027-01-01" || a[1] != "2027-01-08" || a[2] != `["r1","r2"]` || a[4] != true {
+	if a[0] != "2027-01-01" || a[1] != "2027-01-08" || a[2] != `["r1","r2"]` || len(a) != 4 {
 		t.Errorf("args = %v", a)
-	}
-
-	h.settings = keysSettings // check-in off: no claim
-	h.calls = nil
-	if err := queueGuideMail(); err != nil {
-		t.Fatal(err)
-	}
-	if a := h.statements("INSERT INTO stay_meta")[0].args; a[4] != false {
-		t.Errorf("check-in flag with the preset off: %v", a[4])
 	}
 
 	// No home is ready: no write.

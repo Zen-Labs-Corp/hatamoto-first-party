@@ -975,7 +975,7 @@ async function openStayInfo(id) {
   const pick = select(homes.map((h) => [h.id, h.name]), home.id);
   pick.addEventListener("change", () => openStayInfo(pick.value));
   const text = (value, max) => el("input", { type: "text", className: "wide", maxLength: max, value });
-  const secret = (hint) => el("input", { type: "password", className: "wide", autocomplete: "off", value: "",
+  const secret = (hint) => el("input", { type: "password", className: "wide", autocomplete: "new-password", value: "",
     placeholder: hint ? `${hint} ${STRINGS.sealedHint}` : STRINGS.keepSecret });
   const address = text(info.address, 300), window_ = text(info.arrival_window, 60);
   const directions = el("textarea", { rows: 5, maxLength: 2000, value: info.directions });
