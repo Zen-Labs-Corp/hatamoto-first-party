@@ -24,6 +24,15 @@ var phoneRe = regexp.MustCompile(`^[0-9 +().-]{3,40}$`)
 // serveDirectory answers a /prefs post whose directory field is "profile"
 // (save my listing) or "withdraw" (consent withdrawn, listing removed).
 func serveDirectory(form url.Values, sess *session) sdk.HTTPResponse {
+	// Withdrawing needs neither a current plan nor the directory switched on.
+	if form.Get("directory") == "withdraw" {
+		if err := withdrawListing(sess.MemberID); err != nil {
+			logWarn("directory: withdraw " + hostCode(err))
+			return plain(http.StatusServiceUnavailable, "try again later")
+		}
+		logEvent(sess.MemberID, "prefs", "listing_withdrawn")
+		return see(listingBack)
+	}
 	s, err := loadSettings()
 	if err != nil {
 		logWarn("directory: settings " + hostCode(err))
@@ -32,16 +41,7 @@ func serveDirectory(form url.Values, sess *session) sdk.HTTPResponse {
 	if !s.DirectoryEnabled {
 		return plain(http.StatusNotFound, "not found")
 	}
-	switch form.Get("directory") {
-	case "withdraw":
-		if err := withdrawListing(sess.MemberID); err != nil {
-			logWarn("directory: withdraw " + hostCode(err))
-			return plain(http.StatusServiceUnavailable, "try again later")
-		}
-		logEvent(sess.MemberID, "prefs", "listing_withdrawn")
-		return see(listingBack)
-	case "profile":
-	default:
+	if form.Get("directory") != "profile" {
 		return plain(http.StatusBadRequest, "bad request")
 	}
 	if !canList(directoryViewer(sess, s)) {

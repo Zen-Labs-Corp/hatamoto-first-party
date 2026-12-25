@@ -1,6 +1,8 @@
 {{define "plugin/members/directory_form"}}{{$c := .}}<div id="listing">
 {{if eq $c.state "not_eligible"}}<p><small>The member directory is open to members on a current plan.</small></p>
-{{else}}{{if eq $c.state "none"}}<p>You are not listed in the member directory.</p>
+{{if $c.withdraw_only}}<p>Your listing is not shown while you are not on a current plan. It comes back when you renew, unless you remove it.</p>
+<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="directory" value="withdraw"><p><button type="submit">Remove my listing</button></p></form>
+{{end}}{{else}}{{if eq $c.state "none"}}<p>You are not listed in the member directory.</p>
 {{else if eq $c.state "pending"}}<p>Your listing is waiting for approval.</p>
 {{else if eq $c.state "listed"}}<p>You are listed in the member directory.</p>
 {{else if eq $c.state "hidden"}}<p>Your listing is hidden by the office.</p>

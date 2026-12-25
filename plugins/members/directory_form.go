@@ -4,15 +4,20 @@ import "slices"
 
 // listingContent is the listing block of the welcome and account sections:
 // the member's listing state and, for a member who may list, the form. It
-// reads only the member's own listing.
+// reads only the member's own listing. A member who may not list but has a
+// listing gets withdraw_only and the CSRF token, for the Remove button.
 func listingContent(v dirViewer, s settings) map[string]any {
 	c := map[string]any{"state": "not_eligible", "edit_url": pathAccount + "#listing"}
-	if !canList(v) {
-		return c
-	}
 	own, err := loadOwnListing(v.MemberID)
 	if err != nil {
 		logWarn("directory: own listing " + hostCode(err))
+		return c
+	}
+	if !canList(v) {
+		// A lapsed member keeps the listing row, so may still withdraw it.
+		if own.State != "" {
+			c["withdraw_only"], c["csrf"] = true, v.CSRF
+		}
 		return c
 	}
 	var latest struct {

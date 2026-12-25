@@ -108,6 +108,15 @@ func TestListingDirectoryOff(t *testing.T) {
 	}
 }
 
+func TestListingWithdrawDirectoryOff(t *testing.T) {
+	cookies, csrf, got, h := listingRoutesSetup(t, `{}`)
+	h.settings = `{}`
+	res := post("/prefs", url.Values{"csrf": {csrf}, "directory": {"withdraw"}}, cookies)
+	if res.Status != 303 || len(got.execs) != 1 {
+		t.Errorf("withdraw with the directory off: %d %+v", res.Status, got)
+	}
+}
+
 func TestListingWithdraw(t *testing.T) {
 	cookies, csrf, got, _ := listingRoutesSetup(t, `{}`)
 	res := post("/prefs", url.Values{"csrf": {csrf}, "directory": {"withdraw"}}, cookies)

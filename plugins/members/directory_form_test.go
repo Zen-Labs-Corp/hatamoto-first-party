@@ -57,14 +57,26 @@ func TestListingContent(t *testing.T) {
 }
 
 func TestListingContentNotEligible(t *testing.T) {
-	h := newFakeHost(t)
+	listingHost(t, `{}`, `{}`)
 	c := listingContent(dirViewer{MemberID: 7, CSRF: "tok"}, settings{DirectoryEnabled: true})
-	if c["state"] != "not_eligible" || c["form"] != nil || len(h.calls) != 0 {
-		t.Errorf("a free sign-up gets no form and costs no call: %+v", c)
+	if c["state"] != "not_eligible" || c["form"] != nil || c["withdraw_only"] != nil {
+		t.Errorf("a free sign-up gets no form and no Remove button: %+v", c)
 	}
 	out := renderSection(t, "members_account", map[string]any{"state": "member", "listing": c})
 	if strings.Contains(out, "name=\"directory\"") {
 		t.Errorf("form shown: %s", out)
+	}
+}
+
+func TestListingContentLapsedMemberCanWithdraw(t *testing.T) {
+	listingHost(t, `{"name":"Oak Co","state":"listed","slug":"oak-co","values":[]}`, `{"version":1}`)
+	c := listingContent(dirViewer{MemberID: 7, CSRF: "tok"}, settings{DirectoryEnabled: true})
+	if c["form"] != nil || c["withdraw_only"] != true {
+		t.Fatalf("%+v", c)
+	}
+	out := renderSection(t, "members_account", map[string]any{"state": "member", "listing": c})
+	if !strings.Contains(out, `name="directory" value="withdraw"`) || !strings.Contains(out, `name="csrf" value="tok"`) || strings.Contains(out, `value="profile"`) {
+		t.Errorf("a lapsed member needs a Remove button and no listing form: %s", out)
 	}
 }
 
