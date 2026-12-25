@@ -254,6 +254,15 @@ func guestDays(c guestCal, today, from, to string) []calDay {
 	return out
 }
 
+// stateOf maps each date of a day list to its state.
+func stateOf(days []calDay) map[string]string {
+	m := map[string]string{}
+	for _, d := range days {
+		m[d.Date] = d.State
+	}
+	return m
+}
+
 // departures are the valid check-out dates for an arrival: the union over the
 // plans that allow it. Empty when the arrival itself is not startable.
 func departures(c guestCal, arrive, today string) map[string]bool {

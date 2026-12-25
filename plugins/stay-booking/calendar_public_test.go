@@ -17,14 +17,6 @@ func calTestCal() guestCal {
 		From: "2027-02-20", To: "2027-04-10"}
 }
 
-func stateOf(days []calDay) map[string]string {
-	m := map[string]string{}
-	for _, d := range days {
-		m[d.Date] = d.State
-	}
-	return m
-}
-
 func TestGuestCalDays(t *testing.T) {
 	const today = "2027-03-01"
 	march := func(c guestCal) map[string]string { return stateOf(guestDays(c, today, "2027-03-01", "2027-03-31")) }
