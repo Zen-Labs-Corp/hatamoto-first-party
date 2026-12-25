@@ -65,7 +65,12 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'invoices', (SELECT coalesce(jsonb_agg(jsonb_build_object('status', x.status, 'amount', x.amount, 'currency', x.currency, 'due_at', x.due_at, 'paid_at', x.paid_at) ORDER BY x.created_at), '[]'::jsonb) ` +
 	`FROM (SELECT i.status, i.amount, i.currency, i.due_at, i.paid_at, i.created_at FROM invoices i WHERE i.member_id = $1::bigint ORDER BY i.created_at LIMIT 1000) x), ` +
 	`'renewal_reminders', (SELECT coalesce(jsonb_agg(jsonb_build_object('period_end', x.period_end, 'sent_at', x.sent_at) ORDER BY x.period_end), '[]'::jsonb) ` +
-	`FROM (SELECT r.period_end, r.sent_at FROM renewal_reminders r WHERE r.member_id = $1::bigint ORDER BY r.period_end LIMIT 100) x))`
+	`FROM (SELECT r.period_end, r.sent_at FROM renewal_reminders r WHERE r.member_id = $1::bigint ORDER BY r.period_end LIMIT 100) x), ` +
+	`'listing', (SELECT jsonb_build_object('name', name, 'slug', slug, 'state', state, 'approved_at', approved_at, 'changed_at', changed_at, ` +
+	`'member_since_year', member_since_year) FROM listings WHERE member_id = $1::bigint), ` +
+	`'listing_values', (SELECT coalesce(jsonb_agg(jsonb_build_object('field_key', field_key, 'value', value) ORDER BY id), '[]'::jsonb) FROM listing_values WHERE member_id = $1::bigint), ` +
+	`'listing_consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('version', version, 'given_at', given_at, 'withdrawn_at', withdrawn_at) ORDER BY id), '[]'::jsonb) ` +
+	`FROM listing_consents WHERE member_id = $1::bigint))`
 
 // savedItem is one saved post as the account page shows it.
 type savedItem struct {

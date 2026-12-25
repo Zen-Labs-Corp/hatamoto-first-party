@@ -9,7 +9,8 @@ import (
 // Deleting the member row deletes everything keyed to it: every foreign key
 // to members is ON DELETE CASCADE (consents, sign-in tokens, sessions,
 // segments, saved posts, events, pending claims, sends, welcome, course
-// enrolments, lesson progress and certificates). Import staging rows hold the
+// enrolments, lesson progress and certificates, directory listings with their
+// values and consents). Import staging rows hold the
 // address without a foreign key, so they go first. Course orders are tax
 // records and stay with their amounts; the member link is removed by the
 // foreign key and the contact data is blanked first. Orders that hold the

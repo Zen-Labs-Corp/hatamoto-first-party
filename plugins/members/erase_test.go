@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -250,5 +251,25 @@ func TestEraseOrdersByAddress(t *testing.T) {
 	}
 	if !strings.Contains(sqlEraseOrders, "lower(email) = lower($2::text)") || strings.Contains(strings.ToLower(sqlEraseOrders), "like") {
 		t.Errorf("orders are matched on the exact lower-cased address: %s", sqlEraseOrders)
+	}
+}
+
+// The three directory tables go with the member: every one of their member
+// foreign keys cascades.
+func TestEraseCascadesDirectory(t *testing.T) {
+	raw, err := os.ReadFile("migrations/012_directory.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
+	for _, table := range []string{"listings", "listing_values", "listing_consents"} {
+		_, rest, ok := strings.Cut(up, "CREATE TABLE "+table+" (")
+		if !ok {
+			t.Fatalf("no table %s", table)
+		}
+		def, _, _ := strings.Cut(rest, ");")
+		if !strings.Contains(def, "REFERENCES members(id) ON DELETE CASCADE") {
+			t.Errorf("%s does not cascade from members", table)
+		}
 	}
 }

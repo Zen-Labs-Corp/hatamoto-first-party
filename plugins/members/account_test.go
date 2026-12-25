@@ -484,3 +484,12 @@ func TestAccountRenewsAndLapsed(t *testing.T) {
 		})
 	}
 }
+
+// The export carries the member's directory listing, its values and consents.
+func TestExportMeListing(t *testing.T) {
+	for _, key := range []string{"'listing'", "'listing_values'", "'listing_consents'", "FROM listings WHERE member_id = $1::bigint"} {
+		if !strings.Contains(sqlExportMe, key) {
+			t.Errorf("sqlExportMe lacks %s", key)
+		}
+	}
+}
