@@ -49,3 +49,9 @@ table.totals { width: auto; margin: 8px 0 8px auto; min-width: 260px; }
 table.totals td { border-bottom: 0; padding: 2px 0 2px 12px; }
 #panel-quote-preview table { margin: 8px 0; }
 h3 { font-size: 14px; margin: 16px 0 4px; }
+table.cal td.cal-cell { cursor: pointer; font-size: 13px; padding: 2px 8px 2px 4px; }
+table.cal td.cal-held { background: var(--color-warn-soft, #fff4d6); }
+table.cal td.cal-booked { background: var(--color-accent-soft, #e8eef6); font-weight: 600; }
+table.cal td.cal-closed, table.cal td.cal-covered { background: var(--color-kinu, #e2e0da); color: var(--color-hai, #6b6b6b); }
+table.cal td.picked { outline: 2px solid var(--color-accent, #3b6ea5); outline-offset: -2px; }
+input.short { width: 80px; box-sizing: border-box; }

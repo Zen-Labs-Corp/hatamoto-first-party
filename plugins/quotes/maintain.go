@@ -117,6 +117,14 @@ func onCronMaintain(sdk.CronEvent) error {
 	runExpiry(business, zone, at, start)
 	runFollowups(s, business, zone, at, start)
 	runReviews(s, business, at, start)
+	if datesOn(s) {
+		if resourcesStale(at) {
+			if err := refreshResources(s); err != nil {
+				logf("warn", "quotes: resources not refreshed")
+			}
+		}
+		runHolds(s, business, zone, at, start)
+	}
 	return nil
 }
 

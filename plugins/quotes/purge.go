@@ -16,6 +16,12 @@ const (
 // quotes, versions, lines, acceptances, payments, follow-ups and review mail row.
 // A customer who opted out is kept without a request: erasing the row would
 // forget the opt-out and let a later request mail them again.
+// purgeQueuePassedSQL drops queue rows for dates that have passed and for
+// requests that are lost. The dates rows stay: their state is kept after the
+// request goes.
+const purgeQueuePassedSQL = `DELETE FROM date_queue WHERE id IN (SELECT dq.id FROM date_queue dq
+  LEFT JOIN requests r ON r.id = dq.request_id WHERE dq.date < $1::timestamptz::date OR r.status = 'lost' ORDER BY dq.id LIMIT $2::int)`
+
 const (
 	purgeOpenSQL = `DELETE FROM requests WHERE id IN (SELECT id FROM requests
   WHERE status IN ('new','quoted','lost') AND updated_at < $1::timestamptz ORDER BY id LIMIT $2::int)`
@@ -48,6 +54,12 @@ func onCronPurge(sdk.CronEvent) error {
 		{purgeAcceptedSQL, at.AddDate(-s.RetentionAcceptedYears, 0, 0)},
 		{purgeHookEventsSQL, at.AddDate(0, 0, -hookEventDays)},
 		{purgeOrphansSQL, at.AddDate(0, 0, -1)}, // Last: it also takes the customers freed above.
+	}
+	if datesOn(s) {
+		steps = append(steps, struct {
+			sql string
+			cut time.Time
+		}{purgeQueuePassedSQL, at.AddDate(0, 0, -1)})
 	}
 	for _, st := range steps {
 		for range purgeBatches {

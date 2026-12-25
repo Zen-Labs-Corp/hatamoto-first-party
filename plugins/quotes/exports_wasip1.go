@@ -27,5 +27,8 @@ func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) 
 //go:wasmexport filter_jsonld_enrich
 func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
 
+//go:wasmexport filter_render_site_graph
+func filterRenderSiteGraphExport() int32 { return guest.Run(sdk.RenderSiteGraph.Export()) }
+
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}

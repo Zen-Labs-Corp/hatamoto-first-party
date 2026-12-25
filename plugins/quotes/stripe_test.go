@@ -176,3 +176,38 @@ func TestStripeIdempotencyKeyIgnoresTheExpiry(t *testing.T) {
 		t.Error("a changed amount kept the key")
 	}
 }
+
+// A site without dates sends the form it always did: no date metadata, and the
+// idempotency key of the same parameters is the one the plugin made before
+// dates existed.
+func TestStripeCreateSessionDateMetadataOnlyWithAHold(t *testing.T) {
+	h := newFakeHost(t)
+	h.fetch = func(map[string]any) (string, error) {
+		return `{"status":200,"body":"{\"id\":\"cs_test_abc\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_abc\"}"}`, nil
+	}
+	key := func(i int) string {
+		headers, _ := h.fetches[i]["headers"].(map[string]string)
+		return headers["Idempotency-Key"]
+	}
+	if _, _, err := stripeCreateSession(testStripeKey, checkoutArgs(), deadline{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := key(0); got != "quotes-12-0-d40b98af42b6eab5" {
+		t.Errorf("trades idempotency key = %q, want the one from before dates", got)
+	}
+	if strings.Contains(h.fetches[0]["body"].(string), "date_id") {
+		t.Error("date metadata without a hold")
+	}
+	o := checkoutArgs()
+	o.DateID, o.HoldVersion = 9, 2
+	if _, _, err := stripeCreateSession(testStripeKey, o, deadline{}); err != nil {
+		t.Fatal(err)
+	}
+	form, _ := url.ParseQuery(h.fetches[1]["body"].(string))
+	if form.Get("metadata[date_id]") != "9" || form.Get("metadata[hold_version]") != "2" {
+		t.Errorf("metadata = %v", form)
+	}
+	if key(1) == key(0) {
+		t.Error("a held-date session shares the idempotency key of a plain one")
+	}
+}

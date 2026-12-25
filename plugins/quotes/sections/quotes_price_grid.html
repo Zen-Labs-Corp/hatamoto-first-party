@@ -1,0 +1,15 @@
+{{define "section-quotes_price_grid"}}{{$c := .Content}}{{if not $c.hidden}}<section class="hm-quotes-pricegrid">
+<style>
+.hm-quotes-pricegrid{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box;overflow-x:auto}
+.hm-quotes-pricegrid table{width:100%;border-collapse:collapse}
+.hm-quotes-pricegrid th,.hm-quotes-pricegrid td{padding:6px;border:1px solid rgba(128,128,128,.5);text-align:left}
+</style>
+{{if $c.unavailable}}<p>We could not load the prices just now. Please try again later.</p>{{end}}
+{{$groups := $c.groups}}{{range $c.resources}}{{if .seasons}}<h2>{{.name}}</h2>
+<table>
+<thead><tr><th>Season</th>{{range $groups}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>{{range .seasons}}<tr><th>{{.name}}</th>{{range .prices}}<td>{{if .}}{{.}}{{else}}Ask us{{end}}</td>{{end}}</tr>{{end}}</tbody>
+</table>{{end}}{{end}}
+{{if $c.specials}}<h2>Special dates</h2>
+<ul>{{range $c.specials}}<li>{{.date}}{{if .label}} ({{.label}}){{end}}, {{.resource}}: {{.text}}</li>{{end}}</ul>{{end}}
+</section>{{end}}{{end}}

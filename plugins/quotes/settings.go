@@ -63,6 +63,9 @@ type settings struct {
 	// Aftercare settings.
 	ReviewRequest bool
 	ReviewLink    string
+
+	// Dates holds the dated-resources settings; off while ResourceType is empty.
+	Dates datesSettings
 }
 
 var (
@@ -155,6 +158,8 @@ func loadSettings() (settings, error) {
 
 		ReviewRequest *bool  `json:"review_request"`
 		ReviewLink    string `json:"review_link"`
+
+		rawDates
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return settings{}, err
@@ -184,6 +189,8 @@ func loadSettings() (settings, error) {
 
 		ReviewRequest: raw.ReviewRequest == nil || *raw.ReviewRequest,
 		ReviewLink:    reviewLink(raw.ReviewLink),
+
+		Dates: cleanDates(raw.rawDates),
 	}
 	if raw.NoMatchURL != nil && sameSitePath(*raw.NoMatchURL) {
 		s.NoMatchURL = strings.TrimSpace(*raw.NoMatchURL)

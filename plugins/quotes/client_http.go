@@ -44,7 +44,7 @@ func headerValue(h map[string]string, name string) string {
 // pageStates are the s values the quote page knows; any other is treated as empty.
 var pageStates = map[string]bool{
 	"accept": true, "ask": true, "decline": true, "pay": true, "nopay": true, "paid": true,
-	"cancel": true, "asked": true, "declined": true, "expired": true, "superseded": true, "closed": true,
+	"cancel": true, "asked": true, "declined": true, "expired": true, "superseded": true, "closed": true, "holdshort": true, "datetaken": true,
 }
 
 // quoteHref is the same-site address of the quote page for a token.

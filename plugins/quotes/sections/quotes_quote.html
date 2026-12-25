@@ -13,6 +13,7 @@
 .hm-quotes-quote button,.hm-quotes-button{display:inline-block;min-height:44px;padding:10px 20px;font:inherit;color:inherit;text-decoration:none;text-align:center;background:transparent;border:1px solid currentColor;border-radius:8px;cursor:pointer}
 .hm-quotes-quote .hm-quotes-primary{color:Canvas;background:CanvasText;border-color:CanvasText}
 .hm-quotes-notice{margin:12px 0;padding:10px 12px;border-left:4px solid currentColor;background:rgba(128,128,128,.12)}
+.hm-quotes-hold-banner{margin:12px 0;padding:10px 12px;border:2px solid currentColor;border-radius:8px}
 .hm-quotes-receipt{padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:8px}
 @media (max-width:480px){.hm-quotes-quote .hm-quotes-primary{width:100%}}
 </style>
@@ -22,7 +23,8 @@
 {{with $c.banner_text}}<p>{{.}}</p>{{end}}
 {{with $c.contact}}<p>{{.}}</p>{{end}}
 </div>
-{{if $c.show_quote}}<div class="hm-quotes-head"><strong>Quote {{$c.ref}}</strong>{{with $c.valid_short}}<span>Valid to {{.}}</span>{{end}}</div>
+{{with $c.hold_text}}<div class="hm-quotes-hold-banner"><strong>{{.}}</strong>{{with $c.hold_note}} {{.}}{{end}}</div>
+{{end}}{{if $c.show_quote}}<div class="hm-quotes-head"><strong>Quote {{$c.ref}}</strong>{{with $c.valid_short}}<span>Valid to {{.}}</span>{{end}}</div>
 {{with $c.old_version_note}}<p>{{.}}</p>{{end}}
 {{with $c.customer}}<p>For {{.}}{{with $c.postcode}} · {{.}}{{end}}</p>{{end}}
 {{with $c.service}}<h3>{{.}}</h3>{{end}}

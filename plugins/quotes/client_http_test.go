@@ -58,7 +58,7 @@ func TestQuoteHrefAndBack(t *testing.T) {
 			t.Errorf("state %q unknown", s)
 		}
 	}
-	if len(pageStates) != 12 || pageStates["x"] || pageStates[""] {
+	if len(pageStates) != 14 || pageStates["x"] || pageStates[""] {
 		t.Errorf("pageStates = %v", pageStates)
 	}
 }

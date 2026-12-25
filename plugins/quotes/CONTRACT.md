@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.5.0` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV) | the plugin's own semver |
+| version | `0.5.1` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV), then 0.5.1 for dates (see "Dates and templates") | the plugin's own semver |
 | `sdk` | `^0.32` | aftercare | the lowest range that serves `mail.send` headers (the one-click unsubscribe of the review mail) and the admin bridge calls `hatamoto.openAdmin` and `hatamoto.download`; `go.mod` requires `hatamoto.dev/sdk v0.33.0` (no 0.32 tag exists), and the code uses nothing newer than 0.32. The page feature-detects both bridge calls with `typeof` |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
@@ -42,9 +42,10 @@ All plain; nothing is Handle with care. The scaffold declares every permission, 
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `page_paths` | `/quote`, `/coverage` | scaffold | exact paths; a locale-prefixed copy is not covered |
+| `page_paths` | `/quote`, `/coverage`, `/dates` | scaffold | exact paths; a locale-prefixed copy is not covered |
 | `page_query` on `/quote` | `t` (quote link token), `v` (printable version), `s` (state: `pay`, `nopay` and the Checkout return states) | client | |
 | `page_query` on `/coverage` | `postcode` | areas | |
+| `page_query` on `/dates` and the date sections | `month` (`YYYY-MM`), `date` (`YYYY-MM-DD`), `resource` (slug or name), `units` (1 to 10000) | dates | a value that does not parse is ignored; `/dates` is a plain GET page, so the date check works without scripts |
 | kit page `quote` | title "Quote", path `/quote`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | a `page` page is `/<slug>`, so no page schema is needed; `render.page` replaces the placeholder with section `quotes_quote` (section 11) |
 | kit page `coverage` | title "Cover check", path `/coverage`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | `render.page` replaces the placeholder with sections `quotes_coverage` and `quotes_coverage_result` (section 11) |
 | placeholder block | content block with `props.anchor` `quotes` | scaffold | the scaffold adds the `quotes` line to `scripts/kit-anchor-plugins.txt`, so `check-kit.sh` step 6 holds for `/quote` and `/coverage`; without a placeholder the page hook appends |
@@ -78,7 +79,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | quote create | `POST /admin/requests/{id}/quote` | builder | one quote per request; returns the existing one |
 | request done | `POST /admin/requests/{id}/status` with `done` | client | accepted to done; no separate route |
 | quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
-| quote send | `POST /admin/quotes/{id}/send` | builder | |
+| quote send | `POST /admin/quotes/{id}/send` | builder | optional body `hold {resource, date}` (the Send dialog's hold box, with `hold_on_send`); a hold the request already has follows the new version; the reply adds `hold`: `held` or `taken` (a refused hold never fails the send); with `resource_type` empty `hold` is ignored |
 | quote print | `GET /admin/quotes/{id}/print` | builder | |
 | customers | `GET /admin/customers` | scaffold | |
 | customers export | `GET /admin/exports/customers.csv` | aftercare | role `owner` only |
@@ -135,9 +136,9 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `maintain` | every 1h | client | follow-ups, expiry and review mails |
-| `purge` | every 24h | aftercare | retention (section 7) |
-| hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
+| `maintain` | every 1h | client | follow-ups, expiry and review mails; with `resource_type` set also the resource cache refresh (when older than an hour) and the holds: reminders (`hold_reminder_days` before the end, once), expiry (`release` frees the hold, mails `hold_ended`, then offers the date to the queue; `warn` keeps it and tells the owner once) and the hand-over to the next request in the queue (a hold of `hold_days`, `queue_hold_passed`, an owner notice). A hold with a payment session still open, or ended less than an hour ago, is not released |
+| `purge` | every 24h | aftercare | retention (section 7); with `resource_type` set it also drops queue rows of passed dates and lost requests (dates rows stay) |
+| hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `render.site_graph` 500, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
 
 ## 10. Hooks
 
@@ -146,8 +147,9 @@ All hooks fail open: a hook never fails a render or a request because of its own
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
-| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest does not use `render_page.sections` (it would tie the page to the section list of one host version) |
-| `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest declares `render_page.sections` for the three date sections only (section "Dates and templates"), which needs `sdk` `^0.36`; a page without a date section returns at once |
+| `jsonld.enrich` | `service-area` entity nodes; with dates on, also the entries of `resource_type` | areas, dates | section 17 |
+| `render.site_graph` | the business node (dates on only) | dates | section 17; no permission; timeout 500 |
 
 ## 11. Sections and CSS hooks
 
@@ -203,6 +205,10 @@ Owner mail needs `notify_email`.
 | second session | `POST /q/checkout` reads the last session of the acceptance (`GET /v1/checkout/sessions/<id>`, api.stripe.com) before it creates another | client | a `complete` session answers `s=paid` and creates nothing, so a missing webhook (wrong signing secret) cannot make the customer pay twice; the read confirms nothing, only the signed webhook marks a payment paid; if Stripe cannot be read the answer is `s=nopay` |
 | outgoing idempotency | `Idempotency-Key: quotes-<acceptance_id>-<attempt>-<hash>`, hash = the first 8 bytes of SHA-256 of the encoded request form without `expires_at` (which moves with the clock, so a retry of the same attempt keeps its key and Stripe returns the session it already created), attempt = the count of earlier `payments` rows of that acceptance | client | `POST /q/checkout` inserts a `pending` row with the session id when it creates each session; an open session with more than 5 minutes left is reused, so a double click opens one session |
 | amount | recomputed from the stored version and the stored ticks | client | never from the request |
+| paid event books the date | the one statement that marks the session paid also books the date | dates | with `date_id`: `dates.id = date_id AND state = 'held' AND hold_version` matches and the request matches; without it, the quote's own `date_resource` and `date_on` are booked when still free, with the covered rows (a plain unique-key conflict re-runs the statement once and the retry sees the winner). Metadata is never trusted for amounts; the signature check and the stored amount rule are unchanged |
+| outcome `lost_date` | `webhook_events.outcome` when the deposit was paid and the date was not booked | dates | the money is kept and the quote stays accepted; the owner gets `owner_lost_date_paid` plus the usual paid mail; `payments.lost_date_at` is set in a second write (the event row is the source of truth); the owner refunds from the Calendar tab. With `resource_type` empty the date part of the statement is inert |
+| date metadata | `date_id`, `hold_version`, only when the request holds a date and `resource_type` is set | dates | a plain site sends exactly the form it always did, with the same idempotency key; the hold-aware key differs because the form differs; `payments.date_id` stores the hold |
+| session expiry with a hold | `expires_at` = the earlier of the hold's end and 24 hours from now | dates | Stripe takes 30 minutes to 24 hours; under 32 minutes (30 and a margin) the customer is sent back with `s=holdshort` ("Ask us to extend your hold before paying.") and no session is made; an open session is reused only when it was made for the same hold |
 
 ## 14. Forms
 
@@ -279,7 +285,8 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 |---|---|---|---|
 | quotes | `jsonld.enrich` on `service-area` entity nodes only: `areaServed` (the towns as `Place` names) and `provider` `{"@id": "<base>#organization"}` | areas | the id is the site organization node of core `backend/internal/render/graph_org.go` |
 | service-booking | `jsonld.enrich` on `service` entity nodes only | service-booking | `plugins/service-booking/CONTRACT.md` section 12 |
-| core business node | untouched by both | core | `#localbusiness-<id>`, its `@type`, `telephone` and `areaServed` (core `backend/internal/render/graph_lb.go`); the owner sets Business type and Areas served in Settings > Business |
+| quotes (dates on) | `jsonld.enrich` on entries of `resource_type`: `@type` `EventVenue`, `maximumAttendeeCapacity` (the capacity attribute, when set), `containedInPlace` `{"@id": "<base>#organization"}`; `render.site_graph` on the business node (the `#organization` node, else a `#localbusiness` node): `containsPlace` (up to 64 `EventVenue` places from `resources_cache`, with `url` and `maximumAttendeeCapacity` when known) and `tourBookingPage` (origin plus the `tour_page` setting, when set) | dates | adds keys the node lacks, never `@id` or `@type`, never overwrites; dates off or any host error leaves nodes as they came |
+| core business node | untouched by quotes unless dates are on, and by service-booking | core | `#localbusiness-<id>`, its `@type`, `telephone` and `areaServed` (core `backend/internal/render/graph_lb.go`); the owner sets Business type and Areas served in Settings > Business |
 
 ## 18. Extensibility
 
@@ -309,6 +316,104 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 - The plugin normalises postcode prefixes (uppercase, no spaces); the `pattern` only guards input.
 - Themes never print `consent_recorded`.
 - `project.service` and `project.area` hold entry slugs as plain text.
+
+## Dates and templates
+
+Added by the dated-resources work. Everything here is off while the `resource_type` setting is empty (the default), so a trades site behaves as before. Names follow the shared dates contract; a row marked "addition" is not in that contract.
+
+Note: `resource_type` defaults to empty (off). The shared contract's default `space` is set by the kit that needs it, in the plugin settings.
+
+### Differences from the shared dates contract
+
+| Name | Here | Shared contract | Why |
+|---|---|---|---|
+| `resource_type` default | empty (off) | `space` | a site that only quotes jobs must work as before; the kit that needs dates sets it |
+| plugin version | `0.5.1`, `sdk` `^0.36` | patch release of a `0.1` line, range `^0.1` | quotes is on the `0.5` line; a kit that requires quotes needs `^0.5` (0.5.1 or later), and `^0.36` serves `render_page.sections` |
+| `tour_page` setting | added, empty by default | not listed | the source of `tourBookingPage` in the business structured data |
+| `covers` editing | edited in Settings; the Calendar tab shows the effective covers read-only | "Calendar tab" | plugin pages do not write settings |
+| `GET /admin/prices?year=` | also carries the `currency` | not listed | the Prices tab parses and formats money in that currency |
+| feed route | the 43-character token and `.ics` in the path | the same | listed here for the route table above |
+
+### Tables (`005_dates.sql`)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `resources_cache` | `slug`, `entry_id`, `name`, `capacity`, `exclusive`, `covers`, `refreshed_at`, `url` | `url` is an addition; refreshed hourly from the resource entries |
+| `dates` | `id`, `resource`, `date`, `state` (`held`, `booked`, `closed`, `covered`), `request_id`, `quote_id`, `hold_version`, `expires_at`, `parent_id`, `created_at`, `reminded_at`, `warned_at`, `updated_at` | unique `(resource, date)` over every state is the per-date guard; `reminded_at`, `warned_at`, `updated_at` are additions; `request_id` and `quote_id` become null when the request is purged, the state stays; covered rows point at their main row with `parent_id` and go with it |
+| `date_queue` | `resource`, `date`, `request_id`, `position`, `notified_at`, `id`, `created_at` | `id` and `created_at` are additions; unique `(resource, date, request_id)` |
+| `seasons` | `id`, `name`, `year`, `"from"`, `"to"` | `from` and `to` are quoted in every statement |
+| `date_prices` | `resource`, `season_id`, `day_group`, `amount_minor` | primary key `(resource, season_id, day_group)` |
+| `special_dates` | `date`, `resource` (null = all), `day_group`, `amount_minor`, `closed`, `label`, `id` | exactly one of `day_group`, `amount_minor`, `closed`; `id` is an addition |
+| `cal_tokens` | `resource` (null = all), `token_hash`, `created_at`, `id` | SHA-256 only; one token per scope; `id` is an addition |
+| `payments` (columns) | `date_id`, `lost_date_at`, `refunded_at`, `refund_id` | additions |
+| `quotes` (columns) | `date_resource`, `date_on` | additions: the date a quote is for |
+
+### Settings
+
+| Name | Value | Notes |
+|---|---|---|
+| `resource_type` | empty (off) | differs from the shared contract, which names `space` as the default; the kit sets it |
+| `resource_capacity_field` | `seated` | number attribute |
+| `resource_exclusive_field` | `exclusive` | boolean attribute |
+| `covers` | `{}` | object map resource slug to `[slug]`; overrides the exclusive attribute |
+| `day_groups` | Mon to Wed; Thu and Sun; Friday; Saturday | `{label, days[mon..sun]}`; the stored key of a group is its days joined by `-`, for example `mon-tue-wed` |
+| `hold_days` | `7` | 1 to 90 |
+| `hold_reminder_days` | `2` | 0 to 30, below `hold_days` |
+| `hold_expiry` | `release` | `release` or `warn` |
+| `queue` | `true` | |
+| `show_held` | `held` | `held` or `free` |
+| `show_prices` | `true` | |
+| `date_window_months` | `36` | 1 to 60 |
+| `enquire_path` | `/enquire` | same-site path |
+| `units_label` | `People` | up to 40 characters |
+| `hold_on_send` | `true` | |
+| `tour_page` | empty | addition; a same-site path printed as `tourBookingPage`; empty prints nothing |
+
+### Page, sections and CSS (dates)
+
+| Name | Value | Notes |
+|---|---|---|
+| page `/dates` | in `page_paths` | the date check in the `props.anchor` `quotes` slot (or appended) with the month calendars under it, unless the page holds date sections of its own; off while `resource_type` is empty (page unchanged) |
+| `render_page.sections` | `quotes_date_check`, `quotes_calendar_month`, `quotes_price_grid` | they work on any page; the block `variant` field names one resource (slug or name), empty shows all |
+| section `quotes_date_check` | a GET form (`date`, `units`, optional `resource`) to `/dates` | lists the resources that fit with state, the hire price and an "Enquire about this date" link to `enquire_path` |
+| section `quotes_calendar_month` | one month per resource, from `month` | states are text plus a pattern, never colour alone |
+| section `quotes_price_grid` | seasons by day groups per resource of the current year, and the special dates | prints nothing when `show_prices` is off |
+| `hm-quotes-datecheck`, `hm-quotes-result` | the date check and one answer in it | the answer also takes `hm-quotes-result--yes` or `--no` |
+| `hm-quotes-cal`, `hm-quotes-cal-free`, `hm-quotes-cal-held`, `hm-quotes-cal-booked`, `hm-quotes-cal-closed` | the calendar and its day states | |
+| `hm-quotes-pricegrid` | the price grid | |
+| `hm-quotes-hold-banner` | the quote page note "Your date is held for you until ..." or "Date secured"; it only says that another request is waiting, never whose | |
+| page state `s=holdshort` | the quote page after a refused payment start | banner "Ask us to extend your hold before paying." |
+| page state `s=datetaken` | the quote page after a refused payment start for a date another row now holds | banner "This date is no longer free; contact us." |
+
+### Mail
+
+Composed in Go like the other mails; the subject holds the quote reference only (or nothing), never a name or a date.
+
+| Name | Value | Notes |
+|---|---|---|
+| `hold_placed` | to the customer when a date is held for them | transactional, like `quote_sent`; says how long the hold lasts and that the deposit keeps the date |
+| `hold_reminder` | to the customer `hold_reminder_days` before the hold ends | |
+| `hold_ended` | to the customer when the hold is released | |
+| `queue_hold_passed` | to the next customer in line when the date is held for them | |
+| `owner_hold_ending` | to `notify_email` with the reminder, and when a hold ends with `hold_expiry` `warn` | `ownerNote` kind `hold_ending` |
+| `owner_lost_date_paid` | to `notify_email` when a deposit was paid for a date that is no longer free | `ownerNote` kind `lost_date`; names the Calendar refund |
+
+### Routes
+
+| Name | Value | Notes |
+|---|---|---|
+| prices | `GET\|POST /admin/prices` | roles `owner`, `editor`; `GET ?year=` lists the currency, seasons, day groups, resources, prices and special dates of a year; `GET ?resource=&date=` answers the price of one day and its quote line; `POST` replaces one year (seasons, prices, special dates); 404 while `resource_type` is empty |
+| calendar | `GET /admin/calendar` | roles `owner`, `editor`; `?month=YYYY-MM` (default the current month at the site); lists the resources with their effective covers (read-only), the dates rows of the month with the request ref and customer name (admin only), the queue of the month, the number of holds ending within a week and which feed scopes have a token; 404 while `resource_type` is empty |
+| hold | `POST /admin/dates/hold` | roles `owner`, `editor`; body `{resource, date, request_id}`; holds until the end of the day `hold_days` after today at the site; the hold carries the latest sent quote version when there is one; `409 taken` when the date is not free |
+| extend | `POST /admin/dates/{id}/extend` | roles `owner`, `editor`; optional body `{days}` (1 to 90, default `hold_days`); re-arms the reminder |
+| release | `POST /admin/dates/{id}/release` | roles `owner`, `editor`; frees a hold and its covered rows, then offers the date to the queue |
+| close | `POST /admin/dates/close` | roles `owner`, `editor`; body `{resource, date, label}`; an empty `resource` closes every resource that is free that day; `label` is accepted and not stored; `409 taken` when nothing could be closed |
+| reopen | `POST /admin/dates/{id}/reopen` | roles `owner`, `editor`; opens a closed date |
+| queue add | `POST /admin/queue` | roles `owner`, `editor`; body `{resource, date, request_id}`; refused while the `queue` setting is off; `409 taken` when the request is already queued for the date |
+| queue remove | `POST /admin/queue/{id}/remove` | roles `owner`, `editor` |
+| refund | `POST /admin/payments/{id}/refund` | role `owner` only; refunds the whole deposit of a payment whose date was lost (`POST /v1/refunds` on api.stripe.com with `Idempotency-Key: quotes-refund-<id>`) and stores `refunded_at` and `refund_id`; a payment already refunded answers ok; any other payment is 404. `GET /admin/calendar` lists these payments as `lost_dates` `{id, ref, name, amount_minor, currency, resource, date, refunded}`. Releasing a hold also expires its open Checkout sessions (best effort) |
+| rotate | `POST /admin/cal/rotate` | role `owner` only; body `{resource}` (empty = the feed of every resource); mints a token, stores only its SHA-256 (one per scope, an upsert), and answers the link once (`<origin>/p/quotes/cal/<token>.ics`); the old link stops working; 404 while `resource_type` is empty |
+| feed | `GET /cal/{file}` | public route; `{file}` is the 43-character token and `.ics`; answers `text/calendar` with `Cache-Control: no-store`: the held, booked and closed dates from 31 days back to the end of the booking window (covered rows only in a feed of one resource), at most 3000 events, with customer names (owner only); a wrong, missing or replaced token, a bad shape, or `resource_type` empty is a plain 404 |
 
 ## Appendix: service-area schema
 

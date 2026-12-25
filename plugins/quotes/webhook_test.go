@@ -114,7 +114,7 @@ func TestWebhookDuplicateAndPaid(t *testing.T) {
 		t.Errorf("subject = %q", subj)
 	}
 	first := h.dbCalls()[0]
-	want := []any{"evt_1", "cs_test_1", "checkout.session.completed", "pi_123", webhookAt, int64(171360), "gbp"}
+	want := []any{"evt_1", "cs_test_1", "checkout.session.completed", "pi_123", webhookAt, int64(171360), "gbp", "", 0, false}
 	if first.sql != webhookPaidSQL || len(first.args) != len(want) {
 		t.Fatalf("first call = %+v", first)
 	}

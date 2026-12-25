@@ -35,6 +35,9 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if r.Pattern == "/optout" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
 		return serveOptOut(r), true
 	}
+	if r.Method == http.MethodGet && r.Pattern == "/cal/{file}" {
+		return serveCalFeed(r), true
+	}
 	if r.Method != http.MethodPost {
 		return sdk.HTTPResponse{}, false
 	}
@@ -208,6 +211,13 @@ func serveQuoteCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return startCheckout(c)
 }
 
+// dateTakenSQL is true when the quote names a date and a row of dates holds
+// that date, or the same date of a resource the quote's resource covers. It
+// is asked only when the request has no live hold of its own.
+const dateTakenSQL = `SELECT COALESCE((SELECT EXISTS (SELECT 1 FROM dates d WHERE d.date = q.date_on AND d.resource IN (
+    SELECT q.date_resource UNION SELECT jsonb_array_elements_text(rc.covers) FROM resources_cache rc WHERE rc.slug = q.date_resource))
+  FROM quotes q WHERE q.id = $1::bigint AND q.date_on IS NOT NULL AND q.date_resource IS NOT NULL), false)`
+
 // startCheckout sends the customer to the deposit session of a pending
 // acceptance: the open one when it has time left, a new one otherwise. The
 // amount is the deposit computed from the stored version and ticks.
@@ -223,7 +233,35 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 	case pastValidUntil(v.ValidUntil, now(), siteZone()):
 		return backToQuote(c.token, "expired")
 	}
-	if p := cq.Payment; p != nil && p.Status == "pending" && p.CheckoutURL != "" {
+	if err := attachHold(cq, c.s); err != nil {
+		logf("warn", "quotes: date hold unreadable")
+		return backToQuote(c.token, "nopay")
+	}
+	hold := cq.Hold
+	if hold != nil && hold.State != "held" {
+		hold = nil
+	}
+	if hold != nil && hold.Version != v.Version {
+		// A send that could not move the hold leaves it on an older version, which
+		// the webhook would not book: re-point it once, or refuse before taking money.
+		n, err := dbExecN(followHoldSQL, cq.ID, v.Version, now().UTC().Format(time.RFC3339Nano))
+		if err != nil || n == 0 {
+			logf("warn", "quotes: hold not moved to version %d", v.Version)
+			return backToQuote(c.token, "holdshort")
+		}
+		hold.Version = v.Version
+	}
+	if hold == nil && datesOn(c.s) {
+		var taken bool
+		if err := dbJSON(dateTakenSQL, &taken, cq.ID); err != nil {
+			logf("warn", "quotes: quote date unreadable")
+			return backToQuote(c.token, "nopay")
+		}
+		if taken {
+			return backToQuote(c.token, "datetaken")
+		}
+	}
+	if p := cq.Payment; p != nil && p.Status == "pending" && p.CheckoutURL != "" && sessionFitsHold(p, hold) {
 		if exp, err := time.Parse(time.RFC3339Nano, p.ExpiresAt); err == nil && exp.After(now().Add(reuseSessionLeft)) {
 			return backToQuote(c.token, "pay")
 		}
@@ -255,22 +293,65 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 		return backToQuote(c.token, "nopay")
 	}
 	at := now()
+	expires := at.Add(stripeSessionLife)
+	var dateID int64
+	var holdVersion int
+	if hold != nil {
+		var ok bool
+		if expires, ok = checkoutExpiry(hold, at); !ok {
+			return backToQuote(c.token, "holdshort")
+		}
+		dateID, holdVersion = hold.ID, v.Version
+	}
 	in := checkoutIn{QuoteID: cq.ID, AcceptanceID: a.ID, Version: v.Version, Attempt: attempt, Ref: cq.Ref,
 		Email: cq.CustomerEmail, Currency: v.Currency, Amount: t.DepositMinor,
 		SuccessURL: origin + quoteHref(c.token, "paid", 0), CancelURL: origin + quoteHref(c.token, "cancel", 0),
-		ExpiresAt: at.Add(stripeSessionLife)}
+		ExpiresAt: expires, DateID: dateID, HoldVersion: holdVersion}
 	id, pageURL, err := stripeCreateSession(c.s.StripeKey, in, newDeadline(checkoutBudget)) // its own budget: a slow read must not starve it
 	if err != nil {
 		logf("warn", "quotes: checkout session not created")
 		return backToQuote(c.token, "nopay")
 	}
 	ok, err := recordPayment(paymentIn{AcceptanceID: a.ID, Attempt: attempt, SessionID: id, CheckoutURL: pageURL,
-		AmountMinor: t.DepositMinor, Currency: v.Currency, ExpiresAt: in.ExpiresAt, At: at})
+		AmountMinor: t.DepositMinor, Currency: v.Currency, ExpiresAt: in.ExpiresAt, At: at, DateID: dateID})
 	if err != nil || !ok {
 		logf("warn", "quotes: checkout session not stored")
 		return backToQuote(c.token, "nopay")
 	}
 	return backToQuote(c.token, "pay")
+}
+
+// Stripe takes a session expiry from 30 minutes to 24 hours ahead.
+const (
+	minSessionLife = 30 * time.Minute
+	maxSessionLife = 24 * time.Hour
+	// sessionMargin keeps the expiry clear of the 30 minute floor while the
+	// request travels to Stripe.
+	sessionMargin = 2 * time.Minute
+)
+
+// checkoutExpiry is when a session for a held date ends: the end of the hold
+// or 24 hours from now, whichever is first. It reports false when that is
+// less than 30 minutes away: the customer must ask for the hold to be
+// extended first.
+func checkoutExpiry(h *holdView, at time.Time) (time.Time, bool) {
+	exp, err := time.Parse(time.RFC3339Nano, h.ExpiresAt)
+	if err != nil {
+		return time.Time{}, false
+	}
+	if limit := at.Add(maxSessionLife); exp.After(limit) {
+		exp = limit
+	}
+	if exp.Before(at.Add(minSessionLife + sessionMargin)) {
+		return time.Time{}, false
+	}
+	return exp, true
+}
+
+// sessionFitsHold reports whether an open session may be reused: with no hold
+// any session, with a hold only one made for that hold.
+func sessionFitsHold(p *paymentRow, h *holdView) bool {
+	return h == nil || (p.DateID != nil && *p.DateID == h.ID)
 }
 
 func serveQuoteDecline(r sdk.HTTPRequest) sdk.HTTPResponse {

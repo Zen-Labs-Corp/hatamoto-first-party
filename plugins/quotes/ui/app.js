@@ -55,9 +55,12 @@ const STRINGS = {
 
 const STATUS_LABELS = { new: "New", quoted: "Quoted", accepted: "Accepted", done: "Done", lost: "Lost" };
 const STATUSES = ["new", "quoted", "accepted", "done", "lost"];
-const TABS = ["inbox", "customers", "help"];
+const TABS = ["inbox", "customers", "calendar", "prices", "help"];
+// Tabs that exist only while dated resources are on (their route answers 404 otherwise).
+const OPTIONAL_TABS = ["calendar", "prices"];
 
-const state = { tab: "", status: "new", counts: {}, request: null };
+// resources is filled when dated resources are on; the quote editor offers hire lines then.
+const state = { tab: "", status: "new", counts: {}, request: null, resources: [] };
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -164,7 +167,7 @@ function who(name) { return name || "No name"; }
 // ---- Tabs
 
 function show(panel) {
-  for (const id of ["inbox", "request", "quote-preview", "customers", "help"]) $(`#panel-${id}`).hidden = id !== panel;
+  for (const id of ["inbox", "request", "quote-preview", "customers", "calendar", "prices", "help"]) $(`#panel-${id}`).hidden = id !== panel;
   for (const t of TABS) $(`#tab-${t}`).classList.toggle("active", t === (panel === "request" || panel === "quote-preview" ? "inbox" : panel));
 }
 
@@ -173,6 +176,8 @@ async function showTab(tab) {
   say("");
   if (tab === "inbox") return openInbox();
   if (tab === "customers") return openCustomers();
+  if (tab === "calendar") return openCalendar();
+  if (tab === "prices") return openPrices();
   return openHelp();
 }
 
@@ -454,6 +459,7 @@ function paintQuote(box) {
   add.disabled = draft.lines.length >= 50;
   if (add.disabled) add.title = STRINGS.maxLines;
   parts.push(el("div", { className: "row" }, add));
+  if (state.resources.length > 0) parts.push(hireRow(doc, draft, () => { touch(); paintQuote(box); }));
 
   parts.push(depositRow(doc, draft, touch, box));
   parts.push(p(STRINGS.summary(doc.defaults.tax_rate_bp > 0 ? percentText(doc.defaults.tax_rate_bp) : "", doc.defaults.prices_include_tax, depositSummary(doc, draft)), "muted"));
@@ -636,9 +642,22 @@ function openHelp() {
 
 for (const tab of TABS) $(`#tab-${tab}`).addEventListener("click", () => showTab(tab));
 
+// revealOptionalTabs shows the tabs whose route answers: a 404 means dates are off.
+async function revealOptionalTabs() {
+  try {
+    const cal = await api("GET", "/admin/calendar");
+    state.resources = (cal.resources || []).map((r) => ({ slug: r.slug, name: r.name }));
+  } catch (e) {
+    if (e.status !== 503) return;
+  }
+  for (const t of OPTIONAL_TABS) $(`#tab-${t}`).hidden = false;
+}
+
 const started = hatamoto.ready.then(async () => {
+  await revealOptionalTabs();
   const want = typeof location !== "undefined" ? location.hash.slice(1) : "";
-  await showTab(TABS.includes(want) ? want : "inbox");
+  const known = TABS.includes(want) && !(OPTIONAL_TABS.includes(want) && $(`#tab-${want}`).hidden);
+  await showTab(known ? want : "inbox");
 });
 
 if (typeof module !== "undefined") {

@@ -154,6 +154,10 @@ type checkoutIn struct {
 	Amount                int64
 	SuccessURL, CancelURL string
 	ExpiresAt             time.Time
+	// DateID and HoldVersion name the date hold the deposit books; both are 0 on
+	// a site without dates, and the form is then exactly what it always was.
+	DateID      int64
+	HoldVersion int
 }
 
 // stripeCreateSession opens a payment-mode Checkout session for one deposit and
@@ -177,6 +181,10 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 	form.Set("metadata[quote_id]", strconv.FormatInt(o.QuoteID, 10))
 	form.Set("metadata[version]", strconv.Itoa(o.Version))
 	form.Set("metadata[acceptance_id]", strconv.FormatInt(o.AcceptanceID, 10))
+	if o.DateID > 0 {
+		form.Set("metadata[date_id]", strconv.FormatInt(o.DateID, 10))
+		form.Set("metadata[hold_version]", strconv.Itoa(o.HoldVersion))
+	}
 	form.Set("success_url", o.SuccessURL)
 	form.Set("cancel_url", o.CancelURL)
 	if o.Email != "" {
@@ -192,6 +200,39 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 		return "", "", errProviderBadAnswer
 	}
 	return res.ID, res.URL, nil
+}
+
+// refundIDRe is the shape payments.refund_id accepts.
+var refundIDRe = regexp.MustCompile(`^re_[A-Za-z0-9]+$`)
+
+// stripeExpireSession closes an open Checkout session, so a customer cannot
+// pay for a hold that was released.
+func stripeExpireSession(key, id string, dl deadline) error {
+	if !idRe.MatchString(id) || !strings.HasPrefix(id, "cs_") {
+		return errProviderRefused
+	}
+	return stripeCall(key, "POST", "/v1/checkout/sessions/"+id+"/expire", url.Values{}, "", dl, nil)
+}
+
+// stripeRefund refunds amount (minor units) of a payment. The idempotency key
+// makes a retry reuse the refund the first call made.
+func stripeRefund(key, paymentIntent string, amount int64, idemKey string, dl deadline) (refundID string, err error) {
+	if !paymentIntentRe.MatchString(paymentIntent) || amount < 1 || amount > maxTotalCents {
+		return "", errProviderRefused
+	}
+	form := url.Values{}
+	form.Set("payment_intent", paymentIntent)
+	form.Set("amount", strconv.FormatInt(amount, 10))
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(key, "POST", "/v1/refunds", form, idemKey, dl, &res); err != nil {
+		return "", err
+	}
+	if !refundIDRe.MatchString(res.ID) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
 }
 
 // stripeSessionDone reports whether Checkout session id holds the customer's

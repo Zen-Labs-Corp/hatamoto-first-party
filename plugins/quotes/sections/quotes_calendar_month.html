@@ -1,0 +1,19 @@
+{{define "section-quotes_calendar_month"}}{{$c := .Content}}<section class="hm-quotes-cal">
+<style>
+.hm-quotes-cal{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-cal table{width:100%;border-collapse:collapse;table-layout:fixed}
+.hm-quotes-cal th,.hm-quotes-cal td{padding:4px;border:1px solid rgba(128,128,128,.5);vertical-align:top;font-size:.9em;height:3.4em}
+.hm-quotes-cal small{display:block}
+.hm-quotes-cal-held{background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(128,128,128,.3) 5px 6px)}
+.hm-quotes-cal-booked{background-image:repeating-linear-gradient(135deg,rgba(128,128,128,.35) 0 4px,transparent 4px 8px)}
+.hm-quotes-cal-closed{background:rgba(128,128,128,.2);color:GrayText}
+.hm-quotes-cal-nav{display:flex;justify-content:space-between;gap:8px}
+</style>
+{{if $c.unavailable}}<p>We could not load the calendar just now. Please try again later.</p>{{end}}
+{{range $c.calendars}}<h2>{{.name}}: {{.title}}</h2>
+<p class="hm-quotes-cal-nav"><span>{{if .prev}}<a href="{{.prev}}">Earlier month</a>{{end}}</span><span>{{if .next}}<a href="{{.next}}">Later month</a>{{end}}</span></p>
+<table>
+<thead><tr><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
+<tbody>{{range .weeks}}<tr>{{range .}}{{if .day}}<td class="hm-quotes-cal-{{.state}}">{{if .link}}<a href="{{.link}}">{{.day}}</a>{{else}}{{.day}}{{end}}<small>{{if eq .state "free"}}Free{{else if eq .state "held"}}Held{{else if eq .state "booked"}}Booked{{else}}Closed{{end}}</small>{{if .price}}<small>{{.price}}</small>{{end}}</td>{{else}}<td></td>{{end}}{{end}}</tr>{{end}}</tbody>
+</table>{{end}}
+</section>{{end}}

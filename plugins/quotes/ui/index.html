@@ -11,6 +11,8 @@
     <nav class="tabs">
       <button id="tab-inbox" type="button" class="tab">Inbox</button>
       <button id="tab-customers" type="button" class="tab">Customers</button>
+      <button id="tab-calendar" type="button" class="tab" hidden>Calendar</button>
+      <button id="tab-prices" type="button" class="tab" hidden>Prices</button>
       <button id="tab-help" type="button" class="tab">Settings help</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
@@ -22,10 +24,14 @@
     <section id="panel-request" hidden></section>
     <section id="panel-quote-preview" hidden></section>
     <section id="panel-customers" hidden></section>
+    <section id="panel-calendar" hidden></section>
+    <section id="panel-prices" hidden></section>
     <section id="panel-help" hidden></section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
   <script src="money.js"></script>
+  <script src="calendar.js"></script>
+  <script src="prices.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

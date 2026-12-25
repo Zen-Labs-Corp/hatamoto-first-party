@@ -13,4 +13,5 @@ func init() {
 	guest.OnCron("purge", onCronPurge)
 	guest.OnFilter(sdk.RenderPage, pageFilter)
 	guest.OnFilter(sdk.JSONLDEnrich, jsonldFilter)
+	guest.OnFilter(sdk.RenderSiteGraph, siteGraphFilter)
 }

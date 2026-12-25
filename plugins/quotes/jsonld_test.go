@@ -50,7 +50,13 @@ func TestJSONLDOtherNodesUntouched(t *testing.T) {
 			t.Errorf("%q: %v, %v", schema, out.Doc, err)
 		}
 	}
-	if len(h.other) != 0 {
+	// Dates off: one settings read per node with a schema, nothing else.
+	for _, c := range h.other {
+		if c != sdk.FnSettingsGet {
+			t.Errorf("host calls for other nodes: %v", h.other)
+		}
+	}
+	if len(h.other) != 2 || len(h.dbCalls()) != 0 {
 		t.Errorf("host calls for other nodes: %v", h.other)
 	}
 }
@@ -80,5 +86,41 @@ func TestJSONLDEmptyTownsAndBase(t *testing.T) {
 	out, _ = jsonldFilter(d)
 	if _, ok := out.Doc["provider"]; ok || out.Doc["areaServed"] == nil {
 		t.Errorf("no base: %v", out.Doc)
+	}
+}
+
+func TestJSONLDResourceEntry(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"resource_type":"room"}`
+	var got map[string]any
+	h.entity = func(args map[string]any) (string, error) {
+		got = args
+		return `{"attributes":{"seated":120}}`, nil
+	}
+	d := areaDoc("room")
+	out, err := jsonldFilter(d)
+	if err != nil || got["id"] != "e1" {
+		t.Fatalf("%v, args %v", err, got)
+	}
+	if out.Doc["@type"] != "EventVenue" || out.Doc["maximumAttendeeCapacity"] != 120 ||
+		!reflect.DeepEqual(out.Doc["containedInPlace"], map[string]any{"@id": "https://example.com#organization"}) {
+		t.Errorf("resource node = %v", out.Doc)
+	}
+	// No capacity attribute: no key; another schema: untouched.
+	h.entity = func(map[string]any) (string, error) { return `{"attributes":{}}`, nil }
+	if out, _ := jsonldFilter(areaDoc("room")); out.Doc["maximumAttendeeCapacity"] != nil || out.Doc["@type"] != "EventVenue" {
+		t.Errorf("no capacity: %v", out.Doc)
+	}
+	if out, _ := jsonldFilter(areaDoc("page")); out.Doc["@type"] != "Service" {
+		t.Errorf("other schema: %v", out.Doc)
+	}
+	// A host failure leaves the node as it came.
+	h.entity = func(map[string]any) (string, error) { return "", errors.New("down") }
+	if out, _ := jsonldFilter(areaDoc("room")); out.Doc["@type"] != "Service" {
+		t.Errorf("entity failure: %v", out.Doc)
+	}
+	h.settings = ""
+	if out, _ := jsonldFilter(areaDoc("room")); out.Doc["@type"] != "Service" {
+		t.Errorf("settings failure: %v", out.Doc)
 	}
 }

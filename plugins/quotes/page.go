@@ -17,7 +17,7 @@ const (
 	payLinkMargin = reuseSessionLeft
 )
 
-// pageFilter fills the quote page and the coverage page. Every other path
+// pageFilter fills the quote page, the coverage page and the date sections. Every other page
 // returns at once, before any host call. It never fails a render: a host error or a panic leaves the
 // page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
@@ -32,7 +32,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	case coveragePath:
 		return coveragePage(p), nil
 	}
-	return p, nil
+	return datesFilter(p), nil
 }
 
 // placeBlock puts the section in the block whose anchor is "quotes", or at the
@@ -66,6 +66,9 @@ func quotePage(p sdk.PageContext) sdk.PageContext {
 	}
 	s, err := loadSettings()
 	if err != nil {
+		return p
+	}
+	if err := attachHold(cq, s); err != nil {
 		return p
 	}
 	view := cq.Latest
@@ -232,7 +235,14 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	if state == "pay" && pageState == "cancel" {
 		title, text = "Payment was not completed", "Your quote is accepted once the deposit is paid. You can pay again below."
 	}
+	if pageState == "holdshort" && (state == "pay" || state == "nopay") {
+		title, text = "Your date hold is about to end", "Ask us to extend your hold before paying."
+	}
+	if pageState == "datetaken" && (state == "pay" || state == "nopay") {
+		title, text = "This date is no longer free", "This date is no longer free; contact us."
+	}
 	c["banner_title"], c["banner_text"] = title, text
+	holdContent(c, cq.Hold, at, zone)
 	return c
 }
 

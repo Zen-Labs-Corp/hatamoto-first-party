@@ -38,7 +38,7 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 // Every personal field is listed with its retention.
 func TestReadmeDataKept(t *testing.T) {
 	section := strings.ToLower(readmeSection(t, "Data kept"))
-	for _, want := range []string{"name", "email", "phone", "postcode", "address", "message", "notes", "unmapped", "12 months", "6 years", "365", "token", "version", "typed name", "stripe", "follow-up", "opt-out", "review"} {
+	for _, want := range []string{"name", "email", "phone", "postcode", "address", "message", "notes", "unmapped", "12 months", "6 years", "365", "token", "version", "typed name", "stripe", "follow-up", "opt-out", "review", "queue", "calendar feed"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not mention %q", want)
 		}

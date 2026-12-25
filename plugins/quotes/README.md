@@ -30,6 +30,15 @@ This version turns the answers of the forms you watch into requests in an inbox 
 21. Open photos in Forms: a request with photos has an **Open photos in Forms** button that opens the form answer. It needs a host with admin links; otherwise the request shows "Photos: N (Forms > form)".
 22. Purge: every day the plugin deletes open and lost requests older than `retention_open_months` and accepted or done ones older than `retention_accepted_years`, counted from the last change of the request, with their quotes and, in the same run, customers left without a request, except customers who opted out: their row stays so the opt-out is kept. Six years is an example such as tax and warranty periods; set your own. Form answers and photos keep the `retention_days` of their form.
 
+Dates (optional). Everything below stays off until you set `resource_type`, so a site that only quotes jobs works as before.
+
+23. Turn it on: create a content type for what people book (for example spaces, rooms or vans), publish an entry for each one, and put its slug in `resource_type`. Each entry can have a number attribute for its capacity (`resource_capacity_field`) and a true or false attribute that marks it as taking every other resource with it (`resource_exclusive_field`). To make the business structured data say it hosts events, pick "Event venue" as the business type in Settings > Business.
+24. Public pages: place the `quotes_date_check`, `quotes_calendar_month` and `quotes_price_grid` blocks on any page, or visit `/dates`, which shows a date check and a calendar by itself. They work without JavaScript, show free and held dates (or only free ones with `show_held`), and never show a customer's name or request.
+25. Prices: the **Prices** tab holds seasons and, for each resource, a price per day group (the weekday groups in `day_groups`), plus special dates that close a day, set a price or use another day group. The date check, the calendar, the price grid and the **Add hire line** button in the quote editor all read the same prices.
+26. Holds: in the **Calendar** tab pick a day and a request to hold the date until the end of the day `hold_days` after today. With `hold_on_send`, sending a quote offers to hold its date. A hold can be extended, released or turned into a close; a closed day can be reopened. When a hold ends (`hold_expiry`), the date is released and offered to the next request in the queue, or kept with a warning to you. The customer and you get a reminder `hold_reminder_days` before.
+27. Payment: a deposit paid through Stripe books the held date, in the same step that records the payment. The Checkout link lasts as long as the hold, up to 24 hours. If the date was taken meanwhile, the payment is still recorded, you get an email, and the Calendar tab offers a refund (owner only).
+28. Calendar feed: the Calendar tab makes a private calendar link per resource or for all of them, for your own calendar app. It shows customer names, so keep it to yourself; **New link** replaces it and the old one stops working.
+
 Each form field is matched to a part of the request by its id (see Settings). Fields without a match are kept as plain "Label: value" text and shown on the request.
 
 ## Settings
@@ -54,6 +63,22 @@ Each form field is matched to a part of the request by its id (see Settings). Fi
 - `review_request`: whether to email the customer once after a request is marked done, on by default. Every finished job gets the same email.
 - `review_link`: the address of your review page; empty means no review email.
 - `early_start_text`: the words next to that tick, up to 300 characters, stored with each acceptance as shown. Have a lawyer check this text before you turn the tick on.
+- `resource_type`: the slug of the content type whose entries can be booked by date. Empty (the default) turns every dated-resource feature off and the plugin works as before.
+- `resource_capacity_field`: the number attribute of a resource that holds its capacity, `seated` by default.
+- `resource_exclusive_field`: the true or false attribute that marks a resource as taking every other resource on a date, `exclusive` by default.
+- `covers`: a map from a resource slug to the slugs it also takes on a date, empty by default. It overrides the exclusive attribute for that resource.
+- `day_groups`: weekday groups that share a price, by default Mon to Wed, Thu and Sun, Friday and Saturday. A weekday is in one group.
+- `hold_days`: how long a hold lasts, 7 by default (1 to 90).
+- `hold_reminder_days`: how many days before a hold ends the customer and the owner are reminded, 2 by default; 0 sends none.
+- `hold_expiry`: `release` (default) frees the date when a hold ends; `warn` keeps it and tells the owner.
+- `queue`: when on (default), a released date is held for the next request in line.
+- `show_held`: `held` (default) shows a held date as held on the public pages; `free` shows it as free.
+- `show_prices`: show the price of a free date on the public pages, on by default.
+- `date_window_months`: how far ahead dates can be held and shown, 36 by default.
+- `enquire_path`: the page the Enquire links go to, `/enquire` by default.
+- `units_label`: the word for what the capacity counts, `People` by default.
+- `tour_page`: a path on this site for booking a visit, added to the business structured data. Empty adds nothing.
+- `hold_on_send`: the Send dialog starts with Hold this date ticked, on by default.
 - `stripe_secret_key`: a Stripe secret or restricted key for deposits on Stripe Checkout. It is write-only: stored, never shown again.
 - `stripe_webhook_secret`: the signing secret of the Stripe webhook endpoint. It is write-only too.
 
@@ -88,9 +113,12 @@ Every personal field the plugin stores, why, and for how long. Nothing is kept f
 | Follow-up log: which reminders went out | So a reminder is never sent twice | With its quote |
 | Review mail log: request and time, hash of the opt-out token | So a job is asked once and the opt-out link works | With its request |
 | Opt-out time | So no further review, follow-up or expiry mail is sent | With the customer; kept after the purge when the customer opted out |
+| Dates: resource, day, state (held, booked, closed), the request and quote it is for, hold end and reminder times | To hold and book a date and to show the calendar | While the request is kept: 12 months when never booked, 6 years when booked. After the purge the day and its state stay, without a link to a person |
+| Queue: resource, day, request, place in line | So a released date goes to the next request in line | Until the date passes or the request is lost, and with its request |
+| Calendar feed link: only its SHA-256 hash | So the private link can be checked and replaced | Until you replace it |
 | Photo count and submission id | Photos stay in the form answer on the site and follow that form's own `retention_days` (365 by default); the request keeps only the count and the id | With its request |
 
-The postcode a visitor checks is not stored or logged; it only travels in the page address.
+The postcode a visitor checks is not stored or logged; it only travels in the page address. The private calendar feed carries customer names and is for the owner only; the public pages never do.
 
 Retention: open and lost requests 12 months (`retention_open_months`), accepted requests and their customer 6 years (`retention_accepted_years`). The daily purge job deletes them, counted from the last change of a request; a customer left without a request is deleted in the same run, unless the customer opted out: that row stays, so the opt-out is not forgotten.
 
@@ -105,10 +133,11 @@ Retention: open and lost requests 12 months (`retention_open_months`), accepted 
 - A quote with a negative total cannot be sent. Terms are copied from Settings at the moment of sending and cannot be edited per quote.
 - Printing from the admin shows a preview only (see Use).
 - A question to the quote is at most 2000 characters, a decline detail 500 and a typed name 200.
-- A Checkout link lasts 1 hour; the quote page makes a new one when the customer asks.
+- A Checkout link lasts 1 hour; the quote page makes a new one when the customer asks. For a held date it lasts as long as the hold, up to 24 hours, and is refused when less than 30 minutes of the hold are left.
+- Dates: at most 64 resources are listed in the structured data; the calendar feed holds up to 3000 events from 31 days back to the end of the booking window.
 - Follow-ups are at most 5 days, each from 1 to 60. The hourly job handles 20 quotes per kind (follow-ups, expiry) and sends up to 20 review mails per run. The daily purge deletes up to 1000 rows per step per day (200 per batch, 5 batches) within its time budget and goes on the next day.
 - The coverage check reads up to 500 published areas; a postcode is cut to 10 characters.
-- Needs Hatamoto with plugin API 0.32 or later (`sdk` `^0.32`).
+- Needs Hatamoto with plugin API 0.36 or later (`sdk` `^0.36`).
 
 ## Build
 

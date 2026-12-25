@@ -58,8 +58,9 @@ FROM quotes q JOIN requests r ON r.id = q.request_id WHERE q.id = $1::bigint AND
 	// insertPaymentSQL stores a new session of a pending acceptance; the same
 	// attempt or session twice changes nothing.
 	insertPaymentSQL = `INSERT INTO payments (acceptance_id, attempt, session_id, checkout_url, amount_minor, currency,
-  status, expires_at, created_at, updated_at)
-SELECT $1::bigint, $2::int, $3::text, $4::text, $5::bigint, $6::text, 'pending', $7::timestamptz, $8::timestamptz, $8::timestamptz
+  status, expires_at, created_at, updated_at, date_id)
+SELECT $1::bigint, $2::int, $3::text, $4::text, $5::bigint, $6::text, 'pending', $7::timestamptz, $8::timestamptz, $8::timestamptz,
+  (SELECT id FROM dates WHERE id = NULLIF($9::bigint, 0))
 WHERE EXISTS (SELECT 1 FROM acceptances WHERE id = $1::bigint AND state = 'pending')
 ON CONFLICT DO NOTHING`
 )
@@ -122,13 +123,14 @@ type paymentIn struct {
 	Currency     string
 	ExpiresAt    time.Time
 	At           time.Time
+	DateID       int64 // the date hold this deposit books, 0 for none
 }
 
 // recordPayment stores a pending session; false when the acceptance is not
 // pending or the attempt or session is already stored.
 func recordPayment(p paymentIn) (bool, error) {
 	n, err := dbExecN(insertPaymentSQL, p.AcceptanceID, p.Attempt, p.SessionID, p.CheckoutURL, p.AmountMinor,
-		p.Currency, p.ExpiresAt, p.At)
+		p.Currency, p.ExpiresAt, p.At, p.DateID)
 	return n == 1, err
 }
 

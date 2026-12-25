@@ -94,11 +94,21 @@ type ownerNote struct {
 	Total, Deposit             string
 	Reason, Text, Name         string
 	EarlyStart                 bool
+	// Resource, Day and Until describe the date of the hold notices.
+	Resource, Day, Until string
 }
 
 // ownerMail composes a notice to the owner. The customer's own words appear in
 // the body only, escaped in the HTML part.
 func ownerMail(n ownerNote) (subject, text, htmlBody string) {
+	switch n.Kind {
+	case "hold_ending":
+		return ownerHoldEnding(n)
+	case "lost_date":
+		return ownerLostDatePaid(n)
+	case "hold_passed":
+		return ownerHoldPassed(n)
+	}
 	who := oneLine(n.Customer)
 	if who == "" {
 		who = "A customer"

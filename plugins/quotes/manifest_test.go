@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.5.0" || m.SDK != "^0.32" {
+	if m.Name != "quotes" || m.Version != "0.5.1" || m.SDK != "^0.36" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -94,10 +94,10 @@ func TestManifest(t *testing.T) {
 	if !reflect.DeepEqual(m.RequestHeaders, []string{"stripe-signature"}) {
 		t.Errorf("request_headers = %v", m.RequestHeaders)
 	}
-	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage"}) {
+	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage", "/dates"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s", "postcode"}) {
+	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s", "postcode", "month", "date", "resource", "units"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	for _, r := range m.Routes {
@@ -132,7 +132,7 @@ func TestManifestSDKValidate(t *testing.T) {
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
 	"POST /stripe/webhook": true, "GET /q/print": true, "POST /coverage": true,
-	"GET /optout": true, "POST /optout": true,
+	"GET /optout": true, "POST /optout": true, "GET /cal/{file}": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -155,6 +155,19 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/quotes/{id}/print", "owner,editor"},
 	{"GET", "/admin/customers", "owner,editor"},
 	{"GET", "/admin/exports/customers.csv", "owner"},
+	{"GET", "/admin/prices", "owner,editor"},
+	{"POST", "/admin/prices", "owner,editor"},
+	{"GET", "/admin/calendar", "owner,editor"},
+	{"POST", "/admin/dates/hold", "owner,editor"},
+	{"POST", "/admin/dates/close", "owner,editor"},
+	{"POST", "/admin/dates/{id}/extend", "owner,editor"},
+	{"POST", "/admin/dates/{id}/release", "owner,editor"},
+	{"POST", "/admin/dates/{id}/reopen", "owner,editor"},
+	{"POST", "/admin/queue", "owner,editor"},
+	{"POST", "/admin/queue/{id}/remove", "owner,editor"},
+	{"POST", "/admin/payments/{id}/refund", "owner"},
+	{"POST", "/admin/cal/rotate", "owner"},
+	{"GET", "/cal/{file}", "public"},
 	{"GET", "/q/print", "public"},
 	{"POST", "/q/accept", "public"},
 	{"POST", "/q/decline", "public"},
@@ -216,6 +229,33 @@ func TestManifestRoutesInContract(t *testing.T) {
 	}
 }
 
+// TestManifestBudgets keeps the manifest inside the host's limits for routes
+// and page query keys, and holds the names the dates pages need.
+func TestManifestBudgets(t *testing.T) {
+	var m struct {
+		Routes    []json.RawMessage `json:"routes"`
+		PageQuery []string          `json:"page_query"`
+		PagePaths []string          `json:"page_paths"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Routes) > 64 {
+		t.Errorf("%d routes, the limit is 64", len(m.Routes))
+	}
+	if len(m.PageQuery) > 16 {
+		t.Errorf("%d page_query keys, the limit is 16", len(m.PageQuery))
+	}
+	for _, k := range []string{"month", "date", "resource", "units"} {
+		if !slices.Contains(m.PageQuery, k) {
+			t.Errorf("page_query lacks %q", k)
+		}
+	}
+	if !slices.Contains(m.PagePaths, "/dates") {
+		t.Error("page_paths lacks /dates")
+	}
+}
+
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	for _, k := range []string{"notify_email", "retention_open_months", "retention_accepted_years"} {
@@ -223,8 +263,8 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if len(m.Settings.Properties) != 22 {
-		t.Errorf("settings_schema has %d keys, want 22", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 38 {
+		t.Errorf("settings_schema has %d keys, want 38", len(m.Settings.Properties))
 	}
 	p := m.Settings.Properties
 	for k, want := range map[string]any{
@@ -298,7 +338,7 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("on_form_submitted") {
 		t.Error("no //go:wasmexport on_form_submitted")
 	}
-	if got := m.Limits.HookTimeouts; len(got) != 5 || got["jsonld.enrich"] != 1000 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 || got["on_cron_purge"] != 10000 {
-		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000, jsonld.enrich 1000, on_cron_maintain 10000 and on_cron_purge 10000", got)
+	if got := m.Limits.HookTimeouts; len(got) != 6 || got["jsonld.enrich"] != 1000 || got["render.site_graph"] != 500 || got["http_handle"] != 10000 || got["render.page"] != 5000 || got["on_cron_maintain"] != 10000 || got["on_cron_purge"] != 10000 {
+		t.Errorf("hook_timeouts_ms = %v, want http_handle 10000, render.page 5000, jsonld.enrich 1000, render.site_graph 500, on_cron_maintain 10000 and on_cron_purge 10000", got)
 	}
 }
