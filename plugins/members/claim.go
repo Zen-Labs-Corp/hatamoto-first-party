@@ -31,7 +31,8 @@ const sqlAttachClaim = `WITH c AS (DELETE FROM pending_claims WHERE id = $2::big
 	`AND NOT EXISTS (SELECT 1 FROM members WHERE id = $1::bigint AND plan_status IN ('trialing', 'active', 'past_due', 'unpaid')) RETURNING *), ` +
 	`u AS (UPDATE members SET stripe_customer_id = coalesce(c.customer_id, members.stripe_customer_id), stripe_subscription_id = c.subscription_id, ` +
 	`tier_slug = c.tier_slug, plan_status = c.plan_status, plan_interval = c.plan_interval, current_period_end = c.current_period_end, ` +
-	`cancel_at_period_end = c.cancel_at_period_end, plan_event_at = c.plan_event_at, invoice_event_at = c.invoice_event_at, past_due_since = c.past_due_since, collection = 'card', invoice_due_at = NULL FROM c WHERE members.id = c.member_id RETURNING members.id) ` +
+	`cancel_at_period_end = c.cancel_at_period_end, plan_event_at = c.plan_event_at, invoice_event_at = c.invoice_event_at, past_due_since = c.past_due_since, collection = 'card', invoice_due_at = NULL, ` +
+	`fulfilment = coalesce(c.fulfilment, members.fulfilment), delivery_address = CASE WHEN c.fulfilment IS NULL THEN members.delivery_address ELSE c.delivery_address END FROM c WHERE members.id = c.member_id RETURNING members.id) ` +
 	`SELECT (SELECT count(*) FROM u)`
 
 // sqlApplyClaimSubscription is sqlApplySubscription for a pending claim.

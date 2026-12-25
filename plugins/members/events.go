@@ -45,6 +45,9 @@ type planPatch struct {
 	// Invoice is the invoice an invoice event is about; nil when its id,
 	// currency or amount is not one the invoices table accepts.
 	Invoice *invoicePatch `json:"invoice,omitempty"`
+	// Delivery is the member's delivery or pickup choice and address from a
+	// Checkout session of a tier that asked for one.
+	Delivery *deliveryPatch `json:"delivery,omitempty"`
 }
 
 // invoicePatch is the part of an invoice the invoices table keeps. Amounts are
@@ -75,6 +78,7 @@ var planStatuses = map[string]bool{
 type metadata struct {
 	Tier     string `json:"hm_tier"`
 	Interval string `json:"hm_interval"`
+	Fulfil   string `json:"hm_fulfil"`
 }
 
 // validInterval is a stored plan interval.
@@ -113,6 +117,13 @@ type checkoutObject struct {
 		Email string `json:"email"`
 	} `json:"customer_details"`
 	Metadata metadata `json:"metadata"`
+
+	// Stripe reports the address under shipping_details, or under
+	// collected_information on newer API versions; both are read.
+	ShippingDetails *shipping `json:"shipping_details"`
+	Collected       struct {
+		ShippingDetails *shipping `json:"shipping_details"`
+	} `json:"collected_information"`
 }
 
 type subscriptionObject struct {
@@ -208,6 +219,11 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 		if validInterval(o.Metadata.Interval) {
 			p.Interval = o.Metadata.Interval
 		}
+		sh := o.Collected.ShippingDetails
+		if sh == nil {
+			sh = o.ShippingDetails
+		}
+		p.Delivery = toDelivery(o.Metadata.Fulfil, sh)
 		p.Status = "active"
 		if o.PaymentStatus == "no_payment_required" {
 			p.Status = "trialing"
@@ -293,8 +309,16 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 func applyStripeEvent(ev stripeEvent, p planPatch) error {
 	switch ev.Type {
 	case "checkout.session.completed":
-		_, _, err := applyCheckoutCompleted(p)
-		return err
+		id, trusted, err := applyCheckoutCompleted(p)
+		if err != nil || p.Delivery == nil {
+			return err
+		}
+		// Only here, from the signed event, is an address stored; a held
+		// claim keeps it until the claim is attached.
+		if trusted {
+			return saveMemberDelivery(id, *p.Delivery)
+		}
+		return saveClaimDelivery(hashHex(p.SessionID), *p.Delivery)
 	case "invoice.paid", "invoice.payment_failed", "invoice.overdue":
 		if err := applyInvoice(p); err != nil {
 			return err

@@ -184,7 +184,7 @@ func TestPlanInterval(t *testing.T) {
 func TestStripeEvents(t *testing.T) {
 	t.Run("fixtures map to the plan patch", func(t *testing.T) {
 		names := []string{"checkout_completed", "subscription_created", "subscription_updated_items_period",
-			"subscription_updated_quarter", "subscription_deleted", "invoice_paid", "invoice_paid_parent", "invoice_payment_failed"}
+			"subscription_updated_quarter", "checkout_ship", "checkout_ship_collected", "subscription_deleted", "invoice_paid", "invoice_paid_parent", "invoice_payment_failed"}
 		for _, name := range names {
 			t.Run(name, func(t *testing.T) {
 				p, handled, err := mapEvent(fixtureEvent(t, name))
