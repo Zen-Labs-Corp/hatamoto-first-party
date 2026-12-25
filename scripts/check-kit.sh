@@ -270,11 +270,18 @@ bound_fields=""
 case $name in
   clinic) bound_fields="service.summary service.price_note" ;;
 esac
+# skip_schemas lists plugin/schema pairs a kit leaves out on purpose
+skip_schemas=""
+case $name in
+  # venue: its own types are space, package and story; no project or service-area pages
+  venue) skip_schemas="quotes/project quotes/service-area" ;;
+esac
 for p in "${plugs[@]}"; do
   for f in "plugins/$p"/kit-schemas/*.json; do
     [ -f "$f" ] || continue
     [[ $f == *.settings.json ]] && continue
     s=$(basename "$f" .json)
+    [[ " $skip_schemas " == *" $p/$s "* ]] && continue
     if ! jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null; then
       probs+="$p: kit has no schema $s"$'\n'; continue
     fi
