@@ -28,11 +28,29 @@ func confirmTime(raw string) (at, shown time.Time, status int) {
 	if err != nil {
 		return at, shown, http.StatusBadRequest
 	}
+	// The year bounds run before the conversion (a zone offset is under a
+	// day), so a year like 0000 is refused, not sent to the database.
+	if wall.Before(now().Add(-48*time.Hour)) || wall.After(now().Add(367*24*time.Hour)) {
+		return at, shown, http.StatusBadRequest
+	}
 	const q = `SELECT to_jsonb(($1::timestamp AT TIME ZONE $2::text))`
 	typed := wall.Format("2006-01-02T15:04:00")
+	// A booked time never falls to UTC by accident: when the zone cannot be
+	// read, or the conversion fails for a reason other than the zone name,
+	// the answer is retryable. Only an empty or unknown zone name uses UTC.
+	var info sdk.SiteInfo
+	if err := callHost(sdk.FnSiteInfo, struct{}{}, &info); err != nil {
+		return at, shown, http.StatusServiceUnavailable
+	}
+	zone := info.TimeZone
+	if !zoneRe.MatchString(zone) {
+		zone = "UTC"
+	}
 	var s string
-	if err := dbJSON(q, &s, typed, siteZone()); err != nil {
-		// An unusable zone name falls back to UTC, as the alert digest does.
+	if err := dbJSON(q, &s, typed, zone); err != nil {
+		if !strings.Contains(err.Error(), "time zone") {
+			return at, shown, http.StatusServiceUnavailable
+		}
 		if err := dbJSON(q, &s, typed, "UTC"); err != nil {
 			return at, shown, http.StatusServiceUnavailable
 		}

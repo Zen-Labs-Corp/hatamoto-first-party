@@ -148,6 +148,44 @@ func TestConfirmLocalTimeConversionFails(t *testing.T) {
 	}
 }
 
+func TestConfirmLocalTimeZoneUnreadableIsRetryable(t *testing.T) {
+	for name, tc := range map[string]struct{ info, fail string }{
+		"site info fails": {info: "", fail: ""},
+		"db error":        {info: `{"time_zone":"Australia/Sydney"}`, fail: "connection reset"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := confirmHost(t, "https://example.com/x", map[string]any{"email": "ada@example.com"})
+			h.siteInfo = tc.info
+			var conv int
+			h.answer = func(c call) (string, error) {
+				if strings.HasPrefix(c.sql, conversionSQL) {
+					conv++
+					return "", errors.New(tc.fail)
+				}
+				return confirmRow, nil
+			}
+			if tc.info == "" {
+				h.siteInfo = `{"time_zone":"Australia/Sydney"}`
+				h.siteInfoErr = true
+			}
+			if code, _ := confirmAt(t, owner, "5", `{"at":"2027-01-14T10:00"}`); code != http.StatusServiceUnavailable {
+				t.Errorf("code %d", code)
+			}
+			if conv > 1 {
+				t.Errorf("fell back to UTC: %d conversions", conv)
+			}
+			for _, c := range h.dbCalls() {
+				if strings.HasPrefix(c.sql, "UPDATE") {
+					t.Errorf("row changed: %s", c.sql)
+				}
+			}
+			if len(h.sent) != 0 {
+				t.Error("mail sent")
+			}
+		})
+	}
+}
+
 func TestConfirmNamesNonViewingKind(t *testing.T) {
 	h := confirmHost(t, "https://example.com/entries/orchard-row", map[string]any{"email": "ada@example.com"})
 	h.answer = func(c call) (string, error) {
@@ -207,7 +245,7 @@ func TestConfirmRefusals(t *testing.T) {
 	h := confirmHost(t, "https://example.com/x", map[string]any{"email": "ada@example.com"})
 	for _, body := range []string{
 		`{"at":"2027-01-14 10:30"}`, `{"at":"tomorrow"}`, `{"at":""}`, `{}`,
-		`{"at":"2026-12-30T10:30:00Z"}`, `{"at":"2028-03-01T10:30:00Z"}`, `{"at":"2027-01-14T10:30:00Z","x":1}`, `nope`,
+		`{"at":"2026-12-30T10:30:00Z"}`, `{"at":"2028-03-01T10:30:00Z"}`, `{"at":"0000-01-14T10:00"}`, `{"at":"2030-01-14T10:00"}`, `{"at":"2027-01-14T10:30:00Z","x":1}`, `nope`,
 	} {
 		if code, _ := confirmAt(t, owner, "5", body); code != http.StatusBadRequest {
 			t.Errorf("%s: %d", body, code)

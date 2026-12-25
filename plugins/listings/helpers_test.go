@@ -54,6 +54,8 @@ type fakeHost struct {
 	fetch func(args map[string]any) (map[string]any, error)
 	// siteInfo, when set, is the site.info answer (JSON); empty fails the test.
 	siteInfo string
+	// siteInfoErr makes site.info fail as unavailable.
+	siteInfoErr bool
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -109,6 +111,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 			raw, _ := json.Marshal(res)
 			return jsonInto(string(raw), out)
 		case sdk.FnSiteInfo:
+			if h.siteInfoErr {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
 			if h.siteInfo == "" {
 				t.Errorf("unexpected host call %q", fn)
 				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: unexpected call " + fn}
