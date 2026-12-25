@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- Billing every 3 months: a tier can have a quarterly price next to the monthly and annual ones; `/subscribe` shows the interval toggle for the intervals on sale, and `/account`, the Members tab and the dashboard revenue count the plan.
+- Delivery or pickup per tier: the buyer chooses before Checkout, Stripe collects the delivery address (countries limited per tier) and the plugin stores it from the signed webhook only.
+- A statement the buyer ticks before paying, set per tier.
+- Perks per tier: a perks text and an optional code shown on `/account` for members of that tier only.
+- Members > Deliveries for owners and editors: runs per tier, a member list with states, a packing list CSV, mark sent or collected, "on its way" and "ready to collect" mails sent once per member, close and reopen a run. Runs are deleted 24 months after their date.
+- Tiers paid by invoice cannot include delivery, pickup or a statement.
+- No new permission. Migration 014 adds columns and tables; nothing earlier changes.
+
 ## 0.1.13
 
 - Member directory: opt-in listings with consent, office approval of a first listing, public search at `/directory`, members-only fields, sitemap rows. Off by default.

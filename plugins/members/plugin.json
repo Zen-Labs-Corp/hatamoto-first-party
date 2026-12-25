@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.1.13",
+  "version": "0.2.0",
   "sdk": ">=0.32.0 <0.34.0",
   "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
