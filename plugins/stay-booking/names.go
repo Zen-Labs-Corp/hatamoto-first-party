@@ -26,6 +26,7 @@ const (
 	// step values the flow uses on /book, /book/details and /my-booking.
 	stepTaken     = "taken"
 	stepNoRate    = "no_rate" // the hold form came back without a usable rate
+	stepRule      = "rule"    // a stay rule (weekday, length, gap) refused the dates
 	stepExtraFull = "extra_full"
 	stepPay       = "pay"
 	stepInvalid   = "invalid"   // the details form was refused

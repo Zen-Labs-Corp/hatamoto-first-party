@@ -72,7 +72,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	if !quote.OK {
-		return ratesStep(stepTaken)
+		return ratesStep(refusalStep(quote.Reason))
 	}
 	chosen, ok := chosenExtras(st.Q, extrasFromForm(v))
 	if !ok {
@@ -88,7 +88,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	if h.Status != "held" {
-		return ratesStep(stepTaken)
+		return ratesStep(refusalStep(h.Reason))
 	}
 	_, _, secret, full, err := createBooking(bookingIn{Source: "direct", Q: st.Q, RoomTypeID: st.Room, Plan: plan,
 		HoldID: h.HoldID, UnitID: h.UnitID, Extras: chosen, Quote: quote, Pay: pay, Origin: origin, Offer: offerSlug})
@@ -101,6 +101,15 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return ratesStep(stepExtraFull)
 	}
 	return see303(pathDetails, stepState{Token: signCode(key, kindBooking, secret)}.query())
+}
+
+// refusalStep is the step of the rates page for a refused stay: a stay rule
+// has its own sentence, everything else is "taken".
+func refusalStep(reason string) string {
+	if ruleReasons[reason] {
+		return stepRule
+	}
+	return stepTaken
 }
 
 // chosenExtras returns the offered extras among ids, each once. ok is false

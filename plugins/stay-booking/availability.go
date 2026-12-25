@@ -89,6 +89,8 @@ type offer struct {
 	Quote      *quote `json:"quote,omitempty"`
 	// Rule explains a refusal by a stay rule, for the guest text.
 	Rule *ruleInfo `json:"rule,omitempty"`
+	// Kind is the stay_kind of the room type (not part of the JSON).
+	Kind string `json:"-"`
 }
 
 // ruleInfo is the detail behind arrival_day, departure_day, min_stay, max_stay
@@ -99,6 +101,7 @@ type ruleInfo struct {
 	Nights    int    `json:"nights,omitempty"`
 	GapBefore string `json:"gap_before,omitempty"`
 	GapAfter  string `json:"gap_after,omitempty"`
+	Turnover  int    `json:"turnover,omitempty"` // nights a gap must leave
 }
 
 // availabilitySQL reads everything in one statement. Free unit = active, no
@@ -265,7 +268,7 @@ func evaluate(d availData, q availQuery, s settings) []offer {
 			if q.RatePlanID != 0 && p.ID != q.RatePlanID {
 				continue
 			}
-			o := offer{RoomTypeID: rt.ID, RatePlanID: p.ID, FreeUnits: len(rt.FreeUnits)}
+			o := offer{RoomTypeID: rt.ID, RatePlanID: p.ID, FreeUnits: len(rt.FreeUnits), Kind: rt.StayKind}
 			if o.Reason, o.Rule = refusal(d, q, rt, p, len(days), s); o.Reason == "" {
 				o.Reason = priceOffer(&o, d, q, rt, p, days, s)
 			}
@@ -327,7 +330,7 @@ func refusal(d availData, q availQuery, rt roomType, p plan, count int, s settin
 	case count > maxStay(rt.StayKind, s.MaxStayNights):
 		return "max_stay", &ruleInfo{Nights: maxStay(rt.StayKind, s.MaxStayNights)}
 	case len(rt.FreeUnits) == 0 && rt.Gap != nil && !q.IgnoreChangeover:
-		return "gap", &ruleInfo{GapBefore: rt.Gap.Before, GapAfter: rt.Gap.After}
+		return "gap", &ruleInfo{GapBefore: rt.Gap.Before, GapAfter: rt.Gap.After, Turnover: rt.TurnoverNights}
 	case len(rt.FreeUnits) == 0:
 		return "sold_out", nil
 	}

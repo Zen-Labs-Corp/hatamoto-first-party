@@ -273,7 +273,8 @@ func TestAvailabilityHomeRules(t *testing.T) {
 		{"gap", func(d *availData, q *availQuery) {
 			d.RoomTypes[0].FreeUnits = nil
 			d.RoomTypes[0].Gap = &gapNear{Before: "2027-05-09"}
-		}, "gap", ruleInfo{GapBefore: "2027-05-09"}},
+			d.RoomTypes[0].TurnoverNights = 2
+		}, "gap", ruleInfo{GapBefore: "2027-05-09", Turnover: 2}},
 		{"sold out without a gap", func(d *availData, q *availQuery) { d.RoomTypes[0].FreeUnits = nil }, "sold_out", ruleInfo{}},
 	}
 	for _, c := range cases {

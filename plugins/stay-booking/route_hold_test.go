@@ -431,3 +431,31 @@ func mustServe(t *testing.T, r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	return res
 }
+
+func TestHoldRuleRefusalIsTheRuleStep(t *testing.T) {
+	// Refused by the offer (the quote step): 2027-06-19 is a Saturday.
+	h := flowHost(t)
+	h.avail = ruleCell(`"stay_kind":"entire_place"`, `{"first_night":"2027-06-01","last_night":"2027-06-30","arrival_days":17}`)
+	res, _ := serve(holdForm(t, nil))
+	if loc := location(t, res); loc.Get("step") != stepRule || loc.Get("room") != "r1" || loc.Get("checkin") != "2027-06-19" {
+		t.Errorf("quote refusal: %v", loc)
+	}
+	if n := len(h.statements("INSERT INTO stay_nights")); n != 0 {
+		t.Errorf("%d hold statements for a refused offer", n)
+	}
+	// Refused by the hold statement itself (another stay arrived in between).
+	for reason, step := range map[string]string{"arrival_day": stepRule, "departure_day": stepRule, "gap": stepRule, "sold_out": stepTaken} {
+		h := flowHost(t)
+		h.held = `{"held":false,"picked":false,"rule":"` + reason + `"}`
+		if reason == "sold_out" {
+			h.held = `{"held":false}`
+		}
+		res, _ := serve(holdForm(t, nil))
+		if loc := location(t, res); loc.Get("step") != step {
+			t.Errorf("%s: step %q, want %q", reason, loc.Get("step"), step)
+		}
+		if n := len(h.statements("INSERT INTO stay_bookings")); n != 0 {
+			t.Errorf("%s: %d bookings created", reason, n)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -162,6 +163,9 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 			card["href"] = stayHref(stepState{Q: st.Q, Room: a.RoomTypeID, Rate: st.Rate})
 		} else {
 			card["reason_text"] = reasonOr(a.Reason)
+			if t := ruleText(a.Reason, a.Rule, a.Kind, st.Q, today); t != "" {
+				card["reason_text"] = t
+			}
 			if d, ok := hints[a.RoomTypeID]; ok {
 				card["hint"] = "Free from " + shortDate(d) + "."
 				card["hint_href"] = stayHref(stepState{Q: shiftStay(st.Q, d), Rate: st.Rate})
@@ -182,6 +186,129 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 		c["offer"] = t
 	}
 	return placeBlock(p, "stay_results", c)
+}
+
+// ruleReasons are the refusals that name a stay rule (arrival and departure
+// weekday, length, gap) and have a sentence of their own.
+var ruleReasons = map[string]bool{"arrival_day": true, "departure_day": true, "min_stay": true, "max_stay": true, "gap": true}
+
+var weekdayNames = [7]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+
+// dayList writes a weekday mask as "Friday and Monday" (Monday first): "A", "A and B", "A, B and C".
+func dayList(mask int) string {
+	var names []string
+	for i, n := range weekdayNames {
+		if mask&(1<<i) != 0 {
+			names = append(names, n)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return "no day"
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+var numberWords = [...]string{"no", "one", "two", "three"}
+
+// ruleText is the sentence a guest reads for a refusal by a stay rule, "" for
+// every other reason. A room keeps the 0.2.1 text of min_stay (reasonText);
+// kind is the stay_kind of the room type, today the hotel's date.
+func ruleText(reason string, r *ruleInfo, kind string, q stayQuery, today string) string {
+	what := "room"
+	if kind == kindHome {
+		what = "home"
+	}
+	if r == nil {
+		return ""
+	}
+	switch reason {
+	case "arrival_day":
+		return "This " + what + " takes arrivals on " + dayList(r.Days) + "."
+	case "departure_day":
+		return "This " + what + " takes departures on " + dayList(r.Days) + "."
+	case "min_stay":
+		if kind != kindHome {
+			return ""
+		}
+		return "Stays here are at least " + nightsLabel(r.Nights) + "."
+	case "max_stay":
+		return "Stays here are at most " + nightsLabel(r.Nights) + "."
+	case "gap":
+		return gapText(r, q, today)
+	}
+	return ""
+}
+
+// dayDiff is the nights from a to b.
+func dayDiff(a, b string) int {
+	x, err1 := time.Parse(dateLayout, a)
+	y, err2 := time.Parse(dateLayout, b)
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+	return int(y.Sub(x).Hours() / 24)
+}
+
+// stayRange writes a stay as "14–18 Feb" or "28 Feb–3 Mar".
+func stayRange(in, out string) string {
+	a, err1 := time.Parse(dateLayout, in)
+	b, err2 := time.Parse(dateLayout, out)
+	if err1 != nil || err2 != nil {
+		return in + "–" + out
+	}
+	if a.Month() == b.Month() && a.Year() == b.Year() {
+		return strconv.Itoa(a.Day()) + "–" + b.Format("2 Jan")
+	}
+	return a.Format("2 Jan") + "–" + b.Format("2 Jan")
+}
+
+// gapText names the gap and offers up to two stays that leave the turnover:
+// the stay shortened on the tight side(s), and, when only one side is tight,
+// the same length moved away from it. Nothing before today is offered.
+func gapText(r *ruleInfo, q stayQuery, today string) string {
+	t := r.Turnover
+	in, out := q.CheckIn, q.CheckOut
+	tight := t // nights left on the tighter side
+	missBefore, missAfter := 0, 0
+	if r.GapBefore != "" {
+		g := dayDiff(r.GapBefore, q.CheckIn) - 1
+		missBefore, tight = max(t-g, 0), min(tight, g)
+	}
+	if r.GapAfter != "" {
+		g := dayDiff(q.CheckOut, r.GapAfter)
+		missAfter, tight = max(t-g, 0), min(tight, g)
+	}
+	text := "These dates leave "
+	switch {
+	case tight <= 0:
+		text += "no night between stays"
+	default:
+		text += "a " + numberWords[min(tight, len(numberWords)-1)] + "-night gap"
+	}
+	var alts []string
+	if s, e := addDays(in, missBefore), addDays(out, -missAfter); dayDiff(s, e) >= 1 && s >= today {
+		alts = append(alts, stayRange(s, e))
+	}
+	switch {
+	case missBefore > 0 && r.GapAfter == "":
+		if s := addDays(in, missBefore); s >= today {
+			alts = append(alts, stayRange(s, addDays(out, missBefore)))
+		}
+	case missAfter > 0 && r.GapBefore == "":
+		if s := addDays(in, -missAfter); s >= today {
+			alts = append(alts, stayRange(s, addDays(out, -missAfter)))
+		}
+	}
+	switch len(alts) {
+	case 0:
+		return text + "."
+	case 1:
+		return text + ": choose " + alts[0] + "."
+	}
+	return text + ": choose " + alts[0] + " or " + alts[1] + "."
 }
 
 func reasonOr(reason string) string {

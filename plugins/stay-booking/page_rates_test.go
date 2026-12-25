@@ -217,3 +217,24 @@ func TestRatesNoRateNotice(t *testing.T) {
 		t.Errorf("no problem, but html = %s", html)
 	}
 }
+
+func TestRatesRuleStep(t *testing.T) {
+	// 2027-06-19 is a Saturday: arrivals on Monday and Friday only.
+	h := flowHost(t)
+	h.avail = ruleCell(`"stay_kind":"entire_place"`, `{"first_night":"2027-06-01","last_night":"2027-06-30","arrival_days":17}`)
+	b := ratesPage(t, h, map[string]string{"step": stepRule}).Blocks[0]
+	if b.Type != "stay_notice" || b.Content["text"] != "This home takes arrivals on Monday and Friday." {
+		t.Errorf("refused dates: %s %+v", b.Type, b.Content)
+	}
+	// The rule is gone (a plan of its own): the rates show with the sentence of the step.
+	h.avail = ruleCell(`"stay_kind":"entire_place"`, `{"rate_plan_id":2,"first_night":"2027-06-01","last_night":"2027-06-30","arrival_days":17}`)
+	b = ratesPage(t, h, map[string]string{"step": stepRule}).Blocks[0]
+	if b.Type != "stay_rates" || b.Content["problem"] != "This home takes arrivals on Monday and Friday." || len(b.Content["plans"].([]map[string]any)) != 1 {
+		t.Errorf("one plan refused: %s %+v", b.Type, b.Content)
+	}
+	// No rule to name: a generic line.
+	h.avail = twoPlanCell
+	if p := ratesPage(t, h, map[string]string{"step": stepRule}).Blocks[0].Content["problem"]; p != "Those dates no longer work. Please choose again." {
+		t.Errorf("problem = %v", p)
+	}
+}

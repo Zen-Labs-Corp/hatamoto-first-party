@@ -49,7 +49,11 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel))
 		}
 	}
+	ruleLine := firstRuleText(plans, rates, st.Q, hotelToday(s.Loc))
 	if len(offered) == 0 {
+		if ruleLine != "" {
+			return noticeRule(p, s, ruleLine, back)
+		}
 		return noticeBack(p, s, "no_rooms", back)
 	}
 	if len(offered) == 1 {
@@ -66,12 +70,30 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	switch st.Step {
 	case stepTaken:
 		c["problem"] = "Someone just booked the last one. Please choose another rate, another room or other dates."
+	case stepRule:
+		c["problem"] = "Those dates no longer work. Please choose again."
+		if ruleLine != "" {
+			c["problem"] = ruleLine
+		}
 	case stepNoRate:
 		c["problem"] = "Choose a rate to continue."
 	case stepExtraFull:
 		c["problem"] = "That extra just sold out. Please choose again."
 	}
 	return placeBlock(p, "stay_rates", c)
+}
+
+// firstRuleText is the sentence of the first plan (in plan order) that a stay
+// rule refuses, "" when none does.
+func firstRuleText(plans []ratePlan, rates map[int64]quoteResult, q stayQuery, today string) string {
+	for _, pl := range plans {
+		if r, ok := rates[pl.ID]; ok && !r.OK {
+			if t := ruleText(r.Reason, r.Rule, r.kind, q, today); t != "" {
+				return t
+			}
+		}
+	}
+	return ""
 }
 
 // planCard is one rate plan of the form. key is the plan code the form posts.

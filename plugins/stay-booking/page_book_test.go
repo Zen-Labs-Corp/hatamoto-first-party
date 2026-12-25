@@ -251,3 +251,61 @@ func TestResultsWithKeysUnchanged(t *testing.T) {
 		t.Errorf("room = %+v, plan reads %d", rooms[0], len(h.statements("'cancel_days_before'")))
 	}
 }
+
+// ruleCell is twoPlanCell with room type r1 extended by rt (extra JSON keys)
+// and the given restriction rows.
+func ruleCell(rt, restrictions string) string {
+	c := strings.Replace(twoPlanCell, `"id":"r1","name":"Double",`, `"id":"r1","name":"Double",`+rt+`,`, 1)
+	return strings.TrimSuffix(c, "}") + `,"restrictions":[` + restrictions + `]}`
+}
+
+func TestRuleTextSentences(t *testing.T) {
+	q := stayQuery{CheckIn: "2027-02-16", CheckOut: "2027-02-19", Adults: 2}
+	const today = "2027-01-01"
+	for _, c := range []struct {
+		name, reason, kind, want string
+		rule                     ruleInfo
+	}{
+		{"arrival", "arrival_day", kindHome, "This home takes arrivals on Monday and Friday.", ruleInfo{Days: 17}},
+		{"arrival three", "arrival_day", kindHome, "This home takes arrivals on Monday, Wednesday and Friday.", ruleInfo{Days: 21}},
+		{"arrival one", "arrival_day", kindHome, "This home takes arrivals on Sunday.", ruleInfo{Days: 64}},
+		{"departure", "departure_day", kindHome, "This home takes departures on Saturday and Sunday.", ruleInfo{Days: 96}},
+		{"room arrival", "arrival_day", "room", "This room takes arrivals on Friday.", ruleInfo{Days: 16}},
+		{"min stay", "min_stay", kindHome, "Stays here are at least 3 nights.", ruleInfo{Nights: 3}},
+		{"min stay room keeps 0.2.1 text", "min_stay", "room", "", ruleInfo{Nights: 3}},
+		{"max stay", "max_stay", kindHome, "Stays here are at most 90 nights.", ruleInfo{Nights: 90}},
+		{"one-night gap", "gap", kindHome, "These dates leave a one-night gap: choose 17–19 Feb or 17–20 Feb.", ruleInfo{GapBefore: "2027-02-14", Turnover: 2}},
+		{"no night", "gap", kindHome, "These dates leave no night between stays: choose 18–19 Feb or 18–21 Feb.", ruleInfo{GapBefore: "2027-02-15", Turnover: 2}},
+		{"turnover 1 no night", "gap", kindHome, "These dates leave no night between stays: choose 17–19 Feb or 17–20 Feb.", ruleInfo{GapBefore: "2027-02-15", Turnover: 1}},
+		{"gap after", "gap", kindHome, "These dates leave a one-night gap: choose 16–18 Feb or 15–18 Feb.", ruleInfo{GapAfter: "2027-02-20", Turnover: 2}},
+		{"both sides shorten only", "gap", kindHome, "These dates leave no night between stays: choose 17–18 Feb.", ruleInfo{GapBefore: "2027-02-15", GapAfter: "2027-02-19", Turnover: 1}},
+		{"sold out is no rule", "sold_out", kindHome, "", ruleInfo{}},
+	} {
+		if got := ruleText(c.reason, &c.rule, c.kind, q, today); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	// Nothing before today is offered.
+	if got := ruleText("gap", &ruleInfo{GapAfter: "2027-02-20", Turnover: 2}, kindHome, q, "2027-02-16"); got != "These dates leave a one-night gap: choose 16–18 Feb." {
+		t.Errorf("past alternative: %q", got)
+	}
+	if got := ruleText("arrival_day", nil, kindHome, q, today); got != "" {
+		t.Errorf("no rule detail: %q", got)
+	}
+}
+
+func TestResultsShowRuleText(t *testing.T) {
+	// 2027-05-10 is a Monday: arrivals on Tuesday and Friday only.
+	restr := `{"room_type_id":"r1","first_night":"2027-05-01","last_night":"2027-05-31","arrival_days":18}`
+	// The Suite stays bookable so the page lists rooms.
+	open := func(c string) string { return strings.Replace(c, `"free_units":[]`, `"free_units":[13]`, 1) }
+	out, _ := bookPage(t, open(ruleCell(`"stay_kind":"entire_place"`, restr)), searchQuery)
+	r1 := out.Blocks[0].Content["rooms"].([]map[string]any)[0]
+	if r1["available"] != false || r1["reason_text"] != "This home takes arrivals on Tuesday and Friday." {
+		t.Errorf("home: %+v", r1)
+	}
+	out, _ = bookPage(t, open(ruleCell(`"closed":false`, restr)), searchQuery)
+	if r1 := out.Blocks[0].Content["rooms"].([]map[string]any)[0]; r1["reason_text"] != "This room takes arrivals on Tuesday and Friday." {
+		t.Errorf("room: %+v", r1)
+	}
+}
