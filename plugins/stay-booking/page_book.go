@@ -19,6 +19,14 @@ func pageBook(p sdk.PageContext, s flowSettings) sdk.PageContext {
 	if problem != "" {
 		return searchForm(p, stepState{}, today, problemMessage(problem, limit))
 	}
+	if st.Room != "" && st.Q.CheckIn == "" {
+		if factFor(st.Room).home() {
+			return pageCalendar(p, s, st, today)
+		}
+		if st.Arrive != "" { // a hotel room has no calendar step: as before 0.2
+			return searchForm(p, stepState{}, today, problemMessage("dates", limit))
+		}
+	}
 	if st.Q.CheckIn == "" {
 		return searchForm(p, st, today, "")
 	}

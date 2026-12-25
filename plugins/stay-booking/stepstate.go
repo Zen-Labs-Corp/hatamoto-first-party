@@ -12,8 +12,8 @@ import (
 // keys (names.go) are part of it. Prices, the offer and the extras are never
 // state: the booking row holds them.
 type stepState struct {
-	Q                       stayQuery
-	Room, Rate, Step, Token string
+	Q                               stayQuery
+	Room, Rate, Step, Token, Arrive string // Arrive: the arrival picked on a home's calendar, no check-out yet
 }
 
 const (
@@ -67,6 +67,9 @@ func readState(get func(string) string, today string, limit *nightLimit) (stepSt
 	if in == "" && out == "" {
 		return s, ""
 	}
+	if s.Room != "" && in != "" && out == "" {
+		return readArrival(get, s, today)
+	}
 	if !validStay(in, out, today, limit.get) {
 		return stepState{}, "dates"
 	}
@@ -76,6 +79,32 @@ func readState(get func(string) string, today string, limit *nightLimit) (stepSt
 		return stepState{}, "guests"
 	}
 	s.Q = stayQuery{CheckIn: in, CheckOut: out, Adults: adults, Children: kids}
+	return s, ""
+}
+
+// readArrival reads a room with a check-in and no check-out: the second step of
+// a home's calendar. The arrival is a real day from today to the search horizon;
+// the guests default to two adults and no children. Whether the room is a home
+// is the page's call.
+func readArrival(get func(string) string, s stepState, today string) (stepState, string) {
+	in, err1 := time.Parse(dateLayout, get(qCheckin))
+	t, err2 := time.Parse(dateLayout, today)
+	if err1 != nil || err2 != nil || in.Before(t) || in.After(t.AddDate(0, 0, maxSearchAhead)) {
+		return stepState{}, "dates"
+	}
+	adults, kids := 2, 0
+	ok1, ok2 := true, true
+	if v := get(qAdults); v != "" {
+		adults, ok1 = boundedInt(v, 1, maxSearchAdults)
+	}
+	if v := get(qChildren); v != "" {
+		kids, ok2 = boundedInt(v, 0, maxSearchKids)
+	}
+	if !ok1 || !ok2 {
+		return stepState{}, "guests"
+	}
+	s.Arrive = in.Format(dateLayout)
+	s.Q = stayQuery{Adults: adults, Children: kids}
 	return s, ""
 }
 
@@ -189,6 +218,11 @@ func (s stepState) query() url.Values {
 	if s.Q.CheckIn != "" {
 		set(qCheckin, s.Q.CheckIn)
 		set(qCheckout, s.Q.CheckOut)
+		set(qAdults, strconv.Itoa(s.Q.Adults))
+		set(qChildren, strconv.Itoa(s.Q.Children))
+	}
+	if s.Arrive != "" {
+		set(qCheckin, s.Arrive)
 		set(qAdults, strconv.Itoa(s.Q.Adults))
 		set(qChildren, strconv.Itoa(s.Q.Children))
 	}

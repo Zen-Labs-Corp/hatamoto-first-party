@@ -1,0 +1,23 @@
+{{define "section-stay_calendar"}}{{$c := .Content}}{{if $c.room}}<section class="sb sb-cal" style="max-width:960px;margin:0 auto">
+<h2>Dates</h2>
+<p>{{$c.title}}</p>
+{{with $c.problem}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
+<form method="get" action="/book">
+<input type="hidden" name="room" value="{{$c.room}}">
+{{with $c.arrive}}<input type="hidden" name="checkin" value="{{.}}">{{end}}
+<div class="sb-cal__months" style="display:flex;flex-wrap:wrap;gap:2rem">
+{{range $c.months}}<table class="sb-cal__month">
+<caption>{{.title}}</caption>
+<thead><tr><th scope="col" abbr="Monday">Mo</th><th scope="col" abbr="Tuesday">Tu</th><th scope="col" abbr="Wednesday">We</th><th scope="col" abbr="Thursday">Th</th><th scope="col" abbr="Friday">Fr</th><th scope="col" abbr="Saturday">Sa</th><th scope="col" abbr="Sunday">Su</th></tr></thead>
+<tbody>
+{{range .weeks}}<tr>{{range .}}<td class="sb-cal__day sb-cal__day--{{.state}}" style="position:relative;text-align:center">{{if .pick}}<label><input type="radio" name="{{$c.name}}" value="{{.date}}" required><span aria-hidden="true">{{.day}}</span><span class="sb-cal__sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{.label}}</span></label>{{else}}{{if .day}}<span aria-hidden="true">{{.day}}</span><span class="sb-cal__sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{.label}}</span>{{end}}{{end}}</td>{{end}}</tr>
+{{end}}</tbody>
+</table>
+{{end}}</div>
+<p class="sb-cal__key"><span class="sb-cal__day--free">free</span> <span class="sb-cal__day--taken">taken</span> <span class="sb-cal__day--noarrive">no arrival</span></p>
+{{with $c.arrive_text}}<p>Arrive {{.}} <a href="{{$c.change_href}}">Change</a></p>{{end}}
+<label>Adults <select name="adults">{{range $c.adult_options}}{{if .sel}}<option value="{{.v}}" selected>{{.v}}</option>{{else}}<option value="{{.v}}">{{.v}}</option>{{end}}{{end}}</select></label>
+<label>Children <select name="children">{{range $c.child_options}}{{if .sel}}<option value="{{.v}}" selected>{{.v}}</option>{{else}}<option value="{{.v}}">{{.v}}</option>{{end}}{{end}}</select></label>
+<button type="submit">{{$c.button}}</button>
+</form>
+</section>{{end}}{{end}}
