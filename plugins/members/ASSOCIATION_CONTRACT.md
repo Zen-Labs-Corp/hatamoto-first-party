@@ -399,11 +399,33 @@ Checks: `hatamoto kit check kits/association` and `scripts/check-kit.sh kits/ass
 
 ## 19. Verification
 
-Filled below.
+| # | Check | Method | Result | Date |
+|---|---|---|---|---|
+| A3 | profile pages under `/directory/` render, a lapsed profile is 404 | the core fallback tests, run on core `d3d01ce85` with `go test ./internal/server/ ./internal/pluginhost/ -run Fallback` and `go test . -run Fallback` in the SDK module | pass: `TestPageFallbackClaimed`, `TestPageFallbackRealPageWins`, `TestPageFallbackNeedsFlag`, `TestPageFallbackFailsClosed`, `TestPageFallbackDropsBaseViewParts`, `TestPageFallbackGatedBase`, `TestPageFallbackTrailingSlash`, `TestPageFallbackCanonicalOverride` (server); `TestPageFallbackPrefix`, `TestPageFallbackRefusedAtLoad` and six more (pluginhost); `TestContractPagePathFallback`, `TestPagePathFallbackValidate` (SDK). Verified by core tests, not by a members build: members has no fallback code yet. A lapsed profile is a 404 by the rule `path_found: false` in § 4. | 2026-12-20 |
 
 ## 20. Gaps and open items
 
-Filled below.
+### G1: provider SDK checks admit one minor only (blocks E3 and the clean profile URL)
+
+Core asks a provider about a feature only when the provider's `sdk` range admits the version that introduced it: `access.check` with media and `access.visitor` ask `Satisfies("0.32.0", range)`, `access.gate` asks `Satisfies("0.33.0", range)` (core `internal/pluginhost`, `access_media.go`, `access_visitor.go`, `access_gate.go`). A caret range admits one minor. `page_path_fallback` is refused at load for any range that admits 0.33.0, so it needs `^0.34` or higher.
+
+Probe: a throwaway test in the SDK module on core `d3d01ce85`, deleted afterwards (the core checkout stayed clean), 2026-12-20.
+
+| Members `sdk` | Asked for media and `access.visitor` (admits 0.32.0) | Asked for `access.gate` (admits 0.33.0) |
+|---|---|---|
+| `^0.33` (today) | false | true |
+| `^0.34` | false | false |
+| `^0.36` | false | false |
+
+No single members range gets the fallback, the gate and media together.
+
+| Lane | Effect | Fallback |
+|---|---|---|
+| `members-gated-media` (E3) | members is never asked about media under any valid range | BLOCKED until the core fix |
+| `members-directory` (E1) | the clean `/directory/<slug>` URL needs `^0.34`, which also stops `access.gate` | ship `/directory?member=<slug>` on `^0.33`; move to `^0.34` and `page_path_fallback` in a later release after the fix |
+| `members-dues` (E2) | none | none needed |
+
+Proposed core fix, for the programme to schedule: make the runtime checks test "the range admits no version below X" (lower bound at least X), the way the load checks already work in reverse. BLOCKED to the programme.
 
 ## 21. Name index
 
