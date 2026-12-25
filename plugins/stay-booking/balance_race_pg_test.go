@@ -81,3 +81,29 @@ func TestBalanceDuplicateRacePG(t *testing.T) {
 		t.Errorf("the balance was refunded: %v", s.fetches)
 	}
 }
+
+// A balance paid while a cancellation of the booking is running is not decided
+// by the payment: the delivery is retried, and once the booking is cancelled the
+// money is refunded.
+func TestBalanceDuringCancelPG(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 2)
+	id, _ := webhookBalanceBooking(t, s, rt, plan, "2027-06-01", "2027-06-03", "cs_cancel1")
+	b := s.view(t, id)
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET cancel_claimed_at = now() WHERE id = $1`, id)
+
+	if out, err := completeBalance(b, "cs_cancel1", "pi_test_cs_cancel1", 30000, "eur"); err == nil {
+		t.Fatalf("balance paid during a cancellation was decided: %q", out)
+	}
+	if v := s.view(t, id); v.BalancePaidAt != "" || v.PaidCents != 20000 || len(s.fetches) != 0 {
+		t.Fatalf("booking changed or refunded while cancelling: %+v %v", v, s.fetches)
+	}
+	// The cancellation finishes; Stripe sends the event again.
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET status = 'cancelled', cancel_claimed_at = NULL WHERE id = $1`, id)
+	if out, err := completeBalance(b, "cs_cancel1", "pi_test_cs_cancel1", 30000, "eur"); err != nil || out != outBalanceLate {
+		t.Fatalf("retry = %q %v", out, err)
+	}
+	if len(s.fetches) != 1 || count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_cancel1' AND status = 'refunded' AND refunded_cents = 30000`) != 1 {
+		t.Errorf("the balance was not refunded: %v", s.fetches)
+	}
+}

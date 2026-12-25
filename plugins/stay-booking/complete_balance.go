@@ -1,11 +1,15 @@
 package main
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // Outcomes of completeBalance, stored in stay_webhook_events.outcome.
 const (
 	outBalancePaid = "balance_paid" // the balance was paid and recorded
 	outBalanceLate = "late"         // the booking was cancelled or its balance paid already
+	outBalanceBusy = "busy"         // a cancellation is running: not decided, the event is retried
 )
 
 // balancePaidSQL ($1 booking, $2 session, $3 payment intent or NULL, $4 amount
@@ -15,18 +19,20 @@ const (
 // is unpaid, gets balance_paid_at, paid_cents plus the amount and
 // balance_cents 0; the balance_paid mail is queued, its payload the amount paid. It is one statement, so a
 // replay changes nothing. The result says what happened: balance_paid,
-// duplicate (the session was paid before), late (the booking cannot take the
-// balance) or mismatch (amount or currency differ from the session's).
-const balancePaidSQL = `WITH b AS (SELECT id, status, balance_paid_at FROM stay_bookings WHERE id = $1 FOR UPDATE),
+// duplicate (the session was paid before), busy (a cancellation of the booking
+// is running and decides first), late (the booking cannot take the balance) or mismatch (amount or currency differ from the session's).
+const balancePaidSQL = `WITH b AS (SELECT id, status, balance_paid_at, cancel_claimed_at > now() - interval '` + cancelLease + `' AS cancelling FROM stay_bookings WHERE id = $1 FOR UPDATE),
 p AS (UPDATE stay_payments SET status = 'paid', payment_intent = $3::text, updated_at = now()
   WHERE booking_id = $1 AND session_id = $2 AND kind = 'balance' AND status IN ('open', 'expired')
     AND amount_cents = $4::bigint AND currency = $5::text
-    AND (SELECT status FROM b) IN ('confirmed', 'arrived') AND (SELECT balance_paid_at FROM b) IS NULL RETURNING amount_cents),
+    AND (SELECT status FROM b) IN ('confirmed', 'arrived') AND (SELECT balance_paid_at FROM b) IS NULL
+    AND NOT COALESCE((SELECT cancelling FROM b), false) RETURNING amount_cents),
 u AS (UPDATE stay_bookings SET balance_paid_at = now(), paid_cents = paid_cents + (SELECT amount_cents FROM p), balance_cents = 0, updated_at = now()
   WHERE id = $1 AND EXISTS (SELECT 1 FROM p) RETURNING id),
 q AS (INSERT INTO stay_mail_queue (kind, ref_id, payload) SELECT 'balance_paid', id, (SELECT amount_cents FROM p)::text FROM u RETURNING 1)
 SELECT jsonb_build_object('outcome', CASE WHEN EXISTS (SELECT 1 FROM u) THEN 'balance_paid'
   WHEN (SELECT status FROM stay_payments WHERE booking_id = $1 AND session_id = $2) IN ('paid', 'refunded') THEN 'duplicate'
+  WHEN COALESCE((SELECT cancelling FROM b), false) AND (SELECT status FROM b) IN ('confirmed', 'arrived') THEN 'busy'
   WHEN (SELECT status FROM b) NOT IN ('confirmed', 'arrived') OR (SELECT balance_paid_at FROM b) IS NOT NULL THEN 'late'
   ELSE 'mismatch' END)`
 
@@ -55,6 +61,8 @@ func completeBalance(b *bookingView, sessionID, paymentIntent string, amount int
 	case outMismatch:
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
 		return outMismatch, nil
+	case outBalanceBusy:
+		return "", errors.New("balance paid during a cancellation")
 	}
 	// late is decided on the booking row's newest state and the session row's
 	// older snapshot: a delivery that waited for another one of the same session
