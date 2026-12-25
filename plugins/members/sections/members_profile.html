@@ -1,0 +1,23 @@
+{{define "section-members_profile"}}{{$c := .Content}}<div class="hm-mb hm-prof">
+<style>
+.hm-prof{max-width:40rem;margin:0 auto;padding:2rem 1rem;line-height:1.5}
+.hm-prof h2{margin:0 0 .5rem}
+.hm-prof dl{margin:1rem 0}
+.hm-prof dt{font-weight:700;margin-top:.75rem}
+.hm-prof dd{margin:0}
+.hm-prof small{opacity:.75}
+</style>
+{{if $c.not_listed}}<h2>Not a current member</h2>
+<p>There is no listing here. It may have ended, or it never existed.</p>
+{{if $c.back_href}}<p><a href="{{$c.back_href}}">Back to the directory</a></p>
+{{end}}{{else}}<h2>{{$c.name}}</h2>
+{{if $c.tier}}<p>{{$c.tier}}{{if $c.since}} <small>Member since {{$c.since}}</small>{{end}}</p>
+{{else if $c.since}}<p><small>Member since {{$c.since}}</small></p>
+{{end}}{{if $c.current}}<p><small>Current member</small></p>
+{{end}}{{if $c.fields}}<dl>
+{{range $c.fields}}<dt>{{.label}}</dt><dd>{{if eq .kind "url"}}<a href="{{.value}}" rel="nofollow ugc">{{.value}}</a>{{else}}{{.value}}{{end}}</dd>
+{{end}}</dl>
+{{end}}{{if $c.members_only_hidden}}<p><small>Some details are for signed-in members.</small></p>
+{{if $c.signin_url}}<p><a href="{{$c.signin_url}}">Sign in</a></p>
+{{end}}{{end}}{{if $c.back_href}}<p><a href="{{$c.back_href}}">Back to the directory</a></p>
+{{end}}{{end}}</div>{{end}}
