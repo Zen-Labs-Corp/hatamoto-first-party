@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+The agenda range is now ^0.1.2, so the kit installs the agenda release that is listed in the registry. No page, menu,
+content type or grant changes.
+
 ## 0.1.1
 
 README only; no page, menu, content type, plugin range or grant changes. "What the owner ticks" now lists all seven

@@ -2,13 +2,13 @@
   "name": "conference",
   "title": "Conference",
   "kit": 1,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "sdk": "^0.36",
   "description": "Agenda, speakers, call for proposals, tickets and sponsors for a conference or meetup.",
   "plugins": [
     {
       "name": "agenda",
-      "range": "^0.1.0",
+      "range": "^0.1.2",
       "grant": "all"
     },
     {
