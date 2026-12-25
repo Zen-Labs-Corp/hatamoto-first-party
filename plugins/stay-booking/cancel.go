@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Outcomes of cancelBooking.
 const (
@@ -39,29 +42,108 @@ func releaseCancel(id int64) {
 	_ = dbExec(`UPDATE stay_bookings SET cancel_claimed_at = NULL WHERE id = $1 AND status = 'confirmed'`, id)
 }
 
-// cancelledSQL ($1 booking, $2 refunded cents, $3 refund id or "", $4 session
-// id) is the whole bookkeeping of a cancellation in one statement: the booking
-// is cancelled with what was refunded, the payment is marked refunded and the
+// cancelledSQL ($1 booking, $2 refunded cents in all, $3 jsonb array of
+// {"session", "refund", "cents"}, one per refunded session) is the whole
+// bookkeeping of a cancellation in one statement: the booking is cancelled with
+// what was refunded, each refunded payment is marked refunded with its own
+// refund id and amount, the booking's open balance sessions are closed and the
 // booking's own nights are released. Other bookings' nights are not touched.
 const cancelledSQL = `WITH u AS (UPDATE stay_bookings SET status = 'cancelled', refunded_cents = refunded_cents + $2::bigint,
     cancelled_at = now(), cancel_claimed_at = NULL, updated_at = now()
   WHERE id = $1 AND status = 'confirmed' RETURNING id),
-p AS (UPDATE stay_payments SET status = 'refunded', refund_id = NULLIF($3::text, ''), refunded_cents = $2::bigint, updated_at = now()
-  WHERE booking_id = (SELECT id FROM u) AND session_id = $4::text AND status = 'paid' AND $3::text <> '' RETURNING 1),
+p AS (UPDATE stay_payments sp SET status = 'refunded', refund_id = x.refund, refunded_cents = x.cents, updated_at = now()
+  FROM jsonb_to_recordset($3::jsonb) AS x(session text, refund text, cents bigint)
+  WHERE sp.booking_id = (SELECT id FROM u) AND sp.session_id = x.session AND sp.status = 'paid' AND x.refund <> '' RETURNING 1),
+o AS (UPDATE stay_payments SET status = 'expired', updated_at = now()
+  WHERE booking_id = (SELECT id FROM u) AND kind = 'balance' AND status = 'open' RETURNING 1),
 n AS (DELETE FROM stay_nights WHERE booking_id = (SELECT id FROM u) RETURNING 1)
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM u))`
 
-// paidSession is the booking's paid Checkout session: the one a refund goes to.
+// paidSession is one paid Checkout session of the booking: a refund goes to
+// its payment intent.
 type paidSession struct {
 	SessionID     string `json:"session_id"`
 	PaymentIntent string `json:"payment_intent"`
+	Kind          string `json:"kind"`
+	Amount        int64  `json:"amount_cents"`
 }
 
-func paidPayment(bookingID int64) (*paidSession, error) {
-	var p *paidSession
-	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('session_id', session_id, 'payment_intent', payment_intent)
-  FROM stay_payments WHERE booking_id = $1 AND status = 'paid' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
-	return p, err
+// paidPayments lists the booking's paid sessions, the balance first, then the
+// deposit.
+func paidPayments(bookingID int64) ([]paidSession, error) {
+	var out []paidSession
+	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('session_id', session_id, 'payment_intent', COALESCE(payment_intent, ''),
+  'kind', kind, 'amount_cents', amount_cents) ORDER BY (kind = 'balance') DESC, id DESC), '[]'::jsonb)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'paid'`, &out, bookingID)
+	return out, err
+}
+
+// refundPart is one Stripe refund of a cancellation: cents of one session.
+type refundPart struct {
+	Session string `json:"session"`
+	Intent  string `json:"-"`
+	Kind    string `json:"-"`
+	Cents   int64  `json:"cents"`
+	Refund  string `json:"refund"` // Stripe's refund id, set once it was made
+}
+
+// refundPlan splits amount over the paid sessions in the order given, each at
+// most its own amount; a session that gets nothing is left out.
+func refundPlan(amount int64, paid []paidSession) []refundPart {
+	var parts []refundPart
+	for _, p := range paid {
+		if amount <= 0 {
+			break
+		}
+		cents := min(amount, p.Amount)
+		if cents <= 0 {
+			continue
+		}
+		parts = append(parts, refundPart{Session: p.SessionID, Intent: p.PaymentIntent, Kind: p.Kind, Cents: cents})
+		amount -= cents
+	}
+	return parts
+}
+
+// refundable is true when the parts add up to amount and each has a payment
+// intent to be refunded to.
+func refundable(parts []refundPart, amount int64) bool {
+	var sum int64
+	for _, p := range parts {
+		if p.Intent == "" {
+			return false
+		}
+		sum += p.Cents
+	}
+	return sum == amount
+}
+
+// refundKey is the idempotency key of a part's refund: the deposit keeps the
+// key of 0.2 (a retried cancel of that version reuses its refund), the balance
+// has its own.
+func refundKey(payCode, kind string) string {
+	if kind == payKindBalance {
+		return idemKey(payCode, "refund-balance")
+	}
+	return idemKey(payCode, "refund")
+}
+
+// openBalanceSessions lists the booking's open balance sessions, to be closed
+// at Stripe once the booking is cancelled.
+func openBalanceSessions(bookingID int64) ([]paymentView, error) {
+	var out []paymentView
+	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'session_id', session_id) ORDER BY id), '[]'::jsonb)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'balance'`, &out, bookingID)
+	return out, err
+}
+
+// expireBalanceSessions closes the listed sessions at Stripe, best effort: the
+// books closed them with the cancellation, and a payment that still arrives is
+// refunded as late.
+func expireBalanceSessions(s flowSettings, open []paymentView) {
+	for _, p := range open {
+		_ = stripeExpireSession(s, p.SessionID)
+	}
 }
 
 // cancelBooking cancels a confirmed booking under the cancellation rule
@@ -100,31 +182,43 @@ func cancelBooking(id int64, by string) (cancelResult, error) {
 		releaseCancel(id)
 		return cancelResult{Outcome: cancelRefused}, nil
 	}
-	var session, refundID string
+	parts := []refundPart{} // "[]" and not null for the statement
 	if amount > 0 {
-		p, err := paidPayment(id)
+		paid, err := paidPayments(id)
 		if err != nil {
 			return fail(err)
 		}
-		if p == nil || p.PaymentIntent == "" {
+		parts = refundPlan(amount, paid)
+		if !refundable(parts, amount) {
 			releaseCancel(id) // paid money with no payment to refund it to: the owner must look
 			_ = enqueueMail(mailOwnerAlert, id, "")
 			return cancelResult{Outcome: cancelRetry}, errProviderRefused
 		}
-		session = p.SessionID
-		if refundID, err = stripeRefund(s, p.PaymentIntent, amount, idemKey(b.PayCode, "refund"), newDeadline(cancelBudget)); err != nil {
-			return fail(err)
+		dl := newDeadline(cancelBudget)
+		for i := range parts {
+			if parts[i].Refund, err = stripeRefund(s, parts[i].Intent, parts[i].Cents, refundKey(b.PayCode, parts[i].Kind), dl); err != nil {
+				return fail(err) // a part already refunded is reused by its key on the retry
+			}
 		}
+	}
+	open, err := openBalanceSessions(id)
+	if err != nil {
+		return fail(err)
+	}
+	partsJSON, err := json.Marshal(parts)
+	if err != nil {
+		return fail(err)
 	}
 	var out struct {
 		Done bool `json:"done"`
 	}
-	if err := dbJSON(cancelledSQL, &out, id, amount, refundID, session); err != nil {
-		return fail(err) // the refund is made; the retry reuses it by its key
+	if err := dbJSON(cancelledSQL, &out, id, amount, string(partsJSON)); err != nil {
+		return fail(err) // the refunds are made; the retry reuses them by their keys
 	}
 	if !out.Done {
 		return cancelResult{Outcome: cancelRefused}, nil
 	}
+	expireBalanceSessions(s, open)
 	if err := enqueueMail(mailCancel, id, ""); err != nil {
 		logLine("stay-booking cancel mail not queued")
 	}

@@ -374,11 +374,11 @@ func serveBookingRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return cancelWithoutRefund(id)
 	}
 	if b.PaidCents > 0 {
-		p, err := paidPayment(id)
+		paid, err := paidPayments(id)
 		if err != nil {
 			return unavailable()
 		}
-		if p == nil {
+		if len(paid) == 0 {
 			return failReply(http.StatusConflict, "paid at the desk: refund it there, then cancel without refund")
 		}
 	}
@@ -404,15 +404,23 @@ func cancelWithoutRefund(id int64) sdk.HTTPResponse {
 	case !claimed:
 		return failReply(http.StatusConflict, "a cancellation is running")
 	}
+	open, err := openBalanceSessions(id)
+	if err != nil {
+		releaseCancel(id)
+		return unavailable()
+	}
 	var out struct {
 		Done bool `json:"done"`
 	}
-	if err := dbJSON(cancelledSQL, &out, id, int64(0), "", ""); err != nil {
+	if err := dbJSON(cancelledSQL, &out, id, int64(0), "[]"); err != nil {
 		releaseCancel(id)
 		return unavailable()
 	}
 	if !out.Done {
 		return failReply(http.StatusConflict, "only a confirmed booking can be cancelled")
+	}
+	if s, ok := readFlowSettings(); ok {
+		expireBalanceSessions(s, open)
 	}
 	if err := enqueueMail(mailCancel, id, ""); err != nil {
 		logLine("stay-booking cancel mail not queued")

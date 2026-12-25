@@ -256,7 +256,7 @@ func TestBookingRefundFalseMovesNoMoney(t *testing.T) {
 	}
 	h.noStripe(t)
 	done := h.statements(cancelledSQLHas)
-	if len(done) != 1 || done[0].args[1] != int64(0) || done[0].args[2] != "" || done[0].args[3] != "" {
+	if len(done) != 1 || done[0].args[1] != int64(0) || done[0].args[2] != "[]" {
 		t.Errorf("cancelledSQL args = %+v", done)
 	}
 	if len(h.statements("cancel_claimed_at = now()")) != 1 {

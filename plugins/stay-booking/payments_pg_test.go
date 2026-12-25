@@ -374,8 +374,8 @@ func TestPGPaidAfterLocalExpiryKeepsIntent(t *testing.T) {
 	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_exp1' AND status = 'paid' AND payment_intent = 'pi_test_exp1'`); n != 1 {
 		t.Fatal("a session closed in the books was not stored as paid with its intent")
 	}
-	if p, err := paidPayment(id); err != nil || p == nil || p.PaymentIntent != "pi_test_exp1" {
-		t.Errorf("paidPayment = %+v %v", p, err)
+	if p, err := paidPayments(id); err != nil || len(p) != 1 || p[0].PaymentIntent != "pi_test_exp1" {
+		t.Errorf("paidPayments = %+v %v", p, err)
 	}
 }
 

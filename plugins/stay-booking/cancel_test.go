@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	paidSessionCell = `{"session_id":"cs_test_old1","payment_intent":"pi_test_1"}`
+	paidSessionCell = `{"session_id":"cs_test_old1","payment_intent":"pi_test_1","kind":"deposit","amount_cents":51600}`
 	cancelledSQLHas = "UPDATE stay_bookings SET status = 'cancelled'"
 )
 
@@ -36,8 +36,11 @@ func newCancelHost(t *testing.T, mods ...string) *cancelHostT {
 	inner := h.answer
 	h.answer = func(c call) (string, error) {
 		switch {
-		case strings.Contains(c.sql, "status = 'paid' ORDER BY id DESC"):
-			return h.paid, nil
+		case strings.Contains(c.sql, "FROM stay_payments WHERE booking_id = $1 AND status = 'paid'"):
+			if h.paid == `null` {
+				return `[]`, nil
+			}
+			return "[" + h.paid + "]", nil
 		case strings.Contains(c.sql, cancelledSQLHas):
 			h.booking = strings.Replace(h.booking, `"status":"confirmed"`, `"status":"cancelled"`, 1)
 			return `{"done":true}`, nil
@@ -91,7 +94,7 @@ func TestCancelRefundsOnce(t *testing.T) {
 		t.Errorf("refund form %v headers %v", f, refunds[0].headers)
 	}
 	done := h.statements(cancelledSQLHas)
-	if len(done) != 1 || done[0].args[1] != int64(51600) || done[0].args[2] != "re_test_1" || done[0].args[3] != "cs_test_old1" {
+	if len(done) != 1 || done[0].args[1] != int64(51600) || done[0].args[2] != `[{"session":"cs_test_old1","cents":51600,"refund":"re_test_1"}]` {
 		t.Fatalf("bookkeeping = %+v", done)
 	}
 	// The refund is stored before the mails are queued.
@@ -146,7 +149,7 @@ func TestCancelPayAtHotelNoStripe(t *testing.T) {
 	}
 	h.noStripe(t)
 	done := h.statements(cancelledSQLHas)
-	if len(done) != 1 || done[0].args[1] != int64(0) || done[0].args[2] != "" || len(h.statements("status = 'paid' ORDER BY")) != 0 {
+	if len(done) != 1 || done[0].args[1] != int64(0) || done[0].args[2] != "[]" || len(h.statements("FROM stay_payments WHERE booking_id = $1 AND status = 'paid'")) != 0 {
 		t.Errorf("bookkeeping = %+v", done)
 	}
 	if len(h.mailKinds()) != 2 {
@@ -509,5 +512,41 @@ func TestCancelKeylessPayAtHotel(t *testing.T) {
 	h.noStripe(t)
 	if len(h.statements(cancelledSQLHas)) != 1 {
 		t.Error("the booking was not cancelled")
+	}
+}
+
+func TestRefundPlan(t *testing.T) {
+	dep := paidSession{SessionID: "cs_d", PaymentIntent: "pi_d", Kind: payKindDeposit, Amount: 20000}
+	bal := paidSession{SessionID: "cs_b", PaymentIntent: "pi_b", Kind: payKindBalance, Amount: 30000}
+	cases := []struct {
+		name   string
+		amount int64
+		paid   []paidSession
+		want   []int64
+	}{
+		{"spans both", 50000, []paidSession{bal, dep}, []int64{30000, 20000}},
+		{"less than the balance", 10000, []paidSession{bal, dep}, []int64{10000}},
+		{"into the deposit", 35000, []paidSession{bal, dep}, []int64{30000, 5000}},
+		{"only the deposit", 20000, []paidSession{dep}, []int64{20000}},
+		{"zero", 0, []paidSession{bal, dep}, nil},
+		{"nothing paid", 100, nil, nil},
+	}
+	for _, c := range cases {
+		parts := refundPlan(c.amount, c.paid)
+		if len(parts) != len(c.want) {
+			t.Errorf("%s: %+v", c.name, parts)
+			continue
+		}
+		for i, p := range parts {
+			if p.Cents != c.want[i] {
+				t.Errorf("%s: part %d = %d, want %d", c.name, i, p.Cents, c.want[i])
+			}
+		}
+	}
+	if refundable(refundPlan(50000, []paidSession{dep}), 50000) {
+		t.Error("a plan short of the amount must not be refundable")
+	}
+	if refundKey("sbx", payKindDeposit) != "sb-sbx-refund" || refundKey("sbx", payKindBalance) != "sb-sbx-refund-balance" {
+		t.Error("idempotency keys")
 	}
 }
