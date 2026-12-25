@@ -107,7 +107,7 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 		}
 		src := string(raw)
 		for _, bad := range []string{"<textarea", "<script", "<style", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
-			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:", "tabindex", "aria-pressed"} {
+			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:", "tabindex"} {
 			if strings.Contains(strings.ToLower(src), bad) {
 				t.Errorf("%s contains %q", file, bad)
 			}
@@ -123,7 +123,7 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 }
 
 func TestAgendaGridRender(t *testing.T) {
-	out := renderSection(t, "agenda_grid", buildGrid(mockupRows(), gridSettings(), "2026-06-03", ""))
+	out := renderSection(t, "agenda_grid", buildGrid(append(mockupRows(), gsess(idA, "Lab", "Data", 675, 720)), gridSettings(), "2026-06-03", ""))
 	for _, want := range []string{
 		"<caption>Agenda for Wed 3 June</caption>", `colspan="3"`, `rowspan="2"`, `aria-current="page"`, `<th scope="row">10:30</th>`,
 		`href="/p/agenda/agenda.ics"`, `<ol class="agenda-list"`, "max-width:719.98px", "--agenda-track:#0a0a0a",
@@ -135,10 +135,17 @@ func TestAgendaGridRender(t *testing.T) {
 	if n := strings.Count(out, `scope="col"`); n != 4 { // Time + three rooms
 		t.Errorf("column headers = %d", n)
 	}
-	for _, bad := range []string{"aria-pressed", "<script", "ZgotmplZ"} {
+	for _, bad := range []string{"<script", "ZgotmplZ", "data-agenda-mine"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("unexpected %q", bad)
 		}
+	}
+	// One star button per grid cell and list item of a session with a 32-hex id.
+	if n := strings.Count(out, `data-agenda-star="`+idA+`"`); n != 2 {
+		t.Errorf("star buttons for the first session = %d, want 2 (cell and list item)", n)
+	}
+	if !strings.Contains(out, `aria-pressed="false" aria-label="Star T `+idA+`" hidden>`) {
+		t.Errorf("star button attributes missing\n%s", out)
 	}
 	if regexp.MustCompile(`[\w.]+@[\w.]+`).MatchString(out) {
 		t.Error("email-like text in the output")
@@ -149,6 +156,28 @@ func TestAgendaGridRender(t *testing.T) {
 	}
 	if got := strings.TrimSpace(renderSection(t, "agenda_grid", nil)); strings.Contains(got, "<section") {
 		t.Errorf("nil content printed a section: %q", got)
+	}
+}
+
+func TestAgendaGridMineRender(t *testing.T) {
+	rows := []publicRow{mrow(idA, "2026-06-03", 570, 630, "Main", "session", "en"), mrow(idB, "2026-06-04", 600, 660, "", "session", "en")}
+	out := renderSection(t, "agenda_grid", buildMine(rows, false))
+	for _, want := range []string{
+		"data-agenda-mine", `data-agenda-complete="true"`, "data-agenda-nojs", `data-start="570"`, `data-end="630"`, `data-day="2026-06-03"`,
+		`href="/p/agenda/mine.ics"`, "data-agenda-ics", "data-agenda-mine-list", "data-agenda-mine-empty", "data-agenda-clash",
+		`data-agenda-item="` + idA + `"`, `data-agenda-star="` + idB + `"`, "Wed 3 June", "09:30-10:30 · Main",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"<table", "<script", "ZgotmplZ", "Only the first sessions"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("unexpected %q", bad)
+		}
+	}
+	if capped := renderSection(t, "agenda_grid", buildMine(rows, true)); !strings.Contains(capped, `data-agenda-complete="false"`) || !strings.Contains(capped, "Only the first sessions") {
+		t.Errorf("capped view:\n%s", capped)
 	}
 }
 
