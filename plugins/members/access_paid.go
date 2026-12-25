@@ -26,7 +26,7 @@ func holdsPaid(p planState, at time.Time, graceDays int) (paid bool, tiers []str
 			tiers = append(tiers, slug)
 		}
 	}
-	if p.InvoiceDueAt == nil || at.Before(p.InvoiceDueAt.AddDate(0, 0, graceDays)) {
+	if p.InvoiceDueAt == nil || at.Before(p.InvoiceDueAt.UTC().AddDate(0, 0, graceDays)) {
 		switch p.Status {
 		case "trialing", "active":
 			grant(p.Tier)
