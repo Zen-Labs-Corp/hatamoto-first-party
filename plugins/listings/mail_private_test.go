@@ -96,7 +96,7 @@ func TestMailSubjectsHoldNoApplicant(t *testing.T) {
 		check(t, []outMail{renewalMail("https://shop.example", a)})
 	})
 	t.Run("staff subject kind", func(t *testing.T) {
-		check(t, []outMail{{Subject: staffSubject(defaultSettings(), "ann_visitor", nil)}})
+		check(t, []outMail{{Subject: staffSubject(defaultSettings(), "ann_visitor", nil, "")}})
 	})
 }
 

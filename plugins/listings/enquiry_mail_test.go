@@ -17,23 +17,61 @@ func TestSubjectPerKind(t *testing.T) {
 		"offer":   "Offer: 4 Orchard Row, Kingsbridge",
 		"":        "Enquiry: 4 Orchard Row, Kingsbridge",
 	} {
-		if got := staffSubject(s, kind, e); got != want {
+		if got := staffSubject(s, kind, e, ""); got != want {
 			t.Errorf("subject(%q) = %q, want %q", kind, got, want)
 		}
 	}
 	s.VisitLabel = "Appointment"
-	if got := staffSubject(s, "viewing", e); got != "Appointment request: 4 Orchard Row, Kingsbridge" {
+	if got := staffSubject(s, "viewing", e, ""); got != "Appointment request: 4 Orchard Row, Kingsbridge" {
 		t.Errorf("custom label subject = %q", got)
 	}
-	if got := staffSubject(s, "info", nil); got != "Question: your site" {
+	if got := staffSubject(s, "info", nil, "Example Homes"); got != "Question: Example Homes" {
 		t.Errorf("no entry subject = %q", got)
+	}
+	if got := staffSubject(s, "info", nil, ""); got != "Question" {
+		t.Errorf("no entry, no site subject = %q", got)
+	}
+}
+
+func TestSubjectLeadKinds(t *testing.T) {
+	s := defaultSettings()
+	e := &entryRef{Name: "4 Orchard Row", Attributes: map[string]any{"town": "Kingsbridge"}}
+	for _, c := range []struct {
+		kind string
+		e    *entryRef
+		site string
+		want string
+	}{
+		{"test_drive", e, "Example Homes", "Test drive: 4 Orchard Row, Kingsbridge"},
+		{"finance", e, "Example Homes", "Finance: 4 Orchard Row, Kingsbridge"},
+		{"finance", nil, "Example Homes", "Finance: Example Homes"},
+		{"part_exchange", nil, "Example Homes", "Part exchange: Example Homes"},
+		{"part_exchange", nil, "", "Part exchange"},
+		{"ann_visitor", e, "", "Enquiry: 4 Orchard Row, Kingsbridge"},
+	} {
+		if got := staffSubject(s, c.kind, c.e, c.site); got != c.want {
+			t.Errorf("subject(%q) = %q, want %q", c.kind, got, c.want)
+		}
+	}
+}
+
+func TestStaffMailWithoutEntryNamesSite(t *testing.T) {
+	h := newMailHost(t)
+	h.siteInfo = `{"title":"Example Homes"}`
+	ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{"name": "Ann", "email": "ann@example.com"}}
+	sendEnquiryMails(defaultSettings(), route{Kind: "contact", To: "jo@example.com"}, nil, "part_exchange", ev, true)
+	if len(h.sent) == 0 || h.sent[0].Subject != "Part exchange: Example Homes" {
+		t.Fatalf("sent = %+v", h.sent)
+	}
+	if strings.Contains(h.sent[0].Subject+h.sent[0].Text+h.sent[0].HTML, "your site") {
+		t.Errorf("staff mail says your site: %+v", h.sent[0])
 	}
 }
 
 func TestMailSubjectIsOneLine(t *testing.T) {
 	h := newMailHost(t)
 	e := &entryRef{Name: "4 Orchard\r\nBcc: x@example.com Row"}
-	if err := sendMail(outMail{To: "jo@example.com", Subject: staffSubject(defaultSettings(), "info", e)}); err != nil {
+	if err := sendMail(outMail{To: "jo@example.com", Subject: staffSubject(defaultSettings(), "info", e, "")}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.ContainsAny(h.sent[0].Subject, "\r\n") {
@@ -66,7 +104,7 @@ func TestStaffBodyEscapesHTML(t *testing.T) {
 	ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{
 		"name": "<script>alert(1)</script>", "message": "<b>hi</b>", "email": "ann@example.com",
 	}}
-	text, html := staffBody(defaultSettings(), &entryRef{Name: "4 Orchard Row"}, "info", ev)
+	text, html := staffBody(defaultSettings(), &entryRef{Name: "4 Orchard Row"}, "info", ev, "")
 	if strings.Contains(html, "<script>") || strings.Contains(html, "<b>hi") || !strings.Contains(html, "&lt;script&gt;") {
 		t.Errorf("html not escaped: %s", html)
 	}
@@ -151,7 +189,7 @@ func TestSubjectTownNotRepeated(t *testing.T) {
 		{"4 Orchard Row", "", "Enquiry: 4 Orchard Row"},
 	} {
 		e := &entryRef{Name: c.name, Attributes: map[string]any{"town": c.town}}
-		if got := staffSubject(s, "", e); got != c.want {
+		if got := staffSubject(s, "", e, ""); got != c.want {
 			t.Errorf("name %q town %q: got %q, want %q", c.name, c.town, got, c.want)
 		}
 	}
