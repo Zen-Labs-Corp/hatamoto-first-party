@@ -196,9 +196,20 @@ func TestPartialRules(t *testing.T) {
 		t.Errorf("sold out = %s", soldOut)
 	}
 	full := run(map[string]any{"event_status": "cancelled", "venue_name": "Hall", "venue_address": "1 High St", "price": "Free", "ticket_url": "https://example.org/t"})
-	for _, want := range []string{"Cancelled", "Hall, 1 High St", "Free", `href="https://example.org/t"`} {
+	for _, want := range []string{"Cancelled", "Hall, 1 High St", "Free"} {
 		if !strings.Contains(full, want) {
 			t.Errorf("full lacks %q: %s", want, full)
+		}
+	}
+	for _, bad := range []string{"hm-ec-ticket", "Get tickets", "Add to calendar", "/x/google"} {
+		if strings.Contains(full, bad) {
+			t.Errorf("cancelled event shows %q: %s", bad, full)
+		}
+	}
+	cancelledChip := run(map[string]any{"event_status": "cancelled", "ticket_availability": "on_sale", "ticket_url": "https://example.org/t"})
+	for _, bad := range []string{"hm-ec-chip--on-sale", "Get tickets", "<dt>Tickets</dt>"} {
+		if strings.Contains(cancelledChip, bad) {
+			t.Errorf("cancelled event with tickets shows %q: %s", bad, cancelledChip)
 		}
 	}
 }
