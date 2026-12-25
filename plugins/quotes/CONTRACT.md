@@ -310,6 +310,26 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 - Themes never print `consent_recorded`.
 - `project.service` and `project.area` hold entry slugs as plain text.
 
+## Dates and templates
+
+Added by the dated-resources work. Everything here is off while the `resource_type` setting is empty (the default), so a trades site behaves as before. Names follow the shared dates contract; a row marked "addition" is not in that contract.
+
+Note: `resource_type` defaults to empty (off). The shared contract's default `space` is set by the kit that needs it, in the plugin settings.
+
+### Tables (`005_dates.sql`)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `resources_cache` | `slug`, `entry_id`, `name`, `capacity`, `exclusive`, `covers`, `refreshed_at`, `url` | `url` is an addition; refreshed hourly from the resource entries |
+| `dates` | `id`, `resource`, `date`, `state` (`held`, `booked`, `closed`, `covered`), `request_id`, `quote_id`, `hold_version`, `expires_at`, `parent_id`, `created_at`, `reminded_at`, `warned_at`, `updated_at` | unique `(resource, date)` over every state is the per-date guard; `reminded_at`, `warned_at`, `updated_at` are additions; `request_id` and `quote_id` become null when the request is purged, the state stays; covered rows point at their main row with `parent_id` and go with it |
+| `date_queue` | `resource`, `date`, `request_id`, `position`, `notified_at`, `id`, `created_at` | `id` and `created_at` are additions; unique `(resource, date, request_id)` |
+| `seasons` | `id`, `name`, `year`, `"from"`, `"to"` | `from` and `to` are quoted in every statement |
+| `date_prices` | `resource`, `season_id`, `day_group`, `amount_minor` | primary key `(resource, season_id, day_group)` |
+| `special_dates` | `date`, `resource` (null = all), `day_group`, `amount_minor`, `closed`, `label`, `id` | exactly one of `day_group`, `amount_minor`, `closed`; `id` is an addition |
+| `cal_tokens` | `resource` (null = all), `token_hash`, `created_at`, `id` | SHA-256 only; one token per scope; `id` is an addition |
+| `payments` (columns) | `date_id`, `lost_date_at`, `refunded_at`, `refund_id` | additions |
+| `quotes` (columns) | `date_resource`, `date_on` | additions: the date a quote is for |
+
 ## Appendix: service-area schema
 
 ```json

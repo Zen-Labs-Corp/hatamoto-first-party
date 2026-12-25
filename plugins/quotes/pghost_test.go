@@ -43,6 +43,17 @@ type pgEnvT struct {
 // fake host (callHost) once; set it before any goroutine starts.
 func openPG(t *testing.T) *pgEnvT {
 	t.Helper()
+	e := openPGBare(t)
+	e.migrate(t)
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = e.host
+	return e
+}
+
+// openPGBare connects and creates the schema, with no tables and no fake host.
+func openPGBare(t *testing.T) *pgEnvT {
+	t.Helper()
 	url := os.Getenv(pgEnv)
 	if url == "" {
 		t.Skip(pgEnv + " not set: skipping real-Postgres tests")
@@ -80,11 +91,6 @@ func openPG(t *testing.T) *pgEnvT {
 		_, _ = pool.Exec(context.Background(), "DROP SCHEMA "+e.schema+" CASCADE")
 		pool.Close()
 	})
-	e.migrate(t)
-
-	orig := callHost
-	t.Cleanup(func() { callHost = orig })
-	callHost = e.host
 	return e
 }
 
@@ -101,6 +107,12 @@ func (e *pgEnvT) migrate(t *testing.T) {
 		t.Fatalf("no migrations found: %v", err)
 	}
 	sort.Strings(files)
+	e.applyMigrations(t, files)
+}
+
+// applyMigrations applies the Up part of the given files, in order.
+func (e *pgEnvT) applyMigrations(t *testing.T, files []string) {
+	t.Helper()
 	ctx := context.Background()
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
@@ -303,5 +315,42 @@ func TestPGMigrationsApply(t *testing.T) {
 	var got struct{ N int }
 	if err := dbJSON(`SELECT jsonb_build_object('n', (SELECT count(*) FROM requests))`, &got); err != nil || got.N != 0 {
 		t.Fatalf("dbJSON through the fake host = %+v, %v", got, err)
+	}
+}
+
+// TestPGUpgradeFrom050 applies the 0.5.0 migrations (001-004), seeds a
+// request, a quote and a payment, then applies 005 and checks nothing moved.
+func TestPGUpgradeFrom050(t *testing.T) {
+	url := os.Getenv(pgEnv)
+	if url == "" {
+		t.Skip(pgEnv + " not set: skipping real-Postgres tests")
+	}
+	e := openPGBare(t)
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil || len(files) < 5 {
+		t.Fatalf("migrations = %v, %v", files, err)
+	}
+	sort.Strings(files)
+	e.applyMigrations(t, files[:4])
+	seed(t, e, `INSERT INTO customers (name, email, email_key) VALUES ('Priya Shah', 'priya@example.com', 'priya@example.com')`)
+	seed(t, e, `INSERT INTO requests (id, form_id, form_slug, submission_id, customer_id, status, submitted_at)
+		SELECT 1, 'f', 'quote-request', 's1', id, 'quoted', now() FROM customers`)
+	seed(t, e, `INSERT INTO quotes (id, request_id, number, prefix) VALUES (1, 1, 1001, 'Q-')`)
+	seed(t, e, `INSERT INTO quote_versions (quote_id, version, rev, currency) VALUES (1, 1, 1, 'GBP')`)
+	seed(t, e, `INSERT INTO acceptances (id, quote_id, version, state, typed_name, version_hash, accepted_at)
+		VALUES (1, 1, 1, 'accepted', 'A', $1, now())`, strings.Repeat("a", 64))
+	seed(t, e, `INSERT INTO payments (acceptance_id, attempt, session_id, amount_minor, currency, status, expires_at)
+		VALUES (1, 1, 'cs_test_1', 5000, 'GBP', 'paid', now())`)
+	e.applyMigrations(t, files[4:])
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE session_id = 'cs_test_1' AND date_id IS NULL AND lost_date_at IS NULL AND refunded_at IS NULL AND refund_id IS NULL`); n != 1 {
+		t.Fatalf("payment after upgrade: %d rows with null new columns, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM quotes WHERE id = 1 AND date_resource IS NULL AND date_on IS NULL`); n != 1 {
+		t.Fatalf("quote after upgrade: %d rows with null new columns, want 1", n)
+	}
+	for _, tbl := range []string{"resources_cache", "dates", "date_queue", "seasons", "date_prices", "special_dates", "cal_tokens"} {
+		if n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl); n != 1 {
+			t.Errorf("table %s missing after upgrade", tbl)
+		}
 	}
 }
