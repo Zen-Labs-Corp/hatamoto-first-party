@@ -107,6 +107,9 @@ jobs:
       - name: Clinic contract
         if: matrix.kit == 'kits/clinic'
         run: bash kits/clinic/check-contract.sh
+      - name: Conference contract
+        if: matrix.kit == 'kits/conference'
+        run: bash kits/conference/check-contract.sh
       - name: check-kit.sh refuses broken kits
         run: scripts/test-check-kit.sh
       - name: changed-kits.sh lists the right kits
