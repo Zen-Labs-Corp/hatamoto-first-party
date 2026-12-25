@@ -24,6 +24,7 @@
       "access.check": 1000,
       "access.gate": 1000,
       "jsonld.enrich": 2000,
+      "sitemap.urls": 2000,
       "entity.published": 10000,
       "entity.updated": 5000,
       "entity.deleted": 5000,

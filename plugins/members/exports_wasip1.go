@@ -28,6 +28,9 @@ func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 //go:wasmexport filter_jsonld_enrich
 func filterJSONLDEnrich() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
 
+//go:wasmexport filter_sitemap_urls
+func filterSitemapURLs() int32 { return guest.Run(sdk.SitemapURLsF.Export()) }
+
 //go:wasmexport on_cron_prune
 func onCronPrune() int32 { return guest.Run(guest.CronExport("prune")) }
 
