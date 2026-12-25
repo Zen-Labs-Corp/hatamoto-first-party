@@ -301,7 +301,7 @@ func TestEventCardTickets(t *testing.T) {
 }
 
 func TestEventCardCancelledHasNoTicketOrCalendarLinks(t *testing.T) {
-	links := []string{"ticket_url", "ics_url", "google_url", "outlook_url", "yahoo_url"}
+	links := []string{"ticket_url", "ics_url", "google_url", "outlook_url", "yahoo_url", "ticket_availability", "availability_label"}
 	a := cardTicketAttrs(t, `,"event_status":"cancelled","ticket_availability":"on_sale"`)
 	for _, k := range links {
 		if v, ok := a[k]; ok {

@@ -63,8 +63,10 @@ func answerEventCard(q sdk.BuilderDataQuery, entityID string) sdk.BuilderDataRes
 	set("status", statusLabel(ev.EventStatus))
 	at := now()
 	avail := effectiveAvailability(ev, at)
-	set("ticket_availability", avail)
-	set("availability_label", availabilityLabel(ev, s, loc, at))
+	if ev.EventStatus != "cancelled" {
+		set("ticket_availability", avail)
+		set("availability_label", availabilityLabel(ev, s, loc, at))
+	}
 	if !ev.OnSaleAt.IsZero() {
 		set("on_sale_at", ev.OnSaleAt.In(loc).Format(time.RFC3339))
 	}

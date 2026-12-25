@@ -143,8 +143,10 @@ func toItem(e Event, s settings, at time.Time) sdk.BuilderDataItem {
 	if avail != "sold_out" && !cancelled {
 		set("ticket_url", e.TicketURL)
 	}
-	set("ticket_availability", avail)
-	set("availability_label", availabilityLabel(e, s, loc, at))
+	if !cancelled {
+		set("ticket_availability", avail)
+		set("availability_label", availabilityLabel(e, s, loc, at))
+	}
 	if !e.OnSaleAt.IsZero() {
 		set("on_sale_at", e.OnSaleAt.In(loc).Format(time.RFC3339))
 	}

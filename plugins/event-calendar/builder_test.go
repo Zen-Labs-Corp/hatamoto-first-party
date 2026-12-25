@@ -91,7 +91,7 @@ func TestBuilderCancelledRowHasNoTicketOrCalendar(t *testing.T) {
 		t.Fatalf("items = %d, a cancelled event stays listed", len(got.Results[0].Items))
 	}
 	a := got.Results[0].Items[0].Attrs
-	for _, k := range []string{"ticket_url", "ics_url"} {
+	for _, k := range []string{"ticket_url", "ics_url", "ticket_availability", "availability_label"} {
 		if v, ok := a[k]; ok {
 			t.Errorf("cancelled row has %s=%q", k, v)
 		}
