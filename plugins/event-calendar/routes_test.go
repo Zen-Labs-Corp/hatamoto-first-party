@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +21,9 @@ type fakeHost struct {
 	getCalls        []map[string]any
 	dbRows          string // jsonb cell the index answers with; empty: no db
 	listCalls       int
-	missingType     string // entities.list of this type is not_found, as in core
+	missingType     string            // entities.list of this type is not_found, as in core
+	meta            map[string]string // the meta table; nil: it is not there
+	metaExecs       []string          // SQL of every statement that wrote it
 }
 
 func (h *fakeHost) install(t *testing.T) {
@@ -29,8 +33,11 @@ func (h *fakeHost) install(t *testing.T) {
 		case "settings.get":
 			return json.Unmarshal([]byte(`{}`), out)
 		case "db.exec":
-			return nil
+			return h.execMeta(args.(map[string]any))
 		case "db.query":
+			if sql, _ := args.(map[string]any)["sql"].(string); strings.Contains(sql, "FROM meta WHERE key = $1") {
+				return h.queryMeta(out)
+			}
 			if h.dbRows == "" {
 				return errors.New("no db")
 			}
@@ -75,6 +82,48 @@ func (h *fakeHost) install(t *testing.T) {
 	}
 	now = func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) }
 	t.Cleanup(func() { now = time.Now })
+}
+
+// queryMeta answers the feed cache read from h.meta.
+func (h *fakeHost) queryMeta(out any) error {
+	if h.meta == nil {
+		return errors.New("no db")
+	}
+	cell := map[string]any{"cache": nil, "gen": "0"}
+	if v, ok := h.meta[feedCacheKey]; ok {
+		cell["cache"] = v
+	}
+	if v, ok := h.meta[feedGenKey]; ok {
+		cell["gen"] = v
+	}
+	b, _ := json.Marshal(cell)
+	return json.Unmarshal([]byte(`{"rows":[[`+string(b)+`]]}`), out)
+}
+
+// execMeta emulates the feed cache writes: the store (refused when the
+// generation moved) and the drop.
+func (h *fakeHost) execMeta(a map[string]any) error {
+	sql, _ := a["sql"].(string)
+	args, _ := a["args"].([]any)
+	switch {
+	case h.meta == nil || !strings.Contains(sql, "meta"):
+		return nil
+	case strings.Contains(sql, "INSERT INTO meta (key, value) SELECT"):
+		gen := h.meta[feedGenKey]
+		if gen == "" {
+			gen = "0"
+		}
+		if gen == args[3] {
+			h.meta[feedCacheKey] = args[1].(string)
+			h.metaExecs = append(h.metaExecs, "store")
+		}
+	case slices.Contains(args, any(feedGenKey)):
+		delete(h.meta, feedCacheKey)
+		n, _ := strconv.Atoi(h.meta[feedGenKey])
+		h.meta[feedGenKey] = strconv.Itoa(n + 1)
+		h.metaExecs = append(h.metaExecs, "drop")
+	}
+	return nil
 }
 
 const (
