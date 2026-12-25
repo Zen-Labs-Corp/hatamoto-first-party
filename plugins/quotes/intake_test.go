@@ -60,14 +60,15 @@ func TestIntakeWatchedFormOneStatement(t *testing.T) {
 	}
 	assertGuardWords(t, c[0].sql)
 	a := c[0].args
-	if len(a) != 17 {
-		t.Fatalf("args = %d, want 17", len(a))
+	if len(a) != 21 {
+		t.Fatalf("args = %d, want 21", len(a))
 	}
 	checks := map[int]any{
 		0: "form-1", 1: "sub-1", 2: "quote-request", 3: "Priya Shah", 4: "Priya@Example.com",
 		5: "priya@example.com", 6: "07700 900 214", 7: "07700900214", 8: "AB1 2CD",
 		9: "Survey", 10: "Please quote", 11: "Soon", 12: "Best time: evenings",
 		13: 2, 14: true, 15: "/get-a-quote", 16: "2027-01-02T03:04:05Z",
+		17: "", 18: 0, 19: "", 20: "",
 	}
 	for i, want := range checks {
 		if a[i] != want {
@@ -76,6 +77,75 @@ func TestIntakeWatchedFormOneStatement(t *testing.T) {
 	}
 	if len(h.logs) != 0 {
 		t.Errorf("logs = %v", h.logs)
+	}
+}
+
+func enquiryEvent() sdk.FormSubmittedEvent {
+	return sdk.FormSubmittedEvent{
+		FormID: "form-2", FormSlug: "enquiry", SubmissionID: "sub-9",
+		SubmittedAt: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC),
+		Fields: map[string]any{
+			"name": "Ana", "email": "ana@example.com", "phone": "020 7946 0000", "consent": true,
+			"date": "2027-06-12", "units": float64(110), "resource": "North Hall", "budget": "20,000 to 30,000",
+			"flexible": "Any Saturday in June", "heard_from": "Instagram",
+		},
+	}
+}
+
+func TestBuildIntakeEnquiryValues(t *testing.T) {
+	rf := defaultRequestForms[2]
+	in := buildIntake(enquiryEvent(), rf, formLayout{})
+	if in.askedDate != "2027-06-12" || in.units != 110 || in.resource != "North Hall" || in.budget != "20,000 to 30,000" {
+		t.Fatalf("values = %q %d %q %q", in.askedDate, in.units, in.resource, in.budget)
+	}
+	if in.extras != "flexible: Any Saturday in June\nheard_from: Instagram" {
+		t.Errorf("extras = %q", in.extras)
+	}
+	for _, id := range []string{"date:", "units:", "resource:", "budget:"} {
+		if strings.Contains(in.extras, id) {
+			t.Errorf("extras holds %s", id)
+		}
+	}
+	ev := enquiryEvent()
+	ev.Fields["units"] = " 60 "
+	if got := buildIntake(ev, rf, formLayout{}); got.units != 60 {
+		t.Errorf("digit string units = %d, want 60", got.units)
+	}
+}
+
+func TestBuildIntakeUnparsedValuesStayInExtras(t *testing.T) {
+	for _, bad := range []struct{ date, units any }{
+		{"next spring", "lots"}, {"2027-02-30", float64(0)}, {"12/06/2027", 1.5}, {"1999-01-01", float64(100001)}, {nil, true},
+	} {
+		ev := enquiryEvent()
+		ev.Fields["date"], ev.Fields["units"] = bad.date, bad.units
+		in := buildIntake(ev, defaultRequestForms[2], formLayout{})
+		if in.askedDate != "" || in.units != 0 {
+			t.Errorf("%v: stored %q %d, want NULLs", bad, in.askedDate, in.units)
+		}
+		if bad.date != nil && !strings.Contains(in.extras, "date: "+fieldText(bad.date)) {
+			t.Errorf("%v: date missing from extras %q", bad, in.extras)
+		}
+		if bad.units != true && !strings.Contains(in.extras, "units: "+fieldText(bad.units)) {
+			t.Errorf("%v: units missing from extras %q", bad, in.extras)
+		}
+	}
+}
+
+func TestIntakeEnquiryArgs(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = "{}"
+	if err := onFormSubmitted(enquiryEvent()); err != nil {
+		t.Fatal(err)
+	}
+	c := h.dbCalls()
+	if len(c) != 1 {
+		t.Fatalf("db calls = %d, want 1", len(c))
+	}
+	assertGuardWords(t, c[0].sql)
+	a := c[0].args
+	if len(a) != 21 || a[17] != "2027-06-12" || a[18] != 110 || a[19] != "North Hall" || a[20] != "20,000 to 30,000" {
+		t.Fatalf("args 18-21 = %#v", a[17:])
 	}
 }
 

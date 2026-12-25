@@ -24,6 +24,9 @@ const (
 	maxSourceRunes   = 512
 	maxPhoneKey      = 20
 	maxExtrasBytes   = 4096
+	maxResourceRunes = 200
+	maxBudgetRunes   = 200
+	maxAskedUnits    = 100000
 )
 
 // intakeSQL stores one delivery in ONE statement, so a retry or a second
@@ -40,8 +43,9 @@ newc AS (INSERT INTO customers (name, email, email_key, phone, phone_key, postco
   SELECT $4::text, $5::text, $6::text, $7::text, $8::text, $9::text
   WHERE NOT EXISTS (SELECT 1 FROM found) AND NOT EXISTS (SELECT 1 FROM dup) RETURNING id),
 cust AS (SELECT id FROM found UNION ALL SELECT id FROM newc),
-req AS (INSERT INTO requests (form_id, form_slug, submission_id, customer_id, service, message, urgency, extras, photo_count, consent, source_path, submitted_at)
-  SELECT $1::text, $3::text, $2::text, (SELECT id FROM cust LIMIT 1), $10::text, $11::text, $12::text, $13::text, $14::integer, $15::boolean, $16::text, $17::timestamptz
+req AS (INSERT INTO requests (form_id, form_slug, submission_id, customer_id, service, message, urgency, extras, photo_count, consent, source_path, submitted_at, asked_date, units, resource, budget)
+  SELECT $1::text, $3::text, $2::text, (SELECT id FROM cust LIMIT 1), $10::text, $11::text, $12::text, $13::text, $14::integer, $15::boolean, $16::text, $17::timestamptz,
+  NULLIF($18::text, '')::date, NULLIF($19::integer, 0), $20::text, $21::text
   WHERE NOT EXISTS (SELECT 1 FROM dup) AND EXISTS (SELECT 1 FROM cust)
   ON CONFLICT ON CONSTRAINT requests_submission_key DO NOTHING RETURNING id, customer_id),
 upd AS (UPDATE customers c SET
@@ -68,15 +72,18 @@ type intake struct {
 	consent                                     bool
 	photos                                      int
 	submittedAt                                 time.Time
+	askedDate, resource, budget                 string // askedDate "" stores NULL
+	units                                       int    // 0 stores NULL
 }
 
-// args lists the statement parameters in $1..$17 order.
+// args lists the statement parameters in $1..$21 order.
 func (in intake) args() []any {
 	return []any{
 		in.formID, in.submissionID, in.formSlug,
 		in.name, in.email, in.emailKey, in.phone, in.phoneKey, in.postcode,
 		in.service, in.message, in.urgency, in.extras, in.photos, in.consent,
 		in.sourcePath, in.submittedAt.UTC().Format(time.RFC3339),
+		in.askedDate, in.units, in.resource, in.budget,
 	}
 }
 
@@ -177,8 +184,61 @@ func buildIntake(ev sdk.FormSubmittedEvent, rf requestForm, layout formLayout) i
 	if in.submittedAt.IsZero() {
 		in.submittedAt = now()
 	}
-	in.extras = buildExtras(ev.Fields, m.mapped(), layout)
+	// An answer that does not parse is not counted as mapped: it stays in extras.
+	mapped := m.mapped()
+	if m.Date != "" {
+		if d, ok := parseAskedDate(ev.Fields[m.Date]); ok {
+			in.askedDate = d
+		} else {
+			delete(mapped, m.Date)
+		}
+	}
+	if m.Units != "" {
+		if n, ok := parseUnits(ev.Fields[m.Units]); ok {
+			in.units = n
+		} else {
+			delete(mapped, m.Units)
+		}
+	}
+	in.resource = field(m.Resource, maxResourceRunes)
+	in.budget = field(m.Budget, maxBudgetRunes)
+	in.extras = buildExtras(ev.Fields, mapped, layout)
 	return in
+}
+
+// parseAskedDate accepts YYYY-MM-DD only, years 2000 to 2100.
+func parseAskedDate(v any) (string, bool) {
+	s, ok := v.(string)
+	if !ok {
+		return "", false
+	}
+	s = strings.TrimSpace(s)
+	t, err := time.Parse(dateLayout, s)
+	if err != nil || t.Format(dateLayout) != s || t.Year() < 2000 || t.Year() > 2100 {
+		return "", false
+	}
+	return s, true
+}
+
+// parseUnits accepts a whole JSON number or a digit string from 1 to maxAskedUnits.
+func parseUnits(v any) (int, bool) {
+	var n int
+	switch x := v.(type) {
+	case float64:
+		if x < 1 || x > maxAskedUnits || x != float64(int(x)) {
+			return 0, false
+		}
+		n = int(x)
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" || len(s) > 6 || strings.Trim(s, "0123456789") != "" {
+			return 0, false
+		}
+		n, _ = strconv.Atoi(s)
+	default:
+		return 0, false
+	}
+	return n, n >= 1 && n <= maxAskedUnits
 }
 
 // buildExtras renders the unmapped answers as "Label: value" lines, in form
