@@ -107,11 +107,13 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 		}
 	}
 	if o.Invoice && o.Company != "" {
-		customer, err := stripeCreateCustomer(s, o)
-		if err != nil {
-			return "", "", err
+		// A key without write access to customers must not stop the sale: the
+		// buyer pays with customer_email and the invoice has no company name.
+		if customer, err := stripeCreateCustomer(s, o); err == nil {
+			form.Set("customer", customer)
+		} else if o.Email != "" {
+			form.Set("customer_email", o.Email)
 		}
-		form.Set("customer", customer)
 	} else if o.Email != "" {
 		form.Set("customer_email", o.Email)
 	}

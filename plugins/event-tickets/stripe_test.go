@@ -426,18 +426,24 @@ func TestStripeCreateSessionIgnoresCompanyWhenInvoiceIsOff(t *testing.T) {
 	}
 }
 
-func TestStripeCreateSessionCustomerErrorsFail(t *testing.T) {
-	h := newProvHost(t)
-	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"400", `{"error":{}}`}
-	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Currency: "USD", Total: 100, Company: "X", Invoice: true}); err == nil {
-		t.Fatal("a refused customer opened a session")
-	}
-	if len(h.calls) != 1 {
-		t.Errorf("%d fetches, want only the customer call", len(h.calls))
-	}
-	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"200", `{"id":"bad id!"}`}
-	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Currency: "USD", Total: 100, Company: "X", Invoice: true}); err == nil {
-		t.Fatal("a bad customer id opened a session")
+// A refused customer (a key without Customers write access) still gives a session
+// the buyer can pay, addressed by email.
+func TestStripeCreateSessionCustomerErrorsFallBackToEmail(t *testing.T) {
+	for _, ans := range [][2]string{{"400", `{"error":{}}`}, {"403", `{"error":{}}`}, {"200", `{"id":"bad id!"}`}} {
+		h := newProvHost(t)
+		h.answers["POST https://api.stripe.com/v1/customers"] = ans
+		h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+		id, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Company: "X", Invoice: true})
+		if err != nil || id != "cs_test_1" {
+			t.Fatalf("%v: %q, %v", ans, id, err)
+		}
+		if len(h.calls) != 2 {
+			t.Fatalf("%d fetches, want customer then session", len(h.calls))
+		}
+		form, _ := url.ParseQuery(h.calls[1].body)
+		if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" {
+			t.Errorf("%v", form)
+		}
 	}
 }
 
