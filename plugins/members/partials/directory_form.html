@@ -2,20 +2,21 @@
 {{if eq $c.state "not_eligible"}}<p><small>The member directory is open to members on a current plan.</small></p>
 {{if $c.withdraw_only}}<p>Your listing is not shown while you are not on a current plan. It comes back when you renew, unless you remove it.</p>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="directory" value="withdraw"><p><button type="submit">Remove my listing</button></p></form>
-{{end}}{{else}}{{if eq $c.state "none"}}<p>You are not listed in the member directory.</p>
+{{end}}{{else}}{{if eq $c.state "none"}}<h3>Get listed in the member directory</h3>
+<p>You choose what shows.</p>
 {{else if eq $c.state "pending"}}<p>Your listing is waiting for approval.</p>
 {{else if eq $c.state "listed"}}<p>You are listed in the member directory.</p>
 {{else if eq $c.state "hidden"}}<p>Your listing is hidden by the office.</p>
 {{else if eq $c.state "declined"}}<p>Your listing was not approved. Change it and save to ask again.</p>
 {{end}}{{with $c.form}}<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{.csrf}}"><input type="hidden" name="directory" value="profile">
-<label>Listing name<input type="text" name="listing_name" maxlength="120" value="{{.name}}" required></label>
-{{range .fields}}{{$f := .}}{{if eq .kind "select"}}<label>{{.label}}<select name="v_{{.key}}"><option value="">Not shown</option>{{range .options}}{{if .on}}<option value="{{.value}}" selected>{{.value}}</option>{{else}}<option value="{{.value}}">{{.value}}</option>{{end}}{{end}}</select></label>
+<label><span>Listing name</span> <input type="text" name="listing_name" maxlength="120" value="{{.name}}" required></label>
+{{range .fields}}{{$f := .}}{{if eq .kind "select"}}<label><span>{{.label}}</span> <select name="v_{{.key}}"><option value="">Not shown</option>{{range .options}}{{if .on}}<option value="{{.value}}" selected>{{.value}}</option>{{else}}<option value="{{.value}}">{{.value}}</option>{{end}}{{end}}</select></label>
 {{else if eq .kind "multi_select"}}<fieldset><legend>{{.label}}</legend>{{range .options}}<label>{{if .on}}<input type="checkbox" name="v_{{$f.key}}" value="{{.value}}" checked>{{else}}<input type="checkbox" name="v_{{$f.key}}" value="{{.value}}">{{end}} {{.value}}</label>{{end}}</fieldset>
-{{else if eq .kind "url"}}<label>{{.label}}<input type="url" name="v_{{.key}}" maxlength="300" value="{{.value}}"></label>
-{{else if eq .kind "email"}}<label>{{.label}}<input type="email" name="v_{{.key}}" maxlength="254" value="{{.value}}"></label>
-{{else if eq .kind "phone"}}<label>{{.label}}<input type="tel" name="v_{{.key}}" maxlength="40" value="{{.value}}"></label>
-{{else if eq .kind "long_text"}}<label>{{.label}}<input type="text" name="v_{{.key}}" maxlength="2000" value="{{.value}}"></label>
-{{else}}<label>{{.label}}<input type="text" name="v_{{.key}}" maxlength="300" value="{{.value}}"></label>
+{{else if eq .kind "url"}}<label><span>{{.label}}</span> <input type="url" name="v_{{.key}}" maxlength="300" value="{{.value}}"></label>
+{{else if eq .kind "email"}}<label><span>{{.label}}</span> <input type="email" name="v_{{.key}}" maxlength="254" value="{{.value}}"></label>
+{{else if eq .kind "phone"}}<label><span>{{.label}}</span> <input type="tel" name="v_{{.key}}" maxlength="40" value="{{.value}}"></label>
+{{else if eq .kind "long_text"}}<label><span>{{.label}}</span> <input type="text" name="v_{{.key}}" maxlength="2000" value="{{.value}}"></label>
+{{else}}<label><span>{{.label}}</span> <input type="text" name="v_{{.key}}" maxlength="300" value="{{.value}}"></label>
 {{end}}{{end}}{{if .consent_needed}}<label><input type="checkbox" name="consent" value="1" required> {{.consent_text}}</label>
 {{end}}<p><button type="submit">Save my listing</button></p></form>
 {{if ne $c.state "none"}}<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{.csrf}}"><input type="hidden" name="directory" value="withdraw"><p><button type="submit">Remove my listing</button></p></form>

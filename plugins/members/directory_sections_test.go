@@ -8,7 +8,7 @@ import (
 
 func directoryTestContent() map[string]any {
 	return map[string]any{
-		"mode": "public", "title": "Directory", "query": "timber", "count": 50, "page": 2, "pages": 3, "has_pages": true,
+		"mode": "public", "title": "Directory", "query": "timber", "count": 50, "count_text": "50 members match", "page": 2, "pages": 3, "has_pages": true,
 		"filters": []map[string]any{{"key": "f1", "label": "Sector", "selected": "merchant",
 			"options": []map[string]any{{"value": "merchant", "label": "Merchant"}, {"value": "maker", "label": "Maker"}}}},
 		"letters":     []map[string]any{{"letter": "H", "href": "/directory?letter=H", "on": false}, {"letter": "T", "href": "/directory?letter=T", "on": true}},
@@ -22,7 +22,7 @@ func TestDirectorySectionNoJS(t *testing.T) {
 	out := renderSection(t, "members_directory", directoryTestContent())
 	for _, want := range []string{
 		`<form method="get" action="/directory">`, `name="q"`, `name="f1"`, `<option value="merchant" selected>`,
-		`href="/directory?letter=H"`, `href="/directory?f1=merchant&amp;page=3&amp;q=timber"`, `href="/directory?member=oak-co"`,
+		`href="/directory?letter=H"`, `href="/directory?f1=merchant&amp;page=3&amp;q=timber"`, `href="/directory?member=oak-co"`, "50 members match",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)

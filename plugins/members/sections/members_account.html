@@ -10,6 +10,7 @@
 .hm-mb button{display:inline-block;padding:.45rem 1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .hm-mb small{opacity:.75}
 .hm-mb label small{display:block}
+.hm-mb label>span:first-child:not(:last-child){display:block;margin-bottom:.25rem}
 .hm-mb li small{display:block}
 </style>
 {{if eq $c.state "member"}}{{if $c.email}}<p>{{$c.email}}</p>

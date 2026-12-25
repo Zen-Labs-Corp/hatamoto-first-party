@@ -82,7 +82,7 @@ func TestDirectoryListsPage(t *testing.T) {
 	if strings.Contains(fmt.Sprint(c), "SECRET") {
 		t.Error("members-only value leaked")
 	}
-	if c["query"] != "oak" || c["page"] != 2 || c["pages"] != 1 || c["has_pages"] != false {
+	if c["query"] != "oak" || c["page"] != 2 || c["pages"] != 1 || c["has_pages"] != false || c["title"] != "Find a member" || c["count_text"] != "2 members match" {
 		t.Errorf("content %+v", c)
 	}
 	letters := c["letters"].([]map[string]any)
@@ -188,6 +188,14 @@ func TestInitialsSkipPunctuation(t *testing.T) {
 	} {
 		if got := initials(in); got != want {
 			t.Errorf("initials(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestDirCountText(t *testing.T) {
+	for n, want := range map[int]string{0: "0 members match", 1: "1 member matches", 7: "7 members match"} {
+		if got := dirCountText(n); got != want {
+			t.Errorf("dirCountText(%d) = %q, want %q", n, got, want)
 		}
 	}
 }

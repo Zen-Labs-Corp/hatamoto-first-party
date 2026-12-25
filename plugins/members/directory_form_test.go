@@ -5,10 +5,12 @@ import (
 	"testing"
 )
 
-func listingHost(t *testing.T, own, consent string) {
+func listingHost(t *testing.T, own, consent string) *fakeHost {
 	h := newFakeHost(t)
+	h.db[sqlSessionInfo] = func([]any) (string, int64, error) { return `{"name":""}`, 0, nil }
 	h.db[sqlListingOwn] = func([]any) (string, int64, error) { return own, 0, nil }
 	h.db[sqlConsentLatest] = func([]any) (string, int64, error) { return consent, 0, nil }
+	return h
 }
 
 func TestListingContent(t *testing.T) {
@@ -51,7 +53,8 @@ func TestListingContent(t *testing.T) {
 		t.Errorf("first listing: %+v", c)
 	}
 	out := renderSection(t, "members_welcome", map[string]any{"state": "member", "csrf": "tok", "directory": c})
-	if !strings.Contains(out, "Member directory") || strings.Contains(out, "Remove my listing") {
+	if !strings.Contains(out, "Get listed in the member directory") || !strings.Contains(out, "You choose what shows.") ||
+		!strings.Contains(out, "<span>Listing name</span>") || strings.Contains(out, "Remove my listing") {
 		t.Errorf("welcome: %s", out)
 	}
 }
@@ -86,5 +89,21 @@ func TestDirectoryOffLeavesAccountAndWelcomeAlone(t *testing.T) {
 	c := welcomeContent("", &session{MemberID: 1, Status: "active"}, settings{})
 	if c["directory"] != nil {
 		t.Errorf("%+v", c)
+	}
+}
+
+func TestListingNamePrefilledFromMemberName(t *testing.T) {
+	s := settings{DirectoryEnabled: true}
+	v := dirViewer{MemberID: 7, Current: true, CSRF: "tok"}
+
+	h := listingHost(t, `{}`, `{}`)
+	h.db[sqlSessionInfo] = func([]any) (string, int64, error) { return `{"name":"Ada Oak","saved":0}`, 0, nil }
+	if f := listingContent(v, s)["form"].(map[string]any); f["name"] != "Ada Oak" {
+		t.Errorf("a first listing should start from the member's name: %+v", f)
+	}
+
+	h.db[sqlListingOwn] = func([]any) (string, int64, error) { return `{"name":"Oak Co","state":"listed"}`, 0, nil }
+	if f := listingContent(v, s)["form"].(map[string]any); f["name"] != "Oak Co" {
+		t.Errorf("an existing listing keeps its own name: %+v", f)
 	}
 }

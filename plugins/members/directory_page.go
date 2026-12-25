@@ -71,7 +71,7 @@ func swapDirectoryBlock(p sdk.PageContext) sdk.PageContext {
 type dirOption = map[string]any
 
 func directoryContent(q dirQuery, v dirViewer, d dirFields, s settings) map[string]any {
-	c := map[string]any{"mode": s.dirMode(), "intro": oneLine(s.DirectoryIntro), "title": "Member directory"}
+	c := map[string]any{"mode": s.dirMode(), "intro": oneLine(s.DirectoryIntro), "title": "Find a member"}
 	if s.dirMode() == "members" && !v.Current {
 		c["locked"] = true
 		c["signin_url"] = "/signin?from=" + url.QueryEscape(pathDirectory)
@@ -124,6 +124,7 @@ func directoryContent(q dirQuery, v dirViewer, d dirFields, s settings) map[stri
 	pages := max((pg.Count+size-1)/size, 1)
 	page := max(q.Page, 1)
 	c["query"], c["count"], c["page"], c["pages"] = q.Q, pg.Count, page, pages
+	c["count_text"] = dirCountText(pg.Count)
 	c["has_pages"] = pages > 1 // a bool: JSON numbers reach the template as float64, which gt cannot compare with 1
 	c["filters"] = dirFilters(q, d, tiers)
 	c["letters"] = dirLetters(q)
@@ -343,4 +344,12 @@ func profileContent(slug string, v dirViewer, d dirFields, s settings) map[strin
 func httpURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// dirCountText is the result line: "1 member matches", "7 members match".
+func dirCountText(n int) string {
+	if n == 1 {
+		return "1 member matches"
+	}
+	return strconv.Itoa(n) + " members match"
 }

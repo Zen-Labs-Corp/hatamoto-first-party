@@ -52,9 +52,26 @@ func listingContent(v dirViewer, s settings) map[string]any {
 		}
 		fields[i] = field
 	}
+	name := own.Name
+	if name == "" {
+		name = memberName(v.MemberID)
+	}
 	c["form"] = map[string]any{
-		"name": own.Name, "fields": fields, "csrf": v.CSRF,
+		"name": name, "fields": fields, "csrf": v.CSRF,
 		"consent_text": s.dirConsentText(), "consent_needed": latest.Version != s.dirConsentVersion(),
 	}
 	return c
+}
+
+// memberName is the name the member gave, to prefill a first listing's name;
+// "" when there is none or it cannot be read.
+func memberName(memberID int64) string {
+	var info struct {
+		Name string `json:"name"`
+	}
+	if err := dbJSON(sqlSessionInfo, &info, memberID); err != nil {
+		logWarn("directory: member name " + hostCode(err))
+		return ""
+	}
+	return oneLine(info.Name)
 }

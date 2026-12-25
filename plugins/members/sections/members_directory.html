@@ -26,7 +26,7 @@
 {{end}}</select>
 {{end}}<button type="submit">Search</button>{{if $c.reset_href}} <a href="{{$c.reset_href}}">Clear</a>{{end}}</form>
 {{if $c.letters}}<nav class="hm-dir-letters" aria-label="Names by letter">{{range $c.letters}}{{if .on}}<a href="{{.href}}" aria-current="true">{{.letter}}</a>{{else}}<a href="{{.href}}">{{.letter}}</a>{{end}}{{end}}</nav>
-{{end}}{{if $c.results}}<p><small>{{$c.count}} found</small></p>
+{{end}}{{if $c.results}}<p><small>{{$c.count_text}}</small></p>
 <ul class="hm-dir-results">
 {{range $c.results}}<li class="hm-dir-card"><span class="hm-dir-initials" aria-hidden="true">{{.initials}}</span><span><a href="{{.href}}"><strong>{{.name}}</strong></a>{{if .line}}<small>{{.line}}</small>{{end}}{{if .since}}<small>Member since {{.since}}</small>{{end}}</span></li>
 {{end}}</ul>
