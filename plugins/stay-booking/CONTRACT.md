@@ -342,7 +342,7 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | admin filter | `GET /admin/bookings?balance=due` | sb-calendar-balance | query on the existing route, no new path; hotel: unchanged (empty) |
 | Stripe metadata `kind` | `balance` on balance Checkout sessions | sb-calendar-balance | besides `booking_id`; absent = deposit or full (0.2 sessions); idempotent by event id (`stay_webhook_events`); hotel: unchanged |
 | cron `mail` | 5m, unchanged name | sb-calendar-balance, sb-house-guide-ical | adds balance email, reminders 7 and 1 days before `balance_due`, guide email `guide_days_before` before arrival, owner feed broken/recovered; hotel: only the feed emails (generic) |
-| cron `ical` | 15m, unchanged name | sb-house-guide-ical | adds `fail_count` and the alert (`alerted_at`); fresh read before a hold (5 min stale, 2 s per feed, fail open); hotel: fresh read and counting apply too (generic, fail open) |
+| cron `ical` | 15m, unchanged name | sb-house-guide-ical | adds `fail_count` and the alert (`alerted_at`); fresh read before a hold, `entire_place` types only (5 min stale, 2 s per feed, at most 6 s over all feeds through the existing `deadline`; a feed not reached is skipped, fail open, so the hold never waits out the 10 s `http_handle` limit); hotel: no fresh read before a hold (unchanged), the `fail_count` counting applies too (generic) |
 | cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance unpaid after `balance_due`; no auto-cancel; hotel: unchanged |
 | template `balance_due` | email key (Emails tab) | sb-calendar-balance | hotel: unchanged (never sent) |
 | template `balance_reminder` | email key | sb-calendar-balance | hotel: unchanged |
