@@ -52,7 +52,7 @@ const STRINGS = {
   noOrigin: "Set your site address (Settings > General) to get the full link.",
   emailPlaceholders: "You can use", emailBody: "Opening text (the booking details, prices and links are always added)",
   emailSubject: "Subject", reset: "Reset to default", resetArmed: "Confirm reset", resetHint: "Click Confirm reset to go back to the default text.",
-  preArrivalNote: "Sent by online check-in.", emailReset: "Back to the default text.",
+  preArrivalNote: "Sent by online check-in.", ownerMailNote: "Sent to the contact email, not to the guest.", emailReset: "Back to the default text.",
   loading: "Loading...", choose: "Choose...",
   checkin: "Check-in", notStarted: "Not started",
   onlineCheckin: "Online check-in", copyLink: "Copy check-in link", openLink: "Open",
@@ -69,7 +69,9 @@ const EXTRA_UNITS = { stay: "per stay", night: "per night", guest: "per guest", 
 const PAYMENT_MODES = { full: "Pay in full", deposit: "Deposit", pay_at_hotel: "Pay at hotel" };
 const FEE_KINDS = { per_stay: "per stay", per_night: "per night", per_person_night: "per person per night" };
 const CHANNELS = { booking: "Booking.com", airbnb: "Airbnb", expedia: "Expedia", vrbo: "Vrbo", google: "Google", other: "Other" };
-const EMAIL_KINDS = { confirmation: "Confirmation", cancellation: "Cancellation", pre_arrival: "Pre-arrival" };
+const EMAIL_KINDS = { confirmation: "Confirmation", cancellation: "Cancellation", pre_arrival: "Pre-arrival",
+  balance_due: "Balance due", balance_reminder: "Balance reminder", balance_paid: "Balance paid",
+  owner_balance_unpaid: "Balance unpaid (to you)" };
 const TABS = ["today", "calendar", "bookings", "rates", "extras", "channels", "checkin", "emails"];
 const OWNER_TABS = ["rates", "extras", "channels", "emails"];
 
@@ -964,6 +966,7 @@ function emailForm(e) {
   const out = [labelled(STRINGS.emailSubject, subject), p(STRINGS.emailBody), body,
     p(`${STRINGS.emailPlaceholders}: ${e.placeholders.join(" ")}`, "muted"), actions];
   if (e.kind === "pre_arrival") out.push(p(STRINGS.preArrivalNote, "muted"));
+  if (e.kind === "owner_balance_unpaid") out.push(p(STRINGS.ownerMailNote, "muted"));
   return el("div", {}, ...out);
 }
 

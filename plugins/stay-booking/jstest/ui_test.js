@@ -360,6 +360,8 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   const EM = { ok: true, emails: [{ kind: "confirmation", subject: "Your booking {code}", body: "Hello {guest}", custom: false, placeholders: ["{guest}", "{code}"] }] };
   ctx = await load({ respond: (m, p) => (p === "/admin/emails" && m === "GET" ? reply(200, EM) : p === "/admin/emails" ? reply(200, { ok: true }) : quiet(m, p)) });
   await ctx.api.showTab("emails");
+  const kindLabels = find(ctx.els["#panel-emails"], (n) => n.tag === "button").map((n) => n.textContent);
+  for (const l of ["Balance due", "Balance reminder", "Balance paid", "Balance unpaid (to you)"]) assert.ok(kindLabels.includes(l), `emails tab: ${l}`);
   const reset = find(ctx.els["#panel-emails"], (n) => n.tag === "button" && n.textContent === "Reset to default")[0];
   ctx.routes.length = 0;
   await reset.handlers.click();

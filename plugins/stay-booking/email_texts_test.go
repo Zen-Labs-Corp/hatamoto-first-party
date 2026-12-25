@@ -142,7 +142,7 @@ func TestEmailTextsRoutes(t *testing.T) {
 		t.Fatalf("%d %v", status, body)
 	}
 	emails := body["emails"].([]any)
-	if len(emails) != 3 {
+	if len(emails) != 7 {
 		t.Fatalf("emails = %v", emails)
 	}
 	conf, canc, pre := emails[0].(map[string]any), emails[1].(map[string]any), emails[2].(map[string]any)
@@ -234,5 +234,22 @@ func TestEmailTextsPG(t *testing.T) {
 	}
 	if status := save("confirmation", "", "x"); status != http.StatusBadRequest {
 		t.Errorf("empty subject: %d", status)
+	}
+}
+
+func TestEmailTextsBalanceKinds(t *testing.T) {
+	h := newTextHost(t)
+	h.texts["balance_due"] = `{"subject":"Pay up {code}","body":"Please settle {link}"}`
+	m := h.send(t, mailBalanceDue, owedMods("2027-05-20")...)
+	if m.Subject != "Pay up AB-2345" || !strings.Contains(m.Text, "Please settle https://hotel.example/my-booking?") ||
+		!strings.Contains(m.Text, "Balance: EUR 423.50") || !strings.Contains(m.Text, "Due by: 20 May") {
+		t.Errorf("custom balance_due:\n%s\n%s", m.Subject, m.Text)
+	}
+	// An owner text does not greet the owner as the guest.
+	h2 := newTextHost(t)
+	h2.texts["owner_balance_unpaid"] = `{"subject":"Open {code}","body":"{guest} still owes."}`
+	m = h2.send(t, mailOwnerBalanceUnpaid, owedMods("2020-05-20")...)
+	if m.To != "desk@hotel.example" || m.Subject != "Open AB-2345" || strings.Contains(m.Text, "Hello") || !strings.Contains(m.Text, "Ana Lopez still owes.") {
+		t.Errorf("custom owner text:\n%s\n%s", m.Subject, m.Text)
 	}
 }

@@ -57,6 +57,11 @@ func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext {
 		c["pay_now_label"] = "Pay " + shortMoney(b.PayNowCents, b.Currency) + " now"
 		if b.PayMode == "deposit" {
 			c["balance_text"] = "Balance " + shortMoney(b.BalanceCents, b.Currency) + " " + at
+			if f.home() {
+				if due := heldBalanceDue(b); due != "" {
+					c["balance_text"] = "Balance due by " + shortDate(due) + ": " + shortMoney(b.BalanceCents, b.Currency)
+				}
+			}
 		}
 	}
 	if st.Step == stepInvalid {
@@ -94,6 +99,22 @@ func holdEnded(p sdk.PageContext, s flowSettings, b *bookingView) sdk.PageContex
 		}
 	}
 	return noticeLink(p, s, "hold_ended", stayHref(st), "Choose your room again")
+}
+
+// heldBalanceDue is the date the balance of a held whole-home deposit booking
+// will be due once it is confirmed (check-in minus its plan's days), "" when
+// the plan is unknown or cannot be read.
+func heldBalanceDue(b *bookingView) string {
+	plans, err := ratePlans()
+	if err != nil {
+		return ""
+	}
+	for _, pl := range plans {
+		if pl.ID == b.RatePlanID {
+			return balanceDueDate(b.CheckIn, pl)
+		}
+	}
+	return ""
 }
 
 // breakdownLines are the booking's price lines as shown: amounts from the

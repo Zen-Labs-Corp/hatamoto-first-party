@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"html/template"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // A mail is built from one small document: paragraphs, label and value rows,
@@ -166,6 +168,8 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 		return mailDoc{Subject: "Guest request about booking " + code,
 			Lead: []string{"A guest asks about a booking after the free cancellation date.", capRunes(plainText(payload, false), 500)},
 			Rows: append(guestRows(b), stayRows(b)...)}, true
+	case mailBalanceDue, mailBalanceReminder, mailBalancePaid, mailOwnerBalanceUnpaid:
+		return balanceMailDoc(kind, b, s, payload, fact)
 	case mailOwnerAlert:
 		why := attentionText[b.Problem]
 		if why == "" {
@@ -175,6 +179,87 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 			Lead: []string{why}, Rows: append(guestRows(b), stayRows(b)...)}, true
 	}
 	return mailDoc{}, false
+}
+
+// owesBalance is true while a confirmed booking has a stored balance date and
+// an unpaid balance.
+func owesBalance(b *bookingView) bool {
+	return b.BalanceDue != "" && b.BalancePaidAt == "" && b.BalanceCents > 0 && (b.Status == "confirmed" || b.Status == "arrived")
+}
+
+// balanceLine is the wording of the balance of a booking with a balance step:
+// "Balance due by 10 Feb" and the amount while unpaid, "Balance paid" once
+// paid. ok is false for a booking without one (hotel, pay at the hotel, full).
+func balanceLine(b *bookingView) (label, value string, ok bool) {
+	switch {
+	case b.BalanceDue == "":
+		return "", "", false
+	case b.BalancePaidAt != "":
+		return "Balance paid", shortMoney(b.BalanceCents, b.Currency), true
+	}
+	return "Balance due by " + shortDate(b.BalanceDue), shortMoney(b.BalanceCents, b.Currency), true
+}
+
+// fullDate writes 2027-02-10 as "10 February".
+func fullDate(day string) string {
+	d, err := time.Parse(dateLayout, day)
+	if err != nil {
+		return day
+	}
+	return d.Format("2 January")
+}
+
+// balanceMailDoc is the content of the four balance mails. Each is skipped
+// (false) unless the booking is in the state it speaks of: balance still owed,
+// or for balance_paid, paid. payload of a reminder is the days left.
+func balanceMailDoc(kind string, b *bookingView, s flowSettings, payload string, fact func() roomFact) (mailDoc, bool) {
+	amount := formatMoney(b.BalanceCents, b.Currency)
+	due := fullDate(b.BalanceDue)
+	rows := append(stayRows(b), [2]string{"Balance", amount}, [2]string{"Due by", due})
+	var doc mailDoc
+	switch kind {
+	case mailBalanceDue, mailBalanceReminder:
+		if !owesBalance(b) {
+			return mailDoc{}, false
+		}
+		doc = mailDoc{Subject: "Balance due by " + shortDate(b.BalanceDue) + " " + b.Code,
+			Lead:  []string{greeting(b), "The balance of " + amount + " for your stay is due by " + due + "."},
+			Rows:  rows,
+			After: []string{"We send a reminder 7 days and 1 day before the due date."},
+			Foot:  hotelFoot(s)}
+		if kind == mailBalanceReminder {
+			days, _ := strconv.Atoi(payload)
+			when := "in " + plural(days, "day")
+			if days == 1 {
+				when = "tomorrow"
+			}
+			doc.Subject = "Reminder: balance due by " + shortDate(b.BalanceDue) + " " + b.Code
+			doc.Lead[1] = "Reminder: the balance of " + amount + " is due " + when + " (by " + due + ")."
+			doc.After = nil
+		}
+		if link := manageLink(b); link != "" {
+			doc.Links = [][2]string{{"Pay the balance", link}}
+		}
+	case mailBalancePaid:
+		if b.BalancePaidAt == "" || b.BalanceDue == "" {
+			return mailDoc{}, false
+		}
+		doc = mailDoc{Subject: "Balance received " + b.Code,
+			Lead: []string{greeting(b), "Thank you. We received the balance of " + amount + ". Nothing more is due before your stay."},
+			Rows: stayRows(b), Foot: hotelFoot(s)}
+	case mailOwnerBalanceUnpaid:
+		if !owesBalance(b) || b.BalanceDue >= hotelToday(s.Loc) {
+			return mailDoc{}, false
+		}
+		doc = mailDoc{Subject: "Balance not paid " + b.Code,
+			Lead: []string{greeting(b), "Balance not paid: " + b.Code + ", " + plainText(b.GuestName, false) + ", " + amount + ", due " + due +
+				". The guest can still pay from their booking link. Nothing was cancelled."},
+			Rows: append(guestRows(b), rows...)}
+		doc = withEmailText(kind, doc, b, "", fact)
+		doc.Lead = doc.Lead[1:] // the owner is not greeted as the guest
+		return doc, true
+	}
+	return withEmailText(kind, doc, b, "", fact), true
 }
 
 // greeting is "Hello Ana,".
@@ -255,7 +340,9 @@ func confirmDoc(b *bookingView, s flowSettings, f roomFact) mailDoc {
 	rows = append(rows, [2]string{"Total", formatMoney(b.TotalCents, b.Currency)})
 	if b.PaidCents > 0 {
 		rows = append(rows, [2]string{"Paid", formatMoney(b.PaidCents, b.Currency)})
-		if b.BalanceCents > 0 {
+		if label, _, ok := balanceLine(b); ok && b.BalanceCents > 0 {
+			rows = append(rows, [2]string{label, formatMoney(b.BalanceCents, b.Currency)})
+		} else if b.BalanceCents > 0 {
 			rows = append(rows, [2]string{"To pay " + at, formatMoney(b.BalanceCents, b.Currency)})
 		}
 	} else {

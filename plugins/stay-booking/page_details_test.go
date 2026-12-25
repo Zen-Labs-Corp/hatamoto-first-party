@@ -267,3 +267,15 @@ func TestPayButtonsWithKeysUnchanged(t *testing.T) {
 		t.Errorf("hotel plan: card %v hotel %v", card, hotel)
 	}
 }
+
+func TestDetailsHomeDepositSaysBalanceDueBy(t *testing.T) {
+	h := flowHost(t)
+	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"deposit","deposit_percent":30,"cancel_days_before":14,"balance_days_before":30}]`
+	b := &bookingView{CheckIn: "2027-06-19", RatePlanID: 1}
+	if got := heldBalanceDue(b); got != "2027-05-20" {
+		t.Errorf("held balance date = %q", got)
+	}
+	if got := heldBalanceDue(&bookingView{CheckIn: "2027-06-19", RatePlanID: 9}); got != "" {
+		t.Errorf("unknown plan = %q", got)
+	}
+}
