@@ -227,7 +227,9 @@ func TestPGLostDatePaymentRefundable(t *testing.T) {
 	seed(t, e, `UPDATE quotes SET date_resource = 'lawn', date_on = $2::date WHERE id = $1`, q2.quote, day)
 	paidEvent("evt_1", q1.session, "")
 	paidEvent("evt_2", q2.session, "")
-	pay := func(q datesQuote) int64 { return count(t, e, `SELECT id FROM payments WHERE session_id = $1`, q.session) }
+	pay := func(q datesQuote) int64 {
+		return count(t, e, `SELECT id FROM payments WHERE session_id = $1`, q.session)
+	}
 
 	var got *struct {
 		PaymentIntent string `json:"payment_intent"`
