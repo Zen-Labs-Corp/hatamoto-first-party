@@ -95,7 +95,7 @@ func (h *fakeHost) useTiers() *tierModel {
 	return m
 }
 
-// fill stores the editable columns of an insert or update (args $2..$10, or $1..$9 of an insert after the slug).
+// fill stores the editable columns of an insert or update (args $2..$11 minus the time, or $1..$10 of an insert after the slug).
 func (m *tierModel) fill(t *tier, a []any) {
 	t.Name, t.Benefits, t.Currency = a[0].(string), a[1].(string), a[2].(string)
 	t.Monthly, t.Annual = numPtr(a[3]), numPtr(a[4])
@@ -107,6 +107,7 @@ func (m *tierModel) fill(t *tier, a []any) {
 		t.FoundingCap = nil
 	}
 	t.TrialDays, t.SortOrder = int(a[7].(float64)), int(a[8].(float64))
+	t.InvoiceAllowed = a[9].(bool)
 }
 
 func numPtr(v any) *int64 {
@@ -387,6 +388,31 @@ func TestAdminTiers(t *testing.T) {
 			t.Errorf("not configured: %v", body)
 		}
 	})
+}
+
+func TestAdminTiersInvoiceFlag(t *testing.T) {
+	_, m, _ := tiersRig(t, true)
+	code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{
+		"slug": "pro", "name": "Pro", "monthly": "9", "annual": "90", "invoice_allowed": true,
+	}))
+	if code != 200 || !m.rows[0].InvoiceAllowed {
+		t.Fatalf("%d %v stored %+v", code, body, m.rows[0])
+	}
+	if view := body["tier"].(map[string]any); view["invoice_allowed"] != true {
+		t.Errorf("tier %v", view)
+	}
+	code, _ = adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{
+		"id": 1, "slug": "pro", "name": "Pro", "monthly": "9", "annual": "90",
+	}))
+	if code != 200 || m.rows[0].InvoiceAllowed {
+		t.Errorf("flag not cleared on update: %d %+v", code, m.rows[0])
+	}
+	code, body = adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{
+		"slug": "solo", "name": "Solo", "monthly": "9", "invoice_allowed": true,
+	}))
+	if code != 400 || body["error"] != "Invoices need an annual price." || len(m.rows) != 1 {
+		t.Errorf("monthly-only tier with the flag: %d %v rows %d", code, body, len(m.rows))
+	}
 }
 
 func TestAdminMeTiersTab(t *testing.T) {

@@ -27,6 +27,8 @@ type tier struct {
 	TrialDays   int    `json:"trial_days"`
 	SortOrder   int    `json:"sort_order"`
 
+	InvoiceAllowed bool `json:"invoice_allowed"`
+
 	ProductID          string `json:"stripe_product_id"`
 	MonthlyPriceID     string `json:"monthly_price_id"`
 	MonthlyPriceAmount *int64 `json:"monthly_price_amount"`
@@ -39,7 +41,7 @@ type tier struct {
 
 const tierCols = `jsonb_build_object('id', id, 'slug', slug, 'name', name, 'benefits', benefits, 'currency', currency, ` +
 	`'monthly_amount', monthly_amount, 'annual_amount', annual_amount, 'founding', founding, 'founding_cap', founding_cap, ` +
-	`'trial_days', trial_days, 'sort_order', sort_order, 'stripe_product_id', coalesce(stripe_product_id, ''), ` +
+	`'trial_days', trial_days, 'sort_order', sort_order, 'invoice_allowed', invoice_allowed, 'stripe_product_id', coalesce(stripe_product_id, ''), ` +
 	`'monthly_price_id', coalesce(monthly_price_id, ''), 'monthly_price_amount', monthly_price_amount, ` +
 	`'annual_price_id', coalesce(annual_price_id, ''), 'annual_price_amount', annual_price_amount, ` +
 	`'price_currency', coalesce(price_currency, ''), 'synced', synced_at IS NOT NULL, 'archived', archived_at IS NOT NULL)`
@@ -52,14 +54,14 @@ const sqlTierByID = `SELECT coalesce(jsonb_agg(` + tierCols + `), '[]'::jsonb) F
 const sqlTierBySlug = `SELECT coalesce(jsonb_agg(` + tierCols + `), '[]'::jsonb) FROM tiers WHERE slug = $1`
 
 const sqlInsertTier = `WITH i AS (INSERT INTO tiers (slug, name, benefits, currency, monthly_amount, annual_amount, founding, founding_cap, ` +
-	`trial_days, sort_order) VALUES ($1, $2, $3, $4, $5::bigint, $6::bigint, $7::boolean, $8::integer, $9::integer, $10::integer) ` +
+	`trial_days, sort_order, invoice_allowed) VALUES ($1, $2, $3, $4, $5::bigint, $6::bigint, $7::boolean, $8::integer, $9::integer, $10::integer, $11::boolean) ` +
 	`ON CONFLICT (slug) DO NOTHING RETURNING id) SELECT coalesce(jsonb_agg(jsonb_build_object('id', id)), '[]'::jsonb) FROM i`
 
 // sqlUpdateTier never touches the slug: members and Stripe metadata hold it.
 // A saved change is unsynced until the next sync.
 const sqlUpdateTier = `UPDATE tiers SET name = $2, benefits = $3, currency = $4, monthly_amount = $5::bigint, annual_amount = $6::bigint, ` +
-	`founding = $7::boolean, founding_cap = $8::integer, trial_days = $9::integer, sort_order = $10::integer, ` +
-	`synced_at = NULL, updated_at = $11::timestamptz WHERE id = $1::bigint`
+	`founding = $7::boolean, founding_cap = $8::integer, trial_days = $9::integer, sort_order = $10::integer, invoice_allowed = $11::boolean, ` +
+	`synced_at = NULL, updated_at = $12::timestamptz WHERE id = $1::bigint`
 
 const sqlArchiveTier = `UPDATE tiers SET archived_at = $2::timestamptz, updated_at = $2::timestamptz WHERE id = $1::bigint AND archived_at IS NULL`
 
@@ -91,12 +93,12 @@ func tierBySlug(slug string) (*tier, error) { return oneTier(sqlTierBySlug, slug
 func saveTier(t tier) (int64, error) {
 	at := timeArg(now())
 	if t.ID != 0 {
-		return t.ID, dbExec(sqlUpdateTier, t.ID, t.Name, t.Benefits, t.Currency, t.Monthly, t.Annual, t.Founding, t.FoundingCap, t.TrialDays, t.SortOrder, at)
+		return t.ID, dbExec(sqlUpdateTier, t.ID, t.Name, t.Benefits, t.Currency, t.Monthly, t.Annual, t.Founding, t.FoundingCap, t.TrialDays, t.SortOrder, t.InvoiceAllowed, at)
 	}
 	var out []struct {
 		ID int64 `json:"id"`
 	}
-	if err := dbJSON(sqlInsertTier, &out, t.Slug, t.Name, t.Benefits, t.Currency, t.Monthly, t.Annual, t.Founding, t.FoundingCap, t.TrialDays, t.SortOrder); err != nil {
+	if err := dbJSON(sqlInsertTier, &out, t.Slug, t.Name, t.Benefits, t.Currency, t.Monthly, t.Annual, t.Founding, t.FoundingCap, t.TrialDays, t.SortOrder, t.InvoiceAllowed); err != nil {
 		return 0, err
 	}
 	if len(out) == 0 {

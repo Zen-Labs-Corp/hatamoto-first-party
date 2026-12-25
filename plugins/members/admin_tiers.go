@@ -39,11 +39,13 @@ type tierView struct {
 	SortOrder   int    `json:"sort_order"`
 	Synced      bool   `json:"synced"`
 	Archived    bool   `json:"archived"`
+
+	InvoiceAllowed bool `json:"invoice_allowed"`
 }
 
 func viewOf(t tier) tierView {
 	v := tierView{ID: t.ID, Slug: t.Slug, Name: t.Name, Benefits: t.Benefits, Currency: t.Currency, TrialDays: t.TrialDays,
-		Founding: t.Founding, SortOrder: t.SortOrder, Synced: t.Synced && t.ProductID != "", Archived: t.Archived}
+		Founding: t.Founding, SortOrder: t.SortOrder, Synced: t.Synced && t.ProductID != "", Archived: t.Archived, InvoiceAllowed: t.InvoiceAllowed}
 	if t.Monthly != nil {
 		v.Monthly = decimalAmount(*t.Monthly, t.Currency)
 	}
@@ -124,12 +126,14 @@ type tierInput struct {
 	Founding    bool   `json:"founding"`
 	FoundingCap int    `json:"founding_cap"`
 	SortOrder   int    `json:"sort_order"`
+
+	InvoiceAllowed bool `json:"invoice_allowed"`
 }
 
 // toTier validates the input; the string is the refusal for the owner.
 func (in tierInput) toTier() (tier, string) {
 	t := tier{ID: in.ID, Slug: in.Slug, Name: strings.TrimSpace(in.Name), Benefits: strings.TrimSpace(in.Benefits),
-		Currency: strings.ToUpper(strings.TrimSpace(in.Currency)), TrialDays: in.TrialDays, Founding: in.Founding, SortOrder: in.SortOrder}
+		Currency: strings.ToUpper(strings.TrimSpace(in.Currency)), TrialDays: in.TrialDays, Founding: in.Founding, SortOrder: in.SortOrder, InvoiceAllowed: in.InvoiceAllowed}
 	if t.Currency == "" {
 		t.Currency = defaultCurrency
 	}
@@ -169,6 +173,9 @@ func (in tierInput) toTier() (tier, string) {
 	}
 	if t.Monthly == nil && t.Annual == nil {
 		return t, "set a monthly or an annual price"
+	}
+	if t.InvoiceAllowed && t.Annual == nil {
+		return t, "Invoices need an annual price."
 	}
 	return t, ""
 }

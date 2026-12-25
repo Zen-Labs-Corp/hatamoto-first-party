@@ -14,6 +14,7 @@
     sync: "Sync", edit: "Edit", archive: "Archive", newTier: "New tier", noTiers: "No tiers yet.",
     name: "Name", slug: "Slug", benefits: "Benefits (one per line)", currency: "Currency", monthlyPrice: "Monthly price",
     annualPrice: "Annual price", trialDays: "Trial days", foundingTier: "Founding tier", foundingCap: "Seats (0 = no cap)", order: "Order",
+    invoiceTier: "Members may pay by invoice (needs an annual price)",
     save: "Save and sync", cancel: "Cancel", saved: "Tier saved.",
     syncedOk: "Tier synced with Stripe.", syncNotConfigured: "Saved. Stripe is not set up, so nothing was synced.",
     syncAgain: "Partly synced, press Sync again.", syncRefused: "Saved, but Stripe refused the change.", syncDown: "Saved, but Stripe could not be reached. Press Sync again.",
@@ -165,6 +166,7 @@
           annual: el("input", { type: "text", size: 8, value: v.annual || "" }),
           trial: el("input", { type: "number", min: 0, max: 730, value: String(v.trial_days || 0) }),
           founding: el("input", { type: "checkbox", checked: Boolean(v.founding) }),
+          invoice: el("input", { type: "checkbox", checked: Boolean(v.invoice_allowed) }),
           cap: el("input", { type: "number", min: 0, value: String(v.founding_cap || 0) }),
           order: el("input", { type: "number", value: String(v.sort_order || 0) }),
         };
@@ -173,7 +175,7 @@
             name: f.name.value.trim(), benefits: f.benefits.value, currency: f.currency.value.trim(),
             monthly: f.monthly.value.trim(), annual: f.annual.value.trim(), trial_days: Number(f.trial.value) || 0,
             founding: f.founding.checked, founding_cap: f.founding.checked ? Number(f.cap.value) || 0 : 0,
-            sort_order: Number(f.order.value) || 0,
+            sort_order: Number(f.order.value) || 0, invoice_allowed: f.invoice.checked,
           };
           if (editing) body.id = t.id; else body.slug = f.slug.value.trim();
           const data = await attempt(() => api("POST", "/admin/tiers", body));
@@ -185,7 +187,7 @@
         const fields = el("div", { className: "fields" });
         for (const [text, control] of [
           [STR.name, f.name], [STR.slug, f.slug], [STR.benefits, f.benefits], [STR.currency, f.currency], [STR.monthlyPrice, f.monthly],
-          [STR.annualPrice, f.annual], [STR.trialDays, f.trial], [STR.foundingTier, f.founding], [STR.foundingCap, f.cap], [STR.order, f.order],
+          [STR.annualPrice, f.annual], [STR.invoiceTier, f.invoice], [STR.trialDays, f.trial], [STR.foundingTier, f.founding], [STR.foundingCap, f.cap], [STR.order, f.order],
         ]) fields.append(...field(text, control));
         state.form = el("div", { className: "panel-box" }, el("h2", { textContent: editing ? t.name : STR.newTier }), fields,
           el("div", { className: "row" }, button(STR.save, submit, { className: "primary" }),

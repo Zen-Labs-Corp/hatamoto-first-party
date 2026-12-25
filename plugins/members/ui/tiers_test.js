@@ -34,6 +34,11 @@ function walk(n, out) {
   const all = walk(panel, []);
   const labels = all.filter((n) => n.tag === "label");
   assert.ok(labels.length >= 10, `labels: ${labels.length}`);
+  const invoiceLabel = labels.find((l) => l.textContent === "Members may pay by invoice (needs an annual price)");
+  assert.ok(invoiceLabel, "invoice checkbox label");
+  const invoiceBox = all.find((n) => n.id === invoiceLabel.htmlFor);
+  assert.equal(invoiceBox.type, "checkbox");
+  assert.equal(invoiceBox.checked, false);
   const ids = new Set(all.filter((n) => n.tag !== "label" && n.id).map((n) => n.id));
   for (const l of labels) {
     assert.ok(l.htmlFor, `label "${l.textContent}" has no htmlFor`);
