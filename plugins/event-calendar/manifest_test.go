@@ -22,6 +22,7 @@ type manifestFile struct {
 	SDK            string   `json:"sdk"`
 	Permissions    []string `json:"permissions"`
 	AllowedHosts   []string `json:"allowed_hosts"`
+	RequestHeaders []string `json:"request_headers"`
 	Funcs          []string `json:"funcs"`
 	BuilderSources []struct {
 		Name   string `json:"name"`
@@ -133,6 +134,9 @@ func TestManifest(t *testing.T) {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
 
+	if !slices.Equal(m.RequestHeaders, []string{"If-None-Match", "If-Modified-Since"}) {
+		t.Errorf("request_headers = %v", m.RequestHeaders)
+	}
 	wantPerms := []string{"builder.data", "builder.island", "db", "entities.read", "http.fetch", "http.fetch.any", "mail.send", "settings"}
 	perms := slices.Sorted(slices.Values(m.Permissions))
 	if !slices.Equal(perms, wantPerms) {

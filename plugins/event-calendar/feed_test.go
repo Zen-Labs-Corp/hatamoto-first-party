@@ -1,11 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
 )
 
 // feedFixture is n published events (ids e000...) at venues v00...v11 and
@@ -99,5 +104,115 @@ func TestFeedFallsBackPerIDWhenListingFails(t *testing.T) {
 	}
 	if events != 10 {
 		t.Errorf("event reads = %d, want 10", events)
+	}
+}
+
+// callH is call with request headers (lower-case keys, as the host sends them).
+func callH(t *testing.T, headers map[string]string) sdk.HTTPResponse {
+	t.Helper()
+	in, _ := json.Marshal(sdk.HTTPRequest{Method: "GET", Pattern: "/events.ics", Headers: headers})
+	out, err := guest.Handle(guest.HTTPExport, in)
+	if err != nil {
+		t.Fatalf("handler returned an error: %v", err)
+	}
+	var r sdk.HTTPResponse
+	if err := json.Unmarshal(out, &r); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func cachedHost(t *testing.T) *fakeHost {
+	t.Helper()
+	h := &fakeHost{entities: []string{evFuture}, dbRows: idxRows, meta: map[string]string{}}
+	h.install(t)
+	return h
+}
+
+func TestFeedSendsValidators(t *testing.T) {
+	cachedHost(t)
+	r := callH(t, nil)
+	etag := r.Headers["ETag"]
+	if r.Status != 200 || len(etag) != 34 || !strings.HasPrefix(etag, `"`) || !strings.HasSuffix(etag, `"`) {
+		t.Fatalf("status = %d, etag = %q", r.Status, etag)
+	}
+	if _, err := http.ParseTime(r.Headers["Last-Modified"]); err != nil {
+		t.Errorf("Last-Modified = %q: %v", r.Headers["Last-Modified"], err)
+	}
+	if r.Headers["Cache-Control"] != "public, max-age=900" {
+		t.Errorf("Cache-Control = %q", r.Headers["Cache-Control"])
+	}
+}
+
+func TestFeedNotModified(t *testing.T) {
+	cachedHost(t)
+	first := callH(t, nil)
+	etag, lm := first.Headers["ETag"], first.Headers["Last-Modified"]
+	built, _ := http.ParseTime(lm)
+	for name, h := range map[string]map[string]string{
+		"exact":    {"if-none-match": etag},
+		"weak":     {"if-none-match": "W/" + etag},
+		"list":     {"if-none-match": `"x", ` + etag},
+		"star":     {"if-none-match": "*"},
+		"modified": {"if-modified-since": lm},
+		"later":    {"if-modified-since": built.Add(time.Hour).Format(http.TimeFormat)},
+	} {
+		r := callH(t, h)
+		if r.Status != 304 || r.Body != "" || r.Headers["ETag"] != etag || r.Headers["Cache-Control"] != "public, max-age=900" {
+			t.Errorf("%s: status = %d, body = %d bytes, headers = %v", name, r.Status, len(r.Body), r.Headers)
+		}
+	}
+	for name, h := range map[string]map[string]string{
+		"other tag":     {"if-none-match": `"x"`},
+		"earlier":       {"if-modified-since": built.Add(-time.Second).Format(http.TimeFormat)},
+		"tag wins":      {"if-none-match": `"x"`, "if-modified-since": lm},
+		"unparseable":   {"if-modified-since": "yesterday"},
+		"no validators": nil,
+	} {
+		if r := callH(t, h); r.Status != 200 || r.Body == "" {
+			t.Errorf("%s: status = %d, body = %d bytes", name, r.Status, len(r.Body))
+		}
+	}
+}
+
+func TestFeedServedFromCache(t *testing.T) {
+	h := cachedHost(t)
+	first := callH(t, nil)
+	if _, ok := h.meta[feedCacheKey]; !ok || len(h.getCalls) == 0 {
+		t.Fatalf("first build: cached = %v, gets = %d", ok, len(h.getCalls))
+	}
+	gets, lists := len(h.getCalls), h.listCalls
+	second := callH(t, nil)
+	if second.Body != first.Body || second.Headers["ETag"] != first.Headers["ETag"] || len(h.getCalls) != gets || h.listCalls != lists {
+		t.Errorf("second request was rebuilt: gets %d -> %d", gets, len(h.getCalls))
+	}
+	dropFeedCache()
+	callH(t, nil)
+	if len(h.getCalls) == gets {
+		t.Error("a dropped cache was served")
+	}
+	gets = len(h.getCalls)
+	callH(t, nil)
+	if len(h.getCalls) != gets {
+		t.Fatal("the rebuilt feed was not cached")
+	}
+	at := now()
+	now = func() time.Time { return at.Add(feedCacheTTL) }
+	callH(t, nil)
+	if len(h.getCalls) == gets {
+		t.Error("an expired cache was served")
+	}
+}
+
+func TestFeedDegradedBuildNotCached(t *testing.T) {
+	h := cachedHost(t)
+	at := time.Now()
+	clock = func() time.Time { at = at.Add(feedFillBudget); return at } // every look at the clock burns the budget
+	t.Cleanup(func() { clock = time.Now })
+	if r := callH(t, nil); r.Status != 200 {
+		t.Fatalf("status = %d", r.Status)
+	}
+	if _, ok := h.meta[feedCacheKey]; ok {
+		t.Error("a build that ran out of budget was cached")
 	}
 }

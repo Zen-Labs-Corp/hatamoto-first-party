@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -27,7 +28,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		switch r.Pattern {
 		case "/events.ics":
-			return serveFeed(), nil
+			return serveFeed(r.Headers), nil
 		case "/event/{file}":
 			return serveEvent(r.PathValues["file"]), nil
 		case "/api/events":
@@ -84,13 +85,60 @@ func calendar(body, filename string) sdk.HTTPResponse {
 	return sdk.HTTPResponse{Status: http.StatusOK, Headers: h, Body: body}
 }
 
-// serveFeed is the upcoming events as one calendar.
-func serveFeed() sdk.HTTPResponse {
-	body, _, err := buildFeed(loadSettings(), now())
-	if err != nil {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+// feedHeaders are the headers every answer of the feed carries, a 304 too.
+func feedHeaders(etag string, built time.Time) map[string]string {
+	return map[string]string{
+		"Cache-Control": "public, max-age=900",
+		"ETag":          etag,
+		"Last-Modified": built.UTC().Format(http.TimeFormat),
 	}
-	return calendar(body, "")
+}
+
+// notModified reports whether the request's validators match the feed.
+// If-None-Match wins (weak comparison: "*", a comma list, a W/ prefix is
+// ignored); only without it, If-Modified-Since at or after the build time.
+// h has lower-case keys.
+func notModified(h map[string]string, etag string, built time.Time) bool {
+	if inm, ok := h["if-none-match"]; ok {
+		for _, t := range strings.Split(inm, ",") {
+			t = strings.TrimPrefix(strings.TrimSpace(t), "W/")
+			if t == "*" || t == etag {
+				return true
+			}
+		}
+		return false
+	}
+	if ims, ok := h["if-modified-since"]; ok {
+		if t, err := http.ParseTime(ims); err == nil && !built.Truncate(time.Second).After(t) {
+			return true
+		}
+	}
+	return false
+}
+
+// serveFeed is the upcoming events as one calendar, from the cache while it is
+// fresh, with validators so a poller can be answered 304.
+func serveFeed(h map[string]string) sdk.HTTPResponse {
+	s := loadSettings()
+	at := now()
+	c, fresh, gen := readFeedCache(s, at)
+	if !fresh {
+		body, degraded, err := buildFeed(s, at)
+		if err != nil {
+			return plain(http.StatusServiceUnavailable, "unavailable")
+		}
+		c = cachedFeed{ETag: feedETag(body), Built: at.Unix(), Settings: settingsHash(s), Body: body}
+		if !degraded { // a body that ran out of budget is never cached
+			writeFeedCache(c, gen)
+		}
+	}
+	built := time.Unix(c.Built, 0).UTC()
+	if notModified(h, c.ETag, built) {
+		return sdk.HTTPResponse{Status: http.StatusNotModified, Headers: feedHeaders(c.ETag, built)}
+	}
+	r := calendar(c.Body, "")
+	maps.Copy(r.Headers, feedHeaders(c.ETag, built))
+	return r
 }
 
 // buildFeed renders the upcoming events as one calendar. degraded is true

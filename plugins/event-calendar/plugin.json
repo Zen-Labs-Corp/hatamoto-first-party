@@ -93,6 +93,10 @@
     "ticketstate",
     "previouswhen"
   ],
+  "request_headers": [
+    "If-None-Match",
+    "If-Modified-Since"
+  ],
   "routes": [
     {
       "method": "GET",
