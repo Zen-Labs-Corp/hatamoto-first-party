@@ -180,6 +180,43 @@ func TestDirectoryHideSurvivesWithdrawPg(t *testing.T) {
 	}
 }
 
+// TestDirectoryExpiredCompTierPg: the tier badge and the type filter follow the
+// paid tier once a comp has lapsed, and the comp tier while it is live.
+func TestDirectoryExpiredCompTierPg(t *testing.T) {
+	e := openPG(t)
+	useClock(t, clock0)
+	seed(t, e, `INSERT INTO members (email, status, source, added_by, plan_status, tier_slug, comp_tier, comp_until) VALUES `+
+		`('old@example.com', 'active', '', 'form', 'active', 'silver', 'gold', $1), `+
+		`('live@example.com', 'active', '', 'form', 'active', 'silver', 'gold', $2)`, clock0.Add(-24*time.Hour), clock0.Add(24*time.Hour))
+	s := settings{DirectoryEnabled: true}
+	for _, n := range []string{"old", "live"} {
+		id := count(t, e, `SELECT id FROM members WHERE email = $1`, n+"@example.com")
+		if err := saveListing(id, n, nil, true, settings{DirectoryEnabled: true, DirectoryApproval: new(bool)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tiers := func(typ string) map[string]string {
+		page, err := loadDirectoryPage(dirQuery{Type: typ}, normaliseFields(nil), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, r := range page.Rows {
+			out[r.Name] = r.Tier
+		}
+		return out
+	}
+	if got := tiers(""); got["old"] != "silver" || got["live"] != "gold" {
+		t.Errorf("tiers %v", got)
+	}
+	if got := tiers("gold"); len(got) != 1 || got["live"] != "gold" {
+		t.Errorf("type=gold %v", got)
+	}
+	if got := tiers("silver"); len(got) != 1 || got["old"] != "silver" {
+		t.Errorf("type=silver %v", got)
+	}
+}
+
 // TestDirectoryLeakPg: members-only values never reach an anonymous, free or
 // lapsed viewer, on the real statements; a current member sees them.
 func TestDirectoryLeakPg(t *testing.T) {

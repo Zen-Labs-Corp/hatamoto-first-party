@@ -24,16 +24,20 @@ func currentPlan(nowArg, graceArg string) string {
 	return fmt.Sprintf(currentPlanSQL, nowArg, graceArg)
 }
 
+// dirTierSQL is the tier a member shows under: the comp tier while the comp is
+// live, else the paid tier. Its placeholder is now ($1).
+const dirTierSQL = `coalesce(CASE WHEN m.comp_until > $1::timestamptz OR (m.comp_tier IS NOT NULL AND m.comp_until IS NULL) THEN m.comp_tier END, m.tier_slug)`
+
 // sqlDirectoryPage is one page of the directory and the total, in one query.
 // Only listed listings of members on a current plan. Arguments: 1 now, 2 grace
 // days, 3 search pattern or ”, 4 public keys the search reads (jsonb array),
 // 5 tier slug or ”, 6 letter or ”, 7 and 8 first filter key and value,
 // 9 and 10 second filter key and value, 11 limit, 12 offset.
-var sqlDirectoryPage = `WITH hits AS (SELECT l.member_id, l.slug, l.name, l.member_since_year, coalesce(m.comp_tier, m.tier_slug) AS tier ` +
+var sqlDirectoryPage = `WITH hits AS (SELECT l.member_id, l.slug, l.name, l.member_since_year, ` + dirTierSQL + ` AS tier ` +
 	`FROM listings l JOIN members m ON m.id = l.member_id WHERE l.state = 'listed' AND l.slug IS NOT NULL AND ` + currentPlan("$1::timestamptz", "$2::int") + ` ` +
 	`AND ($3::text = '' OR l.name ILIKE $3::text ESCAPE '\' OR EXISTS (SELECT 1 FROM listing_values v WHERE v.member_id = l.member_id ` +
 	`AND v.field_key IN (SELECT jsonb_array_elements_text($4::jsonb)) AND v.value ILIKE $3::text ESCAPE '\')) ` +
-	`AND ($5::text = '' OR coalesce(m.comp_tier, m.tier_slug) = $5::text) ` +
+	`AND ($5::text = '' OR ` + dirTierSQL + ` = $5::text) ` +
 	`AND ($6::text = '' OR upper(left(l.name, 1)) = $6::text) ` +
 	`AND ($7::text = '' OR EXISTS (SELECT 1 FROM listing_values v WHERE v.member_id = l.member_id AND v.field_key = $7::text AND v.value = $8::text)) ` +
 	`AND ($9::text = '' OR EXISTS (SELECT 1 FROM listing_values v WHERE v.member_id = l.member_id AND v.field_key = $9::text AND v.value = $10::text))) ` +
@@ -45,7 +49,7 @@ const dirRowCols = `'member_id', p.member_id, 'slug', p.slug, 'name', p.name, 's
 // sqlDirectoryProfile is the listed listing of one slug for a member on a
 // current plan: an array of zero or one rows. Arguments: 1 now, 2 grace days, 3 slug.
 var sqlDirectoryProfile = `SELECT coalesce((SELECT jsonb_agg(jsonb_build_object('member_id', l.member_id, 'slug', l.slug, 'name', l.name, ` +
-	`'since', l.member_since_year, 'tier', coalesce(m.comp_tier, m.tier_slug, ''))) FROM listings l JOIN members m ON m.id = l.member_id ` +
+	`'since', l.member_since_year, 'tier', coalesce(` + dirTierSQL + `, ''))) FROM listings l JOIN members m ON m.id = l.member_id ` +
 	`WHERE l.slug = $3::text AND l.state = 'listed' AND ` + currentPlan("$1::timestamptz", "$2::int") + `), '[]'::jsonb)`
 
 // sqlDirectoryValues is the values of the given listings, only for the given
