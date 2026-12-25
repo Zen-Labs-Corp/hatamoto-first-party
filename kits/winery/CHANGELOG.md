@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0
+
+First release: table-booking, cart, members, event-calendar, event-tickets, reviews, form-alerts and
+popups; the itadakimasu theme (0.3 or newer, with the Book a tasting button, the compact drinks list
+and a footer note set on apply); Products, Experience, Private space, Menu and Booking pages content
+types; 32 pages (tastings, shop, club, events, private events, gift cards and the plugin pages);
+Contact and Trade enquiry forms; header menu (6 items) and footer menu (10 items); Home as the
+homepage; the age check switch.
+Needs members 0.2.0 or newer, cart 0.4.1 or newer and a Hatamoto release with `site.age-confirm`,
+`kit.forms`, `media.private`, `kit.page-doc` and `kit.theme-settings` (`sdk ^0.36`).
