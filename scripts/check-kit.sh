@@ -3,7 +3,7 @@
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
 # optional <slug>.settings.json, a kit's own contract/<slug>.json, kits/courses: the members course contract), block types, repeated page titles, page and menu
-# targets (a listed public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# block prop shapes (contact_info address), targets (a listed public plugin route, a kit type archive or, with settings.feed true, its feed.xml / atom.xml), form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -328,6 +328,13 @@ probs=$(jq -r --arg tl "$title_layouts" '
   | select(.type == "content" and (((.props? // {}) | .headline? // "") | strings | norm) == $n)
   | "page \($p.slug): content headline \(.props.headline | @json) repeats the page name \($p.name | @json), which the \($s) layout already prints"' "$k")
 report headings "$probs" "no content headline repeats a page title its layout prints"
+
+# 5c. block props: a contact_info block's address is an object (core's section reads address.street etc.;
+# a string renders the section empty). The narrowest prop-type check; section schemas are not readable offline.
+probs=$(jq -r '.pages[]? | objects | .slug as $s | .blocks[]? | objects
+  | select(.type == "contact_info") | (.props? // {}) | select(has("address") and .address != null and (.address | type) != "object")
+  | "page \($s): contact_info address is a \(.address | type), want an object like {\"street\": \"...\"}"' "$k")
+report "block props" "$probs" "every contact_info address is an object"
 
 # 6. page parity: one kit page per plugin page path (bar a per-kit omission), and no stray plugin page
 # courses: no plans page by owner decision; members serves nothing at /subscribe without a page
