@@ -189,6 +189,19 @@ async function main() {
     assert.equal(p.state.time.slot, 11);
   }
 
+  // a type outside its sale window has no stepper and shows the server's text
+  {
+    const types = [
+      { id: 1, name: "Adult", price: "10.00 USD", price_cents: 1000, seats_each: 1, sale_state: "on" },
+      { id: 2, name: "Early", price: "8.00 USD", price_cents: 800, seats_each: 1, sale_state: "soon", sale_text: "On sale from 1 February" },
+    ];
+    const { p } = await pick({ types, time: { types: [1, 2], max_party: 10 } });
+    assert.deepEqual(p.party.byClass("name").map((n) => n.textContent), ["Adult", "Early"]);
+    assert.ok(byLabel(p.party, "More Adult"));
+    assert.equal(byLabel(p.party, "More Early"), undefined);
+    assert.equal(p.party.byClass("sale")[0].textContent, "On sale from 1 February");
+  }
+
   // a host error shows the later text only
   {
     const h = setup(async () => answer(503, { ok: false, error: "db: secret" }));

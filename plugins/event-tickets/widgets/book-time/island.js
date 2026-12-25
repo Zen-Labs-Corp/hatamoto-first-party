@@ -291,8 +291,10 @@ function mount(box, env) {
   function showParty(time) {
     const mine = seat;
     const own = types.filter((x) => time.types == null || time.types.includes(x.id));
-    const whole = time.whole_ok ? own.find((x) => x.whole_slot) : null;
-    const rows = own.filter((x) => !x.whole_slot);
+    const open = (x) => !x.sale_state || x.sale_state === "on";
+    const whole = time.whole_ok ? own.find((x) => x.whole_slot && open(x)) : null;
+    const shown = own.filter((x) => !x.whole_slot);
+    const rows = shown.filter(open);
     const qty = {};
     let priv = false;
     let quoteOK = false;
@@ -307,7 +309,14 @@ function mount(box, env) {
     heading.tabIndex = -1;
     const ctl = {};
     const kids = [heading];
-    for (const x of rows) {
+    for (const x of shown) {
+      if (!open(x)) {
+        // outside its sale window: no stepper, the server's text says when it opens or that it closed
+        const closed = make(doc, "div", "row type");
+        closed.append(make(doc, "span", "name", x.name), make(doc, "span", "sale", x.sale_text || ""));
+        kids.push(closed);
+        continue;
+      }
       qty[x.id] = 0;
       const count = make(doc, "output", "count", "0");
       count.setAttribute("aria-live", "off");
