@@ -128,12 +128,12 @@ Slug | Path | Type | Parent | Blocks / anchor | Owner. The core cap is 32, so th
 | `confirmed` | `/reserve/confirmed` | `table-booking-page` | `reserve` | `content`, anchor `table-booking` | table-booking |
 | `my-reservation` | `/my-reservation` | `table-booking-page` | | `content`, anchor `table-booking` | table-booking |
 | `pouring` | `/pouring` | `page` | | `menu_board` | winery-kit |
-| `cart` | `/cart` | `cart-page` | | `content`, anchor `cart` | cart |
-| `checkout` | `/checkout` | `cart-page` | | `content`, anchor `cart` | cart |
-| `order` | `/order` | `cart-page` | | `content`, anchor `cart` | cart |
-| `orders` | `/orders` | `cart-page` | | `content`, anchor `cart` | cart |
-| `unsubscribe` | `/unsubscribe` | `cart-page` | | `content`, anchor `cart` | cart |
-| `alert` | `/alert` | `cart-page` | | `content`, anchor `cart` | cart |
+| `cart` | `/cart` | `page` | | `content`, anchor `cart` | cart |
+| `checkout` | `/checkout` | `page` | | `content`, anchor `cart` | cart |
+| `order` | `/order` | `page` | | `content`, anchor `cart` | cart |
+| `orders` | `/orders` | `page` | | `content`, anchor `cart` | cart |
+| `unsubscribe` | `/unsubscribe` | `page` | | `content`, anchor `cart` | cart |
+| `alert` | `/alert` | `page` | | `content`, anchor `cart` | cart |
 | `subscribe` | `/subscribe` | `page` | | `members_pricing` | members |
 | `signin` | `/signin` | `page` | | `members_signin` | members |
 | `welcome` | `/welcome` | `page` | | `members_welcome` | members |
