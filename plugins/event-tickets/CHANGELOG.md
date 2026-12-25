@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+- Sale window: a ticket type can have a start and an end of its sale (two date-time fields on the type form, read in the event's time zone). Outside the window the type cannot be held, bought, reserved, taken from the waitlist or picked as a seat; the window is checked in the same statement as the capacity, so a direct request is refused too. A hold placed inside the window may still be paid until it expires. The form shows "On sale from ...", "Ends ..." or "Sale ended" and gives no ticket stepper outside the window. Ticket list items carry `sale_state` (`soon`, `on` or `ended`) and, when set, `sale_starts_at` and `sale_ends_at`. A type without a window behaves as before.
+- New setting `invoice_details` ("Ask for company details", off by default). When on, the booking form offers "I need an invoice for my company" with company, address and VAT / tax ID. With Stripe the plugin creates a customer with the company name, email and address and turns on invoice creation; the tax ID is printed on the invoice as a custom field "Tax ID". The details are also printed on the confirmation mail, and added as columns `company`, `company_address` and `tax_id` to `attendees.csv` and shown in the Orders tab. PayPal makes no invoice: the company appears on the mail and the CSV only. They are erased with the buyer's name and email after **Keep attendee details for** months.
+- Migration 009 adds the sale window columns to ticket types and the company columns to orders. No new permission.
+- Upgrading changes nothing for existing sites: the switch is off and no type has a window.
+
 ## 0.7.4
 - Without the `client.key` permission, unpaid holds of times now have a coarse limit for all visitors together: by default 2 open bookings per time and 12 on the whole site (new settings `slot_holds`, `site_holds`). A guest over it is told "This event is taking many bookings right now. Try again in a few minutes." and no payment page is opened. With `client.key` the per-visitor limit of 0.7.3 applies as before.
 - The Times tab warns while `client.key` is not granted.
