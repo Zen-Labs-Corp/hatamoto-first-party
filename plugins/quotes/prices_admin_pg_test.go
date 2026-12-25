@@ -94,6 +94,9 @@ func TestPGPricesSaveAndLookup(t *testing.T) {
 	// Save again with the ids from the view: drop Peak and the lawn price,
 	// move the New Year price, and leave 2031 alone.
 	view := pricesCall(t, "GET", "year=2030", "")
+	if cur, _ := view["currency"].(string); len(cur) != 3 {
+		t.Errorf("currency = %v, want the settings currency for the money fields", view["currency"])
+	}
 	seasons := view["seasons"].([]any)
 	var yearID float64
 	for _, sn := range seasons {

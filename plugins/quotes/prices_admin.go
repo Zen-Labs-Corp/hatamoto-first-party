@@ -82,6 +82,7 @@ ON CONFLICT (date, (coalesce(resource, ''))) DO UPDATE SET day_group = EXCLUDED.
 // pricesView is the reply of GET /admin/prices: everything the Prices tab edits.
 type pricesView struct {
 	Year      int              `json:"year"`
+	Currency  string           `json:"currency"`
 	Seasons   []season         `json:"seasons"`
 	Groups    []dayGroup       `json:"groups"`
 	Resources []map[string]any `json:"resources"`
@@ -94,7 +95,7 @@ func buildPricesView(s settings, rs []resource, year int) (pricesView, error) {
 	if err != nil {
 		return pricesView{}, err
 	}
-	v := pricesView{Year: year, Seasons: b.Seasons, Groups: s.Dates.DayGroups, Specials: b.Specials,
+	v := pricesView{Year: year, Currency: s.Currency, Seasons: b.Seasons, Groups: s.Dates.DayGroups, Specials: b.Specials,
 		Resources: []map[string]any{}, Prices: []map[string]any{}}
 	if v.Seasons == nil {
 		v.Seasons = []season{}
