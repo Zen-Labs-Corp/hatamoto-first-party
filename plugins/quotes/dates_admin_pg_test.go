@@ -74,6 +74,14 @@ func TestPGDatesAdminFlow(t *testing.T) {
 	adminJSON(t, "POST", "/admin/dates/{id}/extend", "", id(holdID+1000), "", http.StatusNotFound)
 	adminJSON(t, "POST", "/admin/dates/{id}/release", "", id(holdID), "", http.StatusOK)
 	adminJSON(t, "POST", "/admin/dates/{id}/release", "", id(holdID), "", http.StatusNotFound)
+	// The release offered the date to the request in the queue.
+	if n := count(t, e, `SELECT count(*) FROM dates WHERE resource = 'hall' AND state = 'held' AND request_id = $1`, reqs[1]); n != 1 {
+		t.Fatalf("the queue head did not get the date: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM date_queue`); n != 0 {
+		t.Errorf("queue rows = %d after the hand-over", n)
+	}
+	adminJSON(t, "POST", "/admin/dates/{id}/release", "", id(count(t, e, `SELECT id FROM dates WHERE resource = 'hall'`)), "", http.StatusOK)
 	if n := count(t, e, `SELECT count(*) FROM dates`); n != 0 {
 		t.Errorf("rows after release = %d, covered rows must go too", n)
 	}
@@ -87,6 +95,7 @@ func TestPGDatesAdminFlow(t *testing.T) {
 	adminJSON(t, "POST", "/admin/dates/{id}/reopen", "", id(closedID), "", http.StatusOK)
 	adminJSON(t, "POST", "/admin/dates/{id}/reopen", "", id(closedID), "", http.StatusNotFound)
 
+	adminJSON(t, "POST", "/admin/queue", `{"resource":"hall","date":"`+day+`","request_id":`+strconv.FormatInt(reqs[1], 10)+`}`, nil, "", http.StatusOK)
 	qid := count(t, e, `SELECT id FROM date_queue`)
 	adminJSON(t, "POST", "/admin/queue/{id}/remove", "", id(qid), "", http.StatusOK)
 	adminJSON(t, "POST", "/admin/queue/{id}/remove", "", id(qid), "", http.StatusNotFound)

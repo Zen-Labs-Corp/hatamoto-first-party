@@ -106,6 +106,8 @@ func ownerMail(n ownerNote) (subject, text, htmlBody string) {
 		return ownerHoldEnding(n)
 	case "lost_date":
 		return ownerLostDatePaid(n)
+	case "hold_passed":
+		return ownerHoldPassed(n)
 	}
 	who := oneLine(n.Customer)
 	if who == "" {

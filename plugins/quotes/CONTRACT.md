@@ -136,8 +136,8 @@ Tables live in schema `plugin_quotes` without a prefix; the schema isolates them
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `maintain` | every 1h | client | follow-ups, expiry and review mails |
-| `purge` | every 24h | aftercare | retention (section 7) |
+| `maintain` | every 1h | client | follow-ups, expiry and review mails; with `resource_type` set also the resource cache refresh (when older than an hour) and the holds: reminders (`hold_reminder_days` before the end, once), expiry (`release` frees the hold, mails `hold_ended`, then offers the date to the queue; `warn` keeps it and tells the owner once) and the hand-over to the next request in the queue (a hold of `hold_days`, `queue_hold_passed`, an owner notice). A hold with a payment session still open, or ended less than an hour ago, is not released |
+| `purge` | every 24h | aftercare | retention (section 7); with `resource_type` set it also drops queue rows of passed dates and lost requests (dates rows stay) |
 | hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
 
 ## 10. Hooks

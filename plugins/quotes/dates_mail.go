@@ -109,3 +109,13 @@ func ownerLostDatePaid(n ownerNote) (subject, text, htmlBody string) {
 	text, htmlBody = paragraphs(lines...)
 	return subject, text, htmlBody
 }
+
+// ownerHoldPassed tells the owner a freed date was held for the next request
+// in the queue. It is a plain notice, not a template of its own.
+func ownerHoldPassed(n ownerNote) (subject, text, htmlBody string) {
+	subject = dateMailSubject("A date hold passed to the next in line", n.Ref)
+	text, htmlBody = paragraphs(
+		ownerWho(n) + " was next in line for " + heldLine(n.Resource, n.Day) + ", so the date is now held for them until the end of " + longDate(oneLine(n.Until)) + ".",
+	)
+	return subject, text, htmlBody
+}

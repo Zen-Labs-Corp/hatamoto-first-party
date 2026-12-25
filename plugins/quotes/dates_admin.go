@@ -18,12 +18,8 @@ const (
 	maxExtendDays = 90
 )
 
-// handOver passes a freed date to the next request in the queue. The queue
-// work arrives with the hold cron; until then nothing is queued to hand over.
-func handOver(resource, day string) {}
-
-// notifyHoldPlaced mails the customer that a date is held. The mail templates
-// arrive with the hold mails; until then it does nothing.
+// notifyHoldPlaced mails the customer that a date is held for them (set up
+// with the hold mails in holds_cron.go; a var so a route test can silence it).
 var notifyHoldPlaced = func(requestID int64, resource, day string, expires time.Time) {}
 
 // holdExpiresAt is the end of the day hold_days after today at the site: the
@@ -283,7 +279,7 @@ func serveDateRelease(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !done {
 			return notFound()
 		}
-		handOver(row.Resource, row.Date)
+		handOver(s, row.Resource, row.Date)
 		return jsonReply(http.StatusOK, map[string]any{"ok": true})
 	})
 }
