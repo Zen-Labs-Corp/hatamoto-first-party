@@ -9,10 +9,13 @@ func init() { guest.OnFilter(sdk.RenderPage, pageFilter) }
 
 const (
 	pathAgenda = "/agenda"
+	pathMine   = "/my-agenda"
 	typeGrid   = "agenda_grid"
 )
 
-// pageFilter fills agenda_grid blocks on /agenda with the day's timetable. The
+// pageFilter fills agenda_grid blocks on /agenda with the day's timetable and on
+// /my-agenda with the personal agenda (every session; the island picks the
+// starred ones). The
 // hook runs on every page of its paths, so any other path, and /agenda
 // without such a block, returns at once and calls no host function. It fails
 // open: a panic or a host error leaves the page as it was. A block asks for
@@ -38,21 +41,46 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if p.Entity != nil {
 		locale = p.Entity.Locale
 	}
-	c := buildGrid(pickLocale(rows, locale), s, p.Query["day"], p.Query["track"])
-	c["capped"] = capped
+	var all, mine map[string]any
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	for i, b := range blocks {
-		if b.Type == typeGrid && (p.Path == pathAgenda || b.Fields["mode"] == "all") {
-			blocks[i].Content = c
+		switch gridMode(p, b) {
+		case "all":
+			if all == nil {
+				all = buildGrid(pickLocale(rows, locale), s, p.Query["day"], p.Query["track"])
+				all["capped"] = capped
+			}
+			blocks[i].Content = all
+		case "mine":
+			if mine == nil {
+				mine = buildMine(rows, capped)
+			}
+			blocks[i].Content = mine
 		}
 	}
 	p.Blocks = blocks
 	return p, nil
 }
 
+// gridMode says what an agenda_grid block shows: "mine" (the personal agenda)
+// on /my-agenda or with the field mode "mine", "all" on /agenda or with the
+// field mode "all", and "" for any other block.
+func gridMode(p sdk.PageContext, b sdk.Block) string {
+	if b.Type != typeGrid {
+		return ""
+	}
+	switch {
+	case p.Path == pathMine || b.Fields["mode"] == "mine":
+		return "mine"
+	case p.Path == pathAgenda || b.Fields["mode"] == "all":
+		return "all"
+	}
+	return ""
+}
+
 func wantsGrid(p sdk.PageContext) bool {
 	for _, b := range p.Blocks {
-		if b.Type == typeGrid && (p.Path == pathAgenda || b.Fields["mode"] == "all") {
+		if gridMode(p, b) != "" {
 			return true
 		}
 	}
