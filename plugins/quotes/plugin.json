@@ -203,6 +203,30 @@
     },
     {
       "method": "GET",
+      "path": "/admin/templates",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/templates",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/templates/{id}/delete",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/admin/calendar",
       "roles": [
         "owner",

@@ -403,6 +403,8 @@ Composed in Go like the other mails; the subject holds the quote reference only 
 | Name | Value | Notes |
 |---|---|---|
 | prices | `GET\|POST /admin/prices` | roles `owner`, `editor`; `GET ?year=` lists the currency, seasons, day groups, resources, prices and special dates of a year; `GET ?resource=&date=` answers the price of one day and its quote line; `POST` replaces one year (seasons, prices, special dates); 404 while `resource_type` is empty |
+| templates | `GET\|POST /admin/templates` | roles `owner`, `editor`; `GET` lists the templates with their lines, the published `package` entries to start from and the day groups; `POST` creates (`id` 0) or replaces one template whole |
+| template delete | `POST /admin/templates/{id}/delete` | roles `owner`, `editor`; quotes built from the template keep their lines |
 | calendar | `GET /admin/calendar` | roles `owner`, `editor`; `?month=YYYY-MM` (default the current month at the site); lists the resources with their effective covers (read-only), the dates rows of the month with the request ref and customer name (admin only), the queue of the month, the number of holds ending within a week and which feed scopes have a token; 404 while `resource_type` is empty |
 | hold | `POST /admin/dates/hold` | roles `owner`, `editor`; body `{resource, date, request_id}`; holds until the end of the day `hold_days` after today at the site; the hold carries the latest sent quote version when there is one; `409 taken` when the date is not free |
 | extend | `POST /admin/dates/{id}/extend` | roles `owner`, `editor`; optional body `{days}` (1 to 90, default `hold_days`); re-arms the reminder |
