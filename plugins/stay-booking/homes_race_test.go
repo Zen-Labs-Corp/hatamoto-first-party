@@ -242,3 +242,22 @@ func TestPGHomeAdminRefusesSecondUnit(t *testing.T) {
 		t.Errorf("hotel reactivation: id %q refused %v", id, refused)
 	}
 }
+
+// A hotel type takes no unit lock: holds for disjoint dates on its one unit
+// all succeed, as they did before turnover existed.
+func TestPGHotelDisjointHoldsAllSucceed(t *testing.T) {
+	e := openPG(t)
+	rt, plan := pgFixture(t, e, 1)
+	var reqs []holdRequest
+	for i := range 12 {
+		in := fmt.Sprintf("2027-05-%02d", 1+i*2)
+		out := fmt.Sprintf("2027-05-%02d", 2+i*2)
+		reqs = append(reqs, stayReq(rt, plan, in, out))
+	}
+	if held, _ := tally(raceHolds(t, reqs)); held != len(reqs) {
+		t.Errorf("held %d of %d disjoint holds", held, len(reqs))
+	}
+	if n := count(t, e, `SELECT hold_seq FROM stay_units`); n != 0 {
+		t.Errorf("hold_seq %d: a hotel hold took the unit lock", n)
+	}
+}

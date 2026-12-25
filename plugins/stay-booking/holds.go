@@ -62,11 +62,13 @@ func newHoldCode() (string, error) {
 // and check-out day against the arrival_days / departure_days masks of the
 // matching restrictions. Turnover: the unit needs no live night within
 // turnover_nights of the stay (a window of [ci - t, co + t), t = 0 for hotels).
-// Unit lock: lk bumps hold_seq of the picked unit only if it is unchanged, so
-// two holds that pick the same unit (adjacent stays included) serialise on
-// the row lock and the loser, which wrote nothing, reports picked without held
-// (errLostRace) and is retried on a fresh snapshot. The result's rule names
-// the refusal: arrival_day, departure_day or gap.
+// Unit lock: for a home or a type with turnover, bump bumps hold_seq of the
+// picked unit only if it is unchanged, so two holds that pick the same unit
+// (adjacent stays included) serialise on the row lock and the loser, which
+// wrote nothing, reports picked without held (errLostRace) and is retried on a
+// fresh snapshot. A hotel type without turnover takes no lock: UNIQUE
+// (unit_id, night) alone guards it, as in 0.2.1. The result's rule names the
+// refusal: arrival_day, departure_day or gap.
 //
 // Arguments: $1 room type, $2 check-in, $3 check-out, $4 hold minutes,
 // $5 code, $6 rate plan, $7 adults, $8 children ages (JSON), $9 price
@@ -99,7 +101,9 @@ u AS (SELECT b.id, b.hold_seq FROM base b, ck, t, w, hm
                         WHERE (n.unit_id = b.id OR (hm.home AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = w.rt))) AND n.night >= w.ci - t.n AND n.night < w.co + t.n
                           AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
       ORDER BY b.id LIMIT 1),
-lk AS (UPDATE stay_units su SET hold_seq = su.hold_seq + 1 FROM u WHERE su.id = u.id AND su.hold_seq = u.hold_seq RETURNING su.id),
+bump AS (UPDATE stay_units su SET hold_seq = su.hold_seq + 1 FROM u, t, hm
+      WHERE su.id = u.id AND su.hold_seq = u.hold_seq AND (t.n > 0 OR hm.home) RETURNING su.id),
+lk AS (SELECT bump.id FROM bump UNION ALL SELECT u.id FROM u, t, hm WHERE NOT (t.n > 0 OR hm.home)),
 hid AS (SELECT nextval('stay_holds_id_seq') AS id FROM lk),
 n AS (INSERT INTO stay_nights (unit_id, night, hold_id, expires_at)
       SELECT lk.id, w.ci + i, hid.id, now() + make_interval(mins => $4::int)
