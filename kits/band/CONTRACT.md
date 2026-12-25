@@ -58,7 +58,7 @@ Pages (16):
 | `tour` | `/tour` | band-kit | `show_list` upcoming and past |
 | `videos` | `/videos` | band-kit | `video_grid` |
 | `store` | `/store` | band-kit | merch and store links |
-| `press` | `/press` | band-kit | `press_bio`, `press_photos`, `press_contacts` |
+| `press` | `/press` | band-kit | `press_bio`, `press_photos`, `content` (add-photos hint), `press_contacts` |
 | `about` | `/about` | band-kit | |
 | `links` | `/links` | band-kit | `link_list`, `social_row`, `members_signup` |
 | `contact` | `/contact` | band-kit | form `booking` (anchor `booking`) |

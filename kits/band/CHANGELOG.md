@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+The Links page now has a Listen to the latest release button (to Music) and a Store button, so a
+fan coming from a social bio can reach the music and the merch. The Press kit page starts with a
+placeholder short and long bio, one example contact row and a line that says where to add press
+photos, so a new site no longer shows three empty headings.
+
 ## 0.1.0
 
 First release: event-calendar, members, payment-links, social-feeds, downloads, share-buttons and
