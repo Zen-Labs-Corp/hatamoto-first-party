@@ -365,6 +365,19 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `hm-quotes-cal`, `hm-quotes-cal-free`, `hm-quotes-cal-held`, `hm-quotes-cal-booked`, `hm-quotes-cal-closed` | the calendar and its day states | |
 | `hm-quotes-pricegrid` | the price grid | |
 
+### Mail
+
+Composed in Go like the other mails; the subject holds the quote reference only (or nothing), never a name or a date.
+
+| Name | Value | Notes |
+|---|---|---|
+| `hold_placed` | to the customer when a date is held for them | transactional, like `quote_sent`; says how long the hold lasts and that the deposit keeps the date |
+| `hold_reminder` | to the customer `hold_reminder_days` before the hold ends | |
+| `hold_ended` | to the customer when the hold is released | |
+| `queue_hold_passed` | to the next customer in line when the date is held for them | |
+| `owner_hold_ending` | to `notify_email` with the reminder, and when a hold ends with `hold_expiry` `warn` | `ownerNote` kind `hold_ending` |
+| `owner_lost_date_paid` | to `notify_email` when a deposit was paid for a date that is no longer free | `ownerNote` kind `lost_date`; names the Calendar refund |
+
 ### Routes
 
 | Name | Value | Notes |
