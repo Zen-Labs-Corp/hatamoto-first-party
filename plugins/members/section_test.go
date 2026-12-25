@@ -431,3 +431,28 @@ func ruleURLOK(val string) bool {
 	}
 	return false
 }
+
+// TestTemplateDefinesAreNamesCoreAccepts mirrors core's pluginreg vet(): a
+// section may define only section-<type> and plugin/members/<name>, a partial
+// only plugin/members/<name>. Any other define makes core reject every
+// template of the plugin, which html/template alone does not notice.
+func TestTemplateDefinesAreNamesCoreAccepts(t *testing.T) {
+	define := regexp.MustCompile(`\{\{-?\s*define\s+"([^"]*)"`)
+	own := regexp.MustCompile(`^plugin/members/[A-Za-z][A-Za-z0-9_]*$`)
+	for _, file := range sectionFiles(t) {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := strings.TrimSuffix(filepath.Base(file), ".html")
+		for _, m := range define.FindAllStringSubmatch(string(raw), -1) {
+			name := m[1]
+			if strings.HasPrefix(file, "sections/") && name == "section-"+base {
+				continue
+			}
+			if !own.MatchString(name) {
+				t.Errorf("%s defines %q: core accepts only section-%s and plugin/members/<name>", file, name, base)
+			}
+		}
+	}
+}

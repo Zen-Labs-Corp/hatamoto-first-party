@@ -34,13 +34,13 @@
 {{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.invoice}}<p><small>Invoice available</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
 {{end}}</fieldset></fieldset>
 {{if $c.payments_ready}}<input type="hidden" name="from" value="{{$c.from}}">
-{{if $c.invoice_form}}{{template "dues-invoice-form" $c}}{{else}}<p><button type="submit">Continue to checkout</button></p>{{end}}
+{{if $c.invoice_form}}{{template "plugin/members/dues_invoice_form" $c}}{{else}}<p><button type="submit">Continue to checkout</button></p>{{end}}
 <p><small>{{if $c.then}}{{$c.then}} {{end}}Prices in your currency at checkout. Cancel any time from your account.</small></p>
 </form>{{else}}<p>Payments are not set up yet.</p>{{end}}
 {{if $c.email_needed}}<p><small>Already a subscriber? <a href="/signin?from={{$c.from}}">Sign in</a></small></p>
 {{end}}</div>{{end}}
 
-{{define "dues-invoice-form"}}<p><button type="submit" name="pay" value="card">Pay by card</button></p>
+{{define "plugin/members/dues_invoice_form"}}<p><button type="submit" name="pay" value="card">Pay by card</button></p>
 {{if .invoice_form.error}}<p class="hm-note" role="alert">{{.invoice_form.error}}</p>
 {{end}}{{if .invoice_form.error}}<details class="hm-inv" open>{{else}}<details class="hm-inv">{{end}}<summary>Send an invoice</summary>
 <label>Name on the invoice<input type="text" name="company" maxlength="200" autocomplete="organization"></label>
