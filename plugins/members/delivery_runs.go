@@ -83,6 +83,9 @@ const (
 		`address = EXCLUDED.address, paid_through = EXCLUDED.paid_through ` +
 		`WHERE delivery_items.state NOT IN ('sent', 'collected')`
 
+	sqlRunByID = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'tier', tier, 'name', name, 'date', to_char(date, 'YYYY-MM-DD'), 'state', state)), '[]'::jsonb) ` +
+		`FROM delivery_runs WHERE id = $1::bigint`
+
 	sqlSetRunState = `UPDATE delivery_runs SET state = $2 WHERE id = $1::bigint AND state <> $2`
 
 	// sqlListRuns counts per run: to_send, to_collect, sent (sent and collected)
@@ -122,6 +125,15 @@ type runRow struct {
 	ToCollect int    `json:"to_collect"`
 	Sent      int    `json:"sent"`
 	Problems  int    `json:"problems"`
+}
+
+// runHead is the run itself, without counts.
+type runHead struct {
+	ID    int64  `json:"id"`
+	Tier  int64  `json:"tier"`
+	Name  string `json:"name"`
+	Date  string `json:"date"`
+	State string `json:"state"`
 }
 
 // runItem is one member of a run. A member without a name shows as a masked email; the email itself is not returned.
@@ -191,6 +203,18 @@ func runStateOf(id int64) (string, error) {
 		return "", errRunMissing
 	}
 	return out[0].State, nil
+}
+
+// runByID is the run, or errRunMissing.
+func runByID(id int64) (runHead, error) {
+	var out []runHead
+	if err := dbJSON(sqlRunByID, &out, id); err != nil {
+		return runHead{}, err
+	}
+	if len(out) == 0 {
+		return runHead{}, errRunMissing
+	}
+	return out[0], nil
 }
 
 // refreshRun re-reads the members of an open run. A closed run answers errRunClosed.

@@ -115,9 +115,9 @@ func adminBody(r sdk.HTTPRequest, v any) *sdk.HTTPResponse {
 
 func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
-		tabs := []string{"members", "directory", "emails"}
+		tabs := []string{"members", "directory", "deliveries", "emails"}
 		if allow(r.User, ownerOnly) {
-			tabs = []string{"dashboard", "members", "directory", "emails", "tiers", "renewals", "import"}
+			tabs = []string{"dashboard", "members", "directory", "deliveries", "emails", "tiers", "renewals", "import"}
 		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs})
 	})
@@ -155,6 +155,8 @@ func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return ownerRoute(r, serveRenewals)
 	}
 	switch first(r.Query["view"]) {
+	case "deliveries":
+		return serveAdminDeliveries(r)
 	case "directory":
 		return serveAdminDirectory(r)
 	case "directory_fields":
