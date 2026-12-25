@@ -358,7 +358,9 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | kit pages | `home`, `homes`, `book`, `details` (under `book`), `confirmed` (under `book`), `my-booking`, `my-stay`, `check-in`, `done` (under `check-in`), `the-area`, `about` ("Your hosts"), `book-direct`, `faq`, `policies`, `contact`, `privacy` | rentals-kit | hotel: unchanged |
 | kit menu `header` | `Homes`, `The area`, `Your hosts`, `FAQ`, `Book` | rentals-kit | hotel: unchanged |
 | kit menu `footer` | `Book direct`, `My booking`, `Policies`, `Contact`, `Privacy` | rentals-kit | hotel: unchanged |
-| kit range | stay-booking `^0.3`; a site on 0.2.x is refused ("update stay-booking first") | rentals-kit | core behaviour, README says so; hotel kit ranges `>=0.2.1 <0.4`, yuugen `>=0.1.1 <0.3` (hotel-kit-ranges); hotel: ranges only, no new fields |
+| kit range | stay-booking `^0.3`; a site on 0.2.x is refused ("update stay-booking first") | rentals-kit | core behaviour, README says so; hotel: see the next row |
+| kit ranges, hotel | stay-booking `>=0.2.1 <0.4` | hotel-kit-ranges | only the stay-booking range changes; the hotel kit's yuugen range stays as it is (`>=0.3.0 <1.0.0` in `kits/hotel/kit.json`, which already admits the next yuugen); hotel: range only, no new fields |
+| kit range, theme | yuugen `>=0.4.0 <1.0.0` | rentals-kit | 0.4.0 is the yuugen release that carries the homes classes (the next minor after 0.3.2); hotel: unchanged |
 | theme class `.yg-facts--home` | sleeps, bedrooms, bathrooms, pets | yuugen-homes | hotel: unchanged (Rooms keep their facts row) |
 | theme class `.yg-reg` | registration line | yuugen-homes | only when `registration_number` is set; hotel: unchanged |
 | theme class `.yg-map` | area map link from `location` | yuugen-homes | hotel: unchanged |
