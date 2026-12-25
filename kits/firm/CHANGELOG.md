@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+Needs `murasaki` 0.5.1 or newer. Consultation form: in step 2 the consent box now comes before "How did you
+hear about us?", its sentence carries no link, and a line before it points to the Privacy page, which the page
+intro links. The Book page reads correctly before a scheduler link is set and says the booking link opens in a
+new tab. The Privacy placeholder states that the server request log keeps IP addresses and that emailed copies
+stay in the mailbox. README: which form-alerts fields to send (or values off), that notification mails outlive
+the 90-day deletion, and that people need Public profile ticked, a list of practice areas and the URL pattern
+set first.
+
 ## 0.1.1
 
 Contact page: the office address is now an address object (`street`), so the address block shows on /contact
