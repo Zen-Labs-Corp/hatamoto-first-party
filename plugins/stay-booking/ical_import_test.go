@@ -205,7 +205,7 @@ func TestICalImportKeepsDataOnFailure(t *testing.T) {
 			if r, _ := bad[0].args[1].(string); r == "" || len(r) > 200 || strings.Contains(r, "booking.com") {
 				t.Errorf("reason = %q", r)
 			}
-			for _, w := range []string{"DELETE FROM", "INSERT INTO", "last_ok_at = now()"} {
+			for _, w := range []string{"DELETE FROM", "INSERT INTO stay_ical", "INSERT INTO stay_nights", "last_ok_at = now()"} {
 				if n := len(h.sqls(w)); n != 0 {
 					t.Errorf("%d statements with %q after a failed read", n, w)
 				}
@@ -308,7 +308,7 @@ func TestICalImportOverCapIsAnError(t *testing.T) {
 	if len(h.sqls("SET last_error = $2")) != 1 {
 		t.Fatal("no last_error recorded")
 	}
-	for _, w := range []string{"DELETE FROM", "INSERT INTO", "last_ok_at = now()"} {
+	for _, w := range []string{"DELETE FROM", "INSERT INTO stay_ical", "INSERT INTO stay_nights", "last_ok_at = now()"} {
 		if n := len(h.sqls(w)); n != 0 {
 			t.Errorf("%d statements with %q after an over-cap feed", n, w)
 		}
@@ -399,5 +399,23 @@ func TestICalImportDatabaseErrorIsRecorded(t *testing.T) {
 		if n := len(h.sqls(w)); n != 0 {
 			t.Errorf("%d statements with %q after a database error", n, w)
 		}
+	}
+}
+
+func TestReadFeedReturnsReasonAndWritesNothing(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.status = 500
+	f := feedRow{ID: 1, RoomTypeID: "courtyard", URL: feedTestURL}
+	reason, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget))
+	if reason == "" || err != nil {
+		t.Fatalf("reason %q, err %v", reason, err)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d statements from readFeed on a failed read", n)
+	}
+	h.status = 200
+	h.body = readTestdata(t, "booking.ics")
+	if reason, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget)); reason != "" || err != nil {
+		t.Errorf("good read: reason %q, err %v", reason, err)
 	}
 }

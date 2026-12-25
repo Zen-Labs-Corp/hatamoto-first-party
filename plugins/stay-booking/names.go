@@ -87,6 +87,10 @@ const (
 	mailCancel             = "cancel"
 	mailOwnerCancel        = "owner_cancel"
 	mailAsk                = "ask"
+	mailOwnerFeedBroken    = "owner_feed_broken"    // ref_id = stay_ical_feeds.id, not a booking
+	mailOwnerFeedRecovered = "owner_feed_recovered" // ref_id = stay_ical_feeds.id
+
+	feedBrokenAfter = 3 // consecutive failed reads that make a feed broken (45 min at 15 min)
 
 	// Settings the scaffold struct does not read.
 	setStripeKey  = "stripe_secret_key"
