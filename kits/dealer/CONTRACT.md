@@ -74,7 +74,7 @@ Props of the `listing_search` section.
 | prop `filters` `min`, `max` | price bounds | listings | realty meaning |
 | prop `sort` | `{options: ["newest", "price_asc", "price_desc", {id: "mileage_asc", attr: "mileage.value", dir: "asc", label: "Lowest mileage"}, {id: "year_desc", attr: "year", dir: "desc", label: "Newest year"}], default: "newest"}` | listings-facets | object items are new, plain ids keep working |
 | prop `labels` | `available` {Available, positive}, `reserved` {Reserved, warning}, `sold` {Sold, muted} | listings | tones are realty's |
-| prop `q_attrs` | `["make", "model", "variant"]` | listings-facets | registration is never searched |
+| prop `q_attrs` | `["make", "model", "variant", "fuel", "colour", "year"]` | listings-facets | registration is never searched; words are ANDed |
 | prop `per_page` | 12 | listings | |
 | prop `text` | `count` "{n} cars", `count_one` "1 car", `none` "No cars match", `q_label` "Search", `enquire` "Enquire" | listings | |
 | prop `similar_path` | `/used-cars` | listings | |
@@ -85,7 +85,7 @@ All 15 keys of `plugins/listings/CONTRACT.md` section 6, none renamed.
 
 | Name | Dealer meaning | Owner | Notes |
 |---|---|---|---|
-| `q` | text search over make, model, variant | listings | through `q_attrs` |
+| `q` | text search over make, model, variant, fuel, colour, year; every word must match | listings | through `q_attrs` |
 | `min` | lower price bound | listings | |
 | `max` | upper price bound | listings | |
 | `area` | unused | listings | |
@@ -112,7 +112,7 @@ Neutral names appended to `listings`. The Name column never holds a dealer word;
 | filter kind `max` | at most the value | listings-facets | dealer `f5`; at least stays realty `range` |
 | dotted `attr` | up to 3 segments of `[a-z0-9_]`, also in sort objects and card props | listings-facets | dealer `mileage.value` |
 | sort object | `{id, attr, dir, label}`, `dir` is `asc` or `desc`; plain ids keep working | listings-facets | dealer `mileage_asc` and `year_desc` |
-| prop `q_attrs` | list of attr names; default `address_line`, `town`, `postcode` | listings-facets | dealer `["make", "model", "variant"]` |
+| prop `q_attrs` | list of attr names; default `address_line`, `town`, `postcode` | listings-facets | dealer `["make", "model", "variant", "fuel", "colour", "year"]` |
 | routing prefix `listing-` | a form whose slug starts with `listing-` is an enquiry form; the setting `enquiry_form` keeps working | listings-forms-credit | dealer `listing-finance`, `listing-part-exchange` |
 | submission `kind` | the submission field `kind`, else the slug suffix with `-` changed to `_` | listings-forms-credit | every submitted field of a `listing-` form is mailed |
 | setting `reply_<kind>` | confirmation mail text per kind | listings-forms-credit | `reply_info`, `reply_test_drive`, `reply_finance`, `reply_part_exchange` |
