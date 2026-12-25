@@ -1,6 +1,6 @@
 {
   "name": "firm",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.35",
   "title": "Law and accounting firm",
@@ -48,7 +48,7 @@
   "themes": [
     {
       "name": "murasaki",
-      "range": ">=0.5.0 <1.0.0",
+      "range": ">=0.5.1 <1.0.0",
       "activate": true
     }
   ],
@@ -456,6 +456,22 @@
           "position": 14
         },
         {
+          "id": "privacy_note",
+          "type": "paragraph",
+          "label": "How we use and keep these details: see our Privacy page, linked at the foot of every page.",
+          "text": "How we use and keep these details: see our Privacy page, linked at the foot of every page.",
+          "required": false,
+          "position": 15
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "You may use these details to reply to my enquiry. We keep them for 90 days.",
+          "name": "consent",
+          "required": true,
+          "position": 16
+        },
+        {
           "id": "heard",
           "type": "select",
           "label": "How did you hear about us?",
@@ -483,16 +499,7 @@
               "value": "other"
             }
           ],
-          "position": 15
-        },
-        {
-          "id": "consent",
-          "type": "consent",
-          "label": "You may use these details to reply to my enquiry. We keep them for 90 days.",
-          "name": "consent",
-          "required": true,
-          "link": "/privacy",
-          "position": 16
+          "position": 17
         }
       ]
     },
