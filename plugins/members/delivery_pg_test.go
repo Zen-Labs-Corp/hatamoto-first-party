@@ -1,0 +1,161 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+// Real-Postgres checks of the delivery run snapshot. They skip when
+// MEMBERS_TEST_DATABASE_URL is unset (newsletter_pg_test.go).
+
+type pgItem struct{ State, Reason, Method string }
+
+func pgRunItemStates(t *testing.T, run int64) map[string]pgItem {
+	t.Helper()
+	var out []struct {
+		Email  string `json:"email"`
+		State  string `json:"state"`
+		Reason string `json:"reason"`
+		Method string `json:"method"`
+	}
+	err := dbJSON(`SELECT coalesce(jsonb_agg(jsonb_build_object('email', m.email, 'state', i.state, 'reason', i.reason, 'method', i.method)), '[]'::jsonb) `+
+		`FROM delivery_items i JOIN members m ON m.id = i.member WHERE i.run = $1::bigint`, &out, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]pgItem{}
+	for _, r := range out {
+		got[r.Email] = pgItem{r.State, r.Reason, r.Method}
+	}
+	return got
+}
+
+func TestDeliveryRunSnapshotPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, time.Date(2027, 4, 1, 12, 0, 0, 0, time.UTC))
+	seed(t, e, `INSERT INTO tiers (slug, name, currency, quarterly_amount, includes_delivery, pickup_allowed, delivery_countries) `+
+		`VALUES ('box', 'Box', 'EUR', 9900, true, true, string_to_array('GB', ',')), ('other', 'Other', 'EUR', 900, true, false, string_to_array('GB', ','))`)
+	addr := func(line1, country string) string {
+		return `{"name":"A B","line1":"` + line1 + `","city":"Town","postcode":"X1","country":"` + country + `"}`
+	}
+	member := func(email, tier, status, fulfilment, address string) {
+		seed(t, e, `INSERT INTO members (email, status, source, added_by, tier_slug, plan_status, plan_interval, fulfilment, delivery_address) `+
+			`VALUES ($1, 'active', '/a', 'form', $2, $3, 'quarter', nullif($4, ''), nullif($5, '')::jsonb)`, email, tier, status, fulfilment, address)
+	}
+	member("send@example.com", "box", "active", "delivery", addr("1 High St", "GB"))
+	member("pick@example.com", "box", "active", "pickup", "")
+	member("late@example.com", "box", "past_due", "delivery", addr("2 High St", "GB"))
+	member("far@example.com", "box", "active", "delivery", addr("3 Rue", "FR"))
+	member("none@example.com", "box", "active", "delivery", "")
+	member("else@example.com", "other", "active", "delivery", addr("4 High St", "GB"))
+	member("gone@example.com", "box", "canceled", "delivery", addr("5 High St", "GB"))
+	seed(t, e, `INSERT INTO members (email, status, source, added_by, comp_tier) VALUES ('comp@example.com', 'active', '/a', 'form', 'box')`)
+
+	var tierID int64
+	var tids []struct {
+		ID int64 `json:"id"`
+	}
+	if err := dbJSON(`SELECT jsonb_agg(jsonb_build_object('id', id)) FROM tiers WHERE slug = 'box'`, &tids); err != nil {
+		t.Fatal(err)
+	}
+	tierID = tids[0].ID
+
+	run, err := createRun(tierID, "Spring", "2027-04-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]pgItem{
+		"send@example.com": {itemToSend, "", "delivery"},
+		"pick@example.com": {itemToCollect, "", "pickup"},
+		"late@example.com": {itemHold, "", "delivery"},
+		"far@example.com":  {itemProblem, reasonOutside, "delivery"},
+		"none@example.com": {itemProblem, reasonNoAddress, "delivery"},
+		"comp@example.com": {itemProblem, reasonNoAddress, "delivery"},
+	}
+	got := pgRunItemStates(t, run)
+	if len(got) != len(want) {
+		t.Fatalf("items %v, want %v", got, want)
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Fatalf("%s: %v, want %v", k, got[k], w)
+		}
+	}
+
+	// A sent item keeps its snapshot after the member's address changes.
+	seed(t, e, `UPDATE delivery_items SET state = 'sent', done_at = now() WHERE member = (SELECT id FROM members WHERE email = 'send@example.com')`)
+	seed(t, e, `UPDATE members SET delivery_address = '{"line1":"9 New Rd","country":"GB"}'::jsonb WHERE email = 'send@example.com'`)
+	seed(t, e, `UPDATE members SET delivery_address = '{"line1":"6 Low St","country":"GB"}'::jsonb WHERE email = 'none@example.com'`)
+	seed(t, e, `UPDATE members SET plan_status = 'canceled' WHERE email IN ('send@example.com', 'pick@example.com')`)
+	if err := refreshRun(run); err != nil {
+		t.Fatal(err)
+	}
+	got = pgRunItemStates(t, run)
+	if got["send@example.com"].State != itemSent {
+		t.Fatalf("sent item changed: %v", got["send@example.com"])
+	}
+	if _, ok := got["pick@example.com"]; ok {
+		t.Fatal("a canceled member stays in an open run")
+	}
+	if got["none@example.com"].State != itemToSend {
+		t.Fatalf("fixed address not picked up: %v", got["none@example.com"])
+	}
+	items, err := runItems(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Name == "send@example.com" || it.Email != "" {
+			t.Fatalf("email leaked: %+v", it)
+		}
+		if it.State == itemSent && it.Line1 != "1 High St" {
+			t.Fatalf("snapshot address %q", it.Line1)
+		}
+	}
+
+	// A closed run is read-only; reopening allows refresh again.
+	if err := closeRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := closeRun(run); err != nil {
+		t.Fatalf("close twice: %v", err)
+	}
+	seed(t, e, `UPDATE members SET plan_status = 'past_due' WHERE email = 'none@example.com'`)
+	if err := refreshRun(run); err != errRunClosed {
+		t.Fatalf("refresh of a closed run: %v", err)
+	}
+	if got = pgRunItemStates(t, run); got["none@example.com"].State != itemToSend {
+		t.Fatalf("closed run changed: %v", got["none@example.com"])
+	}
+	if err := reopenRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if got = pgRunItemStates(t, run); got["none@example.com"].State != itemHold {
+		t.Fatalf("reopened run not refreshed: %v", got["none@example.com"])
+	}
+
+	runs, err := listRuns()
+	if err != nil || len(runs) != 1 || runs[0].Sent != 1 || runs[0].Problems != 4 || runs[0].TierName != "Box" || runs[0].Date != "2027-04-10" {
+		t.Fatalf("runs %+v %v", runs, err)
+	}
+	dt, err := deliveryTiers()
+	if err != nil || len(dt) != 2 {
+		t.Fatalf("delivery tiers %+v %v", dt, err)
+	}
+
+	// Cascades: a deleted member leaves the run; a deleted tier takes its runs.
+	seed(t, e, `DELETE FROM members WHERE email = 'far@example.com'`)
+	if _, ok := pgRunItemStates(t, run)["far@example.com"]; ok {
+		t.Fatal("item survived its member")
+	}
+	seed(t, e, `DELETE FROM tiers WHERE slug = 'box'`)
+	if runs, _ := listRuns(); len(runs) != 0 {
+		t.Fatalf("run survived its tier: %+v", runs)
+	}
+	if err := refreshRun(run); err != errRunMissing {
+		t.Fatalf("refresh of a missing run: %v", err)
+	}
+}
