@@ -1,8 +1,8 @@
 {
   "name": "hotel",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "kit": 1,
-  "sdk": "^0.30",
+  "sdk": "^0.35",
   "title": "Boutique hotel",
   "description": "Direct booking and online check-in for a small hotel. Room pages, a booking engine with Stripe, pre-arrival check-in and a desk view.",
   "plugins": [
