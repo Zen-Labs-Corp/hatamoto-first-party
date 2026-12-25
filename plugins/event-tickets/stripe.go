@@ -99,6 +99,7 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 	form.Set("success_url", o.SuccessURL)
 	form.Set("cancel_url", o.CancelURL)
 	form.Set("expires_at", strconv.FormatInt(now().Add(stripeMinLife).Unix(), 10))
+	dl := newDeadline(checkoutBudget) // shared by the customer and session calls
 	if o.Invoice && o.Company != "" {
 		form.Set("invoice_creation[enabled]", "true")
 		if o.TaxID != "" {
@@ -109,7 +110,7 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 	if o.Invoice && o.Company != "" {
 		// A key without write access to customers must not stop the sale: the
 		// buyer pays with customer_email and the invoice has no company name.
-		if customer, err := stripeCreateCustomer(s, o); err == nil {
+		if customer, err := stripeCreateCustomer(s, o, dl); err == nil {
 			form.Set("customer", customer)
 		} else if o.Email != "" {
 			form.Set("customer_email", o.Email)
@@ -118,7 +119,7 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 		form.Set("customer_email", o.Email)
 	}
 	var res stripeSession
-	if err := stripeCall(s, "POST", "/v1/checkout/sessions", form, idemKey(o.PayCode, "create"), deadline{}, &res); err != nil {
+	if err := stripeCall(s, "POST", "/v1/checkout/sessions", form, idemKey(o.PayCode, "create"), dl, &res); err != nil {
 		return "", "", err
 	}
 	if !idRe.MatchString(res.ID) || res.URL == "" {
@@ -130,7 +131,7 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 // stripeCreateCustomer creates the customer an invoice is addressed to: the
 // company as its name and the first address line. The idempotency key makes a
 // retry give the same customer.
-func stripeCreateCustomer(s settings, o payIn) (string, error) {
+func stripeCreateCustomer(s settings, o payIn, dl deadline) (string, error) {
 	form := url.Values{"name": {o.Company}}
 	if o.Email != "" {
 		form.Set("email", o.Email)
@@ -141,7 +142,7 @@ func stripeCreateCustomer(s settings, o payIn) (string, error) {
 	var res struct {
 		ID string `json:"id"`
 	}
-	if err := stripeCall(s, "POST", "/v1/customers", form, idemKey(o.PayCode, "customer"), deadline{}, &res); err != nil {
+	if err := stripeCall(s, "POST", "/v1/customers", form, idemKey(o.PayCode, "customer"), dl, &res); err != nil {
 		return "", err
 	}
 	if !idRe.MatchString(res.ID) {

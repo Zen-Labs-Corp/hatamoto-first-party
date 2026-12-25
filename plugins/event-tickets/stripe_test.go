@@ -465,6 +465,30 @@ func TestStripeCreateSessionCustomerErrorsFallBackToEmail(t *testing.T) {
 	}
 }
 
+// The customer and session calls share one budget, so a slow customer call cannot
+// push the pair past the time the hold may wait.
+func TestStripeCreateSessionSharesOneBudget(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"200", `{"id":"cus_test_1"}`}
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	start := now()
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		err := inner(fn, args, out)
+		if a, _ := args.(map[string]any); a["url"] == "https://api.stripe.com/v1/customers" {
+			now = func() time.Time { return start.Add(checkoutBudget - 100*time.Millisecond) } // the customer call was slow
+		}
+		return err
+	}
+	_, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Company: "X", Invoice: true})
+	if !errors.Is(err, errNoTime) {
+		t.Fatalf("got %v, want errNoTime", err)
+	}
+	if len(h.calls) != 1 {
+		t.Errorf("%d fetches, want only the customer call", len(h.calls))
+	}
+}
+
 func TestAddressLineIsCappedAtTwoHundred(t *testing.T) {
 	if got := addressLine(strings.Repeat("x", 300)); len([]rune(got)) != 200 {
 		t.Errorf("%d runes", len([]rune(got)))
