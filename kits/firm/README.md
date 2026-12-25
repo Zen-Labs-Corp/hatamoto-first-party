@@ -17,7 +17,9 @@ Plugin details: [appointments](../../plugins/appointments/README.md),
 - Content type Services (`service`), addressed as `/services/<slug>`, with the list at `/services`.
   Comments are hidden.
 - Two forms:
-  - Consultation, in two steps: about you, then your matter. It sends the visitor on to `/book`.
+  - Consultation, in two steps: about you, then your matter. It sends the visitor on to `/book`. Step 2
+    ends with a pointer to the Privacy page, the consent box, then How did you hear about us. The consent
+    sentence has no link; the page intro links Privacy.
   - Newsletter. It sits on no page: add a contact_form block with the form slug `newsletter` where you
     want it.
 - 15 pages: Home, Book a consultation, Book, People, Insights, About, Fees, Thanks, Contact, Client login,
@@ -69,7 +71,7 @@ A fresh install sends nothing to a mailing tool until you set `forms` in `subscr
    hours. In the `murasaki` theme settings, set the Regulator line (`regulator_line`, up to 200
    characters, empty hides it), for example "Regulated by the [regulator], number [number]".
 2. Set up the Person type. Open Settings > Content types > Person, set the URL pattern to
-   `/people/{slug}`, then add these fields:
+   `/people/{slug}` first (until you do, a person is at `/author/{slug}`), then add these fields:
 
    | Key | Type | Label |
    |---|---|---|
@@ -80,10 +82,14 @@ A fresh install sends nothing to a mailing tool until you set `forms` in `subscr
    | `practice_areas` | list of text, one service name per line, as written on the service | Practice areas |
    | `booking_link` | text, a cal.com or calendly.com link | Booking link |
 
-   Tick `on_team` (On team) for each person the People page lists. A kit cannot change the built-in
-   Person type, so this step is yours.
+   `practice_areas` must be a list, one service name per line: a single text value shows no chips and no
+   area line. Tick both On the team (`on_team`) and Public profile (`public`) for each person the People
+   page lists. Public profile is off by default: without it the person is not listed and the profile page
+   is not found. A kit cannot change the built-in Person type, so this step is yours.
 3. Open `appointments` settings and set `link` (a Cal.com or Calendly address). Consult types and fees
    live there. `button_label` is optional. Tick `site.scripts` for the embedded calendar.
+   Until `link` is set, `/book` shows its text only; the text tells the visitor you will contact them. The
+   booking link under the calendar opens in a new tab.
 4. Open the Consultation form and set the notify email (until you do, it notifies the site admin
    email), the reply-to, the practice-area options with their question blocks, and the response-time
    text ("[one working day]").
@@ -94,6 +100,8 @@ A fresh install sends nothing to a mailing tool until you set `forms` in `subscr
    | Plugin | Setting | Value |
    |---|---|---|
    | `form-alerts` | `forms` | `consultation` (empty means all forms, so set it) |
+   | `form-alerts` | `fields` | `area` and `channel`, one per line. Never `other_parties` or `summary`: empty sends every answer to the chat app |
+   | `form-alerts` | `include_values` | or turn it off to send only the form name and the admin link |
    | `subscriber-sync` | `forms` | `newsletter` only, never `consultation` |
    | `subscriber-sync` | `email_field` | `email` |
    | `subscriber-sync` | `consent_field` | `consent` |
@@ -107,18 +115,26 @@ A fresh install sends nothing to a mailing tool until you set `forms` in `subscr
 
 ## Data kept
 
-- Consultation: 90 days, with no IP address. It stores names, contact details, the practice-area
+- Consultation: 90 days. The stored request holds no IP address. It stores names, contact details, the practice-area
   answers, any other parties' names in the answers, and the summary.
-- Newsletter: 365 days (1 year), with no IP address.
+- Newsletter: 365 days (1 year). The stored sign-up holds no IP address.
+- Notification mails to you carry every answer, other parties' names and the summary included. They stay
+  in your mailbox after the 90-day deletion: delete them under your own mail retention.
+- Your web server's request log records the IP address and browser of every request, form sends included,
+  for as long as your host keeps logs. The Privacy page placeholder says so; adapt the period.
 - The forms ask for no ID, no tax numbers and no files.
 - Plugin data: what each plugin README lists. The plugin README wins.
 
 ## Updating an existing site
 
-Update the plugins first, and update `murasaki` to 0.5 or newer: an older installed `murasaki` stays as it
+Update the plugins first, and update `murasaki` to 0.5.1 or newer: an older installed `murasaki` stays as it
 is and the header Book a consultation button is missing. Then apply the kit again. Pages, menus and forms that already
 exist are kept as they are, never updated: new ones are created, and new menu items go in by hand. An
 existing `consultation` form, for example, is kept.
+
+If your site applied 0.1.0 or 0.1.1, make four edits by hand after updating: replace the Privacy page text
+with the new retention wording, remove the link from the consent label on the consultation form, add the new
+Privacy note line before the consent box, and move the consent box above "How did you hear about us".
 
 ## Apply
 
