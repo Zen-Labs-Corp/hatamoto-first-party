@@ -60,7 +60,8 @@ function storage(opts) {
 }
 
 function win(st, throwing) {
-  var w = {};
+  var w = { handlers: {}, addEventListener: function (n, f) { (w.handlers[n] = w.handlers[n] || []).push(f); },
+    fire: function (n, e) { (w.handlers[n] || []).forEach(function (f) { f(e || {}); }); } };
   Object.defineProperty(w, 'localStorage', { get: function () { w.touched = (w.touched || 0) + 1; if (throwing) throw new Error('denied'); return st; } });
   return w;
 }
@@ -293,5 +294,37 @@ test('the source makes no request, sets no cookie and writes no markup', functio
     assert.ok(src.indexOf(bad) < 0, 'plugin.js contains ' + bad);
   });
 });
+
+test('stars from two tabs on one storage are both kept', function () {
+  var st = storage();
+  var a1 = star(A), b1 = star(B), a2 = star(A), b2 = star(B);
+  var w1 = win(st), w2 = win(st);
+  var c2 = el({ 'data-agenda-count': '' });
+  p.run(w1, doc([a1, b1]), ''); p.run(w2, doc([a2, b2, c2]), '');
+  a1.click();
+  b2.click();
+  assert.deepStrictEqual(JSON.parse(st.data[KEY]), [A, B]);
+  assert.strictEqual(c2.textContent, '2');
+  assert.strictEqual(a2.getAttribute('aria-pressed'), 'true');
+});
+
+
+test('a storage event or pageshow repaints from storage', function () {
+  var st = storage();
+  var b = star(A); var count = el({ 'data-agenda-count': '' });
+  var w = win(st);
+  p.run(w, doc([b, count]), '');
+  st.data[KEY] = JSON.stringify([A]);
+  w.fire('storage', { key: 'other' });
+  assert.strictEqual(b.getAttribute('aria-pressed'), 'false');
+  w.fire('storage', { key: KEY });
+  assert.strictEqual(b.getAttribute('aria-pressed'), 'true');
+  assert.strictEqual(count.textContent, '1');
+  st.data[KEY] = '[]';
+  w.fire('pageshow', {});
+  assert.strictEqual(b.getAttribute('aria-pressed'), 'false');
+  assert.strictEqual(count.textContent, '');
+});
+
 
 if (failures) { console.log(failures + ' failed'); process.exitCode = 1; } else console.log('all ok');

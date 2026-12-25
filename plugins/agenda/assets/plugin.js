@@ -160,12 +160,22 @@
       }
 
       function toggle(id) {
+        stars = readStars(st, key); // other tabs may have written since this page loaded
         var i = stars.indexOf(id);
         if (i >= 0) stars.splice(i, 1);
         else if (stars.length < MAX) stars.push(id);
         else return;
         writeStars(st, key, stars);
         paint();
+      }
+
+      if (win.addEventListener) {
+        win.addEventListener('storage', function (e) {
+          if (e && e.key !== key) return;
+          stars = readStars(st, key);
+          paint();
+        });
+        win.addEventListener('pageshow', function () { stars = readStars(st, key); paint(); });
       }
 
       buttons.forEach(function (b) {
