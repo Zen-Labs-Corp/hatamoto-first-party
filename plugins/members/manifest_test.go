@@ -40,8 +40,15 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.12" {
+	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.1.13" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
+	}
+	// Core asks a provider only when its range admits the SDK of the feature
+	// (ASSOCIATION_CONTRACT.md § 20 G1).
+	for _, v := range []string{"0.32.0", "0.33.0"} { // access.check media, access.gate
+		if ok, err := sdk.Satisfies(v, m.SDK); err != nil || !ok {
+			t.Fatalf("sdk %q does not admit %s: core would not ask members", m.SDK, v)
+		}
 	}
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {
@@ -179,8 +186,8 @@ func TestManifestPagePaths(t *testing.T) {
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
 		t.Fatalf("access.check timeout %d", got)
 	}
-	if got := m.Limits.HookTimeoutsMS["access.gate"]; got != 1000 {
-		t.Fatalf("access.gate timeout %d", got)
+	if _, ok := m.Limits.HookTimeoutsMS["access.gate"]; ok {
+		t.Fatal("access.gate timeout is refused for a range that admits 0.32.0")
 	}
 }
 
