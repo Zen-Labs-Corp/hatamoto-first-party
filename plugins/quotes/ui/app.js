@@ -42,6 +42,13 @@ const STRINGS = {
   sentVersions: "Sent versions", notMailed: "The last version has not been emailed yet. Press Send again.", mailedAt: (t) => `Emailed ${t}`,
   badLine: (n) => `Check line ${n}: it needs a description, a quantity (up to 2 decimals) and a price.`,
   badDeposit: "Check the deposit amount.", badDate: "Check the valid-until date.",
+  clash: (n) => `${n} enquiries for this date`, holdDate: (d) => `Hold ${d}`, holdTaken: "That date is taken.",
+  held: "Date held.", fromTemplate: "Proposal from a template", pickTemplate: "Pick a template", applyTemplate: "Use this template",
+  applyArmed: "Confirm replace", applyHint: "Click Confirm replace to replace the lines of this quote.",
+  noTemplates: "No templates yet. Make one on the Templates tab.", templateApplied: "Template applied. Check the lines, then save or send.",
+  unpriced: "Set the date and space to price the hire line.",
+  dateAsked: "Date asked", space: "Space", budget: "Budget", unitsDefault: "Units",
+  minSpend: (a) => `Minimum spend ${a}`,
   help: [
     "Requests come from the forms listed under Request forms in this plugin's Settings. By default these are quote-request and callback.",
     "Each form field is matched to a part of the request by its id: name, email, phone, postcode, service, message, urgency, consent and photos. Change the mapping in Settings if your form uses other ids.",
@@ -164,6 +171,30 @@ function isUrgent(urgency) { return (urgency || "").startsWith("As soon"); }
 
 function who(name) { return name || "No name"; }
 
+// clashBadge is the note for a date more than one open request asks for.
+function clashBadge(n) { return n >= 2 ? STRINGS.clash(n) : ""; }
+
+// longDate is "Sat 12 Jun 2027" for a YYYY-MM-DD day.
+function longDate(day) {
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+// requestValues are the rows for what an enquiry asked: date (with the clash
+// note), space, units and budget. Empty values are left out.
+function requestValues(r) {
+  const rows = [];
+  if (r.asked_date) {
+    const badge = clashBadge(r.clash || 0);
+    rows.push([STRINGS.dateAsked, longDate(r.asked_date) + (badge ? ` (${badge})` : "")]);
+  }
+  const space = r.resource_name || r.resource;
+  if (space) rows.push([STRINGS.space, space]);
+  if (r.units) rows.push([r.units_label || STRINGS.unitsDefault, String(r.units)]);
+  if (r.budget) rows.push([STRINGS.budget, r.budget]);
+  return rows;
+}
+
 // ---- Tabs
 
 function show(panel) {
@@ -219,10 +250,14 @@ function renderStatusTabs() {
 
 function inboxRow(item) {
   const flag = isUrgent(item.urgency) ? STRINGS.urgent : item.photo_count > 0 ? STRINGS.photos(item.photo_count) : "";
-  const meta = [item.service, outward(item.postcode), item.review_sent_at ? STRINGS.reviewAsked(shortDate(item.review_sent_at)) : ""]
+  const meta = [item.service, outward(item.postcode), item.review_sent_at ? STRINGS.reviewAsked(shortDate(item.review_sent_at)) : "",
+    item.asked_date ? shortDate(item.asked_date) : "", item.units ? String(item.units) : "", item.resource_name || item.resource]
     .filter(Boolean).join(" · ");
+  const name = td(who(item.name));
+  const badge = clashBadge(item.clash || 0);
+  if (badge) name.append(" ", el("span", { className: "badge", textContent: badge }));
   const tr = el("tr", { className: "clickable" },
-    td(who(item.name)), td(meta, "row-meta"), td(flag, "row-meta"), td(age(item.created_at), "row-meta"));
+    name, td(meta, "row-meta"), td(flag, "row-meta"), td(age(item.created_at), "row-meta"));
   tr.addEventListener("click", () => openRequest(item.id));
   return tr;
 }
@@ -247,7 +282,8 @@ function renderRequest(r) {
   const title = [who(c.name), r.service].filter(Boolean).join(", ");
   const facts = el("dl", { className: "fields" },
     ...field(STRINGS.phone, c.phone), ...field(STRINGS.email, c.email), ...field(STRINGS.postcode, c.postcode),
-    ...field(STRINGS.howSoon, r.urgency), ...field(STRINGS.cameFrom, r.source_title || r.source_path));
+    ...field(STRINGS.howSoon, r.urgency), ...requestValues(r).flatMap(([label, value]) => field(label, value)),
+    ...field(STRINGS.cameFrom, r.source_title || r.source_path));
   const out = [
     button(STRINGS.back, () => showTab("inbox"), { className: "link" }),
     el("h2", { textContent: title }),
@@ -256,7 +292,7 @@ function renderRequest(r) {
     photoLine(r),
   ];
   if (r.extras) out.push(el("h2", { textContent: STRINGS.unmapped }), el("p", { className: "pre", textContent: r.extras }));
-  out.push(quoteBox(r), detailsBox(r), notesBox(r), historyBox(r));
+  out.push(templateActions(r), quoteBox(r), detailsBox(r), notesBox(r), historyBox(r));
   root.replaceChildren(...out.filter(Boolean));
 }
 
@@ -392,6 +428,49 @@ function draftBody(doc, d) {
   return { body: { rev: d.rev, valid_until: d.validUntil, deposit, lines } };
 }
 
+// templateActions are the buttons that turn the enquiry into a held date and a proposal.
+function templateActions(r) {
+  const row = el("div", { className: "row" });
+  if (state.resources.length > 0 && r.asked_date && r.resource_slug) {
+    row.append(button(STRINGS.holdDate(shortDate(r.asked_date)), async () => {
+      try {
+        await api("POST", "/admin/dates/hold", { resource: r.resource_slug, date: r.asked_date, request_id: r.id });
+        say(STRINGS.held);
+      } catch (e) {
+        say(e.status === 409 ? STRINGS.holdTaken : e.message, true);
+      }
+    }));
+  }
+  const slot = el("div", {});
+  row.append(button(STRINGS.fromTemplate, () => openTemplatePicker(r, slot)));
+  return el("div", {}, row, slot);
+}
+
+async function openTemplatePicker(r, slot) {
+  const data = await run(() => api("GET", "/admin/templates"));
+  if (!data) return;
+  if (data.templates.length === 0) { slot.replaceChildren(p(STRINGS.noTemplates, "muted")); return; }
+  const sel = el("select", {}, el("option", { value: "", textContent: STRINGS.pickTemplate }),
+    ...data.templates.map((t) => el("option", { value: String(t.id), textContent: t.name })));
+  const apply = async () => {
+    if (!sel.value) { say(STRINGS.pickTemplate, true); return; }
+    let quoteId = r.quote ? r.quote.id : 0;
+    if (!quoteId) {
+      const made = await run(() => api("POST", `/admin/requests/${r.id}/quote`));
+      if (!made) return;
+      quoteId = made.id;
+    }
+    const rev = r.quote && qs.draft ? qs.draft.rev : 0;
+    const doc = await run(() => api("POST", `/admin/quotes/${quoteId}/template`, { template_id: Number(sel.value), rev }));
+    if (!doc) return;
+    await openRequest(r.id);
+    say(doc.unpriced > 0 ? STRINGS.unpriced : STRINGS.templateApplied, doc.unpriced > 0);
+  };
+  const hasLines = Boolean(r.quote && qs.draft && qs.draft.lines.length > 0);
+  slot.replaceChildren(el("div", { className: "row" }, sel,
+    hasLines ? confirmButton(STRINGS.applyTemplate, STRINGS.applyArmed, STRINGS.applyHint, apply) : button(STRINGS.applyTemplate, apply, { className: "primary" })));
+}
+
 function quoteBox(r) {
   const box = el("div", { className: "panel-box quote-box" });
   if (!r.quote) {
@@ -465,6 +544,7 @@ function paintQuote(box) {
   parts.push(depositRow(doc, draft, touch, box));
   parts.push(p(STRINGS.summary(doc.defaults.tax_rate_bp > 0 ? percentText(doc.defaults.tax_rate_bp) : "", doc.defaults.prices_include_tax, depositSummary(doc, draft)), "muted"));
   parts.push(totalsBlock(doc, doc.draft ? doc.draft.totals : null, doc.defaults.tax_rate_bp));
+  if (doc.min_total_minor > 0) parts.push(p(STRINGS.minSpend(formatMoney(doc.min_total_minor, doc.currency)), "muted"));
   if (qs.dirty) parts.push(p(STRINGS.unsavedTotals, "muted"));
   parts.push(quoteButtons(box));
   parts.push(sentList(doc));
@@ -662,5 +742,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton };
+  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues };
 }

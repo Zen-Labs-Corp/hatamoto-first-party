@@ -55,3 +55,4 @@ table.cal td.cal-booked { background: var(--color-accent-soft, #e8eef6); font-we
 table.cal td.cal-closed, table.cal td.cal-covered { background: var(--color-kinu, #e2e0da); color: var(--color-hai, #6b6b6b); }
 table.cal td.picked { outline: 2px solid var(--color-accent, #3b6ea5); outline-offset: -2px; }
 input.short { width: 80px; box-sizing: border-box; }
+.badge { display: inline-block; padding: 0 6px; border-radius: 8px; background: var(--color-kinu, #e2e0da); font-size: 12px; }

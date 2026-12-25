@@ -12,10 +12,24 @@ class Node {
 }
 global.document = { createElement: (tag) => new Node(tag), querySelector: () => new Node("div") };
 global.hatamoto = { ready: new Promise(() => {}) };
-const { photoLine } = require("./app.js");
+const { photoLine, clashBadge, requestValues } = require("./app.js");
 
 // No photos: no "Photos: 0" line.
 assert.equal(photoLine({ photo_count: 0, form_slug: "quote-request" }), null);
 assert.equal(photoLine({ form_slug: "quote-request" }), null);
 // Photos but no admin link on this host: the plain note.
 assert.equal(photoLine({ photo_count: 2, submission_id: "s1", form_slug: "quote-request" }).textContent, "Photos: 2 (Forms > quote-request)");
+
+// The clash note shows from two open enquiries on the same date.
+assert.equal(clashBadge(2), "2 enquiries for this date");
+assert.equal(clashBadge(1), "");
+assert.equal(clashBadge(0), "");
+assert.equal(clashBadge(undefined), "");
+
+// Empty values are skipped; units use the site's label; a clash joins the date row.
+assert.deepEqual(requestValues({ asked_date: null, units: null, resource: "", budget: "" }), []);
+const rows = requestValues({ asked_date: "2027-06-12", clash: 3, resource: "north hall", resource_name: "North Hall", units: 110, units_label: "Guests", budget: "20k" });
+assert.deepEqual(rows.map((r) => r[0]), ["Date asked", "Space", "Guests", "Budget"]);
+assert.ok(rows[0][1].endsWith("(3 enquiries for this date)"));
+assert.equal(rows[1][1], "North Hall");
+assert.equal(requestValues({ units: 5 })[0][0], "Units");
