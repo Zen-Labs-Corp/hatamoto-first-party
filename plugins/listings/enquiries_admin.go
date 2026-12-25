@@ -135,6 +135,7 @@ func serveEnquiries(r sdk.HTTPRequest) sdk.HTTPResponse {
 	out["page"] = f.page
 	out["per_page"] = perPage
 	out["visit_label"] = s.VisitLabel
+	out["time_zone"] = siteZone()
 	out["owner_email_set"] = s.OwnerEmail != ""
 	out["role"] = r.User.Role
 	return jsonReply(http.StatusOK, out)
