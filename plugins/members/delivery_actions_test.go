@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -150,6 +151,26 @@ func TestDeliveryBulkBatches(t *testing.T) {
 	r.add(101, itemToCollect, "pickup")
 	if _, body := deliveryPost(t, asEditor, `{"op":"ready_all","run":7}`); body["done"] != float64(2) || body["remaining"] != float64(0) {
 		t.Fatalf("ready_all %v", body)
+	}
+}
+
+// A slow mail service stops the batch at the budget and the rest is answered
+// as remaining, so no item is started that the 10 s limit could cut off.
+func TestDeliveryBulkStopsAtTheTimeBudget(t *testing.T) {
+	r := useMarkHost(t)
+	clock := useClock(t, t0)
+	r.h.mailErr = func(map[string]any) error { *clock = clock.Add(2 * time.Second); return nil }
+	for i := int64(1); i <= 10; i++ {
+		r.add(i, itemToSend, "delivery")
+	}
+	code, body := deliveryPost(t, asEditor, `{"op":"sent_all","run":7}`)
+	if code != 200 || body["done"] != float64(3) || body["remaining"] != float64(7) || len(r.h.mails) != 3 {
+		t.Fatalf("%d %v mails %d", code, body, len(r.h.mails))
+	}
+	*clock = t0
+	r.h.mailErr = nil
+	if _, body := deliveryPost(t, asEditor, `{"op":"sent_all","run":7}`); body["done"] != float64(7) || body["remaining"] != float64(0) {
+		t.Fatalf("next call %v", body)
 	}
 }
 

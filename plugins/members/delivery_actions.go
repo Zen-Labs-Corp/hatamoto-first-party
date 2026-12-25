@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -20,6 +21,10 @@ const (
 // deliveryBatch is how many items a bulk op handles per request, so that the
 // mails fit the 10 s http_handle limit; the UI repeats while remaining > 0.
 const deliveryBatch = 20
+
+// deliveryBudget is the time one bulk request may spend starting items (the
+// renewals.go pattern); the 10 s limit leaves room for the item in flight.
+const deliveryBudget = 6 * time.Second
 
 const (
 	sqlMarkSent      = `UPDATE delivery_items SET state = 'sent', done_at = $3::timestamptz WHERE run = $1::bigint AND member = $2::bigint AND state = 'to_send'`
@@ -209,8 +214,15 @@ func serveDeliveryBulk(in deliveryOp, s settings) sdk.HTTPResponse {
 	if err := dbJSON(query, &p, in.Run, deliveryBatch); err != nil {
 		return deliveryFail("pending", err)
 	}
-	done := 0
+	done, handled := 0, 0
+	deadline := now().Add(deliveryBudget)
 	for _, it := range p.Rows {
+		// Stop starting items near the 10 s limit: a mail cut off after its claim
+		// committed would never be sent. The rest is answered as remaining.
+		if !now().Before(deadline) {
+			break
+		}
+		handled++
 		changed, err := mark(it)
 		if err != nil {
 			return markFail(in.Op, err)
@@ -219,7 +231,7 @@ func serveDeliveryBulk(in deliveryOp, s settings) sdk.HTTPResponse {
 			done++
 		}
 	}
-	remaining := p.Total - len(p.Rows)
+	remaining := p.Total - handled
 	return doneReply(done, remaining)
 }
 
