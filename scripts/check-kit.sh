@@ -134,7 +134,7 @@ done | jq -cs .)
 # also carry their contract sources as flat files, kits/tours carries contract/tour.json and contract/guide.json, and
 # kits/clinic carries contract/condition.json, which `kit pack` leaves out; kits/photo carries CONTRACT.md and
 # contract/<slug>.json, which `kit pack` leaves out; kits/saas carries CONTRACT.md, contract/<slug>.json and
-# contract/forms.json, kits/band carries CONTRACT.md, contract/release.json and contract/video.json, and kits/conference carries contract/session.json, contract/speaker.json and contract/sponsor.json (no CONTRACT.md: its contract lives in plugins/agenda/CONTRACT.md), which `kit pack` leaves out)
+# contract/forms.json, kits/band carries CONTRACT.md, contract/release.json and contract/video.json, and kits/conference carries contract/session.json, contract/speaker.json and contract/sponsor.json (no CONTRACT.md: its contract lives in plugins/agenda/CONTRACT.md) and, like tours and clinic, check-contract.sh, which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
@@ -145,7 +145,7 @@ case $name in
   photo) allow="$allow|CONTRACT\.md|contract/project\.json|contract/package\.json" ;;
   saas) allow="$allow|CONTRACT\.md|contract/feature\.json|contract/customer\.json|contract/update\.json|contract/forms\.json" ;;
   band) allow="$allow|CONTRACT\.md|contract/release\.json|contract/video\.json" ;;
-  conference) allow="$allow|contract/session\.json|contract/speaker\.json|contract/sponsor\.json" ;;
+  conference) allow="$allow|contract/session\.json|contract/speaker\.json|contract/sponsor\.json|check-contract\.sh" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')

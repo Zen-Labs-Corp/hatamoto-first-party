@@ -42,20 +42,32 @@ Every placeholder is in `[square brackets]`, and the four pages on conduct, acce
 
 - Use Home as the homepage.
 - Make `kyouka-suigetsu` the active theme (a fresh site does this by itself).
-- Each permission marked "Handle with care" (see Permissions): `site.scripts`, `builder.island`, `client.key`,
-  `http.fetch.any` and `events.personal` (`subscriber-sync`, only useful with the cart plugin).
+- The review screen leaves seven permissions unticked: Hatamoto never lets a kit grant a "Handle with care"
+  permission or a `ui.allow` one. Tick each:
+  - `agenda:site.scripts`: stars and My agenda (without it: no stars, My agenda asks for JavaScript).
+  - `event-calendar:builder.island`: the interactive calendar and the map.
+  - `event-calendar:http.fetch.any`: importing a feed from any host.
+  - `event-tickets:builder.island`: the booking form and seat picker. Without it nobody can buy: the event page
+    shows the ticket list and "Turn on JavaScript to reserve tickets".
+  - `event-tickets:client.key`: caps the open unpaid bookings per connection.
+  - `event-tickets:ui.allow:camera`: the camera on the plugin's admin page, to scan tickets at the door.
+  - `subscriber-sync:events.personal`: only useful with the cart plugin.
+
+Missed one? The apply result says Kit applied either way. Tick it later in Plugins, open the plugin,
+Permissions; it works without a restart.
 
 ## Permissions
 
-All seven plugins get `grant: "all"`, which leaves every permission the review screen marks "Handle with care"
-as your own tick: the ones below, and `events.personal` of `subscriber-sync`.
+All seven plugins get `grant: "all"`, which grants everything Hatamoto lets a kit grant. The seven permissions
+listed above under "What the owner ticks on the review screen" stay your own tick; each is named below.
 
 - `agenda`: `entities.read`, `db`, `settings`, `mail.send`, `builder.data`, and `site.scripts` if you tick it
   (`--grant agenda:site.scripts`). The script keeps stars in the visitor's browser and shows My agenda.
   Without it stars and the star count stay hidden. Mails to speakers are sent private.
-- `event-tickets`: `settings`, `db`, `entities.read`, `mail.send`, `http.fetch`, `builder.data`, and two ticks
-  of your own. `builder.island` shows the booking form and the seat picker. `client.key` caps the open unpaid
-  bookings per connection and keeps keyed hashes only. Hosts: `api.stripe.com`, `api-m.paypal.com`,
+- `event-tickets`: `settings`, `db`, `entities.read`, `mail.send`, `http.fetch`, `builder.data`, and three
+  ticks of your own. `builder.island` shows the booking form and the seat picker. `client.key` caps the open
+  unpaid bookings per connection and keeps keyed hashes only. `ui.allow:camera` lets its admin page use the
+  camera to scan tickets at check-in. Hosts: `api.stripe.com`, `api-m.paypal.com`,
   `api-m.sandbox.paypal.com`.
 - `event-calendar`: `entities.read`, `builder.data`, `settings`, `db`, `http.fetch`, `mail.send`, and two ticks
   of your own. `builder.island` shows the interactive calendar and the map. `http.fetch.any` lets you import a
@@ -82,8 +94,10 @@ as your own tick: the ones below, and `events.personal` of `subscriber-sync`.
    PayPal. Turn on `invoice_details` ("Ask for company details") and Stripe makes an invoice PDF for companies.
    PayPal buyers get a confirmation mail instead.
 3. **Call for proposals.** In `agenda` settings, set `time_zone`, `cfp_opens_at`, `cfp_closes_at`, `formats`,
-   `tracks`, `levels`, `review_criteria` and `anonymous_review`. Add the reviewers as editor accounts. Write the
-   mail texts `mail_accepted`, `mail_waitlisted`, `mail_declined` and `mail_reminder`, and set `sender_name`,
+   `tracks`, `levels`, `review_criteria` and `anonymous_review`. Add the reviewers as editor accounts. An editor's
+   first sign-in opens Complete your profile with the Name field empty, even when you gave a name when you made the
+   account: they type their name and save to go on. Write the mail texts `mail_accepted`, `mail_waitlisted`,
+   `mail_declined` and `mail_reminder`, and set `sender_name`,
    `site_url` and `main_event` (the slug of the conference's Calendar event).
 4. **Forms.** Make the four forms listed below.
 5. **Downloads.** Add the sponsor prospectus and a "convince your boss" PDF in Downloads, and link them on
@@ -122,6 +136,10 @@ wins.
 
 ## Updating an existing site
 
+Any of the Header menu, the Footer menu or the Home page that already exists on the site is kept as it is: its
+items (Header 6, Footer 7, listed under What it creates) or the conference home are not added. The review screen
+lists those at the bottom under "Already on this site (kept as is)". Add them by hand.
+
 Update the plugins and `kyouka-suigetsu` first, then apply the kit again. Pages and menus that already exist
 are kept as they are, never updated: new ones are created, and new menu items go in by hand. On a site that
 already has a page at `/speakers`, `/sponsors` or `/sessions`, move it first, because the page would hide the
@@ -130,8 +148,8 @@ list.
 ## Apply
 
 ```
-hatamoto kit apply conference --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-calendar:builder.island,event-calendar:http.fetch.any,subscriber-sync:events.personal                                   # fresh site
-hatamoto kit apply conference --activate-theme --homepage --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-calendar:builder.island,event-calendar:http.fetch.any,subscriber-sync:events.personal    # existing site
+hatamoto kit apply conference --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-tickets:ui.allow:camera,event-calendar:builder.island,event-calendar:http.fetch.any,subscriber-sync:events.personal                                   # fresh site
+hatamoto kit apply conference --activate-theme --homepage --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-tickets:ui.allow:camera,event-calendar:builder.island,event-calendar:http.fetch.any,subscriber-sync:events.personal    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing.

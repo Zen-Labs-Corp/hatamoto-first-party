@@ -2,7 +2,7 @@
   "name": "conference",
   "title": "Conference",
   "kit": 1,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.36",
   "description": "Agenda, speakers, call for proposals, tickets and sponsors for a conference or meetup.",
   "plugins": [

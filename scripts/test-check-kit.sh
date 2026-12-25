@@ -7,7 +7,7 @@
 # Feed cases: <archive_path>/feed.xml and /atom.xml of a type with settings.feed true are menu and redirect targets.
 # Saas cases: contract/<slug>.json and contract/forms.json (the kit forms array) must equal the kit's entries.
 # Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
-# Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, CONTRACT.md never.
+# Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, and check-contract.sh there too; CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 # Association cases: only /enrol may lack a members page.
 #
@@ -388,6 +388,7 @@ conffix; confparity "conference contract file equal passes schema parity" '^ok  
 conffix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/conference/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/conference/kit.json"; confparity "conference schema drift" 'kit schema session differs'
 conffix; touch "$r/kits/conference/contract/notes.txt"; confparity "conference unexpected contract file" 'FAIL  files'
 conffix; touch "$r/kits/conference/CONTRACT.md"; confparity "conference CONTRACT.md is refused" 'FAIL  files'
+conffix; touch "$r/kits/conference/check-contract.sh"; confparity "conference check-contract.sh is allowed" '^ok    files'
 fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside the kits that allow it" 'FAIL  files'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
