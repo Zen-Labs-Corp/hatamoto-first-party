@@ -35,24 +35,24 @@ entries, so the lists start empty.
 
 - Use Home as the homepage.
 - Make `murasaki` the active theme (a fresh site does this by itself).
-- `appointments` `site.scripts`, for the embedded calendar. Untick it and `/book` shows a link instead.
+- `appointments` `site.scripts`, for the embedded calendar. Untick it and core drops the whole booking section, so `/book` shows only its text, with no calendar and no link.
 - `popups` `site.scripts`, for the bar's script.
 - Comments stay off: the kit does not use them.
 
 ## Permissions
 
-`appointments` and `popups` get only `settings`. The other four plugins get `grant: "all"`. Every
+`appointments` and `popups` get only `settings`. The other four plugins get `grant: "all"`, which leaves `events.personal` as your own tick. Every
 permission the review screen marks "Handle with care" stays a separate tick.
 
 - `appointments`: `settings`, and `site.scripts` if you tick it. It declares `site.scripts` for the
-  embedded calendar. That tick is yours (`--grant appointments:site.scripts`). Without it `/book` shows a
-  link instead of the calendar.
+  embedded calendar. That tick is yours (`--grant appointments:site.scripts`). Without it core drops the
+  whole booking section, so `/book` shows only its text, with no calendar and no link.
 - `popups`: `settings`, and `site.scripts` if you tick it. It declares `site.scripts` for the bar's
   script. That tick is yours (`--grant popups:site.scripts`).
 - `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`. Hosts: `hooks.slack.com`,
   `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com`,
   `*.environment.api.powerplatform.com`.
-- `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db`, `log` and `events.personal`. Hosts:
+- `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and `events.personal` if you tick it. Hosts:
   `*.api.mailchimp.com`, `api.brevo.com`, `connect.mailerlite.com`, `api.kit.com`. `events.personal`
   only matters with the cart plugin, which this kit does not install.
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`. Hosts: `places.googleapis.com`,
@@ -115,15 +115,16 @@ A fresh install sends nothing to a mailing tool until you set `forms` in `subscr
 
 ## Updating an existing site
 
-Update the plugins and `murasaki` first, then apply the kit again. Pages, menus and forms that already
+Update the plugins first, and update `murasaki` to 0.5 or newer: an older installed `murasaki` stays as it
+is and the header Book a consultation button is missing. Then apply the kit again. Pages, menus and forms that already
 exist are kept as they are, never updated: new ones are created, and new menu items go in by hand. An
 existing `consultation` form, for example, is kept.
 
 ## Apply
 
 ```
-hatamoto kit apply firm --grant appointments:site.scripts --grant popups:site.scripts                                # fresh site
-hatamoto kit apply firm --activate-theme --homepage --grant appointments:site.scripts --grant popups:site.scripts    # existing site
+hatamoto kit apply firm --grant appointments:site.scripts,popups:site.scripts                                # fresh site
+hatamoto kit apply firm --activate-theme --homepage --grant appointments:site.scripts,popups:site.scripts    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing. On a site that already has a page at
