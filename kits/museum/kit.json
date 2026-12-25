@@ -1,0 +1,1052 @@
+{
+  "name": "museum",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Museum and gallery",
+  "description": "Small museum or gallery: exhibitions, timed-entry tickets, collection pages, yearly membership, donations with Gift Aid and a shop",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "members",
+      "range": "^0.1.13",
+      "grant": "all"
+    },
+    {
+      "name": "donations",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "cart",
+      "range": "^0.4.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "omotenashi",
+      "range": "^0.3",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "exhibition",
+      "name": "Exhibitions",
+      "schema": {
+        "type": "object",
+        "title": "Exhibition",
+        "description": "A show in the galleries: now, coming soon, always on or past.",
+        "x-schema-org-type": "ExhibitionEvent",
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero image",
+            "x-hm-field": "image",
+            "x-schema-org-property": "image"
+          },
+          "starts_on": {
+            "type": "string",
+            "title": "Opens on",
+            "format": "date",
+            "x-schema-org-property": "startDate"
+          },
+          "ends_on": {
+            "type": "string",
+            "title": "Closes on",
+            "format": "date",
+            "description": "Leave empty for an open-ended show.",
+            "x-schema-org-property": "endDate"
+          },
+          "permanent": {
+            "type": "boolean",
+            "title": "Always on",
+            "description": "A permanent display. It is always shown as on now."
+          },
+          "ticketed": {
+            "type": "boolean",
+            "title": "Ticketed",
+            "description": "Visitors book a time for this show."
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "x-hm-field": "plaintext"
+          },
+          "where": {
+            "type": "string",
+            "title": "Where",
+            "x-hm-field": "plaintext",
+            "description": "The gallery name.",
+            "x-schema-org-property": "location"
+          },
+          "curators": {
+            "type": "string",
+            "title": "Curators",
+            "x-hm-field": "plaintext"
+          },
+          "objects": {
+            "type": "array",
+            "title": "Objects in the show",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "object"
+          },
+          "access_notes": {
+            "type": "string",
+            "title": "Access notes",
+            "x-hm-field": "plaintext",
+            "format": "textarea"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "hero",
+          "starts_on",
+          "ends_on",
+          "permanent",
+          "ticketed",
+          "price_note",
+          "where",
+          "curators",
+          "objects",
+          "access_notes",
+          "credit"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/exhibitions/{slug}",
+        "archive_path": "/exhibitions"
+      }
+    },
+    {
+      "slug": "object",
+      "name": "Collection objects",
+      "schema": {
+        "type": "object",
+        "title": "Collection object",
+        "description": "One object in the collection, with its record.",
+        "x-schema-org-type": "VisualArtwork",
+        "properties": {
+          "images": {
+            "type": "array",
+            "title": "Images",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12,
+            "x-schema-org-property": "image"
+          },
+          "object_number": {
+            "type": "string",
+            "title": "Object number",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "identifier"
+          },
+          "maker": {
+            "type": "array",
+            "title": "Maker",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "maker",
+            "x-multiple": false,
+            "maxItems": 1
+          },
+          "maker_text": {
+            "type": "string",
+            "title": "Maker as written",
+            "x-hm-field": "plaintext",
+            "description": "Used when there is no maker entry.",
+            "x-schema-org-property": "creator"
+          },
+          "date_made": {
+            "type": "string",
+            "title": "Date made",
+            "x-hm-field": "plaintext",
+            "description": "For example about 1500 BC.",
+            "x-schema-org-property": "dateCreated"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "description": "Used to sort and filter."
+          },
+          "medium": {
+            "type": "string",
+            "title": "Medium",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "artMedium"
+          },
+          "dimensions": {
+            "type": "string",
+            "title": "Dimensions",
+            "x-hm-field": "plaintext"
+          },
+          "place_made": {
+            "type": "string",
+            "title": "Place made",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "locationCreated"
+          },
+          "credit_line": {
+            "type": "string",
+            "title": "Credit line",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "creditText"
+          },
+          "acquired": {
+            "type": "string",
+            "title": "How it was acquired",
+            "x-hm-field": "plaintext"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "x-hm-field": "richtext"
+          },
+          "story": {
+            "type": "string",
+            "title": "Story",
+            "x-hm-field": "richtext"
+          },
+          "provenance": {
+            "type": "string",
+            "title": "Provenance",
+            "x-hm-field": "richtext"
+          },
+          "rights": {
+            "type": "string",
+            "title": "Image rights",
+            "enum": [
+              "public_domain",
+              "cc0",
+              "cc_by",
+              "cc_by_nc",
+              "in_copyright",
+              "unknown",
+              "no_images"
+            ],
+            "description": "Downloads are offered only for public_domain, cc0 and cc_by. no_images shows no image at all."
+          },
+          "display": {
+            "type": "string",
+            "title": "On display",
+            "enum": [
+              "on_display",
+              "in_store",
+              "on_loan"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "title": "Gallery",
+            "x-hm-field": "plaintext",
+            "description": "The public gallery name only, never a storage location."
+          },
+          "content_note": {
+            "type": "string",
+            "title": "Content note",
+            "x-hm-field": "plaintext",
+            "description": "When set, the images stay behind a note the visitor opens."
+          },
+          "print": {
+            "type": "array",
+            "title": "Print for sale",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "product",
+            "x-multiple": false,
+            "maxItems": 1
+          }
+        },
+        "x-hm-order": [
+          "images",
+          "object_number",
+          "maker",
+          "maker_text",
+          "date_made",
+          "year",
+          "medium",
+          "dimensions",
+          "place_made",
+          "credit_line",
+          "acquired",
+          "label",
+          "story",
+          "provenance",
+          "rights",
+          "display",
+          "location",
+          "content_note",
+          "print"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/collection/{slug}",
+        "archive_path": "/collection"
+      }
+    },
+    {
+      "slug": "maker",
+      "name": "Makers",
+      "schema": {
+        "type": "object",
+        "title": "Maker",
+        "description": "An artist, maker or collector in the collection.",
+        "x-schema-org-type": "Person",
+        "properties": {
+          "life_dates": {
+            "type": "string",
+            "title": "Life dates",
+            "x-hm-field": "plaintext"
+          },
+          "birth_year": {
+            "type": "integer",
+            "title": "Birth year",
+            "x-schema-org-property": "birthDate"
+          },
+          "death_year": {
+            "type": "integer",
+            "title": "Death year",
+            "x-schema-org-property": "deathDate"
+          },
+          "nationality": {
+            "type": "string",
+            "title": "Nationality",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "nationality"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Biography",
+            "x-hm-field": "richtext",
+            "x-schema-org-property": "description"
+          },
+          "portrait": {
+            "type": "string",
+            "title": "Portrait",
+            "x-hm-field": "image",
+            "x-schema-org-property": "image"
+          }
+        },
+        "x-hm-order": [
+          "life_dates",
+          "birth_year",
+          "death_year",
+          "nationality",
+          "bio",
+          "portrait"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/collection/makers/{slug}",
+        "archive_path": "/collection/makers"
+      }
+    },
+    {
+      "slug": "appeal",
+      "name": "Appeals",
+      "schema": {
+        "type": "object",
+        "title": "Appeal",
+        "description": "A time-boxed appeal with a goal.",
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "goal_amount": {
+            "type": "integer",
+            "title": "Goal amount",
+            "description": "Whole currency units.",
+            "minimum": 1
+          },
+          "goal_ends_on": {
+            "type": "string",
+            "title": "Ends on",
+            "format": "date"
+          },
+          "gift_examples": {
+            "type": "array",
+            "title": "Gift examples",
+            "description": "Amounts in whole currency units with what each one does.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "title": "Amount",
+                  "minimum": 1
+                },
+                "label": {
+                  "type": "string",
+                  "title": "What it does",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          }
+        },
+        "x-hm-order": [
+          "hero",
+          "summary",
+          "goal_amount",
+          "goal_ends_on",
+          "gift_examples"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/support/appeals/{slug}",
+        "archive_path": "/support/appeals"
+      }
+    },
+    {
+      "slug": "admission",
+      "name": "Admission",
+      "schema": {
+        "type": "object",
+        "title": "Admission",
+        "description": "The one entry visitors book general admission on.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "x-hm-field": "plaintext"
+          },
+          "meeting_point": {
+            "type": "object",
+            "title": "Meeting point",
+            "properties": {
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "maxLength": 120
+              },
+              "address": {
+                "type": "string",
+                "title": "Address",
+                "maxLength": 200
+              },
+              "directions": {
+                "type": "string",
+                "title": "How to find it",
+                "maxLength": 600,
+                "format": "textarea",
+                "x-hm-field": "plaintext"
+              },
+              "map_query": {
+                "type": "string",
+                "title": "Map search text",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "price_note",
+          "meeting_point"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/{slug}"
+      }
+    },
+    {
+      "slug": "product",
+      "name": "Products",
+      "schema": {
+        "type": "object",
+        "title": "Product",
+        "description": "A product buyers can add to the cart.",
+        "properties": {
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "Price in the site currency, at most 2 decimals.",
+            "minimum": 0
+          },
+          "compare_at_price": {
+            "type": "number",
+            "title": "Compare-at price",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "format": "textarea",
+            "x-hm-field": "plaintext"
+          },
+          "details": {
+            "type": "string",
+            "title": "Details",
+            "x-hm-field": "richtext"
+          },
+          "option_label": {
+            "type": "string",
+            "title": "Option label",
+            "x-hm-field": "plaintext",
+            "maxLength": 40
+          },
+          "variants": {
+            "type": "array",
+            "title": "Variants",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "title": "Key",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 60
+                },
+                "sku": {
+                  "type": "string",
+                  "title": "SKU",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 64
+                },
+                "price": {
+                  "type": "number",
+                  "title": "Price",
+                  "minimum": 0
+                },
+                "image": {
+                  "type": "string",
+                  "title": "Image",
+                  "x-hm-field": "image"
+                },
+                "weight_g": {
+                  "type": "integer",
+                  "title": "Weight (g)",
+                  "minimum": 0
+                },
+                "gtin": {
+                  "type": "string",
+                  "title": "GTIN",
+                  "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ],
+              "x-hm-order": [
+                "key",
+                "label",
+                "sku",
+                "price",
+                "image",
+                "weight_g",
+                "gtin"
+              ]
+            }
+          },
+          "sku": {
+            "type": "string",
+            "title": "SKU",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "weight_g": {
+            "type": "integer",
+            "title": "Weight (g)",
+            "minimum": 0
+          },
+          "brand": {
+            "type": "string",
+            "title": "Brand",
+            "x-hm-field": "plaintext",
+            "maxLength": 120
+          },
+          "gtin": {
+            "type": "string",
+            "title": "GTIN",
+            "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+          },
+          "tax_code": {
+            "type": "string",
+            "title": "Tax code",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "confirm_text": {
+            "type": "string",
+            "title": "Buyer must confirm",
+            "x-hm-field": "plaintext",
+            "maxLength": 200
+          },
+          "pickup_only": {
+            "type": "boolean",
+            "title": "Collection only",
+            "default": false
+          },
+          "max_per_order": {
+            "type": "integer",
+            "title": "Max per order",
+            "minimum": 0,
+            "default": 0
+          },
+          "no_withdrawal": {
+            "type": "boolean",
+            "title": "No right of withdrawal",
+            "default": false
+          },
+          "specs": {
+            "type": "array",
+            "title": "Facts",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 40
+                },
+                "value": {
+                  "type": "string",
+                  "title": "Value",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "x-hm-order": [
+                "label",
+                "value"
+              ]
+            }
+          },
+          "quantity_step": {
+            "type": "integer",
+            "title": "Sold in steps of",
+            "minimum": 1,
+            "maximum": 48,
+            "default": 1
+          },
+          "min_per_order": {
+            "type": "integer",
+            "title": "Minimum per order",
+            "minimum": 0,
+            "maximum": 480,
+            "default": 0
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "x-hm-order": [
+          "gallery",
+          "price",
+          "compare_at_price",
+          "summary",
+          "details",
+          "option_label",
+          "variants",
+          "sku",
+          "weight_g",
+          "brand",
+          "gtin",
+          "tax_code",
+          "confirm_text",
+          "pickup_only",
+          "max_per_order",
+          "no_withdrawal",
+          "specs",
+          "quantity_step",
+          "min_per_order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/products/{slug}",
+        "archive_path": "/shop"
+      }
+    },
+    {
+      "slug": "museum-page",
+      "name": "Museum pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "group-visit",
+      "name": "School and group visit enquiry",
+      "fields": [
+        {
+          "id": "f_org",
+          "type": "text",
+          "label": "School or group",
+          "name": "organisation",
+          "required": true
+        },
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Contact name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false
+        },
+        {
+          "id": "f_dates",
+          "type": "textarea",
+          "label": "Preferred dates",
+          "name": "preferred_dates",
+          "required": false
+        },
+        {
+          "id": "f_size",
+          "type": "number",
+          "label": "Group size",
+          "name": "group_size",
+          "required": true,
+          "validation": {
+            "min": 1,
+            "message": "Enter a group size of 1 or more"
+          }
+        },
+        {
+          "id": "f_ages",
+          "type": "select",
+          "label": "Age band",
+          "name": "age_band",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 5",
+              "value": "under_5"
+            },
+            {
+              "label": "5 to 7",
+              "value": "5_to_7"
+            },
+            {
+              "label": "8 to 11",
+              "value": "8_to_11"
+            },
+            {
+              "label": "12 to 15",
+              "value": "12_to_15"
+            },
+            {
+              "label": "16 to 18",
+              "value": "16_to_18"
+            },
+            {
+              "label": "Adults",
+              "value": "adults"
+            }
+          ]
+        },
+        {
+          "id": "f_needs",
+          "type": "textarea",
+          "label": "Access or learning needs",
+          "name": "needs",
+          "required": false
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to my enquiry",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "venue-hire",
+      "name": "Venue hire enquiry",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false
+        },
+        {
+          "id": "f_date",
+          "type": "date",
+          "label": "Preferred date",
+          "name": "date",
+          "required": false
+        },
+        {
+          "id": "f_guests",
+          "type": "number",
+          "label": "Number of guests",
+          "name": "guests",
+          "required": true,
+          "validation": {
+            "min": 1,
+            "message": "Enter 1 or more guests"
+          }
+        },
+        {
+          "id": "f_type",
+          "type": "select",
+          "label": "Type of event",
+          "name": "event_type",
+          "required": false,
+          "options": [
+            {
+              "label": "Wedding",
+              "value": "wedding"
+            },
+            {
+              "label": "Dinner",
+              "value": "dinner"
+            },
+            {
+              "label": "Meeting",
+              "value": "meeting"
+            },
+            {
+              "label": "Private view",
+              "value": "private_view"
+            },
+            {
+              "label": "Filming",
+              "value": "filming"
+            },
+            {
+              "label": "Other",
+              "value": "other"
+            }
+          ]
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Tell us about your event",
+          "name": "message",
+          "required": false
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to my enquiry",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "volunteer",
+      "name": "Volunteer application",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false
+        },
+        {
+          "id": "f_avail",
+          "type": "checkbox",
+          "label": "When can you help?",
+          "name": "availability",
+          "required": false,
+          "options": [
+            {
+              "label": "Weekday daytime",
+              "value": "weekday_day"
+            },
+            {
+              "label": "Weekday evenings",
+              "value": "weekday_evening"
+            },
+            {
+              "label": "Weekends",
+              "value": "weekend"
+            }
+          ]
+        },
+        {
+          "id": "f_interests",
+          "type": "checkbox",
+          "label": "What would you like to do?",
+          "name": "interests",
+          "required": false,
+          "options": [
+            {
+              "label": "Welcome visitors",
+              "value": "welcome"
+            },
+            {
+              "label": "Guided tours",
+              "value": "tours"
+            },
+            {
+              "label": "Collections care",
+              "value": "collections"
+            },
+            {
+              "label": "Events",
+              "value": "events"
+            },
+            {
+              "label": "Learning sessions",
+              "value": "learning"
+            }
+          ]
+        },
+        {
+          "id": "f_over18",
+          "type": "consent",
+          "label": "I am 18 or over",
+          "name": "over_18",
+          "required": true
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to contact me about volunteering",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send application",
+        "success_message": "Thank you. We will be in touch soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [],
+  "menus": [],
+  "switches": {
+    "homepage": "home"
+  }
+}
