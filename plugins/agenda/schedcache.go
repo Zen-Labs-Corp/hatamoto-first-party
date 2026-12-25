@@ -3,11 +3,15 @@ package main
 import "fmt"
 
 // scheduleVersionSQL reads what moves when the public schedule changes: the
-// count and newest updated_at of the session and of the speaker index (the
-// schedule embeds speaker names and links). One round trip, one jsonb object.
+// count and the sum of the updated_at epochs of the session and of the speaker
+// index (the schedule embeds speaker names and links). Every upsert gives its
+// row a new now(), so the sum moves whatever order writes commit in; a max()
+// would miss a write that commits late with an older now(). The sum is exact
+// (numeric) and does not depend on the session time zone. One round trip, one
+// jsonb object.
 const scheduleVersionSQL = `SELECT jsonb_build_object(
- 'sc', (SELECT count(*) FROM idx_sessions), 'sm', (SELECT max(updated_at)::text FROM idx_sessions),
- 'pc', (SELECT count(*) FROM idx_speakers), 'pm', (SELECT max(updated_at)::text FROM idx_speakers))`
+ 'sc', (SELECT count(*) FROM idx_sessions), 'sm', (SELECT COALESCE(sum(extract(epoch FROM updated_at)::numeric), 0)::text FROM idx_sessions),
+ 'pc', (SELECT count(*) FROM idx_speakers), 'pm', (SELECT COALESCE(sum(extract(epoch FROM updated_at)::numeric), 0)::text FROM idx_speakers))`
 
 // schedVersion is the decoded answer of scheduleVersionSQL.
 type schedVersion struct {

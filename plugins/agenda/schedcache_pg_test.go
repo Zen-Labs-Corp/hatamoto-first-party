@@ -58,3 +58,29 @@ func TestPGScheduleVersionMoves(t *testing.T) {
 		t.Fatalf("after the delete: rows=%+v err=%v", rows, err)
 	}
 }
+
+// A write that commits late carries an older updated_at than the newest row.
+// The version must still move (a max() would not).
+func TestPGScheduleVersionMovesOnOlderUpdatedAt(t *testing.T) {
+	openPG(t)
+	resetScheduleCache()
+	t.Cleanup(resetScheduleCache)
+
+	const a, b = "11111111-2222-3333-4444-555555555555", "66666666-7777-8888-9999-000000000000"
+	day, start, end := "2026-06-03", 600, 660
+	mk := func(id, slug string) sessionRow {
+		return sessionRow{EntryID: id, Slug: slug, Title: slug, Day: &day, StartMin: &start, EndMin: &end, Kind: "session"}
+	}
+	if err := upsertSessions([]sessionRow{mk(a, "a"), mk(b, "b")}); err != nil {
+		t.Fatal(err)
+	}
+	v0 := scheduleVersion()
+	// Row a is rewritten with a time older than every other row, as a
+	// statement that started early and committed last would.
+	if err := dbExec(`UPDATE idx_sessions SET title = 'a late', updated_at = '2000-01-01T00:00:00Z' WHERE entry_id = $1`, a); err != nil {
+		t.Fatal(err)
+	}
+	if v1 := scheduleVersion(); v1 == "" || v1 == v0 {
+		t.Fatalf("version %q did not move from %q after a write with an older updated_at", v1, v0)
+	}
+}

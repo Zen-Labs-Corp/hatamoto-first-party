@@ -161,3 +161,22 @@ func TestScheduleCacheRowsStayReadOnly(t *testing.T) {
 		t.Errorf("unexpected host state: %d schedule queries", h.schedule)
 	}
 }
+
+// A write that commits late carries an older now() than the newest row, so the
+// newest updated_at and both counts stay as they were. The version must be
+// built from something that still moves (the sum of the epochs), never max().
+func TestScheduleVersionNotAMax(t *testing.T) {
+	if strings.Contains(scheduleVersionSQL, "max(") || !strings.Contains(scheduleVersionSQL, "sum(") {
+		t.Errorf("the version must move on any row change, not only on a new maximum:\n%s", scheduleVersionSQL)
+	}
+	h := newCacheHost(t)
+	loadSchedule()
+	h.version = `{"sc":2,"sm":"3600000000.000001","pc":1,"pm":"1800000000.000000"}`
+	loadSchedule()
+	// The same counts, a different sum: the late commit moved the version.
+	h.version = `{"sc":2,"sm":"3600000000.000002","pc":1,"pm":"1800000000.000000"}`
+	loadSchedule()
+	if h.schedule != 3 {
+		t.Errorf("schedule queries = %d, want 3", h.schedule)
+	}
+}
