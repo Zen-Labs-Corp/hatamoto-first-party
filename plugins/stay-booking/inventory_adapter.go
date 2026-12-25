@@ -93,10 +93,13 @@ func toAvailQuery(q stayQuery, s settings, roomTypeID string, planID int64) avai
 
 // toQuoteResult maps an inventory quote. Total = TotalCents - DueAtHotelCents.
 func toQuoteResult(q quote, s settings) quoteResult {
-	r := quoteResult{OK: true, Lines: []quoteLine{}, RoomTotal: q.RoomCents, Tax: q.TaxCents,
+	r := quoteResult{OK: true, Lines: []quoteLine{}, RoomTotal: q.RoomCents - q.DiscountCents, Tax: q.TaxCents,
 		TaxIncluded: s.PricesIncludeTax, Total: q.TotalCents - q.DueAtHotelCents,
 		Currency: q.Currency, Nights: len(q.Nights)}
 	r.Lines = append(r.Lines, quoteLine{Label: nightsLabel(len(q.Nights)), Cents: q.RoomCents, Kind: "room"})
+	if q.DiscountCents > 0 {
+		r.Lines = append(r.Lines, quoteLine{Label: q.DiscountLabel, Cents: -q.DiscountCents, Kind: "discount"})
+	}
 	for _, f := range q.Fees {
 		r.Lines = append(r.Lines, quoteLine{Label: f.Name, Cents: f.Cents, Kind: "fee"})
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"sort"
+	"strconv"
 	"time"
 )
 
@@ -50,6 +51,27 @@ type plan struct {
 	DepositPercent       int    `json:"deposit_percent"`
 	ChildSupplementCents int64  `json:"child_supplement_cents"`
 	ExtraAdultCents      int64  `json:"extra_adult_cents"`
+	// Discount percents for stays of 7+ and 28+ nights (0 = none).
+	WeeklyDiscountPercent  int `json:"weekly_discount_percent"`
+	MonthlyDiscountPercent int `json:"monthly_discount_percent"`
+}
+
+// discount is the long-stay reduction of one quote.
+type discount struct {
+	Label   string
+	Percent int
+}
+
+// stayDiscount is the monthly discount from 28 nights, else the weekly one
+// from 7 nights, never both.
+func stayDiscount(p plan, n int) discount {
+	switch {
+	case n >= 28 && p.MonthlyDiscountPercent > 0:
+		return discount{Label: "Monthly discount (" + strconv.Itoa(p.MonthlyDiscountPercent) + "%)", Percent: p.MonthlyDiscountPercent}
+	case n >= 7 && p.WeeklyDiscountPercent > 0:
+		return discount{Label: "Weekly discount (" + strconv.Itoa(p.WeeklyDiscountPercent) + "%)", Percent: p.WeeklyDiscountPercent}
+	}
+	return discount{}
 }
 
 type night struct {
@@ -207,6 +229,10 @@ type quote struct {
 	TotalCents      int64   `json:"total_cents"`
 	DueAtHotelCents int64   `json:"due_at_hotel_cents"`
 	Currency        string  `json:"currency"`
+	// DiscountCents is the long-stay reduction of RoomCents (before fees and
+	// tax), labelled DiscountLabel.
+	DiscountLabel string `json:"discount_label,omitempty"`
+	DiscountCents int64  `json:"discount_cents,omitempty"`
 }
 
 // taxOf is the tax on one line, rounded half up to the cent. Inclusive: cents
@@ -223,7 +249,8 @@ func taxOf(cents, pct int64, inclusive bool) int64 {
 // buildQuote totals a priced stay. Tax lines are the room subtotal (nights,
 // child supplements included) and each taxable fee. Exclusive prices add the
 // tax to the total, inclusive prices already hold it. City tax is never taxed.
-func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings) quote {
+// A discount reduces the room subtotal first: tax is on the net amount.
+func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings, disc discount) quote {
 	q := quote{Nights: ns, Fees: []line{}, Currency: s.Currency, CityTaxAtHotel: s.CityTaxCollect == "hotel"}
 	for _, n := range ns {
 		q.RoomCents += n.Cents
@@ -237,7 +264,11 @@ func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings)
 	}
 	persons := int64(adults + len(childAges))
 
-	taxable := []int64{q.RoomCents}
+	if disc.Percent > 0 {
+		q.DiscountLabel = disc.Label
+		q.DiscountCents = (q.RoomCents*int64(disc.Percent) + 50) / 100
+	}
+	taxable := []int64{q.RoomCents - q.DiscountCents}
 	var feesTotal int64
 	for _, f := range fees {
 		var c int64
@@ -262,7 +293,7 @@ func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings)
 	}
 	q.CityTaxCents = s.CityTaxCents * paying * min(count, s.CityTaxMaxNights)
 
-	q.TotalCents = q.RoomCents + feesTotal + q.CityTaxCents
+	q.TotalCents = q.RoomCents - q.DiscountCents + feesTotal + q.CityTaxCents
 	if !s.PricesIncludeTax {
 		q.TotalCents += q.TaxCents
 	}

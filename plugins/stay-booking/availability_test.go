@@ -316,3 +316,18 @@ func TestWeekdayBit(t *testing.T) {
 		}
 	}
 }
+
+func TestAvailabilityQuoteDiscount(t *testing.T) {
+	d, q := fixture()
+	d.Plans[0].WeeklyDiscountPercent, d.Plans[0].MonthlyDiscountPercent = 10, 20
+	q.CheckOut = "2027-05-17" // 7 nights
+	o := reasonOf(t, d, q)
+	if o.Quote == nil || o.Quote.DiscountCents != 7000 || o.Quote.DiscountLabel != "Weekly discount (10%)" || o.Quote.TotalCents != 63000 {
+		t.Errorf("weekly: %+v", o.Quote)
+	}
+	q.CheckOut = "2027-06-07" // 28 nights
+	o = reasonOf(t, d, q)
+	if o.Quote == nil || o.Quote.DiscountLabel != "Monthly discount (20%)" || o.Quote.DiscountCents != 56000 {
+		t.Errorf("monthly: %+v", o.Quote)
+	}
+}

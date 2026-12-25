@@ -156,7 +156,8 @@ SELECT jsonb_build_object(
   'plans', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'id', p.id, 'code', p.code, 'name', p.name, 'payment_mode', p.payment_mode,
       'deposit_percent', p.deposit_percent, 'child_supplement_cents', p.child_supplement_cents,
-      'extra_adult_cents', p.extra_adult_cents) ORDER BY p.id) FROM pl p), '[]'::jsonb),
+      'extra_adult_cents', p.extra_adult_cents,
+      'weekly_discount_percent', p.weekly_discount_percent, 'monthly_discount_percent', p.monthly_discount_percent) ORDER BY p.id) FROM pl p), '[]'::jsonb),
   'seasons', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'id', s.id, 'rate_plan_id', s.rate_plan_id, 'first_night', to_char(s.first_night, 'YYYY-MM-DD'),
       'last_night', to_char(s.last_night, 'YYYY-MM-DD'), 'priority', s.priority) ORDER BY s.id) FROM se s), '[]'::jsonb),
@@ -343,7 +344,7 @@ func priceOffer(o *offer, d availData, q availQuery, rt roomType, p plan, days [
 		}
 		ns = append(ns, n)
 	}
-	quoted := buildQuote(ns, d.Fees, q.Adults, q.ChildAges, s)
+	quoted := buildQuote(ns, d.Fees, q.Adults, q.ChildAges, s, stayDiscount(p, len(days)))
 	o.Quote, o.UnitID = &quoted, rt.FreeUnits[0]
 	return ""
 }
