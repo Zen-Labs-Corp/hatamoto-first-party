@@ -381,3 +381,12 @@ func TestManifestCoursesSetting(t *testing.T) {
 		t.Error("entities.filter belongs to a later release")
 	}
 }
+
+// The SDK refuses a manifest of more than 64 routes. The directory shares
+// POST /prefs (field directory) and the admin routes rather than declaring
+// its own, so the plugin stays within the limit.
+func TestManifestStaysWithinTheRouteLimit(t *testing.T) {
+	if n := len(loadManifest(t).Routes); n > 64 {
+		t.Fatalf("%d routes, the SDK allows 64", n)
+	}
+}

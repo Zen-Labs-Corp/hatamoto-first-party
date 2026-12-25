@@ -281,6 +281,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if res != nil {
 		return *res
 	}
+	if form.Get("directory") != "" {
+		return serveDirectory(form, sess)
+	}
 	if _, has := form["name"]; has {
 		return saveAccountName(form, sess)
 	}
