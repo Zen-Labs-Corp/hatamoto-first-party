@@ -2,7 +2,7 @@
 
 Agenda grid by day, room and track, personal agendas, calendar files, and a call for proposals with review and decisions for events with many sessions.
 
-Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in. Later 0.1 versions add personal agendas and decisions.
+Version 0.1.0 indexes your session and speaker pages, shows an admin overview of the sessions by day and room, and lists clashes. It also adds the public agenda on `/agenda` (by day, room and track, a list on phones, works without JavaScript), calendar files `/p/agenda/agenda.ics` and `/p/agenda/session/<slug>.ics`, the session and speaker page blocks, and search engine data. It also runs a call for proposals with a review of what comes in, and the owner's decisions: accept, waitlist or decline with editable mails, an answer page for accepted speakers, reminders, and speaker and session drafts for the confirmed talks. Later 0.1 versions add personal agendas.
 
 The content types are named by settings (`session_type` and `speaker_type`). All times are local to the `time_zone` setting.
 
@@ -68,7 +68,27 @@ Open Plugins > agenda > Agenda > Proposals. Owners and editors see the views All
 - Add a comment for the team. Speakers never see comments. They are kept and erased with the proposal.
 - With anonymous review on (the default) names, emails, bios and links are hidden everywhere, the CSV included. Free text such as a title or notes may still name the speaker. An owner can press "Show speaker" on one proposal: that shows the speaker to every reviewer, records who did it and when, and cannot be undone.
 - The CSV never has speaker columns while anonymous review is on, even for a shown speaker. It holds at most 1,000 rows.
-- Accept, waitlist and decline come with a later version.
+
+## Decisions
+
+The owner decides on each proposal in the Proposals tab (Accept, Waitlist, Decline); editors review but do not decide. Each decision queues one mail to the speaker, sent by the mail job.
+
+- The mail texts are the settings `mail_accepted`, `mail_waitlisted`, `mail_declined` and `mail_reminder`. They are plain text (no HTML) with the placeholders `{name}`, `{title}`, `{link}` and `{answer_by}`. Empty means the built-in text.
+- An accepted speaker gets a private link to `/cfp-confirm` with two buttons: "Yes, I will speak" or "I can no longer come". The link works once, only for that answer, and expires at the end of the answer day. `answer_days` (default 14) sets the time to answer.
+- A speaker who has not answered is reminded when 7 days and when 2 days are left. Nobody is declined automatically; an unanswered proposal stays for the owner to decide.
+- A speaker who cannot come is withdrawn and the slot is free again. `notify_email` (optional) gets a short notice for each answer; empty means no notice.
+- The owner can change a decision. If the speaker already got a mail, the page asks to press again and the speaker gets a new mail. A decision cannot be changed after the speaker answered.
+- Accepted mails carry a link, so Settings > Site address (or the call for proposals page) must be set. Without it the mail waits.
+- Speaker tickets are not issued here: give each speaker a free ticket type or a coupon in event-tickets by hand.
+
+### Speaker and session pages
+
+On the Agenda tab the owner sees how many talks are accepted, confirmed and waiting, and two buttons.
+
+1. Step 1 creates a speaker page for each confirmed speaker who has none. Publish the change in Changes.
+2. Step 2 creates a session draft for each confirmed talk, linked to its speaker page. Open the drafts, set day, time and room, then publish them.
+
+About 15 talks fit in one click; press the step again for the rest after publishing. The plugin never publishes a session by itself, and never copies an email address, a photo, a day, a time or a room into a page.
 
 ## Permissions
 
@@ -91,8 +111,8 @@ All of it lives in the plugin's own database schema:
 - `scores`: reviewers' scores of a proposal.
 - `comments`: reviewers' comments on a proposal.
 - `decisions`: the decision on a proposal, and who showed its speaker and when.
-- `tokens`: the hash of each private link sent to a speaker, never the link itself.
-- `outbox`: mails waiting to be sent.
+- `tokens`: the hash of each private link sent to a speaker, never the link itself. Answer links expire and are used once.
+- `outbox`: mails waiting to be sent, and the record that a decision mail or reminder was sent. Those records stay until the proposal is deleted.
 - `meta`: the key that signs form tokens and the form tokens already used. No personal data.
 
 Personal data of a proposal:
@@ -112,7 +132,7 @@ The tidy job enforces these rules:
 
 - Declined and withdrawn proposals are deleted `retention_months` after the last agenda day, or after the call closes when the agenda is empty. Their scores, comments, links and queued mails go with them. With neither date known nothing is deleted.
 - `speakers_map` rows with no proposal and no speaker page are deleted.
-- Tokens, used form tokens and mails sent more than 30 days ago are deleted.
+- Tokens, used form tokens and receipt, edit and answer notice mails sent more than 30 days ago are deleted. Decision mails and reminders are kept with their proposal, so a mail is never sent twice.
 
 Erasing speakers `speaker_retention_months` after their last talk comes with a later version.
 
