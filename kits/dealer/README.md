@@ -3,7 +3,7 @@
 Sets a site up for a used-car dealer: your stock with search, a page for every car, test drive
 requests, finance with a representative example, part exchange and stock alerts. It uses the
 `listings` plugin, plus `reviews`, `form-alerts`, `crm-sync`, `share-buttons` and `appointments`, the
-`hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. Needs Hatamoto v1.5.8 or later, with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
+`hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. Needs Hatamoto v1.5.10 or later (the `listings` version the registry serves needs it), with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
 [listings](../../plugins/listings/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md), [crm-sync](../../plugins/crm-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
@@ -49,6 +49,7 @@ legal name, company number or VAT number: add them to the text of the Contact pa
 - Make `hinata` the active theme (a fresh site does this by itself).
 - `listings` and `appointments` declare `site.scripts`, and `listings` declares `client.key`. Those
   are your own ticks (see Permissions).
+- The review screen says notifications go to the site's admin email. That is the Notification email under Settings > General; step 1 of After applying says when it is set for you.
 - Comments stay off: the kit does not use them.
 - `appointments` installs idle until you set its scheduler link.
 
@@ -65,11 +66,17 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 
 ## After applying
 
-1. Set where leads go. Under Settings > General, set the Notification email: it receives the
-   Contact us form and the core form mail. In the Listings settings, set `owner_email`: it receives
-   the car enquiries, finance enquiries and part exchange requests, and while it is empty those are
-   stored in the inbox, and core still mails the Notification email if that is set. A fresh site has
-   neither set.
+1. Set where leads go: one sales address in two places. The kit cannot fill either
+   (a kit carries no plugin settings and no form recipient).
+   - Notification email (Settings > General). It gets the mail for every form: Contact us, and
+     the car, finance and part exchange forms. Applied from the setup wizard, the kit fills it
+     with your own sign-in address when it is empty. Applied under Settings > Kits or with
+     `hatamoto kit apply`, it stays as it was, and a fresh site has none: until you set it,
+     no lead is mailed to you.
+   - `owner_email` (Listings settings). The kit never sets it. It adds the Listings mail with the
+     car's details for car enquiries, test drives, finance and part exchange. While it is empty
+     those leads still wait in the Listings inbox and still reach the Notification email.
+     With both set, each of those leads arrives twice: once from the form, once from Listings.
 2. Add your cars, photos and descriptions in the editor (Content > Used cars).
 3. Enter your finance figures in the Listings settings: `credit_apr`, `credit_fees`,
    `credit_terms`, `credit_final_payment_percent`, `credit_min_deposit_percent`, `credit_statement`
@@ -111,7 +118,7 @@ README, the plugin README wins.
 ## Updating an existing site
 
 Update the plugins and the theme first, then apply the kit again. Pages, forms, types and menus that
-already exist are kept as they are: only the missing ones are added. On a site set up with 0.1.0 that means the new text is not applied: copy it from `kit.json`, or delete a page before re-applying, to get the 0.1.1 version.
+already exist are kept as they are: only the missing ones are added. On a site set up with 0.1.0 that means the new text is not applied: copy it from `kit.json`, or delete a page before re-applying, to get the 0.1.1 version. 0.1.2 changes no page, form or menu: on a site set up with 0.1.1 there is nothing new to copy.
 
 ## Apply
 
