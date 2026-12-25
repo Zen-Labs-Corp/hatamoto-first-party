@@ -1,6 +1,6 @@
 {
   "name": "band",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Band",
@@ -424,8 +424,8 @@
           "type": "press_bio",
           "props": {
             "heading": "Biography",
-            "short": "",
-            "long": ""
+            "short": "[Two lines for the press: who you are, where you are from, what you sound like.]",
+            "long": "<p>[Long bio and fact sheet: when you formed, who plays what, releases, press quotes.]</p>"
           }
         },
         {
@@ -436,10 +436,21 @@
           }
         },
         {
+          "type": "content",
+          "props": {
+            "body": "<p>[Add press photos in the page editor: Press kit, Photos. Give each one a credit and a link to the high-resolution file.]</p>"
+          }
+        },
+        {
           "type": "press_contacts",
           "props": {
             "heading": "Contacts",
-            "contacts": []
+            "contacts": [
+              {
+                "role": "Press",
+                "name": "[Name and email of your press contact]"
+              }
+            ]
           }
         }
       ]
@@ -471,7 +482,16 @@
         {
           "type": "link_list",
           "props": {
-            "links": []
+            "links": [
+              {
+                "label": "Listen to the latest release",
+                "url": "/music"
+              },
+              {
+                "label": "Store",
+                "url": "/store"
+              }
+            ]
           }
         },
         {
