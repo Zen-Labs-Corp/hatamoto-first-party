@@ -359,7 +359,7 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | JSON-LD room entry | `@type ["VacationRental"]` for `entire_place` | sb-whole-home | `containsPlace {@type Accommodation, additionalType EntirePlace, occupancy {value}, numberOfBedrooms, numberOfBathroomsTotal, bed}`, `identifier` = entry id, `checkinTime`, `checkoutTime`, no `knowsLanguage`, `additionalProperty licenseNum` only when `registration_number` is set; the markup is schema.org `VacationRental`, and Google's rich-result requirements (latitude, longitude, several images) are not claimed because `location` is area-only and the address stays private; hotel: `HotelRoom` byte for byte |
 | JSON-LD home | `Hotel`, or `LodgingBusiness` when every active room type is `entire_place` | sb-whole-home | hotel: unchanged (`Hotel`) |
 | guest wording | "home" for "room" on `entire_place` types ("Choose your home", "In the home"); "Balance due by <date>" for "To pay at the hotel" when `balance_due` is set | sb-whole-home, sb-calendar-balance | hotel: unchanged wording |
-| kit schemas | `room` "Homes" (`/homes/{slug}`, archive page `homes`), `stay-page` (`/{path}`) | rentals-kit | room entry = the Homes appendix verbatim; kit content sets `stay_kind: entire_place` explicitly on every home, the schema default only pre-fills the admin form (core does not apply it on save, and a missing key means `room`); hotel: unchanged (hotel kit) |
+| kit schemas | `room` "Homes" (`/homes/{slug}`, archive page `homes`), `stay-page` (`/{path}`) | rentals-kit | room entry = the Homes appendix verbatim; kit content sets `stay_kind: entire_place` explicitly on every home, `stay_kind` is `required`, because core does not apply a select default on a new entry and a missing key means `room`; hotel: unchanged (hotel kit) |
 | kit pages | `home`, `homes`, `book`, `details` (under `book`), `confirmed` (under `book`), `my-booking`, `my-stay`, `check-in`, `done` (under `check-in`), `the-area`, `about` ("Your hosts"), `book-direct`, `faq`, `policies`, `contact`, `privacy` | rentals-kit | hotel: unchanged |
 | kit menu `header` | `Homes`, `The area`, `Your hosts`, `FAQ`, `Book` | rentals-kit | hotel: unchanged |
 | kit menu `footer` | `Book direct`, `My booking`, `Policies`, `Contact`, `Privacy` | rentals-kit | hotel: unchanged |
@@ -432,7 +432,7 @@ Not added: `*.hipcamp.com` (no public export URL shape found).
 
 ## Appendix: room schema (Homes)
 
-The rentals kit's `room` entry, pasted verbatim (section 22, "schema source"). It keeps every Rooms field and adds the whole-home fields; `stay_kind` defaults to `entire_place`.
+The rentals kit's `room` entry, pasted verbatim (section 22, "schema source"). It keeps every Rooms field and adds the whole-home fields; `stay_kind` is required, so the admin form refuses a blank "Booked as"; its `default` does not pre-fill a select.
 
 ```json
 {
@@ -463,7 +463,7 @@ The rentals kit's `room` entry, pasted verbatim (section 22, "schema source"). I
       "registration_number": {"type": "string", "title": "Registration number", "x-hm-field": "plaintext", "maxLength": 64},
       "house_guide": {"type": "string", "title": "House guide", "description": "Shown to booked guests on /my-stay.", "x-hm-field": "richtext"}
     },
-    "required": ["max_adults"],
+    "required": ["max_adults", "stay_kind"],
     "x-hm-order": ["stay_kind", "gallery", "location", "size_m2", "bedrooms", "bathrooms", "beds", "max_adults", "max_children", "pets", "pets_note", "amenities", "view", "highlights", "check_in_from", "check_out_by", "house_rules", "registration_number", "house_guide"]
   },
   "settings": {"url_pattern": "/homes/{slug}"}
