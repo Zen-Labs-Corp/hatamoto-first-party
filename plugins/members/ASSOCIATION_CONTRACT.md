@@ -377,7 +377,25 @@ The three profile pages exist only in the seed, as a theme preview with no plugi
 
 ## 18. Kit
 
-Filled below.
+Owner `association-kit`; released by `association-release`. Path `kits/association/` with `kit.json`, `README.md`, `CHANGELOG.md`, `LICENSE`. First version `0.1.0`.
+
+| Item | Value |
+|---|---|
+| plugins | `members`, `event-calendar`, `event-tickets`, `downloads`, `form-alerts`, `share-buttons` at the ranges in § 2, each `grant: all` |
+| theme | `kazahana`, made the active theme |
+| `requires` | `content.access`, `media.access` |
+| content type | `resource` (§ 15) |
+| pages | Home, `/subscribe`, `/signin`, `/welcome`, `/account`, `/directory` (carries a `members_directory` block), Events, Resources, News, About, Board and committees, Governance, Partners, Contact, Privacy, Membership terms |
+| header menu | Membership, Find a member, Events, Resources, News, About, Sign in |
+| footer menu | Contact, Partners, Governance, Privacy, Membership terms |
+
+The pages `/subscribe`, `/signin`, `/welcome`, `/account` and `/directory` each carry their members section, which `scripts/check-kit.sh` step 6 (page parity) requires. The kit never lists a `/directory/<slug>` page.
+
+Limits a kit must respect: 16 schemas, 32 pages, 8 plugins. A kit cannot set plugin settings or create taxonomies.
+
+README "After applying" (owner steps): add the Stripe keys; turn on Stripe Invoicing and bank transfer; create the membership types; turn `free_signup` off; turn `directory_enabled` on and choose the fields; add Topics if core does not attach tags to resources; gate resources at Members. Files uploaded through `downloads` (served at `/p/downloads/f/<id>`) are not gated by `media.access`; gated resources use media at `/media/...`.
+
+Checks: `hatamoto kit check kits/association` and `scripts/check-kit.sh kits/association`; the anchor plugins are listed in `scripts/kit-anchor-plugins.txt`.
 
 ## 19. Verification
 
