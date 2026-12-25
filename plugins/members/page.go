@@ -16,6 +16,7 @@ const (
 	pathWelcome   = "/welcome"
 	pathSubscribe = "/subscribe"
 	pathEnrol     = "/enrol"
+	pathDirectory = "/directory"
 
 	signinType  = "members_signin"
 	welcomeType = "members_welcome"
@@ -28,13 +29,17 @@ const (
 )
 
 // pageFilter fills the sign-in, welcome, subscribe, account and enrol pages and, while
-// courses are on, the course and lesson pages under /courses/. Every other
+// courses are on, the course and lesson pages under /courses/ and the member
+// directory at /directory. Every other
 // path returns at once, before any
 // host call: the hook runs on every public page view of the site. It never
 // fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if strings.HasPrefix(p.Path, coursePrefix) {
 		return coursePageFilter(p)
+	}
+	if p.Path == pathDirectory {
+		return directoryPage(p)
 	}
 	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount && p.Path != pathEnrol {
 		return p, nil
