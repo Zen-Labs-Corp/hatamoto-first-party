@@ -68,6 +68,7 @@ comment settings, reviewed and ticked by the owner.
 | `agency` | [kits/agency](kits/agency) | Marketing, design or development agency: case studies, services, a project brief that leads to a discovery call, and careers (appointments, form-alerts, crm-sync, subscriber-sync, reviews, share-buttons), the murasaki theme, work, services and roles, pages and menus |
 | `association` | [kits/association](kits/association) | Associations and trade bodies: membership dues by card or invoice, a member directory, events with tickets and a members-only resource library (members, event-calendar, event-tickets, downloads, form-alerts, share-buttons), the kazahana theme, resources, pages and menus |
 | `museum` | [kits/museum](kits/museum) | Small museum or gallery: exhibitions, timed-entry tickets, collection pages, yearly membership, donations and a shop (event-tickets, event-calendar, members, donations, cart, form-alerts, share-buttons), the omotenashi theme, exhibitions, objects, makers, appeals and products, pages and menus |
+| `venue` | [kits/venue](kits/venue) | Wedding and event venues: spaces with capacities, packages, prices by season and day, a live date check and calendar, enquiries, viewings and proposals with holds and deposits (quotes, appointments, event-calendar, reviews, form-alerts, payment-links), the yuugen theme, space, package and story content types, three forms, pages and header and footer menus |
 
 ## Layout
 

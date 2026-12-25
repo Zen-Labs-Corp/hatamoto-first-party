@@ -10,6 +10,7 @@
 # Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, and check-contract.sh there too; CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 # Association cases: only /enrol may lack a members page.
+# Venue cases: only quotes /coverage may lack a page; /dates is required; a render_page section may sit on any page.
 # Band block cases: link_list and press_* blocks must not ship empty (step 5c).
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -111,6 +112,23 @@ assocout() { # <label> <regex>: the association fixture's check output must matc
 amutate() { jq "$1" "$r/kits/association/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/association/kit.json"; }
 assocfix; assocout "association kit needs no /enrol page" '^ok    page parity'
 assocfix; amutate 'del(.pages[] | select(.slug=="directory"))'; assocout "association kit needs /directory" 'FAIL  page parity'
+
+# kits/venue: quotes /coverage may lack a page, /dates and /quote may not
+venuefix() { fixture; rm -rf "$r/kits/hn"; cp -r kits/venue "$r/kits/venue"
+  for p in quotes appointments event-calendar reviews form-alerts payment-links; do
+    mkdir -p "$r/plugins/$p"; cp "plugins/$p/plugin.json" "$r/plugins/$p/"
+    for d in sections partials schemas kit-schemas; do if [ -d "plugins/$p/$d" ]; then cp -r "plugins/$p/$d" "$r/plugins/$p/"; fi; done
+  done; }
+venueout() { # <label> <regex>: the venue fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/venue 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+vmutate() { jq "$1" "$r/kits/venue/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/venue/kit.json"; }
+venuefix; venueout "venue kit needs no /coverage page" '^ok    page parity'
+venuefix; venueout "venue kit leaves out the quotes project and service-area types" '^ok    schema parity'
+venuefix; vmutate 'del(.pages[] | select(.slug=="dates"))'; venueout "venue kit needs /dates" 'FAIL  page parity'
+venuefix; vmutate '(.pages[] | select(.slug=="about") | .blocks) += [{"type":"quotes_quote","props":{}}]'; venueout "venue quotes page section off its page" 'FAIL  page parity'
 
 # kit-schemas: a kit type the plugin reads (cart's reference product type, used through the hn fixture)
 ksp='.schemas += [{"slug":"product","name":"Products","schema":$s[0],"settings":{"url_pattern":"/products/{slug}","archive_path":"/shop"}}]'

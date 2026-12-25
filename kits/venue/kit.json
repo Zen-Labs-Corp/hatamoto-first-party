@@ -1,0 +1,1227 @@
+{
+  "name": "venue",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Wedding and event venue",
+  "description": "Wedding and event venues. Spaces, packages, prices by season, a live date calendar, enquiries, viewings, proposals with holds and deposits.",
+  "requires": [
+    "kit.forms",
+    "forms.prefill",
+    "plugin.page-sections"
+  ],
+  "plugins": [
+    {
+      "name": "quotes",
+      "range": "^0.5.2",
+      "grant": "all"
+    },
+    {
+      "name": "appointments",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "payment-links",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "yuugen",
+      "range": ">=0.4.1 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "space",
+      "name": "Spaces",
+      "settings": {
+        "url_pattern": "/spaces/{slug}",
+        "archive_path": "/spaces",
+        "archive_title": "Spaces",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Space",
+        "description": "A room, barn, marquee or garden that can be hired.",
+        "properties": {
+          "area_code": {
+            "type": "string",
+            "title": "Area code",
+            "description": "Links the entry to a plugin area when a booking plugin uses one. Leave empty otherwise.",
+            "maxLength": 40,
+            "x-hm-field": "plaintext"
+          },
+          "seated": {
+            "type": "integer",
+            "title": "Seated dinner capacity",
+            "minimum": 0,
+            "description": "Most people at a seated meal. Used as the capacity by Check a date."
+          },
+          "standing": {
+            "type": "integer",
+            "title": "Standing / evening capacity",
+            "minimum": 0,
+            "description": "Most people at a standing evening."
+          },
+          "minimum_spend": {
+            "type": "string",
+            "title": "Minimum spend",
+            "description": "Decimal string in the site currency, for example 12000.00. Leave empty for none.",
+            "maxLength": 20,
+            "x-hm-field": "plaintext"
+          },
+          "includes": {
+            "type": "array",
+            "title": "Included",
+            "description": "What the hire includes, one per line. At most 20.",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "x-hm-field": "lines",
+            "maxItems": 20
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "description": "Public images only, in the order shown.",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "One or two sentences, shown on cards and in search results.",
+            "maxLength": 300,
+            "x-hm-field": "plaintext"
+          },
+          "exclusive": {
+            "type": "boolean",
+            "title": "Exclusive hire",
+            "description": "When ticked, a held or booked date on this space also closes every other space that day.",
+            "default": false
+          },
+          "ceremony": {
+            "type": "integer",
+            "title": "Ceremony capacity",
+            "minimum": 0
+          },
+          "theatre": {
+            "type": "integer",
+            "title": "Theatre-style capacity",
+            "minimum": 0
+          },
+          "boardroom": {
+            "type": "integer",
+            "title": "Boardroom capacity",
+            "minimum": 0
+          },
+          "size_sqm": {
+            "type": "integer",
+            "title": "Size (m²)",
+            "minimum": 0
+          },
+          "floorplan": {
+            "type": "string",
+            "title": "Floor plan",
+            "x-hm-field": "image"
+          },
+          "licensed": {
+            "type": "boolean",
+            "title": "Licensed for ceremonies",
+            "default": false
+          },
+          "accessible": {
+            "type": "string",
+            "title": "Access",
+            "description": "Step-free access and facilities, free text.",
+            "maxLength": 300,
+            "x-hm-field": "plaintext"
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video tour link",
+            "format": "uri",
+            "maxLength": 300
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "area_code",
+          "seated",
+          "standing",
+          "ceremony",
+          "theatre",
+          "boardroom",
+          "size_sqm",
+          "minimum_spend",
+          "includes",
+          "exclusive",
+          "licensed",
+          "accessible",
+          "floorplan",
+          "gallery",
+          "video_url"
+        ]
+      }
+    },
+    {
+      "slug": "package",
+      "name": "Packages",
+      "settings": {
+        "url_pattern": "/packages/{slug}",
+        "archive_path": "/packages",
+        "archive_title": "Packages",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Package",
+        "description": "A priced way to hire the venue.",
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event type",
+            "enum": [
+              "Wedding",
+              "Celebration",
+              "Meeting or conference",
+              "Other"
+            ],
+            "default": "Wedding"
+          },
+          "price_per_unit": {
+            "type": "integer",
+            "title": "Price per person (minor units)",
+            "minimum": 0,
+            "description": "Pence or cents, for example 9500 for 95.00."
+          },
+          "min_units": {
+            "type": "integer",
+            "title": "Minimum people",
+            "minimum": 0,
+            "description": "Smallest group this package is sold to."
+          },
+          "min_note": {
+            "type": "string",
+            "title": "Minimum note",
+            "description": "For example: 80 minimum on Saturdays.",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "days": {
+            "type": "string",
+            "title": "Days",
+            "description": "Which days it applies to, free text.",
+            "maxLength": 120,
+            "x-hm-field": "plaintext"
+          },
+          "includes": {
+            "type": "string",
+            "title": "What is included",
+            "x-hm-field": "richtext"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          }
+        },
+        "required": [
+          "event_type"
+        ],
+        "x-hm-order": [
+          "event_type",
+          "price_per_unit",
+          "min_units",
+          "min_note",
+          "days",
+          "includes",
+          "image"
+        ]
+      }
+    },
+    {
+      "slug": "story",
+      "name": "Stories",
+      "settings": {
+        "url_pattern": "/stories/{slug}",
+        "archive_path": "/stories",
+        "archive_title": "Real weddings",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Story",
+        "description": "A real event at the venue. Publish only with the hosts' consent.",
+        "properties": {
+          "season": {
+            "type": "string",
+            "title": "Season",
+            "description": "For example Summer 2026.",
+            "maxLength": 40,
+            "x-hm-field": "plaintext"
+          },
+          "guests": {
+            "type": "integer",
+            "title": "Guests",
+            "minimum": 0
+          },
+          "space": {
+            "type": "string",
+            "title": "Space",
+            "description": "Slug of the space used, for example threshing-barn.",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          },
+          "suppliers": {
+            "type": "array",
+            "title": "Suppliers",
+            "description": "Credits, at most 12.",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "role",
+                "name"
+              ]
+            }
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "description": "Public images only, in the order shown.",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "One or two sentences, shown on cards and in search results.",
+            "maxLength": 300,
+            "x-hm-field": "plaintext"
+          },
+          "consent_recorded": {
+            "type": "boolean",
+            "title": "Consent recorded",
+            "description": "Owner only: tick once the hosts agreed in writing to publication.",
+            "default": false
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "season",
+          "guests",
+          "space",
+          "suppliers",
+          "gallery",
+          "consent_recorded"
+        ]
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "enquiry",
+      "name": "Enquiry",
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "success_redirect_url": "/thank-you",
+        "success_message": "Thanks, we will reply within two working days.",
+        "confirmation_subject": "We have your enquiry",
+        "confirmation_message": "Thank you for your enquiry. We will reply within two working days. In the meantime you can download the brochure at /brochure or book a viewing at /viewings.",
+        "notify_subject": "New enquiry from {{name}}",
+        "notify_reply_to": "email"
+      },
+      "fields": [
+        {
+          "id": "event_type",
+          "type": "select",
+          "label": "What are you planning?",
+          "name": "event_type",
+          "required": true,
+          "options": [
+            {
+              "label": "Wedding",
+              "value": "Wedding"
+            },
+            {
+              "label": "Celebration",
+              "value": "Celebration"
+            },
+            {
+              "label": "Meeting or conference",
+              "value": "Meeting or conference"
+            },
+            {
+              "label": "Other",
+              "value": "Other"
+            }
+          ],
+          "position": 0
+        },
+        {
+          "id": "date",
+          "type": "date",
+          "label": "Preferred date",
+          "name": "date",
+          "required": false,
+          "prefill": {
+            "param": "date"
+          },
+          "position": 1
+        },
+        {
+          "id": "flexible",
+          "type": "text",
+          "label": "Flexible on the date?",
+          "name": "flexible",
+          "required": false,
+          "help_text": "For example: any Saturday in June.",
+          "position": 2
+        },
+        {
+          "id": "units",
+          "type": "number",
+          "label": "Guests",
+          "name": "units",
+          "required": false,
+          "prefill": {
+            "param": "units"
+          },
+          "validation": {
+            "min": 1,
+            "max": 10000
+          },
+          "position": 3
+        },
+        {
+          "id": "resource",
+          "type": "text",
+          "label": "Space",
+          "name": "resource",
+          "required": false,
+          "prefill": {
+            "param": "resource"
+          },
+          "help_text": "Filled in from Check a date; change it if you like.",
+          "position": 4
+        },
+        {
+          "id": "package",
+          "type": "text",
+          "label": "Package",
+          "name": "package",
+          "required": false,
+          "prefill": {
+            "param": "package"
+          },
+          "position": 5
+        },
+        {
+          "id": "budget",
+          "type": "select",
+          "label": "Budget",
+          "name": "budget",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 5,000",
+              "value": "Under 5,000"
+            },
+            {
+              "label": "5,000 to 10,000",
+              "value": "5,000 to 10,000"
+            },
+            {
+              "label": "10,000 to 20,000",
+              "value": "10,000 to 20,000"
+            },
+            {
+              "label": "Over 20,000",
+              "value": "Over 20,000"
+            },
+            {
+              "label": "Not sure yet",
+              "value": "Not sure yet"
+            }
+          ],
+          "position": 6
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your names",
+          "name": "name",
+          "required": true,
+          "position": 7
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 8
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 9
+        },
+        {
+          "id": "heard",
+          "type": "select",
+          "label": "How did you hear about us?",
+          "name": "heard",
+          "required": false,
+          "options": [
+            {
+              "label": "Search",
+              "value": "Search"
+            },
+            {
+              "label": "Friend or family",
+              "value": "Friend or family"
+            },
+            {
+              "label": "Wedding fair",
+              "value": "Wedding fair"
+            },
+            {
+              "label": "Social media",
+              "value": "Social media"
+            },
+            {
+              "label": "Other",
+              "value": "Other"
+            }
+          ],
+          "position": 10
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Tell us about your day",
+          "name": "message",
+          "required": false,
+          "position": 11
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 12
+        }
+      ]
+    },
+    {
+      "slug": "brochure",
+      "name": "Brochure",
+      "settings": {
+        "submit_button_text": "Send me the brochure",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "success_redirect_url": "/thank-you",
+        "success_message": "Thanks, the brochure is on its way.",
+        "confirmation_subject": "Your brochure",
+        "confirmation_message": "Thank you for asking. The venue will send the brochure link in this email once the owner has added the brochure file in Settings > Forms.",
+        "notify_subject": "Brochure request from {{name}}",
+        "notify_reply_to": "email"
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "event_type",
+          "type": "select",
+          "label": "What are you planning?",
+          "name": "event_type",
+          "required": false,
+          "options": [
+            {
+              "label": "Wedding",
+              "value": "Wedding"
+            },
+            {
+              "label": "Celebration",
+              "value": "Celebration"
+            },
+            {
+              "label": "Meeting or conference",
+              "value": "Meeting or conference"
+            },
+            {
+              "label": "Other",
+              "value": "Other"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "date",
+          "type": "date",
+          "label": "Date, if you have one",
+          "name": "date",
+          "required": false,
+          "prefill": {
+            "param": "date"
+          },
+          "position": 3
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 4
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "settings": {
+        "submit_button_text": "Send message",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "success_redirect_url": "/thank-you",
+        "success_message": "Thanks, we will reply within two working days.",
+        "notify_subject": "New message from {{name}}",
+        "notify_reply_to": "email"
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Spaces",
+          "url": "/spaces"
+        },
+        {
+          "label": "Weddings",
+          "url": "/weddings"
+        },
+        {
+          "label": "Events",
+          "url": "/meetings-and-events"
+        },
+        {
+          "label": "Prices",
+          "url": "/prices"
+        },
+        {
+          "label": "Real weddings",
+          "url": "/stories"
+        },
+        {
+          "label": "Viewings",
+          "url": "/viewings"
+        },
+        {
+          "label": "Check a date",
+          "url": "/dates"
+        },
+        {
+          "label": "Enquire",
+          "url": "/enquire"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Brochure",
+          "url": "/brochure"
+        },
+        {
+          "label": "Suppliers",
+          "url": "/suppliers"
+        },
+        {
+          "label": "Getting here",
+          "url": "/visit"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "date_check_bar",
+          "props": {
+            "heading": "Check a date",
+            "unitsLabel": "Guests",
+            "buttonLabel": "Check a date",
+            "note": "See which spaces are free on your date and the hire that day."
+          }
+        },
+        {
+          "type": "space_grid",
+          "props": {
+            "eyebrow": "Spaces",
+            "heading": "Our spaces",
+            "limit": 3,
+            "linkLabel": "All spaces",
+            "linkUrl": "/spaces"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "eyebrow": "Packages",
+            "heading": "Packages",
+            "limit": 3,
+            "unitLabel": "guest",
+            "linkLabel": "All packages",
+            "linkUrl": "/packages"
+          }
+        },
+        {
+          "type": "story_cards",
+          "props": {
+            "eyebrow": "Real weddings",
+            "heading": "Days we have hosted",
+            "limit": 3,
+            "linkLabel": "More real weddings",
+            "linkUrl": "/stories"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Come and see us",
+            "body": "<p>The best way to picture your day is to walk round. <a href=\"/viewings\">Book a viewing</a>, <a href=\"/brochure\">ask for the brochure</a> or <a href=\"/enquire\">send us an enquiry</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "spaces",
+      "name": "Spaces",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Spaces",
+            "body": "<p>Replace this with a short introduction to your spaces and what exclusive use includes.</p>"
+          }
+        },
+        {
+          "type": "capacity_table",
+          "props": {
+            "heading": "Capacity by layout",
+            "seatedLabel": "Dinner",
+            "standingLabel": "Evening"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "All spaces",
+            "schema": "space",
+            "order": "oldest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "Our spaces will be listed here soon."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "weddings",
+      "name": "Weddings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Weddings",
+            "body": "<p>Replace this with a few warm sentences on ceremonies, your licence and how a wedding day runs here.</p>"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "heading": "Wedding packages",
+            "eventType": "Wedding",
+            "unitLabel": "guest",
+            "limit": 6
+          }
+        },
+        {
+          "type": "story_cards",
+          "props": {
+            "heading": "Real weddings",
+            "limit": 3,
+            "linkLabel": "More real weddings",
+            "linkUrl": "/stories"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "meetings-and-events",
+      "name": "Meetings and events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Meetings and events",
+            "body": "<p>Replace this with a short note on meetings, conferences and private events: rooms, equipment, catering and the working day.</p>"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "heading": "Day packages",
+            "eventType": "Meeting or conference",
+            "unitLabel": "delegate",
+            "limit": 6
+          }
+        },
+        {
+          "type": "story_cards",
+          "props": {
+            "heading": "Recent days",
+            "limit": 3
+          }
+        }
+      ]
+    },
+    {
+      "slug": "packages",
+      "name": "Packages",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Packages",
+            "body": "<p>Replace this with what a package includes, how prices per guest work and the minimum numbers. For hire prices by season see <a href=\"/prices\">Prices</a>.</p>"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "limit": 12,
+            "unitLabel": "guest"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "prices",
+      "name": "Prices",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prices",
+            "body": "<p>Hire prices depend on the season and the day of the week. Some dates, such as bank holidays, cost more. When you choose a date we can hold it for you for a few days. The deposit books it. Replace this text with your own terms.</p>"
+          }
+        },
+        {
+          "type": "quotes_price_grid",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "stories",
+      "name": "Real weddings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Real weddings",
+            "body": "<p>These days are shared with the couple's consent. Replace this with a line of your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Real weddings",
+            "schema": "story",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "Real weddings will be shared here soon."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "enquire",
+      "name": "Enquire",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Enquire",
+            "body": "<p>Tell us your date, your numbers and what you have in mind. We reply within two working days.</p><p>[form slug=\"enquiry\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thank-you",
+      "name": "Thank you",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Thank you",
+            "body": "<p>Thank you. We have your enquiry and will reply within two working days. In the meantime you can <a href=\"/viewings\">book a viewing</a> or <a href=\"/brochure\">ask for the brochure</a>.</p>"
+          }
+        },
+        {
+          "type": "video_tour",
+          "props": {
+            "heading": "Take the video tour",
+            "intro": "A short walk round the spaces."
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "viewings",
+      "name": "Viewings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Viewings",
+            "body": "<p>A viewing takes about an hour. We show you the spaces and talk through your day. Pick a time below.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Open days",
+            "body": "<p>We hold open days through the year, when you can walk round without an appointment. <a href=\"/p/event-calendar/events.ics\">Add our open days to your calendar</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "brochure",
+      "name": "Brochure",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Brochure",
+            "body": "<p>Leave your details and we will email you the brochure with prices, spaces and packages.</p><p>[form slug=\"brochure\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "suppliers",
+      "name": "Suppliers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Suppliers",
+            "body": "<p>Replace this with the suppliers you recommend or require, and how a supplier can ask to be added.</p>"
+          }
+        },
+        {
+          "type": "supplier_list",
+          "props": {
+            "heading": "Suppliers we work with"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Getting here",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Getting here",
+            "body": "<p>Replace this with your address, parking, the nearest station, accessibility and places to stay nearby.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions",
+            "body": "<h3>Can we have the venue to ourselves?</h3><p>Replace this with your exclusive use rules. Hire prices are on the <a href=\"/prices\">prices page</a>.</p><h3>Can you hold a date while we decide?</h3><p>Replace this with how long a hold lasts and what happens when it ends.</p><h3>How much is the deposit?</h3><p>Replace this with your deposit and when the balance is due.</p><h3>Can we visit first?</h3><p>Yes. <a href=\"/viewings\">Book a viewing</a> or <a href=\"/enquire\">send us an enquiry</a>.</p><h3>Can we bring our own suppliers?</h3><p>Replace this with your supplier rules.</p><h3>Is the venue accessible?</h3><p>Replace this with step-free access, lifts, parking and accessible toilets.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Replace this with the story of the venue: its building, its history and the people who run it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>For a date or a price, the <a href=\"/enquire\">enquiry form</a> is quickest. For anything else, write to us here.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of hire",
+            "body": "<p>Replace this with your hire terms: holds, deposit, balance, the cancellation scale and, where it applies, the cooling-off notice. Have a lawyer check them.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this with your privacy notice. It should say what we keep when you use our forms or receive a proposal: name, email, phone, event date, number of guests and budget band. Form answers are kept for 365 days. Enquiries that never booked are kept for 12 months. Booked events are kept for 6 years. Card details are only ever handled by Stripe. The public calendar shows only whether a date is free, held or booked.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "dates",
+      "name": "Dates",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "quotes_date_check",
+          "props": {}
+        },
+        {
+          "type": "quotes_calendar_month",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "quote",
+      "name": "Proposal",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "quotes",
+            "headline": "Your proposal",
+            "body": "<p>Open the link in your proposal email to see your proposal, hold your date and pay the deposit.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
