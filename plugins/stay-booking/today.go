@@ -78,7 +78,7 @@ func checkinState(started, done bool) string {
 // channelLabels name the channels a feed is filed under.
 var channelLabels = map[string]string{
 	"booking": "Booking.com", "airbnb": "Airbnb", "expedia": "Expedia",
-	"vrbo": "Vrbo", "google": "Google", "other": "Channel",
+	"vrbo": "Vrbo", "google": "Google", "outlook": "Outlook", "icloud": "iCloud", "other": "Channel",
 }
 
 func channelLabel(code string) string {

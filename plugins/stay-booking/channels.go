@@ -24,6 +24,7 @@ type channelFeed struct {
 	LastOKAt  *string `json:"last_ok_at"`
 	LastError *string `json:"last_error"`
 	LastCount int     `json:"last_count"`
+	FailCount int     `json:"fail_count"`
 }
 
 type channelExport struct {
@@ -46,7 +47,7 @@ const channelsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object(
   'id', rt.id, 'name', rt.name, 'active', rt.active,
   'units', (SELECT count(*) FROM stay_units u WHERE u.room_type_id = rt.id AND u.active),
   'feeds', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', f.id, 'channel', f.channel, 'host', f.url_host,
-      'tail', f.url_tail, 'last_ok_at', f.last_ok_at, 'last_error', f.last_error, 'last_count', f.last_count) ORDER BY f.id), '[]'::jsonb)
+      'tail', f.url_tail, 'last_ok_at', f.last_ok_at, 'last_error', f.last_error, 'last_count', f.last_count, 'fail_count', f.fail_count) ORDER BY f.id), '[]'::jsonb)
     FROM stay_ical_feeds f WHERE f.room_type_id = rt.id),
   'export', jsonb_build_object('created_at', rt.ical_token_created_at, 'path', $1::text || rt.id)
 ) ORDER BY rt.active DESC, rt.name, rt.id), '[]'::jsonb)
@@ -162,10 +163,10 @@ func syncFeedNow(id int64) sdk.HTTPResponse {
 	}
 	var st channelFeed
 	if err := dbJSON(`SELECT jsonb_build_object('id', id, 'channel', channel, 'host', url_host, 'tail', url_tail,
-  'last_ok_at', last_ok_at, 'last_error', last_error, 'last_count', last_count) FROM stay_ical_feeds WHERE id = $1`, &st, id); err != nil {
+  'last_ok_at', last_ok_at, 'last_error', last_error, 'last_count', last_count, 'fail_count', fail_count) FROM stay_ical_feeds WHERE id = $1`, &st, id); err != nil {
 		return unavailable()
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "last_ok_at": st.LastOKAt, "last_error": st.LastError, "last_count": st.LastCount})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "last_ok_at": st.LastOKAt, "last_error": st.LastError, "last_count": st.LastCount, "fail_count": st.FailCount})
 }
 
 // newExportLink replaces the room type's export link. The reply is the only

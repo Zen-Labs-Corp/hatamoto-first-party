@@ -21,14 +21,16 @@ const (
 // emailKinds are the texts the owner edits. pre_arrival rewords the check-in
 // invitation; guide_ready rewords the house guide email of a whole home.
 var emailKinds = []string{"confirmation", "cancellation", "pre_arrival",
-	"guide_ready", "balance_due", "balance_reminder", "balance_paid", "owner_balance_unpaid"}
+	"guide_ready", "balance_due", "balance_reminder", "balance_paid", "owner_balance_unpaid",
+	"owner_feed_broken", "owner_feed_recovered"}
 
 // emailPlaceholders are the only words a text may use; anything else stays as typed.
 var emailPlaceholders = []string{"{guest}", "{room}", "{check_in}", "{check_out}", "{code}", "{link}"}
 
 // mailKindText maps a mail kind of the flow to the text kind that rewords it.
 var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation", mailCheckinInvite: "pre_arrival", mailGuideReady: "guide_ready",
-	mailBalanceDue: "balance_due", mailBalanceReminder: "balance_reminder", mailBalancePaid: "balance_paid", mailOwnerBalanceUnpaid: "owner_balance_unpaid"}
+	mailBalanceDue: "balance_due", mailBalanceReminder: "balance_reminder", mailBalancePaid: "balance_paid", mailOwnerBalanceUnpaid: "owner_balance_unpaid",
+	mailOwnerFeedBroken: "owner_feed_broken", mailOwnerFeedRecovered: "owner_feed_recovered"}
 
 // defaultEmail is the subject and body used until the owner saves a text.
 func defaultEmail(kind string) (subject, body string) {
@@ -50,6 +52,10 @@ func defaultEmail(kind string) (subject, body string) {
 		return "Balance received {code}", "Thank you. We received the balance for your stay in {room} from {check_in}."
 	case "owner_balance_unpaid":
 		return "Balance not paid {code}", "{guest} has not paid the balance for {room} from {check_in} to {check_out}. The guest can still pay from their booking link. Nothing was cancelled."
+	case "owner_feed_broken":
+		return "Calendar feed failing: {room}", "The calendar feed for {room} could not be read 3 times in a row. We keep the last good data. Check the address on the Channels tab."
+	case "owner_feed_recovered":
+		return "Calendar feed working again: {room}", "The calendar feed for {room} is read again."
 	}
 	return "", ""
 }
@@ -141,16 +147,30 @@ func withEmailText(kind string, doc mailDoc, b *bookingView, keep string, fact f
 		return doc
 	}
 	doc.Subject = subject
-	doc.Lead = []string{greeting(b)}
-	for _, p := range strings.Split(strings.ReplaceAll(body, "\r", ""), "\n\n") {
-		if p = plainText(p, true); p != "" {
-			doc.Lead = append(doc.Lead, p)
-		}
-	}
+	doc.Lead = append([]string{greeting(b)}, bodyParagraphs(body)...)
 	if keep != "" {
 		doc.Lead = append(doc.Lead, keep)
 	}
 	return doc
+}
+
+// bodyParagraphs splits an owner's text at blank lines into plain paragraphs.
+func bodyParagraphs(body string) []string {
+	var out []string
+	for _, p := range strings.Split(strings.ReplaceAll(body, "\r", ""), "\n\n") {
+		if p = plainText(p, true); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// placeholdersOf are the words the text of a kind may use: the feed emails know {room} only.
+func placeholdersOf(kind string) []string {
+	if kind == "owner_feed_broken" || kind == "owner_feed_recovered" {
+		return []string{"{room}"}
+	}
+	return emailPlaceholders
 }
 
 type emailOut struct {
@@ -177,7 +197,7 @@ FROM stay_email_templates`, &rows); err != nil {
 	out := make([]emailOut, 0, len(emailKinds))
 	for _, k := range emailKinds {
 		subject, body := defaultEmail(k)
-		e := emailOut{Kind: k, Subject: subject, Body: body, Placeholders: emailPlaceholders}
+		e := emailOut{Kind: k, Subject: subject, Body: body, Placeholders: placeholdersOf(k)}
 		for _, r := range rows {
 			if r.Kind == k {
 				e.Subject, e.Body, e.Custom = r.Subject, r.Body, true

@@ -8,7 +8,7 @@ import (
 )
 
 const channelsAnswer = `[{"id":"courtyard","name":"Courtyard double","active":true,"units":2,
- "feeds":[{"id":3,"channel":"booking","host":"admin.booking.com","tail":".ics","last_ok_at":"2027-01-01T11:50:00Z","last_error":null,"last_count":4}],
+ "feeds":[{"id":3,"channel":"booking","host":"admin.booking.com","tail":".ics","last_ok_at":"2027-01-01T11:50:00Z","last_error":"the channel answered an error","last_count":4,"fail_count":3}],
  "export":{"created_at":null,"path":"/p/stay-booking/ical/courtyard"}}]`
 
 func channelsHost(t *testing.T) *fakeHost {
@@ -34,7 +34,7 @@ func TestChannelsGetHasNoAddress(t *testing.T) {
 		t.Fatalf("room_types = %v", body["room_types"])
 	}
 	feeds := rooms[0].(map[string]any)["feeds"].([]any)
-	if f := feeds[0].(map[string]any); f["host"] != "admin.booking.com" || f["tail"] != ".ics" {
+	if f := feeds[0].(map[string]any); f["host"] != "admin.booking.com" || f["tail"] != ".ics" || f["fail_count"] != float64(3) {
 		t.Errorf("feed = %v", f)
 	}
 	for _, c := range h.dbCalls() {
@@ -176,12 +176,12 @@ func TestChannelsSyncFeedNow(t *testing.T) {
 		case strings.Contains(c.sql, "FROM stay_ical_feeds WHERE id = $1), 'null'"):
 			return `{"id":3,"room_type_id":"courtyard","url":"` + feedTestURL + `"}`, nil
 		case strings.Contains(c.sql, "FROM stay_ical_feeds WHERE id = $1") && strings.Contains(c.sql, "last_ok_at"):
-			return `{"id":3,"channel":"booking","host":"admin.booking.com","tail":".ics","last_ok_at":"2027-01-01T12:00:00Z","last_error":null,"last_count":2}`, nil
+			return `{"id":3,"channel":"booking","host":"admin.booking.com","tail":".ics","last_ok_at":"2027-01-01T12:00:00Z","last_error":null,"last_count":2,"fail_count":0}`, nil
 		}
 		return inner(c)
 	}
 	status, body := adminPost(t, "/admin/channels", nil, asOwner, `{"action":"sync_feed","feed_id":3}`)
-	if status != http.StatusOK || body["last_count"] != float64(2) || body["last_error"] != nil {
+	if status != http.StatusOK || body["last_count"] != float64(2) || body["last_error"] != nil || body["fail_count"] != float64(0) {
 		t.Fatalf("%d %v", status, body)
 	}
 	if h.fetches != 1 || len(h.sqls("INSERT INTO stay_ical_events")) != 2 {

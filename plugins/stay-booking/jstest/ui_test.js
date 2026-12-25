@@ -341,7 +341,8 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
 
   // Channels: the feed address field is empty after Save and only host…tail is shown
   const CH = { ok: true, site_origin: "https://hotel.example.test", room_types: [{ id: "courtyard", name: "Courtyard", active: true, units: 2,
-    feeds: [{ id: 3, channel: "booking", host: "admin.booking.com", tail: "ab12", last_ok_at: null, last_error: "blocked host", last_count: 0 }],
+    feeds: [{ id: 3, channel: "booking", host: "admin.booking.com", tail: "ab12", last_ok_at: null, last_error: "blocked host", last_count: 0, fail_count: 1 },
+      { id: 4, channel: "outlook", host: "outlook.office365.com", tail: "ics", last_ok_at: null, last_error: "blocked host", last_count: 0, fail_count: 3 }],
     export: { created_at: null, path: "/p/stay-booking/ical/courtyard" } }] };
   let saved = false;
   ctx = await load({ respond: (m, p, body) => {
@@ -354,6 +355,8 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   let chan = ctx.els["#panel-channels"];
   assert.ok(textOf(chan).includes("admin.booking.com…ab12"));
   assert.ok(textOf(chan).includes("failed") && textOf(chan).includes("we keep the last good data"));
+  assert.ok(textOf(chan).includes("failing") && textOf(chan).includes("Not synced yet".toLowerCase()), "three failed reads read failing");
+  assert.equal(textOf(chan).split("failing").length, 2, "one failed read is not yet failing");
   // Booking.com already has a feed here: the select starts on the next free channel
   assert.equal(find(chan, (n) => n.tag === "select")[0].value, "airbnb");
   const channelLabels = find(chan, (n) => n.tag === "select")[0].children.map((o) => o.textContent);

@@ -81,7 +81,8 @@ const CHANNELS = { booking: "Booking.com", airbnb: "Airbnb", expedia: "Expedia",
 const EMAIL_KINDS = { confirmation: "Confirmation", cancellation: "Cancellation", pre_arrival: "Pre-arrival",
   guide_ready: "House guide",
   balance_due: "Balance due", balance_reminder: "Balance reminder", balance_paid: "Balance paid",
-  owner_balance_unpaid: "Balance unpaid (to you)" };
+  owner_balance_unpaid: "Balance unpaid (to you)",
+  owner_feed_broken: "Calendar feed failing (to you)", owner_feed_recovered: "Calendar feed working again (to you)" };
 const TABS = ["today", "calendar", "bookings", "rates", "stayinfo", "extras", "channels", "checkin", "emails"];
 const OWNER_TABS = ["rates", "stayinfo", "extras", "channels", "emails"];
 
@@ -899,6 +900,7 @@ async function openExtras() {
 function feedMask(f) { return `${f.host}…${f.tail}`; }
 
 function feedStatus(f) {
+  if (f.fail_count >= 3) return `Last read ${f.last_ok_at ? dayTime(f.last_ok_at) : STRINGS.neverSynced.toLowerCase()}, failing: "${f.last_error}" ${STRINGS.keepLast}`;
   if (f.last_error) return `Last sync failed: "${f.last_error}" ${STRINGS.keepLast}`;
   if (f.last_ok_at) return `Last sync ${dayTime(f.last_ok_at)} OK, ${f.last_count} reservations`;
   return STRINGS.neverSynced;
@@ -1041,7 +1043,7 @@ function emailForm(e) {
   const out = [labelled(STRINGS.emailSubject, subject), p(STRINGS.emailBody), body,
     p(`${STRINGS.emailPlaceholders}: ${e.placeholders.join(" ")}`, "muted"), actions];
   if (e.kind === "pre_arrival") out.push(p(STRINGS.preArrivalNote, "muted"));
-  if (e.kind === "owner_balance_unpaid") out.push(p(STRINGS.ownerMailNote, "muted"));
+  if (e.kind.startsWith("owner_")) out.push(p(STRINGS.ownerMailNote, "muted"));
   return el("div", {}, ...out);
 }
 
