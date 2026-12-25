@@ -15,18 +15,42 @@
 .hm-pricing button{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .hm-pricing small{opacity:.75}
 </style>
-<h2>Choose a plan</h2>
-{{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{if $c.email_needed}}<label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
-{{end}}{{end}}<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend><input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Yearly</label>
+{{if $c.invoice_form}}<style>
+.hm-pricing .hm-inv{margin:1rem 0}
+.hm-pricing .hm-inv summary{cursor:pointer}
+.hm-pricing .hm-inv label{display:block;margin:.5rem 0}
+.hm-pricing .hm-inv input[type=text],.hm-pricing .hm-inv input[type=email],.hm-pricing .hm-inv select{display:block;width:100%;max-width:26rem;padding:.5rem;margin-top:.25rem;font:inherit}
+.hm-pricing .hm-inv label.hm-terms{display:flex;gap:.5rem;align-items:flex-start}
+.hm-pricing .hm-note{margin:1rem 0}
+</style>
+{{end}}<h2>Choose a plan</h2>
+{{if $c.invoice_form.sent}}<p class="hm-note" role="status"><strong>Check your email.</strong> {{if $c.invoice_form.sent_to}}We sent a link to {{$c.invoice_form.sent_to}}. {{end}}Open it to confirm your address and we send your invoice.</p>
+{{end}}{{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{if $c.email_needed}}<label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+{{end}}{{end}}<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend>{{if $c.annual_only}}<input type="hidden" name="interval" value="year">{{else}}<input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Yearly</label>{{end}}
 <fieldset class="hm-fs hm-tiers"><legend class="hm-vh">Plan</legend>
-<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?join=1&from={{$c.from}}">Join free</a></p></div>
-{{range $i, $t := $c.tiers}}{{if $c.payments_ready}}<label class="hm-tier">{{if eq $i 0}}<input type="radio" name="tier" value="{{$t.slug}}" checked>{{else}}<input type="radio" name="tier" value="{{$t.slug}}">{{end}} {{else}}<div class="hm-tier">{{end}}<strong>{{$t.name}}</strong>
-<p><span class="hm-m">{{$t.monthly}}</span><span class="hm-y">{{$t.annual}}</span></p>
-{{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
+{{if $c.show_free}}<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?join=1&from={{$c.from}}">Join free</a></p></div>
+{{end}}{{range $i, $t := $c.tiers}}{{if $c.payments_ready}}<label class="hm-tier">{{if eq $i 0}}<input type="radio" name="tier" value="{{$t.slug}}" checked>{{else}}<input type="radio" name="tier" value="{{$t.slug}}">{{end}} {{else}}<div class="hm-tier">{{end}}<strong>{{$t.name}}</strong>
+{{if $c.annual_only}}<p>{{$t.per_year}}</p>{{else}}<p><span class="hm-m">{{$t.monthly}}</span><span class="hm-y">{{$t.annual}}</span></p>{{end}}
+{{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.invoice}}<p><small>Invoice available</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
 {{end}}</fieldset></fieldset>
 {{if $c.payments_ready}}<input type="hidden" name="from" value="{{$c.from}}">
-<p><button type="submit">Continue to checkout</button></p>
+{{if $c.invoice_form}}{{template "dues-invoice-form" $c}}{{else}}<p><button type="submit">Continue to checkout</button></p>{{end}}
 <p><small>{{if $c.then}}{{$c.then}} {{end}}Prices in your currency at checkout. Cancel any time from your account.</small></p>
 </form>{{else}}<p>Payments are not set up yet.</p>{{end}}
 {{if $c.email_needed}}<p><small>Already a subscriber? <a href="/signin?from={{$c.from}}">Sign in</a></small></p>
 {{end}}</div>{{end}}
+
+{{define "dues-invoice-form"}}<p><button type="submit" name="pay" value="card">Pay by card</button></p>
+{{if .invoice_form.error}}<p class="hm-note" role="alert">{{.invoice_form.error}}</p>
+{{end}}{{if .invoice_form.error}}<details class="hm-inv" open>{{else}}<details class="hm-inv">{{end}}<summary>Send an invoice</summary>
+<label>Name on the invoice<input type="text" name="company" maxlength="200" autocomplete="organization"></label>
+<label>Billing email<input type="email" name="billing_email" maxlength="254" autocomplete="off"></label>
+<label>Address line 1<input type="text" name="line1" maxlength="200" autocomplete="address-line1"></label>
+<label>Address line 2 (optional)<input type="text" name="line2" maxlength="200" autocomplete="address-line2"></label>
+<label>Town or city<input type="text" name="city" maxlength="100" autocomplete="address-level2"></label>
+<label>Postcode<input type="text" name="postcode" maxlength="30" autocomplete="postal-code"></label>
+<label>Country<select name="country" autocomplete="country"><option value="">Choose a country</option>{{range .invoice_form.countries}}<option value="{{.code}}">{{.name}}</option>{{end}}</select></label>
+<label>VAT number (optional)<input type="text" name="tax_number" maxlength="40" autocomplete="off"></label>
+<label class="hm-terms"><input type="checkbox" name="terms" value="1"> <span>I agree that Stripe issues the invoice and that my billing details go to Stripe.</span></label>
+<p><button type="submit" name="pay" value="invoice">Send my invoice</button></p>
+<p><small>Invoice issued by Stripe, payable by card or bank transfer within {{.invoice_form.days}} days.</small></p></details>{{end}}

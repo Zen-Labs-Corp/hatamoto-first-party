@@ -82,6 +82,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if c == nil {
 			return p, nil
 		}
+		invoiceNotice(c, p.Query, p.Cookies[sentCookie])
 		out = placeBlock(p, pricingType, c)
 	case pathAccount:
 		out = placeBlock(p, accountType, accountContent(sess))

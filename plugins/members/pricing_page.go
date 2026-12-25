@@ -42,14 +42,27 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 	}
 	out := []map[string]any{}
 	var first *tier
+	annualOnly, invoiceAny := len(tiers) > 0, false
 	for _, t := range tiers {
 		if first == nil {
 			f := t
 			first = &f
 		}
-		out = append(out, tierCard(t))
+		card := tierCard(t)
+		if card["invoice"] == true {
+			invoiceAny = true
+		}
+		annualOnly = annualOnly && t.Monthly == nil
+		out = append(out, card)
 	}
-	c := map[string]any{"payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out}
+	c := map[string]any{"payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out, "show_free": s.freeSignup(), "annual_only": annualOnly}
+	if invoiceAny && s.stripeReady() {
+		list := make([]map[string]any, 0, len(countries))
+		for _, k := range countries {
+			list = append(list, map[string]any{"code": k.Code, "name": k.Name})
+		}
+		c["invoice_form"] = map[string]any{"countries": list, "days": s.invoiceDays()}
+	}
 	// The first listed tier is the pre-selected one: its after-trial price is the footnote.
 	if first != nil && first.TrialDays > 0 && first.Annual != nil {
 		c["then"] = "Then " + shortAmount(*first.Annual, first.Currency) + " a year."
@@ -72,6 +85,12 @@ func tierCard(t tier) map[string]any {
 		annual = shortAmount(*t.Annual, t.Currency) + " a year (" + shortAmount(*t.Annual/12, t.Currency) + " a month)"
 	}
 	c := map[string]any{"slug": t.Slug, "name": t.Name, "monthly": monthly, "annual": annual}
+	if t.Annual != nil {
+		c["per_year"] = shortAmount(*t.Annual, t.Currency) + " per year"
+	}
+	if _, ok := t.priceFor("year"); ok && t.InvoiceAllowed {
+		c["invoice"] = true
+	}
 	if t.TrialDays > 0 {
 		c["trial"] = strconv.Itoa(t.TrialDays) + " days free"
 		if t.TrialDays == 1 {
@@ -88,4 +107,32 @@ func tierCard(t tier) map[string]any {
 		c["benefits"] = benefits
 	}
 	return c
+}
+
+// invoiceNotices are the lines under the invoice form for the e query value.
+var invoiceNotices = map[string]string{
+	"vat":          "Check the VAT number and try again.",
+	"invoice":      "The invoice could not be sent. Please try again in a moment.",
+	"fields":       "Fill in the invoice details and tick the box to agree.",
+	"invoice_tier": "That plan cannot be paid by invoice. Choose another plan or pay by card.",
+}
+
+// invoiceNotice adds the outcome of an invoice request to the invoice form of
+// the pricing content: an error line for e, or the sent state for
+// sent=invoice with the address the link went to, read back through the nonce
+// cookie. Nothing happens when the page has no invoice form.
+func invoiceNotice(c map[string]any, q map[string]string, sentNonce string) {
+	f, ok := c["invoice_form"].(map[string]any)
+	if !ok {
+		return
+	}
+	if line := invoiceNotices[q["e"]]; line != "" {
+		f["error"] = line
+	}
+	if q["sent"] == "invoice" {
+		f["sent"] = true
+		if a := sentTo(sentNonce); a != "" {
+			f["sent_to"] = a
+		}
+	}
 }
