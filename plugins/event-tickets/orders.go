@@ -9,6 +9,10 @@ type orderIn struct {
 	Name    string
 	Email   string
 	Answers map[string]string
+
+	// Company details of an invoice, empty unless the buyer gave them and the
+	// invoice_details setting is on.
+	Company, CompanyAddress, TaxID string
 }
 
 // Capacity is only ever changed by a statement that also checks it: the

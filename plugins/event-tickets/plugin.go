@@ -63,6 +63,7 @@ type settings struct {
 	PayPalSecret        string
 	PayPalWebhookID     string
 	PayPalSandbox       bool
+	InvoiceDetails      bool  // checkout asks for company, address and tax ID
 	FeeFixed            int64 // minor units, per order or per priced ticket
 	FeeBP               int   // hundredths of a percent
 	FeePerTicket        bool  // fee_per = ticket
@@ -187,6 +188,7 @@ func loadSettingsErr() (settings, error) {
 		PayPalSecret        string `json:"paypal_secret"`
 		PayPalWebhookID     string `json:"paypal_webhook_id"`
 		PayPalSandbox       bool   `json:"paypal_sandbox"`
+		InvoiceDetails      bool   `json:"invoice_details"`
 		FeeFixed            int64  `json:"fee_fixed_cents"`
 		FeeBP               int    `json:"fee_percent_bp"`
 		FeePer              string `json:"fee_per"`
@@ -247,6 +249,7 @@ func loadSettingsErr() (settings, error) {
 		s.PayPalWebhookID = id
 	}
 	s.PayPalSandbox = raw.PayPalSandbox
+	s.InvoiceDetails = raw.InvoiceDetails
 	if raw.FeeFixed >= 0 && raw.FeeFixed <= 100000 {
 		s.FeeFixed = raw.FeeFixed
 	}

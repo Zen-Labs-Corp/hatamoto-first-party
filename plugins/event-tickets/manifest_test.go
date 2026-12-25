@@ -207,7 +207,7 @@ func TestManifest(t *testing.T) {
 	}
 
 	p := m.Settings.Properties
-	if len(p) != 30 {
+	if len(p) != 31 {
 		t.Errorf("%d settings, want 30", len(p))
 	}
 	// a pattern its own default fails would block saving any other setting

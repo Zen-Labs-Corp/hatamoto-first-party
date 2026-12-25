@@ -144,9 +144,9 @@ func holdCart(h holdIn) (holdResult, error) {
  c AS (UPDATE coupons SET used = used + 1 FROM ok
     WHERE ok.go AND coupons.id = $8::bigint AND (SELECT count(*) FROM t) = (SELECT count(*) FROM want) RETURNING coupons.id),
  o AS (INSERT INTO orders (event_id, name, email, answers, status, currency, lines, subtotal_cents, discount_cents,
-        fee_cents, fee_absorbed, total_cents, coupon_id, provider, pay_code, expires_at)
+        fee_cents, fee_absorbed, total_cents, coupon_id, provider, pay_code, expires_at, company, company_address, tax_id)
     SELECT $1, $4, $5, $6::jsonb, 'pending', $7, $2::jsonb, $9, $10, $11, $12, $13, $8::bigint, $14, $15,
-        now() + make_interval(mins => $17::int)
+        now() + make_interval(mins => $17::int), nullif($18::text, ''), nullif($19::text, ''), nullif($20::text, '')
     FROM ok WHERE ok.go AND (SELECT count(*) FROM t) = (SELECT count(*) FROM want) RETURNING id),
  a AS (INSERT INTO attendees (order_id, event_id, type_id, code, status, seat_id, seat_label)
     SELECT o.id, $1, (x->>'type')::bigint, x->>'code', 'pending', nullif((x->>'seat')::bigint, 0), nullif(x->>'label', '')
@@ -162,7 +162,8 @@ SELECT jsonb_build_object(
     'coupon_gone', ($8::bigint IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cp)),
     'hold_gone', ((SELECT count(*) FROM sc) > 0 AND (SELECT count(*) FROM sh) < (SELECT count(*) FROM sc)))`,
 		&res, h.EventID, string(lines), string(codes), h.Buyer.Name, h.Buyer.Email, string(answers), h.Q.Currency,
-		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode, h.minutes())
+		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode, h.minutes(),
+		h.Buyer.Company, h.Buyer.CompanyAddress, h.Buyer.TaxID)
 	if res.Full == nil {
 		res.Full = []int64{}
 	}

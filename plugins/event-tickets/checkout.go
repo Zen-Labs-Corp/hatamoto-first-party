@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -50,6 +51,23 @@ type checkoutBody struct {
 	Website  string            `json:"website"`
 	Hold     string            `json:"hold"` // token of the seats the buyer picked, if any
 	Slot     int64             `json:"slot"` // the time to book on a scheduled entry
+
+	// Company details for an invoice; dropped unless the invoice_details setting is on.
+	Company        string `json:"company"`
+	CompanyAddress string `json:"company_address"`
+	TaxID          string `json:"tax_id"`
+}
+
+// companyOf cleans the company details of a checkout; all are empty when the
+// invoice_details setting is off. ok is false when one is too long.
+func companyOf(s settings, b checkoutBody) (company, address, taxID string, ok bool) {
+	if !s.InvoiceDetails {
+		return "", "", "", true
+	}
+	company, address, taxID = plainText(b.Company, false), plainText(b.CompanyAddress, true), plainText(b.TaxID, false)
+	ok = utf8.RuneCountInString(company) <= maxCompanyRunes && utf8.RuneCountInString(address) <= maxCompanyAddressRunes &&
+		utf8.RuneCountInString(taxID) <= maxTaxIDRunes
+	return company, address, taxID, ok
 }
 
 // quoteBody is the JSON the island posts to show a total.
@@ -58,6 +76,11 @@ type quoteBody struct {
 	Items  []rsvpItem `json:"items"`
 	Coupon string     `json:"coupon"`
 	Slot   int64      `json:"slot"` // the time to price a cart for, on a scheduled entry
+
+	// Company details are accepted so one form posts to both routes; a quote ignores them.
+	Company        string `json:"company"`
+	CompanyAddress string `json:"company_address"`
+	TaxID          string `json:"tax_id"`
 }
 
 // cartLines prices the requested seats from the ticket types read from the
@@ -221,6 +244,10 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	company, address, taxID, ok := companyOf(s, b)
+	if !ok {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
 
 	// Seats of lapsed holds of this event come back before this cart asks for them.
 	if sessions, err := expireHolds(b.Event, holdSweepBatch); err == nil && len(sessions) > 0 {
@@ -285,7 +312,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		provider = "none"
 	}
 	res, err := holdCart(holdIn{
-		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
+		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers, Company: company, CompanyAddress: address, TaxID: taxID},
 		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code, HoldMinutes: s.holdMinutes(),
 	})
 	if err != nil {

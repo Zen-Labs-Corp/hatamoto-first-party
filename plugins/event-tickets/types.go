@@ -18,6 +18,11 @@ const (
 	maxCapacity       = 100000
 	maxPosition       = 1000
 	maxPriceCents     = 99999999
+
+	// Limits of the company details of an order (the columns CHECK the same).
+	maxCompanyRunes        = 120
+	maxCompanyAddressRunes = 300
+	maxTaxIDRunes          = 40
 )
 
 // ticketType is one kind of ticket of an event, free when Price is 0. Left is Capacity - Taken.

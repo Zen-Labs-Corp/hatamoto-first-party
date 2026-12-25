@@ -199,6 +199,12 @@
         "description": "Use the PayPal sandbox instead of the live service. Turn it off to take real payments.",
         "default": false
       },
+      "invoice_details": {
+        "type": "boolean",
+        "title": "Ask for company details",
+        "description": "Checkout shows company, address and tax ID fields for an invoice; Stripe sends the invoice.",
+        "default": false
+      },
       "fee_fixed_cents": {
         "type": "integer",
         "title": "Fixed fee (smallest currency unit)",

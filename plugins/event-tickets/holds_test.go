@@ -123,7 +123,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 		}
 	}
 	// money and ids travel as arguments, the coupon as its id
-	if got := jsonText(calls[0].args[7:]); got != `[4,7000,700,30,false,6330,"stripe","paycode","",5]` {
+	if got := jsonText(calls[0].args[7:17]); got != `[4,7000,700,30,false,6330,"stripe","paycode","",5]` {
 		t.Errorf("amount args %s", got)
 	}
 	if got := jsonText(calls[0].args[:2]); !strings.Contains(got, `"e1"`) || !strings.Contains(got, `\"unit\":5000`) {
@@ -196,8 +196,11 @@ func TestHoldCartConvertsSeatHolds(t *testing.T) {
 			t.Errorf("the hold statement lacks %q", want)
 		}
 	}
-	if len(calls[0].args) != 17 || calls[0].args[15] != "hc" || calls[0].args[16] != 5 {
+	if len(calls[0].args) != 20 || calls[0].args[15] != "hc" || calls[0].args[16] != 5 {
 		t.Errorf("$16 must be the hold code: %v", calls[0].args)
+	}
+	if !strings.Contains(sql, "nullif($18::text, ''), nullif($19::text, ''), nullif($20::text, '')") {
+		t.Error("the order insert lacks the company columns")
 	}
 	if got := jsonText(calls[0].args[2]); !strings.Contains(got, `\"seat\":41,\"label\":\"Stalls A-1\"`) {
 		t.Errorf("codes carry seat and label: %s", got)

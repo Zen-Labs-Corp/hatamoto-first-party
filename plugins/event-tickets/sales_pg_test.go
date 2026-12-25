@@ -111,3 +111,23 @@ func TestSaleWindowIsInTheRemainingOnSaleReaders(t *testing.T) {
 		t.Error("entriesSQL lacks the window")
 	}
 }
+
+// Real Postgres: holdCart stores the company details of the buyer, and an empty one as NULL.
+func TestPGHoldCartStoresCompanyDetails(t *testing.T) {
+	d := needPG(t)
+	f := slotFixture(t, d, 8, adultType)
+	in := f.cart(0, "firm", "stripe", item{"adult", 1})
+	in.Buyer.Company, in.Buyer.CompanyAddress, in.Buyer.TaxID = "Halden Studio AB", "Storgatan 1\n111 22 Halden", "SE556000000001"
+	if res, err := holdCart(in); err != nil || res.OrderID == nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res, err := holdCart(f.cart(0, "plain", "stripe", item{"adult", 1})); err != nil || res.OrderID == nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got := d.sql(t, `SELECT company || '|' || replace(company_address, E'\n', '/') || '|' || tax_id FROM orders WHERE name = 'firm';`); got != "Halden Studio AB|Storgatan 1/111 22 Halden|SE556000000001" {
+		t.Errorf("stored %q", got)
+	}
+	if got := d.sql(t, `SELECT count(*) FROM orders WHERE name = 'plain' AND company IS NULL AND company_address IS NULL AND tax_id IS NULL;`); got != "1" {
+		t.Errorf("an order without details has them NULL: %s", got)
+	}
+}

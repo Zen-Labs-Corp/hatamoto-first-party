@@ -643,7 +643,7 @@ func TestCheckoutConvertsPickedSeats(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	holds := h.with("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 17 || holds[0].args[15] != holdCodeA || holds[0].args[16] != 5 {
+	if len(holds) != 1 || len(holds[0].args) != 20 || holds[0].args[15] != holdCodeA || holds[0].args[16] != 5 {
 		t.Fatalf("hold statements %+v", holds)
 	}
 	var codes []holdCode
@@ -835,5 +835,62 @@ func TestQuoteAndCheckoutRefuseATypeOutsideItsSaleWindow(t *testing.T) {
 		if c.code == 422 && (len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0) {
 			t.Errorf("%s: a refused post held seats or called a provider", name)
 		}
+	}
+}
+
+var companyFields = map[string]any{"company": "Halden Studio AB", "company_address": "Storgatan 1\n111 22 Halden", "tax_id": "SE556000000001"}
+
+// With the switch on the company details are stored with the order ($18..$20).
+func TestCheckoutStoresCompanyDetailsWhenTheSwitchIsOn(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	if code, m := h.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	ar := h.with("INSERT INTO orders")[0].args
+	if len(ar) != 20 || !same(ar[17], "Halden Studio AB") || !same(ar[18], "Storgatan 1\n111 22 Halden") || !same(ar[19], "SE556000000001") {
+		t.Errorf("hold args %v", ar)
+	}
+}
+
+// With the switch off the keys are accepted and nothing is stored.
+func TestCheckoutDropsCompanyDetailsWhenTheSwitchIsOff(t *testing.T) {
+	h := newPayHost(t)
+	if code, m := h.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	ar := h.with("INSERT INTO orders")[0].args
+	if len(ar) != 20 || !same(ar[17], "") || !same(ar[18], "") || !same(ar[19], "") {
+		t.Errorf("hold args %v", ar)
+	}
+	if code, m := h.checkout(t, map[string]any{"company": strings.Repeat("x", 500)}); code != 200 {
+		t.Errorf("an over-long company is not checked when off: %d %v", code, m)
+	}
+}
+
+func TestCheckoutRefusesOverLongCompanyDetails(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	for name, f := range map[string]map[string]any{
+		"company": {"company": strings.Repeat("x", 121)},
+		"address": {"company": "A", "company_address": strings.Repeat("x", 301)},
+		"tax id":  {"company": "A", "tax_id": strings.Repeat("x", 41)},
+	} {
+		if code, _ := h.checkout(t, f); code != 422 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Fatal("a refused post held seats or called a provider")
+	}
+	if code, m := h.checkout(t, map[string]any{"company": strings.Repeat("x", 120), "company_address": strings.Repeat("y", 300), "tax_id": strings.Repeat("z", 40)}); code != 200 {
+		t.Errorf("limits are inclusive: %d %v", code, m)
+	}
+}
+
+func TestQuoteAcceptsCompanyDetails(t *testing.T) {
+	h := newPayHost(t)
+	if code, m := postQuote(t, h, companyFields); code != 200 {
+		t.Errorf("%d %v", code, m)
 	}
 }
