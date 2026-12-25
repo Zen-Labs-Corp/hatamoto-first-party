@@ -51,6 +51,7 @@ type event struct {
 	Mode        string // offline, online or hybrid
 	OnlineURL   string
 	AllDay      bool
+	Zone        *time.Location // the event's time zone, UTC when none is set
 	Start       time.Time
 	End         time.Time
 	HasEnd      bool
@@ -91,6 +92,7 @@ func readEvent(id string, s settings) (event, bool, error) {
 		OnlineURL:   attrString(attrs, "online_url"),
 		AllDay:      attrBool(attrs, "all_day"),
 		JoinPublic:  joinPublic(attrs),
+		Zone:        loc,
 	}
 	e.Venue, e.VenueText = venueOf(attrs)
 	if start, ok := parseTime(attrString(attrs, "start_at"), loc); ok {

@@ -92,8 +92,13 @@ type confirmData struct {
 	OnlineURL string
 	Tickets   []mailTicket
 	Receipt   []receiptRow // what was paid, empty for a free order
-	Notes     []string     // the confirmation_text, one entry per line
-	Signature string
+
+	// The invoice details of the order; Company is empty when none were given.
+	Company      string
+	CompanyLines []string // the address, one entry per line
+	TaxID        string
+	Notes        []string // the confirmation_text, one entry per line
+	Signature    string
 
 	// The meeting point and links of a booked time; empty for a plain event.
 	MeetName, MeetAddress, MeetDirections string
@@ -125,6 +130,8 @@ var confirmTmpl = template.Must(template.New("confirm").Parse(`<p>{{.Greeting}}<
 <p><strong>Receipt</strong></p>
 <table>{{range .Receipt}}<tr><td>{{.Label}}</td><td align="right">{{.Value}}</td></tr>
 {{end}}</table>
+{{end}}{{if .Company}}<hr>
+<p><strong>Invoice to</strong><br>{{.Company}}{{range .CompanyLines}}<br>{{.}}{{end}}{{if .TaxID}}<br>Tax ID: {{.TaxID}}{{end}}</p>
 {{end}}{{if .Notes}}<hr>
 {{range .Notes}}<p>{{.}}</p>
 {{end}}{{end}}{{if .Signature}}<p>{{.Signature}}</p>{{end}}
@@ -161,6 +168,15 @@ func (d confirmData) text() string {
 		b.WriteString("\nReceipt\n")
 		for _, r := range d.Receipt {
 			b.WriteString(r.Label + ": " + r.Value + "\n")
+		}
+	}
+	if d.Company != "" {
+		b.WriteString("\nInvoice to\n" + d.Company + "\n")
+		for _, l := range d.CompanyLines {
+			b.WriteString(l + "\n")
+		}
+		if d.TaxID != "" {
+			b.WriteString("Tax ID: " + d.TaxID + "\n")
 		}
 	}
 	if len(d.Notes) > 0 {
@@ -209,6 +225,11 @@ type orderMail struct {
 	Currency    string     `json:"currency"`
 	FeeAbsorbed bool       `json:"fee_absorbed"`
 	RefundedFor []string   `json:"refunded_for"` // type names of the tickets a refund took back
+
+	// Invoice details the buyer gave; empty when none.
+	Company        string `json:"company"`
+	CompanyAddress string `json:"company_address"`
+	TaxID          string `json:"tax_id"`
 }
 
 // readOrderMail loads an order; nil when it is gone.
@@ -222,6 +243,7 @@ func readOrderMail(orderID int64) (*orderMail, error) {
     'status', o.status, 'lines', o.lines, 'subtotal_cents', o.subtotal_cents, 'discount_cents', o.discount_cents,
     'fee_cents', o.fee_cents, 'total_cents', o.total_cents, 'refunded_cents', o.refunded_cents,
     'currency', coalesce(o.currency, ''), 'fee_absorbed', o.fee_absorbed,
+    'company', coalesce(o.company, ''), 'company_address', coalesce(o.company_address, ''), 'tax_id', coalesce(o.tax_id, ''),
     'refunded_for', (SELECT coalesce(jsonb_agg(`+ticketNameSQL+` ORDER BY a.id), '[]'::jsonb)
                 FROM attendees a JOIN ticket_types t ON t.id = a.type_id
                 WHERE a.order_id = o.id AND a.status = 'refunded'))
@@ -310,6 +332,14 @@ func composeConfirm(orderID int64) (m outMail, ok bool, err error) {
 	}
 	if o.Total > 0 {
 		d.Receipt = receiptRows(o)
+	}
+	if o.Company != "" {
+		d.Company, d.TaxID = plainText(o.Company, false), plainText(o.TaxID, false)
+		for _, l := range strings.Split(plainText(o.CompanyAddress, true), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				d.CompanyLines = append(d.CompanyLines, l)
+			}
+		}
 	}
 	for i, t := range o.Tickets {
 		tok := signCode(key, kindTicket, t.Code)

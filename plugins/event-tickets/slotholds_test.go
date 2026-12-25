@@ -37,6 +37,7 @@ func TestHoldSlotIsOneGuardedStatement(t *testing.T) {
 		"make_interval(days => $18::int)",
 		"INSERT INTO attendees (order_id, event_id, type_id, code, status, slot_id, places)",
 		"make_interval(mins => $19::int)",
+		"(t.on_sale AND " + saleOpenSQL("t") + ") AS on_sale",
 	} {
 		if !strings.Contains(c.sql, want) {
 			t.Errorf("sql lacks %q", want)

@@ -74,7 +74,7 @@ func loadSlotCart(entryID string, slotID int64, email string) (slotCart, *sdk.HT
 		return c, replyPtr(failReply(http.StatusServiceUnavailable, laterError))
 	}
 	for _, t := range all {
-		if t.OnSale && !t.Seated && (len(sale.Types) == 0 || slices.Contains(sale.Types, t.ID)) {
+		if t.sellable(now()) && !t.Seated && (len(sale.Types) == 0 || slices.Contains(sale.Types, t.ID)) {
 			c.Types = append(c.Types, t)
 		}
 	}
@@ -304,7 +304,7 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 		return rsvpOK(map[string]any{"tickets": paths})
 	}
 
-	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, event{ID: c.E.ID, Name: c.E.Name, URL: c.E.URL}, g.Email, q)
+	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, event{ID: c.E.ID, Name: c.E.Name, URL: c.E.URL}, orderIn{Name: g.Name, Email: g.Email}, q)
 	if err != nil {
 		_, _ = releaseHold(orderID, "cancelled")
 		return failReply(http.StatusServiceUnavailable, laterError)

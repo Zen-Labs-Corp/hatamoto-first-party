@@ -9,6 +9,10 @@ type orderIn struct {
 	Name    string
 	Email   string
 	Answers map[string]string
+
+	// Company details of an invoice, empty unless the buyer gave them and the
+	// invoice_details setting is on.
+	Company, CompanyAddress, TaxID string
 }
 
 // Capacity is only ever changed by a statement that also checks it: the
@@ -31,7 +35,7 @@ func reserve(eventID string, typeID int64, o orderIn, codes []string) (orderID i
 	}
 	var id *int64
 	err = dbJSON(`WITH t AS (UPDATE ticket_types SET taken = taken + $3, touched_at = now()
-    WHERE id = $2 AND event_id = $1 AND on_sale AND taken + $3 <= capacity RETURNING id),
+    WHERE id = $2 AND event_id = $1 AND on_sale AND `+saleOpenSQL("")+` AND taken + $3 <= capacity RETURNING id),
  o AS (INSERT INTO orders (event_id, name, email, answers) SELECT $1, $4, $5, $6::jsonb FROM t RETURNING id),
  a AS (INSERT INTO attendees (order_id, event_id, type_id, code)
     SELECT o.id, $1, $2, c FROM o, jsonb_array_elements_text($7::jsonb) AS c RETURNING id)
@@ -51,7 +55,7 @@ func reserveMore(orderID int64, eventID string, typeID int64, codes []string) (o
 	}
 	var n int
 	err = dbJSON(`WITH t AS (UPDATE ticket_types SET taken = taken + $3, touched_at = now()
-    WHERE id = $2 AND event_id = $1 AND on_sale AND taken + $3 <= capacity RETURNING id),
+    WHERE id = $2 AND event_id = $1 AND on_sale AND `+saleOpenSQL("")+` AND taken + $3 <= capacity RETURNING id),
  a AS (INSERT INTO attendees (order_id, event_id, type_id, code)
     SELECT $4, $1, $2, c FROM t, jsonb_array_elements_text($5::jsonb) AS c RETURNING id)
 SELECT to_jsonb(count(*)) FROM a`,

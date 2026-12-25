@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -153,7 +154,7 @@ func readAdminEntry(id string, s settings) (event, bool, error) {
 	if err != nil || !ok {
 		return event{}, ok, err
 	}
-	return event{ID: se.ID, SchemaSlug: se.SchemaSlug, Name: se.Name, URL: se.URL, Status: "published", Scheduled: true}, true, nil
+	return event{ID: se.ID, SchemaSlug: se.SchemaSlug, Name: se.Name, URL: se.URL, Status: "published", Scheduled: true, Zone: zoneOrUTC(se.TimeZone)}, true, nil
 }
 
 // serveEventDetail answers GET /admin/events/{id}: the event, its ticket
@@ -183,7 +184,10 @@ func serveEventDetail(u *sdk.HTTPUser, id string) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
-	ev := map[string]any{"id": e.ID, "name": e.Name, "url": e.URL, "all_day": e.AllDay}
+	ev := map[string]any{"id": e.ID, "name": e.Name, "url": e.URL, "all_day": e.AllDay, "time_zone": "UTC"}
+	if e.Zone != nil {
+		ev["time_zone"] = e.Zone.String()
+	}
 	if !e.Start.IsZero() {
 		ev["starts_at"] = e.Start.UTC().Format("2006-01-02T15:04:05Z")
 	}
@@ -230,6 +234,28 @@ type typeBody struct {
 
 	SeatsEach *int  `json:"seats_each"`
 	WholeSlot *bool `json:"whole_slot"`
+
+	// The sale window: a missing key keeps the stored time, "" clears it, else
+	// a local time in the event's zone (2027-02-01T09:00) or RFC 3339.
+	SaleStartsAt *string `json:"sale_starts_at"`
+	SaleEndsAt   *string `json:"sale_ends_at"`
+}
+
+// parseSaleTime reads one sale window bound of a type body: a missing key keeps
+// the current time, "" clears it, anything else is read in zone. ok is false
+// for text that is not a time.
+func parseSaleTime(in *string, zone *time.Location, current *time.Time) (_ *time.Time, ok bool) {
+	if in == nil {
+		return current, true
+	}
+	if strings.TrimSpace(*in) == "" {
+		return nil, true
+	}
+	v, ok := parseTime(*in, zone)
+	if !ok {
+		return nil, false
+	}
+	return &v, true
 }
 
 // serveSaveType answers POST /admin/events/{id}/types: add a ticket type, or
@@ -283,7 +309,7 @@ func serveSaveType(r sdk.HTTPRequest, eventID string) sdk.HTTPResponse {
 	if !found {
 		return failReply(http.StatusNotFound, "not found")
 	}
-	if b.ID != 0 && (b.SectionID == nil || b.SeatsEach == nil || b.WholeSlot == nil) {
+	if b.ID != 0 && (b.SectionID == nil || b.SeatsEach == nil || b.WholeSlot == nil || b.SaleStartsAt == nil || b.SaleEndsAt == nil) {
 		// unchanged fields keep their value: a bound type stays bound
 		cur, err := listTypes(eventID)
 		if err != nil {
@@ -294,6 +320,7 @@ func serveSaveType(r sdk.HTTPRequest, eventID string) sdk.HTTPResponse {
 				t.SectionID = cur[i].SectionID
 			}
 			t.SeatsEach, t.WholeSlot = cur[i].SeatsEach, cur[i].WholeSlot
+			t.SaleStartsAt, t.SaleEndsAt = cur[i].SaleStartsAt, cur[i].SaleEndsAt
 		}
 	}
 	if b.SeatsEach != nil {
@@ -301,6 +328,20 @@ func serveSaveType(r sdk.HTTPRequest, eventID string) sdk.HTTPResponse {
 	}
 	if b.WholeSlot != nil {
 		t.WholeSlot = *b.WholeSlot
+	}
+	zone := e.Zone
+	if zone == nil {
+		zone = time.UTC
+	}
+	var okStart, okEnd bool
+	if t.SaleStartsAt, okStart = parseSaleTime(b.SaleStartsAt, zone, t.SaleStartsAt); !okStart {
+		return failReply(http.StatusBadRequest, "bad sale date")
+	}
+	if t.SaleEndsAt, okEnd = parseSaleTime(b.SaleEndsAt, zone, t.SaleEndsAt); !okEnd {
+		return failReply(http.StatusBadRequest, "bad sale date")
+	}
+	if t.SaleStartsAt != nil && t.SaleEndsAt != nil && !t.SaleEndsAt.After(*t.SaleStartsAt) {
+		return failReply(http.StatusBadRequest, "sale end must be after its start")
 	}
 	switch {
 	case b.SectionID == nil: // unchanged

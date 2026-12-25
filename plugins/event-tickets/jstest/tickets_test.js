@@ -607,5 +607,66 @@ function fillBuyer(form) {
     assert.equal(buttons(b, "plus")[0].disabled, false);
   }
 
+  // the sale window: text from the server, no stepper outside it, no waitlist
+  {
+    const withSale = (id, name) => {
+      const r = row(id, "e1", name);
+      const sale = new Node("span");
+      sale.className = "sale";
+      r.append(sale);
+      return r;
+    };
+    const types = [
+      { id: 5, name: "Soon", left: 8, sold_out: false, waitlist: false, sale_state: "soon", sale_text: "On sale from 1 February" },
+      { id: 8, name: "Over", left: 0, sold_out: true, waitlist: true, sale_state: "ended", sale_text: "Sale ended" },
+      { id: 6, name: "Open", left: 3, sold_out: false, waitlist: false, sale_state: "on", sale_text: "Ends 31 January" },
+    ];
+    const { b, form } = setup({ rows: [withSale(5, "Soon"), withSale(8, "Over"), withSale(6, "Open")], token: answer(200, { ...TOKEN, types }) });
+    await tick();
+    assert.deepEqual(form.rows.map((r) => r.querySelector(".sale").textContent), ["On sale from 1 February", "Sale ended", "Ends 31 January"]);
+    assert.deepEqual(form.rows.map((r) => r.getAttribute("data-sale-state")), ["soon", "ended", "on"]);
+    assert.equal(buttons(b, "plus").length, 1, "only the type that is on sale has a stepper");
+    assert.equal(buttons(b, "join").length, 0, "no waitlist outside the window");
+  }
+
+  // the invoice form: only when the token says so, keys only when ticked and only on a checkout
+  {
+    const off = setup({ token: answer(200, PAID) });
+    await tick();
+    assert.equal(off.b.all((n) => n.name === "invoice").length, 0);
+    assert.equal(off.b.all((n) => n.name === "company").length, 0);
+
+    const { b, form, calls } = setup({ rows: threeRows(), token: answer(200, { ...PAID, invoice_details: true }), post: answer(200, { ok: true, redirect: "https:" + SL + "checkout.stripe.com/c/pay/cs_test_1" }) });
+    await tick();
+    const by = (name) => b.all((n) => n.name === name)[0];
+    const labels = b.all((n) => n.tag === "label").map((n) => n.textContent);
+    assert.ok(labels.includes("I need an invoice for my company") && labels.includes("VAT / tax ID"));
+    assert.equal(by("invoice").type, "checkbox");
+    assert.equal(by("company").maxLength, 120);
+    assert.equal(by("company_address").tag, "textarea");
+    assert.equal(by("company_address").maxLength, 300);
+    assert.equal(by("tax_id").maxLength, 40);
+    assert.equal(b.querySelector(".invoice-details").hidden, true);
+    buttons(b, "plus")[0].click();
+    await tick();
+    fillBuyer(form);
+    by("company").value = "Example Co";
+    by("tax_id").value = " SE5560 ";
+    await buttons(b, "pay")[0].click();
+    let sent = JSON.parse(posts(calls).filter((c) => c.url === "/p/event-tickets/checkout")[0].opts.body);
+    assert.ok(!("company" in sent) && !("company_address" in sent) && !("tax_id" in sent), "not ticked: no company keys");
+    by("invoice").checked = true;
+    by("invoice").handlers.change();
+    assert.equal(b.querySelector(".invoice-details").hidden, false);
+    by("company_address").value = "1 Example Street\n11122 Exampleville";
+    await buttons(b, "pay")[0].click();
+    sent = JSON.parse(posts(calls).filter((c) => c.url === "/p/event-tickets/checkout")[1].opts.body);
+    assert.equal(sent.company, "Example Co");
+    assert.equal(sent.company_address, "1 Example Street\n11122 Exampleville");
+    assert.equal(sent.tax_id, "SE5560");
+  }
+  assert.equal("company" in s.buildPayload({ event: "e1", qty: { 5: 1 }, invoice: { company: "X" } }), false, "the RSVP payload never carries a company");
+  assert.equal(s.buildPayload({ event: "e1", qty: { 5: 1 }, provider: "stripe", invoice: { company: " X " } }).company, "X");
+
   console.log("tickets island ok");
 })().catch((e) => { console.error(e); process.exit(1); });

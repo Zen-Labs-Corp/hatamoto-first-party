@@ -40,6 +40,21 @@
       "type": "string",
       "maxLength": 2048,
       "x-hm-bind": "text"
+    },
+    "sale_state": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "sale_starts_at": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "sale_ends_at": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
     }
   }
 }

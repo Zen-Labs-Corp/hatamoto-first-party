@@ -148,7 +148,7 @@ async function openEditor(id) {
   if (!data) return;
   say("");
   state.editing = {
-    id, name: data.event.name, scheduled: Boolean(data.scheduled), types: data.types || [], fields: data.fields || [], defaultCapacity: data.default_capacity,
+    id, name: data.event.name, scheduled: Boolean(data.scheduled), timeZone: data.event.time_zone || "UTC", types: data.types || [], fields: data.fields || [], defaultCapacity: data.default_capacity,
     bundles: (data.bundles || []).map(bundleRule),
     splits: (data.splits || []).map(splitRule),
     maps: data.maps || [], mapPick: "",
@@ -185,6 +185,16 @@ function addMapTypes(mapID) {
   return fresh.length;
 }
 
+// zoneLocal is a stored time as the local "YYYY-MM-DDTHH:MM" a datetime-local
+// field takes, in the event's zone (not the browser's); "" for no time.
+function zoneLocal(iso, zone) {
+  const at = iso ? new Date(iso) : null;
+  if (!at || Number.isNaN(at.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone || "UTC", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(at);
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
 function typeRow(t) {
   const name = el("input", { type: "text", value: t.name, maxLength: 80 });
   const cap = el("input", { type: "number", value: String(t.capacity), min: "1", max: "100000" });
@@ -200,11 +210,14 @@ function typeRow(t) {
   const scheduled = Boolean(state.editing.scheduled);
   const each = el("input", { type: "number", value: String(t.seats_each || 1), min: "1", max: "100" });
   const whole = el("input", { type: "checkbox", checked: Boolean(t.whole_slot) });
+  const zone = state.editing.timeZone || "UTC";
+  const starts = el("input", { type: "datetime-local", value: zoneLocal(t.sale_starts_at, zone) });
+  const ends = el("input", { type: "datetime-local", value: zoneLocal(t.sale_ends_at, zone) });
   const save = button("Save", () => run(async () => {
     const cents = price.value.trim() === "" ? 0 : parseMoney(price.value);
     if (cents === null) throw new Error("Enter the price as a number, for example 12.50, or leave it empty for free.");
     // A priced ticket has no waitlist: nobody can pay for a seat that frees up later.
-    const body = { name: name.value, capacity: Number(cap.value), waitlist: wait.checked && cents === 0, on_sale: sale.checked, position: t.position, price_cents: cents };
+    const body = { name: name.value, capacity: Number(cap.value), waitlist: wait.checked && cents === 0, on_sale: sale.checked, position: t.position, price_cents: cents, sale_starts_at: starts.value, sale_ends_at: ends.value };
     if (t.id) body.id = t.id;
     if (scheduled) { body.seats_each = Number(each.value); body.whole_slot = whole.checked; }
     if (!t.id ? seats.value !== "" : seats.value !== was) body.section_id = seats.value === "" ? 0 : Number(seats.value);
@@ -217,6 +230,7 @@ function typeRow(t) {
   const kids = [
     el("label", {}, "Name ", name), el("label", {}, "Tickets ", cap), el("label", {}, `Price (${state.settings.currency || ""}) `, price),
     el("label", {}, wait, " Waitlist (free tickets only)"), el("label", {}, sale, " On sale"),
+    el("label", {}, "Sale starts ", starts), el("label", {}, "Sale ends ", ends), el("span", { className: "muted", textContent: `Times in ${zone}` }),
     ...(state.editing.maps.length || was ? [el("label", {}, "Seats ", seats)] : []),
     ...(scheduled ? [el("label", {}, "Places each ", each), el("label", {}, whole, " Whole time")] : []), save,
   ];
@@ -612,7 +626,7 @@ function orderRow(o) {
   }
   return el("tr", {},
     cell(`#${o.id}`),
-    cell(o.name, el("br"), el("span", { className: "muted", textContent: o.email || "" })),
+    cell(o.name, el("br"), el("span", { className: "muted", textContent: (o.email || "") + (o.company ? ` · ${o.company}` : "") })),
     cell(orderTickets(o)),
     cell(formatMoney(o.total_cents, o.currency)),
     cell(PROVIDERS[o.provider] || "-"),
@@ -1384,6 +1398,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     csvPath, loadAttendees, openAttendees, refreshCheckin, timeSummary, resendAttendee, cancelAttendee, parseMoney, centsText, formatMoney, formatMoneySymbol, orderTickets, orderStatus, refundRequest, bundlesBody, bundlesText, couponRequest, splitsBody, parsePercent,
     periodOptions, defaultPeriod, markRequest, shareText, automationsBody, percentText, segmentText, campaignRequest, segmentRequest,
-    typeRow, addMapTypes, renderEditor, sectionOptions, feesText, submitRefund, openRefund, state, showScanResult, clockTime, scanClick, ckQueue,
+    typeRow, zoneLocal, orderRow, addMapTypes, renderEditor, sectionOptions, feesText, submitRefund, openRefund, state, showScanResult, clockTime, scanClick, ckQueue,
   };
 }

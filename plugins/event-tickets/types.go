@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -17,6 +18,11 @@ const (
 	maxCapacity       = 100000
 	maxPosition       = 1000
 	maxPriceCents     = 99999999
+
+	// Limits of the company details of an order (the columns CHECK the same).
+	maxCompanyRunes        = 120
+	maxCompanyAddressRunes = 300
+	maxTaxIDRunes          = 40
 )
 
 // ticketType is one kind of ticket of an event, free when Price is 0. Left is Capacity - Taken.
@@ -28,8 +34,11 @@ type ticketType struct {
 	Taken    int    `json:"taken"`
 	Waitlist bool   `json:"waitlist"`
 	OnSale   bool   `json:"on_sale"`
-	Position int    `json:"position"`
-	Price    int64  `json:"price_cents"` // minor units of the currency setting
+	// SaleStartsAt and SaleEndsAt bound the sale; nil is open on that side.
+	SaleStartsAt *time.Time `json:"sale_starts_at"`
+	SaleEndsAt   *time.Time `json:"sale_ends_at"`
+	Position     int        `json:"position"`
+	Price        int64      `json:"price_cents"` // minor units of the currency setting
 
 	// SectionID binds the type to a seating map section, whose seats (grid) or
 	// capacity (zone) then set Capacity. Seated is true for a grid section.
@@ -42,6 +51,70 @@ type ticketType struct {
 	// and WholeSlot marks the private-booking type; both apply to slot sales only.
 	SeatsEach int  `json:"seats_each"`
 	WholeSlot bool `json:"whole_slot"`
+}
+
+// saleOpenSQL is a SQL condition: now() is inside the sale window of the ticket
+// type aliased col ("t", or "" for the bare table). A null end is open.
+func saleOpenSQL(col string) string {
+	p := ""
+	if col != "" {
+		p = col + "."
+	}
+	return "(" + p + "sale_starts_at IS NULL OR " + p + "sale_starts_at <= now()) AND (" + p + "sale_ends_at IS NULL OR now() < " + p + "sale_ends_at)"
+}
+
+// saleState is "soon", "on" or "ended" for the sale window at the given time
+// (it ignores OnSale).
+func (t ticketType) saleState(at time.Time) string {
+	switch {
+	case t.SaleStartsAt != nil && at.Before(*t.SaleStartsAt):
+		return "soon"
+	case t.SaleEndsAt != nil && !at.Before(*t.SaleEndsAt):
+		return "ended"
+	}
+	return "on"
+}
+
+// sellable is OnSale and inside the sale window at the given time.
+func (t ticketType) sellable(at time.Time) bool {
+	return t.OnSale && t.saleState(at) == "on"
+}
+
+// saleText is what the form prints for the sale window in loc: "On sale from
+// 1 February", "Ends 31 January", "Sale ended", or "" for a type with no end
+// that is on sale. The year is added when it is not the year of at, the time
+// unless it is local midnight, and an end at local midnight names the day before.
+func (t ticketType) saleText(at time.Time, loc *time.Location) string {
+	switch t.saleState(at) {
+	case "soon":
+		return "On sale from " + saleWhen(*t.SaleStartsAt, at, loc, false)
+	case "ended":
+		return "Sale ended"
+	}
+	if t.SaleEndsAt != nil {
+		return "Ends " + saleWhen(*t.SaleEndsAt, at, loc, true)
+	}
+	return ""
+}
+
+// saleWhen formats one window bound; an end at local midnight is the day before.
+func saleWhen(bound, at time.Time, loc *time.Location, isEnd bool) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	b := bound.In(loc)
+	midnight := b.Hour() == 0 && b.Minute() == 0
+	if isEnd && midnight {
+		b = b.AddDate(0, 0, -1)
+	}
+	layout := "2 January"
+	if b.Year() != at.In(loc).Year() {
+		layout += " 2006"
+	}
+	if !midnight {
+		layout += ", 15:04"
+	}
+	return b.Format(layout)
 }
 
 // field is a question asked once per order.
@@ -75,7 +148,7 @@ var onSeatsFreed = promoteAll
 func listTypes(eventID string) ([]ticketType, error) {
 	out := []ticketType{}
 	err := dbJSON(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.position, t.id), '[]'::jsonb) FROM (
-SELECT id, event_id, name, capacity, taken, waitlist, on_sale, position, price_cents, section_id,
+SELECT id, event_id, name, capacity, taken, waitlist, on_sale, sale_starts_at, sale_ends_at, position, price_cents, section_id,
  coalesce(section_id IN (SELECT ms.id FROM map_sections ms WHERE ms.kind = 'grid'), false) AS seated, seats_each, whole_slot FROM ticket_types WHERE event_id = $1) t`, &out, eventID)
 	return out, err
 }
@@ -118,10 +191,10 @@ func saveType(t ticketType) error {
 		return unbindType(t)
 	}
 	if t.ID == 0 {
-		n, err := dbExecN(`INSERT INTO ticket_types (event_id, name, capacity, waitlist, on_sale, position, price_cents, seats_each, whole_slot)
-SELECT $1, $2, $3, $4, $5, $6, $8, $9, $10
+		n, err := dbExecN(`INSERT INTO ticket_types (event_id, name, capacity, waitlist, on_sale, position, price_cents, seats_each, whole_slot, sale_starts_at, sale_ends_at)
+SELECT $1, $2, $3, $4, $5, $6, $8, $9, $10, $11::timestamptz, $12::timestamptz
 WHERE (SELECT count(*) FROM ticket_types WHERE event_id = $1) < $7`,
-			t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, maxTypesPerEvent, t.Price, t.SeatsEach, t.WholeSlot)
+			t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, maxTypesPerEvent, t.Price, t.SeatsEach, t.WholeSlot, t.SaleStartsAt, t.SaleEndsAt)
 		if err != nil {
 			return err
 		}
@@ -130,9 +203,9 @@ WHERE (SELECT count(*) FROM ticket_types WHERE event_id = $1) < $7`,
 		}
 		return nil
 	}
-	n, err := dbExecN(`UPDATE ticket_types SET name = $3, capacity = $4, waitlist = $5, on_sale = $6, position = $7, price_cents = $8, seats_each = $9, whole_slot = $10, touched_at = now()
+	n, err := dbExecN(`UPDATE ticket_types SET name = $3, capacity = $4, waitlist = $5, on_sale = $6, position = $7, price_cents = $8, seats_each = $9, whole_slot = $10, sale_starts_at = $11, sale_ends_at = $12, touched_at = now()
 WHERE id = $1 AND event_id = $2 AND taken <= $4 AND section_id IS NULL`,
-		t.ID, t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, t.Price, t.SeatsEach, t.WholeSlot)
+		t.ID, t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, t.Price, t.SeatsEach, t.WholeSlot, t.SaleStartsAt, t.SaleEndsAt)
 	if err != nil {
 		return err
 	}
@@ -205,11 +278,11 @@ func saveBound(t ticketType) error {
         WHERE o.event_id = $1 AND os.map_id <> (SELECT map_id FROM sec)) AS one_map,
     NOT EXISTS (SELECT 1 FROM ticket_types o WHERE o.event_id = $1 AND o.section_id = $6) AS free,
     (SELECT count(*) FROM ticket_types WHERE event_id = $1) < $7 AS room),
- i AS (INSERT INTO ticket_types (event_id, name, capacity, waitlist, on_sale, position, price_cents, section_id)
-    SELECT $1, $2, sec.cap, false, $3, $4, $5, sec.id FROM sec, flags
+ i AS (INSERT INTO ticket_types (event_id, name, capacity, waitlist, on_sale, position, price_cents, section_id, sale_starts_at, sale_ends_at)
+    SELECT $1, $2, sec.cap, false, $3, $4, $5, sec.id, $8::timestamptz, $9::timestamptz FROM sec, flags
     WHERE flags.section AND flags.priced AND flags.one_map AND flags.free AND flags.room RETURNING id)
 SELECT to_jsonb(flags) || jsonb_build_object('n', (SELECT count(*) FROM i)) FROM flags`,
-			&res, t.EventID, t.Name, t.OnSale, t.Position, t.Price, *t.SectionID, maxTypesPerEvent)
+			&res, t.EventID, t.Name, t.OnSale, t.Position, t.Price, *t.SectionID, maxTypesPerEvent, t.SaleStartsAt, t.SaleEndsAt)
 		if err != nil {
 			return err
 		}
@@ -228,11 +301,11 @@ SELECT to_jsonb(flags) || jsonb_build_object('n', (SELECT count(*) FROM i)) FROM
     coalesce((SELECT c.section_id = $7 OR c.taken = 0 FROM cur c), false) AS movable,
     coalesce((SELECT c.taken <= s.cap FROM cur c, sec s), false) AS roomy),
  u AS (UPDATE ticket_types t SET name = $3, capacity = sec.cap, waitlist = false, on_sale = $4, position = $5, price_cents = $6,
-        section_id = sec.id, touched_at = now()
+        section_id = sec.id, sale_starts_at = $8, sale_ends_at = $9, touched_at = now()
     FROM sec, cur, flags WHERE t.id = cur.id AND flags.section AND flags.priced AND flags.one_map AND flags.free
         AND flags.movable AND flags.roomy RETURNING t.id)
 SELECT to_jsonb(flags) || jsonb_build_object('n', (SELECT count(*) FROM u)) FROM flags`,
-		&res, t.ID, t.EventID, t.Name, t.OnSale, t.Position, t.Price, *t.SectionID)
+		&res, t.ID, t.EventID, t.Name, t.OnSale, t.Position, t.Price, *t.SectionID, t.SaleStartsAt, t.SaleEndsAt)
 	if err != nil {
 		return err
 	}
@@ -253,11 +326,11 @@ func unbindType(t ticketType) error {
 	}
 	err := dbJSON(`WITH cur AS (SELECT c.id, c.section_id, c.taken FROM ticket_types c WHERE c.id = $1 AND c.event_id = $2 FOR UPDATE),
  u AS (UPDATE ticket_types t SET name = $3, capacity = $4, waitlist = $5, on_sale = $6, position = $7, price_cents = $8,
-        section_id = NULL, touched_at = now()
+        section_id = NULL, sale_starts_at = $9, sale_ends_at = $10, touched_at = now()
     FROM cur WHERE t.id = cur.id AND t.taken <= $4 AND (cur.section_id IS NULL OR cur.taken = 0) RETURNING t.id)
 SELECT jsonb_build_object('n', (SELECT count(*) FROM u), 'found', EXISTS (SELECT 1 FROM cur),
     'sold', EXISTS (SELECT 1 FROM cur WHERE section_id IS NOT NULL AND taken > 0))`,
-		&res, t.ID, t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, t.Price)
+		&res, t.ID, t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, t.Price, t.SaleStartsAt, t.SaleEndsAt)
 	if err != nil {
 		return err
 	}

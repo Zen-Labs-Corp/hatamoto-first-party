@@ -86,6 +86,12 @@ function buildPayload(v) {
     out.provider = String(v.provider);
     out.coupon = String(v.coupon || "");
     if (v.hold) out.hold = String(v.hold);
+    // Company details go to the checkout only, and only when asked for.
+    if (v.invoice) {
+      out.company = String(v.invoice.company || "").trim();
+      out.company_address = String(v.invoice.address || "").trim();
+      out.tax_id = String(v.invoice.taxId || "").trim();
+    }
   }
   return out;
 }
@@ -134,6 +140,7 @@ function mount(box, env) {
   let seated = new Set();
   const inputs = {};
   let fields = [];
+  let invoiceInputs = null; // the invoice checkbox and its inputs, when asked for
 
   const panel = make(doc, "div", "panel");
   const note = box.querySelector(".note");
@@ -145,6 +152,7 @@ function mount(box, env) {
   const nameInput = make(doc, "input");
   const emailInput = make(doc, "input");
   const extra = make(doc, "div", "extra");
+  const invoice = make(doc, "div", "invoice");
   const fieldWrap = (id, text, input) => {
     const wrap = make(doc, "div", "field");
     const label = make(doc, "label", "", text);
@@ -182,6 +190,7 @@ function mount(box, env) {
     fieldWrap("hm-tickets-name", "Your name", nameInput),
     fieldWrap("hm-tickets-email", "Your email", emailInput),
     extra,
+    invoice,
     payHolder,
     trapWrap,
     send,
@@ -314,10 +323,18 @@ function mount(box, env) {
       prices[id] = Number(t.price_cents) || 0;
       const left = row.querySelector(".left");
       if (left) left.textContent = t.sold_out ? SOLD_OUT : t.left + " left";
+      // The sale window is the server's text and state; outside it there is
+      // nothing to add to the order and no waitlist.
+      const state = t.sale_state || "on";
+      const sale = row.querySelector(".sale");
+      if (sale) sale.textContent = t.sale_text || "";
+      row.setAttribute("data-sale-state", state);
       row.setAttribute("data-sold-out", t.sold_out ? "1" : "");
       const old = row.querySelector(".row");
       const ctl = make(doc, "span", "row");
-      if (!t.sold_out) {
+      if (state !== "on") {
+        // no control: the text says when it opens or that it closed
+      } else if (!t.sold_out) {
         const minus = make(doc, "button", "minus", "-");
         const plus = make(doc, "button", "plus", "+");
         minus.type = "button";
@@ -340,6 +357,48 @@ function mount(box, env) {
       else row.append(ctl);
     }
     lockSteppers();
+  }
+
+  // applyInvoice shows the invoice checkbox when the owner asks for company
+  // details; ticking it shows company, address and tax ID. Nothing is built
+  // when the switch is off.
+  function applyInvoice(on) {
+    if (!on) {
+      invoiceInputs = null;
+      invoice.replaceChildren();
+      return;
+    }
+    if (invoiceInputs) return;
+    const tick = make(doc, "input");
+    tick.type = "checkbox";
+    tick.name = "invoice";
+    const company = make(doc, "input");
+    company.name = "company";
+    company.maxLength = 120;
+    company.setAttribute("autocomplete", "organization");
+    const address = make(doc, "textarea");
+    address.name = "company_address";
+    address.maxLength = 300;
+    address.setAttribute("autocomplete", "street-address");
+    const taxId = make(doc, "input");
+    taxId.name = "tax_id";
+    taxId.maxLength = 40;
+    const details = make(doc, "div", "invoice-details");
+    details.hidden = true;
+    details.append(
+      fieldWrap("hm-tickets-company", "Company", company),
+      fieldWrap("hm-tickets-company-address", "Address", address),
+      fieldWrap("hm-tickets-tax-id", "VAT / tax ID", taxId),
+    );
+    tick.addEventListener("change", () => { details.hidden = !tick.checked; });
+    invoiceInputs = { tick, company, address, taxId };
+    invoice.replaceChildren(fieldWrap("hm-tickets-invoice", "I need an invoice for my company", tick), details);
+  }
+
+  // invoiceValues is what the buyer typed for the invoice, or null unless ticked.
+  function invoiceValues() {
+    if (!invoiceInputs || !invoiceInputs.tick.checked) return null;
+    return { company: invoiceInputs.company.value, address: invoiceInputs.address.value, taxId: invoiceInputs.taxId.value };
   }
 
   function applyFields(list) {
@@ -384,6 +443,7 @@ function mount(box, env) {
       if (payButtons) buildPayButtons();
       if (Array.isArray(body.types)) applyTypes(body.types);
       if (Array.isArray(body.fields) && !fields.length) applyFields(body.fields);
+      applyInvoice(body.invoice_details === true);
       return true;
     } catch (e) {
       return false;
@@ -475,6 +535,7 @@ function mount(box, env) {
           coupon: couponInput.value,
           hold,
           provider,
+          invoice: invoiceValues(),
         })),
       });
       let body = null;

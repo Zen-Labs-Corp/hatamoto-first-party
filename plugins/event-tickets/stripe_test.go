@@ -350,3 +350,150 @@ func TestCheckoutURLOK(t *testing.T) {
 		}
 	}
 }
+
+// With the invoice switch on and a company, a customer is created first and the
+// session names it (no customer_email), asks for an invoice and carries the tax ID.
+func TestStripeCreateSessionWithCompanyDetails(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"200", `{"id":"cus_test_1"}`}
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	_, _, err := stripeCreateSession(stripeSettings(), payIn{
+		OrderID: 42, PayCode: "paycode", Email: "ana@example.com", Title: "Tickets", Currency: "USD", Total: 1250,
+		Company: "Example Co", Address: "1 Example Street\n\n11122 Exampleville", TaxID: "SE556000000001", Invoice: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 2 {
+		t.Fatalf("%d fetches, want customer then session", len(h.calls))
+	}
+	cust, sess := h.calls[0], h.calls[1]
+	if cust.url != "https://api.stripe.com/v1/customers" || cust.headers["Idempotency-Key"] != "et-paycode-customer" {
+		t.Errorf("customer call %s %v", cust.url, cust.headers)
+	}
+	cf, _ := url.ParseQuery(cust.body)
+	if cf.Get("name") != "Example Co" || cf.Get("email") != "ana@example.com" || cf.Get("address[line1]") != "1 Example Street, 11122 Exampleville" || len(cf) != 3 {
+		t.Errorf("customer form %v", cf)
+	}
+	form, _ := url.ParseQuery(sess.body)
+	for k, v := range map[string]string{
+		"customer": "cus_test_1", "invoice_creation[enabled]": "true",
+		"invoice_creation[invoice_data][custom_fields][0][name]":  "Tax ID",
+		"invoice_creation[invoice_data][custom_fields][0][value]": "SE556000000001",
+	} {
+		if form.Get(k) != v {
+			t.Errorf("%s = %q, want %q", k, form.Get(k), v)
+		}
+	}
+	if _, has := form["customer_email"]; has {
+		t.Error("customer_email next to customer")
+	}
+}
+
+func TestStripeCreateSessionInvoiceWithCompanyWithoutTaxID(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Company: "X", Invoice: true}); err != nil {
+		t.Fatal(err)
+	}
+	form, _ := url.ParseQuery(h.calls[len(h.calls)-1].body)
+	if form.Get("invoice_creation[enabled]") != "true" {
+		t.Errorf("%v", form)
+	}
+	for k := range form {
+		if strings.Contains(k, "custom_fields") {
+			t.Errorf("a tax ID field without a tax ID: %s", k)
+		}
+	}
+}
+
+// An order without a company gets no Stripe invoice even with the switch on.
+func TestStripeCreateSessionNoInvoiceWithoutCompany(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, TaxID: "Z", Invoice: true}); err != nil {
+		t.Fatal(err)
+	}
+	form, _ := url.ParseQuery(h.only(t).body)
+	if form.Get("customer_email") != "ana@example.com" {
+		t.Errorf("%v", form)
+	}
+	for k := range form {
+		if strings.Contains(k, "invoice_creation") {
+			t.Errorf("invoice field without a company: %s", k)
+		}
+	}
+}
+
+// Company details are not sent when the switch is off, the form stays as in 0.7.4.
+func TestStripeCreateSessionIgnoresCompanyWhenInvoiceIsOff(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100,
+		Company: "X", Address: "Y", TaxID: "Z"}); err != nil {
+		t.Fatal(err)
+	}
+	form, _ := url.ParseQuery(h.only(t).body)
+	if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" {
+		t.Errorf("%v", form)
+	}
+	for k := range form {
+		if strings.Contains(k, "invoice_creation") {
+			t.Errorf("invoice field with the switch off: %s", k)
+		}
+	}
+}
+
+// A refused customer (a key without Customers write access) still gives a session
+// the buyer can pay, addressed by email.
+func TestStripeCreateSessionCustomerErrorsFallBackToEmail(t *testing.T) {
+	for _, ans := range [][2]string{{"400", `{"error":{}}`}, {"403", `{"error":{}}`}, {"200", `{"id":"bad id!"}`}} {
+		h := newProvHost(t)
+		h.answers["POST https://api.stripe.com/v1/customers"] = ans
+		h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+		id, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Company: "X", Invoice: true})
+		if err != nil || id != "cs_test_1" {
+			t.Fatalf("%v: %q, %v", ans, id, err)
+		}
+		if len(h.calls) != 2 {
+			t.Fatalf("%d fetches, want customer then session", len(h.calls))
+		}
+		form, _ := url.ParseQuery(h.calls[1].body)
+		if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" {
+			t.Errorf("%v", form)
+		}
+	}
+}
+
+// The customer and session calls share one budget, so a slow customer call cannot
+// push the pair past the time the hold may wait.
+func TestStripeCreateSessionSharesOneBudget(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"200", `{"id":"cus_test_1"}`}
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	start := now()
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		err := inner(fn, args, out)
+		if a, _ := args.(map[string]any); a["url"] == "https://api.stripe.com/v1/customers" {
+			now = func() time.Time { return start.Add(checkoutBudget - 100*time.Millisecond) } // the customer call was slow
+		}
+		return err
+	}
+	_, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Company: "X", Invoice: true})
+	if !errors.Is(err, errNoTime) {
+		t.Fatalf("got %v, want errNoTime", err)
+	}
+	if len(h.calls) != 1 {
+		t.Errorf("%d fetches, want only the customer call", len(h.calls))
+	}
+}
+
+func TestAddressLineIsCappedAtTwoHundred(t *testing.T) {
+	if got := addressLine(strings.Repeat("x", 300)); len([]rune(got)) != 200 {
+		t.Errorf("%d runes", len([]rune(got)))
+	}
+	if got := addressLine(" a \n\n b "); got != "a, b" {
+		t.Errorf("%q", got)
+	}
+}

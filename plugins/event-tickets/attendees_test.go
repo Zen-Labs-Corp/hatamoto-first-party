@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -206,10 +207,10 @@ func TestCSVColumnsAndFormulas(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	lines := strings.Split(strings.TrimSpace(rows), "\n")
-	if lines[0] != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,Diet,'=SUM(A1),'@x" {
+	if lines[0] != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,company,company_address,tax_id,Diet,'=SUM(A1),'@x" {
 		t.Errorf("header = %s", lines[0])
 	}
-	if lines[1] != "1,2,'-VIP,'=SUM(A1),a@example.com,active,0001-01-01T00:00:00Z,abc,'=Stalls A-12,,'+cmd,yes," {
+	if lines[1] != "1,2,'-VIP,'=SUM(A1),a@example.com,active,0001-01-01T00:00:00Z,abc,'=Stalls A-12,,,,,'+cmd,yes," {
 		t.Errorf("row = %s", lines[1])
 	}
 
@@ -219,7 +220,7 @@ func TestCSVColumnsAndFormulas(t *testing.T) {
 	if resp.Status != 200 || resp.Headers["Content-Type"] != "text/csv; charset=utf-8" || resp.Headers["Content-Disposition"] != `attachment; filename="attendees.csv"` {
 		t.Fatalf("%d %+v", resp.Status, resp.Headers)
 	}
-	if got := strings.Split(resp.Body, "\n")[0]; got != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,Diet,'=SUM(A1)" {
+	if got := strings.Split(resp.Body, "\n")[0]; got != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,company,company_address,tax_id,Diet,'=SUM(A1)" {
 		t.Errorf("header = %s", got)
 	}
 }
@@ -245,7 +246,7 @@ func TestCSVHeaderOnlyWithoutAttendees(t *testing.T) {
 	h := newAttendeesHost(t)
 	h.fields = `[{"key":"diet","label":"Diet","kind":"text","options":[],"required":false}]`
 	resp := csvRequest(t, editor, "e1")
-	if resp.Status != 200 || strings.TrimSpace(resp.Body) != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,Diet" {
+	if resp.Status != 200 || strings.TrimSpace(resp.Body) != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,company,company_address,tax_id,Diet" {
 		t.Errorf("%d %q", resp.Status, resp.Body)
 	}
 }
@@ -344,7 +345,7 @@ func TestCSVSeatColumn(t *testing.T) {
 	h.rows = 2
 	resp := csvRequest(t, editor, "e1")
 	lines := strings.Split(strings.TrimSpace(resp.Body), "\n")
-	if resp.Status != 200 || len(lines) != 3 || !strings.HasSuffix(lines[0], ",ticket_code,seat,time") || !strings.HasSuffix(lines[2], ",c2,Stalls A-2,") {
+	if resp.Status != 200 || len(lines) != 3 || !strings.HasSuffix(lines[0], ",ticket_code,seat,time,company,company_address,tax_id") || !strings.HasSuffix(lines[2], ",c2,Stalls A-2,,,,") {
 		t.Fatalf("%d %q", resp.Status, resp.Body)
 	}
 	var sql string
@@ -352,6 +353,9 @@ func TestCSVSeatColumn(t *testing.T) {
 		if strings.Contains(c.sql, "a.id > $2") {
 			sql = c.sql
 		}
+	}
+	if !strings.Contains(sql, "coalesce(o.company, '') AS company") || !strings.Contains(sql, "coalesce(o.company_address, '') AS company_address") || !strings.Contains(sql, "coalesce(o.tax_id, '') AS tax_id") {
+		t.Errorf("export SQL lacks the company columns: %s", sql)
 	}
 	if !strings.Contains(sql, "coalesce(a.seat_label, '') AS seat") || !strings.Contains(sql, "t.name AS ticket_type") {
 		t.Errorf("export SQL: %s", sql)
@@ -432,7 +436,7 @@ func TestCSVTimeColumn(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(rows), "\n")
-	if !strings.HasSuffix(lines[0], ",ticket_code,seat,time") || !strings.HasSuffix(lines[1], ",,2027-04-10 18:00") || !strings.HasSuffix(lines[2], ",,2027-04-10 17:00") || !strings.HasSuffix(lines[3], ",,") {
+	if !strings.HasSuffix(lines[0], ",ticket_code,seat,time,company,company_address,tax_id") || !strings.HasSuffix(lines[1], ",,2027-04-10 18:00,,,") || !strings.HasSuffix(lines[2], ",,2027-04-10 17:00,,,") || !strings.HasSuffix(lines[3], ",,,,,") {
 		t.Errorf("rows %q", lines)
 	}
 
@@ -450,3 +454,27 @@ func TestCSVTimeColumn(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// The company columns come after time and before the custom fields; each cell is neutralised.
+func TestCSVCompanyColumns(t *testing.T) {
+	rows, _, err := attendeesCSV([]field{{Key: "diet", Label: "Diet"}}, []csvRow{
+		{AttendeeID: 1, Company: "Example Co", CompanyAddress: "1 Example Street\n11122 Exampleville", TaxID: "SE556000000001", Answers: map[string]string{"diet": "none"}},
+		{AttendeeID: 2, Company: "=cmd()", CompanyAddress: "+1", TaxID: "@x"},
+	}, maxCSVBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, err := csv.NewReader(strings.NewReader(rows)).ReadAll()
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("%v %q", err, rows)
+	}
+	if got := strings.Join(recs[0][9:], ","); got != "time,company,company_address,tax_id,Diet" {
+		t.Errorf("header tail %s", got)
+	}
+	if got := recs[1][10:]; got[0] != "Example Co" || got[1] != "1 Example Street\n11122 Exampleville" || got[2] != "SE556000000001" || got[3] != "none" {
+		t.Errorf("row 1 %q", got)
+	}
+	if got := recs[2][10:13]; got[0] != "'=cmd()" || got[1] != "'+1" || got[2] != "'@x" {
+		t.Errorf("row 2 %q", got)
+	}
+}

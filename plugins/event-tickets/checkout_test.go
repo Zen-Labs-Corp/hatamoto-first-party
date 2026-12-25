@@ -59,6 +59,7 @@ func newPayHost(t *testing.T) *payHost {
 		clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC),
 	}
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"200", `{"id":"cus_test_1"}`}
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions/cs_test_1/expire"] = [2]string{"200", `{}`}
 	h.answers["POST "+sandboxAPI+"/v1/oauth2/token"] = [2]string{"200", `{"access_token":"` + testPayPalToken + `","expires_in":32400}`}
 	h.answers["POST "+sandboxAPI+"/v2/checkout/orders"] = [2]string{"201", `{"id":"ORD1","links":[{"rel":"payer-action","href":"https://www.sandbox.paypal.com/checkoutnow?token=ORD1"}]}`}
@@ -643,7 +644,7 @@ func TestCheckoutConvertsPickedSeats(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	holds := h.with("INSERT INTO orders")
-	if len(holds) != 1 || len(holds[0].args) != 17 || holds[0].args[15] != holdCodeA || holds[0].args[16] != 5 {
+	if len(holds) != 1 || len(holds[0].args) != 20 || holds[0].args[15] != holdCodeA || holds[0].args[16] != 5 {
 		t.Fatalf("hold statements %+v", holds)
 	}
 	var codes []holdCode
@@ -803,5 +804,145 @@ func TestScheduledEntryNeedsATimeOnQuoteAndCheckout(t *testing.T) {
 	}
 	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
 		t.Error("a plain cart for a scheduled entry wrote or paid")
+	}
+}
+
+// A type outside its sale window (Go clock, the host's fixed time) is refused
+// like one that is off sale; inside the window, or with none, it sells.
+func TestQuoteAndCheckoutRefuseATypeOutsideItsSaleWindow(t *testing.T) {
+	window := func(starts, ends string) string {
+		return strings.Replace(payTypes, `"on_sale":true,"position":0,"price_cents":1000`,
+			`"on_sale":true,"sale_starts_at":`+starts+`,"sale_ends_at":`+ends+`,"position":0,"price_cents":1000`, 1)
+	}
+	for name, c := range map[string]struct {
+		starts, ends string
+		code         int
+	}{
+		"ended":            {`null`, `"2027-01-01T11:59:00Z"`, 422},
+		"ends right now":   {`null`, `"2027-01-01T12:00:00Z"`, 422},
+		"not yet":          {`"2027-01-01T12:01:00Z"`, `null`, 422},
+		"starts right now": {`"2027-01-01T12:00:00Z"`, `null`, 200},
+		"inside":           {`"2027-01-01T11:00:00Z"`, `"2027-01-01T13:00:00Z"`, 200},
+		"no window":        {`null`, `null`, 200},
+	} {
+		h := newPayHost(t)
+		h.types = window(c.starts, c.ends)
+		if code, m := postQuote(t, h, nil); code != c.code {
+			t.Errorf("%s: quote %d %v", name, code, m)
+		}
+		if code, m := h.checkout(t, nil); (code == 200) != (c.code == 200) || (c.code == 422 && code != 422) {
+			t.Errorf("%s: checkout %d %v", name, code, m)
+		}
+		if c.code == 422 && (len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0) {
+			t.Errorf("%s: a refused post held seats or called a provider", name)
+		}
+	}
+}
+
+var companyFields = map[string]any{"company": "Example Co", "company_address": "1 Example Street\n11122 Exampleville", "tax_id": "SE556000000001"}
+
+// With the switch on the company details are stored with the order ($18..$20).
+func TestCheckoutStoresCompanyDetailsWhenTheSwitchIsOn(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	if code, m := h.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	ar := h.with("INSERT INTO orders")[0].args
+	if len(ar) != 20 || !same(ar[17], "Example Co") || !same(ar[18], "1 Example Street\n11122 Exampleville") || !same(ar[19], "SE556000000001") {
+		t.Errorf("hold args %v", ar)
+	}
+}
+
+// With the switch off the keys are accepted and nothing is stored.
+func TestCheckoutDropsCompanyDetailsWhenTheSwitchIsOff(t *testing.T) {
+	h := newPayHost(t)
+	if code, m := h.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	ar := h.with("INSERT INTO orders")[0].args
+	if len(ar) != 20 || !same(ar[17], "") || !same(ar[18], "") || !same(ar[19], "") {
+		t.Errorf("hold args %v", ar)
+	}
+	if code, m := h.checkout(t, map[string]any{"company": strings.Repeat("x", 500)}); code != 200 {
+		t.Errorf("an over-long company is not checked when off: %d %v", code, m)
+	}
+}
+
+func TestCheckoutRefusesOverLongCompanyDetails(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	for name, f := range map[string]map[string]any{
+		"company": {"company": strings.Repeat("x", 121)},
+		"address": {"company": "A", "company_address": strings.Repeat("x", 301)},
+		"tax id":  {"company": "A", "tax_id": strings.Repeat("x", 41)},
+	} {
+		if code, _ := h.checkout(t, f); code != 422 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Fatal("a refused post held seats or called a provider")
+	}
+	if code, m := h.checkout(t, map[string]any{"company": strings.Repeat("x", 120), "company_address": strings.Repeat("y", 300), "tax_id": strings.Repeat("z", 40)}); code != 200 {
+		t.Errorf("limits are inclusive: %d %v", code, m)
+	}
+}
+
+func TestQuoteAcceptsCompanyDetails(t *testing.T) {
+	h := newPayHost(t)
+	if code, m := postQuote(t, h, companyFields); code != 200 {
+		t.Errorf("%d %v", code, m)
+	}
+}
+
+// The buyer's company reaches Stripe as a customer and an invoice request
+// only with the switch on; with it off the session is the 0.7.4 one.
+func TestCheckoutStripeCustomerAndInvoiceFollowTheSwitch(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	if code, m := h.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.fetches) != 2 || h.fetches[0].url != "https://api.stripe.com/v1/customers" {
+		t.Fatalf("fetches %+v", h.fetches)
+	}
+	form, _ := url.ParseQuery(h.fetches[1].body)
+	if form.Get("customer") != "cus_test_1" || form.Get("invoice_creation[enabled]") != "true" || form.Get("customer_email") != "" ||
+		form.Get("invoice_creation[invoice_data][custom_fields][0][value]") != "SE556000000001" {
+		t.Errorf("session form %v", form)
+	}
+
+	off := newPayHost(t)
+	if code, m := off.checkout(t, companyFields); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(off.fetches) != 1 {
+		t.Fatalf("fetches %+v", off.fetches)
+	}
+	form, _ = url.ParseQuery(off.fetches[0].body)
+	if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" || strings.Contains(off.fetches[0].body, "invoice_creation") {
+		t.Errorf("session form with the switch off %v", form)
+	}
+}
+
+// A customer the provider refuses does not stop the sale: the session is made
+// with the buyer's email and the hold stays.
+func TestCheckoutPaysByEmailWhenTheCustomerIsRefused(t *testing.T) {
+	h := newPayHost(t)
+	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"400", `{}`}
+	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
+	if code, m := h.checkout(t, companyFields); code != 200 || m["redirect"] == nil {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.fetches) != 2 {
+		t.Fatalf("fetches %+v", h.fetches)
+	}
+	form, _ := url.ParseQuery(h.fetches[1].body)
+	if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" {
+		t.Errorf("session form %v", form)
+	}
+	if len(h.with("WITH o AS (UPDATE orders SET status = $2")) != 0 {
+		t.Error("the hold was released")
 	}
 }

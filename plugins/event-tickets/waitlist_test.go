@@ -135,7 +135,7 @@ func TestCancelAttendeePromotes(t *testing.T) {
 		t.Error("cancelling frees the seat in the same statement")
 	}
 	p := h.calls[promote].sql
-	for _, want := range []string{"ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED", "taken + 1 <= capacity", "interval '48 hours'"} {
+	for _, want := range []string{"ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED", "taken + 1 <= capacity", "on_sale AND " + saleOpenSQL(""), "interval '48 hours'"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("promotion statement lacks %q", want)
 		}

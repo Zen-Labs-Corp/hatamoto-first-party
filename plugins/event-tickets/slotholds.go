@@ -56,7 +56,7 @@ func holdSlot(h holdIn) (holdResult, error) {
             WHERE a.slot_id = s.id AND a.status = 'pending' AND o.status = 'pending' AND o.expires_at > now()) AS held
     FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = s.entity_id))
     WHERE s.id = $17 AND s.entity_id = $1 FOR UPDATE OF s),
- ty AS (SELECT t.id, t.on_sale, t.price_cents, t.seats_each, t.whole_slot, t.section_id IS NOT NULL AS seated
+ ty AS (SELECT t.id, (t.on_sale AND `+saleOpenSQL("t")+`) AS on_sale, t.price_cents, t.seats_each, t.whole_slot, t.section_id IS NOT NULL AS seated
     FROM ticket_types t WHERE t.event_id = $1 AND t.id IN (SELECT type_id FROM want)
     AND (NOT EXISTS (SELECT 1 FROM slot_types st WHERE st.slot_id = $17)
          OR t.id IN (SELECT st.type_id FROM slot_types st WHERE st.slot_id = $17))),

@@ -85,7 +85,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "event-tickets" || m.Version != "0.7.4" {
+	if m.Name != "event-tickets" || m.Version != "0.8.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 
@@ -207,7 +207,7 @@ func TestManifest(t *testing.T) {
 	}
 
 	p := m.Settings.Properties
-	if len(p) != 30 {
+	if len(p) != 31 {
 		t.Errorf("%d settings, want 30", len(p))
 	}
 	// a pattern its own default fails would block saving any other setting

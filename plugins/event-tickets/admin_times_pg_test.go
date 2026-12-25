@@ -284,7 +284,7 @@ func TestPGGuestListsPerTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(resp.Body), "\n")
-	if resp.Status != 200 || len(lines) != 2 || !strings.Contains(lines[0], ",seat,time") || !regexp.MustCompile(`,\d{4}-\d\d-\d\d \d\d:\d\d$`).MatchString(lines[1]) {
+	if resp.Status != 200 || len(lines) != 2 || !strings.Contains(lines[0], ",seat,time,company,company_address,tax_id") || !regexp.MustCompile(`,\d{4}-\d\d-\d\d \d\d:\d\d,,,$`).MatchString(lines[1]) {
 		t.Errorf("csv %d %q", resp.Status, resp.Body)
 	}
 }

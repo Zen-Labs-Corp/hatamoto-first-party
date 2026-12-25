@@ -24,10 +24,16 @@ const (
 // payIn is what a Stripe session or a PayPal order is created for. Total is the
 // amount the server computed, in minor units.
 type payIn struct {
-	OrderID    int64
-	PayCode    string
-	Email      string
-	Title      string // product name shown at Stripe
+	OrderID int64
+	PayCode string
+	Email   string
+	Title   string // product name shown at Stripe
+
+	// Company, Address and TaxID are the buyer's invoice details; Invoice asks
+	// Stripe for an invoice (the invoice_details setting). PayPal ignores them.
+	Company, Address, TaxID string
+	Invoice                 bool
+
 	Currency   string
 	Total      int64
 	SuccessURL string // Stripe: may hold the {CHECKOUT_SESSION_ID} template
@@ -93,17 +99,68 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 	form.Set("success_url", o.SuccessURL)
 	form.Set("cancel_url", o.CancelURL)
 	form.Set("expires_at", strconv.FormatInt(now().Add(stripeMinLife).Unix(), 10))
-	if o.Email != "" {
+	dl := newDeadline(checkoutBudget) // shared by the customer and session calls
+	if o.Invoice && o.Company != "" {
+		form.Set("invoice_creation[enabled]", "true")
+		if o.TaxID != "" {
+			form.Set("invoice_creation[invoice_data][custom_fields][0][name]", "Tax ID")
+			form.Set("invoice_creation[invoice_data][custom_fields][0][value]", o.TaxID)
+		}
+	}
+	if o.Invoice && o.Company != "" {
+		// A key without write access to customers must not stop the sale: the
+		// buyer pays with customer_email and the invoice has no company name.
+		if customer, err := stripeCreateCustomer(s, o, dl); err == nil {
+			form.Set("customer", customer)
+		} else if o.Email != "" {
+			form.Set("customer_email", o.Email)
+		}
+	} else if o.Email != "" {
 		form.Set("customer_email", o.Email)
 	}
 	var res stripeSession
-	if err := stripeCall(s, "POST", "/v1/checkout/sessions", form, idemKey(o.PayCode, "create"), deadline{}, &res); err != nil {
+	if err := stripeCall(s, "POST", "/v1/checkout/sessions", form, idemKey(o.PayCode, "create"), dl, &res); err != nil {
 		return "", "", err
 	}
 	if !idRe.MatchString(res.ID) || res.URL == "" {
 		return "", "", errProviderBadAnswer
 	}
 	return res.ID, res.URL, nil
+}
+
+// stripeCreateCustomer creates the customer an invoice is addressed to: the
+// company as its name and the first address line. The idempotency key makes a
+// retry give the same customer.
+func stripeCreateCustomer(s settings, o payIn, dl deadline) (string, error) {
+	form := url.Values{"name": {o.Company}}
+	if o.Email != "" {
+		form.Set("email", o.Email)
+	}
+	if a := addressLine(o.Address); a != "" {
+		form.Set("address[line1]", a)
+	}
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(s, "POST", "/v1/customers", form, idemKey(o.PayCode, "customer"), dl, &res); err != nil {
+		return "", err
+	}
+	if !idRe.MatchString(res.ID) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
+}
+
+// addressLine joins the lines of an address with commas, within Stripe's
+// 200 characters for one address line.
+func addressLine(addr string) string {
+	var parts []string
+	for _, l := range strings.Split(addr, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			parts = append(parts, l)
+		}
+	}
+	return capRunes(strings.Join(parts, ", "), 200)
 }
 
 // stripeGetSession reads a session, to reconcile an order when the buyer

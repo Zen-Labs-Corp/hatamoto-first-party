@@ -498,3 +498,33 @@ func TestConfirmMailShowsTheManageLinkOnlyWhenSet(t *testing.T) {
 		t.Errorf("%s", buf.String())
 	}
 }
+
+func TestConfirmMailPrintsTheCompanyDetails(t *testing.T) {
+	h := newMailHost(t)
+	h.order = strings.Replace(paidOrder, `"anonymised":false`, `"anonymised":false,"company":"Example <b>Co</b>","company_address":"1 Example Street\n11122 Exampleville","tax_id":"SE556000000001"`, 1)
+	m, ok, err := composeConfirm(7)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	for _, want := range []string{"Invoice to", "1 Example Street", "11122 Exampleville", "Tax ID: SE556000000001"} {
+		if !strings.Contains(m.HTML, want) || !strings.Contains(m.Text, want) {
+			t.Errorf("lacks %q\n%s\n%s", want, m.HTML, m.Text)
+		}
+	}
+	if !strings.Contains(m.HTML, "Example &lt;b&gt;Co&lt;/b&gt;") || !strings.Contains(m.Text, "Example <b>Co</b>") {
+		t.Errorf("company not escaped in HTML / plain in text: %s", m.HTML)
+	}
+	if !strings.Contains(h.orderSQL, "'company', coalesce(o.company, '')") || !strings.Contains(h.orderSQL, "'tax_id'") {
+		t.Error("the order read lacks the company columns")
+	}
+
+	// no company: no block; a company without tax ID prints no Tax ID line
+	h.order = paidOrder
+	if m, _, _ = composeConfirm(7); strings.Contains(m.HTML, "Invoice to") || strings.Contains(m.Text, "Invoice to") {
+		t.Error("an order without a company prints the block")
+	}
+	h.order = strings.Replace(paidOrder, `"anonymised":false`, `"anonymised":false,"company":"Example Co"`, 1)
+	if m, _, _ = composeConfirm(7); !strings.Contains(m.Text, "Example Co") || strings.Contains(m.Text, "Tax ID") || strings.Contains(m.HTML, "Tax ID") {
+		t.Errorf("company only: %s", m.Text)
+	}
+}

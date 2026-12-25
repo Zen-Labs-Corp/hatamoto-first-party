@@ -232,7 +232,7 @@ func TestRSVPReservesInOneStatement(t *testing.T) {
 	if len(w) != 1 {
 		t.Fatalf("%d reservations", len(w))
 	}
-	for _, want := range []string{"UPDATE ticket_types SET taken = taken + $3", "taken + $3 <= capacity", "on_sale", "INSERT INTO attendees"} {
+	for _, want := range []string{"UPDATE ticket_types SET taken = taken + $3", "taken + $3 <= capacity", "on_sale AND " + saleOpenSQL(""), "INSERT INTO attendees"} {
 		if !strings.Contains(w[0].sql, want) {
 			t.Errorf("the reservation statement lacks %q", want)
 		}
@@ -528,5 +528,54 @@ func TestRSVPOnAScheduledEntryNeedsATime(t *testing.T) {
 	}
 	if len(h.wrote("INSERT INTO orders")) != 0 {
 		t.Error("a plain reservation was written")
+	}
+}
+
+// A scheduled entry that is not an event prints the sale text in its schedule's
+// zone, the one the admin form enters the window in.
+func TestTokenSaleTextInTheScheduleZone(t *testing.T) {
+	h := newRSVPHost(t) // 2027-01-01 12:00 UTC
+	h.entity = `{"id":"e1","schema_slug":"page","name":"Walk","status":"published","url":"https://example.org/walk","attributes":{"time_zone":"Europe/Berlin"}}`
+	h.sched = `true`
+	h.types = `[{"id":1,"event_id":"e1","name":"Soon","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":0,"sale_starts_at":"2027-02-01T08:00:00Z"}]`
+	r := publicGet(t, "/token", nil, map[string][]string{"event": {"e1"}})
+	var b struct{ Types []tokenType }
+	if err := json.Unmarshal([]byte(r.Body), &b); err != nil || r.Status != 200 || len(b.Types) != 1 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if got := b.Types[0].SaleText; got != "On sale from 1 February, 09:00" {
+		t.Errorf("sale text = %q", got)
+	}
+}
+
+func TestTokenSaleTextInTheEventZone(t *testing.T) {
+	h := newRSVPHost(t) // 2027-01-01 12:00 UTC, the event is in Europe/Paris
+	h.types = `[{"id":1,"event_id":"e1","name":"Soon","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":0,"sale_starts_at":"2027-01-31T23:00:00Z"},
+{"id":2,"event_id":"e1","name":"Open","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":1,"sale_ends_at":"2027-01-31T23:00:00Z"},
+{"id":3,"event_id":"e1","name":"Over","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":2,"sale_ends_at":"2026-12-01T10:30:00Z"},
+{"id":4,"event_id":"e1","name":"Plain","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":3}]`
+	tokenTypes := func() []tokenType {
+		r := publicGet(t, "/token", nil, map[string][]string{"event": {"e1"}})
+		var b struct {
+			Types          []tokenType
+			InvoiceDetails bool `json:"invoice_details"`
+		}
+		if err := json.Unmarshal([]byte(r.Body), &b); err != nil || r.Status != 200 {
+			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+		return b.Types
+	}
+	got := tokenTypes()
+	want := [][2]string{{"soon", "On sale from 1 February"}, {"on", "Ends 31 January"}, {"ended", "Sale ended"}, {"on", ""}}
+	for i, w := range want {
+		if got[i].SaleState != w[0] || got[i].SaleText != w[1] {
+			t.Errorf("type %d = %q %q, want %v", i+1, got[i].SaleState, got[i].SaleText, w)
+		}
+	}
+	// The zone is a nicety: with the event unreadable the text falls back to UTC.
+	h.entity = `{}`
+	got = tokenTypes()
+	if got[0].SaleText != "On sale from 31 January, 23:00" || got[1].SaleText != "Ends 31 January, 23:00" {
+		t.Errorf("fallback = %q, %q", got[0].SaleText, got[1].SaleText)
 	}
 }

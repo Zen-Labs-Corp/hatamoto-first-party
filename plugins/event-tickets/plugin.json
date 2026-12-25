@@ -1,6 +1,6 @@
 {
   "name": "event-tickets",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "sdk": "^0.36",
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island", "client.key"],
@@ -197,6 +197,12 @@
         "type": "boolean",
         "title": "PayPal test mode",
         "description": "Use the PayPal sandbox instead of the live service. Turn it off to take real payments.",
+        "default": false
+      },
+      "invoice_details": {
+        "type": "boolean",
+        "title": "Ask for company details",
+        "description": "Checkout shows company, address and tax ID fields for an invoice; Stripe sends the invoice.",
         "default": false
       },
       "fee_fixed_cents": {

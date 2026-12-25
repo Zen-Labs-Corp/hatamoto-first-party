@@ -42,6 +42,11 @@ type csvRow struct {
 	SlotStarts *time.Time        `json:"slot_starts"`
 	SlotTZ     string            `json:"slot_tz"`
 	Answers    map[string]string `json:"answers"`
+
+	// The invoice details of the order, empty when none were given.
+	Company        string `json:"company"`
+	CompanyAddress string `json:"company_address"`
+	TaxID          string `json:"tax_id"`
 }
 
 // timeCell is the booked time in its own zone, empty for a plain event.
@@ -56,7 +61,7 @@ func (r csvRow) timeCell() string {
 // stops before the output would pass maxBytes and reports how many rows it
 // wrote. Every text cell, field labels included, goes through csvCell.
 func attendeesCSV(fields []field, rows []csvRow, maxBytes int) (string, int, error) {
-	head := []string{"attendee_id", "order_id", "ticket_type", "name", "email", "status", "booked_at", "ticket_code", "seat", "time"}
+	head := []string{"attendee_id", "order_id", "ticket_type", "name", "email", "status", "booked_at", "ticket_code", "seat", "time", "company", "company_address", "tax_id"}
 	for _, f := range fields {
 		head = append(head, csvCell(f.Label))
 	}
@@ -69,6 +74,7 @@ func attendeesCSV(fields []field, rows []csvRow, maxBytes int) (string, int, err
 		rec := []string{
 			strconv.FormatInt(r.AttendeeID, 10), strconv.FormatInt(r.OrderID, 10), csvCell(r.TicketType), csvCell(r.Name), csvCell(r.Email),
 			r.Status, r.BookedAt.UTC().Format(time.RFC3339), r.Code, csvCell(r.Seat), r.timeCell(),
+			csvCell(r.Company), csvCell(r.CompanyAddress), csvCell(r.TaxID),
 		}
 		for _, f := range fields {
 			rec = append(rec, csvCell(r.Answers[f.Key]))
@@ -95,7 +101,8 @@ func csvBatchRows(eventID string, after, slot int64) ([]csvRow, error) {
 SELECT a.id AS attendee_id, a.order_id, t.name AS ticket_type,
   CASE WHEN o.anonymised_at IS NULL THEN o.name ELSE '(removed)' END AS name, o.email, a.status,
   a.created_at AS booked_at, a.code, coalesce(a.seat_label, '') AS seat, o.answers,
-  sl.starts_at AS slot_starts, coalesce(sc.time_zone, '') AS slot_tz
+  sl.starts_at AS slot_starts, coalesce(sc.time_zone, '') AS slot_tz,
+  coalesce(o.company, '') AS company, coalesce(o.company_address, '') AS company_address, coalesce(o.tax_id, '') AS tax_id
 FROM attendees a JOIN orders o ON o.id = a.order_id JOIN ticket_types t ON t.id = a.type_id
 LEFT JOIN slots sl ON sl.id = a.slot_id
 LEFT JOIN schedules sc ON sc.id = coalesce(sl.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = sl.entity_id))
