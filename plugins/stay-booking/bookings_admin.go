@@ -27,6 +27,7 @@ var bookingStatuses = map[string]bool{
 // bookingFilter is the validated query of the list and the CSV.
 type bookingFilter struct {
 	pattern, status, source, from, to string
+	balance                           string // "" or "due": confirmed or arrived bookings that still owe a balance
 	cursor                            int64
 }
 
@@ -42,7 +43,7 @@ func queryValue(r sdk.HTTPRequest, key string) string {
 	return ""
 }
 
-// parseBookingFilter reads q, status, source, from, to and cursor. msg is
+// parseBookingFilter reads q, status, source, from, to, balance and cursor. msg is
 // empty when the query is fine.
 func parseBookingFilter(r sdk.HTTPRequest) (f bookingFilter, msg string) {
 	if q := queryValue(r, "q"); q != "" {
@@ -57,6 +58,9 @@ func parseBookingFilter(r sdk.HTTPRequest) (f bookingFilter, msg string) {
 	}
 	if f.source != "" && f.source != "direct" && f.source != "manual" {
 		return f, "unknown source"
+	}
+	if f.balance = queryValue(r, "balance"); f.balance != "" && f.balance != "due" {
+		return f, "unknown balance filter"
 	}
 	for _, d := range []struct {
 		key string
@@ -80,35 +84,46 @@ func parseBookingFilter(r sdk.HTTPRequest) (f bookingFilter, msg string) {
 	return f, ""
 }
 
-// bookingWhere ($1 pattern, $2 status, $3 source, $4 from, $5 to) is the
-// filter of the list and the CSV. Without a status the abandoned web holds
-// (held, expired, failed) are left out. from and to bound the check-in date.
+// balanceOwedSQL is the predicate of a booking that still owes its balance:
+// confirmed or arrived, a balance due date, nothing paid yet. The "Balance
+// due" filter and the calendar banner share it.
+const balanceOwedSQL = `b.status IN ('confirmed', 'arrived') AND b.balance_due IS NOT NULL
+  AND b.balance_paid_at IS NULL AND b.balance_cents > 0`
+
+// bookingWhere ($1 pattern, $2 status, $3 source, $4 from, $5 to, $7 balance
+// filter) is the filter of the list and the CSV. Without a status the
+// abandoned web holds (held, expired, failed) are left out. from and to bound
+// the check-in date. $7 is "" or "due" (only bookings that owe the balance).
 const bookingWhere = `(($2::text = '' AND b.status NOT IN ('held', 'expired', 'failed')) OR b.status = $2::text)
   AND ($3::text = '' OR b.source = $3::text)
   AND ($4::text = '' OR b.check_in >= $4::date)
   AND ($5::text = '' OR b.check_in <= $5::date)
+  AND ($7::text = '' OR (` + balanceOwedSQL + `))
   AND ($1::text = '' OR b.code ILIKE $1::text ESCAPE '\' OR b.guest_name ILIKE $1::text ESCAPE '\'
        OR b.guest_email ILIKE $1::text ESCAPE '\')`
 
 // bookingListSQL adds $6: only rows older than this id (0 = from the newest).
 const bookingListSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'code', x.code, 'guest_name', x.guest_name,
   'unit_label', x.label, 'check_in', x.check_in, 'check_out', x.check_out, 'status', x.status,
-  'paid_cents', x.paid_cents, 'balance_cents', x.balance_cents, 'currency', x.currency, 'source', x.source) ORDER BY x.id DESC), '[]'::jsonb)
+  'paid_cents', x.paid_cents, 'balance_cents', x.balance_cents, 'currency', x.currency, 'source', x.source,
+  'balance_due', x.balance_due, 'balance_paid_at', x.balance_paid_at) ORDER BY x.id DESC), '[]'::jsonb)
 FROM (SELECT b.*, COALESCE(u.label, '') AS label FROM stay_bookings b LEFT JOIN stay_units u ON u.id = b.unit_id
   WHERE ` + bookingWhere + ` AND ($6::bigint = 0 OR b.id < $6::bigint) ORDER BY b.id DESC LIMIT 51) x`
 
 type bookingListRow struct {
-	ID           int64  `json:"id"`
-	Code         string `json:"code"`
-	GuestName    string `json:"guest_name"`
-	UnitLabel    string `json:"unit_label"`
-	CheckIn      string `json:"check_in"`
-	CheckOut     string `json:"check_out"`
-	Status       string `json:"status"`
-	PaidCents    int64  `json:"paid_cents"`
-	BalanceCents int64  `json:"balance_cents"`
-	Currency     string `json:"currency"`
-	Source       string `json:"source"`
+	ID            int64  `json:"id"`
+	Code          string `json:"code"`
+	GuestName     string `json:"guest_name"`
+	UnitLabel     string `json:"unit_label"`
+	CheckIn       string `json:"check_in"`
+	CheckOut      string `json:"check_out"`
+	Status        string `json:"status"`
+	PaidCents     int64  `json:"paid_cents"`
+	BalanceCents  int64  `json:"balance_cents"`
+	Currency      string `json:"currency"`
+	Source        string `json:"source"`
+	BalanceDue    string `json:"balance_due,omitempty"`
+	BalancePaidAt string `json:"balance_paid_at,omitempty"`
 }
 
 // serveBookingList is GET /admin/bookings for owner and editor.
@@ -121,7 +136,7 @@ func serveBookingList(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, msg)
 	}
 	var rows []bookingListRow
-	if err := dbJSON(bookingListSQL, &rows, f.pattern, f.status, f.source, f.from, f.to, f.cursor); err != nil {
+	if err := dbJSON(bookingListSQL, &rows, f.pattern, f.status, f.source, f.from, f.to, f.cursor, f.balance); err != nil {
 		return unavailable()
 	}
 	if rows == nil {

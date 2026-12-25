@@ -47,6 +47,17 @@ func TestBookingsListFilterAndCursor(t *testing.T) {
 	}
 	assertGuardWords(t, c.sql)
 
+	if c.args[6] != "" {
+		t.Errorf("without balance the 7th argument = %#v, want an empty string", c.args[6])
+	}
+	// The balance filter is the 7th argument.
+	if _, _ = adminGet(t, "/admin/bookings", asEditor, map[string][]string{"balance": {"due"}}); h.calls[len(h.calls)-1].args[6] != "due" {
+		t.Errorf("balance=due args = %v", h.calls[len(h.calls)-1].args)
+	}
+	if status, _ := adminGet(t, "/admin/bookings", asEditor, map[string][]string{"balance": {"x"}}); status != http.StatusBadRequest {
+		t.Errorf("balance=x: %d, want 400", status)
+	}
+
 	// Fewer than a page: no cursor.
 	h.answer = func(call) (string, error) { return listRows(3), nil }
 	if _, body := adminGet(t, "/admin/bookings", asOwner, nil); body["next_cursor"] != nil || len(body["rows"].([]any)) != 3 {

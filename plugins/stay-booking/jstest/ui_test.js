@@ -154,6 +154,29 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await prev.handlers.click();
   assert.equal(ctx.routes[0].query.from, "2027-02-26");
 
+  // the balance banner opens the bookings tab filtered by balance=due; the filter select sends it too
+  ctx = await load({ respond: (m, p) => (p === "/admin/calendar" ? reply(200, { ...CAL, balance_due: { count: 3, cents: 124000, currency: "EUR" } }) : quiet(m, p)) });
+  await ctx.api.showTab("calendar");
+  const banner = find(ctx.els["#panel-calendar"], (n) => n.tag === "button" && /^Balance due: 3 bookings, /.test(n.textContent));
+  assert.equal(banner.length, 1);
+  assert.match(banner[0].textContent, /1,240\.00|1\.240,00|1240/);
+  ctx.routes.length = 0;
+  await banner[0].handlers.click();
+  assert.ok(ctx.routes.some((r) => r.p === "/admin/bookings" && r.query.balance === "due"), "the banner opens Bookings with balance=due");
+  const dueSel = find(ctx.els["#panel-bookings"], (n) => n.tag === "select" && n.value === "due");
+  assert.equal(dueSel.length, 1, "the balance select shows Balance due");
+  assert.equal(find(ctx.els["#panel-calendar"], (n) => n.tag === "button" && /^Balance due/.test(n.textContent)).length, 1);
+  ctx = await load({ respond: (m, p) => (p === "/admin/calendar" ? reply(200, CAL) : quiet(m, p)) });
+  await ctx.api.showTab("calendar");
+  assert.equal(find(ctx.els["#panel-calendar"], (n) => n.tag === "button" && /^Balance due/.test(n.textContent)).length, 0, "no banner without a balance");
+  ctx = await load({ respond: quiet });
+  await ctx.api.showTab("bookings");
+  const pick = find(ctx.els["#panel-bookings"], (n) => n.tag === "select").find((n) => n.children.some((o) => o.value === "due"));
+  pick.value = "due";
+  ctx.routes.length = 0;
+  await find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Search")[0].handlers.click();
+  assert.equal(ctx.routes[0].query.balance, "due");
+
   // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print opens the card on the Check-in tab
   const DETAIL = { id: 9, code: "CA-4K7Q", guest_name: "<img src=x>", guest_email: "a@example.test", guest_phone: "", arrival_time: "18:00",
     unit: { id: 1, label: "104" }, room_type: "Courtyard", check_in: "2027-03-14", check_out: "2027-03-17", nights: 3, adults: 2, children: 0,

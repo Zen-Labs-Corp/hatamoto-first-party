@@ -21,6 +21,8 @@ const STRINGS = {
   legend: "Blue direct | Purple channel (iCal) | Hatched blocked | ! clash with a channel booking | faded: held while the guest pays",
   clickNight: "Click an empty night to book it by phone or block it.",
   removeBlock: "Remove block", removeBlockArmed: "Confirm remove", blockHint: "Click Confirm remove to open these nights again.",
+  balanceDue: "Balance due", anyBalance: "Any balance",
+  balanceBanner: (n, amount) => `Balance due: ${n} booking${n === 1 ? "" : "s"}, ${amount}`,
   search: "Search", searchHint: "Reference, name or email", anyStatus: "Any status", anySource: "Any source",
   arriveFrom: "Arrive from", arriveTo: "to", more: "More", noBookings: "No bookings match.",
   exportCsv: "Export CSV", csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
@@ -77,7 +79,7 @@ const OWNER_TABS = ["rates", "extras", "channels", "emails"];
 
 const state = {
   me: null, tab: "", cal: { from: null, days: 14, after: 0 },
-  filter: { q: "", status: "", source: "", from: "", to: "" }, emailKind: "confirmation", prev: "today",
+  filter: { q: "", status: "", source: "", from: "", to: "", balance: "" }, emailKind: "confirmation", prev: "today",
 };
 
 function el(tag, props = {}, ...kids) {
@@ -372,7 +374,15 @@ async function openCalendar() {
   if (data.next_unit) nav.append(button(STRINGS.moreRooms, () => { state.cal.after = data.next_unit; openCalendar(); }));
   const chooser = el("div", { className: "row" });
   const scroll = el("div", { className: "cal-scroll" }, calendarGrid(data, chooser));
-  panel.replaceChildren(nav, scroll, chooser, p(STRINGS.legend, "legend muted"), p(STRINGS.clickNight, "muted"));
+  const banner = [];
+  if (data.balance_due) {
+    const sum = data.balance_due;
+    banner.push(el("div", { className: "row" }, button(STRINGS.balanceBanner(sum.count, money(sum.cents, sum.currency)), () => {
+      state.filter = { q: "", status: "", source: "", from: "", to: "", balance: "due" };
+      return showTab("bookings");
+    })));
+  }
+  panel.replaceChildren(...banner, nav, scroll, chooser, p(STRINGS.legend, "legend muted"), p(STRINGS.clickNight, "muted"));
 }
 
 function moveCalendar(from) {
@@ -451,12 +461,13 @@ async function openBookings(cursor) {
     source: select([["", STRINGS.anySource], ["direct", STRINGS.sourceDirect], ["manual", STRINGS.sourceManual]], f.source),
     from: el("input", { type: "date", value: f.from }),
     to: el("input", { type: "date", value: f.to }),
+    balance: select([["", STRINGS.anyBalance], ["due", STRINGS.balanceDue]], f.balance),
   };
   const go = () => {
     for (const k of Object.keys(inputs)) state.filter[k] = inputs[k].value;
     return openBookings();
   };
-  const bar = el("div", { className: "row" }, inputs.q, inputs.status, inputs.source,
+  const bar = el("div", { className: "row" }, inputs.q, inputs.status, inputs.source, inputs.balance,
     labelled(STRINGS.arriveFrom, inputs.from), labelled(STRINGS.arriveTo, inputs.to), button(STRINGS.search, go));
   const query = csvQuery(f);
   if (cursor) query.cursor = cursor;

@@ -49,7 +49,7 @@ func csvHost(t *testing.T, batch string) *fakeHost {
 func TestBookingsCSVRoute(t *testing.T) {
 	one := `[{"id":1,"code":"ABCD1234","status":"confirmed","guest":"Ito","email":"","phone":"","room":"201","check_in":"2027-03-14","check_out":"2027-03-16","nights":2,"adults":2,"children":0,"currency":"EUR","total_cents":20000,"paid_cents":0,"balance_cents":20000,"source":"direct","created":"2027-01-01T12:00:00Z"}]`
 	h := csvHost(t, one)
-	res, err := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/exports/bookings.csv", User: asOwner, Query: map[string][]string{"status": {"confirmed"}}})
+	res, err := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/exports/bookings.csv", User: asOwner, Query: map[string][]string{"status": {"confirmed"}, "balance": {"due"}}})
 	if err != nil || res.Status != http.StatusOK {
 		t.Fatalf("%v %d %s", err, res.Status, res.Body)
 	}
@@ -59,7 +59,7 @@ func TestBookingsCSVRoute(t *testing.T) {
 	if !strings.HasPrefix(res.Body, "\xEF\xBB\xBFcode,") || !strings.Contains(res.Body, "200.00") {
 		t.Errorf("body = %q", res.Body)
 	}
-	if h.calls[0].args[1] != "confirmed" || h.calls[0].args[5] != int64(0) {
+	if h.calls[0].args[1] != "confirmed" || h.calls[0].args[5] != int64(0) || h.calls[0].args[6] != "due" {
 		t.Errorf("args = %v", h.calls[0].args)
 	}
 	if res, _ := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/exports/bookings.csv", User: asEditor}); res.Status != http.StatusForbidden || strings.Contains(res.Body, "ABCD1234") {
