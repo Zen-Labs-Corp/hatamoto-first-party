@@ -121,6 +121,8 @@ func serveAdminDeliveryAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 		switch in.Op {
 		case "create":
 			return createDeliveryRun(in)
+		case "sent", "ready", "collected", "sent_all", "ready_all":
+			return serveDeliveryMark(in)
 		case "refresh", "close", "reopen":
 			if in.Run < 1 {
 				return badRequest("bad run")

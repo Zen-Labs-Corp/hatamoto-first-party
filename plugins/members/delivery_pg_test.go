@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -157,5 +158,51 @@ func TestDeliveryRunSnapshotPG(t *testing.T) {
 	}
 	if err := refreshRun(run); err != errRunMissing {
 		t.Fatalf("refresh of a missing run: %v", err)
+	}
+}
+
+// The mark ops run their real SQL: one mail per item however often it is asked.
+func TestDeliveryMarkOpsPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, time.Date(2027, 4, 1, 12, 0, 0, 0, time.UTC))
+	seed(t, e, `INSERT INTO tiers (slug, name, currency, quarterly_amount, includes_delivery, pickup_allowed, pickup_text, delivery_countries) `+
+		`VALUES ('box', 'Box', 'EUR', 9900, true, true, 'Open Saturdays.', string_to_array('GB', ','))`)
+	seed(t, e, `INSERT INTO members (email, status, source, added_by, tier_slug, plan_status, plan_interval, fulfilment, delivery_address) VALUES `+
+		`('a@example.com', 'active', '/a', 'form', 'box', 'active', 'quarter', 'delivery', '{"line1":"1 High St","city":"Town","country":"GB"}'::jsonb), `+
+		`('b@example.com', 'active', '/a', 'form', 'box', 'active', 'quarter', 'pickup', NULL)`)
+	var tids []struct {
+		ID int64 `json:"id"`
+	}
+	if err := dbJSON(`SELECT jsonb_agg(jsonb_build_object('id', id)) FROM tiers`, &tids); err != nil {
+		t.Fatal(err)
+	}
+	run, err := createRun(tids[0].ID, "Spring", "2027-04-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(op string) map[string]any {
+		_, body := deliveryPost(t, asOwner, fmt.Sprintf(`{"op":%q,"run":%d}`, op, run))
+		return body
+	}
+	for i := 0; i < 2; i++ {
+		post("sent_all")
+		post("ready_all")
+	}
+	if e.mails != 2 {
+		t.Fatalf("%d mails, want 2", e.mails)
+	}
+	var b struct {
+		ID int64 `json:"id"`
+	}
+	if err := dbJSON(`SELECT jsonb_build_object('id', id) FROM members WHERE email = 'b@example.com'`, &b); err != nil {
+		t.Fatal(err)
+	}
+	_, body := deliveryPost(t, asOwner, fmt.Sprintf(`{"op":"collected","run":%d,"member":%d}`, run, b.ID))
+	if body["done"] != float64(1) || e.mails != 2 {
+		t.Fatalf("collected: %v mails %d", body, e.mails)
+	}
+	got := pgRunItemStates(t, run)
+	if got["a@example.com"].State != itemSent || got["b@example.com"].State != itemCollected {
+		t.Fatalf("%v", got)
 	}
 }
