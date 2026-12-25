@@ -104,6 +104,10 @@ func TestCFPPageMessages(t *testing.T) {
 	if st["alert"] != true {
 		t.Errorf("limit = %v", st)
 	}
+	st = content(t, fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "early"})), "s")
+	if m, _ := st["message"].(string); !strings.Contains(m, "wait") || st["alert"] != true {
+		t.Errorf("early = %v", st)
+	}
 	st = content(t, fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "<b>x</b>"})), "s")
 	if _, ok := st["message"]; ok {
 		t.Errorf("unknown code printed: %v", st)

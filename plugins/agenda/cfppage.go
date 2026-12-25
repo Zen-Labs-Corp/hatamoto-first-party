@@ -29,6 +29,7 @@ var cfpMessages = map[string]struct {
 	"confirmed": {"Thank you. You are on the agenda; we will send the day and room once it is set.", false},
 	"declined":  {"Thank you for telling us. Your talk is withdrawn.", false},
 	"answered":  {"This talk already has an answer.", true},
+	"early":     {"This was sent too quickly after the page opened, so nothing was saved. Go back, wait a few seconds and send it again.", true},
 	"expired":   {"This form or link has expired. Please open the page again.", true},
 	"error":     {"Something went wrong on our side. Please try again in a few minutes.", true},
 }
