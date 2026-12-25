@@ -1,0 +1,538 @@
+{
+  "name": "rentals",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Holiday homes",
+  "description": "Pages for each home, a booking engine with Stripe, calendar sync with the listing sites, and a private house guide for every guest.",
+  "plugins": [
+    {
+      "name": "stay-booking",
+      "range": "^0.3",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "yuugen",
+      "range": ">=0.4.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "room",
+      "name": "Homes",
+      "schema": {
+        "type": "object",
+        "title": "Home",
+        "description": "A home or cabin guests book as a whole.",
+        "properties": {
+          "stay_kind": {
+            "type": "string",
+            "title": "Booked as",
+            "enum": [
+              "room",
+              "entire_place"
+            ],
+            "default": "entire_place"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "location": {
+            "type": "string",
+            "title": "Area",
+            "description": "Village or area shown on the page and map link. The street address goes in Stay info.",
+            "x-hm-field": "plaintext",
+            "maxLength": 120
+          },
+          "size_m2": {
+            "type": "integer",
+            "title": "Size (m²)",
+            "minimum": 0
+          },
+          "bedrooms": {
+            "type": "integer",
+            "title": "Bedrooms",
+            "minimum": 0,
+            "maximum": 50,
+            "default": 1
+          },
+          "bathrooms": {
+            "type": "number",
+            "title": "Bathrooms",
+            "minimum": 0,
+            "maximum": 50,
+            "multipleOf": 0.5,
+            "default": 1
+          },
+          "beds": {
+            "type": "string",
+            "title": "Beds",
+            "x-hm-field": "plaintext"
+          },
+          "max_adults": {
+            "type": "integer",
+            "title": "Max adults",
+            "minimum": 1,
+            "default": 2
+          },
+          "max_children": {
+            "type": "integer",
+            "title": "Max children",
+            "minimum": 0,
+            "default": 0
+          },
+          "pets": {
+            "type": "boolean",
+            "title": "Pets welcome",
+            "default": false
+          },
+          "pets_note": {
+            "type": "string",
+            "title": "Pets note",
+            "x-hm-field": "plaintext",
+            "maxLength": 200
+          },
+          "amenities": {
+            "type": "array",
+            "title": "Amenities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "view": {
+            "type": "string",
+            "title": "View",
+            "x-hm-field": "plaintext"
+          },
+          "highlights": {
+            "type": "array",
+            "title": "Highlights",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "check_in_from": {
+            "type": "string",
+            "title": "Check-in from",
+            "description": "HH:MM. Empty uses the site setting.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "check_out_by": {
+            "type": "string",
+            "title": "Check-out by",
+            "description": "HH:MM. Empty uses the site setting.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "house_rules": {
+            "type": "array",
+            "title": "House rules",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "registration_number": {
+            "type": "string",
+            "title": "Registration number",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "house_guide": {
+            "type": "string",
+            "title": "House guide",
+            "description": "Shown to booked guests on /my-stay.",
+            "x-hm-field": "richtext"
+          }
+        },
+        "required": [
+          "max_adults"
+        ],
+        "x-hm-order": [
+          "stay_kind",
+          "gallery",
+          "location",
+          "size_m2",
+          "bedrooms",
+          "bathrooms",
+          "beds",
+          "max_adults",
+          "max_children",
+          "pets",
+          "pets_note",
+          "amenities",
+          "view",
+          "highlights",
+          "check_in_from",
+          "check_out_by",
+          "house_rules",
+          "registration_number",
+          "house_guide"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/homes/{slug}"
+      }
+    },
+    {
+      "slug": "stay-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "booking_search",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Welcome. Introduce your homes in a few warm sentences: where they are and what makes a stay here different. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "room_cards",
+          "props": {
+            "heading": "Our homes",
+            "linkLabel": "See all homes",
+            "linkUrl": "/homes"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "homes",
+      "name": "Homes",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our homes",
+            "body": "<p>Introduce your homes and what they have in common. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "room_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Book your stay",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Details",
+      "schema": "stay-page",
+      "parent": "book",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Confirmed",
+      "schema": "stay-page",
+      "parent": "book",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Your house guide",
+            "body": "<p>Before you arrive we email you the link to your house guide, with the address, directions and how to get in.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-booking",
+      "name": "My booking",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "My booking",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-stay",
+      "name": "My stay",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Your stay",
+            "body": "<p>Your house guide opens from the link in your booking email. If the link does not work, please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "check-in",
+      "name": "Check-in",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Check in",
+            "body": "<p>Online check-in is not available right now. Please contact us before you arrive.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "done",
+      "name": "Done",
+      "schema": "stay-page",
+      "parent": "check-in",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Checked in",
+            "body": "<p>Online check-in is not available right now. Please contact us before you arrive.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "the-area",
+      "name": "The area",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "The area",
+            "body": "<p>Describe the village or area: walks, beaches, places to eat, shops and how to get here. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "Your hosts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Your hosts",
+            "body": "<p>Tell guests who you are and how you look after the homes. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "book-direct",
+      "name": "Book direct",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why book direct",
+            "body": "<p>Explain why booking on this site is the best way to book with you. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<h3>What are the arrival and departure times?</h3><p>Say when guests can arrive and when they leave. Replace this text with your own.</p><h3>Are pets welcome?</h3><p>Say whether pets are welcome and on what terms. Replace this text with your own.</p><h3>How do I get in?</h3><p>A few days before you arrive we email you the link to your house guide. The address, directions and door code are there.</p><h3>Can I change or cancel my booking?</h3><p>Yes. Open My booking from the link in your confirmation email. Replace this text with your own cancellation terms.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p>Write your house rules, cancellation terms and tourist tax here. Have a lawyer check this before you publish it. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Tell guests how to reach you: phone, email and the hours you answer. Replace this text with your own.</p><p>To add an enquiry form, create one under Forms and place it on this page.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Write the privacy notice for your own business. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Homes",
+          "url": "/homes"
+        },
+        {
+          "label": "The area",
+          "url": "/the-area"
+        },
+        {
+          "label": "Your hosts",
+          "url": "/about"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Book",
+          "url": "/book"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Book direct",
+          "url": "/book-direct"
+        },
+        {
+          "label": "My booking",
+          "url": "/my-booking"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
