@@ -467,7 +467,7 @@
           "type": "content",
           "props": {
             "headline": "Ticket types",
-            "body": "<ul><li>Early bird: [price] until [date]</li><li>Standard: [price]</li><li>Student: [price]</li><li>Workshop add-on: [price]</li></ul><p>Tickets are sold on the conference's event page: [add the link to your Calendar event here].</p><p>Need an invoice for your company? Choose it at checkout.</p><p>Cannot afford a ticket? Read about <a href=\"/financial-aid\">financial aid</a>.</p>"
+            "body": "<ul><li>Early bird: [price] until [date]</li><li>Standard: [price]</li><li>Student: [price]</li><li>Workshop add-on: [price]</li></ul><p>Tickets are sold on the conference's event page: [add the link to your Calendar event here].</p><p>Need an invoice for your company? [With Stripe, choose company details at checkout. PayPal buyers get a confirmation mail.]</p><p>Cannot afford a ticket? Read about <a href=\"/financial-aid\">financial aid</a>.</p>"
           }
         }
       ]
@@ -634,7 +634,7 @@
           "type": "content",
           "props": {
             "headline": "Questions we hear often",
-            "body": "<h3>Can I get a refund or transfer my ticket?</h3><p>[Policy.]</p><h3>Is there a student or group price?</h3><p>[Answer.]</p><h3>Do I get an invoice?</h3><p>Yes. Choose company details at checkout.</p><h3>Will talks be recorded?</h3><p>[Answer.]</p><h3>Is food included?</h3><p>[Answer.]</p><h3>Where do I pick up my badge?</h3><p>[Answer.]</p><h3>Can I star sessions without an account?</h3><p>Yes. Stars stay in your browser.</p><h3>How do I contact you?</h3><p>[Email address.]</p>"
+            "body": "<h3>Can I get a refund or transfer my ticket?</h3><p>[Policy.]</p><h3>Is there a student or group price?</h3><p>[Answer.]</p><h3>Do I get an invoice?</h3><p>[With Stripe, yes: choose company details at checkout and you get an invoice PDF. PayPal buyers get a confirmation mail.]</p><h3>Will talks be recorded?</h3><p>[Answer.]</p><h3>Is food included?</h3><p>[Answer.]</p><h3>Where do I pick up my badge?</h3><p>[Answer.]</p><h3>Can I star sessions without an account?</h3><p>Yes. Stars stay in your browser.</p><h3>How do I contact you?</h3><p>[Email address.]</p>"
           }
         }
       ]

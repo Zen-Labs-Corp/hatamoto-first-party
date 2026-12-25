@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-First release: agenda (0.1), event-calendar, event-tickets (0.8 or later, for sale windows and company invoices),
+First release: agenda (0.1), event-calendar, event-tickets (0.8 or later, for sale windows and, with Stripe, company invoices),
 downloads, form-alerts, subscriber-sync and share-buttons; the kyouka-suigetsu theme (0.2 line, with the
 session, speaker and sponsor layouts); Sessions, Speakers and Sponsors content types (comments off); 17 pages
 (agenda, my agenda, call for proposals with its edit and answer pages, tickets, venue, travel, speaker guide,

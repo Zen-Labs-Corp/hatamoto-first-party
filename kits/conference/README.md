@@ -42,13 +42,13 @@ Every placeholder is in `[square brackets]`, and the four pages on conduct, acce
 
 - Use Home as the homepage.
 - Make `kyouka-suigetsu` the active theme (a fresh site does this by itself).
-- Each permission marked "Handle with care" (see Permissions): `site.scripts`, `builder.island`, `client.key`
-  and `http.fetch.any`.
+- Each permission marked "Handle with care" (see Permissions): `site.scripts`, `builder.island`, `client.key`,
+  `http.fetch.any` and `events.personal` (`subscriber-sync`, only useful with the cart plugin).
 
 ## Permissions
 
-All seven plugins get `grant: "all"`. Every permission the review screen marks "Handle with care" stays a
-separate tick, and each one is the owner's own.
+All seven plugins get `grant: "all"`, which leaves every permission the review screen marks "Handle with care"
+as your own tick: the ones below, and `events.personal` of `subscriber-sync`.
 
 - `agenda`: `entities.read`, `db`, `settings`, `mail.send`, `builder.data`, and `site.scripts` if you tick it
   (`--grant agenda:site.scripts`). The script keeps stars in the visitor's browser and shows My agenda.
@@ -65,7 +65,8 @@ separate tick, and each one is the owner's own.
 - `downloads`: `media.read`, `db`, `builder.data` and `settings`.
 - `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`. Hosts: `hooks.slack.com`,
   `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com`, `*.environment.api.powerplatform.com`.
-- `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db`, `log` and `events.personal`. Hosts:
+- `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and `events.personal` if you tick it
+  (`--grant subscriber-sync:events.personal`). Hosts:
   `*.api.mailchimp.com`, `api.brevo.com`, `connect.mailerlite.com`, `api.kit.com`. `events.personal` only
   matters with the cart plugin, which this kit does not install.
 - `share-buttons`: `settings`.
@@ -75,11 +76,11 @@ separate tick, and each one is the owner's own.
 1. **Event and tickets.** In Event calendar, create the conference event (dates and venue) and set the
    `time_zone` of `event-calendar`. In `event-tickets`, add the ticket types with sale windows (early bird),
    and a workshop as an extra type. Place the Tickets widget on the event page (page builder, Event details),
-   then put that event's link on the Tickets page. For speakers, make a free hidden ticket type or a 100%
-   coupon.
+   then put that event's link on the Tickets page. For speakers, make a 100% coupon and send it to them.
 2. **Payments.** Add Stripe test keys first, then live keys, and the webhook
    `<your site>/p/event-tickets/stripe/webhook` (the events are listed in the plugin README). Or set up
-   PayPal. Turn on `invoice_details` ("Ask for company details") so companies get an invoice.
+   PayPal. Turn on `invoice_details` ("Ask for company details") and Stripe makes an invoice PDF for companies.
+   PayPal buyers get a confirmation mail instead.
 3. **Call for proposals.** In `agenda` settings, set `time_zone`, `cfp_opens_at`, `cfp_closes_at`, `formats`,
    `tracks`, `levels`, `review_criteria` and `anonymous_review`. Add the reviewers as editor accounts. Write the
    mail texts `mail_accepted`, `mail_waitlisted`, `mail_declined` and `mail_reminder`, and set `sender_name`,
@@ -129,8 +130,8 @@ list.
 ## Apply
 
 ```
-hatamoto kit apply conference --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-calendar:builder.island,event-calendar:http.fetch.any                                   # fresh site
-hatamoto kit apply conference --activate-theme --homepage --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-calendar:builder.island,event-calendar:http.fetch.any    # existing site
+hatamoto kit apply conference --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-calendar:builder.island,event-calendar:http.fetch.any,subscriber-sync:events.personal                                   # fresh site
+hatamoto kit apply conference --activate-theme --homepage --grant agenda:site.scripts,event-tickets:builder.island,event-tickets:client.key,event-calendar:builder.island,event-calendar:http.fetch.any,subscriber-sync:events.personal    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing.

@@ -367,7 +367,7 @@ conffix; confparity "conference contract file equal passes schema parity" '^ok  
 conffix; jq '.schemas[1].settings.url_pattern = "/x/{slug}"' "$r/kits/conference/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/conference/kit.json"; confparity "conference schema drift" 'kit schema session differs'
 conffix; touch "$r/kits/conference/contract/notes.txt"; confparity "conference unexpected contract file" 'FAIL  files'
 conffix; touch "$r/kits/conference/CONTRACT.md"; confparity "conference CONTRACT.md is refused" 'FAIL  files'
-fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside photo, saas and band" 'FAIL  files'
+fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside the kits that allow it" 'FAIL  files'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"
