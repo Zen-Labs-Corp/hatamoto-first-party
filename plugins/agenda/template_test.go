@@ -480,6 +480,16 @@ func TestAgendaGridDayEmptyMessage(t *testing.T) {
 	}
 }
 
+func TestAgendaGridUnavailable(t *testing.T) {
+	out := renderSection(t, "agenda_grid", map[string]any{"unavailable": true})
+	if !strings.Contains(out, `role="alert"`) || !strings.Contains(out, "The agenda is temporarily unavailable.") || strings.Contains(out, "<table") {
+		t.Errorf("unavailable:\n%s", out)
+	}
+	if out := renderSection(t, "agenda_grid", map[string]any{}); strings.Contains(out, "<section") {
+		t.Errorf("empty content renders a section:\n%s", out)
+	}
+}
+
 // allowedTemplateFuncs is the func set core gives a plugin template when it
 // vets it (backend/internal/render/pluginreg.go, snapshotGen): the plugin's own
 // manifest funcs as plugin_agenda_<func>, plus "t". Nothing else is defined

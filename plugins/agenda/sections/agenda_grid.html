@@ -11,4 +11,4 @@
 <ol class="agenda-list" aria-label="{{$c.caption}}">{{range $it := $c.items}}<li class="agenda-{{.kind}}"><time>{{.time}}</time> {{if .url}}<a href="{{.url}}">{{.title}}</a>{{else}}{{.title}}{{end}}{{with .room}}<span>{{.}}</span>{{end}}{{with .speakers}}<span>{{.}}</span>{{end}}{{with .meta}}<span>{{.}}</span>{{end}}{{if .continues}}<span>Continues</span>{{end}}{{with $it.id}}<button type="button" class="agenda-star" data-agenda-star="{{.}}" aria-pressed="false" aria-label="Star {{$it.title}}" hidden><span aria-hidden="true">☆</span></button>{{end}}</li>{{end}}</ol>{{end}}
 {{if $c.capped}}<p>Only the first sessions are shown.</p>{{end}}
 <p><a href="/p/agenda/agenda.ics">Add the whole agenda to your calendar</a></p>{{end}}
-</section>{{end}}{{end}}{{end}}
+</section>{{end}}{{else if $c.unavailable}}<section class="agenda" aria-label="Agenda"><p role="alert">The agenda is temporarily unavailable. Please try again in a minute.</p></section>{{end}}{{end}}
