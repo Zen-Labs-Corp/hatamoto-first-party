@@ -71,9 +71,13 @@ func TestFeedsDBErrorIs503(t *testing.T) {
 
 func TestFeedsOneQuery(t *testing.T) {
 	queries := 0
+	resetScheduleCache()
+	t.Cleanup(resetScheduleCache)
 	callHost = func(fn string, args, out any) error {
 		if fn == "db.query" {
-			queries++
+			if !isVersionQuery(args) {
+				queries++
+			}
 			return json.Unmarshal([]byte(`{"rows":[[`+feedRows+`]]}`), out)
 		}
 		return json.Unmarshal([]byte(`{}`), out)

@@ -18,6 +18,7 @@ type pageHost struct {
 }
 
 func (h *pageHost) install() {
+	resetScheduleCache()
 	callHost = func(fn string, args, out any) error {
 		h.calls = append(h.calls, fn)
 		h.args = append(h.args, args)
@@ -42,10 +43,11 @@ func (h *pageHost) install() {
 	}
 }
 
+// count counts the calls of fn; the schedule version reads are not counted.
 func (h *pageHost) count(fn string) int {
 	n := 0
-	for _, c := range h.calls {
-		if c == fn {
+	for i, c := range h.calls {
+		if c == fn && !isVersionQuery(h.args[i]) {
 			n++
 		}
 	}
@@ -78,7 +80,7 @@ func TestPageFilterOneQuery(t *testing.T) {
 	if _, err := pageFilter(gridPage("/agenda", nil)); err != nil {
 		t.Fatal(err)
 	}
-	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 2 {
+	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 3 {
 		t.Errorf("calls = %v", h.calls)
 	}
 }
@@ -105,7 +107,7 @@ func TestPageFilterMyAgendaMine(t *testing.T) {
 	if days := c["days"].([]map[string]any); len(days) != 2 {
 		t.Errorf("want both days and locales, no break: %+v", days)
 	}
-	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 2 {
+	if h.count("db.query") != 1 || h.count("settings.get") != 1 || len(h.calls) != 3 {
 		t.Errorf("calls = %v", h.calls)
 	}
 	if out.Blocks[1].Content != nil {

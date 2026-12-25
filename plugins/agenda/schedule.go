@@ -46,9 +46,16 @@ func scheduleQuery(where, order string) string {
 	return `SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]'::jsonb) FROM (` + scheduleSelect + where + order + `) t`
 }
 
-// loadSchedule reads every scheduled row, breaks included, in ONE query. At
-// most maxPublicSessions rows come back; capped says there were more.
+// loadSchedule returns every scheduled row, breaks included, from the cache
+// when the index is unchanged. The rows are shared: callers must not modify
+// them. At most maxPublicSessions rows come back; capped says there were more.
 func loadSchedule() (rows []publicRow, capped bool, err error) {
+	rows, capped, _, err = loadScheduleV()
+	return rows, capped, err
+}
+
+// loadScheduleRows reads every scheduled row, breaks included, in ONE query.
+func loadScheduleRows() (rows []publicRow, capped bool, err error) {
 	err = dbJSON(scheduleQuery("", ` ORDER BY s.day, s.start_min, s.entry_id LIMIT 2001`), &rows)
 	if err != nil {
 		return nil, false, err
