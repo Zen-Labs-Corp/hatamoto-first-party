@@ -364,6 +364,9 @@ case $name in
   band) omit_paths+=" members:/enrol" ;;
   # hotel: no house guide page
   hotel) omit_paths+=" stay-booking:/my-stay" ;;
+  # museum: no courses, so no enrol page; cart /collections (collection pages) is not used: the museum's
+  # /collection is the object archive
+  museum) omit_paths+=" members:/enrol cart:/collections" ;;
 esac
 probs=""
 for p in "${plugs[@]}"; do
