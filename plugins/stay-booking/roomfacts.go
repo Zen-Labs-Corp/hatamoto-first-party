@@ -2,14 +2,26 @@ package main
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // roomFact is what a guest page shows of a published room entry.
 type roomFact struct {
 	ID, Name, Slug, Photo, Facts string
 	MaxAdults, MaxChildren       int
+	Kind                         string // room or entire_place (stayKind)
+	Registration                 string // registration_number: control characters dropped, trimmed, capped at 64 runes; "" = none
+	Location, Beds               string // trimmed, capped at 120 and 60 runes
+	CheckInFrom, CheckOutBy      string // HH:MM when valid, else ""
+	Bedrooms                     int
+	Bathrooms                    float64 // halves allowed; 0 = unknown
 }
+
+// home reports a whole-home entry.
+func (f roomFact) home() bool { return f.Kind == kindHome }
 
 // roomFacts reads the room entries (the inventory's listRooms, one entities.list
 // per page) and returns the published ones among ids, by id. A room type whose
@@ -32,9 +44,60 @@ func roomFacts(ids []string) (map[string]roomFact, error) {
 		f.MaxAdults, _ = attrInt(e.Attributes["max_adults"], 1, 20)
 		f.MaxChildren, _ = attrInt(e.Attributes["max_children"], 0, 20)
 		f.Facts = factsLine(e.Attributes)
+		f.Kind = stayKind(e.Attributes)
+		if f.home() { // hotel entries keep every home field empty
+			f.Registration = capRunes(cleanLine(e.Attributes["registration_number"]), 64)
+			f.Location = capRunes(cleanLine(e.Attributes["location"]), 120)
+			f.Beds = capRunes(cleanLine(e.Attributes["beds"]), 60)
+			f.CheckInFrom = attrClock(e.Attributes["check_in_from"])
+			f.CheckOutBy = attrClock(e.Attributes["check_out_by"])
+			f.Bedrooms, _ = attrInt(e.Attributes["bedrooms"], 0, 50)
+			f.Bathrooms = attrHalves(e.Attributes["bathrooms"], 50)
+		}
 		out[e.ID] = f
 	}
 	return out, nil
+}
+
+// cleanLine is a text attribute without control characters, trimmed.
+func cleanLine(v any) string {
+	s, _ := v.(string)
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
+// attrClock is an HH:MM attribute, or "" when it is not one.
+func attrClock(v any) string {
+	s, _ := v.(string)
+	s = strings.TrimSpace(s)
+	if arrivalRe.MatchString(s) {
+		return s
+	}
+	return ""
+}
+
+// attrHalves reads a number the host may send as a float or a string, rounds it
+// to the nearest half and clamps it to 0..hi; 0 when missing or not a number.
+func attrHalves(v any, hi float64) float64 {
+	var f float64
+	switch x := v.(type) {
+	case float64:
+		f = x
+	case string:
+		p, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		if err != nil {
+			return 0
+		}
+		f = p
+	}
+	if math.IsNaN(f) || f < 0 {
+		return 0
+	}
+	return min(hi, math.Round(f*2)/2)
 }
 
 // roomPhoto is the first gallery image when it is an https URL or a path on
