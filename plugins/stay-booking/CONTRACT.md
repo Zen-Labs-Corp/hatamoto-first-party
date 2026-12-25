@@ -418,3 +418,43 @@ Not added: `*.hipcamp.com` (no public export URL shape found).
   "settings": {"url_pattern": "/offers/{slug}"}
 }
 ```
+
+## Appendix: room schema (Homes)
+
+The rentals kit's `room` entry, pasted verbatim (section 22, "schema source"). It keeps every Rooms field and adds the whole-home fields; `stay_kind` defaults to `entire_place`.
+
+```json
+{
+  "slug": "room",
+  "name": "Homes",
+  "schema": {
+    "type": "object",
+    "title": "Home",
+    "description": "A home or cabin guests book as a whole.",
+    "properties": {
+      "stay_kind": {"type": "string", "title": "Booked as", "enum": ["room", "entire_place"], "default": "entire_place"},
+      "gallery": {"type": "array", "title": "Gallery", "items": {"type": "string", "x-hm-field": "image"}, "maxItems": 12},
+      "location": {"type": "string", "title": "Area", "description": "Village or area shown on the page and map link. The street address goes in Stay info.", "x-hm-field": "plaintext", "maxLength": 120},
+      "size_m2": {"type": "integer", "title": "Size (m²)", "minimum": 0},
+      "bedrooms": {"type": "integer", "title": "Bedrooms", "minimum": 0, "maximum": 50, "default": 1},
+      "bathrooms": {"type": "number", "title": "Bathrooms", "minimum": 0, "maximum": 50, "multipleOf": 0.5, "default": 1},
+      "beds": {"type": "string", "title": "Beds", "x-hm-field": "plaintext"},
+      "max_adults": {"type": "integer", "title": "Max adults", "minimum": 1, "default": 2},
+      "max_children": {"type": "integer", "title": "Max children", "minimum": 0, "default": 0},
+      "pets": {"type": "boolean", "title": "Pets welcome", "default": false},
+      "pets_note": {"type": "string", "title": "Pets note", "x-hm-field": "plaintext", "maxLength": 200},
+      "amenities": {"type": "array", "title": "Amenities", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "view": {"type": "string", "title": "View", "x-hm-field": "plaintext"},
+      "highlights": {"type": "array", "title": "Highlights", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "check_in_from": {"type": "string", "title": "Check-in from", "description": "HH:MM. Empty uses the site setting.", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+      "check_out_by": {"type": "string", "title": "Check-out by", "description": "HH:MM. Empty uses the site setting.", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+      "house_rules": {"type": "array", "title": "House rules", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "registration_number": {"type": "string", "title": "Registration number", "x-hm-field": "plaintext", "maxLength": 64},
+      "house_guide": {"type": "string", "title": "House guide", "description": "Shown to booked guests on /my-stay.", "x-hm-field": "richtext"}
+    },
+    "required": ["max_adults"],
+    "x-hm-order": ["stay_kind", "gallery", "location", "size_m2", "bedrooms", "bathrooms", "beds", "max_adults", "max_children", "pets", "pets_note", "amenities", "view", "highlights", "check_in_from", "check_out_by", "house_rules", "registration_number", "house_guide"]
+  },
+  "settings": {"url_pattern": "/homes/{slug}"}
+}
+```
