@@ -20,6 +20,11 @@ const (
 // "12 March, free".
 var dayLabel = map[string]string{dayFree: "free", dayTaken: "taken", dayNoArrive: "no arrival"}
 
+// calLoadTo is the last night to load for a calendar that shows days up to
+// end: a stay that starts on the last shown day can be as long as any stay is,
+// and its nights are judged on what is loaded.
+func calLoadTo(end string) string { return addDays(end, maxNightsCap) }
+
 // pageCalendar is /book?room=<home> without a stay: the stay_calendar section.
 // Step one (no arrival yet) lists the days a stay can start on; step two (the
 // arrival is in st.Arrive) lists the valid check-out days. One database read.
@@ -31,7 +36,7 @@ func pageCalendar(p sdk.PageContext, s flowSettings, st stepState, today string)
 	}
 	last := monthStart(addMonths(first, calMonths-1))
 	end := addDays(addMonths(last, 1), -1)
-	c, ok, err := loadGuestCal(st.Room, first, max(end, addDays(st.Arrive, maxNightsCap)))
+	c, ok, err := loadGuestCal(st.Room, first, calLoadTo(end))
 	if err != nil {
 		return notice(p, s, "error")
 	}

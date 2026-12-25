@@ -89,3 +89,28 @@ func TestGuestCalendarUnknownTypePG(t *testing.T) {
 		t.Errorf("inactive type: ok=%v err=%v", ok, err)
 	}
 }
+
+// A day whose every legal stay reaches a taken night beyond the shown months is
+// not free. The data is loaded as the page loads it.
+func TestGuestCalendarWindowEndPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	seed(t, p.e, `UPDATE stay_room_types SET stay_kind = 'entire_place' WHERE id = $1`, p.rt)
+	seed(t, p.e, `INSERT INTO stay_restrictions (first_night, last_night, min_stay) VALUES ('2027-04-20', '2027-04-30', 7)`)
+	seed(t, p.e, `INSERT INTO stay_nights (unit_id, night, booking_id)
+SELECT (SELECT id FROM stay_units LIMIT 1), d::date, 1 FROM generate_series('2027-05-04'::date, '2027-05-06'::date, '1 day') d`)
+
+	const today, from, end = "2027-03-01", "2027-03-01", "2027-04-30"
+	c, ok, err := loadGuestCal(p.rt, from, calLoadTo(end))
+	if err != nil || !ok {
+		t.Fatalf("load: ok=%v %v", ok, err)
+	}
+	c.MaxNights = 30
+	state := map[string]string{}
+	for _, d := range guestDays(c, today, from, end) {
+		state[d.Date] = d.State
+	}
+	// 28 April: seven nights end on 4 May, a taken night. 20 April: seven nights are all free.
+	if state["2027-04-28"] == dayFree || state["2027-04-20"] != dayFree {
+		t.Errorf("28 April %q, 20 April %q", state["2027-04-28"], state["2027-04-20"])
+	}
+}
