@@ -324,6 +324,7 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | column `stay_restrictions.arrival_days` | `smallint` bitmask Mon=1 .. Sun=64, NULL = every day | sb-whole-home | hotel: unchanged (NULL) |
 | column `stay_restrictions.departure_days` | `smallint` bitmask Mon=1 .. Sun=64, NULL = every day | sb-whole-home | hotel: unchanged (NULL) |
 | CHECK `stay_restrictions.min_stay` | widened to 1-90 | sb-whole-home | was 1-30; hotel: unchanged (old values valid) |
+| CHECK `stay_holds` nights | unnamed `check_out - check_in <= 30` (Postgres name `stay_holds_check`) widened to `<= 90`: drop it and add a named constraint | sb-whole-home (CHECK in 007) | without it a 31+ night hold fails with a DB error; the other hard-coded 30s follow the per-kind cap: `pricing.go` const `maxNights` and its error text (lines 13, 61), `stepstate.go` `validStay` (line 94) and `maxSearchNights` (line 20), the `page_book.go` text (line 30), the `rates_admin.go` min stay check and message (lines 288-289); hotel: unchanged (old rows valid, cap stays 30) |
 | CHECK `stay_ical_feeds.channel` | adds `outlook` and `icloud` | sb-house-guide-ical (CHECK in 007) | `UNIQUE (room_type_id, channel)` kept; hotel: unchanged |
 | column `stay_ical_feeds.fail_count` | `int NOT NULL DEFAULT 0` | sb-house-guide-ical (column in 007) | hotel: counted too (generic) |
 | column `stay_ical_feeds.alerted_at` | `timestamptz` | sb-house-guide-ical (column in 007) | hotel: see owner feed emails |
