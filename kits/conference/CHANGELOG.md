@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+README only; no page, menu, content type, plugin range or grant changes. "What the owner ticks" now lists all seven
+permissions a kit cannot grant, written as plugin:permission, with `event-tickets:ui.allow:camera` (camera check-in)
+added there and to both apply commands; event-tickets has three ticks of your own, not two. New notes: an editor's
+first sign-in asks for the name again (Complete your profile), and on a site that already has a Header or Footer
+menu or a Home page those are kept, so the 13 menu items and the conference home are added by hand. The Tickets
+page is unchanged: showing the ticket types and the early bird end date there needs a newer event-tickets.
+
 ## 0.1.0
 
 First release: agenda (0.1), event-calendar, event-tickets (0.8 or later, for sale windows and, with Stripe, company invoices),
