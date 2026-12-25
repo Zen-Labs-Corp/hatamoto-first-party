@@ -99,11 +99,11 @@ func withExtras(q quoteResult, lines []quoteLine, s settings) quoteResult {
 	if !s.PricesIncludeTax {
 		out.Total += tax
 	}
-	// Room and fee lines, the extras, the tax line, then the city tax lines.
+	// Room, discount and fee lines, the extras, the tax line, then the city tax lines.
 	var head, rest []quoteLine
 	for _, l := range q.Lines {
 		switch l.Kind {
-		case "room", "fee", "extra":
+		case "room", "discount", "fee", "extra":
 			head = append(head, l)
 		case "tax_included", "tax_added":
 		default:

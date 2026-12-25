@@ -170,3 +170,18 @@ func TestExtrasPG(t *testing.T) {
 		t.Errorf("gate when full: %v %v", out.OK, err)
 	}
 }
+
+// The discount stays right under the nights line when an extra is added.
+func TestWithExtrasKeepsDiscountUnderNights(t *testing.T) {
+	s := settings{TaxPercent: 10}
+	base := quoteResult{OK: true, RoomTotal: 80640, Total: 80640, Currency: "EUR", Nights: 7,
+		Lines: []quoteLine{{"7 nights", 89600, "room"}, {"Weekly discount (10%)", -8960, "discount"}, {"Cleaning", 5000, "fee"}, {"City tax", 600, "city_tax_hotel"}}}
+	got := withExtras(base, []quoteLine{{"Dog (per stay)", 2000, "extra"}}, s)
+	kinds := ""
+	for _, l := range got.Lines {
+		kinds += l.Kind + " "
+	}
+	if kinds != "room discount fee extra tax_added city_tax_hotel " {
+		t.Errorf("lines = %+v", got.Lines)
+	}
+}
