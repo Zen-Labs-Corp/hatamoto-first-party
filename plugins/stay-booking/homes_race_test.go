@@ -136,3 +136,42 @@ func TestHomeHoldRules(t *testing.T) {
 func TestHoldSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, holdUnitSQL)
 }
+
+// The read-only copies of the predicate agree with the hold statement.
+func TestHomeOfferAgreesWithHold(t *testing.T) {
+	e := openPG(t)
+	rt, plan := homeFixture(t, e, 2)
+	seedBookingNights(t, e, "BEFORE01", "confirmed", "101", "Ito", "2027-03-05", "2027-03-09")
+	seed(t, e, `INSERT INTO stay_restrictions (first_night, last_night, arrival_days) VALUES ('2027-03-01', '2027-03-31', 127)`)
+
+	q := availQuery{CheckIn: "2027-03-10", CheckOut: "2027-03-14", Adults: 2, RoomTypeID: rt, RatePlanID: plan}
+	offers, err := availability(q)
+	if err != nil || len(offers) != 1 || offers[0].Reason != "gap" || offers[0].Rule == nil || offers[0].Rule.GapBefore != "2027-03-08" || offers[0].Rule.GapAfter != "" {
+		t.Fatalf("offer: %+v %v", offers, err)
+	}
+	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut); err != nil || len(units) != 0 {
+		t.Errorf("phone list: %v %v", units, err)
+	}
+	if res, err := hold(stayReq(rt, plan, q.CheckIn, q.CheckOut)); err != nil || res.Reason != "gap" {
+		t.Errorf("hold: %+v %v", res, err)
+	}
+	q.IgnoreChangeover = true
+	offers, err = availability(q)
+	if err != nil || !offers[0].Available {
+		t.Errorf("override offer: %+v %v", offers, err)
+	}
+	var ignoring []meUnit
+	if err := dbJSON(freeUnitsSQL, &ignoring, rt, q.CheckIn, q.CheckOut, true); err != nil || len(ignoring) != 1 {
+		t.Errorf("override phone list: %v %v", ignoring, err)
+	}
+
+	// Far enough away: offer, list and hold all say free.
+	q = availQuery{CheckIn: "2027-03-12", CheckOut: "2027-03-14", Adults: 2, RoomTypeID: rt, RatePlanID: plan}
+	offers, err = availability(q)
+	if err != nil || !offers[0].Available {
+		t.Fatalf("free offer: %+v %v", offers, err)
+	}
+	if units, err := freeUnits(rt, q.CheckIn, q.CheckOut); err != nil || len(units) != 1 {
+		t.Errorf("free phone list: %v %v", units, err)
+	}
+}

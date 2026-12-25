@@ -165,7 +165,7 @@ func holdUnit(r holdRequest, minutes int64, code string, price quote) (holdResul
 // next try, up to one try per free unit plus one. Any other error is returned.
 func hold(r holdRequest) (holdResult, error) {
 	q := availQuery{CheckIn: r.CheckIn, CheckOut: r.CheckOut, Adults: r.Adults, ChildAges: r.ChildAges,
-		RoomTypeID: r.RoomTypeID, RatePlanID: r.RatePlanID}
+		RoomTypeID: r.RoomTypeID, RatePlanID: r.RatePlanID, IgnoreChangeover: r.Override}
 	if r.RoomTypeID == "" || r.RatePlanID == 0 || validQuery(q) != nil {
 		return holdResult{Status: "invalid", Reason: "invalid"}, nil
 	}

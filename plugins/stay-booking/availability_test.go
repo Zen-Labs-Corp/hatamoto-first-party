@@ -221,7 +221,7 @@ func TestAvailabilityIsOneQuery(t *testing.T) {
 		t.Error("input is in the SQL text")
 	}
 	assertGuardWords(t, c[0].sql)
-	if len(c[0].args) != 4 || c[0].args[2] != evil {
+	if len(c[0].args) != 5 || c[0].args[2] != evil || c[0].args[4] != false {
 		t.Errorf("args = %v", c[0].args)
 	}
 }
@@ -243,6 +243,76 @@ func TestAvailabilityDateBoundsEdges(t *testing.T) {
 		q := availQuery{CheckIn: in, CheckOut: d.AddDate(0, 0, 1).Format(dateLayout), Adults: 2}
 		if got := validQuery(q) == nil; got != ok {
 			t.Errorf("check_in %s valid = %v, want %v", in, got, ok)
+		}
+	}
+}
+
+// Changeover and turnover reasons: order, detail and the phone override.
+func TestAvailabilityHomeRules(t *testing.T) {
+	// 2027-05-10 is a Monday, 2027-05-13 a Thursday.
+	mon, fri := 1, 16
+	cases := []struct {
+		name   string
+		setup  func(d *availData, q *availQuery)
+		reason string
+		rule   ruleInfo
+	}{
+		{"arrival", func(d *availData, q *availQuery) {
+			d.Restrictions = []restriction{{First: "2027-05-01", Last: "2027-05-31", ArrivalDays: &fri}}
+		}, "arrival_day", ruleInfo{Days: 16}},
+		{"departure", func(d *availData, q *availQuery) {
+			d.Restrictions = []restriction{{First: "2027-05-01", Last: "2027-05-31", DepartureDays: &mon}}
+		}, "departure_day", ruleInfo{Days: 1}},
+		{"arrival before min stay", func(d *availData, q *availQuery) {
+			d.Restrictions = []restriction{{First: "2027-05-01", Last: "2027-05-31", ArrivalDays: &fri, MinStay: ptr(7)}}
+		}, "arrival_day", ruleInfo{Days: 16}},
+		{"min stay", func(d *availData, q *availQuery) {
+			d.Restrictions = []restriction{{First: "2027-05-01", Last: "2027-05-31", MinStay: ptr(7)}}
+		}, "min_stay", ruleInfo{Nights: 7}},
+		{"max stay", func(d *availData, q *availQuery) { q.CheckOut = "2027-07-01" }, "max_stay", ruleInfo{Nights: 30}},
+		{"gap", func(d *availData, q *availQuery) {
+			d.RoomTypes[0].FreeUnits = nil
+			d.RoomTypes[0].Gap = &gapNear{Before: "2027-05-09"}
+		}, "gap", ruleInfo{GapBefore: "2027-05-09"}},
+		{"sold out without a gap", func(d *availData, q *availQuery) { d.RoomTypes[0].FreeUnits = nil }, "sold_out", ruleInfo{}},
+	}
+	for _, c := range cases {
+		d, q := fixture()
+		c.setup(&d, &q)
+		o := reasonOf(t, d, q)
+		if o.Reason != c.reason {
+			t.Errorf("%s: reason %q, want %q", c.name, o.Reason, c.reason)
+			continue
+		}
+		if c.rule != (ruleInfo{}) && (o.Rule == nil || *o.Rule != c.rule) {
+			t.Errorf("%s: rule %+v, want %+v", c.name, o.Rule, c.rule)
+		}
+		if c.reason == "sold_out" && o.Rule != nil {
+			t.Errorf("%s: rule %+v", c.name, o.Rule)
+		}
+		if c.reason == "arrival_day" || c.reason == "departure_day" || c.reason == "gap" {
+			q.IgnoreChangeover = true
+			if o := reasonOf(t, d, q); o.Reason == c.reason {
+				t.Errorf("%s: the override still refuses with %q", c.name, c.reason)
+			}
+		}
+	}
+	// The mask of a day that is allowed is no refusal; a mask of 0 refuses every day.
+	d, q := fixture()
+	d.Restrictions = []restriction{{First: "2027-05-01", Last: "2027-05-31", ArrivalDays: &mon, DepartureDays: ptr(8)}}
+	if o := reasonOf(t, d, q); !o.Available || o.Rule != nil {
+		t.Errorf("allowed days: %+v", o)
+	}
+	d.Restrictions[0].ArrivalDays = ptr(0)
+	if o := reasonOf(t, d, q); o.Reason != "arrival_day" {
+		t.Errorf("mask 0: %+v", o)
+	}
+}
+
+func TestWeekdayBit(t *testing.T) {
+	for date, want := range map[string]int{"2027-05-10": 1, "2027-05-13": 8, "2027-05-16": 64, "nope": 0} {
+		if got := weekdayBit(date); got != want {
+			t.Errorf("%s: %d, want %d", date, got, want)
 		}
 	}
 }

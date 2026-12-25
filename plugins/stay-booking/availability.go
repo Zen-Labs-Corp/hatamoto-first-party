@@ -20,6 +20,9 @@ type availQuery struct {
 	ChildAges  []int
 	RoomTypeID string // "" = every room type
 	RatePlanID int64  // 0 = every rate plan
+	// IgnoreChangeover skips the arrival_day, departure_day and gap rules: the
+	// phone owner's override.
+	IgnoreChangeover bool
 }
 
 type roomType struct {
@@ -33,6 +36,16 @@ type roomType struct {
 	// nights kept free after each stay of a whole home.
 	StayKind       string `json:"stay_kind,omitempty"`
 	TurnoverNights int    `json:"turnover_nights,omitempty"`
+	// Gap is set when no unit is free only because of the turnover window.
+	Gap *gapNear `json:"gap,omitempty"`
+}
+
+// gapNear are the neighbour stays that close the turnover window: the last
+// live night before the check-in and the first at or after the check-out
+// (dates, "" when that side is clear).
+type gapNear struct {
+	Before string `json:"before"`
+	After  string `json:"after"`
 }
 
 type restriction struct {
@@ -43,6 +56,18 @@ type restriction struct {
 	MinStay         *int    `json:"min_stay"`
 	ClosedArrival   bool    `json:"closed_arrival"`
 	ClosedDeparture bool    `json:"closed_departure"`
+	// ArrivalDays and DepartureDays are weekday masks (Mon=1 ... Sun=64), nil = every day.
+	ArrivalDays   *int `json:"arrival_days"`
+	DepartureDays *int `json:"departure_days"`
+}
+
+// weekdayBit is the mask bit of a date's weekday: Mon=1 ... Sun=64.
+func weekdayBit(date string) int {
+	d, err := time.Parse(dateLayout, date)
+	if err != nil {
+		return 0
+	}
+	return 1 << ((int(d.Weekday()) + 6) % 7)
 }
 
 type availData struct {
@@ -62,15 +87,31 @@ type offer struct {
 	UnitID     int64  `json:"unit_id,omitempty"`
 	FreeUnits  int    `json:"free_units"`
 	Quote      *quote `json:"quote,omitempty"`
+	// Rule explains a refusal by a stay rule, for the guest text.
+	Rule *ruleInfo `json:"rule,omitempty"`
+}
+
+// ruleInfo is the detail behind arrival_day, departure_day, min_stay, max_stay
+// and gap: the allowed weekday mask, the limit in nights, or the neighbour
+// nights of a gap.
+type ruleInfo struct {
+	Days      int    `json:"days,omitempty"`
+	Nights    int    `json:"nights,omitempty"`
+	GapBefore string `json:"gap_before,omitempty"`
+	GapAfter  string `json:"gap_after,omitempty"`
 }
 
 // availabilitySQL reads everything in one statement. Free unit = active, no
-// live night in the range (a booked night, or a hold that has not lapsed), no
-// unit-level closed date. Closed room types: a hotel- or room-type-level block
+// live night in the range (a booked night, or a hold that has not lapsed) or in
+// the turnover window around it, no unit-level closed date. gap names the
+// neighbour nights of the first unit that is free except for the window.
+// Arguments: $1 check-in, $2 check-out, $3 room type, $4 rate plan, $5 ignore
+// the turnover window. Closed room types: a hotel- or room-type-level block
 // overlaps a night. Restrictions are read up to and including the check-out day.
 const availabilitySQL = `WITH w AS (SELECT $1::date AS ci, $2::date AS co, $3::text AS rt, $4::bigint AS rp),
 rts AS (
-  SELECT r.id, r.name, r.max_adults, r.max_children, r.stay_kind, r.turnover_nights FROM stay_room_types r, w
+  SELECT r.id, r.name, r.max_adults, r.max_children, r.stay_kind, r.turnover_nights,
+         CASE WHEN $5::boolean THEN 0 ELSE r.turnover_nights END AS tn FROM stay_room_types r, w
   WHERE r.active AND (w.rt = '' OR r.id = w.rt) ORDER BY r.id LIMIT 100
 ),
 pl AS (
@@ -91,11 +132,26 @@ SELECT jsonb_build_object(
           SELECT su.id FROM stay_units su, w
           WHERE su.room_type_id = r.id AND su.active
             AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                            WHERE n.unit_id = su.id AND n.night >= w.ci AND n.night < w.co
+                            WHERE n.unit_id = su.id AND n.night >= w.ci - r.tn AND n.night < w.co + r.tn
                               AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
             AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                             WHERE c.unit_id = su.id AND c.first_night < w.co AND c.last_night >= w.ci)
-          ORDER BY su.id LIMIT 60) f), '[]'::jsonb)
+          ORDER BY su.id LIMIT 60) f), '[]'::jsonb),
+      'gap', (SELECT jsonb_build_object(
+          'before', (SELECT to_char(max(n.night), 'YYYY-MM-DD') FROM stay_nights n
+                     WHERE n.unit_id = g.id AND n.night >= w.ci - r.tn AND n.night < w.ci
+                       AND (n.booking_id IS NOT NULL OR n.expires_at > now())),
+          'after', (SELECT to_char(min(n.night), 'YYYY-MM-DD') FROM stay_nights n
+                    WHERE n.unit_id = g.id AND n.night >= w.co AND n.night < w.co + r.tn
+                      AND (n.booking_id IS NOT NULL OR n.expires_at > now())))
+        FROM (SELECT su.id FROM stay_units su, w
+              WHERE r.tn > 0 AND su.room_type_id = r.id AND su.active
+                AND NOT EXISTS (SELECT 1 FROM stay_nights n
+                                WHERE n.unit_id = su.id AND n.night >= w.ci AND n.night < w.co
+                                  AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
+                AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
+                                WHERE c.unit_id = su.id AND c.first_night < w.co AND c.last_night >= w.ci)
+              ORDER BY su.id LIMIT 1) g, w)
     ) ORDER BY r.id) FROM rts r), '[]'::jsonb),
   'plans', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'id', p.id, 'code', p.code, 'name', p.name, 'payment_mode', p.payment_mode,
@@ -112,7 +168,8 @@ SELECT jsonb_build_object(
   'restrictions', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'rate_plan_id', z.rate_plan_id, 'room_type_id', z.room_type_id,
       'first_night', to_char(z.first_night, 'YYYY-MM-DD'), 'last_night', to_char(z.last_night, 'YYYY-MM-DD'),
-      'min_stay', z.min_stay, 'closed_arrival', z.closed_arrival, 'closed_departure', z.closed_departure) ORDER BY z.id)
+      'min_stay', z.min_stay, 'closed_arrival', z.closed_arrival, 'closed_departure', z.closed_departure,
+      'arrival_days', z.arrival_days, 'departure_days', z.departure_days) ORDER BY z.id)
     FROM stay_restrictions z, w WHERE z.first_night <= w.co AND z.last_night >= w.ci), '[]'::jsonb),
   'fees', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'id', e.id, 'name', e.name, 'kind', e.kind, 'cents', e.cents, 'taxable', e.taxable) ORDER BY e.id)
@@ -121,7 +178,7 @@ SELECT jsonb_build_object(
 
 func loadAvailability(q availQuery) (availData, error) {
 	var d availData
-	err := dbJSON(availabilitySQL, &d, q.CheckIn, q.CheckOut, q.RoomTypeID, q.RatePlanID)
+	err := dbJSON(availabilitySQL, &d, q.CheckIn, q.CheckOut, q.RoomTypeID, q.RatePlanID, q.IgnoreChangeover)
 	return d, err
 }
 
@@ -191,7 +248,8 @@ func availability(q availQuery) ([]offer, error) {
 }
 
 // evaluate is pure. Reasons, first match wins: invalid, capacity, closed,
-// closed_arrival, closed_departure, min_stay, max_stay, sold_out, no_price.
+// closed_arrival, closed_departure, arrival_day, departure_day, min_stay,
+// max_stay, sold_out, gap, no_price.
 func evaluate(d availData, q availQuery, s settings) []offer {
 	if validQuery(q) != nil {
 		return invalidOffers()
@@ -207,12 +265,14 @@ func evaluate(d availData, q availQuery, s settings) []offer {
 				continue
 			}
 			o := offer{RoomTypeID: rt.ID, RatePlanID: p.ID, FreeUnits: len(rt.FreeUnits)}
-			if o.Reason = refusal(d, q, rt, p, len(days), s); o.Reason == "" {
+			if o.Reason, o.Rule = refusal(d, q, rt, p, len(days), s); o.Reason == "" {
 				o.Reason = priceOffer(&o, d, q, rt, p, days, s)
 			}
 			o.Available = o.Reason == ""
 			if !o.Available {
 				o.UnitID, o.Quote = 0, nil
+			} else {
+				o.Rule = nil
 			}
 			offers = append(offers, o)
 		}
@@ -220,15 +280,18 @@ func evaluate(d availData, q availQuery, s settings) []offer {
 	return offers
 }
 
-// refusal is the first reason that rules the offer out before pricing, or "".
-func refusal(d availData, q availQuery, rt roomType, p plan, count int, s settings) string {
+// refusal is the first reason that rules the offer out before pricing, or "",
+// with the detail of a rule refusal.
+func refusal(d availData, q availQuery, rt roomType, p plan, count int, s settings) (string, *ruleInfo) {
 	switch {
 	case q.Adults > rt.MaxAdults || len(q.ChildAges) > rt.MaxChildren:
-		return "capacity"
+		return "capacity", nil
 	case rt.Closed:
-		return "closed"
+		return "closed", nil
 	}
 	minStay, arrival, departure := 1, false, false
+	arriveDays, departDays := 127, 127 // weekdays every matching row allows
+	arriveBit, departBit := weekdayBit(q.CheckIn), weekdayBit(q.CheckOut)
 	for _, r := range d.Restrictions {
 		if (r.RatePlanID != nil && *r.RatePlanID != p.ID) || (r.RoomTypeID != nil && *r.RoomTypeID != rt.ID) {
 			continue
@@ -238,24 +301,36 @@ func refusal(d availData, q availQuery, rt roomType, p plan, count int, s settin
 			if r.MinStay != nil {
 				minStay = max(minStay, *r.MinStay)
 			}
+			if r.ArrivalDays != nil {
+				arriveDays &= *r.ArrivalDays
+			}
 		}
-		if q.CheckOut >= r.First && q.CheckOut <= r.Last && r.ClosedDeparture {
-			departure = true
+		if q.CheckOut >= r.First && q.CheckOut <= r.Last {
+			departure = departure || r.ClosedDeparture
+			if r.DepartureDays != nil {
+				departDays &= *r.DepartureDays
+			}
 		}
 	}
 	switch {
 	case arrival:
-		return "closed_arrival"
+		return "closed_arrival", nil
 	case departure:
-		return "closed_departure"
+		return "closed_departure", nil
+	case !q.IgnoreChangeover && arriveDays&arriveBit == 0:
+		return "arrival_day", &ruleInfo{Days: arriveDays}
+	case !q.IgnoreChangeover && departDays&departBit == 0:
+		return "departure_day", &ruleInfo{Days: departDays}
 	case count < minStay:
-		return "min_stay"
+		return "min_stay", &ruleInfo{Nights: minStay}
 	case count > maxStay(rt.StayKind, s.MaxStayNights):
-		return "max_stay"
+		return "max_stay", &ruleInfo{Nights: maxStay(rt.StayKind, s.MaxStayNights)}
+	case len(rt.FreeUnits) == 0 && rt.Gap != nil && !q.IgnoreChangeover:
+		return "gap", &ruleInfo{GapBefore: rt.Gap.Before, GapAfter: rt.Gap.After}
 	case len(rt.FreeUnits) == 0:
-		return "sold_out"
+		return "sold_out", nil
 	}
-	return ""
+	return "", nil
 }
 
 // priceOffer fills the first free unit and the quote, or returns "no_price".

@@ -32,6 +32,8 @@ var quoteReasons = map[string]string{
 	"invalid": "check the dates and guests", "capacity": "too many guests for this room type",
 	"closed": "the hotel is closed on those nights", "closed_arrival": "no arrivals on that day",
 	"closed_departure": "no departures on that day", "min_stay": "shorter than the minimum stay", "max_stay": "longer than the longest stay",
+	"arrival_day": "no arrivals on that weekday", "departure_day": "no departures on that weekday",
+	"gap":      "too close to another stay (turnover)",
 	"sold_out": "no free room of this type on those nights", "no_price": "no price for these guests",
 	"not_found": "unknown room type or rate plan",
 }
@@ -43,14 +45,16 @@ func quoteReason(code string) string {
 	return "not available"
 }
 
-// freeUnitsSQL ($1 room type, $2 check-in, $3 check-out) lists the units a
-// hold could take: the predicate of holdUnitSQL (no live night, not closed).
+// freeUnitsSQL ($1 room type, $2 check-in, $3 check-out, $4 ignore the
+// turnover window) lists the units a hold could take: the predicate of
+// holdUnitSQL (no live night in the stay or its turnover window, not closed).
 // It reads only.
 const freeUnitsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', su.id, 'label', su.label) ORDER BY su.label, su.id), '[]'::jsonb)
-FROM stay_units su
+FROM stay_units su,
+     LATERAL (SELECT CASE WHEN $4::boolean THEN 0 ELSE COALESCE((SELECT turnover_nights FROM stay_room_types WHERE id = su.room_type_id), 0) END AS n) t
 WHERE su.room_type_id = $1 AND su.active
   AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                  WHERE n.unit_id = su.id AND n.night >= $2::date AND n.night < $3::date
+                  WHERE n.unit_id = su.id AND n.night >= $2::date - t.n AND n.night < $3::date + t.n
                     AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
   AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                   WHERE c.first_night < $3::date AND c.last_night >= $2::date
@@ -58,7 +62,7 @@ WHERE su.room_type_id = $1 AND su.active
 
 func freeUnits(rt, in, out string) ([]meUnit, error) {
 	units := []meUnit{}
-	err := dbJSON(freeUnitsSQL, &units, rt, in, out)
+	err := dbJSON(freeUnitsSQL, &units, rt, in, out, false)
 	return units, err
 }
 
