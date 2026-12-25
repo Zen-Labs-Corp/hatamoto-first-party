@@ -79,6 +79,7 @@ const PAYMENT_MODES = { full: "Pay in full", deposit: "Deposit", pay_at_hotel: "
 const FEE_KINDS = { per_stay: "per stay", per_night: "per night", per_person_night: "per person per night" };
 const CHANNELS = { booking: "Booking.com", airbnb: "Airbnb", expedia: "Expedia", vrbo: "Vrbo", google: "Google", other: "Other" };
 const EMAIL_KINDS = { confirmation: "Confirmation", cancellation: "Cancellation", pre_arrival: "Pre-arrival",
+  guide_ready: "House guide",
   balance_due: "Balance due", balance_reminder: "Balance reminder", balance_paid: "Balance paid",
   owner_balance_unpaid: "Balance unpaid (to you)" };
 const TABS = ["today", "calendar", "bookings", "rates", "stayinfo", "extras", "channels", "checkin", "emails"];

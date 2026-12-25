@@ -83,6 +83,7 @@ const (
 	mailOwnerAlert         = "owner_alert"
 	mailLateRefund         = "late_refund"
 	mailExtrasRefund       = "extras_refund"
+	mailGuideReady         = "guide_ready" // pre-arrival email of a whole home: the stay page link
 	mailCancel             = "cancel"
 	mailOwnerCancel        = "owner_cancel"
 	mailAsk                = "ask"

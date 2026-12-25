@@ -64,9 +64,15 @@ func checkinInviteDoc(b *bookingView, s flowSettings, f roomFact) (mailDoc, bool
 		rows = append(rows, [2]string{label, plainText(f.Name, false)})
 	}
 	rows = append(rows, [2]string{"Dates", dateRange(b.CheckIn, b.CheckOut)})
+	links := [][2]string{{"Check in online", checkinURL(origin, tok)}}
+	if guideReady(f) { // the invite goes first, so it carries the stay link too
+		if key, err := hmacSecret(); err == nil {
+			links = append(links, [2]string{"Your stay and house guide", stayURL(origin, signCode(key, kindBooking, b.Secret))})
+		}
+	}
 	return mailDoc{Subject: subject,
 		Lead:  []string{hello + ", you arrive on " + arriveOn(b.CheckIn) + ".", "Two minutes now saves the queue at the desk."},
 		Rows:  rows,
-		Links: [][2]string{{"Check in online", checkinURL(origin, tok)}},
+		Links: links,
 		Foot:  hotelFoot(s)}, true
 }

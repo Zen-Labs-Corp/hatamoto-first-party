@@ -115,6 +115,12 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 			return mailDoc{}, false
 		}
 		return withEmailText(kind, confirmDoc(b, s, fact()), b, "", fact), true
+	case mailGuideReady:
+		doc, ok := guideReadyDoc(b, s, fact())
+		if !ok {
+			return mailDoc{}, false
+		}
+		return withEmailText(kind, doc, b, "", fact), true
 	case mailCheckinInvite:
 		doc, ok := checkinInviteDoc(b, s, fact())
 		if !ok {

@@ -19,15 +19,15 @@ const (
 )
 
 // emailKinds are the texts the owner edits. pre_arrival rewords the check-in
-// invitation.
+// invitation; guide_ready rewords the house guide email of a whole home.
 var emailKinds = []string{"confirmation", "cancellation", "pre_arrival",
-	"balance_due", "balance_reminder", "balance_paid", "owner_balance_unpaid"}
+	"guide_ready", "balance_due", "balance_reminder", "balance_paid", "owner_balance_unpaid"}
 
 // emailPlaceholders are the only words a text may use; anything else stays as typed.
 var emailPlaceholders = []string{"{guest}", "{room}", "{check_in}", "{check_out}", "{code}", "{link}"}
 
 // mailKindText maps a mail kind of the flow to the text kind that rewords it.
-var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation", mailCheckinInvite: "pre_arrival",
+var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation", mailCheckinInvite: "pre_arrival", mailGuideReady: "guide_ready",
 	mailBalanceDue: "balance_due", mailBalanceReminder: "balance_reminder", mailBalancePaid: "balance_paid", mailOwnerBalanceUnpaid: "owner_balance_unpaid"}
 
 // defaultEmail is the subject and body used until the owner saves a text.
@@ -40,6 +40,8 @@ func defaultEmail(kind string) (subject, body string) {
 	case "pre_arrival":
 		return "Check in online before you arrive {code}",
 			"Your stay in {room} starts on {check_in}. Save time at the desk and check in online: {link}"
+	case "guide_ready":
+		return "Your stay at {room} {code}", "Your stay in {room} starts on {check_in}. Your arrival details and house guide: {link}"
 	case "balance_due":
 		return "Balance due {code}", "The balance for your stay in {room} from {check_in} is due soon. You can pay it from your booking: {link}"
 	case "balance_reminder":
@@ -130,8 +132,8 @@ func withEmailText(kind string, doc mailDoc, b *bookingView, keep string, fact f
 	}
 	subject, body, custom := emailText(textKind, func() map[string]string {
 		v := emailVars(b, fact)
-		if kind == mailCheckinInvite && len(doc.Links) > 0 {
-			v["link"] = doc.Links[0][1] // the check-in link, not the manage link
+		if (kind == mailCheckinInvite || kind == mailGuideReady) && len(doc.Links) > 0 {
+			v["link"] = doc.Links[0][1] // the check-in link (the stay link for the guide), not the manage link
 		}
 		return v
 	})
