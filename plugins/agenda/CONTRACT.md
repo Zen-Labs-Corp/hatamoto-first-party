@@ -11,6 +11,8 @@ each item: `contract`, `new-agenda-scaffold`, `agenda-schedule`, `agenda-mine`, 
 
 Amended 2026-12-25 (agenda-cfp): scoring, team comments and "Show speaker" moved from agenda-decisions to agenda-cfp; see § 7, § 10, § 12.
 
+Amended 2026-12-25 (agenda-decisions): status mapping, outbox refs, notify_email, linking after publish, speaker erasure moved to a later part; see § 7, § 8, § 9, § 10, § 11, § 12.
+
 `scripts/new-plugin.sh` refuses an existing folder: the scaffold moves this file aside and back.
 
 ## 1. Plugin
@@ -49,7 +51,7 @@ never for sections), `site.scripts`, `http.fetch`, `forms.read`, `entities.write
 | `day` | page query key | agenda-schedule | filter links `?day=` on the grid |
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
-| `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `busy`, `invalid`, `expired`, `error` |
+| `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `busy`, `invalid`, `expired`, `error`, `confirmed`, `declined`, `answered` |
 | `mine` | cookie | agenda-mine | session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
 | `filter_builder_data` | hook `builder.data` | agenda-schedule | serves the builder source `ext.agenda.sessions` |
@@ -134,7 +136,7 @@ not a run on a site. So the run is used twice, about 15 talks per click:
 
 1. Step `speakers` stages speaker drafts for speakers with no entry yet.
 2. The owner publishes them.
-3. The `entity.published` hook matches `source_uid` and writes `speakers_map.entry_id`.
+3. The next `GET /admin/drafts` lists the published speakers and records `speakers_map.entry_id` (a changeset publish fires `import.completed`, not `entity.published`). Speakers are staged `published`, sessions `draft`; `proposals.session_entry_id` is recorded the same way.
 4. Step `sessions` stages session drafts with `speakers` set to published speaker entry ids
    (packed by `GET /admin/drafts`). A session whose speaker has no entry yet is held back and listed.
 
@@ -144,7 +146,7 @@ not a run on a site. So the run is used twice, about 15 talks per click:
 |---|---|---|---|
 | `index` | cron, every hour | agenda-schedule | reconciles `idx_sessions` and `idx_speakers` with the entries |
 | `mail` | cron, every 5 minutes | agenda-cfp | sends the `outbox` |
-| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders; retention of withdrawn and declined proposals, token and form-token expiry ship with agenda-cfp |
+| `tidy` | cron, every 24 hours | agenda-decisions | retention, token expiry, answer reminders at 7 and 2 days left (outbox ref `<decided_at>:d7` or `:d2`); sent `decision-*` and `answer-reminder` rows are kept until the proposal is deleted; retention of withdrawn and declined proposals, token and form-token expiry ship with agenda-cfp |
 
 ## 10. Tables and columns
 
@@ -185,7 +187,7 @@ part may add a column, never rename or drop one.
 | `proposals.level` | text | agenda-cfp | |
 | `proposals.track` | text | agenda-cfp | |
 | `proposals.notes` | text | agenda-cfp | for reviewers only |
-| `proposals.status` | text | agenda-cfp | `submitted`, `withdrawn`, `accepted`, `waitlisted`, `declined`, `confirmed`, `cancelled` |
+| `proposals.status` | text | agenda-cfp | `submitted`, `withdrawn`, `accepted`, `waitlisted`, `declined`, `confirmed`, `cancelled`; a decision sets the status to its outcome, a confirmation sets `confirmed`, a decline by the speaker sets `withdrawn`; `cancelled` is unused |
 | `proposals.consent_at` | timestamptz | agenda-cfp | when the speaker agreed to the consent line |
 | `proposals.answer_by` | date | agenda-decisions | |
 | `proposals.session_entry_id` | text, null | agenda-decisions | set once the session page is published |
@@ -209,17 +211,17 @@ part may add a column, never rename or drop one.
 | `decisions.outcome` | text | agenda-decisions | `accepted`, `waitlisted` or `declined`; null until decided (002_cfp.sql) |
 | `decisions.decided_by` | text | agenda-decisions | user id; null until decided (002_cfp.sql) |
 | `decisions.decided_at` | timestamptz | agenda-decisions | null until decided (002_cfp.sql) |
-| `decisions.answer` | text, null | agenda-decisions | `confirmed` or `declined` |
+| `decisions.answer` | text, null | agenda-decisions | `confirmed` or `declined`; set once by the answer post |
 | `decisions.answered_at` | timestamptz, null | agenda-decisions | |
 | `decisions.revealed_by` | text, null | agenda-cfp | user id of the owner who pressed "Show speaker" |
 | `decisions.revealed_at` | timestamptz, null | agenda-cfp | when; set once |
 | `tokens` | table | agenda-cfp | SHA-256 hashes, never the token itself; tokens for mail links are minted by the `mail` cron at send time |
 | `tokens.hash` | bytea, primary key | agenda-cfp | SHA-256 of the token |
 | `tokens.proposal_id` | bigint | agenda-cfp | |
-| `tokens.purpose` | text | agenda-cfp | `edit` or `answer` |
+| `tokens.purpose` | text | agenda-cfp | `edit` or `answer`; an `answer` token expires at local midnight after `answer_by` and gets `used_at` when used |
 | `tokens.expires_at` | timestamptz | agenda-cfp | |
 | `tokens.used_at` | timestamptz, null | agenda-cfp | |
-| `speakers_map` | table | agenda-cfp | erased after `speaker_retention_months`: the `tidy` cron deletes the row (proposals keep their rows, `speaker_id` becomes null) or, while a talk is still scheduled, nulls `email`, `name`, `role`, `company`, `bio`, `links` and keeps the row |
+| `speakers_map` | table | agenda-cfp | erased after `speaker_retention_months`: the `tidy` cron deletes the row (proposals keep their rows, `speaker_id` becomes null) or, while a talk is still scheduled, nulls `email`, `name`, `role`, `company`, `bio`, `links` and keeps the row; not built in agenda-decisions, it comes with a later part |
 | `speakers_map.id` | bigserial | agenda-cfp | |
 | `speakers_map.email` | text, unique, lower-cased | agenda-cfp | matching and mail only; never copied to an entry |
 | `speakers_map.name` | text | agenda-cfp | |
@@ -252,11 +254,11 @@ All mails are sent with `private: true`; no personal data in subjects.
 |---|---|---|---|
 | `proposal-received` | mail | agenda-cfp | receipt with the edit link |
 | `proposal-edited` | mail | agenda-cfp | one mail per edit (distinct `outbox.ref`) |
-| `decision-accepted` | mail | agenda-decisions | text from `mail_accepted`; answer link |
+| `decision-accepted` | mail | agenda-decisions | text from `mail_accepted`; answer link; the ref of every `decision-*` row is `decisions.decided_at` in UTC as `YYYY-MM-DDTHH24:MI:SS.US` |
 | `decision-waitlisted` | mail | agenda-decisions | text from `mail_waitlisted` |
 | `decision-declined` | mail | agenda-decisions | text from `mail_declined` |
-| `answer-reminder` | mail | agenda-decisions | text from `mail_reminder` |
-| `answer-received` | mail | agenda-decisions | notice to the owner |
+| `answer-reminder` | mail | agenda-decisions | text from `mail_reminder`; ref `<decided_at>:d7` or `:d2` |
+| `answer-received` | mail | agenda-decisions | notice to `notify_email`; dropped when it is empty |
 
 ## 12. Settings
 
@@ -282,7 +284,8 @@ All mails are sent with `private: true`; no personal data in subjects.
 | `mail_reminder` | plain text, same placeholders | agenda-decisions | |
 | `answer_days` | integer, default 14 | agenda-decisions | days to answer an acceptance |
 | `retention_months` | integer, default 6 | agenda-decisions | declined and withdrawn proposals |
-| `speaker_retention_months` | integer, default 24 | agenda-decisions | `speakers_map` erasure: personal columns nulled or row deleted; proposals are kept |
+| `speaker_retention_months` | integer, default 24 | later part | `speakers_map` erasure: personal columns nulled or row deleted; proposals are kept; not built in agenda-decisions |
+| `notify_email` | email address, optional | agenda-decisions | receives `answer-received` notices |
 | `sender_name` | string | agenda-cfp | |
 | `site_url` | string | agenda-cfp | fallback for links in mails sent by cron |
 
