@@ -409,7 +409,7 @@ func confirmedPG(t *testing.T, s *pgShop, rt string, plan int64, in, out, sessio
 	t.Helper()
 	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, in, out, nil)
 	seed(t, s.pgEnvT, `UPDATE stay_bookings SET cancel_deadline = '2027-05-20', pay_code = $2 WHERE id = $1`, id, "sbpg"+session)
-	if err := recordPayment(id, session, "https://checkout.stripe.com/c/pay/"+session, 20000, "EUR"); err != nil {
+	if err := recordPayment(id, session, "https://checkout.stripe.com/c/pay/"+session, 20000, "EUR", payKindDeposit); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := confirmBooking(id, 20000, "EUR"); err != nil || got != outConfirmed {

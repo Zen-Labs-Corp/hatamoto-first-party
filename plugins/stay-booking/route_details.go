@@ -258,7 +258,7 @@ func startPayment(p posted, replacing *paymentView) sdk.HTTPResponse {
 	if err != nil {
 		return see303(pathDetails, p.backStep(stepPay)) // held, nothing charged
 	}
-	if err := recordPayment(b.ID, id, page, b.PayNowCents, b.Currency); err != nil {
+	if err := recordPayment(b.ID, id, page, b.PayNowCents, b.Currency, payKindDeposit); err != nil {
 		_ = stripeExpireSession(p.S, id) // a session the books do not know must not take money
 		return formError(http.StatusServiceUnavailable)
 	}

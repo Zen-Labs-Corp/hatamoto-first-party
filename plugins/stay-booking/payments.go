@@ -9,20 +9,45 @@ type paymentView struct {
 	CheckoutURL string `json:"checkout_url"`
 }
 
-// openPayment is the booking's newest open session, nil when it has none.
+// Kinds of a Checkout session (stay_payments.kind).
+const (
+	payKindDeposit = "deposit" // the first payment: full or deposit (all 0.2 rows)
+	payKindBalance = "balance" // the guest-paid rest of a whole-home deposit booking
+)
+
+// openPayment is the booking's newest open deposit session, nil when it has
+// none. A balance session is never seen by the deposit flow.
 func openPayment(bookingID int64) (*paymentView, error) {
 	var p *paymentView
 	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url)
-  FROM stay_payments WHERE booking_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'deposit' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
 	return p, err
 }
 
-// openPayments is every open session of the booking.
+// openBalancePayment is the booking's newest open balance session, nil when
+// it has none.
+func openBalancePayment(bookingID int64) (*paymentView, error) {
+	var p *paymentView
+	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'balance' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
+	return p, err
+}
+
+// openPayments is every open deposit session of the booking.
 func openPayments(bookingID int64) ([]paymentView, error) {
 	var out []paymentView
 	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url) ORDER BY id), '[]'::jsonb)
-  FROM stay_payments WHERE booking_id = $1 AND status = 'open'`, &out, bookingID)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'deposit'`, &out, bookingID)
 	return out, err
+}
+
+// paymentKind is the stored kind of a session of the booking, "" when the
+// session is unknown.
+func paymentKind(bookingID int64, sessionID string) (string, error) {
+	var kind string
+	err := dbJSON(`SELECT COALESCE((SELECT to_jsonb(kind) FROM stay_payments WHERE booking_id = $1 AND session_id = $2), '""'::jsonb)`,
+		&kind, bookingID, sessionID)
+	return kind, err
 }
 
 // Who a paid session is for, on a booking that is already confirmed.
@@ -34,11 +59,12 @@ const (
 
 // payingSessionSQL ($1 booking, $2 session) tells whether the session is the
 // one that paid a confirmed booking: the booking was confirmed with a payment
-// (paid_cents > 0, so not at the hotel) and no other session of it is paid.
+// (paid_cents > 0, so not at the hotel) and no other deposit session of it is
+// paid: a paid balance session never turns a replayed deposit event into surplus.
 const payingSessionSQL = `SELECT to_jsonb(CASE
   WHEN (SELECT status FROM stay_payments WHERE booking_id = $1 AND session_id = $2) = 'refunded' THEN 'refunded'
   WHEN (SELECT paid_cents FROM stay_bookings WHERE id = $1) > 0
-    AND NOT EXISTS (SELECT 1 FROM stay_payments WHERE booking_id = $1 AND session_id <> $2 AND status = 'paid') THEN 'own'
+    AND NOT EXISTS (SELECT 1 FROM stay_payments WHERE booking_id = $1 AND session_id <> $2 AND status = 'paid' AND kind = 'deposit') THEN 'own'
   ELSE 'surplus' END)`
 
 func payingSession(bookingID int64, sessionID string) (string, error) {
@@ -47,11 +73,11 @@ func payingSession(bookingID int64, sessionID string) (string, error) {
 	return who, err
 }
 
-// recordPayment stores a Checkout session as open. Only Stripe ids and the
-// Checkout page URL are kept.
-func recordPayment(bookingID int64, sessionID, checkoutURL string, amount int64, currency string) error {
-	return dbExec(`INSERT INTO stay_payments (booking_id, session_id, checkout_url, amount_cents, currency)
-VALUES ($1, $2, $3, $4, $5)`, bookingID, sessionID, checkoutURL, amount, currency)
+// recordPayment stores a Checkout session as open, with its kind (payKindDeposit
+// or payKindBalance). Only Stripe ids and the Checkout page URL are kept.
+func recordPayment(bookingID int64, sessionID, checkoutURL string, amount int64, currency, kind string) error {
+	return dbExec(`INSERT INTO stay_payments (booking_id, session_id, checkout_url, amount_cents, currency, kind)
+VALUES ($1, $2, $3, $4, $5, $6)`, bookingID, sessionID, checkoutURL, amount, currency, kind)
 }
 
 // markPaymentExpired closes an open session in the books. A paid one is left.
