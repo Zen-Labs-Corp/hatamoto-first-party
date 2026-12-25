@@ -25,6 +25,7 @@ type reviewHost struct {
 	t        *testing.T
 	settings string
 	revealed map[int64]bool
+	decision string // the detail row's decision object; "" = undecided
 	dbErr    error
 	sqls     []string
 	args     [][]any
@@ -95,7 +96,7 @@ func (h *reviewHost) cell(q string, args []any) string {
 		if named && !gated {
 			sp = `,"speaker":{"name":"` + seedName + `","email":"` + seedEmail + `","bio":"` + seedBio + `","links":["` + seedLink + `"]}`
 		}
-		return `{"id":` + itoa(id) + `,"title":"Talk","abstract":"About it","format":"Talk","level":"","track":"Web","notes":"n","status":"submitted","revealed":` + rev + sp + `}`
+		return `{"id":` + itoa(id) + `,"title":"Talk","abstract":"About it","format":"Talk","level":"","track":"Web","notes":"n","status":"submitted","revealed":` + rev + `,"decision":` + orDefault(h.decision, `{"outcome":"","mail_sent":false,"answer":"","answer_by":null}`) + sp + `}`
 	case strings.Contains(q, "SELECT (SELECT jsonb_build_object('name'"):
 		if gated && h.revealed[args[0].(int64)] {
 			return `{"name":"` + seedName + `","email":"` + seedEmail + `","bio":"` + seedBio + `","links":["` + seedLink + `"]}`
@@ -110,6 +111,13 @@ func (h *reviewHost) cell(q string, args []any) string {
 	}
 	h.t.Fatalf("unexpected SQL: %s", q)
 	return ""
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
@@ -300,5 +308,40 @@ func TestReviewDBErrorHidesHostText(t *testing.T) {
 		if res.Status != 200 || !strings.Contains(res.Body, proposalsUnreadable) || strings.Contains(res.Body, "secret") {
 			t.Errorf("%s = %d %s", req.Path, res.Status, res.Body)
 		}
+	}
+}
+
+const acceptedDecision = `{"outcome":"accepted","mail_sent":true,"answer":"","answer_by":"2027-03-20"}`
+
+func TestProposalDetailDecisionOwner(t *testing.T) {
+	h := newReviewHost(t, reviewSettings)
+	h.decision = acceptedDecision
+	var d proposalDetail
+	_ = json.Unmarshal([]byte(call(t, detailReq("1", ownerUser)).Body), &d)
+	if d.Decision.Outcome != "accepted" || !d.Decision.MailSent || d.Decision.Answer != "" || !ptrEq(d.Decision.AnswerBy, "2027-03-20") {
+		t.Errorf("decision = %+v", d.Decision)
+	}
+	found := false
+	for _, q := range h.sqls {
+		if strings.Contains(q, "AS decision") {
+			found = true
+			if !strings.Contains(q, "o.sent_at IS NOT NULL") || !strings.Contains(q, "'decision-' || d.outcome") {
+				t.Errorf("mail_sent does not check the sent decision mail:\n%s", q)
+			}
+		}
+	}
+	if !found {
+		t.Error("no statement reads the decision")
+	}
+}
+
+func TestProposalDetailDecisionEditor(t *testing.T) {
+	h := newReviewHost(t, reviewSettings)
+	h.decision = acceptedDecision
+	body := call(t, detailReq("1", editor)).Body
+	var d proposalDetail
+	_ = json.Unmarshal([]byte(body), &d)
+	if d.Role != "editor" || d.Decision.Outcome != "accepted" || strings.Contains(body, "@") || strings.Contains(body, seedName) {
+		t.Errorf("detail = %s", body)
 	}
 }

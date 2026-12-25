@@ -222,6 +222,15 @@ type commentView struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// decisionInfo is what the owner and editors see of a decision. Outcome is ""
+// while the proposal is undecided; MailSent says the speaker's mail went out.
+type decisionInfo struct {
+	Outcome  string  `json:"outcome"`
+	MailSent bool    `json:"mail_sent"`
+	Answer   string  `json:"answer"`
+	AnswerBy *string `json:"answer_by"`
+}
+
 type proposalDetail struct {
 	ID        int64           `json:"id"`
 	Title     string          `json:"title"`
@@ -238,13 +247,17 @@ type proposalDetail struct {
 	Revealed  *revealInfo     `json:"revealed"`
 	Means     []criterionMean `json:"means"`
 	Comments  []commentView   `json:"comments"`
+	Decision  decisionInfo    `json:"decision"`
 	Speaker   *speakerView    `json:"speaker,omitempty"`
 	Error     string          `json:"error,omitempty"`
 }
 
 // detailFields are the proposal columns and the reveal record ($1 proposal id).
 const detailFields = `p.id, p.title, p.abstract, p.format, p.level, p.track, p.notes, p.status,
-    CASE WHEN d.revealed_at IS NULL THEN NULL ELSE jsonb_build_object('by', d.revealed_by, 'at', d.revealed_at) END AS revealed`
+    CASE WHEN d.revealed_at IS NULL THEN NULL ELSE jsonb_build_object('by', d.revealed_by, 'at', d.revealed_at) END AS revealed,
+    jsonb_build_object('outcome', COALESCE(d.outcome, ''), 'answer', COALESCE(d.answer, ''), 'answer_by', p.answer_by,
+      'mail_sent', EXISTS (SELECT 1 FROM outbox o WHERE o.proposal_id = p.id AND o.mail = 'decision-' || d.outcome
+        AND o.ref = to_char(d.decided_at AT TIME ZONE 'UTC', ` + refFmt + `) AND o.sent_at IS NOT NULL)) AS decision`
 
 // detailSQLAnon reads no speaker column.
 const detailSQLAnon = `SELECT (SELECT to_jsonb(r) FROM (SELECT ` + detailFields + `
@@ -301,6 +314,7 @@ func serveProposal(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Notes    string       `json:"notes"`
 		Status   string       `json:"status"`
 		Revealed *revealInfo  `json:"revealed"`
+		Decision decisionInfo `json:"decision"`
 		Speaker  *speakerView `json:"speaker"`
 	}
 	sql := detailSQLNamed
@@ -316,6 +330,7 @@ func serveProposal(r sdk.HTTPRequest) sdk.HTTPResponse {
 	out.Title, out.Abstract, out.Format, out.Level, out.Track, out.Notes, out.Status =
 		row.Title, row.Abstract, row.Format, row.Level, row.Track, row.Notes, row.Status
 	out.Revealed = row.Revealed
+	out.Decision = row.Decision
 	crit := criteriaJSON(s)
 	var means map[string]struct {
 		Mean *float64 `json:"mean"`
