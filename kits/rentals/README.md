@@ -15,7 +15,7 @@ for each home, 16 pages and a header and a footer menu. It needs Hatamoto v1.4.7
 - Content type **Homes** (`room`), addressed as `/homes/<slug>`. Its fields are: Booked as, gallery,
   area, size, bedrooms, bathrooms, beds, max adults and max children, pets welcome and a pets note,
   amenities, view, highlights, check-in from, check-out by, house rules, registration number and
-  house guide. "Booked as" is set to `entire_place` when you create a home in the admin.
+  house guide. "Booked as" is required: choose "Entire place" for every home.
 - Content type **Booking pages** (`stay-page`), addressed as `/<path>`. It holds the seven booking,
   check-in and house guide pages, so `/book/details`, `/book/confirmed` and `/check-in/done` nest
   under their parents.
@@ -74,9 +74,10 @@ script to your pages until Hatamoto treats it as a first-party plugin.
    pages take pay at hotel bookings only, once `allow_pay_at_hotel` is on and a rate plan with that
    payment mode exists.
 2. Fill in `contact_email`, `phone`, `address` and `timezone`, the currency and the tourist tax.
-3. Create each home under Content > Homes and keep **Booked as** on `entire_place`. The admin form
-   pre-fills it. A home created with the CLI or the API must set `stay_kind` to `entire_place`:
-   a missing value makes the entry a room, with the room wording and the 30-night limit.
+3. Create each home under Content > Homes and choose **Entire place** in **Booked as**. The field is
+   required and starts empty. A home created with the CLI or the API must set `stay_kind` to
+   `entire_place`: a missing value makes the entry a room, with the room wording and the 30-night
+   limit.
 4. For each home, on the plugin's Rooms and rates tab: the single unit, prices and seasons, the
    cleaning and pet fees, changeover days and gap nights, the weekly and monthly discount, and the
    deposit and balance days. Prices are never typed into a home entry.

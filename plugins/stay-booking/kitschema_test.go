@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,6 +69,11 @@ func TestRentalsKitHomesSchema(t *testing.T) {
 			continue
 		}
 		if reflect.DeepEqual(got, want) {
+			schema, _ := got["schema"].(map[string]any)
+			req, _ := schema["required"].([]any)
+			if !slices.Contains(req, any("stay_kind")) {
+				t.Errorf("room schema required = %v, want it to include stay_kind", req)
+			}
 			return
 		}
 		for k, w := range want {

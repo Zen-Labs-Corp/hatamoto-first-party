@@ -176,7 +176,8 @@
           }
         },
         "required": [
-          "max_adults"
+          "max_adults",
+          "stay_kind"
         ],
         "x-hm-order": [
           "stay_kind",
