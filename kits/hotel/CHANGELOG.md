@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+The sdk range is now ^0.35, matching subscriber-sync 0.2.1, which the kit installs. No page, form or menu changes.
+
 ## 0.1.5
 
 The stay-booking range is now >=0.2.1 <0.4, so the kit applies with stay-booking 0.2.1 and with 0.3.x. The yuugen range is unchanged. No page, form or menu changes.
