@@ -285,9 +285,6 @@
     "cfp",
     "f"
   ],
-  "request_headers": [
-    "If-None-Match"
-  ],
   "builder_sources": [
     {
       "name": "sessions",

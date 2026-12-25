@@ -104,12 +104,12 @@ func TestManifestShape(t *testing.T) {
 	}
 }
 
-// The host passes If-None-Match to the routes only when the manifest names it;
-// without it agenda.ics can never answer 304.
-func TestManifestRequestHeaders(t *testing.T) {
+// A declared request header makes the update a widened-access one: core then
+// asks the owner to confirm and switches site.scripts off by default.
+func TestManifestNoRequestHeaders(t *testing.T) {
 	m, _ := loadManifest(t)
-	if want := []string{"If-None-Match"}; !reflect.DeepEqual(m.RequestHeaders, want) {
-		t.Errorf("request_headers = %v, want %v", m.RequestHeaders, want)
+	if len(m.RequestHeaders) != 0 {
+		t.Errorf("request_headers = %v, want none", m.RequestHeaders)
 	}
 }
 

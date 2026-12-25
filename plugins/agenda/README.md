@@ -55,7 +55,7 @@ The funcs behind them are `plugin_agenda_session_when`, `plugin_agenda_session_s
 
 `/p/agenda/agenda.ics` holds the whole agenda and `/p/agenda/session/<slug>.ics` one session. Times are in UTC and each event has a stable UID, `<id>@agenda.hatamoto`. The files may be cached for 5 minutes; sites with this plugin may serve them uncached, so calendar apps may download them again.
 
-`agenda.ics` carries an ETag and answers "not modified" to a calendar app that already has the current file. For that the plugin asks to receive the `If-None-Match` request header. It is not a permission, but updating to 0.1.2 asks the owner to confirm the update, and the owner then grants the plugin's permissions again.
+`agenda.ics` carries an ETag and keeps its last build in memory while the schedule is unchanged. It does not answer "not modified" yet: that needs the `If-None-Match` request header, and declaring it would make every update ask the owner to confirm and grant the permissions again. It waits for the host to pass that header without such a prompt.
 
 ## Search engines
 

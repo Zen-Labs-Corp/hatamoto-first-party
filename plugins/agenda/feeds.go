@@ -37,32 +37,13 @@ func feedTag(version, zone string) string {
 	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
-// etagMatches implements If-None-Match for a GET: "*" matches, so does any
-// entry of a comma-separated list that equals tag once a W/ prefix is dropped.
-func etagMatches(header, tag string) bool {
-	for _, part := range strings.Split(header, ",") {
-		part = strings.TrimSpace(part)
-		if part == "*" || strings.TrimPrefix(part, "W/") == tag {
-			return true
-		}
-	}
-	return false
-}
-
 // serveAgendaICS is every scheduled session, breaks included, as one calendar.
-// A request whose If-None-Match names the current data version gets a 304
-// without the schedule being read; the body of the last build is kept while the
-// version holds. When the version cannot be read the file is served without a
-// tag.
-func serveAgendaICS(r sdk.HTTPRequest) sdk.HTTPResponse {
+// The body of the last build is kept while the data version holds and the file
+// carries an ETag derived from it. When the version cannot be read the file is
+// served without a tag.
+func serveAgendaICS() sdk.HTTPResponse {
 	s := loadSettings()
 	zone := s.location().String()
-	if v := scheduleVersion(); v != "" {
-		tag := feedTag(v, zone)
-		if etagMatches(headerValue(r.Headers, "If-None-Match"), tag) {
-			return sdk.HTTPResponse{Status: http.StatusNotModified, Headers: map[string]string{"ETag": tag, "Cache-Control": "public, max-age=300"}}
-		}
-	}
 	rows, _, ver, err := loadScheduleV()
 	if err != nil {
 		return plain(http.StatusServiceUnavailable, "unavailable")

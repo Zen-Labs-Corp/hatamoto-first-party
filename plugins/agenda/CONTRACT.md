@@ -55,7 +55,6 @@ never for sections), `http.fetch`, `forms.read`, `entities.write.own`, `kv`,
 | `track` | page query key | agenda-schedule | filter links `?track=` on the grid |
 | `token` | page query key | agenda-cfp | edit and answer links |
 | `f` | page query key | agenda-cfp | with `cfp=invalid`: the invalid form fields, names from a fixed list joined with `,`, never visitor text |
-| `If-None-Match` | request header (`request_headers`, not a permission) | agenda-schedule | read by `agenda.ics` for the 304; declaring it makes the host ask the owner to confirm the update |
 | `cfp` | page query key | agenda-cfp | outcome message after a form post: `sent`, `saved`, `withdrawn`, `closed`, `limit`, `full`, `busy`, `invalid`, `expired`, `error`, `confirmed`, `declined`, `answered` |
 | `mine` | cookie | agenda-mine | Withdrawn by D5a: not declared. Session entry ids, 32 hex characters without dashes, joined with `.` (core refuses commas in cookie values), at most 50; browser name `hmp_agenda_mine`; value at most 2 KiB; max_age one year; decision D5 |
 | `filter_render_page` | hook `render.page` | agenda-schedule | fills the section content of the five page paths |
@@ -110,7 +109,7 @@ Public routes are served at `/p/agenda/<path>`.
 | `POST /cfp/edit` | public route | agenda-cfp | edit with a `token` |
 | `POST /cfp/withdraw` | public route | agenda-cfp | withdraw with a `token` |
 | `POST /cfp/answer` | public route | agenda-decisions | confirm or decline |
-| `GET /agenda.ics` | public route, served at `/p/agenda/agenda.ics` | agenda-schedule | whole agenda; sends an `ETag` and answers 304 to a matching `If-None-Match` |
+| `GET /agenda.ics` | public route, served at `/p/agenda/agenda.ics` | agenda-schedule | whole agenda; sends an `ETag` (no 304 yet: it would need `request_headers`) |
 | `GET /session/{file}` | public route, served at `/p/agenda/session/<slug>.ics` | agenda-schedule | one session, file `<slug>.ics` |
 | `GET /mine.ics` | public route, query `ids` | agenda-mine | ids joined with `,`, dashed or not, at most 60, 400 beyond; `Cache-Control: no-store`; nothing stored or logged (D5a) |
 | `POST /mine` | public route; form fields `id`, `action` (`add` or `remove`), `back` (same-site path) | agenda-mine | Withdrawn by D5a: not declared. |
