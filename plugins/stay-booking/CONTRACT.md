@@ -190,6 +190,7 @@ Per plugin, goose Up only; append, never renumber.
 | `004_payments.sql` | `stay_payments`, `stay_webhook_events` | booking-flow | |
 | `005_ical.sql` | `stay_ical_feeds`, `stay_ical_events`, `stay_ical_clashes`, `stay_notes` | admin-ical | |
 | `006_checkin.sql` | `stay_checkin`, `stay_checkin_guests` | checkin | |
+| `007_homes.sql` | `stay_room_types.stay_kind`, `turnover_nights`; `stay_rate_plans.weekly_discount_percent`, `monthly_discount_percent`, `balance_days_before`; `stay_restrictions.arrival_days`, `departure_days`; `stay_units.hold_seq`; `stay_bookings.balance_due`, `balance_paid_at`, `balance_reminded`; `stay_payments.kind`; `stay_ical_feeds.fail_count`, `alerted_at`; widened CHECKs on holds nights, restrictions min stay, ical feed channels and email template kinds | sb-whole-home | all columns of section 22 in one file; `hold_seq` is internal (bumped by every hold of the unit, the optimistic lock of the hold statement) and is not part of the contract above |
 
 ## 14. Kit `hotel`
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: whole homes
+
+The plugin version stays 0.2.1 until this is released. Hotel sites are unchanged: every new setting and column defaults to the 0.2.1 behaviour.
+
+- Whole homes: a room entry whose stay kind is "entire place" is sold as one unit. The room sync keeps exactly one unit for it, so a home can never be booked twice for the same nights.
+- Arrival and departure weekdays on restrictions (for example Saturday to Saturday), and minimum stays up to 90 nights.
+- Turnover nights per room type: nights kept free between two stays, for cleaning.
+- A longest stay setting: 30 nights for rooms and 90 for whole homes by default, up to 90 nights when you set it.
+- Weekly and monthly discounts on rate plans, applied to stays of 7 and 28 nights or more.
+- Guest pages and emails say "home" and "on arrival" for whole homes, and confirmations show the registration number. A home's own check-in and check-out times replace the site times.
+- Home pages get VacationRental structured data (type, sleeps, bedrooms, bathrooms, check-in and check-out times, area, registration number as licence number); a site that sells only whole homes marks its home page as a lodging business instead of a hotel.
+- Phone bookings can override a changeover day or turnover night rule, with a warning.
+- The migration for this release (007) also adds the columns that the balance payment and house guide features need; nothing reads them yet.
 ## 0.2.1
 
 - When a room has only one rate on offer, the booking page selects it, so **Continue** works at once.
