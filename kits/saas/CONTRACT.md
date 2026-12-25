@@ -8,7 +8,7 @@ The kit inlines `contract/feature.json`, `contract/customer.json` and `contract/
 
 ## Decisions
 
-- D1 Plugin ranges: `subscriber-sync` and `ads-conversions` are `^0.2`, the other four `^0.1`. A 0.x caret locks the minor, so each range must name the minor that is published.
+- D1 Plugin ranges: `appointments`, `subscriber-sync` and `ads-conversions` are `^0.2`, the other three `^0.1`. A 0.x caret locks the minor, so each range must name the minor that is published.
 - D2 Update kinds: the stored values are `new`, `improved` and `fixed`. The labels New, Improved and Fixed are the theme's display words; core has no key for enum labels.
 - D3 Period switch: the first entry of `periods` is the one selected on load. Core has no default-period key, so Yearly comes first only if the owner reorders the list.
 - D4 Changelog date: the date shown, sorted and fed is the entry's publish date. The `update` type has no date field.
@@ -33,7 +33,7 @@ Each plugin is listed with `grant: "all"`.
 
 | Plugin | Range | Owner | Notes |
 |---|---|---|---|
-| `appointments` | `^0.1` | saas-kit | scheduler frame on `demo-schedule`; owner ticks `site.scripts` |
+| `appointments` | `^0.2` | saas-kit | scheduler frame on `demo-schedule`; owner ticks `site.scripts` |
 | `crm-sync` | `^0.1` | saas-kit | |
 | `subscriber-sync` | `^0.2` | saas-kit | |
 | `form-alerts` | `^0.1` | saas-kit | |
@@ -91,12 +91,12 @@ The body of every type is the entry content. The `update` date is the publish da
 
 ## 5. Forms
 
-`contract/forms.json` is the kit `forms` array (core kit.forms shape): `{slug, name, fields, settings}`. A field `id` equals its `name`. Every form: `store_submissions` `true`, `retention_days` `90`, `no_ip` `true`, `rate_limit_per_hour` `5`, honeypot on (no `honeypot_off`), no `notify_email` (a kit form notifies the site admin email). Consent fields are optional, unticked, with `link` `/privacy`. Textarea limits are `validation.max_length`. The kit lists `kit.forms` in `requires`.
+`contract/forms.json` is the kit `forms` array (core kit.forms shape): `{slug, name, fields, settings}`. A field `id` equals its `name`. Every form: `store_submissions` `true`, `retention_days` `90`, `no_ip` `true`, `rate_limit_per_hour` `5`, honeypot on (no `honeypot_off`), no `notify_email` (a kit form notifies the site admin email). The `product_news` opt-in is a yes/no `checkbox` (not a `consent` field: core makes a consent field mandatory), optional and unticked. Textarea limits are `validation.max_length`. The kit lists `kit.forms` in `requires`.
 
 | Slug | Name | Fields (`name`: type) | Owner | Page |
 |---|---|---|---|---|
-| `waitlist` | Waitlist | `email`: email (required, "Work email"); `role`: select `Freelancer`, `Founder`, `Finance team`, `Developer`, `Other`; `product_news`: consent | saas-kit | `home` band, `variant` `split` |
-| `demo` | Book a demo | `name`: text (required); `email`: email (required, "Work email"); `company`: text (required); `team_size`: select `1-10`, `11-50`, `51-200`, `201-1000`, `1000+` (required); `goal`: textarea, at most 1000; `product_news`: consent; `source`: hidden | saas-kit | `/demo` |
+| `waitlist` | Waitlist | `email`: email (required, "Work email"); `role`: select `Freelancer`, `Founder`, `Finance team`, `Developer`, `Other`; `product_news`: yes/no checkbox | saas-kit | `home` band, `variant` `split` |
+| `demo` | Book a demo | `name`: text (required); `email`: email (required, "Work email"); `company`: text (required); `team_size`: select `1-10`, `11-50`, `51-200`, `201-1000`, `1000+` (required); `goal`: textarea, at most 1000; `product_news`: yes/no checkbox; `source`: hidden | saas-kit | `/demo` |
 | `contact` | Contact | `name`: text (required); `email`: email (required); `topic`: select `Sales`, `Support`, `Partnerships`, `Press` (required); `message`: textarea (required), at most 2000 | saas-kit | `/contact` |
 
 Form settings:

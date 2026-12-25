@@ -1,6 +1,6 @@
 {
   "name": "saas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.35",
   "title": "SaaS product",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "appointments",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {
@@ -303,11 +303,10 @@
         },
         {
           "id": "product_news",
-          "type": "consent",
+          "type": "checkbox",
           "label": "Also send me the monthly product letter",
           "name": "product_news",
           "required": false,
-          "link": "/privacy",
           "position": 2
         }
       ],
@@ -392,11 +391,10 @@
         },
         {
           "id": "product_news",
-          "type": "consent",
+          "type": "checkbox",
           "label": "Send me product news",
           "name": "product_news",
           "required": false,
-          "link": "/privacy",
           "position": 5
         },
         {
