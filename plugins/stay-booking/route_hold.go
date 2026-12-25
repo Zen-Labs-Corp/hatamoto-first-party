@@ -80,7 +80,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	lines, _ := priceExtras(chosen, st.Q)
 	quote = withExtras(quote, lines, s.Base)
-	pay := planPayment(quote, plan, false)
+	pay, _ := planPaymentFor(quote, plan, factFor(st.Room).Kind, st.Q.CheckIn, hotelToday(s.Loc))
 
 	_, offerSlug, _ := offerForRate(plan.Code, hotelToday(s.Loc))
 	h, err := holdRoom(st.Q, st.Room, plan.ID)

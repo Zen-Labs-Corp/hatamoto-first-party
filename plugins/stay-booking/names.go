@@ -65,14 +65,18 @@ const (
 	kindICS     = "ics"
 
 	// Mail kinds (stay_mail_queue.kind).
-	mailConfirm      = "confirm"
-	mailOwnerNew     = "owner_new"
-	mailOwnerAlert   = "owner_alert"
-	mailLateRefund   = "late_refund"
-	mailExtrasRefund = "extras_refund"
-	mailCancel       = "cancel"
-	mailOwnerCancel  = "owner_cancel"
-	mailAsk          = "ask"
+	mailConfirm            = "confirm"
+	mailBalanceDue         = "balance_due"
+	mailBalanceReminder    = "balance_reminder"
+	mailBalancePaid        = "balance_paid"
+	mailOwnerBalanceUnpaid = "owner_balance_unpaid" // "owner" prefix: goes to the contact email
+	mailOwnerNew           = "owner_new"
+	mailOwnerAlert         = "owner_alert"
+	mailLateRefund         = "late_refund"
+	mailExtrasRefund       = "extras_refund"
+	mailCancel             = "cancel"
+	mailOwnerCancel        = "owner_cancel"
+	mailAsk                = "ask"
 
 	// Settings the scaffold struct does not read.
 	setStripeKey  = "stripe_secret_key"

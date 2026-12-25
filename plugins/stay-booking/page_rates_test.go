@@ -273,11 +273,11 @@ func TestHomeWordingOnResultsAndRates(t *testing.T) {
 		t.Errorf("capacity: %s", html)
 	}
 
-	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"deposit","deposit_percent":30,"cancel_days_before":14},
+	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"deposit","deposit_percent":30,"cancel_days_before":14,"balance_days_before":30},
 {"id":2,"code":"saver","name":"Saver","payment_mode":"pay_at_hotel","deposit_percent":0,"cancel_days_before":null}]`
 	c = ratesPage(t, h, nil).Blocks[0].Content
 	plans := c["plans"].([]map[string]any)
-	if plans[0]["pay_text"] != "Pay EUR 90 now, EUR 210 on arrival." || plans[1]["pay_text"] != "Pay on arrival." {
+	if plans[0]["pay_text"] != "Pay EUR 90 now, EUR 210 by 20 May." || plans[1]["pay_text"] != "Pay on arrival." {
 		t.Errorf("plans = %+v", plans)
 	}
 	html = renderSection(t, "stay_rates", c)
@@ -296,5 +296,20 @@ func TestHotelWordingOnResultsAndRates(t *testing.T) {
 	}
 	if html := renderSection(t, "stay_rates", ratesPage(t, h, nil).Blocks[0].Content); !strings.Contains(html, ">Back to rooms<") {
 		t.Errorf("rates: %s", html)
+	}
+}
+
+func TestPlanCardHomeBalanceText(t *testing.T) {
+	q := quoteResult{Total: 30000, Currency: "EUR", OK: true}
+	st := stepState{Q: stayQuery{CheckIn: "2027-06-19", CheckOut: "2027-06-22"}}
+	pl := ratePlan{Code: "dep", PayMode: "deposit", DepositPct: 30, BalanceDaysBefore: 30}
+	if got := planCard(pl, q, st, false, kindHome, "2027-05-01")["pay_text"]; got != "Pay EUR 90 now, EUR 210 by 20 May." {
+		t.Errorf("outside the window: %q", got)
+	}
+	if got := planCard(pl, q, st, false, kindHome, "2027-05-20")["pay_text"]; got != "Pay in full now (arrival within 30 days)." {
+		t.Errorf("inside the window: %q", got)
+	}
+	if got := planCard(pl, q, st, false, "room", "2027-06-18")["pay_text"]; got != "Pay EUR 90 now, EUR 210 at the hotel." {
+		t.Errorf("hotel: %q", got)
 	}
 }

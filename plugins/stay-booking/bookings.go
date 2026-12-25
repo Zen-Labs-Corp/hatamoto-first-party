@@ -41,43 +41,46 @@ type guestIn struct {
 // has not run out: a row the inventory's expiry already deleted counts as
 // lapsed.
 type bookingView struct {
-	ID             int64       `json:"id"`
-	Code           string      `json:"code"`
-	Secret         string      `json:"secret"`
-	PayCode        string      `json:"pay_code"`
-	Source         string      `json:"source"`
-	Status         string      `json:"status"`
-	RoomTypeID     string      `json:"room_type_id"`
-	UnitID         int64       `json:"unit_id"`
-	RatePlanID     int64       `json:"rate_plan_id"`
-	RatePlanName   string      `json:"rate_plan_name"`
-	HoldID         int64       `json:"hold_id"`
-	CheckIn        string      `json:"check_in"`
-	CheckOut       string      `json:"check_out"`
-	Adults         int         `json:"adults"`
-	Children       int         `json:"children"`
-	GuestName      string      `json:"guest_name"`
-	GuestEmail     string      `json:"guest_email"`
-	GuestPhone     string      `json:"guest_phone"`
-	ArrivalTime    string      `json:"arrival_time"`
-	MarketingOptIn bool        `json:"marketing_opt_in"`
-	PayMode        string      `json:"pay_mode"`
-	Currency       string      `json:"currency"`
-	TotalCents     int64       `json:"total_cents"`
-	PayNowCents    int64       `json:"pay_now_cents"`
-	BalanceCents   int64       `json:"balance_cents"`
-	CityTaxCents   int64       `json:"city_tax_cents"`
-	PaidCents      int64       `json:"paid_cents"`
-	RefundedCents  int64       `json:"refunded_cents"`
-	Quote          quoteResult `json:"quote"`
-	CancelDeadline string      `json:"cancel_deadline"` // "" = non-refundable
-	Problem        string      `json:"problem"`
-	SiteOrigin     string      `json:"site_origin"`
-	OfferSlug      string      `json:"offer_slug"`
-	ConfirmedAt    string      `json:"confirmed_at"`
-	MailedAt       string      `json:"mailed_at"`
-	HoldLive       bool        `json:"hold_live"`
-	HoldUntil      string      `json:"hold_until"`
+	ID              int64       `json:"id"`
+	Code            string      `json:"code"`
+	Secret          string      `json:"secret"`
+	PayCode         string      `json:"pay_code"`
+	Source          string      `json:"source"`
+	Status          string      `json:"status"`
+	RoomTypeID      string      `json:"room_type_id"`
+	UnitID          int64       `json:"unit_id"`
+	RatePlanID      int64       `json:"rate_plan_id"`
+	RatePlanName    string      `json:"rate_plan_name"`
+	HoldID          int64       `json:"hold_id"`
+	CheckIn         string      `json:"check_in"`
+	CheckOut        string      `json:"check_out"`
+	Adults          int         `json:"adults"`
+	Children        int         `json:"children"`
+	GuestName       string      `json:"guest_name"`
+	GuestEmail      string      `json:"guest_email"`
+	GuestPhone      string      `json:"guest_phone"`
+	ArrivalTime     string      `json:"arrival_time"`
+	MarketingOptIn  bool        `json:"marketing_opt_in"`
+	PayMode         string      `json:"pay_mode"`
+	Currency        string      `json:"currency"`
+	TotalCents      int64       `json:"total_cents"`
+	PayNowCents     int64       `json:"pay_now_cents"`
+	BalanceCents    int64       `json:"balance_cents"`
+	CityTaxCents    int64       `json:"city_tax_cents"`
+	PaidCents       int64       `json:"paid_cents"`
+	RefundedCents   int64       `json:"refunded_cents"`
+	Quote           quoteResult `json:"quote"`
+	CancelDeadline  string      `json:"cancel_deadline"` // "" = non-refundable
+	Problem         string      `json:"problem"`
+	SiteOrigin      string      `json:"site_origin"`
+	OfferSlug       string      `json:"offer_slug"`
+	ConfirmedAt     string      `json:"confirmed_at"`
+	MailedAt        string      `json:"mailed_at"`
+	HoldLive        bool        `json:"hold_live"`
+	HoldUntil       string      `json:"hold_until"`
+	BalanceDue      string      `json:"balance_due"` // YYYY-MM-DD, "" = no balance step
+	BalancePaidAt   string      `json:"balance_paid_at"`
+	BalanceReminded int         `json:"balance_reminded"`
 }
 
 // refund is the part of the booking the cancellation rule reads.
@@ -297,6 +300,9 @@ WHERE NOT EXISTS (SELECT 1 FROM stay_mail_queue WHERE kind = $1::text AND ref_id
 // get the booking id, the hold row is deleted and the booking is confirmed.
 // Booked nights stay live (booking_id is set) and the inventory's expiry and
 // takeover skip them. A held booking with another amount goes to attention.
+// A deposit booking of a whole home with a balance left gets balance_due
+// (check-in minus the plan's balance_days_before, kept for good) and its
+// balance_due mail row in the same statement, so a retry never queues twice.
 const confirmSQL = `WITH b AS (SELECT id, hold_id, status, pay_now_cents, currency
   FROM stay_bookings WHERE id = $1 FOR UPDATE),
 hl AS (SELECT h.id FROM stay_holds h WHERE h.id = (SELECT hold_id FROM b) AND h.expires_at > now() FOR UPDATE),
@@ -305,8 +311,12 @@ ok AS (SELECT b.id, b.hold_id FROM b
 n AS (UPDATE stay_nights SET booking_id = (SELECT id FROM ok)
   WHERE hold_id = (SELECT hold_id FROM ok) AND booking_id IS NULL RETURNING 1),
 d AS (DELETE FROM stay_holds WHERE id = (SELECT hold_id FROM ok) RETURNING 1),
-u AS (UPDATE stay_bookings SET status = 'confirmed', paid_cents = $2::bigint, confirmed_at = now(), updated_at = now()
-  WHERE id = (SELECT id FROM ok) RETURNING id),
+u AS (UPDATE stay_bookings SET status = 'confirmed', paid_cents = $2::bigint, confirmed_at = now(), updated_at = now(),
+  balance_due = CASE WHEN pay_mode = 'deposit' AND balance_cents > 0
+    AND (SELECT stay_kind FROM stay_room_types WHERE id = room_type_id) = 'entire_place'
+    THEN check_in - COALESCE((SELECT balance_days_before FROM stay_rate_plans WHERE id = rate_plan_id), 30) END
+  WHERE id = (SELECT id FROM ok) RETURNING id, balance_due),
+bm AS (INSERT INTO stay_mail_queue (kind, ref_id, payload) SELECT 'balance_due', id, '' FROM u WHERE balance_due IS NOT NULL RETURNING 1),
 m AS (UPDATE stay_bookings SET status = 'attention', problem = 'amount_mismatch', updated_at = now()
   WHERE id = $1 AND status = 'held' AND (pay_now_cents <> $2::bigint OR currency <> $3::text) RETURNING id)
 SELECT jsonb_build_object('outcome', CASE

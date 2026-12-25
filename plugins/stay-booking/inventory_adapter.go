@@ -61,12 +61,13 @@ type quoteResult struct {
 
 // ratePlan is an active rate plan. CancelDaysBefore nil means non-refundable.
 type ratePlan struct {
-	ID               int64  `json:"id"`
-	Code             string `json:"code"`
-	Name             string `json:"name"`
-	PayMode          string `json:"payment_mode"`
-	DepositPct       int    `json:"deposit_percent"`
-	CancelDaysBefore *int   `json:"cancel_days_before"`
+	ID                int64  `json:"id"`
+	Code              string `json:"code"`
+	Name              string `json:"name"`
+	PayMode           string `json:"payment_mode"`
+	DepositPct        int    `json:"deposit_percent"`
+	CancelDaysBefore  *int   `json:"cancel_days_before"`
+	BalanceDaysBefore int    `json:"balance_days_before"` // whole homes with a deposit only
 }
 
 // holdOut is the answer of holdRoom.
@@ -226,7 +227,8 @@ func quoteStayWith(q stayQuery, roomTypeID string, planID int64, ignoreChangeove
 
 const ratePlansSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object(
   'id', p.id, 'code', p.code, 'name', p.name, 'payment_mode', p.payment_mode,
-  'deposit_percent', p.deposit_percent, 'cancel_days_before', p.cancel_days_before) ORDER BY p.id), '[]'::jsonb)
+  'deposit_percent', p.deposit_percent, 'cancel_days_before', p.cancel_days_before,
+  'balance_days_before', p.balance_days_before) ORDER BY p.id), '[]'::jsonb)
 FROM (SELECT * FROM stay_rate_plans WHERE active ORDER BY id LIMIT 100) p`
 
 // ratePlans lists the active rate plans with their cancellation rule.

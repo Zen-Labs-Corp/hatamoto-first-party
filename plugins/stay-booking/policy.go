@@ -26,6 +26,25 @@ func planPayment(q quoteResult, p ratePlan, payAtHotel bool) payPlan {
 	return payPlan{Mode: "full", PayNow: q.Total}
 }
 
+// planPaymentFor is planPayment for a stay of a room kind on the hotel-local
+// date today: a whole-home deposit plan whose balance date (check-in minus
+// balance_days_before) is today or earlier is paid in full now (inWindow).
+func planPaymentFor(q quoteResult, p ratePlan, kind, checkIn, today string) (pay payPlan, inWindow bool) {
+	pay = planPayment(q, p, false)
+	if pay.Mode != "deposit" || kind != kindHome {
+		return pay, false
+	}
+	if balanceDueDate(checkIn, p) <= today {
+		return payPlan{Mode: "full", PayNow: q.Total}, true
+	}
+	return pay, false
+}
+
+// balanceDueDate is check-in minus the plan's balance days, YYYY-MM-DD.
+func balanceDueDate(checkIn string, p ratePlan) string {
+	return addDays(checkIn, -p.BalanceDaysBefore)
+}
+
 // cancelDeadline is the last local day a cancellation is refunded: check-in
 // minus the plan's days. ok is false for a non-refundable plan.
 func cancelDeadline(checkIn string, p ratePlan) (date string, ok bool) {

@@ -38,6 +38,10 @@ func newPhoneHost(t *testing.T) *phoneHostT {
 
 func (h *phoneHostT) index(sub string) int {
 	for i, c := range h.calls {
+		// The confirmation statement carries the balance mail insert of whole homes.
+		if sub == "INSERT INTO stay_mail_queue" && strings.HasPrefix(c.sql, "WITH b AS (SELECT id, hold_id") {
+			continue
+		}
 		if strings.Contains(c.sql, sub) {
 			return i
 		}
