@@ -116,7 +116,7 @@ func (q invoiceRequest) customerForm(memberID int64) url.Values {
 }
 
 // stripeCustomer creates the customer, or updates the one the member has, and
-// adds the tax number. It answers errTaxID when Stripe refuses a customer that
+// adds the tax number. It answers errTaxID when Stripe rejects (400) a customer that
 // carries a tax number, or a tax number on its own.
 func stripeCustomer(s settings, memberID int64, existing string, q invoiceRequest, dl deadline) (string, error) {
 	f := q.customerForm(memberID)
@@ -141,7 +141,7 @@ func stripeCustomer(s settings, memberID int64, existing string, q invoiceReques
 		if tax != "" && typed {
 			t := url.Values{"type": {typ}, "value": {tax}}
 			err := stripeCall(s, "POST", "/v1/customers/"+existing+"/tax_ids", t, idemKey("invtax", existing, attemptHash(t)), dl, nil)
-			if errors.Is(err, errProviderRefused) {
+			if errors.Is(err, errProviderInvalid) {
 				return "", errTaxID
 			}
 			if err != nil {
@@ -159,7 +159,7 @@ func stripeCustomer(s settings, memberID int64, existing string, q invoiceReques
 		}
 	}
 	err := stripeCall(s, "POST", "/v1/customers", f, idemKey("invcust", strconv.FormatInt(memberID, 10), attemptHash(f)), dl, &out)
-	if errors.Is(err, errProviderRefused) && tax != "" {
+	if errors.Is(err, errProviderInvalid) && tax != "" {
 		return "", errTaxID
 	}
 	if err != nil {

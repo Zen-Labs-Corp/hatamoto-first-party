@@ -100,6 +100,19 @@ func TestInvoiceSignedOutFailureLandsOnSubscribe(t *testing.T) {
 	assertNoSecrets(t, r.h.logs, raw, "Main Street", "123456789")
 }
 
+// A key without the Customers or Tax IDs permission is answered with 403; that
+// is not a wrong VAT number.
+func TestInvoiceKeyWithoutPermissionIsNotAVATError(t *testing.T) {
+	r := newDueRig(t)
+	post("/checkout", invoiceForm(nil), nil)
+	raw := lastToken(t, r.h)
+	r.st.answer = func(c fetched) ([2]string, bool) { return [2]string{"403", `{}`}, true }
+	res := post("/verify", url.Values{"t": {raw}}, nil)
+	if loc(res) != "/subscribe?e=invoice" {
+		t.Fatalf("%q, want /subscribe?e=invoice", loc(res))
+	}
+}
+
 func TestInvoiceSignedOutRateLimits(t *testing.T) {
 	r := newDueRig(t)
 	for i := 0; i < signInsPerHour+2; i++ {
