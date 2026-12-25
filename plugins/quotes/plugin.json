@@ -271,6 +271,18 @@
       "roles": [
         "owner"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cal/rotate",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/cal/{file}",
+      "public": true
     }
   ],
   "cron": [

@@ -132,7 +132,7 @@ func TestManifestSDKValidate(t *testing.T) {
 var publicRoutes = map[string]bool{
 	"POST /q/accept": true, "POST /q/decline": true, "POST /q/ask": true, "POST /q/checkout": true,
 	"POST /stripe/webhook": true, "GET /q/print": true, "POST /coverage": true,
-	"GET /optout": true, "POST /optout": true,
+	"GET /optout": true, "POST /optout": true, "GET /cal/{file}": true,
 }
 
 // routeRoles is the one table of every route with its access (contract
@@ -166,6 +166,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/queue", "owner,editor"},
 	{"POST", "/admin/queue/{id}/remove", "owner,editor"},
 	{"POST", "/admin/payments/{id}/refund", "owner"},
+	{"POST", "/admin/cal/rotate", "owner"},
+	{"GET", "/cal/{file}", "public"},
 	{"GET", "/q/print", "public"},
 	{"POST", "/q/accept", "public"},
 	{"POST", "/q/decline", "public"},

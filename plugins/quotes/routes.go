@@ -63,6 +63,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveQueueRemove(r), nil
 	case post && r.Pattern == "/admin/payments/{id}/refund":
 		return servePaymentRefund(r), nil
+	case post && r.Pattern == "/admin/cal/rotate":
+		return serveCalRotate(r), nil
 	case get && r.Pattern == "/admin/customers":
 		return serveCustomers(r), nil
 	case get && r.Pattern == "/admin/exports/customers.csv":

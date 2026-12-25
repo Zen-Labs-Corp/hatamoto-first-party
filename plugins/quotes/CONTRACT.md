@@ -398,6 +398,8 @@ Composed in Go like the other mails; the subject holds the quote reference only 
 | queue add | `POST /admin/queue` | roles `owner`, `editor`; body `{resource, date, request_id}`; refused while the `queue` setting is off; `409 taken` when the request is already queued for the date |
 | queue remove | `POST /admin/queue/{id}/remove` | roles `owner`, `editor` |
 | refund | `POST /admin/payments/{id}/refund` | role `owner` only; refunds the whole deposit of a payment whose date was lost (`POST /v1/refunds` on api.stripe.com with `Idempotency-Key: quotes-refund-<id>`) and stores `refunded_at` and `refund_id`; a payment already refunded answers ok; any other payment is 404. `GET /admin/calendar` lists these payments as `lost_dates` `{id, ref, name, amount_minor, currency, resource, date, refunded}`. Releasing a hold also expires its open Checkout sessions (best effort) |
+| rotate | `POST /admin/cal/rotate` | role `owner` only; body `{resource}` (empty = the feed of every resource); mints a token, stores only its SHA-256 (one per scope, an upsert), and answers the link once (`<origin>/p/quotes/cal/<token>.ics`); the old link stops working; 404 while `resource_type` is empty |
+| feed | `GET /cal/{file}` | public route; `{file}` is the 43-character token and `.ics`; answers `text/calendar` with `Cache-Control: no-store`: the held, booked and closed dates from 31 days back to the end of the booking window (covered rows only in a feed of one resource), at most 3000 events, with customer names (owner only); a wrong, missing or replaced token, a bad shape, or `resource_type` empty is a plain 404 |
 
 ## Appendix: service-area schema
 
