@@ -293,7 +293,7 @@ Added by the check-in part. Sections 1 to 20 are unchanged.
 
 ## 22. 0.3 additions (whole homes, calendar, balance, house guide)
 
-Added by the rentals-contract part. Sections 1 to 21 and the two appendices above are unchanged. Every 0.3 item is additive. A room type whose entry has no `stay_kind` is a `room` and behaves exactly as in 0.2 (every hotel site). Each row's notes say what such a site sees. Part names: `sb-whole-home`, `sb-calendar-balance`, `sb-house-guide-ical` (stay-booking), `yuugen-homes` and `site-type-rentals` (theme), `rentals-kit`, `hotel-kit-ranges`.
+Added by the rentals-contract part. Sections 1 to 21 and the two appendices above are unchanged. Every 0.3 item is additive. A room type whose entry has no `stay_kind` is a `room` and behaves exactly as in 0.2 (every hotel site). Each row's notes say what such a site sees. Part names: `sb-whole-home`, `sb-calendar-balance`, `sb-house-guide-ical` (stay-booking), `yuugen-homes` (theme), `rentals-kit`, `hotel-kit-ranges`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -321,8 +321,8 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | column `stay_rate_plans.weekly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 7+ nights; hotel: unchanged (0) |
 | column `stay_rate_plans.monthly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 28+ nights, replaces weekly; hotel: unchanged (0) |
 | column `stay_rate_plans.balance_days_before` | `int NOT NULL DEFAULT 30`, CHECK 0-365 | sb-calendar-balance (column in 007) | read only for `payment_mode = 'deposit'` on `entire_place` types; hotel: unchanged (deposit rest still paid at the hotel) |
-| column `stay_restrictions.arrival_days` | `smallint` bitmask Mon=1 .. Sun=64, NULL = every day | sb-whole-home | hotel: unchanged (NULL) |
-| column `stay_restrictions.departure_days` | `smallint` bitmask Mon=1 .. Sun=64, NULL = every day | sb-whole-home | hotel: unchanged (NULL) |
+| column `stay_restrictions.arrival_days` | `smallint` bitmask Mon=1 .. Sun=64, CHECK 0-127, NULL = every day | sb-whole-home | 0 allows no day; `closed_arrival` wins over this mask (a closed day stays closed); hotel: unchanged (NULL) |
+| column `stay_restrictions.departure_days` | `smallint` bitmask Mon=1 .. Sun=64, CHECK 0-127, NULL = every day | sb-whole-home | 0 allows no day; `closed_departure` wins over this mask; hotel: unchanged (NULL) |
 | CHECK `stay_restrictions.min_stay` | widened to 1-90 | sb-whole-home | was 1-30; hotel: unchanged (old values valid) |
 | CHECK `stay_holds` nights | unnamed `check_out - check_in <= 30` (Postgres name `stay_holds_check`) widened to `<= 90`: drop it and add a named constraint | sb-whole-home (CHECK in 007) | without it a 31+ night hold fails with a DB error; the other hard-coded 30s follow the per-kind cap: `pricing.go` const `maxNights` and its error text (lines 13, 61), `stepstate.go` `validStay` (line 94) and `maxSearchNights` (line 20), the `page_book.go` text (line 30), the `rates_admin.go` min stay check and message (lines 288-289); hotel: unchanged (old rows valid, cap stays 30) |
 | CHECK `stay_ical_feeds.channel` | adds `outlook` and `icloud` | sb-house-guide-ical (CHECK in 007) | `UNIQUE (room_type_id, channel)` kept; hotel: unchanged |
@@ -343,7 +343,7 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | Stripe metadata `kind` | `balance` on balance Checkout sessions | sb-calendar-balance | besides `booking_id`; absent = deposit or full (0.2 sessions); idempotent by event id (`stay_webhook_events`); the webhook branches on `kind=balance` before the confirm, duplicate or surplus path (`completeStripe`, `settleDuplicate`), so a balance session never goes through `settleDuplicate` and is never auto-refunded as surplus; `stay_payments.kind` records it; cancel and refund cover both the deposit and the balance session (`paidPayment` today reads the latest paid session only); hotel: unchanged |
 | cron `mail` | 5m, unchanged name | sb-calendar-balance, sb-house-guide-ical | adds balance email, reminders 7 and 1 days before `balance_due`, guide email `guide_days_before` before arrival, owner feed broken/recovered; hotel: only the feed emails (generic) |
 | cron `ical` | 15m, unchanged name | sb-house-guide-ical | adds `fail_count` and the alert (`alerted_at`); fresh read before a hold, `entire_place` types only (5 min stale, 2 s per feed, at most 6 s over all feeds through the existing `deadline`; a feed not reached is skipped, fail open, so the hold never waits out the 10 s `http_handle` limit); hotel: no fresh read before a hold (unchanged), the `fail_count` counting applies too (generic) |
-| cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance unpaid after `balance_due`; no auto-cancel; hotel: unchanged |
+| cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance still unpaid after `balance_due` (authoritative, not an alert on arrival day); no auto-cancel; hotel: unchanged |
 | template `balance_due` | email key (Emails tab) | sb-calendar-balance | hotel: unchanged (never sent) |
 | template `balance_reminder` | email key | sb-calendar-balance | hotel: unchanged |
 | template `balance_paid` | email key | sb-calendar-balance | hotel: unchanged |
@@ -368,6 +368,8 @@ Added by the rentals-contract part. Sections 1 to 21 and the two appendices abov
 | theme class `.yg-map` | area map link from `location` | yuugen-homes | hotel: unchanged |
 | theme class `.yg-cta--dates` | "See dates and prices" to `/book?room=<entry id>` | yuugen-homes | hotel: unchanged |
 | plugin classes | `.sb-cal`, `.sb-cal__day--free`, `.sb-cal__day--taken`, `.sb-cal__day--noarrive`, `.sb-balance`, `.sb-stay` | sb-calendar-balance, sb-house-guide-ical | styled by the theme; the theme never names `plugin_stay_booking_*`; hotel: unchanged |
+
+Not covered: personal Outlook.com calendars (host `outlook.live.com`), not confirmed as a published-calendar host, so owners of those get "the address is not allowed".
 
 Not added: `*.holidu.com` (no public export URL shape found).
 
