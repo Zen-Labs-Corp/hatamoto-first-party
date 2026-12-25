@@ -115,9 +115,9 @@ func adminBody(r sdk.HTTPRequest, v any) *sdk.HTTPResponse {
 
 func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
-		tabs := []string{"members", "emails"}
+		tabs := []string{"members", "directory", "emails"}
 		if allow(r.User, ownerOnly) {
-			tabs = []string{"dashboard", "members", "emails", "tiers", "renewals", "import"}
+			tabs = []string{"dashboard", "members", "directory", "emails", "tiers", "renewals", "import"}
 		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs})
 	})
@@ -153,6 +153,12 @@ type adminMember struct {
 func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if first(r.Query["view"]) == "renewals" {
 		return ownerRoute(r, serveRenewals)
+	}
+	switch first(r.Query["view"]) {
+	case "directory":
+		return serveAdminDirectory(r)
+	case "directory_fields":
+		return serveAdminDirectoryFields(r)
 	}
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
 		q := oneLine(first(r.Query["q"]))
