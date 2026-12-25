@@ -36,6 +36,9 @@ type pgEnvT struct {
 	settings string
 	mu       sync.Mutex
 	mails    []sdk.MailSendArgs
+	// mailErr holds one result per upcoming mail.send, taken from the front;
+	// an empty list means every send works.
+	mailErr []error
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -149,6 +152,13 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 	case sdk.FnMailSend:
 		e.mu.Lock()
 		defer e.mu.Unlock()
+		if len(e.mailErr) > 0 {
+			err := e.mailErr[0]
+			e.mailErr = e.mailErr[1:]
+			if err != nil {
+				return err
+			}
+		}
 		e.mails = append(e.mails, args.(sdk.MailSendArgs))
 		return nil
 	case sdk.FnDBQuery, sdk.FnDBExec:
