@@ -56,6 +56,17 @@ func completeBalance(b *bookingView, sessionID, paymentIntent string, amount int
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
 		return outMismatch, nil
 	}
+	// late is decided on the booking row's newest state and the session row's
+	// older snapshot: a delivery that waited for another one of the same session
+	// is its duplicate, not a second payment.
+	var paid bool
+	if err := dbJSON(`SELECT EXISTS (SELECT 1 FROM stay_payments WHERE booking_id = $1 AND session_id = $2 AND status IN ('paid', 'refunded'))`,
+		&paid, b.ID, sessionID); err != nil {
+		return "", err
+	}
+	if paid {
+		return outDuplicate, nil
+	}
 	if err := markSessionExpired(b.ID, sessionID); err != nil {
 		return "", err
 	}
