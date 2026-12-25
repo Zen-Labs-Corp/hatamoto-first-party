@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.5.0" || m.SDK != "^0.32" {
+	if m.Name != "quotes" || m.Version != "0.5.0" || m.SDK != "^0.36" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -94,10 +94,10 @@ func TestManifest(t *testing.T) {
 	if !reflect.DeepEqual(m.RequestHeaders, []string{"stripe-signature"}) {
 		t.Errorf("request_headers = %v", m.RequestHeaders)
 	}
-	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage"}) {
+	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage", "/dates"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s", "postcode"}) {
+	if !reflect.DeepEqual(m.PageQuery, []string{"t", "v", "s", "postcode", "month", "date", "resource", "units"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	for _, r := range m.Routes {

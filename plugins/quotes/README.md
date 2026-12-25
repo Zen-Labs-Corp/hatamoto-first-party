@@ -124,7 +124,7 @@ Retention: open and lost requests 12 months (`retention_open_months`), accepted 
 - A Checkout link lasts 1 hour; the quote page makes a new one when the customer asks.
 - Follow-ups are at most 5 days, each from 1 to 60. The hourly job handles 20 quotes per kind (follow-ups, expiry) and sends up to 20 review mails per run. The daily purge deletes up to 1000 rows per step per day (200 per batch, 5 batches) within its time budget and goes on the next day.
 - The coverage check reads up to 500 published areas; a postcode is cut to 10 characters.
-- Needs Hatamoto with plugin API 0.32 or later (`sdk` `^0.32`).
+- Needs Hatamoto with plugin API 0.36 or later (`sdk` `^0.36`).
 
 ## Build
 

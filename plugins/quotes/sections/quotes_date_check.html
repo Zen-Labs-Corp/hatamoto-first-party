@@ -1,0 +1,28 @@
+{{define "section-quotes_date_check"}}{{$c := .Content}}<section class="hm-quotes-datecheck">
+<style>
+.hm-quotes-datecheck{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-datecheck form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.hm-quotes-datecheck label{display:flex;flex-direction:column;gap:4px;flex:1 1 9em}
+.hm-quotes-datecheck input,.hm-quotes-datecheck select{min-height:44px;padding:10px;font:inherit;color:CanvasText;background:Canvas;border:1px solid rgba(128,128,128,.7);border-radius:6px}
+.hm-quotes-datecheck .hm-quotes-primary{min-height:44px;padding:10px 20px;font:inherit;color:Canvas;background:CanvasText;border:1px solid CanvasText;border-radius:8px;cursor:pointer}
+.hm-quotes-datecheck .hm-quotes-result{margin:12px 0;padding:12px;border:1px solid rgba(128,128,128,.7);border-radius:8px}
+.hm-quotes-datecheck .hm-quotes-result--yes{border-width:2px}
+.hm-quotes-datecheck .hm-quotes-result--no{border-style:dashed}
+.hm-quotes-datecheck .hm-quotes-button{display:inline-block;min-height:44px;padding:10px 20px;font:inherit;color:inherit;text-decoration:none;text-align:center;background:transparent;border:1px solid currentColor;border-radius:8px}
+</style>
+<h2>Check a date</h2>
+<form action="{{$c.action}}" method="get">
+<label>Date<input type="date" name="date" value="{{$c.date}}" required></label>
+<label>{{with $c.units_label}}{{.}}{{else}}People{{end}}<input type="number" name="units" min="1" max="10000" value="{{$c.units}}"></label>
+{{if $c.options}}<label>Choice<select name="resource"><option value="">Any</option>{{range $c.options}}{{if .selected}}<option value="{{.name}}" selected>{{.name}}</option>{{else}}<option value="{{.name}}">{{.name}}</option>{{end}}{{end}}</select></label>{{end}}
+<button type="submit" class="hm-quotes-button hm-quotes-primary">Check</button>
+</form>
+{{if $c.unavailable}}<p>We could not check the dates just now. Please try again later.</p>{{end}}
+{{if $c.error}}<p>{{$c.error}}</p>{{end}}
+{{if $c.searched}}<h3>{{$c.day_label}}</h3>
+{{range $c.rows}}{{if and .fits (or (eq .state "free") (eq .state "held"))}}<div class="hm-quotes-result hm-quotes-result--yes">{{else}}<div class="hm-quotes-result hm-quotes-result--no">{{end}}
+<p><strong>{{.name}}</strong>: {{if eq .state "free"}}Free{{else if eq .state "held"}}Held for someone else, ask us to join the queue{{else if eq .state "booked"}}Booked{{else}}Not available{{end}}{{if .price}}. Hire that day: {{.price}}{{end}}</p>
+{{if .note}}<p>{{.note}}</p>{{end}}
+{{if .enquire_url}}<p><a class="hm-quotes-button" href="{{.enquire_url}}">Enquire about this date</a></p>{{end}}
+</div>{{else}}<p>No choices to show.</p>{{end}}{{end}}
+</section>{{end}}

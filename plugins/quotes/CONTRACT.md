@@ -42,9 +42,10 @@ All plain; nothing is Handle with care. The scaffold declares every permission, 
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `page_paths` | `/quote`, `/coverage` | scaffold | exact paths; a locale-prefixed copy is not covered |
+| `page_paths` | `/quote`, `/coverage`, `/dates` | scaffold | exact paths; a locale-prefixed copy is not covered |
 | `page_query` on `/quote` | `t` (quote link token), `v` (printable version), `s` (state: `pay`, `nopay` and the Checkout return states) | client | |
 | `page_query` on `/coverage` | `postcode` | areas | |
+| `page_query` on `/dates` and the date sections | `month` (`YYYY-MM`), `date` (`YYYY-MM-DD`), `resource` (slug or name), `units` (1 to 10000) | dates | a value that does not parse is ignored; `/dates` is a plain GET page, so the date check works without scripts |
 | kit page `quote` | title "Quote", path `/quote`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | a `page` page is `/<slug>`, so no page schema is needed; `render.page` replaces the placeholder with section `quotes_quote` (section 11) |
 | kit page `coverage` | title "Cover check", path `/coverage`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | `render.page` replaces the placeholder with sections `quotes_coverage` and `quotes_coverage_result` (section 11) |
 | placeholder block | content block with `props.anchor` `quotes` | scaffold | the scaffold adds the `quotes` line to `scripts/kit-anchor-plugins.txt`, so `check-kit.sh` step 6 holds for `/quote` and `/coverage`; without a placeholder the page hook appends |
@@ -146,7 +147,7 @@ All hooks fail open: a hook never fails a render or a request because of its own
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
-| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest does not use `render_page.sections` (it would tie the page to the section list of one host version) |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest declares `render_page.sections` for the three date sections only (section "Dates and templates"), which needs `sdk` `^0.36`; a page without a date section returns at once |
 | `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
 
 ## 11. Sections and CSS hooks
@@ -350,6 +351,19 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `units_label` | `People` | up to 40 characters |
 | `hold_on_send` | `true` | |
 | `tour_page` | empty | addition; a same-site path printed as `tourBookingPage`; empty prints nothing |
+
+### Page, sections and CSS (dates)
+
+| Name | Value | Notes |
+|---|---|---|
+| page `/dates` | in `page_paths` | the date check in the `props.anchor` `quotes` slot (or appended) with the month calendars under it, unless the page holds date sections of its own; off while `resource_type` is empty (page unchanged) |
+| `render_page.sections` | `quotes_date_check`, `quotes_calendar_month`, `quotes_price_grid` | they work on any page; the block `variant` field names one resource (slug or name), empty shows all |
+| section `quotes_date_check` | a GET form (`date`, `units`, optional `resource`) to `/dates` | lists the resources that fit with state, the hire price and an "Enquire about this date" link to `enquire_path` |
+| section `quotes_calendar_month` | one month per resource, from `month` | states are text plus a pattern, never colour alone |
+| section `quotes_price_grid` | seasons by day groups per resource of the current year, and the special dates | prints nothing when `show_prices` is off |
+| `hm-quotes-datecheck`, `hm-quotes-result` | the date check and one answer in it | the answer also takes `hm-quotes-result--yes` or `--no` |
+| `hm-quotes-cal`, `hm-quotes-cal-free`, `hm-quotes-cal-held`, `hm-quotes-cal-booked`, `hm-quotes-cal-closed` | the calendar and its day states | |
+| `hm-quotes-pricegrid` | the price grid | |
 
 ### Routes
 
