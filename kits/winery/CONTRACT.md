@@ -37,6 +37,7 @@ Versions read at `origin/main` when this contract was fixed. winery-kit owns the
 | cart prefixes | `/products/`, `/collections/` | cart | § 6 |
 | cart `product` type | kit schema `plugins/cart/kit-schemas/product.json` | cart | § 18 and § 19 |
 | members 0.1.13 `page_paths` | `/subscribe`, `/signin`, `/welcome`, `/account`, `/enrol`, `/directory` | members | 6 paths |
+| members prefixes | `/courses/` | members | no kit page sits under it |
 | members tier fields | `monthly_amount`, `annual_amount`, `monthly_price_id`, `annual_price_id`, `monthly_price_amount`, `annual_price_amount` | members | `plugins/members/tiers.go` |
 | members checkout `interval` | `month`, `year` | members | `plugins/members/checkout.go` |
 | members sections | `members_pricing`, `members_account`, `members_signin`, `members_welcome` | members | |
@@ -54,16 +55,17 @@ Status `folded`: the owner plugin already ships the name; the section is the own
 | `quarterly_price_amount` | tier field | here | |
 | `quarter` | new checkout `interval` value, beside `month` and `year`; shown as "every 3 months" | here | |
 | `includes_delivery` | tier field, bool | here | |
-| `delivery_countries` | tier field, ISO 3166-1 alpha-2 codes | here | |
+| `delivery_countries` | tier field, list of ISO 3166-1 alpha-2 codes; default is the site's country | here | |
 | `pickup_allowed` | tier field, bool | here | |
 | `pickup_text` | tier field, text | here | |
 | `perks_text` | tier field, text | here | |
 | `perks_code` | tier field, text | here | |
 | `confirm_text` | tier field, text the member must tick | here | |
 | `fulfilment` | member field, `delivery` or `pickup` | here | |
-| `delivery_address` | member field | here | |
-| `delivery_runs` | table | here | |
-| `delivery_items` | table | here | states as in the winery brief |
+| `delivery_address` | member field; filled from Stripe only, never typed by the member | here | |
+| `delivery_runs` | table, columns `tier`, `name`, `date`, `state` | here | `state` values are not fixed yet: members-club-delivery lists them here before any code, and they never change after release |
+| `delivery_items` | table, columns `run`, `member`, `method` (`delivery` or `pickup`), `state`, `address` (snapshot of the member's `delivery_address` when the item is made) | here | |
+| `delivery_items.state` | `to_send`, `sent`, `to_collect`, `collected`, `hold`, `problem` | here | the only values; delivery items use `to_send` and `sent`, pickup items use `to_collect` and `collected` |
 | `Deliveries` | admin tab | here | |
 | `delivery_sent` | mail | here | |
 | `ready_to_collect` | mail | here | |
@@ -98,7 +100,7 @@ The migration number is not fixed here: members is at `013_dues.sql`, so members
 These are requests to the owner programme, not renames.
 
 1. table-booking: render nothing on `/gift-card` when there is no `t` query value (today the page shows its `gift_invalid` notice, which a visitor following a cart balance link would see).
-2. table-booking: a setting for the menu page path, so the Menu JSON-LD (`hasMenu`) can attach to `/pouring` (today only a page at `/menu` gets it).
+2. table-booking: a setting for the menu page path, so the `/menu` page lookup (`hasMenu` in the Menu JSON-LD, the builder menu-item links and the poster QR base in the admin menus) can point at `/pouring` (today only a page at `/menu` is found; without one the poster and links fall back to each menu's own address).
 
 ## W4 Content types
 
@@ -116,9 +118,9 @@ Parity check, run when this contract was fixed: `.schema` of `plugins/table-book
 
 ## W5 Pages (32 of 32)
 
-Slug | Path | Type | Parent | Blocks / anchor | Owner. The core cap is 32, so there is no headroom.
+The core cap is 32, so there is no headroom.
 
-| Slug | Path | Type | Parent | Blocks / anchor | Owner |
+| Slug | Path | `schema` | Parent | Blocks / anchor | Owner |
 |---|---|---|---|---|---|
 | `home` | `/` | `page` | | homepage | winery-kit |
 | `visit` | `/visit` | `page` | | address, hours, map, form `contact` | winery-kit |
@@ -138,7 +140,7 @@ Slug | Path | Type | Parent | Blocks / anchor | Owner. The core cap is 32, so th
 | `signin` | `/signin` | `page` | | `members_signin` | members |
 | `welcome` | `/welcome` | `page` | | `members_welcome` | members |
 | `account` | `/account` | `page` | | `members_account`, then `content` anchor `cart` | members, cart |
-| `events` | `/events` | `page` | | event-calendar list | winery-kit |
+| `events` | `/events` | `page` | | `page_doc`: heading, intro `content`, `event-calendar_calendar` (`view: list`) around a loop over `ext.event-calendar.upcoming` (association kit `events`) | winery-kit |
 | `private-events` | `/private-events` | `page` | | `space_cards` | winery-kit |
 | `enquire` | `/enquire` | `table-booking-page` | | `content`, anchor `table-booking` | table-booking |
 | `sent` | `/enquire/sent` | `table-booking-page` | `enquire` | `content`, anchor `table-booking` | table-booking |
@@ -157,7 +159,8 @@ Notes:
 
 - Not a page: `/shop` is the archive of the `product` type (core).
 - Omissions per kit: `members:/enrol` and `cart:/collections`. Omitted globally: `members:/directory`. winery-kit adds `winery) omit_paths+=" members:/enrol cart:/collections"` to `scripts/check-kit.sh` step 6. Browsing is `/shop` plus category archives; the README says the owner can add a collections page later.
-- Shared paths: `/account` (members and cart) and `/gift-card` (table-booking and cart). Each is one kit page. On `/gift-card` the table-booking block comes first.
+- Shared paths: `/account` (members and cart) and `/gift-card` (table-booking and cart). Each is one kit page. On `/gift-card` the cart block comes first, because a cart balance check always returns to `/gift-card` without a `t` value and table-booking shows its `gift_invalid` notice in that case.
+- The gift-card system the kit sells is table-booking's: the footer links `/gift-cards`, and winery-kit seeds no cart gift-card products (the two systems keep separate balances). The `/gift-card` page stays only so cart balance links resolve. The invalid-token notice is not removed by the block order; it is logged as change request 1 (W3 Fold requests), and until the owner programme ships it the notice can show below the cart block.
 - table-booking pages use the owner's paths (`/reserve...`, `/my-reservation`), not `/book...` or `/my-booking`.
 - There is no `contact` page: it is merged into `visit`, which carries the form `contact`. No menu item links `/contact`.
 - The next cut, if a plugin adds a page path: merge `delivery-and-returns` into `terms`; only then, with the owner, omit `cart:/alert`.
@@ -176,7 +179,7 @@ Notes:
 | `switches.homepage` | `home` | winery-kit | |
 | `switches.age_confirm` | `true` | winery-kit | W1 |
 | `switches.comments` | not set | winery-kit | |
-| `requires` | `site.age-confirm`, `kit.forms`, `media.private` | winery-kit | add `kit.theme-settings` only if winery-kit sets itadakimasu theme settings (restaurant precedent) |
+| `requires` | `site.age-confirm`, `kit.forms`, `media.private`, `kit.page-doc` | winery-kit | `kit.page-doc` is for the `events` `page_doc` (W5); add `kit.theme-settings` only if winery-kit sets itadakimasu theme settings (restaurant precedent) |
 | forms | `contact` (on `/visit`), `trade` (on `/trade`) | winery-kit | fields follow core `docs/KITS.md` forms; mailed by form-alerts |
 | plugins (8) | `table-booking`, `cart`, `members`, `event-calendar`, `event-tickets`, `reviews`, `form-alerts`, `popups` | winery-kit | version ranges are winery-kit's (W2) |
 | theme | `itadakimasu` | winery-kit | |
