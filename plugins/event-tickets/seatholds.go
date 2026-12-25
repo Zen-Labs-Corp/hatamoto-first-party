@@ -38,7 +38,7 @@ func holdSeat(eventID, code string, sectionID int64, rowIdx, num, newCodes int) 
 	var res seatHoldResult
 	err := dbJSON(`WITH s AS (SELECT st.id, st.row_label, st.num, ms.name AS section_name, t.id AS type_id, t.capacity
     FROM seats st JOIN map_sections ms ON ms.id = st.section_id AND ms.kind = 'grid'
-    JOIN ticket_types t ON t.section_id = ms.id AND t.event_id = $1 AND t.on_sale
+    JOIN ticket_types t ON t.section_id = ms.id AND t.event_id = $1 AND t.on_sale AND `+saleOpenSQL("t")+`
     WHERE st.section_id = $3 AND st.row_idx = $4 AND st.num = $5 AND NOT st.blocked),
  mine AS (SELECT h.expires_at FROM seat_holds h JOIN s ON h.seat_id = s.id
     WHERE h.event_id = $1 AND h.code = $2 AND h.expires_at > now()),

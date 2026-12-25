@@ -53,7 +53,7 @@ func seatAvailability(eventID, currency string) (*availMap, error) {
             WHEN EXISTS (SELECT 1 FROM attendees a WHERE a.seat_id = st.id AND a.event_id = $1 AND a.status IN ('pending', 'active'))
                 OR EXISTS (SELECT 1 FROM seat_holds h WHERE h.seat_id = st.id AND h.event_id = $1 AND h.expires_at > now()) THEN 'x'
             WHEN st.blocked THEN 'b'
-            WHEN NOT t.on_sale THEN 'n'
+            WHEN NOT (t.on_sale AND `+saleOpenSQL("t")+`) THEN 'n'
             ELSE 'o' END, '' ORDER BY st.num) AS states
         FROM seats st WHERE st.section_id = s.id AND s.kind = 'grid' GROUP BY st.row_idx, st.row_label) g)
     ) ORDER BY s.position, s.id), '[]'::jsonb)

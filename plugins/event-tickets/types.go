@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -28,8 +29,11 @@ type ticketType struct {
 	Taken    int    `json:"taken"`
 	Waitlist bool   `json:"waitlist"`
 	OnSale   bool   `json:"on_sale"`
-	Position int    `json:"position"`
-	Price    int64  `json:"price_cents"` // minor units of the currency setting
+	// SaleStartsAt and SaleEndsAt bound the sale; nil is open on that side.
+	SaleStartsAt *time.Time `json:"sale_starts_at"`
+	SaleEndsAt   *time.Time `json:"sale_ends_at"`
+	Position     int        `json:"position"`
+	Price        int64      `json:"price_cents"` // minor units of the currency setting
 
 	// SectionID binds the type to a seating map section, whose seats (grid) or
 	// capacity (zone) then set Capacity. Seated is true for a grid section.
@@ -42,6 +46,33 @@ type ticketType struct {
 	// and WholeSlot marks the private-booking type; both apply to slot sales only.
 	SeatsEach int  `json:"seats_each"`
 	WholeSlot bool `json:"whole_slot"`
+}
+
+// saleOpenSQL is a SQL condition: now() is inside the sale window of the ticket
+// type aliased col ("t", or "" for the bare table). A null end is open.
+func saleOpenSQL(col string) string {
+	p := ""
+	if col != "" {
+		p = col + "."
+	}
+	return "(" + p + "sale_starts_at IS NULL OR " + p + "sale_starts_at <= now()) AND (" + p + "sale_ends_at IS NULL OR now() < " + p + "sale_ends_at)"
+}
+
+// saleState is "soon", "on" or "ended" for the sale window at the given time
+// (it ignores OnSale).
+func (t ticketType) saleState(at time.Time) string {
+	switch {
+	case t.SaleStartsAt != nil && at.Before(*t.SaleStartsAt):
+		return "soon"
+	case t.SaleEndsAt != nil && !at.Before(*t.SaleEndsAt):
+		return "ended"
+	}
+	return "on"
+}
+
+// sellable is OnSale and inside the sale window at the given time.
+func (t ticketType) sellable(at time.Time) bool {
+	return t.OnSale && t.saleState(at) == "on"
 }
 
 // field is a question asked once per order.
@@ -75,7 +106,7 @@ var onSeatsFreed = promoteAll
 func listTypes(eventID string) ([]ticketType, error) {
 	out := []ticketType{}
 	err := dbJSON(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.position, t.id), '[]'::jsonb) FROM (
-SELECT id, event_id, name, capacity, taken, waitlist, on_sale, position, price_cents, section_id,
+SELECT id, event_id, name, capacity, taken, waitlist, on_sale, sale_starts_at, sale_ends_at, position, price_cents, section_id,
  coalesce(section_id IN (SELECT ms.id FROM map_sections ms WHERE ms.kind = 'grid'), false) AS seated, seats_each, whole_slot FROM ticket_types WHERE event_id = $1) t`, &out, eventID)
 	return out, err
 }

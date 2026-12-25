@@ -232,7 +232,7 @@ func TestRSVPReservesInOneStatement(t *testing.T) {
 	if len(w) != 1 {
 		t.Fatalf("%d reservations", len(w))
 	}
-	for _, want := range []string{"UPDATE ticket_types SET taken = taken + $3", "taken + $3 <= capacity", "on_sale", "INSERT INTO attendees"} {
+	for _, want := range []string{"UPDATE ticket_types SET taken = taken + $3", "taken + $3 <= capacity", "on_sale AND " + saleOpenSQL(""), "INSERT INTO attendees"} {
 		if !strings.Contains(w[0].sql, want) {
 			t.Errorf("the reservation statement lacks %q", want)
 		}

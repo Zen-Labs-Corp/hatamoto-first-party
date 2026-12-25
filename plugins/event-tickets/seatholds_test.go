@@ -27,7 +27,7 @@ func TestHoldSeatStatement(t *testing.T) {
 		"interval '10 minutes'",
 		"ON CONFLICT (event_id, seat_id) DO UPDATE",
 		"WHERE seat_holds.expires_at <= now()", // only an expired row is taken over
-		"t.on_sale", "NOT st.blocked", "ms.kind = 'grid'", "t.event_id = $1",
+		"t.on_sale AND "+saleOpenSQL("t"), "NOT st.blocked", "ms.kind = 'grid'", "t.event_id = $1",
 		"a.status IN ('pending', 'active')",              // a sold seat is never held
 		"h.code = $2 AND h.expires_at > now()",           // the code's live seats
 		"< $6",                                           // seats per code

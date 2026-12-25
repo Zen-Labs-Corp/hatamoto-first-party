@@ -239,11 +239,11 @@ const entriesListSize = 50
 // entriesSQL reads, for the scheduled ones of the ids in $1 (a JSON array),
 // the live schedules, the lowest price of the types on sale and the next
 // sellable time ($2 the sale window in days).
-const entriesSQL = `SELECT coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) FROM (
+var entriesSQL = `SELECT coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) FROM (
  SELECT i.id AS entity_id,
   (SELECT coalesce(jsonb_agg(jsonb_build_object('weekdays', x.weekdays, 'times', x.times) ORDER BY x.id), '[]'::jsonb)
     FROM schedules x WHERE x.entity_id = i.id AND (x.ends_on IS NULL OR x.ends_on >= current_date)) AS schedules,
-  (SELECT min(p.price_cents) FROM ticket_types p WHERE p.event_id = i.id AND p.on_sale AND p.price_cents > 0) AS min_price,
+  (SELECT min(p.price_cents) FROM ticket_types p WHERE p.event_id = i.id AND p.on_sale AND ` + saleOpenSQL("p") + ` AND p.price_cents > 0) AS min_price,
   (SELECT s.starts_at FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(y.id) FROM schedules y WHERE y.entity_id = s.entity_id))
     WHERE s.entity_id = i.id AND s.status = 'open' AND s.starts_at > now() + make_interval(hours => coalesce(sc.notice_hours, 0))
     AND s.starts_at <= now() + make_interval(days => $2) ORDER BY s.starts_at LIMIT 1) AS next_at,

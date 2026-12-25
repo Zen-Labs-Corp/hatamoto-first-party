@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSaveTypeAdds(t *testing.T) {
@@ -386,5 +387,39 @@ func TestListTypesReadsSlotColumns(t *testing.T) {
 	}
 	if c := h.sawSQL("SELECT coalesce(jsonb_agg(to_jsonb(t)"); !strings.Contains(c.sql, "seats_each, whole_slot FROM ticket_types") {
 		t.Errorf("sql %s", c.sql)
+	}
+}
+
+func TestSaleStateAndSellable(t *testing.T) {
+	at := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	ts := func(d int) *time.Time { v := at.AddDate(0, 0, d); return &v }
+	for name, c := range map[string]struct {
+		t     ticketType
+		state string
+		sells bool
+	}{
+		"no window":      {ticketType{OnSale: true}, "on", true},
+		"before start":   {ticketType{OnSale: true, SaleStartsAt: ts(1)}, "soon", false},
+		"at start":       {ticketType{OnSale: true, SaleStartsAt: ts(0)}, "on", true},
+		"at end":         {ticketType{OnSale: true, SaleEndsAt: ts(0)}, "ended", false},
+		"before end":     {ticketType{OnSale: true, SaleEndsAt: ts(1)}, "on", true},
+		"inside":         {ticketType{OnSale: true, SaleStartsAt: ts(-1), SaleEndsAt: ts(1)}, "on", true},
+		"off but inside": {ticketType{SaleStartsAt: ts(-1), SaleEndsAt: ts(1)}, "on", false},
+	} {
+		if got := c.t.saleState(at); got != c.state {
+			t.Errorf("%s: state %s, want %s", name, got, c.state)
+		}
+		if got := c.t.sellable(at); got != c.sells {
+			t.Errorf("%s: sellable %v, want %v", name, got, c.sells)
+		}
+	}
+}
+
+func TestSaleOpenSQLAliases(t *testing.T) {
+	if got := saleOpenSQL("t"); !strings.Contains(got, "t.sale_starts_at <= now()") || !strings.Contains(got, "now() < t.sale_ends_at") {
+		t.Errorf("aliased: %s", got)
+	}
+	if got := saleOpenSQL(""); strings.Contains(got, ".sale_") || !strings.Contains(got, "(sale_starts_at IS NULL") {
+		t.Errorf("bare: %s", got)
 	}
 }

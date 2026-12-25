@@ -40,7 +40,7 @@ func promoteNext(typeID int64) (waitID int64, ok bool) {
 	var id *int64
 	err := dbJSON(`WITH w AS (SELECT id FROM waitlist WHERE type_id = $1 AND status = 'waiting' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED),
  t AS (UPDATE ticket_types SET taken = taken + 1, touched_at = now()
-    WHERE id = $1 AND on_sale AND price_cents = 0 AND taken + 1 <= capacity AND EXISTS (SELECT 1 FROM w)
+    WHERE id = $1 AND on_sale AND `+saleOpenSQL("")+` AND price_cents = 0 AND taken + 1 <= capacity AND EXISTS (SELECT 1 FROM w)
     AND `+eventOpenSQL("ticket_types.event_id")+` RETURNING id),
  u AS (UPDATE waitlist SET status = 'offered', offered_at = now(), expires_at = now() + interval '`+offerWindow+`'
     WHERE id = (SELECT id FROM w) AND EXISTS (SELECT 1 FROM t) RETURNING id)

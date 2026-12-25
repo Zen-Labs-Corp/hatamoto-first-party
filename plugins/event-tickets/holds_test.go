@@ -107,7 +107,7 @@ func TestHoldCartIsOneStatement(t *testing.T) {
 	}
 	sql := calls[0].sql
 	for _, want := range []string{"FOR UPDATE", "ORDER BY t.id", "tt.taken + w.qty <= tt.capacity", "UPDATE coupons", "'pending'",
-		"INSERT INTO orders", "INSERT INTO attendees", "lk.price_cents = w.unit", "make_interval(mins => $17::int)", "lk.on_sale"} {
+		"INSERT INTO orders", "INSERT INTO attendees", "lk.price_cents = w.unit", "make_interval(mins => $17::int)", "lk.on_sale", "(t.on_sale AND " + saleOpenSQL("t") + ") AS on_sale"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the hold statement lacks %q", want)
 		}

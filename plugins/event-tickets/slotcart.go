@@ -74,7 +74,7 @@ func loadSlotCart(entryID string, slotID int64, email string) (slotCart, *sdk.HT
 		return c, replyPtr(failReply(http.StatusServiceUnavailable, laterError))
 	}
 	for _, t := range all {
-		if t.OnSale && !t.Seated && (len(sale.Types) == 0 || slices.Contains(sale.Types, t.ID)) {
+		if t.sellable(now()) && !t.Seated && (len(sale.Types) == 0 || slices.Contains(sale.Types, t.ID)) {
 			c.Types = append(c.Types, t)
 		}
 	}

@@ -805,3 +805,35 @@ func TestScheduledEntryNeedsATimeOnQuoteAndCheckout(t *testing.T) {
 		t.Error("a plain cart for a scheduled entry wrote or paid")
 	}
 }
+
+// A type outside its sale window (Go clock, the host's fixed time) is refused
+// like one that is off sale; inside the window, or with none, it sells.
+func TestQuoteAndCheckoutRefuseATypeOutsideItsSaleWindow(t *testing.T) {
+	window := func(starts, ends string) string {
+		return strings.Replace(payTypes, `"on_sale":true,"position":0,"price_cents":1000`,
+			`"on_sale":true,"sale_starts_at":`+starts+`,"sale_ends_at":`+ends+`,"position":0,"price_cents":1000`, 1)
+	}
+	for name, c := range map[string]struct {
+		starts, ends string
+		code         int
+	}{
+		"ended":            {`null`, `"2027-01-01T11:59:00Z"`, 422},
+		"ends right now":   {`null`, `"2027-01-01T12:00:00Z"`, 422},
+		"not yet":          {`"2027-01-01T12:01:00Z"`, `null`, 422},
+		"starts right now": {`"2027-01-01T12:00:00Z"`, `null`, 200},
+		"inside":           {`"2027-01-01T11:00:00Z"`, `"2027-01-01T13:00:00Z"`, 200},
+		"no window":        {`null`, `null`, 200},
+	} {
+		h := newPayHost(t)
+		h.types = window(c.starts, c.ends)
+		if code, m := postQuote(t, h, nil); code != c.code {
+			t.Errorf("%s: quote %d %v", name, code, m)
+		}
+		if code, m := h.checkout(t, nil); (code == 200) != (c.code == 200) || (c.code == 422 && code != 422) {
+			t.Errorf("%s: checkout %d %v", name, code, m)
+		}
+		if c.code == 422 && (len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0) {
+			t.Errorf("%s: a refused post held seats or called a provider", name)
+		}
+	}
+}

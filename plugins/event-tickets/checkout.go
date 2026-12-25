@@ -65,7 +65,7 @@ type quoteBody struct {
 func cartLines(types []ticketType, items []rsvpItem) ([]cartLine, bool) {
 	lines := make([]cartLine, 0, len(items))
 	for _, it := range items {
-		i := slices.IndexFunc(types, func(t ticketType) bool { return t.ID == it.Type && t.OnSale })
+		i := slices.IndexFunc(types, func(t ticketType) bool { return t.ID == it.Type && t.sellable(now()) })
 		if i < 0 {
 			return nil, false
 		}

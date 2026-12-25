@@ -257,7 +257,7 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	for _, it := range items {
 		// a priced ticket is only sold through /checkout
-		if !slices.ContainsFunc(env.Types, func(t ticketType) bool { return t.ID == it.Type && t.OnSale && t.Price == 0 }) {
+		if !slices.ContainsFunc(env.Types, func(t ticketType) bool { return t.ID == it.Type && t.sellable(now()) && t.Price == 0 }) {
 			return failReply(http.StatusUnprocessableEntity, fieldsError)
 		}
 	}
@@ -367,7 +367,7 @@ func rsvpAbort(orderID int64, status int, soldOutTypes []int64) sdk.HTTPResponse
 // rsvpWaitlist adds the person to the waitlist of a sold-out type.
 func rsvpWaitlist(key []byte, b rsvpBody, name, email string, types []ticketType, counts eventCounts) sdk.HTTPResponse {
 	i := slices.IndexFunc(types, func(t ticketType) bool { return t.ID == b.WaitlistType })
-	if i < 0 || !types[i].OnSale || !types[i].Waitlist || types[i].Price > 0 || types[i].Taken < types[i].Capacity {
+	if i < 0 || !types[i].sellable(now()) || !types[i].Waitlist || types[i].Price > 0 || types[i].Taken < types[i].Capacity {
 		return failReply(http.StatusConflict, "no waitlist for this ticket")
 	}
 	if counts.Waiting >= maxWaitingPerEvent {

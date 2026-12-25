@@ -121,7 +121,7 @@ func holdCart(h holdIn) (holdResult, error) {
     FROM jsonb_to_recordset($2::jsonb) AS w("type" bigint, qty int, unit bigint)),
  sc AS (SELECT (x->>'type')::bigint AS type_id, (x->>'seat')::bigint AS seat_id
     FROM jsonb_array_elements($3::jsonb) AS x WHERE coalesce((x->>'seat')::bigint, 0) <> 0),
- lk AS (SELECT t.id, t.taken, t.capacity, t.on_sale, t.price_cents,
+ lk AS (SELECT t.id, t.taken, t.capacity, (t.on_sale AND `+saleOpenSQL("t")+`) AS on_sale, t.price_cents,
         EXISTS (SELECT 1 FROM map_sections ms WHERE ms.id = t.section_id AND ms.kind = 'grid') AS seated,
         (SELECT count(*)::int FROM attendees a JOIN orders o ON o.id = a.order_id
             WHERE a.type_id = t.id AND a.status = 'pending' AND o.status = 'pending' AND o.expires_at > now()) AS held

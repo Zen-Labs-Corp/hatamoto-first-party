@@ -64,7 +64,7 @@ func TestSeatAvailability(t *testing.T) {
 	}
 	sql := h.calls[0].sql
 	mustContain(t, sql, "h.expires_at > now()", "a.status IN ('pending', 'active')", "a.event_id = $1", "h.event_id = $1",
-		"WHEN st.blocked THEN 'b'", "WHEN NOT t.on_sale THEN 'n'", "WHERE t.event_id = $1", "JOIN map_sections s ON s.id = t.section_id")
+		"WHEN st.blocked THEN 'b'", "WHEN NOT (t.on_sale AND "+saleOpenSQL("t")+") THEN 'n'", "WHERE t.event_id = $1", "JOIN map_sections s ON s.id = t.section_id")
 	for _, banned := range []string{"orders", "o.email", "o.name", "code"} {
 		if strings.Contains(sql, banned) {
 			t.Errorf("the shared reply must not read buyer data: %q", banned)
