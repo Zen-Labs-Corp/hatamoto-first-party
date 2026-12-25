@@ -11,6 +11,7 @@
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
 # Association cases: only /enrol may lack a members page.
 # Venue cases: only quotes /coverage may lack a page; /dates is required; a render_page section may sit on any page.
+# Winery cases: CONTRACT.md is allowed only in kits/winery; its own type addresses and the omitted /enrol and /collections pages are winery-only.
 # Band block cases: link_list and press_* blocks must not ship empty (step 5c).
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -190,6 +191,26 @@ fixture; pmutate '.render_page = {"sections": ["hn_threads"]}'; xpage hn_feed; e
 fixture; printf 'see /ho%s/someone/x\n' me >>"$r/kits/hn/README.md"; expect_fail "private path" 'FAIL  neutrality'
 fixture; mkdir "$r/kits/hn/sections"; touch "$r/kits/hn/sections/x.html"; expect_fail "extra file" 'FAIL  files'
 fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "contract file outside kits/dealer" 'FAIL  files'
+
+# kits/winery: CONTRACT.md, its own table-booking type addresses, and the two page paths it leaves out
+wineryfix() { fixture; mv "$r/kits/hn" "$r/kits/winery"; jq '.name = "winery"' "$r/kits/winery/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/winery/kit.json"; }
+wineryout() { # <label> <regex>: the winery fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/winery 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+wineryfix; touch "$r/kits/winery/CONTRACT.md"; wineryout "winery CONTRACT.md is allowed" '^ok    files'
+wineryfix; touch "$r/kits/winery/contract.json"; wineryout "winery other file is refused" 'FAIL  files'
+expschema() { mkdir -p "$r/plugins/hn/kit-schemas" && cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/experience.json"; echo '{"url_pattern":"/experiences/{slug}"}' >"$r/plugins/hn/kit-schemas/experience.settings.json"; }
+texp='.schemas += [{"slug":"experience","name":"Tastings","schema":$s[0],"settings":{"url_pattern":"/tastings/{slug}"}}]'
+fixture; expschema; kmutate "$texp"; expect_fail "winery type address in another kit" 'kit schema experience url_pattern is "/tastings/{slug}", want "/experiences/{slug}"'
+wineryfix; expschema; jq --slurpfile s plugins/cart/kit-schemas/product.json "$texp" "$r/kits/winery/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/winery/kit.json"
+wineryout "winery own type address passes" '^ok    schema parity'
+# members /enrol and cart /collections may lack a page in the winery kit only
+omitfix() { for pl in members:/enrol cart:/collections; do mkdir -p "$r/plugins/${pl%%:*}"; echo "{\"name\":\"${pl%%:*}\",\"page_paths\":[\"${pl#*:}\"]}" >"$r/plugins/${pl%%:*}/plugin.json"; done
+  jq '.plugins += [{"name":"members","range":"^0.2.0","grant":"all"},{"name":"cart","range":"^0.4.1","grant":"all"}]' "$r/kits/$1/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/$1/kit.json"; }
+wineryfix; omitfix winery; wineryout "winery kit needs no /enrol or /collections page" '^ok    page parity'
+fixture; omitfix hn; expect_fail "other kits need /enrol and /collections pages" 'FAIL  page parity'
 fixture; mv "$r/kits/hn" "$r/kits/dealer"; jq '.name = "dealer"' "$r/kits/dealer/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/dealer/kit.json"
 touch "$r/kits/dealer/"{CONTRACT.md,listing.schema.json,forms.json,check-contract.sh}
 if (cd "$r" && scripts/check-kit.sh kits/dealer >/dev/null 2>&1); then echo "ok   dealer contract files pass"; else echo "FAIL dealer contract files refused"; fails=$((fails + 1)); fi
