@@ -87,6 +87,13 @@ const calendarSQL = `SELECT jsonb_build_object(
     FROM date_queue dq JOIN requests r ON r.id = dq.request_id LEFT JOIN customers c ON c.id = r.customer_id
       LEFT JOIN quotes q ON q.request_id = r.id
     WHERE dq.date BETWEEN $1::date AND $2::date), '[]'::jsonb),
+  'lost', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'ref', COALESCE(q.prefix || q.number, ''), 'name', COALESCE(c.name, ''),
+      'amount_minor', p.amount_minor, 'currency', p.currency, 'resource', COALESCE(q.date_resource, ''), 'date', q.date_on,
+      'refunded', p.refunded_at IS NOT NULL) ORDER BY p.id)
+    FROM payments p JOIN acceptances a ON a.id = p.acceptance_id JOIN quotes q ON q.id = a.quote_id
+      JOIN requests r ON r.id = q.request_id JOIN customers c ON c.id = r.customer_id
+    WHERE p.status = 'paid' AND (p.lost_date_at IS NOT NULL OR EXISTS (SELECT 1 FROM webhook_events w WHERE w.session_id = p.session_id AND w.outcome = 'lost_date'))),
+    '[]'::jsonb),
   'ending', (SELECT count(*) FROM dates WHERE state = 'held' AND parent_id IS NULL AND expires_at <= $3::timestamptz + interval '7 days'),
   'tokens', COALESCE((SELECT jsonb_agg(COALESCE(resource, '')) FROM cal_tokens), '[]'::jsonb))`
 
@@ -122,6 +129,7 @@ func serveCalendar(r sdk.HTTPRequest) sdk.HTTPResponse {
 		var raw struct {
 			Cells  []calendarCell   `json:"cells"`
 			Queue  []map[string]any `json:"queue"`
+			Lost   []map[string]any `json:"lost"`
 			Ending int              `json:"ending"`
 			Tokens []string         `json:"tokens"`
 		}
@@ -163,8 +171,11 @@ func serveCalendar(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if raw.Queue == nil {
 			raw.Queue = []map[string]any{}
 		}
+		if raw.Lost == nil {
+			raw.Lost = []map[string]any{}
+		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "month": first.Format(monthLayout), "resources": resources,
-			"cells": cells, "queue": raw.Queue, "ending_this_week": raw.Ending, "feeds": feeds})
+			"cells": cells, "queue": raw.Queue, "lost_dates": raw.Lost, "ending_this_week": raw.Ending, "feeds": feeds})
 	})
 }
 
@@ -272,6 +283,7 @@ func serveDateRelease(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if row == nil {
 			return notFound()
 		}
+		sessions := pendingSessions(id)
 		done, err := releaseHold(id)
 		if err != nil {
 			return unavailable()
@@ -279,6 +291,7 @@ func serveDateRelease(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !done {
 			return notFound()
 		}
+		expireSessions(s, sessions)
 		handOver(s, row.Resource, row.Date)
 		return jsonReply(http.StatusOK, map[string]any{"ok": true})
 	})

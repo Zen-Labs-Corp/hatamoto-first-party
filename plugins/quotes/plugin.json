@@ -264,6 +264,13 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payments/{id}/refund",
+      "roles": [
+        "owner"
+      ]
     }
   ],
   "cron": [

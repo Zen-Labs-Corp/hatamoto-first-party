@@ -216,3 +216,48 @@ func TestHoldMetadata(t *testing.T) {
 		}
 	}
 }
+
+// A lost-date payment is listed by the calendar, can be loaded for a refund
+// and is marked once; a payment that booked its date is not refundable.
+func TestPGLostDatePaymentRefundable(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	q1, q2 := seedDatesQuote(t, e, 1), seedDatesQuote(t, e, 2)
+	day := guardDay(3)
+	seed(t, e, `UPDATE quotes SET date_resource = 'lawn', date_on = $2::date WHERE id = $1`, q1.quote, day)
+	seed(t, e, `UPDATE quotes SET date_resource = 'lawn', date_on = $2::date WHERE id = $1`, q2.quote, day)
+	paidEvent("evt_1", q1.session, "")
+	paidEvent("evt_2", q2.session, "")
+	pay := func(q datesQuote) int64 { return count(t, e, `SELECT id FROM payments WHERE session_id = $1`, q.session) }
+
+	var got *struct {
+		PaymentIntent string `json:"payment_intent"`
+		AmountMinor   int64  `json:"amount_minor"`
+		Refunded      bool   `json:"refunded"`
+	}
+	if err := dbJSON(refundablePaymentSQL, &got, pay(q1)); err != nil || got != nil {
+		t.Fatalf("a booked payment is refundable: %+v, %v", got, err)
+	}
+	if err := dbJSON(refundablePaymentSQL, &got, pay(q2)); err != nil || got == nil || got.PaymentIntent != "pi_123" || got.AmountMinor != datesDeposit || got.Refunded {
+		t.Fatalf("lost-date payment = %+v, %v", got, err)
+	}
+	cal := adminJSON(t, "GET", "/admin/calendar", "", nil, "month="+day[:7], http.StatusOK)
+	lost, _ := cal["lost_dates"].([]any)
+	if len(lost) != 1 || lost[0].(map[string]any)["refunded"] != false || lost[0].(map[string]any)["ref"] != "Q-1002" {
+		t.Fatalf("lost_dates = %v", cal["lost_dates"])
+	}
+	for i := 0; i < 2; i++ {
+		n, err := dbExecN(markRefundedSQL, pay(q2), webhookAt, "re_1Abc")
+		if err != nil || (i == 0) != (n == 1) {
+			t.Errorf("mark %d = %d, %v", i, n, err)
+		}
+	}
+	if err := dbJSON(refundablePaymentSQL, &got, pay(q2)); err != nil || got == nil || !got.Refunded {
+		t.Errorf("after the refund = %+v, %v", got, err)
+	}
+	// The open sessions of a hold are read before the hold goes.
+	q3 := seedDatesQuote(t, e, 3)
+	hold := seedHold(t, e, "bar", guardDay(5), q3, 1)
+	if ids := pendingSessions(hold); len(ids) != 1 || ids[0] != q3.session {
+		t.Errorf("pending sessions = %v", ids)
+	}
+}

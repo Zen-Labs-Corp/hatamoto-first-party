@@ -397,6 +397,7 @@ Composed in Go like the other mails; the subject holds the quote reference only 
 | reopen | `POST /admin/dates/{id}/reopen` | roles `owner`, `editor`; opens a closed date |
 | queue add | `POST /admin/queue` | roles `owner`, `editor`; body `{resource, date, request_id}`; refused while the `queue` setting is off; `409 taken` when the request is already queued for the date |
 | queue remove | `POST /admin/queue/{id}/remove` | roles `owner`, `editor` |
+| refund | `POST /admin/payments/{id}/refund` | role `owner` only; refunds the whole deposit of a payment whose date was lost (`POST /v1/refunds` on api.stripe.com with `Idempotency-Key: quotes-refund-<id>`) and stores `refunded_at` and `refund_id`; a payment already refunded answers ok; any other payment is 404. `GET /admin/calendar` lists these payments as `lost_dates` `{id, ref, name, amount_minor, currency, resource, date, refunded}`. Releasing a hold also expires its open Checkout sessions (best effort) |
 
 ## Appendix: service-area schema
 

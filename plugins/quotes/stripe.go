@@ -202,6 +202,39 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 	return res.ID, res.URL, nil
 }
 
+// refundIDRe is the shape payments.refund_id accepts.
+var refundIDRe = regexp.MustCompile(`^re_[A-Za-z0-9]+$`)
+
+// stripeExpireSession closes an open Checkout session, so a customer cannot
+// pay for a hold that was released.
+func stripeExpireSession(key, id string, dl deadline) error {
+	if !idRe.MatchString(id) || !strings.HasPrefix(id, "cs_") {
+		return errProviderRefused
+	}
+	return stripeCall(key, "POST", "/v1/checkout/sessions/"+id+"/expire", url.Values{}, "", dl, nil)
+}
+
+// stripeRefund refunds amount (minor units) of a payment. The idempotency key
+// makes a retry reuse the refund the first call made.
+func stripeRefund(key, paymentIntent string, amount int64, idemKey string, dl deadline) (refundID string, err error) {
+	if !paymentIntentRe.MatchString(paymentIntent) || amount < 1 || amount > maxTotalCents {
+		return "", errProviderRefused
+	}
+	form := url.Values{}
+	form.Set("payment_intent", paymentIntent)
+	form.Set("amount", strconv.FormatInt(amount, 10))
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(key, "POST", "/v1/refunds", form, idemKey, dl, &res); err != nil {
+		return "", err
+	}
+	if !refundIDRe.MatchString(res.ID) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
+}
+
 // stripeSessionDone reports whether Checkout session id holds the customer's
 // money: paid, or complete but still unpaid (a delayed method in flight) while
 // the local row, localStatus, is pending. A complete/unpaid session whose row
