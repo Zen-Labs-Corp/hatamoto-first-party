@@ -926,15 +926,23 @@ func TestCheckoutStripeCustomerAndInvoiceFollowTheSwitch(t *testing.T) {
 	}
 }
 
-// A customer the provider refuses releases the hold and answers busy.
-func TestCheckoutReleasesTheHoldWhenTheCustomerIsRefused(t *testing.T) {
+// A customer the provider refuses does not stop the sale: the session is made
+// with the buyer's email and the hold stays.
+func TestCheckoutPaysByEmailWhenTheCustomerIsRefused(t *testing.T) {
 	h := newPayHost(t)
 	h.answers["POST https://api.stripe.com/v1/customers"] = [2]string{"400", `{}`}
 	h.settings = strings.Replace(h.settings, `"fee_fixed_cents"`, `"invoice_details":true,"fee_fixed_cents"`, 1)
-	if code, _ := h.checkout(t, companyFields); code != 503 {
-		t.Errorf("%d", code)
+	if code, m := h.checkout(t, companyFields); code != 200 || m["redirect"] == nil {
+		t.Fatalf("%d %v", code, m)
 	}
-	if len(h.with("WITH o AS (UPDATE orders SET status = $2")) != 1 {
-		t.Error("the hold was not released")
+	if len(h.fetches) != 2 {
+		t.Fatalf("fetches %+v", h.fetches)
+	}
+	form, _ := url.ParseQuery(h.fetches[1].body)
+	if form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" {
+		t.Errorf("session form %v", form)
+	}
+	if len(h.with("WITH o AS (UPDATE orders SET status = $2")) != 0 {
+		t.Error("the hold was released")
 	}
 }
