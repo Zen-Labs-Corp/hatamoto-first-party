@@ -291,6 +291,84 @@ Added by the check-in part. Sections 1 to 20 are unchanged.
 | status | `stay_checkin.status` is `none`, `partial` or `done` | checkin | read through `checkinStatusFor`; no other check-in value is shared |
 | mail kind | `checkin_invite` | checkin | the pre-arrival email; carries the link only |
 
+## 22. 0.3 additions (whole homes, calendar, balance, house guide)
+
+Added by the rentals-contract part. Sections 1 to 21 and the two appendices above are unchanged. Every 0.3 item is additive. A room type whose entry has no `stay_kind` is a `room` and behaves exactly as in 0.2 (every hotel site). Each row's notes say what such a site sees. Part names: `sb-whole-home`, `sb-calendar-balance`, `sb-house-guide-ical` (stay-booking), `yuugen-homes` and `site-type-rentals` (theme), `rentals-kit`, `hotel-kit-ranges`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| entry field `stay_kind` | `room` \| `entire_place`; missing = `room` | sb-whole-home | read through `entities.read`, synced to `stay_room_types.stay_kind`; hotel: unchanged (no field = room) |
+| entry field `bedrooms` | integer 0-50 | sb-whole-home | hotel: unchanged (optional, absent on Rooms) |
+| entry field `bathrooms` | number 0-50, step 0.5 | sb-whole-home | halves allowed; hotel: unchanged |
+| entry field `beds` | plaintext (existing key) | sb-whole-home | stays text ("1 double, 2 singles"), no type change; hotel: unchanged |
+| entry field `pets` | boolean "Pets welcome" | sb-whole-home | hotel: unchanged |
+| entry field `pets_note` | plaintext, max 200 | sb-whole-home | shown only when `pets` is true; hotel: unchanged |
+| entry field `registration_number` | plaintext, max 64 | sb-whole-home | local licence number; hotel: unchanged |
+| entry field `location` | plaintext, max 120 | sb-whole-home | area or village only; the street address is in `stay_info.address`; hotel: unchanged |
+| entry field `check_in_from` | `HH:MM` | sb-whole-home | overrides setting `checkin_from` for this type; entry key spelling differs from the setting on purpose (owner-confirmed); hotel: unchanged (empty = setting) |
+| entry field `check_out_by` | `HH:MM` | sb-whole-home | overrides setting `checkout_by`; hotel: unchanged |
+| entry field `house_rules` | lines | sb-whole-home | hotel: unchanged |
+| entry field `house_guide` | rich text | sb-house-guide-ical | public part of `/my-stay`; hotel: unchanged |
+| sleeps | `max_adults + max_children` | sb-whole-home | derived, never a field or column; hotel: unchanged |
+| existing entry fields | `gallery`, `size_m2`, `max_adults`, `max_children`, `amenities`, `view`, `highlights` | sb-whole-home | kept as in the room appendix; hotel: unchanged |
+| schema source | `## Appendix: room schema (Homes)` below | rentals-contract | pasted verbatim into the kit; a stay-booking test compares the kit entry with this appendix (sb-whole-home); no `schemas/` folder, no `entity_schema`; hotel: unchanged (hotel kit keeps the Rooms appendix) |
+| setting `max_stay_nights` | integer 0-90, default 0 | sb-whole-home | 0 = per kind: 30 nights for `room`, 90 for `entire_place`; replaces const `maxNights`; hotel: unchanged (30) |
+| setting `guide_days_before` | integer 0-30, default 7 | sb-house-guide-ical | 0 = the private guide part opens only on arrival day; window ends checkout + 1 day; hotel: unchanged (no guide without `entire_place`) |
+| setting `hotel_name` | key unchanged; title "Name shown to guests" | sb-whole-home | title change only; hotel: same value, new label |
+| migration `007_homes.sql` | all column changes below | sb-whole-home | shipped whole by sb-whole-home; later parts never edit it, a missed column takes the next number; hotel: unchanged (defaults keep 0.2 behaviour) |
+| column `stay_room_types.stay_kind` | `text NOT NULL DEFAULT 'room'`, CHECK `room`/`entire_place` | sb-whole-home | hotel: unchanged |
+| column `stay_room_types.turnover_nights` | `int NOT NULL DEFAULT 0`, CHECK 0-3 | sb-whole-home | blocked nights after each stay; hotel: unchanged (0) |
+| column `stay_rate_plans.weekly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 7+ nights; hotel: unchanged (0) |
+| column `stay_rate_plans.monthly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 28+ nights, replaces weekly; hotel: unchanged (0) |
+| column `stay_rate_plans.balance_days_before` | `int NOT NULL DEFAULT 30`, CHECK 0-365 | sb-calendar-balance (column in 007) | read only for `payment_mode = 'deposit'` on `entire_place` types; hotel: unchanged (deposit rest still paid at the hotel) |
+| column `stay_restrictions.arrival_days` | `smallint` bitmask Mon=1 .. Sun=64, NULL = every day | sb-whole-home | hotel: unchanged (NULL) |
+| column `stay_restrictions.departure_days` | `smallint` bitmask Mon=1 .. Sun=64, NULL = every day | sb-whole-home | hotel: unchanged (NULL) |
+| CHECK `stay_restrictions.min_stay` | widened to 1-90 | sb-whole-home | was 1-30; hotel: unchanged (old values valid) |
+| CHECK `stay_ical_feeds.channel` | adds `outlook` and `icloud` | sb-house-guide-ical (CHECK in 007) | `UNIQUE (room_type_id, channel)` kept; hotel: unchanged |
+| column `stay_ical_feeds.fail_count` | `int NOT NULL DEFAULT 0` | sb-house-guide-ical (column in 007) | hotel: counted too (generic) |
+| column `stay_ical_feeds.alerted_at` | `timestamptz` | sb-house-guide-ical (column in 007) | hotel: see owner feed emails |
+| column `stay_bookings.balance_due` | `date` | sb-calendar-balance (column in 007) | NULL = no balance step; hotel: unchanged (always NULL) |
+| column `stay_bookings.balance_paid_at` | `timestamptz` | sb-calendar-balance (column in 007) | hotel: unchanged |
+| column `stay_bookings.balance_reminded` | `smallint NOT NULL DEFAULT 0` | sb-calendar-balance (column in 007) | reminders sent (0-2); hotel: unchanged |
+| CHECK `stay_email_templates.kind` | widened with the 7 template keys below | sb-whole-home (CHECK in 007) | hotel: unchanged (old kinds valid) |
+| migration `008_stay_info.sql` | table `stay_info` | sb-house-guide-ical | hotel: unchanged (empty table) |
+| table `stay_info` | `room_type_id text PRIMARY KEY REFERENCES stay_room_types`, `address text`, `arrival_window text`, `directions text`, `access_code_sealed text`, `wifi_name text`, `wifi_password_sealed text`, `updated_at timestamptz` | sb-house-guide-ical | private part of `/my-stay`, shown only inside the guide window; hotel: unchanged |
+| seal context | `stayinfo:<room_type_id>:<field>`, field `access_code` or `wifi_password` | sb-house-guide-ical | 23 bytes + id, within `sdk.MaxSealContextBytes` 128 for ids up to 105 bytes; hotel: unchanged |
+| page path `/my-stay` | kit slug `my-stay` (root), schema `stay-page` | sb-house-guide-ical | manifest `page_paths` becomes 7 paths; `page_query` key `t` (section 6, no new key); sections `stay_guide`, `stay_access`; a kit without the page needs `<kit>) omit_paths="stay-booking:/my-stay"` in `scripts/check-kit.sh` step 6, added for `hotel` by the same PR; hotel: no page, `/my-stay` not linked |
+| public route | `POST /my-booking/pay-balance` | sb-calendar-balance | booking token `t` in the form; amount always from the booking, never the request; hotel: unchanged (no balance due) |
+| admin route | `GET /admin/stayinfo/{room_type}`, `POST /admin/stayinfo/{room_type}` | sb-house-guide-ical | owner only (no `roles`); hotel: unchanged (not shown without `entire_place`) |
+| admin filter | `GET /admin/bookings?balance=due` | sb-calendar-balance | query on the existing route, no new path; hotel: unchanged (empty) |
+| Stripe metadata `kind` | `balance` on balance Checkout sessions | sb-calendar-balance | besides `booking_id`; absent = deposit or full (0.2 sessions); idempotent by event id (`stay_webhook_events`); hotel: unchanged |
+| cron `mail` | 5m, unchanged name | sb-calendar-balance, sb-house-guide-ical | adds balance email, reminders 7 and 1 days before `balance_due`, guide email `guide_days_before` before arrival, owner feed broken/recovered; hotel: only the feed emails (generic) |
+| cron `ical` | 15m, unchanged name | sb-house-guide-ical | adds `fail_count` and the alert (`alerted_at`); fresh read before a hold (5 min stale, 2 s per feed, fail open); hotel: fresh read and counting apply too (generic, fail open) |
+| cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance unpaid after `balance_due`; no auto-cancel; hotel: unchanged |
+| template `balance_due` | email key (Emails tab) | sb-calendar-balance | hotel: unchanged (never sent) |
+| template `balance_reminder` | email key | sb-calendar-balance | hotel: unchanged |
+| template `balance_paid` | email key | sb-calendar-balance | hotel: unchanged |
+| template `guide_ready` | email key | sb-house-guide-ical | hotel: unchanged |
+| template `owner_feed_broken` | email key, to `contact_email` | sb-house-guide-ical | hotel: sent when a feed fails and `contact_email` is set (generic) |
+| template `owner_feed_recovered` | email key, to `contact_email` | sb-house-guide-ical | hotel: as `owner_feed_broken` |
+| template `owner_balance_unpaid` | email key, to `contact_email` | sb-calendar-balance | hotel: unchanged |
+| host `outlook.office365.com` | channel `outlook` | sb-house-guide-ical | published calendar `https://outlook.office365.com/owa/calendar/<calendar-id>/<token>/calendar.ics`; hotel: as above |
+| host `*.icloud.com` | channel `icloud` | sb-house-guide-ical | public calendar `webcal://pNN-caldav.icloud.com/published/2/<token>`; the owner pastes it with `https://` (feeds are https only); hotel: as above |
+| JSON-LD room entry | `@type ["VacationRental"]` for `entire_place` | sb-whole-home | `containsPlace {@type Accommodation, additionalType EntirePlace, occupancy {maxValue}, numberOfBedrooms, numberOfBathroomsTotal, bed}`, `identifier` = entry id, `checkinTime`, `checkoutTime`, no `knowsLanguage`, `additionalProperty licenseNum` only when `registration_number` is set; hotel: `HotelRoom` byte for byte |
+| JSON-LD home | `Hotel`, or `LodgingBusiness` when every active room type is `entire_place` | sb-whole-home | hotel: unchanged (`Hotel`) |
+| guest wording | "home" for "room" on `entire_place` types ("Choose your home", "In the home"); "Balance due by <date>" for "To pay at the hotel" when `balance_due` is set | sb-whole-home, sb-calendar-balance | hotel: unchanged wording |
+| kit schemas | `room` "Homes" (`/homes/{slug}`, archive page `homes`), `stay-page` (`/{path}`) | rentals-kit | room entry = the Homes appendix verbatim; hotel: unchanged (hotel kit) |
+| kit pages | `home`, `homes`, `book`, `details` (under `book`), `confirmed` (under `book`), `my-booking`, `my-stay`, `check-in`, `done` (under `check-in`), `the-area`, `about` ("Your hosts"), `book-direct`, `faq`, `policies`, `contact`, `privacy` | rentals-kit | hotel: unchanged |
+| kit menu `header` | `Homes`, `The area`, `Your hosts`, `FAQ`, `Book` | rentals-kit | hotel: unchanged |
+| kit menu `footer` | `Book direct`, `My booking`, `Policies`, `Contact`, `Privacy` | rentals-kit | hotel: unchanged |
+| kit range | stay-booking `^0.3`; a site on 0.2.x is refused ("update stay-booking first") | rentals-kit | core behaviour, README says so; hotel kit ranges `>=0.2.1 <0.4`, yuugen `>=0.1.1 <0.3` (hotel-kit-ranges); hotel: ranges only, no new fields |
+| theme class `.yg-facts--home` | sleeps, bedrooms, bathrooms, pets | yuugen-homes | hotel: unchanged (Rooms keep their facts row) |
+| theme class `.yg-reg` | registration line | yuugen-homes | only when `registration_number` is set; hotel: unchanged |
+| theme class `.yg-map` | area map link from `location` | yuugen-homes | hotel: unchanged |
+| theme class `.yg-cta--dates` | "See dates and prices" to `/book?room=<entry id>` | yuugen-homes | hotel: unchanged |
+| plugin classes | `.sb-cal`, `.sb-cal__day--free`, `.sb-cal__day--taken`, `.sb-cal__day--noarrive`, `.sb-balance`, `.sb-stay` | sb-calendar-balance, sb-house-guide-ical | styled by the theme; the theme never names `plugin_stay_booking_*`; hotel: unchanged |
+
+Not added: `*.holidu.com` (no public export URL shape found).
+
+Not added: `*.hipcamp.com` (no public export URL shape found).
+
 ## Appendix: room schema
 
 ```json
