@@ -66,6 +66,11 @@ hb AS (
   WHERE $8::text <> '' AND d.id = NULLIF($8::text, '')::bigint AND d.state = 'held' AND d.parent_id IS NULL
     AND d.hold_version = $9::int AND d.request_id = rq.request_id
   RETURNING d.id),
+ho AS (
+  UPDATE dates d SET state = 'booked', expires_at = NULL, updated_at = $5::timestamptz FROM rq
+  WHERE $8::text = '' AND rq.date_on IS NOT NULL AND d.resource = rq.date_resource AND d.date = rq.date_on
+    AND d.state = 'held' AND d.parent_id IS NULL AND d.request_id = rq.request_id
+  RETURNING d.id),
 nid AS (SELECT nextval('dates_id_seq') AS id),
 want AS (
   SELECT rq.date_resource AS resource FROM rq WHERE $8::text = '' AND rq.date_on IS NOT NULL
@@ -87,7 +92,7 @@ expect AS (
 INSERT INTO webhook_events (event_id, type, session_id, outcome, received_at)
 SELECT $1::text, $3::text, $2::text,
   CASE WHEN EXISTS (SELECT 1 FROM p) THEN
-    CASE WHEN EXISTS (SELECT 1 FROM expect) AND NOT EXISTS (SELECT 1 FROM hb) AND NOT EXISTS (SELECT 1 FROM fb) THEN 'lost_date' ELSE 'paid' END
+    CASE WHEN EXISTS (SELECT 1 FROM expect) AND NOT EXISTS (SELECT 1 FROM hb) AND NOT EXISTS (SELECT 1 FROM ho) AND NOT EXISTS (SELECT 1 FROM fb) THEN 'lost_date' ELSE 'paid' END
   ELSE 'ignored' END, $5::timestamptz
 WHERE EXISTS (SELECT 1 FROM p) OR EXISTS (SELECT 1 FROM payments WHERE session_id = $2::text AND status = 'paid')
 ON CONFLICT (event_id) DO NOTHING`

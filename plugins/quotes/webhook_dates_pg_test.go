@@ -263,3 +263,26 @@ func TestPGLostDatePaymentRefundable(t *testing.T) {
 		t.Errorf("pending sessions = %v", ids)
 	}
 }
+
+// A session made before the request got its hold carries no date_id; the
+// request's own hold on the date is then the date it pays for.
+func TestPGWebhookDatesOwnHoldAfterTheSession(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	q := seedDatesQuote(t, e, 1)
+	day := guardDay(3)
+	seed(t, e, `INSERT INTO dates (resource, date, state, request_id, quote_id, hold_version, expires_at)
+		VALUES ('hall', $1::date, 'held', $2, $3, 1, now() + interval '3 days')`, day, q.req, q.quote)
+	seed(t, e, `UPDATE quotes SET date_resource = 'hall', date_on = $2::date WHERE id = $1`, q.quote, day)
+	if code, body := paidEvent("evt_1", q.session, ""); code != 200 || !strings.Contains(body, `"paid"`) {
+		t.Fatalf("event = %d %s", code, body)
+	}
+	if got := outcomeOf(t, e, "evt_1"); got != "paid" {
+		t.Errorf("outcome = %s", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM dates WHERE resource = 'hall' AND date = $1::date AND state = 'booked' AND expires_at IS NULL AND request_id = $2`, day, q.req); n != 1 {
+		t.Error("the own hold is not booked")
+	}
+	if n := count(t, e, `SELECT count(*) FROM payments WHERE session_id = $1 AND status = 'paid' AND lost_date_at IS NULL`, q.session); n != 1 {
+		t.Error("the payment is not plainly paid")
+	}
+}
