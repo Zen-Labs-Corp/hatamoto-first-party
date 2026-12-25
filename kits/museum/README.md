@@ -32,8 +32,9 @@ details: [event-tickets](../../plugins/event-tickets/README.md),
     has a kit content type, so Donate uses it. It gives `/donate/thanks` and `/donate/manage`.
 - The lists of Exhibitions (`/exhibitions`), Collection (`/collection`) and Shop (`/shop`) are the
   lists of their content types. They are not pages.
-- Three forms: School and group visits (on Learning), Venue hire and Volunteering. Each keeps its
-  answers for 365 days and stores no IP address. None asks for a child's name.
+- Three forms: School and group visit enquiry (on Learning), Venue hire enquiry and Volunteer
+  application. Each keeps its answers for 365 days and stores no IP address. None asks for a
+  child's name.
 - 29 pages: Home (a story hero, exhibitions, objects, products and a visit text), Visit (`/visit`),
   Tickets (`/tickets`), What's on (`/whats-on`), Learning (`/learning`), Support us (`/support`),
   Donate, Thank you and Manage my gift (`/donate`, `/donate/thanks`, `/donate/manage`), Membership
