@@ -92,9 +92,9 @@ func serveToken(query map[string][]string) sdk.HTTPResponse {
 	}
 	cfg := loadSettings()
 	currency := cfg.Currency
-	// The event only gives the zone of the sale text: a failed read is UTC.
+	// The event, or the schedule of a scheduled entry, only gives the zone of the sale text: a failed read is UTC.
 	loc := time.UTC
-	if e, ok, err := readEvent(eventID, cfg); err == nil && ok && e.Zone != nil {
+	if e, ok, err := readAdminEntry(eventID, cfg); err == nil && ok && e.Zone != nil {
 		loc = e.Zone
 	}
 	at := now()

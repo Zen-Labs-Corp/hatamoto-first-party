@@ -531,6 +531,23 @@ func TestRSVPOnAScheduledEntryNeedsATime(t *testing.T) {
 	}
 }
 
+// A scheduled entry that is not an event prints the sale text in its schedule's
+// zone, the one the admin form enters the window in.
+func TestTokenSaleTextInTheScheduleZone(t *testing.T) {
+	h := newRSVPHost(t) // 2027-01-01 12:00 UTC
+	h.entity = `{"id":"e1","schema_slug":"page","name":"Walk","status":"published","url":"https://example.org/walk","attributes":{"time_zone":"Europe/Berlin"}}`
+	h.sched = `true`
+	h.types = `[{"id":1,"event_id":"e1","name":"Soon","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":0,"sale_starts_at":"2027-02-01T08:00:00Z"}]`
+	r := publicGet(t, "/token", nil, map[string][]string{"event": {"e1"}})
+	var b struct{ Types []tokenType }
+	if err := json.Unmarshal([]byte(r.Body), &b); err != nil || r.Status != 200 || len(b.Types) != 1 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if got := b.Types[0].SaleText; got != "On sale from 1 February, 09:00" {
+		t.Errorf("sale text = %q", got)
+	}
+}
+
 func TestTokenSaleTextInTheEventZone(t *testing.T) {
 	h := newRSVPHost(t) // 2027-01-01 12:00 UTC, the event is in Europe/Paris
 	h.types = `[{"id":1,"event_id":"e1","name":"Soon","capacity":3,"taken":0,"waitlist":false,"on_sale":true,"position":0,"sale_starts_at":"2027-01-31T23:00:00Z"},
