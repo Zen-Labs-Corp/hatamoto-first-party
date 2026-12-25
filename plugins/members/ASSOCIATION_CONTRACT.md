@@ -132,11 +132,50 @@ Owner-defined fields cannot be declared statically, so filters use two fixed slo
 
 ## 5. Settings
 
-Filled below.
+Existing keys that matter here: `retention_months`, `past_due_grace_days` (7), `stripe_secret_key`, `stripe_webhook_secret`, `stripe_tax`. Kits cannot set plugin settings, so every owner step is in § 18.
+
+| Key | Type | Default | Range or values | Owner | Notes |
+|---|---|---|---|---|---|
+| `directory_enabled` | bool | `false` | | `members-directory` | off: `/directory` answers 404 and nothing is listed |
+| `directory_mode` | string | `public` | `public`, `members` | `members-directory` | `members` needs a current plan to see the directory |
+| `directory_approval` | bool | `true` | | `members-directory` | a first listing waits for the office; later edits go live at once |
+| `directory_intro` | string | empty | | `members-directory` | text above the search |
+| `directory_consent_text` | string | neutral sentence about showing the name and chosen details | | `members-directory` | |
+| `directory_consent_version` | int | `1` | >= 1 | `members-directory` | bumps when the consent text changes |
+| `directory_fields` | list | empty | at most 16 entries | `members-directory` | entry: `key`, `label`, `kind`, `options`, `visibility`, `filter` |
+| `directory_page_size` | int | `24` | 1 to 48 | `members-directory` | |
+| `free_signup` | bool | `true` | | `members-dues` | `true` is today's behaviour |
+| `invoice_days_until_due` | int | `30` | 7 to 90 | `members-dues` | sent as `days_until_due` |
+| `invoice_first_access` | string | `until_due` | `until_due`, `none` | `members-dues` | access while the first invoice is open |
+| `renewal_reminder_days` | int | `30` | 0 to 90, 0 is off | `members-dues` | |
+| `renewal_reminder_card` | bool | `false` | | `members-dues` | also remind members who pay by card |
+
+`directory_fields` entry:
+
+| Key | Type | Values |
+|---|---|---|
+| `key` | string | lowercase letters, digits, underscore; unique |
+| `label` | string | |
+| `kind` | string | `text`, `long_text`, `url`, `email`, `phone`, `select`, `multi_select` |
+| `options` | list of strings | for `select` and `multi_select` |
+| `visibility` | string | `public`, `members` |
+| `filter` | bool | at most two entries may set it; they fill `f1` and `f2` in list order |
+
+Suggested field set (offered by the Fields form, not a default): Sector (`sector`, select, filter), Region (`region`, select, filter), Website (`website`, url), Phone (`phone`, phone, members only), Email (`email`, email, members only), Contacts (`contacts`, long_text, members only).
 
 ## 6. Access levels
 
-Filled below.
+| Level | Grants | Notes |
+|---|---|---|
+| `members` | any active session while `free_signup` is `true` (today) | free sign-ups count |
+| `members` | a current plan while `free_signup` is `false` | current means paid, in grace (`past_due_grace_days` from `past_due_since`), or complimentary (`holdsPaid` or a comp grant) |
+| `paid` | a paid plan, or one in grace | unchanged |
+| `tiers` | the named tiers | unchanged |
+
+- With `free_signup` off, `/subscribe` drops the free card and `/signin` signs in existing members only.
+- Members-only directory details always need a current plan, whatever `free_signup` says.
+- A free sign-up cannot be listed in the directory.
+- Media (E3) follows the same level rules as entries.
 
 ## 7. Tables and migrations
 
