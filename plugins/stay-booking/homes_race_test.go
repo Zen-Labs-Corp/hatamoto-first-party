@@ -1,0 +1,138 @@
+package main
+
+import (
+	"testing"
+)
+
+// homeFixture is a one-unit room type of kind entire_place with the given
+// turnover nights.
+func homeFixture(t *testing.T, e *pgEnvT, turnover int) (roomType string, planID int64) {
+	t.Helper()
+	roomType, planID = pgFixture(t, e, 1)
+	seed(t, e, `UPDATE stay_room_types SET stay_kind = 'entire_place', turnover_nights = $2 WHERE id = $1`, roomType, turnover)
+	return roomType, planID
+}
+
+func noRowsWritten(t *testing.T, e *pgEnvT) {
+	t.Helper()
+	if n := count(t, e, `SELECT count(*) FROM stay_nights`); n != 0 {
+		t.Errorf("%d stay_nights rows written by a refused hold", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_holds`); n != 0 {
+		t.Errorf("%d stay_holds rows written by a refused hold", n)
+	}
+}
+
+func TestHomeRaceOneUnit(t *testing.T) {
+	e := openPG(t)
+	rt, plan := homeFixture(t, e, 0)
+	res := raceHolds(t, repeat(stayReq(rt, plan, "2027-03-10", "2027-03-17"), 20))
+	if held, _ := tally(res); held != 1 {
+		t.Errorf("held %d of 20, want exactly 1", held)
+	}
+	noPartialNights(t, e)
+}
+
+func TestHomeRaceTurnover(t *testing.T) {
+	e := openPG(t)
+	rt, plan := homeFixture(t, e, 1)
+	// Two back-to-back stays leave no free night between them.
+	reqs := make([]holdRequest, 20)
+	for i := range reqs {
+		if i%2 == 0 {
+			reqs[i] = stayReq(rt, plan, "2027-03-10", "2027-03-13")
+		} else {
+			reqs[i] = stayReq(rt, plan, "2027-03-13", "2027-03-16")
+		}
+	}
+	res := raceHolds(t, reqs)
+	if held, _ := tally(res); held != 1 {
+		t.Errorf("held %d of 20, want exactly 1", held)
+	}
+	noPartialNights(t, e)
+}
+
+func TestHomeHoldRules(t *testing.T) {
+	// 2027-03-10 is a Wednesday.
+	t.Run("arrival_day", func(t *testing.T) {
+		e := openPG(t)
+		rt, plan := homeFixture(t, e, 0)
+		seed(t, e, `INSERT INTO stay_restrictions (first_night, last_night, arrival_days) VALUES ('2027-03-01', '2027-03-31', 17)`) // Mon|Fri
+		res, err := hold(stayReq(rt, plan, "2027-03-10", "2027-03-17"))
+		if err != nil || res.Status != "unavailable" || res.Reason != "arrival_day" {
+			t.Fatalf("%+v %v", res, err)
+		}
+		noRowsWritten(t, e)
+		res, err = hold(stayReq(rt, plan, "2027-03-12", "2027-03-19")) // Friday in, Friday out
+		if err != nil || res.Status != "held" {
+			t.Fatalf("a Friday arrival: %+v %v", res, err)
+		}
+	})
+	t.Run("departure_day", func(t *testing.T) {
+		e := openPG(t)
+		rt, plan := homeFixture(t, e, 0)
+		seed(t, e, `INSERT INTO stay_restrictions (first_night, last_night, departure_days) VALUES ('2027-03-01', '2027-03-31', 17)`)
+		res, err := hold(stayReq(rt, plan, "2027-03-12", "2027-03-18")) // out on a Thursday
+		if err != nil || res.Status != "unavailable" || res.Reason != "departure_day" {
+			t.Fatalf("%+v %v", res, err)
+		}
+		noRowsWritten(t, e)
+	})
+	t.Run("gap", func(t *testing.T) {
+		e := openPG(t)
+		rt, plan := homeFixture(t, e, 2)
+		seedBookingNights(t, e, "BEFORE01", "confirmed", "101", "Ito", "2027-03-05", "2027-03-09")
+		before := count(t, e, `SELECT count(*) FROM stay_nights`)
+		res, err := hold(stayReq(rt, plan, "2027-03-10", "2027-03-14")) // one free night before
+		if err != nil || res.Status != "unavailable" || res.Reason != "gap" {
+			t.Fatalf("after a booking: %+v %v", res, err)
+		}
+		// An iCal night right after the stay counts like any other.
+		seed(t, e, `INSERT INTO stay_ical_feeds (room_type_id, channel, url, url_host, url_tail) VALUES ($1, 'booking', 'https://admin.booking.com/x.ics', 'admin.booking.com', '.ics')`, rt)
+		seed(t, e, `INSERT INTO stay_ical_events (feed_id, uid, check_in, check_out) SELECT id, 'u1', '2027-03-26', '2027-03-28' FROM stay_ical_feeds`)
+		seed(t, e, `INSERT INTO stay_nights (unit_id, night, source, ical_event_id, expires_at)
+			SELECT su.id, d::date, 'ical', ev.id, 'infinity' FROM stay_units su, stay_ical_events ev, generate_series('2027-03-26'::date, '2027-03-27', interval '1 day') d WHERE su.label = '101'`)
+		before = count(t, e, `SELECT count(*) FROM stay_nights`)
+		res, err = hold(stayReq(rt, plan, "2027-03-20", "2027-03-25")) // one free night after
+		if err != nil || res.Status != "unavailable" || res.Reason != "gap" {
+			t.Fatalf("before an iCal stay: %+v %v", res, err)
+		}
+		if after := count(t, e, `SELECT count(*) FROM stay_nights`); after != before {
+			t.Errorf("nights %d -> %d: a refused hold wrote rows", before, after)
+		}
+		if n := count(t, e, `SELECT count(*) FROM stay_holds`); n != 0 {
+			t.Errorf("%d holds written", n)
+		}
+		// Two free nights each side is enough.
+		res, err = hold(stayReq(rt, plan, "2027-03-11", "2027-03-24"))
+		if err != nil || res.Status != "held" {
+			t.Fatalf("with the full turnover: %+v %v", res, err)
+		}
+	})
+	t.Run("override", func(t *testing.T) {
+		e := openPG(t)
+		rt, plan := homeFixture(t, e, 2)
+		seed(t, e, `INSERT INTO stay_restrictions (first_night, last_night, arrival_days) VALUES ('2027-03-01', '2027-03-31', 17)`)
+		seedBookingNights(t, e, "BEFORE01", "confirmed", "101", "Ito", "2027-03-01", "2027-03-11")
+		r := stayReq(rt, plan, "2027-03-11", "2027-03-14") // Thursday, right after a booking
+		if res, err := hold(r); err != nil || res.Status != "unavailable" {
+			t.Fatalf("without override: %+v %v", res, err)
+		}
+		r.Override = true
+		if res, err := hold(r); err != nil || res.Status != "held" {
+			t.Fatalf("with override: %+v %v", res, err)
+		}
+	})
+	t.Run("long stay", func(t *testing.T) {
+		e := openPG(t)
+		rt, plan := homeFixture(t, e, 0)
+		res, err := hold(stayReq(rt, plan, "2027-03-10", "2027-05-09")) // 60 nights
+		if err != nil || res.Status != "held" {
+			t.Fatalf("%+v %v", res, err)
+		}
+	})
+}
+
+func TestHoldSQLGuardWords(t *testing.T) {
+	assertGuardWords(t, holdUnitSQL)
+}

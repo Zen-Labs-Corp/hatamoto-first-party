@@ -91,7 +91,7 @@ func TestHoldUnitIsOneStatement(t *testing.T) {
 			t.Errorf("input value %q is in the SQL", v)
 		}
 	}
-	if got := jsonText(calls[0].args); got != `["r1","2027-05-10","2027-05-13",30,"ABCDEFGHJK",1,2,"[3]","{\"nights\":null,\"room_cents\":0,\"fees\":null,\"tax_cents\":0,\"city_tax_cents\":0,\"city_tax_at_hotel\":false,\"total_cents\":30000,\"due_at_hotel_cents\":0,\"currency\":\"EUR\"}"]` {
+	if got := jsonText(calls[0].args); got != `["r1","2027-05-10","2027-05-13",30,"ABCDEFGHJK",1,2,"[3]","{\"nights\":null,\"room_cents\":0,\"fees\":null,\"tax_cents\":0,\"city_tax_cents\":0,\"city_tax_at_hotel\":false,\"total_cents\":30000,\"due_at_hotel_cents\":0,\"currency\":\"EUR\"}",false]` {
 		t.Errorf("args %s", got)
 	}
 	assertGuardWords(t, sql)
@@ -105,6 +105,43 @@ func TestHoldUnitNoFreeUnit(t *testing.T) {
 	res, err := holdUnit(holdReq(), 30, "ABCDEFGHJK", quote{})
 	if err != nil || res.Status != "unavailable" || res.Reason != "sold_out" {
 		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestHoldUnitRuleRefusal(t *testing.T) {
+	for _, rule := range []string{"arrival_day", "departure_day", "gap"} {
+		h := newFakeHost(t)
+		h.answer = func(call) (string, error) {
+			return `{"held":false,"picked":false,"rule":"` + rule + `"}`, nil
+		}
+		res, err := holdUnit(holdReq(), 30, "ABCDEFGHJK", quote{})
+		if err != nil || res.Status != "unavailable" || res.Reason != rule {
+			t.Errorf("%s: %+v %v", rule, res, err)
+		}
+	}
+}
+
+func TestHoldUnitOverrideIsAnArgument(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return heldCell, nil }
+	r := holdReq()
+	r.Override = true
+	if _, err := holdUnit(r, 30, "ABCDEFGHJK", quote{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.dbCalls()[0].args[9]; got != true {
+		t.Errorf("override arg = %v", got)
+	}
+}
+
+func TestHoldPickedNotHeldIsRetried(t *testing.T) {
+	h, _ := holdHost(t, "[11,12]", `{"held":false,"picked":true}`, heldCell)
+	res, err := hold(holdReq())
+	if err != nil || res.Status != "held" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, w := countWrites(h); w != 2 {
+		t.Errorf("%d writes, want 2", w)
 	}
 }
 
