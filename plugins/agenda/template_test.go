@@ -109,7 +109,7 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 		}
 		src := string(raw)
 		for _, bad := range []string{"<textarea", "<script", "<style", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
-			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:", "tabindex"} {
+			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:"} {
 			if strings.Contains(strings.ToLower(src), bad) {
 				t.Errorf("%s contains %q", file, bad)
 			}
@@ -590,12 +590,54 @@ func TestCFPFormGoneSoonClosedAndEmpty(t *testing.T) {
 	}
 }
 
+func TestCFPFormErrorState(t *testing.T) {
+	q := map[string]string{"cfp": "invalid", "f": "title,email,consent,<script>,x"}
+	out := renderSection(t, "cfp_form", cfpContent(t, "/call-for-proposals", q, cfpOpenAt, "f"))
+	if n := strings.Count(out, `aria-invalid="true"`); n != 3 {
+		t.Errorf("%d invalid fields, want 3\n%s", n, out)
+	}
+	for _, f := range regexp.MustCompile(`<(?:input|select)\b[^>]*>`).FindAllString(out, -1) {
+		bad := strings.Contains(f, `aria-invalid="true"`)
+		want := strings.Contains(f, `id="cfp-title"`) || strings.Contains(f, `id="cfp-email"`) || strings.Contains(f, `id="cfp-consent"`)
+		if bad != want {
+			t.Errorf("aria-invalid on the wrong field: %s", f)
+		}
+	}
+	// every id an aria-describedby names exists
+	for _, m := range regexp.MustCompile(`aria-describedby="([^"]*)"`).FindAllStringSubmatch(out, -1) {
+		for _, id := range strings.Fields(m[1]) {
+			if !strings.Contains(out, `id="`+id+`"`) {
+				t.Errorf("aria-describedby names missing id %q", id)
+			}
+		}
+	}
+	alert := strings.Index(out, `id="cfp-alert"`)
+	if alert < 0 || alert > strings.Index(out, "<form") || !strings.Contains(out, `id="cfp-alert" class="cfp-alert" tabindex="-1"`) {
+		t.Errorf("alert missing or not above the form:\n%s", out)
+	}
+	if n := strings.Count(out, `role="alert"`); n != 1 {
+		t.Errorf("%d alerts", n)
+	}
+	for _, want := range []string{`href="#cfp-title"`, `href="#cfp-email"`, `href="#cfp-consent"`, `id="cfp-title-err"`, `id="cfp-consent-err"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(out, "script") || strings.Contains(out, "ZgotmplZ") || strings.Contains(out, "<no value>") {
+		t.Errorf("junk in f reached the page:\n%s", out)
+	}
+	clean := renderSection(t, "cfp_form", cfpContent(t, "/call-for-proposals", nil, cfpOpenAt, "f"))
+	if strings.Contains(clean, `aria-invalid="true"`) || strings.Contains(clean, `class="cfp-err"`) || strings.Contains(clean, `id="cfp-alert"`) {
+		t.Errorf("error state without an error:\n%s", clean)
+	}
+}
+
 func TestCFPStatusRender(t *testing.T) {
 	out := renderSection(t, "cfp_status", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "sent"}, cfpOpenAt, "s"))
 	if !strings.Contains(out, `<section class="cfp-status"`) || !strings.Contains(out, `<p role="status">Thank you.`) || strings.Contains(out, `role="alert"`) {
 		t.Errorf("status:\n%s", out)
 	}
-	out = renderSection(t, "cfp_status", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "closed"}, cfpOpenAt, "s"))
+	out = renderSection(t, "cfp_status", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "closed"}, time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC), "s"))
 	if !strings.Contains(out, `<p role="alert">The call for proposals is closed.`) {
 		t.Errorf("alert status:\n%s", out)
 	}
