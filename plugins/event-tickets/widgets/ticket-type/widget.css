@@ -1,3 +1,5 @@
 .hm-event-tickets_ticket-type{display:flex;flex-wrap:wrap;gap:var(--hm-space-2,.5rem);align-items:baseline;margin:0 0 var(--hm-space-2,.5rem)}
 .hm-event-tickets_ticket-type .name{font-weight:600}
 .hm-event-tickets_ticket-type .left{color:var(--hm-color-muted,#5b6475)}
+.hm-event-tickets_ticket-type .sale{color:var(--hm-color-muted,#5b6475)}
+.hm-event-tickets_ticket-type[data-sale-state=soon] .left,.hm-event-tickets_ticket-type[data-sale-state=ended] .left{display:none}

@@ -305,7 +305,8 @@ func TestTicketsSeed(t *testing.T) {
 		}
 	}
 	// every attribute the seed reads is one the source sets, and the other way round
-	item := ticketItem(ticketType{ID: 1, EventID: "e", Name: "n", Capacity: 1}, "USD")
+	from, to := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
+	item := ticketItem(ticketType{ID: 1, EventID: "e", Name: "n", Capacity: 1, SaleStartsAt: &from, SaleEndsAt: &to}, "USD")
 	for p, from := range bound {
 		if k, ok := strings.CutPrefix(from, "loop.item.attributes."); ok {
 			if _, has := item.Attrs[k]; !has {

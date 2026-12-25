@@ -23,7 +23,10 @@
               "price": "loop.item.attributes.price",
               "left": "loop.item.attributes.left",
               "sold_out": "loop.item.attributes.sold_out",
-              "waitlist": "loop.item.attributes.waitlist"
+              "waitlist": "loop.item.attributes.waitlist",
+              "sale_state": "loop.item.attributes.sale_state",
+              "sale_starts_at": "loop.item.attributes.sale_starts_at",
+              "sale_ends_at": "loop.item.attributes.sale_ends_at"
             }
           },
           {
