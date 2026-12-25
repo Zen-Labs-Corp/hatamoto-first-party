@@ -115,6 +115,17 @@ func TestWriteCalendarStatus(t *testing.T) {
 	}
 }
 
+func TestWriteCalendarCancelledHasNoTicketLine(t *testing.T) {
+	start := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	out := writeCalendar([]Event{
+		{ID: "a", Name: "A", Start: start, EventStatus: "cancelled", TicketURL: "https://example.org/t"},
+		{ID: "b", Name: "B", Start: start, TicketURL: "https://example.org/t"},
+	}, start, time.UTC)
+	if strings.Count(out, "Tickets: https://example.org/t") != 1 || !strings.Contains(out, "STATUS:CANCELLED") {
+		t.Errorf("calendar: %q", out)
+	}
+}
+
 func TestWriteCalendarVenueRef(t *testing.T) {
 	(&fakeHost{entities: []string{venueDoc}}).install(t)
 	out := writeCalendar([]Event{

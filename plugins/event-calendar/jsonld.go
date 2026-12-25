@@ -77,7 +77,7 @@ func enrichEvent(d sdk.JSONLDDoc) (sdk.JSONLDDoc, error) {
 	if !isAbsoluteURL(offerURL) && avail == "free" {
 		offerURL = absoluteURL(d.BaseURL, pageURL)
 	}
-	if isAbsoluteURL(offerURL) {
+	if isAbsoluteURL(offerURL) && e.EventStatus != "cancelled" {
 		offer := map[string]any{"@type": "Offer", "url": offerURL}
 		if e.PriceAmount != nil {
 			offer["price"] = strconv.FormatFloat(*e.PriceAmount, 'f', -1, 64)
