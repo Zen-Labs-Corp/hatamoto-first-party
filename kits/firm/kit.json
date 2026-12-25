@@ -1,0 +1,950 @@
+{
+  "name": "firm",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.35",
+  "title": "Law and accounting firm",
+  "description": "Practice areas, people, insights and a consultation intake that books straight into your calendar, for a law, accounting or advisory firm.",
+  "requires": [
+    "kit.forms",
+    "kit.theme-settings"
+  ],
+  "plugins": [
+    {
+      "name": "appointments",
+      "range": "^0.2",
+      "grant": [
+        "settings"
+      ]
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": [
+        "settings"
+      ]
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "murasaki",
+      "range": ">=0.5.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "theme_settings": {
+    "murasaki": {
+      "header_cta_label": "Book a consultation",
+      "header_cta_url": "/consultation"
+    }
+  },
+  "schemas": [
+    {
+      "slug": "service",
+      "name": "Services",
+      "settings": {
+        "url_pattern": "/services/{slug}",
+        "archive_path": "/services",
+        "archive_title": "Services",
+        "schema_org_type": "Service",
+        "comments": {
+          "mode": "hidden"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "title": "Service",
+        "description": "One thing the firm advises on.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "One or two sentences, shown on cards and in search results.",
+            "maxLength": 300,
+            "x-hm-field": "plaintext"
+          },
+          "deliverables": {
+            "type": "array",
+            "title": "Deliverables",
+            "description": "What the client gets, one per line. At most 12.",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "x-hm-field": "lines",
+            "maxItems": 12
+          },
+          "timeline": {
+            "type": "string",
+            "title": "Typical timeline",
+            "description": "For example 6 to 10 weeks.",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          },
+          "from_price": {
+            "type": "string",
+            "title": "From price",
+            "description": "Free text, for example From 15k. Leave empty to show nothing.",
+            "maxLength": 40,
+            "x-hm-field": "plaintext"
+          },
+          "situations": {
+            "type": "array",
+            "title": "You might be",
+            "description": "Situations this service is for, one per line. At most 8.",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "x-hm-field": "lines",
+            "maxItems": 8
+          },
+          "process": {
+            "type": "array",
+            "title": "How it runs",
+            "description": "The steps, in order. At most 8.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "title": "Step",
+                  "maxLength": 80,
+                  "x-hm-field": "plaintext"
+                },
+                "text": {
+                  "type": "string",
+                  "title": "What happens",
+                  "maxLength": 300,
+                  "x-hm-field": "plaintext"
+                }
+              }
+            },
+            "maxItems": 8
+          },
+          "fee_basis": {
+            "type": "string",
+            "title": "Fee basis",
+            "description": "For example Fixed fee or Hourly.",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          },
+          "what_to_bring": {
+            "type": "array",
+            "title": "What to bring",
+            "description": "Documents or details to have ready, one per line. At most 12.",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "x-hm-field": "lines",
+            "maxItems": 12
+          },
+          "faq": {
+            "type": "array",
+            "title": "Questions",
+            "description": "Common questions and answers. At most 10.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "type": "string",
+                  "title": "Question",
+                  "maxLength": 200,
+                  "x-hm-field": "plaintext"
+                },
+                "a": {
+                  "type": "string",
+                  "title": "Answer",
+                  "maxLength": 600,
+                  "x-hm-field": "plaintext"
+                }
+              }
+            },
+            "maxItems": 10
+          },
+          "lead": {
+            "type": "string",
+            "title": "Lead person",
+            "description": "The slug of the person who leads this service, for example anna-lopez.",
+            "maxLength": 80,
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "deliverables",
+          "timeline",
+          "from_price",
+          "situations",
+          "process",
+          "fee_basis",
+          "what_to_bring",
+          "faq",
+          "lead"
+        ]
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "consultation",
+      "name": "Consultation",
+      "settings": {
+        "submit_button_text": "Send and choose a time",
+        "success_message": "Thanks. We have your answers. Pick a time next.",
+        "success_redirect_url": "/book",
+        "enable_captcha": false,
+        "confirmation_email": true,
+        "confirmation_subject": "We have your request",
+        "confirmation_message": "Thanks for contacting us. We will reply within [one working day].",
+        "store_submissions": true,
+        "notify_subject": "New consultation request: {{area}} from {{name}}",
+        "notify_reply_to": "email",
+        "rate_limit_per_hour": 5,
+        "retention_days": 90,
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "step_you",
+          "type": "heading",
+          "label": "About you",
+          "text": "About you",
+          "required": false,
+          "position": 0
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "channel",
+          "type": "radio",
+          "label": "How should we reach you?",
+          "name": "channel",
+          "required": true,
+          "options": [
+            {
+              "label": "Email",
+              "value": "email"
+            },
+            {
+              "label": "Phone",
+              "value": "phone"
+            },
+            {
+              "label": "Either",
+              "value": "either"
+            }
+          ],
+          "position": 4
+        },
+        {
+          "id": "area",
+          "type": "select",
+          "label": "What do you need help with?",
+          "name": "area",
+          "required": true,
+          "options": [
+            {
+              "label": "Family",
+              "value": "family"
+            },
+            {
+              "label": "Wills and probate",
+              "value": "wills-probate"
+            },
+            {
+              "label": "Property",
+              "value": "property"
+            },
+            {
+              "label": "Personal tax",
+              "value": "personal-tax"
+            },
+            {
+              "label": "Business tax",
+              "value": "business-tax"
+            },
+            {
+              "label": "Something else",
+              "value": "other"
+            }
+          ],
+          "position": 5
+        },
+        {
+          "id": "children",
+          "type": "radio",
+          "label": "Are children involved?",
+          "name": "children",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "No",
+              "value": "no"
+            }
+          ],
+          "logic": {
+            "field_id": "area",
+            "op": "is",
+            "value": "family"
+          },
+          "position": 6
+        },
+        {
+          "id": "court",
+          "type": "radio",
+          "label": "Has a court case started?",
+          "name": "court",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "No",
+              "value": "no"
+            },
+            {
+              "label": "Not sure",
+              "value": "not-sure"
+            }
+          ],
+          "logic": {
+            "field_id": "area",
+            "op": "is",
+            "value": "family"
+          },
+          "position": 7
+        },
+        {
+          "id": "estate_role",
+          "type": "radio",
+          "label": "Which describes you?",
+          "name": "estate_role",
+          "required": false,
+          "options": [
+            {
+              "label": "Making or updating a will",
+              "value": "will"
+            },
+            {
+              "label": "Dealing with the estate of someone who died",
+              "value": "estate"
+            }
+          ],
+          "logic": {
+            "field_id": "area",
+            "op": "is",
+            "value": "wills-probate"
+          },
+          "position": 8
+        },
+        {
+          "id": "tax_letter",
+          "type": "radio",
+          "label": "Have you had a letter from the tax office?",
+          "name": "tax_letter",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "No",
+              "value": "no"
+            }
+          ],
+          "logic": {
+            "field_id": "area",
+            "op": "contains",
+            "value": "tax"
+          },
+          "position": 9
+        },
+        {
+          "id": "area_note",
+          "type": "paragraph",
+          "label": "These questions change with the area you pick.",
+          "text": "These questions change with the area you pick.",
+          "required": false,
+          "position": 10
+        },
+        {
+          "id": "step_matter",
+          "type": "heading",
+          "label": "Other people and your matter",
+          "text": "Other people and your matter",
+          "required": false,
+          "position": 11
+        },
+        {
+          "id": "other_parties",
+          "type": "textarea",
+          "label": "Other people or organisations involved",
+          "name": "other_parties",
+          "required": false,
+          "help_text": "We check these names before we speak, so we never act for both sides.",
+          "position": 12
+        },
+        {
+          "id": "summary",
+          "type": "textarea",
+          "label": "What is this about?",
+          "name": "summary",
+          "required": true,
+          "validation": {
+            "max_length": 1500
+          },
+          "help_text": "Please leave out anything confidential for now.",
+          "position": 13
+        },
+        {
+          "id": "notice",
+          "type": "paragraph",
+          "label": "Sending this form does not start a client relationship.",
+          "text": "Sending this form does not start a client relationship.",
+          "required": false,
+          "position": 14
+        },
+        {
+          "id": "heard",
+          "type": "select",
+          "label": "How did you hear about us?",
+          "name": "heard",
+          "required": false,
+          "options": [
+            {
+              "label": "Search",
+              "value": "search"
+            },
+            {
+              "label": "Recommendation",
+              "value": "recommendation"
+            },
+            {
+              "label": "Social media",
+              "value": "social"
+            },
+            {
+              "label": "Event",
+              "value": "event"
+            },
+            {
+              "label": "Other",
+              "value": "other"
+            }
+          ],
+          "position": 15
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "You may use these details to reply to my enquiry. We keep them for 90 days.",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 16
+        }
+      ]
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "fields": [
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "Send me the newsletter. I can unsubscribe at any time",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 1
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Subscribe",
+        "success_message": "Thanks, you are on the list.",
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "success_redirect_url": "/thanks"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "[Firm name]",
+            "headline": "[One line on who you advise and how]",
+            "subheadline": "<p>[Two sentences on how you work.]</p>",
+            "primaryCta": "Book a consultation",
+            "ctaUrl": "/consultation",
+            "secondaryCta": "See our services",
+            "secondaryCtaUrl": "/services"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "How we can help",
+            "schema": "service",
+            "order": "menu_order",
+            "limit": 6,
+            "display": "cards",
+            "showImage": false,
+            "showExcerpt": true,
+            "moreLabel": "All services",
+            "moreUrl": "/services",
+            "emptyText": "No services yet."
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Our people",
+            "schema": "person",
+            "filterAttr": "on_team",
+            "filterValue": "true",
+            "order": "title",
+            "limit": 4,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "moreLabel": "Meet the team",
+            "moreUrl": "/people",
+            "emptyText": "No people yet."
+          }
+        },
+        {
+          "type": "process_steps",
+          "props": {
+            "heading": "How it works",
+            "steps": [
+              {
+                "number": "1",
+                "title": "Tell us what you need",
+                "description": "[A few answers about your matter.]"
+              },
+              {
+                "number": "2",
+                "title": "Pick a time",
+                "description": "[Choose a slot that suits you.]"
+              },
+              {
+                "number": "3",
+                "title": "We confirm scope and fee",
+                "description": "[We agree what we will do and what it costs.]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Latest insights",
+            "schema": "post",
+            "order": "newest",
+            "limit": 3,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "showDate": true,
+            "moreLabel": "All insights",
+            "moreUrl": "/insights",
+            "emptyText": "No articles yet."
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Talk to us",
+            "subheadline": "<p>Tell us about your matter and choose a time. We reply within [one working day].</p>",
+            "buttonText": "Book a consultation",
+            "buttonUrl": "/consultation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "consultation",
+      "name": "Book a consultation",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book a consultation",
+            "body": "<p>[What to expect: the questions take about five minutes, then you choose a time. Please leave out anything confidential for now.]</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "consultation",
+            "heading": "Tell us about your matter",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Thanks. We have your answers.",
+            "body": "<p>Pick a time below, or we will contact you within [one working day].</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Any fee is paid through the scheduler's own checkout.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "people",
+      "name": "People",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our people",
+            "body": "<p>[Who we are and how we work together.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "person",
+            "filterAttr": "on_team",
+            "filterValue": "true",
+            "order": "title",
+            "limit": 24,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No people yet."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "insights",
+      "name": "Insights",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Insights",
+            "body": "<p>[What we write about and who it is for.]</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "showDate": true,
+            "moreLabel": "All insights",
+            "moreUrl": "/blog",
+            "emptyText": "No articles yet."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>[Who the firm is, where it works and what it stands for.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "fees",
+      "name": "Fees",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Fees",
+            "body": "<p>[How we charge, in plain words.]</p><table><thead><tr><th>Service</th><th>From</th><th>What is included</th></tr></thead><tbody><tr><td>[Service one]</td><td>[Price]</td><td>[What is included]</td></tr><tr><td>[Service two]</td><td>[Price]</td><td>[What is included]</td></tr></tbody></table><p>[VAT and disbursements note.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thanks",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Thank you",
+            "body": "<p>[Say what happens next.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "blocks": [
+        {
+          "type": "contact_info",
+          "props": {
+            "heading": "Find us",
+            "email": "[hello@example.com]",
+            "phone": "[+00 0000 000000]",
+            "address": "[Office address]"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Prefer to book?",
+            "subheadline": "<p>Tell us about your matter and choose a time.</p>",
+            "buttonText": "Book a consultation",
+            "buttonUrl": "/consultation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "client-login",
+      "name": "Client login",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Client login",
+            "body": "<p>[portal link]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "legal-notice",
+      "name": "Legal notice",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Legal notice",
+            "body": "<p>[Firm name, regulator and number, registered office.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "complaints",
+      "name": "Complaints",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Complaints",
+            "body": "<p>[How to complain and who reviews it.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. We do not store IP addresses from these forms.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>[Which cookies the site sets and why.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility",
+      "name": "Accessibility",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Accessibility",
+            "body": "<p>[Accessibility statement and how to report a problem.]</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Services",
+          "url": "/services"
+        },
+        {
+          "label": "People",
+          "url": "/people"
+        },
+        {
+          "label": "Insights",
+          "url": "/insights"
+        },
+        {
+          "label": "Fees",
+          "url": "/fees"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Client login",
+          "url": "/client-login"
+        },
+        {
+          "label": "Book a consultation",
+          "url": "/consultation"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Fees",
+          "url": "/fees"
+        },
+        {
+          "label": "Complaints",
+          "url": "/complaints"
+        },
+        {
+          "label": "Legal notice",
+          "url": "/legal-notice"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Cookies",
+          "url": "/cookies"
+        },
+        {
+          "label": "Accessibility",
+          "url": "/accessibility"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
