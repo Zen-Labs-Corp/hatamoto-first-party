@@ -7,6 +7,7 @@ type paymentView struct {
 	ID          int64  `json:"id"`
 	SessionID   string `json:"session_id"`
 	CheckoutURL string `json:"checkout_url"`
+	Amount      int64  `json:"amount_cents"`
 }
 
 // Kinds of a Checkout session (stay_payments.kind).
@@ -28,7 +29,7 @@ func openPayment(bookingID int64) (*paymentView, error) {
 // it has none.
 func openBalancePayment(bookingID int64) (*paymentView, error) {
 	var p *paymentView
-	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url)
+	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url, 'amount_cents', amount_cents)
   FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'balance' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
 	return p, err
 }

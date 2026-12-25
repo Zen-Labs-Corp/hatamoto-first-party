@@ -27,7 +27,8 @@ var (
 	roomIDRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	rateCodeRe = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 	validSteps = map[string]bool{stepTaken: true, stepRule: true, stepNoRate: true, stepExtraFull: true, stepPay: true, stepInvalid: true, stepHotelCap: true,
-		stepCancelled: true, stepAsked: true, stepTryAgain: true}
+		stepCancelled: true, stepAsked: true, stepTryAgain: true,
+		stepBalancePay: true, stepBalanceDone: true, stepBalanceFail: true}
 )
 
 // stateFromQuery reads the page_query map of a render. today is the hotel's

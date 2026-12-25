@@ -35,6 +35,11 @@ const (
 	stepAsked     = "asked"
 	stepTryAgain  = "tryagain"
 
+	// Steps of the balance payment (manage page).
+	stepBalancePay  = "balance_pay"  // a balance session is open: "Continue to payment"
+	stepBalanceDone = "balance_done" // back from Stripe
+	stepBalanceFail = "balance_fail" // the payment could not be opened
+
 	// Form fields of the POST bodies (not page_query keys).
 	fRate   = "rate"
 	fExtra  = "extra"
@@ -45,13 +50,14 @@ const (
 	placeholderType   = "stay_booking"
 
 	// Public routes (contract section 7), served at routePrefix + path.
-	routePrefix  = "/p/stay-booking"
-	routeHold    = "/book/hold"
-	routeDetails = "/book/details"
-	routePay     = "/book/pay"
-	routeCancel  = "/my-booking/cancel"
-	routeICS     = "/ics/{token}"
-	routeWebhook = "/stripe/webhook"
+	routePrefix     = "/p/stay-booking"
+	routeHold       = "/book/hold"
+	routeDetails    = "/book/details"
+	routePay        = "/book/pay"
+	routeCancel     = "/my-booking/cancel"
+	routePayBalance = "/my-booking/pay-balance"
+	routeICS        = "/ics/{token}"
+	routeWebhook    = "/stripe/webhook"
 
 	// Cron, section and funcs (contract sections 10 and 12).
 	cronMail       = "mail"

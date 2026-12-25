@@ -345,3 +345,50 @@ func TestHomeCheckinCardWording(t *testing.T) {
 		t.Errorf("room card: %s", html)
 	}
 }
+
+func TestManageBalanceBlock(t *testing.T) {
+	owing := []string{`"balance_cents":0,`, `"balance_cents":42350,"balance_due":"2027-02-10","paid_cents":9250,`}
+	h := manageHost(t, owing...)
+	c := managePage(t, h, nil).Blocks[0].Content
+	if c["balance"] != "Balance of EUR 423.50 due by 10 February." || c["can_pay_balance"] != true || c["balance_href"] != nil {
+		t.Fatalf("content = %+v", c)
+	}
+	html := renderSection(t, "stay_manage", c)
+	if strings.Count(html, `action="/p/stay-booking/my-booking/pay-balance"`) != 1 || !strings.Contains(html, "Pay the balance") ||
+		strings.Contains(html, "Continue to payment") || !strings.Contains(html, "sb-balance") {
+		t.Errorf("html:\n%s", html)
+	}
+	if strings.Count(html, `action="/p/stay-booking/my-booking/cancel"`) != 1 {
+		t.Error("the cancel form changed")
+	}
+	// The pay link shows only for step balance_pay with an open session.
+	ph := &payHostT{flowHostT: h, open: `{"id":3,"session_id":"cs_test_old1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_old1","amount_cents":42350}`}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "FROM stay_payments WHERE booking_id") {
+			return ph.open, nil
+		}
+		return inner(c)
+	}
+	if c := managePage(t, h, map[string]string{"step": stepBalancePay}).Blocks[0].Content; c["balance_href"] != "https://checkout.stripe.com/c/pay/cs_test_old1" {
+		t.Errorf("content = %+v", c)
+	}
+	if c := managePage(t, h, nil).Blocks[0].Content; c["balance_href"] != nil {
+		t.Error("link without the step")
+	}
+	ph.open = `null`
+	if c := managePage(t, h, map[string]string{"step": stepBalancePay}).Blocks[0].Content; c["balance_href"] != nil {
+		t.Error("link without an open session")
+	}
+}
+
+func TestManageBalancePaidAndHotel(t *testing.T) {
+	h := manageHost(t, `"balance_cents":0,`, `"balance_cents":0,"balance_due":"2027-02-10","balance_paid_at":"2027-01-05T10:00:00Z",`)
+	if c := managePage(t, h, nil).Blocks[0].Content; c["balance"] != "Balance paid. Thank you." || c["can_pay_balance"] != nil {
+		t.Errorf("paid content = %+v", c)
+	}
+	html := renderSection(t, "stay_manage", managePage(t, manageHost(t), nil).Blocks[0].Content)
+	if strings.Contains(html, "sb-balance") || strings.Contains(html, "pay-balance") {
+		t.Errorf("hotel booking shows a balance block:\n%s", html)
+	}
+}
