@@ -86,21 +86,32 @@ func calendar(body, filename string) sdk.HTTPResponse {
 
 // serveFeed is the upcoming events as one calendar.
 func serveFeed() sdk.HTTPResponse {
-	s := loadSettings()
-	at := now()
-	upcoming, _, err := eventsFor(s, "", at, true, false, maxIndexRows, time.Time{})
+	body, _, err := buildFeed(loadSettings(), now())
 	if err != nil {
 		return plain(http.StatusServiceUnavailable, "unavailable")
+	}
+	return calendar(body, "")
+}
+
+// buildFeed renders the upcoming events as one calendar. degraded is true
+// when the fill budget ran out, so some details were left unread.
+func buildFeed(s settings, at time.Time) (body string, degraded bool, err error) {
+	upcoming, _, err := eventsFor(s, "", at, true, false, maxIndexRows, time.Time{})
+	if err != nil {
+		return "", false, err
 	}
 	deadline := clock().Add(feedFillBudget)
 	var kept []Event
 	venues, details := venueMemo{}, detailMemo{}
+	prefillDetails(upcoming, s, deadline, details)
+	prefillVenues(upcoming, deadline, venues)
 	for _, e := range upcoming {
 		if e, keep := fillDetails(e, s, deadline, venues, details); keep {
 			kept = append(kept, e)
 		}
 	}
-	return calendar(writeCalendarWith(kept, at, s.location(), venues), "")
+	degraded = !clock().Before(deadline)
+	return writeCalendarWith(kept, at, s.location(), venues), degraded, nil
 }
 
 // serveEvent is one published event as a calendar, past ones included.
