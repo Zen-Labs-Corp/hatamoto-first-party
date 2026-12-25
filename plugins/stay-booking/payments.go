@@ -8,6 +8,7 @@ type paymentView struct {
 	SessionID   string `json:"session_id"`
 	CheckoutURL string `json:"checkout_url"`
 	Amount      int64  `json:"amount_cents"`
+	Fresh       bool   `json:"fresh"` // a balance session still inside its life
 }
 
 // Kinds of a Checkout session (stay_payments.kind).
@@ -26,11 +27,13 @@ func openPayment(bookingID int64) (*paymentView, error) {
 }
 
 // openBalancePayment is the booking's newest open balance session, nil when
-// it has none.
+// it has none. Fresh says it was created within sessionLife; an older one has
+// ended at Stripe whether or not its expiry event arrived.
 func openBalancePayment(bookingID int64) (*paymentView, error) {
 	var p *paymentView
-	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url, 'amount_cents', amount_cents)
-  FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'balance' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
+	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url, 'amount_cents', amount_cents,
+    'fresh', created_at > now() - make_interval(secs => $2::int))
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open' AND kind = 'balance' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID, int(sessionLife.Seconds()))
 	return p, err
 }
 

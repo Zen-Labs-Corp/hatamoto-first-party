@@ -94,16 +94,36 @@ func TestBalancePayBadOrigin(t *testing.T) {
 
 func TestBalancePayReusesOpenSession(t *testing.T) {
 	h := newBalanceHost(t)
-	h.open = `{"id":3,"session_id":"cs_test_old1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_old1","amount_cents":42350}`
+	h.open = `{"id":3,"session_id":"cs_test_old1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_old1","amount_cents":42350,"fresh":true}`
 	loc := postBalance(t, h, balancePost(nil))
 	if loc.Get("step") != stepBalancePay || len(h.fetches) != 0 {
 		t.Errorf("location %v, fetches %v", loc, h.fetches)
 	}
 }
 
+// A session older than its life is not reused even for the same amount: it
+// ended at Stripe, and the guest gets a new one. The dead one is closed in the
+// books without a call to Stripe.
+func TestBalancePayReplacesEndedSession(t *testing.T) {
+	h := newBalanceHost(t)
+	h.open = `{"id":3,"session_id":"cs_test_old1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_old1","amount_cents":42350,"fresh":false}`
+	if loc := postBalance(t, h, balancePost(nil)); loc.Get("step") != stepBalancePay {
+		t.Fatalf("location = %v", loc)
+	}
+	h.createForm(t)
+	for _, f := range h.fetches {
+		if f.method+" "+f.url == balanceExpireCS {
+			t.Errorf("an ended session was expired at Stripe: %v", h.fetches)
+		}
+	}
+	if len(h.statements("UPDATE stay_payments SET status = 'expired'")) != 1 {
+		t.Error("the ended session was not closed in the books")
+	}
+}
+
 func TestBalancePayReplacesOtherAmount(t *testing.T) {
 	h := newBalanceHost(t)
-	h.open = `{"id":3,"session_id":"cs_test_old1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_old1","amount_cents":100}`
+	h.open = `{"id":3,"session_id":"cs_test_old1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_old1","amount_cents":100,"fresh":true}`
 	h.answers[balanceExpireCS] = [2]string{"200", `{}`}
 	if loc := postBalance(t, h, balancePost(nil)); loc.Get("step") != stepBalancePay {
 		t.Fatalf("location = %v", loc)

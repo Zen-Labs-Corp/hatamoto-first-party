@@ -90,3 +90,18 @@ func TestBalanceDueConfirmPG(t *testing.T) {
 		t.Errorf("hotel deposit: %q balance_due %q, %d mails", out, due, n)
 	}
 }
+
+// An open balance session is fresh only within the life of a Checkout session.
+func TestOpenBalancePaymentFreshPG(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 2)
+	id, _ := webhookBalanceBooking(t, s, rt, plan, "2027-06-01", "2027-06-03", "cs_fresh1")
+	p, err := openBalancePayment(id)
+	if err != nil || p == nil || !p.Fresh {
+		t.Fatalf("new session = %+v %v", p, err)
+	}
+	seed(t, s.pgEnvT, `UPDATE stay_payments SET created_at = now() - interval '1 hour' WHERE session_id = 'cs_fresh1'`)
+	if p, err = openBalancePayment(id); err != nil || p == nil || p.Fresh {
+		t.Errorf("old session = %+v %v", p, err)
+	}
+}

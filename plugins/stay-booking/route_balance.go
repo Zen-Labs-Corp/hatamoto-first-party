@@ -37,7 +37,7 @@ func serveBalancePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return formError(503)
 	}
-	if open != nil && open.Amount == b.BalanceCents && checkoutURLOK(open.CheckoutURL) {
+	if open != nil && open.Fresh && open.Amount == b.BalanceCents && checkoutURLOK(open.CheckoutURL) {
 		return manage(stepBalancePay)
 	}
 	origin := siteOrigin()
@@ -62,8 +62,8 @@ func serveBalancePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 		_ = stripeExpireSession(s, id) // a session the books do not know must not take money
 		return formError(503)
 	}
-	if open != nil { // an older session with another amount, closed once the new one is recorded
-		if stripeExpireSession(s, open.SessionID) == nil {
+	if open != nil { // an older session, another amount or ended, closed once the new one is recorded
+		if !open.Fresh || stripeExpireSession(s, open.SessionID) == nil {
 			_ = markPaymentExpired(open.ID)
 		}
 	}
