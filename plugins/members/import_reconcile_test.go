@@ -21,7 +21,7 @@ type reconRig struct {
 }
 
 var reconPrices = []priceTier{
-	{"supporter", "price_sup_m", "month"}, {"supporter", "price_sup_y", "year"},
+	{"supporter", "price_sup_m", "month"}, {"supporter", "price_sup_y", "year"}, {"supporter", "price_sup_q", intervalQuarter},
 	{"retired", "price_old_m", "month"},
 }
 
@@ -101,6 +101,20 @@ func TestReconcile(t *testing.T) {
 		}
 		if len(r.f.calls) != 2 {
 			t.Errorf("calls: %v", r.urls())
+		}
+	})
+
+	t.Run("a 3-month price is a quarter", func(t *testing.T) {
+		r := newReconRig(t)
+		r.customers["cus_Abc1"] = `{"id":"cus_Abc1","email":"A@Example.com"}`
+		r.subs["cus_Abc1"] = "[" + strings.Replace(sub("sub_q", "active", "price_sup_q", "month", 10), `"interval":"month"`, `"interval":"month","interval_count":3`, 1) + "]"
+		res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_Abc1"}, "")
+		if res.Outcome != "paid_found" || res.Tier != "supporter" || res.Interval != intervalQuarter {
+			t.Fatalf("%+v", res)
+		}
+		r.subs["cus_Abc1"] = "[" + sub("sub_q", "active", "price_sup_q", "month", 10) + "]" // count absent: the price still decides
+		if res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_Abc1"}, ""); res.Interval != intervalQuarter {
+			t.Errorf("by price: %+v", res)
 		}
 	})
 
@@ -303,11 +317,11 @@ func TestReconcile(t *testing.T) {
 
 func TestReconcilePriceTiers(t *testing.T) {
 	got := priceTiers([]tier{
-		{Slug: "a", MonthlyPriceID: "pm", AnnualPriceID: "py"},
+		{Slug: "a", MonthlyPriceID: "pm", QuarterlyPriceID: "pq", AnnualPriceID: "py"},
 		{Slug: "b", Archived: true, MonthlyPriceID: "bm"},
 		{Slug: "c"},
 	})
-	want := []priceTier{{"a", "pm", "month"}, {"a", "py", "year"}, {"b", "bm", "month"}}
+	want := []priceTier{{"a", "pm", "month"}, {"a", "pq", intervalQuarter}, {"a", "py", "year"}, {"b", "bm", "month"}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("%v, want %v", got, want)
 	}

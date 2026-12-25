@@ -77,6 +77,22 @@ type metadata struct {
 	Interval string `json:"hm_interval"`
 }
 
+// validInterval is a stored plan interval.
+func validInterval(s string) bool { return s == "month" || s == intervalQuarter || s == "year" }
+
+// planInterval is the stored interval of a Stripe recurring price: a month
+// price billed every 3 months is a quarter. A count of 0 is an absent one. An
+// interval this plugin does not sell gives "", and the stored one is kept.
+func planInterval(interval string, count int) string {
+	switch {
+	case interval == "month" && count == 3:
+		return intervalQuarter
+	case (interval == "month" || interval == "year") && count <= 1:
+		return interval
+	}
+	return ""
+}
+
 // ours is the tier slug of an object this plugin created, or "".
 func (m metadata) ours() string {
 	if tierSlugRe.MatchString(m.Tier) {
@@ -114,7 +130,8 @@ type subscriptionObject struct {
 			Price            struct {
 				ID        string `json:"id"`
 				Recurring struct {
-					Interval string `json:"interval"`
+					Interval      string `json:"interval"`
+					IntervalCount int    `json:"interval_count"`
 				} `json:"recurring"`
 			} `json:"price"`
 		} `json:"data"`
@@ -187,7 +204,10 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 		p.Match, p.Ours = "email", true
 		p.Email, p.MemberRef, p.SessionID = strings.ToLower(strings.TrimSpace(email)), o.ClientReference, o.ID
 		p.CustomerID, p.SubscriptionID = o.Customer, o.Subscription
-		p.Tier, p.Interval = tier, o.Metadata.Interval
+		p.Tier = tier
+		if validInterval(o.Metadata.Interval) {
+			p.Interval = o.Metadata.Interval
+		}
 		p.Status = "active"
 		if o.PaymentStatus == "no_payment_required" {
 			p.Status = "trialing"
@@ -220,7 +240,8 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 			if p.PeriodEnd == nil {
 				p.PeriodEnd = o.Items.Data[0].CurrentPeriodEnd
 			}
-			p.Interval = o.Items.Data[0].Price.Recurring.Interval
+			rec := o.Items.Data[0].Price.Recurring
+			p.Interval = planInterval(rec.Interval, rec.IntervalCount)
 			p.PriceID = o.Items.Data[0].Price.ID
 		}
 		if ev.Type == "customer.subscription.deleted" {
