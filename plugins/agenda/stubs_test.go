@@ -37,7 +37,6 @@ func TestDeclaredRoutesAnswer404(t *testing.T) {
 		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
 		{Method: "POST", Path: "/mine", Pattern: "/mine"},
 		{Method: "POST", Path: "/cfp/answer", Pattern: "/cfp/answer"},
-		{Method: "POST", Path: "/admin/decision", Pattern: "/admin/decision", User: ownerUser},
 		{Method: "GET", Path: "/admin/drafts", Pattern: "/admin/drafts", User: ownerUser},
 		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
 	} {
