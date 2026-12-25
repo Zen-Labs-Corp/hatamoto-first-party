@@ -1,0 +1,397 @@
+{
+  "name": "conference",
+  "title": "Conference",
+  "kit": 1,
+  "version": "0.1.0",
+  "sdk": "^0.36",
+  "description": "Agenda, speakers, call for proposals, tickets and sponsors for a conference or meetup.",
+  "plugins": [
+    {
+      "name": "agenda",
+      "range": "^0.1.0",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": ">=0.8.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": ">=0.8.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "downloads",
+      "range": ">=0.1.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": ">=0.1.1 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": ">=0.1.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": ">=0.1.0 <1.0.0",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kyouka-suigetsu",
+      "range": "^0.2",
+      "activate": true
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  },
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Agenda",
+          "url": "/agenda"
+        },
+        {
+          "label": "Speakers",
+          "url": "/speakers"
+        },
+        {
+          "label": "Venue",
+          "url": "/venue"
+        },
+        {
+          "label": "Sponsors",
+          "url": "/sponsors"
+        },
+        {
+          "label": "Call for proposals",
+          "url": "/call-for-proposals"
+        },
+        {
+          "label": "Tickets",
+          "url": "/tickets"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Meetups",
+          "url": "/meetups"
+        },
+        {
+          "label": "Become a sponsor",
+          "url": "/become-a-sponsor"
+        },
+        {
+          "label": "Code of conduct",
+          "url": "/code-of-conduct"
+        },
+        {
+          "label": "Accessibility",
+          "url": "/accessibility"
+        },
+        {
+          "label": "Financial aid",
+          "url": "/financial-aid"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        }
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "session",
+      "name": "Sessions",
+      "settings": {
+        "url_pattern": "/sessions/{slug}",
+        "archive_path": "/sessions",
+        "archive_title": "Sessions"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Session",
+        "description": "A talk, workshop, panel or break on the agenda.",
+        "x-schema-org-type": "Event",
+        "x-schema-org-site-org": [
+          "organizer"
+        ],
+        "x-hm-order": [
+          "abstract",
+          "kind",
+          "format",
+          "level",
+          "track",
+          "day",
+          "start",
+          "end",
+          "room",
+          "speakers",
+          "video_url",
+          "slides_url",
+          "source_uid"
+        ],
+        "properties": {
+          "abstract": {
+            "type": "string",
+            "title": "Abstract",
+            "x-hm-field": "richtext",
+            "x-hm-group": "Session",
+            "x-schema-org-property": "description"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "A break spans all rooms.",
+            "enum": [
+              "session",
+              "break"
+            ],
+            "default": "session",
+            "x-hm-group": "Session"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "description": "One of the formats in the agenda settings.",
+            "maxLength": 60,
+            "x-hm-group": "Session"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "maxLength": 60,
+            "x-hm-group": "Session"
+          },
+          "track": {
+            "type": "string",
+            "title": "Track",
+            "maxLength": 60,
+            "x-hm-group": "Session"
+          },
+          "day": {
+            "type": "string",
+            "title": "Day",
+            "format": "date",
+            "x-hm-group": "When and where"
+          },
+          "start": {
+            "type": "string",
+            "title": "Starts",
+            "description": "Local time, HH:MM.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "x-hm-group": "When and where"
+          },
+          "end": {
+            "type": "string",
+            "title": "Ends",
+            "description": "Local time, HH:MM.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "x-hm-group": "When and where"
+          },
+          "room": {
+            "type": "string",
+            "title": "Room",
+            "description": "One of the rooms in the agenda settings.",
+            "maxLength": 80,
+            "x-hm-group": "When and where"
+          },
+          "speakers": {
+            "type": "array",
+            "title": "Speakers",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "speaker",
+            "maxItems": 8,
+            "x-hm-group": "Speakers"
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video link",
+            "format": "uri",
+            "maxLength": 300,
+            "x-hm-group": "After the event"
+          },
+          "slides_url": {
+            "type": "string",
+            "title": "Slides link",
+            "format": "uri",
+            "maxLength": 300,
+            "x-hm-group": "After the event"
+          },
+          "source_uid": {
+            "type": "string",
+            "title": "Source ID",
+            "description": "Set by the agenda plugin when it creates this page. Leave it as it is.",
+            "maxLength": 80,
+            "x-hm-group": "Source"
+          }
+        }
+      }
+    },
+    {
+      "slug": "speaker",
+      "name": "Speakers",
+      "settings": {
+        "url_pattern": "/speakers/{slug}",
+        "archive_path": "/speakers",
+        "archive_title": "Speakers"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Speaker",
+        "description": "A person who gives one or more sessions. No email address is kept here.",
+        "x-schema-org-type": "Person",
+        "x-hm-order": [
+          "photo",
+          "role",
+          "company",
+          "bio",
+          "links",
+          "source_uid"
+        ],
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "maxLength": 120,
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "jobTitle"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company or organisation",
+            "maxLength": 120,
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Speaker"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio",
+            "maxLength": 2000,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "description"
+          },
+          "links": {
+            "type": "array",
+            "title": "Links",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 300
+            },
+            "maxItems": 6,
+            "x-hm-field": "lines",
+            "x-hm-group": "Speaker",
+            "x-schema-org-property": "sameAs"
+          },
+          "source_uid": {
+            "type": "string",
+            "title": "Source ID",
+            "description": "Set by the agenda plugin when it creates this page. Leave it as it is.",
+            "maxLength": 80,
+            "x-hm-group": "Source"
+          }
+        }
+      }
+    },
+    {
+      "slug": "sponsor",
+      "name": "Sponsors",
+      "settings": {
+        "url_pattern": "/sponsors/{slug}",
+        "archive_path": "/sponsors",
+        "archive_title": "Sponsors"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Sponsor",
+        "description": "An organisation that supports the event.",
+        "x-schema-org-type": "Organization",
+        "x-hm-order": [
+          "tier",
+          "logo",
+          "url",
+          "blurb",
+          "order"
+        ],
+        "properties": {
+          "tier": {
+            "type": "string",
+            "title": "Tier",
+            "enum": [
+              "gold",
+              "silver",
+              "community"
+            ],
+            "default": "gold",
+            "x-hm-group": "Sponsor"
+          },
+          "logo": {
+            "type": "string",
+            "title": "Logo",
+            "x-hm-field": "image",
+            "x-hm-group": "Sponsor",
+            "x-schema-org-property": "logo"
+          },
+          "url": {
+            "type": "string",
+            "title": "Website",
+            "format": "uri",
+            "maxLength": 300,
+            "x-hm-group": "Sponsor",
+            "x-schema-org-property": "url"
+          },
+          "blurb": {
+            "type": "string",
+            "title": "Short text",
+            "maxLength": 400,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Sponsor",
+            "x-schema-org-property": "description"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order within the tier",
+            "minimum": 0,
+            "maximum": 999,
+            "default": 0,
+            "x-hm-group": "Sponsor"
+          }
+        }
+      }
+    }
+  ],
+  "pages": []
+}
