@@ -58,7 +58,7 @@ func buildMine(rows []publicRow, capped bool) map[string]any {
 		count++
 	}
 	complete := "true"
-	if capped {
+	if capped || count == 0 { // an empty index is not proof that a star is stale
 		complete = "false"
 	}
 	return map[string]any{"mine": true, "caption": "My agenda", "empty": count == 0, "capped": capped,

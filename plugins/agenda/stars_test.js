@@ -327,4 +327,12 @@ test('a storage event or pageshow repaints from storage', function () {
 });
 
 
+test('my agenda: a complete page that lists nothing keeps the stars', function () {
+  var st = storage(); st.data[KEY] = JSON.stringify([A, GONE]);
+  p.run(win(st), doc([minePage('true', []).root]), '');
+  assert.deepStrictEqual(JSON.parse(st.data[KEY]), [A, GONE]);
+  assert.strictEqual(st.writes, 1); // the storage probe only, no write of the stars
+});
+
+
 if (failures) { console.log(failures + ' failed'); process.exitCode = 1; } else console.log('all ok');

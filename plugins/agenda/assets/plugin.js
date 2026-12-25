@@ -112,7 +112,7 @@
 
       var mine = doc.querySelector('[data-agenda-mine]');
       var items = mine ? readItems(mine) : [];
-      if (mine && mine.getAttribute('data-agenda-complete') === 'true') {
+      if (mine && items.length > 0 && mine.getAttribute('data-agenda-complete') === 'true') {
         var known = items.map(function (it) { return it.id; });
         var kept = stars.filter(function (id) { return known.indexOf(id) >= 0; });
         if (kept.length !== stars.length) {

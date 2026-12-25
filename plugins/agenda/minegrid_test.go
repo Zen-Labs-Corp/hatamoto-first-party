@@ -65,7 +65,7 @@ func TestBuildMineCappedAndEmpty(t *testing.T) {
 		t.Errorf("capped: %v", c)
 	}
 	e := buildMine(nil, false)
-	if e["empty"] != true || len(e["days"].([]map[string]any)) != 0 {
+	if e["empty"] != true || e["complete"] != "false" || len(e["days"].([]map[string]any)) != 0 {
 		t.Errorf("empty: %v", e)
 	}
 }
