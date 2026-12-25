@@ -1,0 +1,73 @@
+{
+  "content": {
+    "adult_options": [
+      {
+        "sel": false,
+        "v": 1
+      },
+      {
+        "sel": true,
+        "v": 2
+      },
+      {
+        "sel": false,
+        "v": 3
+      },
+      {
+        "sel": false,
+        "v": 4
+      },
+      {
+        "sel": false,
+        "v": 5
+      },
+      {
+        "sel": false,
+        "v": 6
+      },
+      {
+        "sel": false,
+        "v": 7
+      },
+      {
+        "sel": false,
+        "v": 8
+      }
+    ],
+    "checkin": "2027-01-01",
+    "checkout": "2027-01-02",
+    "child_options": [
+      {
+        "sel": true,
+        "v": 0
+      },
+      {
+        "sel": false,
+        "v": 1
+      },
+      {
+        "sel": false,
+        "v": 2
+      },
+      {
+        "sel": false,
+        "v": 3
+      },
+      {
+        "sel": false,
+        "v": 4
+      },
+      {
+        "sel": false,
+        "v": 5
+      },
+      {
+        "sel": false,
+        "v": 6
+      }
+    ],
+    "title": "Find a room",
+    "today": "2027-01-01"
+  },
+  "html": "\u003csection class=\"sb sb-search\" style=\"max-width:720px;margin:0 auto\"\u003e\n\u003ch2\u003eFind a room\u003c/h2\u003e\n\n\n\u003cform method=\"get\" action=\"/book\"\u003e\n\u003clabel\u003eArrive \u003cinput type=\"date\" name=\"checkin\" value=\"2027-01-01\" min=\"2027-01-01\" required\u003e\u003c/label\u003e\n\u003clabel\u003eLeave \u003cinput type=\"date\" name=\"checkout\" value=\"2027-01-02\" min=\"2027-01-01\" required\u003e\u003c/label\u003e\n\u003clabel\u003eAdults \u003cselect name=\"adults\"\u003e\u003coption value=\"1\"\u003e1\u003c/option\u003e\u003coption value=\"2\" selected\u003e2\u003c/option\u003e\u003coption value=\"3\"\u003e3\u003c/option\u003e\u003coption value=\"4\"\u003e4\u003c/option\u003e\u003coption value=\"5\"\u003e5\u003c/option\u003e\u003coption value=\"6\"\u003e6\u003c/option\u003e\u003coption value=\"7\"\u003e7\u003c/option\u003e\u003coption value=\"8\"\u003e8\u003c/option\u003e\u003c/select\u003e\u003c/label\u003e\n\u003clabel\u003eChildren \u003cselect name=\"children\"\u003e\u003coption value=\"0\" selected\u003e0\u003c/option\u003e\u003coption value=\"1\"\u003e1\u003c/option\u003e\u003coption value=\"2\"\u003e2\u003c/option\u003e\u003coption value=\"3\"\u003e3\u003c/option\u003e\u003coption value=\"4\"\u003e4\u003c/option\u003e\u003coption value=\"5\"\u003e5\u003c/option\u003e\u003coption value=\"6\"\u003e6\u003c/option\u003e\u003c/select\u003e\u003c/label\u003e\n\n\u003cbutton type=\"submit\"\u003eCheck availability\u003c/button\u003e\n\u003c/form\u003e\n\u003c/section\u003e"
+}

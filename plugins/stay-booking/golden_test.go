@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 // golden compares v with testdata/golden/<name>. The files were captured from
@@ -55,4 +57,44 @@ func TestGoldenQuotes(t *testing.T) {
 		out[strconv.Itoa(n)] = evaluate(d, q, defaultSettings())
 	}
 	golden(t, "quotes.json", out)
+}
+
+// TestGoldenPages freezes the content and the rendered HTML of the guest
+// booking steps of a hotel site.
+func TestGoldenPages(t *testing.T) {
+	out, _ := bookPage(t, twoPlanCell, nil)
+	golden(t, "page_search.json", pageGolden(t, out.Blocks[0], "stay_search"))
+
+	q := map[string]string{"rate": "saver"}
+	for k, v := range searchQuery {
+		q[k] = v
+	}
+	out, _ = bookPage(t, twoPlanCell, q)
+	golden(t, "page_results.json", pageGolden(t, out.Blocks[0], "stay_results"))
+
+	h := flowHost(t)
+	golden(t, "page_rates.json", pageGolden(t, ratesPage(t, h, map[string]string{"rate": "saver"}).Blocks[0], "stay_rates"))
+
+	c, html := confirmedPage(t, checkinOnSettings)
+	golden(t, "page_confirmed.json", map[string]any{"content": c, "html": html})
+}
+
+func pageGolden(t *testing.T, b sdk.Block, section string) map[string]any {
+	t.Helper()
+	if b.Type != section {
+		t.Fatalf("block type %q, want %q", b.Type, section)
+	}
+	return map[string]any{"content": b.Content, "html": renderSection(t, section, b.Content)}
+}
+
+func TestGoldenConfirmMail(t *testing.T) {
+	h := newMailHost(t)
+	h.put(4)
+	_ = enqueueMail(mailConfirm, 4, "")
+	h.drain(t)
+	if len(h.sent) == 0 {
+		t.Fatal("no mail sent")
+	}
+	m := h.sent[0]
+	golden(t, "mail_confirm.json", map[string]string{"subject": m.Subject, "text": m.Text, "html": m.HTML})
 }
