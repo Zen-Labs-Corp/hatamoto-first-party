@@ -33,6 +33,7 @@ func newDueRig(t *testing.T) *dueRig {
 	useClock(t, t0)
 	r.m.members = append(r.m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active", Created: t0})
 	r.m.plans[1] = planState{}
+	r.m.nextID = 1
 	tr := r.tiers["pro"]
 	tr.InvoiceAllowed = true
 	r.tiers["pro"] = tr
@@ -61,7 +62,6 @@ func newDueRig(t *testing.T) *dueRig {
 	r.h.db[sqlClearInvoiceDue] = func([]any) (string, int64, error) { r.cleared++; return "", 1, nil }
 	r.h.db[sqlUpsertInvoice] = func(a []any) (string, int64, error) { r.invoices = append(r.invoices, a); return "", 1, nil }
 	r.h.db[sqlRecomputeInvoiceDue] = func(a []any) (string, int64, error) { r.recomps = append(r.recomps, a); return "", 1, nil }
-	r.h.db[sqlMemberByID] = func([]any) (string, int64, error) { return memberCell(r.m.member(1)), 0, nil }
 	return r
 }
 

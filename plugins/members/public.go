@@ -256,7 +256,7 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		return see(linkErrPath)
 	}
-	if row.Purpose == "confirm" || row.Purpose == "claim" {
+	if row.Purpose == "confirm" || row.Purpose == "claim" || row.Purpose == "invoice" {
 		if err := confirmMember(row.MemberID); err != nil {
 			logWarn("verify: confirm " + hostCode(err))
 			return see(linkErrPath)
@@ -301,6 +301,9 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	to := "/welcome"
 	if len(q) > 0 {
 		to += "?" + q.Encode()
+	}
+	if row.Purpose == "invoice" {
+		to = finishInvoiceJoin(row.MemberID, t, pathOrEmpty(row.From))
 	}
 	return see(to, sdk.SetCookie{Name: sessionCookie, Value: raw, MaxAge: sessionMaxAge, Path: "/"})
 }

@@ -56,6 +56,9 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if o := headerValue(r.Headers, "origin"); o != "" && o != origin {
 		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
 	}
+	if form.Get("pay") == "invoice" {
+		return serveInvoiceJoin(r, form, s, from)
+	}
 	unavailable := func(line string) sdk.HTTPResponse {
 		return noticePage(http.StatusUnprocessableEntity, "Not available", line, "/subscribe?from="+url.QueryEscape(from))
 	}
