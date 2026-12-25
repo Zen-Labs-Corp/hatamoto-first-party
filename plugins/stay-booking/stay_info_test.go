@@ -67,7 +67,7 @@ func TestSealStayFieldErrors(t *testing.T) {
 }
 
 func TestMaskLast2(t *testing.T) {
-	for in, want := range map[string]string{"4819": "•••• 19", "abc": "•••• bc", "ab": "••••", "": "••••", "ä1é9": "•••• é9"} {
+	for in, want := range map[string]string{"4819": "•••• 19", "abc": "•••• bc", "ab": "••••", "": "••••", "ä1é9": "•••• é9", "4 8 1 9": "•••• 19", " 4819 ": "•••• 19"} {
 		if got := maskLast2(in); got != want {
 			t.Errorf("maskLast2(%q) = %q, want %q", in, got, want)
 		}

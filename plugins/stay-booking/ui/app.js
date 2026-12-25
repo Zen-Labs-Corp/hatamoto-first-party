@@ -984,8 +984,9 @@ async function openStayInfo(id) {
   const clearBox = (label, set) => {
     const box = el("input", { type: "checkbox" });
     box.addEventListener("change", () => set(Boolean(box.checked)));
-    return el("label", {}, box, ` ${label}`);
+    return el("label", { className: "stack check" }, box, ` ${label}`);
   };
+  const stacked = (text, control) => el("label", { className: "stack" }, el("span", { className: "label-text", textContent: text }), control);
   const save = button(STRINGS.save, async () => {
     const body = { address: address.value, arrival_window: window_.value, directions: directions.value, wifi_name: wifiName.value };
     if (code.value) body.access_code = code.value;
@@ -997,13 +998,13 @@ async function openStayInfo(id) {
     const ok = await run(() => api("POST", `/admin/stayinfo/${encodeURIComponent(home.id)}`, body));
     if (ok) { say(STRINGS.saved); openStayInfo(home.id); }
   }, { className: "primary" });
-  const out = [el("h2", { textContent: STRINGS.stayInfoTitle }), p(STRINGS.stayInfoHead(info.guide_days_before), "muted")];
-  if (homes.length > 1) out.push(labelled(STRINGS.home, pick));
-  out.push(labelled(STRINGS.stayAddress, address), labelled(STRINGS.stayWindow, window_),
-    labelled(STRINGS.stayDirections, directions),
-    labelled(STRINGS.stayCode, code), info.has_access_code ? clearBox(STRINGS.clearSecret, (v) => { clearCode = v; }) : "",
-    labelled(STRINGS.stayWifiName, wifiName),
-    labelled(STRINGS.stayWifiPassword, wifi), info.has_wifi_password ? clearBox(STRINGS.clearSecret, (v) => { clearWifi = v; }) : "",
+  const out = [el("h2", { textContent: `${STRINGS.stayInfoTitle} \u203a ${home.name}` }), p(STRINGS.stayInfoHead(info.guide_days_before), "muted")];
+  if (homes.length > 1) out.push(stacked(STRINGS.home, pick));
+  out.push(stacked(STRINGS.stayAddress, address), stacked(STRINGS.stayWindow, window_),
+    stacked(STRINGS.stayDirections, directions),
+    stacked(STRINGS.stayCode, code), info.has_access_code ? clearBox(STRINGS.clearSecret, (v) => { clearCode = v; }) : "",
+    stacked(STRINGS.stayWifiName, wifiName),
+    stacked(STRINGS.stayWifiPassword, wifi), info.has_wifi_password ? clearBox(STRINGS.clearSecret, (v) => { clearWifi = v; }) : "",
     p(STRINGS.stayTimes(info.check_in_from, info.check_out_by)), p(STRINGS.stayTimesNote, "muted"), save);
   panel.replaceChildren(...out.filter((n) => n !== ""));
 }

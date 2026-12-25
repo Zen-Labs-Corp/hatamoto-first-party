@@ -480,6 +480,11 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   const shown = textOf(siPanel);
   assert.ok(shown.includes("Shown to guests 7 days before arrival"), shown);
   assert.ok(shown.includes("Check-in from 16:00"), shown);
+  assert.ok(find(siPanel, (n) => n.tag === "h2")[0].textContent.includes("Stay info \u203a"), "heading names the home");
+  const stackLabels = find(siPanel, (n) => n.tag === "label" && n.className === "stack");
+  assert.ok(stackLabels.length >= 6, "each field is a stacked label");
+  for (const l of stackLabels) assert.equal(l.children[0].className, "label-text", "text above its control");
+  assert.ok(find(siPanel, (n) => n.tag === "label" && n.className === "stack check").length >= 1, "Remove on its own line");
   const inputs = find(siPanel, (n) => n.tag === "input" && n.type === "password");
   assert.equal(inputs.length, 2);
   assert.equal(inputs[0].placeholder, "•••• 19 (sealed, write-only)");

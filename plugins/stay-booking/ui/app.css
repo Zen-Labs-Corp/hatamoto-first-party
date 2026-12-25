@@ -14,6 +14,9 @@ button.link { border: 0; background: none; padding: 0; color: var(--color-accent
 button.primary { padding: 6px 14px; font-weight: 600; }
 input, select, textarea { padding: 3px 6px; border: 1px solid var(--color-nezumi, #b5b3ad); border-radius: 4px; background: var(--color-paper, #ffffff); color: inherit; font: inherit; }
 input.copy { width: 100%; max-width: 640px; box-sizing: border-box; }
+label.stack { display: block; margin: 10px 0; }
+label.stack .label-text { display: block; margin-bottom: 4px; }
+label.stack.check { margin: 4px 0 12px; }
 input.wide, textarea { width: 100%; max-width: 640px; box-sizing: border-box; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
 .tabs button { border-radius: 4px 4px 0 0; border-bottom: 0; }

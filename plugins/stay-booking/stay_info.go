@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -80,10 +81,11 @@ func openStayField(roomTypeID, field, sealed string) (string, bool) {
 	return res.Plaintext, true
 }
 
-// maskLast2 shows the last two characters of a secret: "•••• 19". A value
-// shorter than three characters shows no tail.
+// maskLast2 shows the last two characters of a secret, ignoring spaces:
+// "•••• 19" for "4819" and for "4 8 1 9". A value shorter than three
+// characters shows no tail.
 func maskLast2(v string) string {
-	r := []rune(v)
+	r := []rune(strings.Join(strings.Fields(v), ""))
 	if len(r) < 3 {
 		return "••••"
 	}
