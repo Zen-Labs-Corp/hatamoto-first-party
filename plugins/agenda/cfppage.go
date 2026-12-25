@@ -132,6 +132,17 @@ func fillCFP(p sdk.PageContext) sdk.PageContext {
 	for k, v := range msg {
 		status[k] = v
 	}
+	hasStatus := false
+	for _, b := range p.Blocks {
+		if b.Type == typeCFPStatus {
+			hasStatus = true
+			break
+		}
+	}
+	formMsg := msg
+	if hasStatus {
+		formMsg = map[string]any{} // the status block says it; the form would repeat it
+	}
 	var form map[string]any
 	var formBuilt bool
 	blocks := append([]sdk.Block(nil), p.Blocks...)
@@ -141,7 +152,7 @@ func fillCFP(p sdk.PageContext) sdk.PageContext {
 			blocks[i].Content = status
 		case typeCFPForm:
 			if !formBuilt {
-				form, formBuilt = buildCFPForm(p, s, phase, msg), true
+				form, formBuilt = buildCFPForm(p, s, phase, formMsg), true
 			}
 			if form != nil {
 				blocks[i].Content = form

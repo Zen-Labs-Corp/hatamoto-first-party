@@ -11,6 +11,8 @@ import (
 	"testing"
 	"text/template/parse"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // templateFuncs stubs the funcs the host defines. Plugin templates may call
@@ -528,7 +530,10 @@ func cfpContent(t *testing.T, path string, q map[string]string, at time.Time, id
 var cfpOpenAt = time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC)
 
 func TestCFPFormRender(t *testing.T) {
-	out := renderSection(t, "cfp_form", cfpContent(t, "/call-for-proposals", map[string]string{"cfp": "invalid"}, cfpOpenAt, "f"))
+	(&cfpPageHost{settings: pageSettings}).install(t)
+	fixedClock(t, cfpOpenAt)
+	only := sdk.PageContext{Path: "/call-for-proposals", Query: map[string]string{"cfp": "invalid"}, Blocks: []sdk.Block{{ID: "f", Type: "cfp_form"}}} // no status block: the form says the outcome
+	out := renderSection(t, "cfp_form", content(t, fill(t, only), "f"))
 	for _, want := range []string{`action="/p/agenda/cfp"`, `method="post"`, `name="ft"`, `type="email"`, `name="consent"`, "I agree.",
 		`<div class="cfp-hp" hidden>`, `<option value="Talk">`, `role="alert"`, `maxlength="150"`, "Send proposal"} {
 		if !strings.Contains(out, want) {

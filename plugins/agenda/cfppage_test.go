@@ -114,12 +114,31 @@ func TestCFPPageMessages(t *testing.T) {
 	}
 }
 
+// The outcome is said once: by the status block when the page has one, else by the form.
+func TestCFPMessageShownOnce(t *testing.T) {
+	(&cfpPageHost{settings: pageSettings}).install(t)
+	fixedClock(t, time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC))
+	out := fill(t, cfpPage("/call-for-proposals", map[string]string{"cfp": "invalid"}))
+	if content(t, out, "s")["message"] == nil {
+		t.Error("status has no message")
+	}
+	if _, ok := content(t, out, "f")["message"]; ok {
+		t.Error("form repeats the message")
+	}
+	only := sdk.PageContext{Path: "/call-for-proposals", Query: map[string]string{"cfp": "sent"}, Blocks: []sdk.Block{{ID: "f", Type: "cfp_form"}}}
+	if content(t, fill(t, only), "f")["message"] == nil {
+		t.Error("form alone lost the message")
+	}
+}
+
 func TestCFPEditPage(t *testing.T) {
 	h := &cfpPageHost{settings: pageSettings,
 		editable: `{"id":7,"title":"Old","abstract":"A","format":"talk","level":"","track":"Web","notes":"","email":"ada@example.org","name":"Ada Example","bio":"","links":["https://example.org/a","https://example.org/b"]}`}
 	h.install(t)
 	fixedClock(t, time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC))
-	f := content(t, fill(t, cfpPage("/cfp-edit", map[string]string{"token": routeToken, "cfp": "saved"})), "f")
+	// /cfp-edit holds only the form, so the form says the outcome
+	editPage := sdk.PageContext{Path: "/cfp-edit", Query: map[string]string{"token": routeToken, "cfp": "saved"}, Blocks: []sdk.Block{{ID: "f", Type: "cfp_form"}}}
+	f := content(t, fill(t, editPage), "f")
 	vals, _ := f["values"].(map[string]string)
 	if f["mode"] != "edit" || f["token"] != routeToken || vals["title"] != "Old" || vals["links"] != "https://example.org/a https://example.org/b" ||
 		f["action"] != "/p/agenda/cfp/edit" || f["withdraw"] != "/p/agenda/cfp/withdraw" || f["message"] != "Your changes are saved." {
