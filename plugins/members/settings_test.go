@@ -25,3 +25,32 @@ func TestSettingsOrderYears(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsDues(t *testing.T) {
+	i := func(n int) *int { return &n }
+	b := func(v bool) *bool { return &v }
+	if !(settings{}).freeSignup() || !(settings{FreeSignup: b(true)}).freeSignup() || (settings{FreeSignup: b(false)}).freeSignup() {
+		t.Error("free_signup")
+	}
+	for in, want := range map[int]int{-1: 30, 0: 30, 6: 30, 7: 7, 45: 45, 90: 90, 91: 30} {
+		if got := (settings{InvoiceDaysUntilDue: i(in)}).invoiceDays(); got != want {
+			t.Errorf("invoice_days_until_due %d -> %d, want %d", in, got, want)
+		}
+	}
+	if (settings{}).invoiceDays() != 30 {
+		t.Error("invoice days unset")
+	}
+	for in, want := range map[string]string{"": "until_due", "until_due": "until_due", "none": "none", "x": "until_due"} {
+		if got := (settings{InvoiceFirstAccess: in}).firstAccess(); got != want {
+			t.Errorf("invoice_first_access %q -> %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[int]int{-1: 30, 0: 0, 1: 1, 90: 90, 91: 30} {
+		if got := (settings{RenewalReminderDays: i(in)}).reminderDays(); got != want {
+			t.Errorf("renewal_reminder_days %d -> %d, want %d", in, got, want)
+		}
+	}
+	if (settings{}).reminderDays() != 30 {
+		t.Error("reminder days unset")
+	}
+}

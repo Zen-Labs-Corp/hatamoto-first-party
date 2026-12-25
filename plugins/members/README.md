@@ -98,6 +98,11 @@ Without a key, `/subscribe` still lists the plans, and checkout and billing say 
 - **Send a welcome email** and **Welcome email subject**: see Newsletter.
 - **Stripe restricted key** and **Stripe webhook secret**: see Stripe setup. Both are write-only.
 - **Days of access after a failed payment**: 0 to 30, default 7.
+- **Offer the free plan** (`free_signup`): on by default. Off: no Free card on `/subscribe`, `/signin?join=1` only signs in known members, and the `members` level needs a paid plan.
+- **Days to pay an invoice** (`invoice_days_until_due`): 7 to 90, default 30. Read when the invoice is created.
+- **Access before the first invoice is paid** (`invoice_first_access`): Until due (default) or None. A change applies to members at their next invoice event.
+- **Renewal reminder (days before the end)** (`renewal_reminder_days`): 0 to 90, default 30; 0 is off. Yearly plans only, once per period.
+- **Remind members who pay by card** (`renewal_reminder_card`): off by default; invoice members always get the reminder.
 - **EU withdrawal waiver**: on by default. The course order form has an unticked box to start at once and give up the 14-day right of withdrawal; buyers who do not tick it can withdraw from their account. Off: no box and no withdrawal button.
 - **Stripe Tax**: off by default. When on, Checkout collects tax with Stripe Tax, which must be set up in Stripe.
 - **Courses**: Auto (default) turns course features on once the site has a published course. On or Off overrides it.

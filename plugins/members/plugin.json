@@ -223,6 +223,41 @@
         "minimum": 0,
         "maximum": 30
       },
+      "free_signup": {
+        "type": "boolean",
+        "title": "Offer the free plan",
+        "description": "On: visitors can join for free. Off: only paid plans are offered and the members level needs a paid plan.",
+        "default": true
+      },
+      "invoice_days_until_due": {
+        "type": "integer",
+        "title": "Days to pay an invoice",
+        "description": "How long a member has to pay an invoice sent by Stripe.",
+        "default": 30,
+        "minimum": 7,
+        "maximum": 90
+      },
+      "invoice_first_access": {
+        "type": "string",
+        "title": "Access before the first invoice is paid",
+        "description": "Until due: access while the first invoice is open and not overdue. None: access only once it is paid.",
+        "enum": ["until_due", "none"],
+        "default": "until_due"
+      },
+      "renewal_reminder_days": {
+        "type": "integer",
+        "title": "Renewal reminder (days before the end)",
+        "description": "Yearly members get one reminder this many days before their period ends. 0 turns reminders off.",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 90
+      },
+      "renewal_reminder_card": {
+        "type": "boolean",
+        "title": "Remind members who pay by card",
+        "description": "Reminders always go to members who pay by invoice. On: yearly card plans get one too.",
+        "default": false
+      },
       "import_default_tier": {
         "type": "string",
         "maxLength": 40,
