@@ -465,3 +465,98 @@ func TestStripeEvents(t *testing.T) {
 		}
 	})
 }
+
+func invoiceEvent(typ, status string, extra string) stripeEvent {
+	obj := `{"id":"in_dues1","status":"` + status + `","currency":"eur","amount_due":48000,"amount_paid":0,` +
+		`"collection_method":"send_invoice","billing_reason":"subscription_create","due_date":1802000000,` +
+		`"subscription":"sub_dues1"` + extra + `}`
+	return stripeEvent{ID: "evt_dues", Type: typ, Created: 1800000000, Data: struct {
+		Object json.RawMessage `json:"object"`
+	}{json.RawMessage(obj)}}
+}
+
+func TestInvoiceEvents(t *testing.T) {
+	due := int64(1802000000)
+	paidAt := int64(1800100000)
+	for _, c := range []struct {
+		typ, status, extra string
+		pastDue, extend    bool
+		want               invoicePatch
+	}{
+		{"invoice.finalized", "open", "", false, false,
+			invoicePatch{ID: "in_dues1", Status: "open", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
+		{"invoice.paid", "paid", `,"amount_paid":48000,"status_transitions":{"paid_at":1800100000},"lines":{"data":[{"period":{"end":1830000000}}]}`, false, true,
+			invoicePatch{ID: "in_dues1", Status: "paid", Currency: "eur", Amount: 48000, DueAt: &due, PaidAt: &paidAt, First: true, SendInvoice: true}},
+		{"invoice.overdue", "open", "", true, false,
+			invoicePatch{ID: "in_dues1", Status: "open", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
+		{"invoice.payment_failed", "open", "", true, false,
+			invoicePatch{ID: "in_dues1", Status: "open", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
+		{"invoice.voided", "void", "", false, false,
+			invoicePatch{ID: "in_dues1", Status: "void", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
+		{"invoice.marked_uncollectible", "uncollectible", "", false, false,
+			invoicePatch{ID: "in_dues1", Status: "uncollectible", Currency: "eur", Amount: 48000, DueAt: &due, First: true, SendInvoice: true}},
+	} {
+		t.Run(c.typ, func(t *testing.T) {
+			p, handled, err := mapEvent(invoiceEvent(c.typ, c.status, c.extra))
+			if err != nil || !handled {
+				t.Fatalf("handled %v err %v", handled, err)
+			}
+			if p.Match != "subscription" || p.SubscriptionID != "sub_dues1" || p.PastDue != c.pastDue || p.ExtendOnly != c.extend || (p.PeriodEnd != nil) != c.extend {
+				t.Errorf("patch %+v", p)
+			}
+			if p.Invoice == nil || !reflect.DeepEqual(*p.Invoice, c.want) {
+				t.Errorf("invoice %+v, want %+v", p.Invoice, c.want)
+			}
+			if !hookTypes[c.typ] {
+				t.Errorf("%s is not in hookTypes", c.typ)
+			}
+		})
+	}
+
+	t.Run("the subscription id from the parent", func(t *testing.T) {
+		ev := invoiceEvent("invoice.finalized", "open", "")
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), `"subscription":"sub_dues1"`, `"parent":{"subscription_details":{"subscription":"sub_dues1"}}`, 1))
+		if p, handled, _ := mapEvent(ev); !handled || p.SubscriptionID != "sub_dues1" {
+			t.Errorf("handled %v %+v", handled, p)
+		}
+	})
+
+	t.Run("no subscription is not handled", func(t *testing.T) {
+		ev := invoiceEvent("invoice.finalized", "open", "")
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), `"subscription":"sub_dues1"`, `"subscription":""`, 1))
+		if _, handled, _ := mapEvent(ev); handled {
+			t.Error("handled")
+		}
+	})
+
+	t.Run("an unknown status or a bad id keeps the event but not the invoice", func(t *testing.T) {
+		if p, handled, _ := mapEvent(invoiceEvent("invoice.finalized", "weird", "")); !handled || p.Invoice != nil {
+			t.Errorf("status: handled %v %+v", handled, p.Invoice)
+		}
+		ev := invoiceEvent("invoice.finalized", "open", "")
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), `in_dues1`, `bad id`, 1))
+		if p, handled, _ := mapEvent(ev); !handled || p.Invoice != nil {
+			t.Errorf("id: handled %v %+v", handled, p.Invoice)
+		}
+	})
+
+	t.Run("a card first invoice is not a send_invoice one", func(t *testing.T) {
+		ev := invoiceEvent("invoice.paid", "paid", `,"amount_paid":900`)
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), `send_invoice`, `charge_automatically`, 1))
+		p, _, _ := mapEvent(ev)
+		if p.Invoice == nil || p.Invoice.SendInvoice || p.Invoice.Amount != 900 {
+			t.Errorf("invoice %+v", p.Invoice)
+		}
+	})
+
+	t.Run("the collection method of a subscription", func(t *testing.T) {
+		for method, want := range map[string]string{"send_invoice": "invoice", "charge_automatically": "card", "": ""} {
+			ev := fixtureEvent(t, "subscription_created")
+			ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), `"metadata"`, `"collection_method":"`+method+`","metadata"`, 1))
+			p, handled, err := mapEvent(ev)
+			if err != nil || !handled || p.Collection != want {
+				t.Errorf("%q: handled %v err %v collection %q", method, handled, err, p.Collection)
+			}
+		}
+	})
+}

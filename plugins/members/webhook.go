@@ -25,6 +25,10 @@ var hookTypes = map[string]bool{
 	"customer.subscription.deleted": true,
 	"invoice.paid":                  true,
 	"invoice.payment_failed":        true,
+	"invoice.finalized":             true,
+	"invoice.overdue":               true,
+	"invoice.marked_uncollectible":  true,
+	"invoice.voided":                true,
 }
 
 // webhookReply is the answer of the webhook route: a status word only, never a
