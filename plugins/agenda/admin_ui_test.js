@@ -76,6 +76,7 @@ function check(ok, msg) {
   const score = calls.find((c) => c.p === '/admin/score');
   check(score && score.method === 'POST', 'Save and next did not POST /admin/score');
   check(score && JSON.stringify(score.body.scores) === JSON.stringify({ Relevance: 4, Clarity: 4 }), 'scores body');
+  check(els['#r-save'].disabled === false, 'Save and next stays disabled after saving');
   check(!Object.values(els).some((e) => e.listeners.submit), 'a submit listener is registered');
 
   // A decision mails the speaker only on the second press.

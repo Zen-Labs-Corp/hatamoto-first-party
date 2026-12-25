@@ -413,18 +413,21 @@ async function saveReview() {
     return;
   }
   const body = $("#r-comment").value.trim();
+  const save = $("#r-save");
+  save.disabled = true;
   try {
     await api("POST", "/admin/score", null, { proposal_id: cur.id, scores });
     if (body) await api("POST", "/admin/comment", null, { proposal_id: cur.id, body });
+    const order = (plist.proposals || []).map((p) => p.id);
+    const next = order[order.indexOf(cur.id) + 1];
+    await loadProposals();
+    if (next) await openProposal(next);
+    else reviewState("Saved. That was the last proposal in this list.", true);
   } catch (err) {
     reviewState(err.message);
-    return;
+  } finally {
+    save.disabled = false;
   }
-  const order = (plist.proposals || []).map((p) => p.id);
-  const next = order[order.indexOf(cur.id) + 1];
-  await loadProposals();
-  if (next) await openProposal(next);
-  else reviewState("Saved. That was the last proposal in this list.", true);
 }
 
 async function reveal() {
