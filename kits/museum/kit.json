@@ -1064,7 +1064,7 @@
           "type": "card_grid",
           "props": {
             "heading": "Exhibitions",
-            "intro": "What is on and what is coming soon.",
+            "intro": "Our latest exhibitions.",
             "schema": "exhibition",
             "limit": 3,
             "link_label": "All exhibitions",

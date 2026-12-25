@@ -57,6 +57,8 @@ settings.
 The Tickets page is the single entry of the Admission type, at `/tickets`. A page of your own with
 the slug `tickets` would be hidden by that entry, so keep the slug for the entry.
 
+No `/collections` or `/enrol` page is created: add one if you use cart collections or member courses.
+
 The kit accepts `members` 0.1.13 or a later 0.1 release: the first with yearly-only tiers and the
 free sign-up switch. Only one plugin per site decides who reads members-only posts. Here it is
 Members.
@@ -71,17 +73,22 @@ Members.
 - `event-tickets` declares `builder.island` (the booking widgets) and `client.key` (limits how many
   unpaid bookings one connection can hold; no address is stored). Both are your own ticks. Without
   them the plugin still works, with plain forms and a coarser cap.
+- `event-tickets` also declares `ui.allow:camera`, a separate tick. It lets the plugin's admin page
+  use the camera to scan ticket QR codes at the desk. Without it, staff type the ticket code in.
 - `cart` declares `access.identity`, a warning permission and a separate tick. It reads a
   signed-in member's id and verified email to list their orders and keep one Stripe customer per
-  member. Without it the account page cannot list orders.
+  member. The `members` plugin does not share identity yet, so until it does the tick has no effect
+  and the account page shows the member's plan only. Leave the cart's `stripe_customer` setting off.
+- `cart` declares `media.private`, a warning permission and a separate tick. It lets the shop send
+  expiring download links to files in private folders after payment.
 - Nothing in the kit grants any of these. Comments stay off: the kit does not use them.
 
 With the CLI, grant them with `--grant` on the apply (fresh or existing site). See Apply below.
 
 ## Permissions
 
-`grant: "all"` covers all seven plugins. Every permission the review screen marks "Handle with
-care" stays a separate tick (above).
+`grant: "all"` covers all seven plugins, except what the review screen marks "Handle with care" and
+the `ui.allow` permissions. Those stay a separate tick (above).
 
 - `event-tickets`: `settings`, `db`, `entities.read`, `mail.send`, `http.fetch`, `builder.data`,
   and the web addresses `api.stripe.com`, `api-m.paypal.com` and `api-m.sandbox.paypal.com`.
@@ -93,8 +100,9 @@ care" stays a separate tick (above).
 - `donations`: `settings`, `http.fetch`, `db`, `kv`, `mail.send`, `entities.read` and `log`. It
   sends visitors to checkout.stripe.com and billing.stripe.com.
 - `cart`: `entities.read`, `terms.read`, `db`, `settings`, `log`, `http.fetch`, `mail.send`,
-  `builder.data`, `media.read`, `media.private` and `access.read`, and the web addresses
-  `api.stripe.com` and `checkout.stripe.com`.
+  `builder.data`, `media.read` and `access.read`, and the web addresses
+  `api.stripe.com` and `checkout.stripe.com`. `access.identity` and `media.private` are your own
+  ticks.
 - `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses of
   the chat services you may choose.
 - `share-buttons`: `settings`.
@@ -206,10 +214,10 @@ has. A second apply prints `already applied: nothing to change`.
 ## Apply
 
 ```
-hatamoto kit apply museum --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,cart:access.identity
+hatamoto kit apply museum --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,event-tickets:ui.allow:camera,cart:access.identity,cart:media.private
                                                             # fresh site
 hatamoto kit apply museum --activate-theme --homepage \
-  --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,cart:access.identity
+  --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,event-tickets:ui.allow:camera,cart:access.identity,cart:media.private
                                                             # existing site
 ```
 
