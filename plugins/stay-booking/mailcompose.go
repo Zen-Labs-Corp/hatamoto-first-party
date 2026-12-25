@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"html/template"
 	"net/url"
 	"strings"
@@ -105,18 +106,19 @@ func isConfirmed(status string) bool {
 // before the booking is confirmed, nor for one already mailed.
 func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (mailDoc, bool) {
 	code := b.Code
+	fact := lazyFact(b.RoomTypeID)
 	switch kind {
 	case mailConfirm:
 		if !isConfirmed(b.Status) || b.MailedAt != "" {
 			return mailDoc{}, false
 		}
-		return withEmailText(kind, confirmDoc(b, s), b, ""), true
+		return withEmailText(kind, confirmDoc(b, s, fact()), b, "", fact), true
 	case mailCheckinInvite:
-		doc, ok := checkinInviteDoc(b, s)
+		doc, ok := checkinInviteDoc(b, s, fact())
 		if !ok {
 			return mailDoc{}, false
 		}
-		return withEmailText(kind, doc, b, ""), true
+		return withEmailText(kind, doc, b, "", fact), true
 	case mailCancel:
 		if b.Status != "cancelled" {
 			return mailDoc{}, false
@@ -130,7 +132,7 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 			Rows:  stayRows(b),
 			After: []string{"We hope to welcome you another time."},
 			Foot:  hotelFoot(s)}
-		return withEmailText(kind, doc, b, refund), true
+		return withEmailText(kind, doc, b, refund, fact), true
 	case mailLateRefund:
 		if b.GuestEmail == "" {
 			return mailDoc{}, false
@@ -225,23 +227,45 @@ func hotelFoot(s flowSettings) []string {
 	return foot
 }
 
+// lazyFact is factFor, looked up on first use only: one lookup per mail.
+func lazyFact(roomTypeID string) func() roomFact {
+	var f roomFact
+	var done bool
+	return func() roomFact {
+		if !done {
+			f, done = factFor(roomTypeID), true
+		}
+		return f
+	}
+}
+
 // confirmDoc is the booking confirmation: the stay, the price lines, what was
-// paid and what is left, the times, the links and the hotel contact.
-func confirmDoc(b *bookingView, s flowSettings) mailDoc {
+// paid and what is left, the times, the links and the hotel contact. A whole
+// home says "on arrival", names its own check-in times and shows its
+// registration number; f is the zero fact when the entry is unknown.
+func confirmDoc(b *bookingView, s flowSettings, f roomFact) mailDoc {
+	at := nounsOf(f.Kind).AtPlace
 	rows := stayRows(b)
-	for _, l := range breakdownLines(b, nounsOf(kindRoom).AtPlace) {
+	if f.home() && f.Registration != "" {
+		rows = append(rows, [2]string{"Registration no.", f.Registration})
+	}
+	for _, l := range breakdownLines(b, at) {
 		rows = append(rows, [2]string{l["label"], l["amount"]})
 	}
 	rows = append(rows, [2]string{"Total", formatMoney(b.TotalCents, b.Currency)})
 	if b.PaidCents > 0 {
 		rows = append(rows, [2]string{"Paid", formatMoney(b.PaidCents, b.Currency)})
 		if b.BalanceCents > 0 {
-			rows = append(rows, [2]string{"To pay at the hotel", formatMoney(b.BalanceCents, b.Currency)})
+			rows = append(rows, [2]string{"To pay " + at, formatMoney(b.BalanceCents, b.Currency)})
 		}
 	} else {
-		rows = append(rows, [2]string{"To pay at the hotel", formatMoney(b.BalanceCents, b.Currency)})
+		rows = append(rows, [2]string{"To pay " + at, formatMoney(b.BalanceCents, b.Currency)})
 	}
-	rows = append(rows, [2]string{"Check-in", "from " + s.Base.CheckinFrom}, [2]string{"Check-out", "by " + s.Base.CheckoutBy})
+	in, out := s.Base.CheckinFrom, s.Base.CheckoutBy
+	if f.home() {
+		in, out = cmp.Or(f.CheckInFrom, in), cmp.Or(f.CheckOutBy, out)
+	}
+	rows = append(rows, [2]string{"Check-in", "from " + in}, [2]string{"Check-out", "by " + out})
 	after := []string{"We will email you a link for online check-in before you arrive."}
 	if b.CancelDeadline != "" {
 		after = append(after, "Free cancellation until "+shortDate(b.CancelDeadline)+".")

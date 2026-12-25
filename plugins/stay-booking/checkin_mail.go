@@ -35,7 +35,7 @@ SELECT COALESCE(jsonb_agg(ref_id), '[]'::jsonb) FROM q`, &queued, today, until, 
 // checkinInviteDoc is the pre-arrival email: the greeting, the stay and the
 // link. It carries no guest field and no registration data. A booking that is
 // no longer confirmed, or a link that cannot be made, sends nothing.
-func checkinInviteDoc(b *bookingView, s flowSettings) (mailDoc, bool) {
+func checkinInviteDoc(b *bookingView, s flowSettings, f roomFact) (mailDoc, bool) {
 	if b.Status != "confirmed" {
 		return mailDoc{}, false
 	}
@@ -56,10 +56,12 @@ func checkinInviteDoc(b *bookingView, s flowSettings) (mailDoc, bool) {
 		hello += " " + first
 	}
 	rows := [][2]string{{"Booking", b.Code}}
-	if facts, err := roomFacts([]string{b.RoomTypeID}); err == nil {
-		if f, ok := facts[b.RoomTypeID]; ok {
-			rows = append(rows, [2]string{"Room", plainText(f.Name, false)})
+	if f.ID != "" {
+		label := "Room"
+		if f.home() {
+			label = "Home"
 		}
+		rows = append(rows, [2]string{label, plainText(f.Name, false)})
 	}
 	rows = append(rows, [2]string{"Dates", dateRange(b.CheckIn, b.CheckOut)})
 	return mailDoc{Subject: subject,
