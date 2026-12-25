@@ -361,18 +361,28 @@ function renderDecision(d) {
   show("#dec-msg", "");
 }
 
+const LABELS = { accepted: "Accept", waitlisted: "Waitlist", declined: "Decline" };
+
 async function decide(outcome) {
   if (!cur) return;
+  if (decisionArmed !== outcome) {
+    decisionArmed = outcome;
+    const sent = cur.decision && cur.decision.mail_sent;
+    show("#dec-msg", sent
+      ? `The speaker already has a mail. Press ${LABELS[outcome]} again to send the new decision.`
+      : `This mails the speaker. Press ${LABELS[outcome]} again to send it.`);
+    return;
+  }
   let r;
   try {
-    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: decisionArmed === outcome });
+    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: true });
   } catch (err) {
+    decisionArmed = "";
     show("#dec-msg", err.message);
     return;
   }
   if (r.needs_confirm) {
-    decisionArmed = outcome;
-    show("#dec-msg", "The speaker already has a mail. Press again to send the new decision.");
+    show("#dec-msg", "Something changed. Press again to send the decision.");
     return;
   }
   decisionArmed = "";
