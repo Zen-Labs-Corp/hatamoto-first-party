@@ -52,7 +52,11 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	switch p.Path {
 	case pathSignin:
-		out = placeBlock(p, signinType, signinContent(p.Query, sess, p.Cookies[sentCookie]))
+		c := signinContent(p.Query, sess, p.Cookies[sentCookie])
+		if s, err := loadSettings(); err == nil && !s.freeSignup() {
+			delete(c, "join") // free sign-up is off: the plain sign-in form
+		}
+		out = placeBlock(p, signinType, c)
 	case pathWelcome:
 		s, err := loadSettings()
 		if err != nil {

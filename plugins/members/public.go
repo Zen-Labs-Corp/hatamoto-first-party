@@ -185,6 +185,13 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	join := form.Get("join") == "1"
 	from := pathOrEmpty(form.Get("from"))
+	email, ok := normEmail(form.Get("email"))
+	st, err := loadSettings()
+	if err != nil {
+		logWarn("signin: settings " + hostCode(err))
+	}
+	// With free sign-up off a join request only signs a known member in.
+	join = join && err == nil && st.freeSignup()
 	done := sentPath
 	if join {
 		done = sentJoinPath
@@ -192,16 +199,13 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if from != "" {
 		done += "&from=" + url.QueryEscape(from)
 	}
-	email, ok := normEmail(form.Get("email"))
 	if !ok {
 		return sentAnswer(done, "", false)
 	}
 	if !rateAllow(email) {
 		return sentAnswer(done, email, false)
 	}
-	st, err := loadSettings()
 	if err != nil {
-		logWarn("signin: settings " + hostCode(err))
 		return sentAnswer(done, email, false)
 	}
 	if join {
