@@ -1,0 +1,162 @@
+// Runs the call-for-proposals draft code of assets/plugin.js against a minimal
+// DOM stub. No dependencies:
+//   node cfp_test.js
+// Lives outside assets/ because everything under assets/ is served publicly.
+'use strict';
+var assert = require('assert');
+var path = require('path');
+
+var p = require(path.join(__dirname, 'assets', 'plugin.js'));
+var failures = 0;
+
+function test(name, fn) {
+  try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + ': ' + e.message); }
+}
+
+// field is a form control stub.
+function field(name, type, value, attrs) {
+  return { name: name, type: type, value: value, attrs: attrs || {}, focused: false,
+    focus: function () { this.focused = true; } };
+}
+
+// form is a form stub with the controls p.cfpDraft reads and writes.
+function form(action, fields) {
+  var listeners = {};
+  return {
+    action: action, elements: fields, listeners: listeners,
+    getAttribute: function (k) { return k === 'action' ? action : null; },
+    addEventListener: function (n, f) { (listeners[n] = listeners[n] || []).push(f); },
+    submit: function () { (listeners.submit || []).forEach(function (f) { f({}); }); },
+    querySelector: function (sel) {
+      if (sel !== '[aria-invalid="true"]') throw new Error('unexpected selector ' + sel);
+      for (var i = 0; i < fields.length; i++) if (fields[i].attrs['aria-invalid'] === 'true') return fields[i];
+      return null;
+    }
+  };
+}
+
+function newFields() {
+  return [
+    field('ft', 'hidden', 'signed-token'), field('website', 'text', ''), field('token', 'hidden', 'edit-token'),
+    field('title', 'text', ''), field('abstract', 'text', ''), field('format', 'select-one', 'Talk'),
+    field('email', 'email', ''), field('consent', 'checkbox', '1')
+  ];
+}
+
+function byName(fields, name) { return fields.filter(function (f) { return f.name === name; })[0]; }
+
+// page is a document stub holding the forms and an optional alert.
+function page(forms, alert) {
+  return {
+    querySelectorAll: function (sel) { if (sel !== 'form.cfp-form') throw new Error('unexpected selector ' + sel); return forms; },
+    getElementById: function (id) { return id === 'cfp-alert' ? alert || null : null; }
+  };
+}
+
+function storage() {
+  var data = {};
+  return { data: data, getItem: function (k) { return k in data ? data[k] : null; },
+    setItem: function (k, v) { data[k] = String(v); }, removeItem: function (k) { delete data[k]; } };
+}
+
+function win(st, search) { return { sessionStorage: st, location: { search: search || '' } }; }
+
+var DRAFT = 'hm-agenda:cfp-draft';
+
+function typeAndSubmit(st, fields) {
+  byName(fields, 'title').value = 'My talk';
+  byName(fields, 'abstract').value = 'About it';
+  byName(fields, 'email').value = 'ada@example.org';
+  byName(fields, 'website').value = 'bot';
+  var f = form('/p/agenda/cfp', fields);
+  p.cfpDraft(win(st), page([f]));
+  f.submit();
+}
+
+test('submit keeps the typed values and nothing secret', function () {
+  var st = storage();
+  typeAndSubmit(st, newFields());
+  var saved = JSON.parse(st.data[DRAFT]);
+  assert.deepStrictEqual(saved.values, { title: 'My talk', abstract: 'About it', format: 'Talk', email: 'ada@example.org' });
+  ['ft', 'website', 'token', 'consent'].forEach(function (k) { assert.ok(!(k in saved.values), k + ' was kept'); });
+});
+
+test('after an error the values come back and the first invalid field has focus', function () {
+  var st = storage();
+  typeAndSubmit(st, newFields());
+  var fields = newFields();
+  byName(fields, 'email').attrs['aria-invalid'] = 'true';
+  var alert = { focus: function () { this.focused = true; } };
+  p.cfpDraft(win(st, '?cfp=invalid&f=email'), page([form('/p/agenda/cfp', fields)], alert));
+  assert.strictEqual(byName(fields, 'title').value, 'My talk');
+  assert.strictEqual(byName(fields, 'email').value, 'ada@example.org');
+  assert.strictEqual(byName(fields, 'website').value, '', 'honeypot restored');
+  assert.strictEqual(byName(fields, 'consent').value, '1');
+  assert.strictEqual(byName(fields, 'ft').value, 'signed-token');
+  assert.strictEqual(byName(fields, 'email').focused, true);
+  assert.ok(!alert.focused);
+});
+
+test('an error without an invalid field restores the values and focuses the alert', function () {
+  var st = storage();
+  typeAndSubmit(st, newFields());
+  var fields = newFields();
+  var alert = { focus: function () { this.focused = true; } };
+  p.cfpDraft(win(st, '?cfp=early'), page([form('/p/agenda/cfp', fields)], alert));
+  assert.strictEqual(byName(fields, 'abstract').value, 'About it');
+  assert.strictEqual(alert.focused, true);
+  fields.forEach(function (f) { assert.ok(!f.focused); });
+});
+
+test('without an alert nothing is restored or focused', function () {
+  var st = storage();
+  typeAndSubmit(st, newFields());
+  var fields = newFields();
+  p.cfpDraft(win(st), page([form('/p/agenda/cfp', fields)], null));
+  assert.strictEqual(byName(fields, 'title').value, '');
+});
+
+test('a draft of another form is not restored', function () {
+  var st = storage();
+  typeAndSubmit(st, newFields());
+  var fields = newFields();
+  var alert = { focus: function () {} };
+  p.cfpDraft(win(st, '?cfp=invalid'), page([form('/p/agenda/cfp/edit', fields)], alert));
+  assert.strictEqual(byName(fields, 'title').value, '');
+});
+
+test('sent and saved clear the draft', function () {
+  ['?cfp=sent', '?cfp=saved&token=x', '?x=1&cfp=sent'].forEach(function (search) {
+    var st = storage();
+    st.data[DRAFT] = '{"action":"/p/agenda/cfp","values":{"title":"x"}}';
+    p.cfpDraft(win(st, search), page([form('/p/agenda/cfp', newFields())], null));
+    assert.ok(!(DRAFT in st.data), search);
+  });
+});
+
+test('the withdraw form is not the proposal form', function () {
+  var st = storage();
+  var withdraw = form('/p/agenda/cfp/withdraw', [field('ft', 'hidden', 'x')]);
+  var edit = form('/p/agenda/cfp/edit', newFields());
+  p.cfpDraft(win(st), page([withdraw, edit]));
+  assert.strictEqual(withdraw.listeners.submit, undefined);
+  assert.strictEqual(edit.listeners.submit.length, 1);
+});
+
+test('blocked storage does nothing and throws nothing', function () {
+  var blocked = { sessionStorage: { setItem: function () { throw new Error('blocked'); }, removeItem: function () {} }, location: { search: '?cfp=invalid' } };
+  var f = form('/p/agenda/cfp', newFields());
+  p.cfpDraft(blocked, page([f], { focus: function () { throw new Error('focused'); } }));
+  assert.strictEqual(f.listeners.submit, undefined);
+  p.cfpDraft({ get sessionStorage() { throw new Error('denied'); } }, page([f]));
+});
+
+test('a page without the proposal form gets no listeners', function () {
+  var st = storage();
+  var d = page([]);
+  p.cfpDraft(win(st), d);
+  p.cfpDraft(win(st, '?cfp=invalid'), d);
+  assert.deepStrictEqual(st.data, {});
+});
+
+if (failures) { console.log(failures + ' failed'); process.exitCode = 1; } else console.log('all ok');

@@ -1,6 +1,8 @@
 // Stars for the agenda. Keeps the starred session ids in this browser only
-// (localStorage), fills the star count and the personal agenda page. Nothing
-// is sent anywhere and no cookie is set. Text is set with textContent and
+// (localStorage), fills the star count and the personal agenda page. On the
+// call for proposals it also keeps what was typed for one tab (sessionStorage)
+// while a post that came back with an error is corrected. Nothing is sent
+// anywhere and no cookie is set. Text is set with textContent and
 // listeners with addEventListener only; nothing in here can throw out of the
 // script, and a page without any of the markers is left alone.
 (function () {
@@ -219,13 +221,83 @@
     if (el) el.hidden = hidden;
   }
 
+  var DRAFT = 'hm-agenda:cfp-draft';
+  // SKIP are the fields a draft never keeps: the form token, the honeypot, the
+  // edit token and the consent, which stays an active choice of the visitor.
+  var SKIP = { ft: 1, website: 1, token: 1, consent: 1 };
+  var KEEPLESS = { hidden: 1, checkbox: 1, radio: 1, submit: 1, button: 1, file: 1, password: 1 };
+
+  // session answers the usable sessionStorage, or null when it is missing or blocked.
+  function session(win) {
+    try {
+      var s = win.sessionStorage;
+      s.setItem(DRAFT + ':test', '1');
+      s.removeItem(DRAFT + ':test');
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // draftFields lists the form fields a draft keeps.
+  function draftFields(form) {
+    var out = [];
+    var els = form.elements || [];
+    for (var i = 0; i < els.length; i++) {
+      var f = els[i];
+      if (f && f.name && !SKIP[f.name] && !KEEPLESS[String(f.type || '').toLowerCase()]) out.push(f);
+    }
+    return out;
+  }
+
+  // proposalForm is the first call-for-proposals form that is not the withdraw form.
+  function proposalForm(doc) {
+    var forms = doc.querySelectorAll('form.cfp-form');
+    for (var i = 0; i < forms.length; i++) {
+      if (!/\/cfp\/withdraw$/.test(String(forms[i].action || forms[i].getAttribute('action') || ''))) return forms[i];
+    }
+    return null;
+  }
+
+  // cfpDraft keeps what the visitor typed in this tab when a proposal post
+  // comes back with an error, puts it back and moves focus to the first field
+  // to fix (else to the alert). Consent is never restored. A sent or saved
+  // proposal clears the draft. Nothing leaves the browser.
+  function cfpDraft(win, doc) {
+    try {
+      var st = session(win);
+      if (!st) return;
+      if (/[?&]cfp=(sent|saved)(&|$)/.test(String((win.location && win.location.search) || ''))) st.removeItem(DRAFT);
+      var form = proposalForm(doc);
+      if (!form) return;
+      var action = String(form.action || form.getAttribute('action') || '');
+      form.addEventListener('submit', function () {
+        try {
+          var values = {};
+          draftFields(form).forEach(function (f) { values[f.name] = String(f.value); });
+          st.setItem(DRAFT, JSON.stringify({ action: action, values: values }));
+        } catch (e) { /* the post goes on without a draft */ }
+      });
+      var alert = doc.getElementById('cfp-alert');
+      if (!alert) return;
+      var saved = JSON.parse(st.getItem(DRAFT) || 'null');
+      if (saved && saved.action === action && saved.values) {
+        draftFields(form).forEach(function (f) {
+          if (typeof saved.values[f.name] === 'string') f.value = saved.values[f.name];
+        });
+      }
+      (form.querySelector('[aria-invalid="true"]') || alert).focus();
+    } catch (e) { /* never break the page */ }
+  }
+
   var api = {
     normId: normId, basePath: basePath, readStars: readStars, writeStars: writeStars,
-    overlaps: overlaps, clashes: clashes, hhmm: hhmm, icsHref: icsHref, run: run
+    overlaps: overlaps, clashes: clashes, hhmm: hhmm, icsHref: icsHref, run: run, cfpDraft: cfpDraft
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     // currentScript is only set while the script first runs: read it here.
     run(window, document, (document.currentScript && document.currentScript.src) || '');
+    cfpDraft(window, document);
   }
 })();
