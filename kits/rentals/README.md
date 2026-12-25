@@ -112,14 +112,20 @@ differs from the stay-booking README, the plugin README wins.
 
 ## Updating an existing site
 
-Update `stay-booking` to 0.3 first. With 0.2.x installed, Hatamoto refuses the whole kit and says
-"update stay-booking first". The 0.3.0 update asks for your confirmation and clears the plugin's
-permissions, because it adds two calendar hosts (`outlook.office365.com` and `*.icloud.com`): grant
-them again on the plugin's Permissions tab. Then apply the kit.
+The kit is meant for a new site, or a site that has no `room` content type with the Homes fields.
+Hatamoto refuses a kit when an installed plugin or theme is outside the kit's version range, so on
+an existing site update these first:
 
-Pages and menus that already exist are kept as they are. A `room` content type that already exists
-(for example from the hotel kit) is kept as it is too: it does not get the Homes fields, and each
-entry that is a whole home needs `stay_kind` set to `entire_place`.
+1. `stay-booking` to 0.3. The update asks for your confirmation and clears the plugin's
+   permissions, because it adds two calendar hosts (`outlook.office365.com` and `*.icloud.com`):
+   grant them again on the plugin's Permissions tab.
+2. The `yuugen` theme to 0.4 or newer.
+3. `subscriber-sync` to 0.2 or newer, if it is installed.
+
+Then apply the kit. Pages and menus that already exist are kept as they are. A `room` content type
+that already exists (for example from the hotel kit) is kept as it is too: it does not get the
+Homes fields and has no `stay_kind`, so its entries stay rooms. To sell whole homes, use a new
+site.
 
 ## Apply
 
