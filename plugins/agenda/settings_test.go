@@ -198,3 +198,46 @@ func TestSettingsCFPCaps(t *testing.T) {
 		t.Errorf("caps: %d %d %d", len(s.Consent), len(s.SenderName), len(s.Criteria[0]))
 	}
 }
+
+func TestSettingsDecisionDefaults(t *testing.T) {
+	fakeSettings(t, `{}`)
+	s := loadSettings()
+	if s.AnswerDays != 14 || s.MailAccepted != "" || s.MailWaitlisted != "" || s.MailDeclined != "" ||
+		s.MailReminder != "" || s.NotifyEmail != "" {
+		t.Errorf("defaults = %+v", s)
+	}
+}
+
+func TestSettingsAnswerDaysClamped(t *testing.T) {
+	for doc, want := range map[string]int{`{"answer_days":0}`: 14, `{"answer_days":91}`: 14, `{"answer_days":1}`: 1, `{"answer_days":90}`: 90} {
+		fakeSettings(t, doc)
+		if got := loadSettings().AnswerDays; got != want {
+			t.Errorf("%s: AnswerDays = %d, want %d", doc, got, want)
+		}
+	}
+}
+
+func TestSettingsMailTextCapped(t *testing.T) {
+	long := strings.Repeat("é", maxMailText+10)
+	fakeSettings(t, `{"mail_accepted":" `+long+` ","mail_reminder":"  hi {name} "}`)
+	s := loadSettings()
+	if n := len([]rune(s.MailAccepted)); n != maxMailText {
+		t.Errorf("mail_accepted runes = %d, want %d", n, maxMailText)
+	}
+	if s.MailReminder != "hi {name}" {
+		t.Errorf("mail_reminder = %q", s.MailReminder)
+	}
+}
+
+func TestSettingsNotifyEmailInvalidDropped(t *testing.T) {
+	fakeSettings(t, `{"notify_email":" Owner@Example.org "}`)
+	if got := loadSettings().NotifyEmail; got != "owner@example.org" {
+		t.Errorf("NotifyEmail = %q", got)
+	}
+	for _, bad := range []string{`Owner <o@example.org>`, `not an address`, ``, strings.Repeat("a", 250) + `@example.org`} {
+		fakeSettings(t, `{"notify_email":"`+bad+`"}`)
+		if got := loadSettings().NotifyEmail; got != "" {
+			t.Errorf("%q kept as %q", bad, got)
+		}
+	}
+}

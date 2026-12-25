@@ -23,6 +23,7 @@ const (
 	maxCriterionBytes  = 60
 	maxConsentBytes    = 500
 	maxSenderBytes     = 80
+	maxMailText        = 4000 // runes of a mail_* setting
 	defaultConsent     = "If accepted, my name, photo, bio and talk are published, and the talk is recorded."
 	dateTimeLayout     = "2006-01-02T15:04"
 )
@@ -60,13 +61,19 @@ type settings struct {
 	RetentionMonths          int       // 1..120
 	SenderName               string    // from name of mails, or ""
 	SiteURL                  string    // origin fallback for mail links, or ""
+	MailAccepted             string    // plain text of the acceptance mail, "" = built-in text
+	MailWaitlisted           string    // same for the waitlist mail
+	MailDeclined             string    // same for the decline mail
+	MailReminder             string    // same for the answer reminder
+	AnswerDays               int       // days to answer an acceptance, 1..90
+	NotifyEmail              string    // address of the owner notice, or ""
 	unread                   bool      // the settings could not be read: the values are defaults
 }
 
 func defaultSettings() settings {
 	return settings{
 		SessionType: defaultSessionType, SpeakerType: defaultSpeakerType, TimeZone: "UTC",
-		PerEmail: 3, Consent: defaultConsent, Criteria: defaultCriteria(), Anonymous: true, RetentionMonths: 6,
+		PerEmail: 3, Consent: defaultConsent, Criteria: defaultCriteria(), Anonymous: true, RetentionMonths: 6, AnswerDays: 14,
 	}
 }
 
@@ -117,6 +124,12 @@ func loadSettings() settings {
 		RetentionMonths int      `json:"retention_months"`
 		SenderName      string   `json:"sender_name"`
 		SiteURL         string   `json:"site_url"`
+		MailAccepted    string   `json:"mail_accepted"`
+		MailWaitlisted  string   `json:"mail_waitlisted"`
+		MailDeclined    string   `json:"mail_declined"`
+		MailReminder    string   `json:"mail_reminder"`
+		AnswerDays      int      `json:"answer_days"`
+		NotifyEmail     string   `json:"notify_email"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		s.unread = true
@@ -190,6 +203,16 @@ func loadSettings() settings {
 	s.SenderName = capBytes(strings.TrimSpace(raw.SenderName), maxSenderBytes)
 	if v := strings.TrimSpace(raw.SiteURL); siteURLRe.MatchString(v) {
 		s.SiteURL = v
+	}
+	s.MailAccepted = capRunes(strings.TrimSpace(raw.MailAccepted), maxMailText)
+	s.MailWaitlisted = capRunes(strings.TrimSpace(raw.MailWaitlisted), maxMailText)
+	s.MailDeclined = capRunes(strings.TrimSpace(raw.MailDeclined), maxMailText)
+	s.MailReminder = capRunes(strings.TrimSpace(raw.MailReminder), maxMailText)
+	if raw.AnswerDays >= 1 && raw.AnswerDays <= 90 {
+		s.AnswerDays = raw.AnswerDays
+	}
+	if v := strings.ToLower(strings.TrimSpace(raw.NotifyEmail)); len(v) <= maxEmail && plainEmail(v) {
+		s.NotifyEmail = v
 	}
 	return s
 }
