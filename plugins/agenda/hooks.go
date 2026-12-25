@@ -17,10 +17,22 @@ func init() {
 	guest.OnAction(sdk.EntityUpdated, onEntity)
 	guest.OnAction(sdk.EntityPublished, onEntity)
 	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
+	guest.OnAction(sdk.ImportCompleted, onImport)
 	guest.OnCron("index", func(sdk.CronEvent) error {
 		_ = reconcileOnce(loadSettings(), clock().Add(reconcileBudget))
 		return nil
 	})
+}
+
+// onImport reindexes after an import or a published changeset: neither fires
+// entity.published per entry and the event carries no ids, so it runs the
+// bounded reconcile of the hourly job. It never returns an error.
+func onImport(ev sdk.ImportEvent) error {
+	if ev.Created+ev.Updated == 0 {
+		return nil
+	}
+	_ = reconcileOnce(loadSettings(), clock().Add(reconcileBudget))
+	return nil
 }
 
 func tableOf(kind string) string {

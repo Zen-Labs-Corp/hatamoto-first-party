@@ -164,6 +164,7 @@ func TestHooksSurviveHostFailure(t *testing.T) {
 	fire(t, sdk.EntityPublished.Export(), entityEv("s1", "session"))
 	fire(t, sdk.EntityDeleted.Export(), entityEv("s1", "session"))
 	fire(t, guest.CronExport("index"), sdk.CronEvent{})
+	fire(t, sdk.ImportCompleted.Export(), sdk.ImportEvent{Source: "changeset", Created: 1})
 
 	h = &hookHost{settings: `{}`, docs: map[string]string{"s1": doc("s1", "session", "published", `{}`)}}
 	h.install(t)
@@ -176,6 +177,24 @@ func TestHooksSurviveHostFailure(t *testing.T) {
 	}
 	fire(t, sdk.EntityPublished.Export(), entityEv("s1", "session"))
 	fire(t, guest.CronExport("index"), sdk.CronEvent{})
+}
+
+// A published changeset fires import.completed, not entity.published: the
+// speakers and sessions it made reach the index at once.
+func TestImportCompletedIndexes(t *testing.T) {
+	h := &hookHost{settings: `{}`, listing: map[string][]string{"session": sessionDocs("s1"), "speaker": {doc("p1", "speaker", "published", `{"source_uid":"speaker-7"}`)}}}
+	h.install(t)
+	fire(t, sdk.ImportCompleted.Export(), sdk.ImportEvent{Source: "changeset", Created: 2})
+	if len(h.with("INSERT INTO idx_speakers")) != 1 || len(h.with("INSERT INTO idx_sessions")) != 1 {
+		t.Errorf("execs = %+v", h.execs)
+	}
+	h.reset()
+	fire(t, sdk.ImportCompleted.Export(), sdk.ImportEvent{Source: "changeset"})
+	for _, c := range h.calls {
+		if c == "entities.list" {
+			t.Fatal("listed for an empty import")
+		}
+	}
 }
 
 func sessionDocs(ids ...string) []string {
