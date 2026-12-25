@@ -785,5 +785,295 @@
       ]
     }
   ],
-  "pages": []
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "date_check_bar",
+          "props": {
+            "heading": "Check a date",
+            "unitsLabel": "Guests",
+            "buttonLabel": "Check a date",
+            "note": "See which spaces are free on your date and the hire that day."
+          }
+        },
+        {
+          "type": "space_grid",
+          "props": {
+            "eyebrow": "Spaces",
+            "heading": "Our spaces",
+            "limit": 3,
+            "linkLabel": "All spaces",
+            "linkUrl": "/spaces"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "eyebrow": "Packages",
+            "heading": "Packages",
+            "limit": 3,
+            "unitLabel": "guest",
+            "linkLabel": "All packages",
+            "linkUrl": "/packages"
+          }
+        },
+        {
+          "type": "story_cards",
+          "props": {
+            "eyebrow": "Real weddings",
+            "heading": "Days we have hosted",
+            "limit": 3,
+            "linkLabel": "More real weddings",
+            "linkUrl": "/stories"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Come and see us",
+            "body": "<p>The best way to picture your day is to walk round. <a href=\"/viewings\">Book a viewing</a>, <a href=\"/brochure\">ask for the brochure</a> or <a href=\"/enquire\">send us an enquiry</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "spaces",
+      "name": "Spaces",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Spaces",
+            "body": "<p>Replace this with a short introduction to your spaces and what exclusive use includes.</p>"
+          }
+        },
+        {
+          "type": "capacity_table",
+          "props": {
+            "heading": "Capacity by layout",
+            "seatedLabel": "Dinner",
+            "standingLabel": "Evening"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "All spaces",
+            "schema": "space",
+            "order": "oldest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "Our spaces will be listed here soon."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "weddings",
+      "name": "Weddings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Weddings",
+            "body": "<p>Replace this with a few warm sentences on ceremonies, your licence and how a wedding day runs here.</p>"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "heading": "Wedding packages",
+            "eventType": "Wedding",
+            "unitLabel": "guest",
+            "limit": 6
+          }
+        },
+        {
+          "type": "story_cards",
+          "props": {
+            "heading": "Real weddings",
+            "limit": 3,
+            "linkLabel": "More real weddings",
+            "linkUrl": "/stories"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "meetings-and-events",
+      "name": "Meetings and events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Meetings and events",
+            "body": "<p>Replace this with a short note on meetings, conferences and private events: rooms, equipment, catering and the working day.</p>"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "heading": "Day packages",
+            "eventType": "Meeting or conference",
+            "unitLabel": "delegate",
+            "limit": 6
+          }
+        },
+        {
+          "type": "story_cards",
+          "props": {
+            "heading": "Recent days",
+            "limit": 3
+          }
+        }
+      ]
+    },
+    {
+      "slug": "packages",
+      "name": "Packages",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Packages",
+            "body": "<p>Replace this with what a package includes, how prices per guest work and the minimum numbers. For hire prices by season see <a href=\"/prices\">Prices</a>.</p>"
+          }
+        },
+        {
+          "type": "package_cards",
+          "props": {
+            "limit": 12,
+            "unitLabel": "guest"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "prices",
+      "name": "Prices",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prices",
+            "body": "<p>Hire prices depend on the season and the day of the week. Some dates, such as bank holidays, cost more. When you choose a date we can hold it for you for a few days. The deposit books it. Replace this text with your own terms.</p>"
+          }
+        },
+        {
+          "type": "quotes_price_grid",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "stories",
+      "name": "Real weddings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Real weddings",
+            "body": "<p>These days are shared with the couple's consent. Replace this with a line of your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Real weddings",
+            "schema": "story",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "Real weddings will be shared here soon."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "enquire",
+      "name": "Enquire",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Enquire",
+            "body": "<p>Tell us your date, your numbers and what you have in mind. We reply within two working days.</p><p>[form slug=\"enquiry\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thank-you",
+      "name": "Thank you",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Thank you",
+            "body": "<p>Thank you. We have your enquiry and will reply within two working days. In the meantime you can <a href=\"/viewings\">book a viewing</a> or <a href=\"/brochure\">ask for the brochure</a>.</p>"
+          }
+        },
+        {
+          "type": "video_tour",
+          "props": {
+            "heading": "Take the video tour",
+            "intro": "A short walk round the spaces."
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "viewings",
+      "name": "Viewings",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Viewings",
+            "body": "<p>A viewing takes about an hour. We show you the spaces and talk through your day. Pick a time below.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Open days",
+            "body": "<p>We hold open days through the year, when you can walk round without an appointment. <a href=\"/p/event-calendar/events.ics\">Add our open days to your calendar</a>.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
 }
