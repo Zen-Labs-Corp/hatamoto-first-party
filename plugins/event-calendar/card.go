@@ -63,8 +63,10 @@ func answerEventCard(q sdk.BuilderDataQuery, entityID string) sdk.BuilderDataRes
 	set("status", statusLabel(ev.EventStatus))
 	at := now()
 	avail := effectiveAvailability(ev, at)
-	set("ticket_availability", avail)
-	set("availability_label", availabilityLabel(ev, s, loc, at))
+	if ev.EventStatus != "cancelled" {
+		set("ticket_availability", avail)
+		set("availability_label", availabilityLabel(ev, s, loc, at))
+	}
 	if !ev.OnSaleAt.IsZero() {
 		set("on_sale_at", ev.OnSaleAt.In(loc).Format(time.RFC3339))
 	}
@@ -91,7 +93,8 @@ func answerEventCard(q sdk.BuilderDataQuery, entityID string) sdk.BuilderDataRes
 	} else if zoom != "" && !ev.JoinPublic && attrs["online_note"] == "" {
 		set("online_note", joinNote)
 	}
-	if avail != "sold_out" {
+	cancelled := ev.EventStatus == "cancelled"
+	if avail != "sold_out" && !cancelled {
 		set("ticket_url", ev.TicketURL)
 	}
 
@@ -122,11 +125,13 @@ func answerEventCard(q sdk.BuilderDataQuery, entityID string) sdk.BuilderDataRes
 		item.Category = capString(loadCategoryName(ev.CategoryIDs[0]))
 	}
 
-	links := calendarLinks(ev, loc, where, ev.Description)
-	set("ics_url", links.ICS)
-	set("google_url", links.Google)
-	set("outlook_url", links.Outlook)
-	set("yahoo_url", links.Yahoo)
+	if !cancelled {
+		links := calendarLinks(ev, loc, where, ev.Description)
+		set("ics_url", links.ICS)
+		set("google_url", links.Google)
+		set("outlook_url", links.Outlook)
+		set("yahoo_url", links.Yahoo)
+	}
 
 	if s.ShowMap && inBudget() {
 		set("map_url", mapURL(venue, ev))

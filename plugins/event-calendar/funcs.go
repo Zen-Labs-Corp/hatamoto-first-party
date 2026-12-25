@@ -28,6 +28,9 @@ func addlinkFunc(args []json.RawMessage) (string, error) {
 	if !ok {
 		return "", nil
 	}
+	if e.EventStatus == "cancelled" {
+		return "", nil // a cancelled event offers no calendar link
+	}
 	name, address, city, _ := venueOrText(e)
 	where := joinNonEmpty(name, address, city)
 	links := calendarLinks(e, dateLocation(e, s.location()), where, e.Description)

@@ -1,6 +1,6 @@
 {
   "name": "event-calendar",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "sdk": "^0.28.1",
   "description": "Event calendar for the page builder: calendar views, repeating events, venues, filters, scheduled iCal and Eventbrite imports, submissions and an iCal feed.",
   "permissions": [
@@ -92,6 +92,10 @@
     "ticketlabel",
     "ticketstate",
     "previouswhen"
+  ],
+  "request_headers": [
+    "If-None-Match",
+    "If-Modified-Since"
   ],
   "routes": [
     {

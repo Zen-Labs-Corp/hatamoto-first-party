@@ -178,9 +178,8 @@ func TestEnrichStatusVenueOrganizerOffers(t *testing.T) {
 	if !reflect.DeepEqual(doc["organizer"], wantOrg) {
 		t.Errorf("organizer = %v", doc["organizer"])
 	}
-	wantOffer := map[string]any{"@type": "Offer", "url": "https://example.org/t", "price": "12.5", "priceCurrency": "GBP"}
-	if !reflect.DeepEqual(doc["offers"], wantOffer) {
-		t.Errorf("offers = %v", doc["offers"])
+	if _, ok := doc["offers"]; ok {
+		t.Errorf("a cancelled event keeps its offer: %v", doc["offers"])
 	}
 }
 

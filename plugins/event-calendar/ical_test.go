@@ -58,7 +58,7 @@ func TestWriteCalendarGolden(t *testing.T) {
 		},
 	}
 	want := strings.Join([]string{
-		"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hatamoto//event-calendar 0.9.0//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+		"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hatamoto//event-calendar 0.9.1//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
 		"BEGIN:VEVENT", "UID:3f2a@event-calendar.hatamoto", "DTSTAMP:20261104T091500Z",
 		"DTSTART:20270214T190000Z", "DTEND:20270214T213000Z", "SUMMARY:Winter jazz night",
 		`LOCATION:The Blue Room\, 12 High St`, "URL:https://example.com/events/jazz",
@@ -112,6 +112,17 @@ func TestWriteCalendarStatus(t *testing.T) {
 	}, stamp, time.UTC)
 	if strings.Count(out, "STATUS:CANCELLED\r\n") != 1 || strings.Count(out, "STATUS:TENTATIVE\r\n") != 1 || strings.Count(out, "STATUS:") != 2 {
 		t.Errorf("status lines: %q", out)
+	}
+}
+
+func TestWriteCalendarCancelledHasNoTicketLine(t *testing.T) {
+	start := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	out := writeCalendar([]Event{
+		{ID: "a", Name: "A", Start: start, EventStatus: "cancelled", TicketURL: "https://example.org/t"},
+		{ID: "b", Name: "B", Start: start, TicketURL: "https://example.org/t"},
+	}, start, time.UTC)
+	if strings.Count(out, "Tickets: https://example.org/t") != 1 || !strings.Contains(out, "STATUS:CANCELLED") {
+		t.Errorf("calendar: %q", out)
 	}
 }
 

@@ -382,20 +382,24 @@ func isInvalidArgument(err error) bool {
 	return errors.As(err, &he) && he.Code == sdk.ErrInvalidArgument
 }
 
-// eachEvent pages the published events of every accepted content type and
-// passes each one to visit until it returns true, so a caller that has what it
-// needs reads no further page. At most maxListPages pages are read in all, and
-// none after the first once until (if set) has passed. An error on the very
-// first page is returned; a later failure keeps what was read. An event
-// listed twice is visited once.
-func eachEvent(s settings, until time.Time, visit func(Event) bool) error {
-	seen := map[string]bool{}
+// pagePublished pages the published entities of the given content types (at
+// most maxListPages pages in all, and none after the first once until, if set,
+// has passed) and passes each raw item to visit until it returns true.
+// complete is true only when every type was read to its last page: no error,
+// no page cap, no deadline, no early stop. A not_found type counts as read (it
+// has no items). An error on the very first page is returned; a later failure
+// keeps what was read and moves on to the next type.
+func pagePublished(slugs []string, until time.Time, visit func(entityDTO) bool) (complete bool, err error) {
+	complete = true
 	pages := 0
-	for si, slug := range s.slugs() {
+	for si, slug := range slugs {
 		cursor := ""
-		for pages < maxListPages {
+		for {
+			if pages >= maxListPages {
+				return false, nil
+			}
 			if pages > 0 && !until.IsZero() && !clock().Before(until) {
-				return nil
+				return false, nil
 			}
 			args := map[string]any{
 				"schema_slug": slug,
@@ -413,20 +417,17 @@ func eachEvent(s settings, until time.Time, visit func(Event) bool) error {
 			pages++
 			if err != nil {
 				if isNotFound(err) {
-					break // the type does not exist: it has no events
+					break // the type does not exist: it has no items
 				}
 				if si == 0 && pages == 1 {
-					return err
+					return false, err
 				}
+				complete = false
 				break
 			}
 			for _, raw := range out.Items {
-				if raw.SchemaSlug != "" && !s.accepts(raw.SchemaSlug) || seen[raw.ID] {
-					continue
-				}
-				seen[raw.ID] = true
-				if e, ok := eventFromEntity(raw, s); ok && visit(e) {
-					return nil
+				if visit(raw) {
+					return false, nil
 				}
 			}
 			if out.NextCursor == "" {
@@ -435,7 +436,24 @@ func eachEvent(s settings, until time.Time, visit func(Event) bool) error {
 			cursor = out.NextCursor
 		}
 	}
-	return nil
+	return complete, nil
+}
+
+// eachEvent pages the published events of every accepted content type and
+// passes each one to visit until it returns true, so a caller that has what it
+// needs reads no further page. See pagePublished for the limits. An event
+// listed twice is visited once.
+func eachEvent(s settings, until time.Time, visit func(Event) bool) error {
+	seen := map[string]bool{}
+	_, err := pagePublished(s.slugs(), until, func(raw entityDTO) bool {
+		if raw.SchemaSlug != "" && !s.accepts(raw.SchemaSlug) || seen[raw.ID] {
+			return false
+		}
+		seen[raw.ID] = true
+		e, ok := eventFromEntity(raw, s)
+		return ok && visit(e)
+	})
+	return err
 }
 
 var weekdayCodes = map[string]time.Weekday{

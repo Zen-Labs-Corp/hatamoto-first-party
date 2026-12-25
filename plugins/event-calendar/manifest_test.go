@@ -22,6 +22,7 @@ type manifestFile struct {
 	SDK            string   `json:"sdk"`
 	Permissions    []string `json:"permissions"`
 	AllowedHosts   []string `json:"allowed_hosts"`
+	RequestHeaders []string `json:"request_headers"`
 	Funcs          []string `json:"funcs"`
 	BuilderSources []struct {
 		Name   string `json:"name"`
@@ -105,7 +106,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m, _ := loadManifest(t)
-	if m.Name != "event-calendar" || m.Version != "0.9.0" {
+	if m.Name != "event-calendar" || m.Version != "0.9.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	// the description is shown in the plugin list: short, and without characters the host's text checks refuse
@@ -133,6 +134,9 @@ func TestManifest(t *testing.T) {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
 
+	if !slices.Equal(m.RequestHeaders, []string{"If-None-Match", "If-Modified-Since"}) {
+		t.Errorf("request_headers = %v", m.RequestHeaders)
+	}
 	wantPerms := []string{"builder.data", "builder.island", "db", "entities.read", "http.fetch", "http.fetch.any", "mail.send", "settings"}
 	perms := slices.Sorted(slices.Values(m.Permissions))
 	if !slices.Equal(perms, wantPerms) {

@@ -47,13 +47,26 @@ func loadVenue(id string) (Venue, bool) {
 	if !ok {
 		return Venue{}, false
 	}
+	return venueFromAttrs(id, raw, a), true
+}
+
+// venueFromDTO is the venue an entity (read or listed) holds.
+func venueFromDTO(raw entityDTO) Venue {
+	var a map[string]any
+	if len(raw.Attributes) > 0 {
+		_ = json.Unmarshal(raw.Attributes, &a)
+	}
+	return venueFromAttrs(raw.ID, raw, a)
+}
+
+func venueFromAttrs(id string, raw entityDTO, a map[string]any) Venue {
 	return Venue{
 		ID: id, Slug: raw.Slug, Name: raw.Name, URL: raw.URL,
 		Address: attrString(a, "address"), City: attrString(a, "city"), Region: attrString(a, "region"),
 		Postcode: attrString(a, "postcode"), Country: attrString(a, "country"),
 		Phone: attrString(a, "phone"), Website: attrString(a, "website"),
 		Lat: attrFloat(a, "latitude"), Lon: attrFloat(a, "longitude"),
-	}, true
+	}
 }
 
 // venueMemo remembers the venues one list or feed request has read, a venue

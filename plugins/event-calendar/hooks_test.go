@@ -31,6 +31,7 @@ type hookHost struct {
 	indexed  map[string]string // what db.query answers for indexedIDs
 	calls    []string          // every host function called
 	execs    []dbCall
+	drops    int // feed cache drops, kept out of execs
 }
 
 func (h *hookHost) install(t *testing.T) {
@@ -79,6 +80,10 @@ func (h *hookHost) install(t *testing.T) {
 			}
 			return json.Unmarshal([]byte(doc), out)
 		case "db.exec":
+			if dargs, _ := a["args"].([]any); slices.Contains(dargs, any(feedGenKey)) {
+				h.drops++
+				return nil
+			}
 			h.execs = append(h.execs, dbCall{fn, a["sql"].(string), a["args"].([]any)})
 			if args, _ := a["args"].([]any); len(args) > 0 && args[0] == reconcileKey {
 				if h.claimed {
@@ -113,7 +118,7 @@ func (h *hookHost) install(t *testing.T) {
 	}
 }
 
-func (h *hookHost) resetCalls() { h.calls, h.execs = nil, nil }
+func (h *hookHost) resetCalls() { h.calls, h.execs, h.drops = nil, nil, 0 }
 
 func (h *hookHost) deletes() (ids []string) {
 	for _, c := range h.execs {
@@ -159,6 +164,9 @@ func TestHookUpsertsOnEntityEvents(t *testing.T) {
 		if got := h.upserts(); len(got) != 1 || got[0] != "e1" || len(h.execs) != 2 {
 			t.Errorf("%s: execs = %+v", a.Name, h.execs)
 		}
+		if h.drops != 1 {
+			t.Errorf("%s: feed cache drops = %d, want 1", a.Name, h.drops)
+		}
 	}
 }
 
@@ -176,6 +184,9 @@ func TestHookDeleteOnUnpublish(t *testing.T) {
 	if got := h.deletes(); len(got) != 1 || got[0] != "e1" {
 		t.Errorf("delete execs = %+v", h.execs)
 	}
+	if h.drops != 1 {
+		t.Errorf("delete: feed cache drops = %d, want 1", h.drops)
+	}
 	for _, fn := range h.calls {
 		if fn == "entities.get" {
 			t.Error("entity.deleted read the entity")
@@ -189,8 +200,8 @@ func TestHookIgnoresOtherSchemas(t *testing.T) {
 	for _, a := range []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityUpdated, sdk.EntityPublished, sdk.EntityDeleted} {
 		h.resetCalls()
 		fire(t, a.Export(), entityEv("p1", "page", "published"))
-		if len(h.calls) != 1 || h.calls[0] != "settings.get" {
-			t.Errorf("%s: host calls = %v", a.Name, h.calls)
+		if len(h.calls) != 1 || h.calls[0] != "settings.get" || h.drops != 0 {
+			t.Errorf("%s: host calls = %v, drops = %d", a.Name, h.calls, h.drops)
 		}
 	}
 	// an explicit type excludes the others, new and old
@@ -220,6 +231,9 @@ func TestReconcileCron(t *testing.T) {
 	}
 	if got := h.deletes(); len(got) != 1 || got[0] != "stale" {
 		t.Errorf("deletes = %v", got)
+	}
+	if h.drops != 1 {
+		t.Errorf("reconcile: feed cache drops = %d, want 1", h.drops)
 	}
 	// the index now matches: same upserts, nothing deleted
 	h.resetCalls()

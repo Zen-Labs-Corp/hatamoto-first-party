@@ -83,6 +83,24 @@ func TestBuilderItemMapping(t *testing.T) {
 	}
 }
 
+func TestBuilderCancelledRowHasNoTicketOrCalendar(t *testing.T) {
+	doc := strings.Replace(evFuture, `"venue_name":"Hall"`, `"venue_name":"Hall","event_status":"cancelled","ticket_url":"https://example.org/t"`, 1)
+	(&fakeHost{entities: []string{doc}}).install(t)
+	got := runBuilder(t, sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "u", Source: sourceUpcoming}}})
+	if len(got.Results[0].Items) != 1 {
+		t.Fatalf("items = %d, a cancelled event stays listed", len(got.Results[0].Items))
+	}
+	a := got.Results[0].Items[0].Attrs
+	for _, k := range []string{"ticket_url", "ics_url", "ticket_availability", "availability_label"} {
+		if v, ok := a[k]; ok {
+			t.Errorf("cancelled row has %s=%q", k, v)
+		}
+	}
+	if a["venue_name"] != "Hall" {
+		t.Errorf("attrs = %v", a)
+	}
+}
+
 func TestBuilderLimitAndLanguage(t *testing.T) {
 	(&fakeHost{entities: []string{
 		ev("1", "a", "A", "published", "en", "2026-07-01"),

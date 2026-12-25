@@ -43,6 +43,7 @@ func onEntity(ev sdk.EntityEvent) error {
 		return nil
 	}
 	raw, _, addr, _ := reindexEntityRaw(ev.ID, s)
+	dropFeedCache()
 	markSubmissionPublished(raw)
 	if addr != "" {
 		geocodeOne(s, addr, started.Add(hookDeadline))
@@ -191,6 +192,7 @@ ON CONFLICT (address) DO UPDATE SET fetched_at = now()
 func onEntityDeleted(ev sdk.EntityEvent) error {
 	if s := loadSettings(); s.accepts(ev.SchemaSlug) && ev.ID != "" {
 		_ = deleteEvent(ev.ID)
+		dropFeedCache()
 	}
 	return nil
 }
@@ -219,6 +221,7 @@ func onReconcile(sdk.CronEvent) error {
 // returns the addresses a map still needs looked up. Running it again repeats
 // the same writes.
 func reconcileOnce(s settings, until time.Time) (addrs []string, err error) {
+	defer dropFeedCache()
 	started := clock()
 	open := markOpenSubmissions(s, until)
 	seen := map[string]bool{}

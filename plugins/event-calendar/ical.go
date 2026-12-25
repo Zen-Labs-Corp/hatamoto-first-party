@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	icsProdID    = "-//Hatamoto//event-calendar 0.9.0//EN"
+	icsProdID    = "-//Hatamoto//event-calendar 0.9.1//EN"
 	icsUIDDomain = "event-calendar.hatamoto"
 	icsMaxOctets = 75
 	icsDateTime  = "20060102T150405Z"
@@ -158,7 +158,7 @@ func writeEvent(line func(string), e Event, where string, stamp time.Time, loc *
 	if e.Description != "" {
 		desc = append(desc, e.Description)
 	}
-	if e.TicketURL != "" {
+	if e.TicketURL != "" && e.EventStatus != "cancelled" {
 		desc = append(desc, "Tickets: "+e.TicketURL)
 	}
 	if len(desc) > 0 {

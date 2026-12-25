@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+Cancelled events no longer offer tickets or calendar links, and the iCal feed is faster and can be revalidated.
+
+- A cancelled event shows no "Get tickets" link, no ticket chip and no "Add to calendar" links on its page (Event details partial). The event card and list items of a cancelled event lose `ticket_url` and the calendar link attributes, and `plugin_event_calendar_addlink` returns an empty string for it. The event stays in lists and feeds, marked as cancelled (`STATUS:CANCELLED`).
+- `/events.ics` reads event and venue details in a few list calls instead of one read per event, keeps the built feed for up to 5 minutes (dropped as soon as an event is saved, deleted or imported, or the settings change), and answers with an `ETag` and `Last-Modified`. A request with a matching `If-None-Match` (or `If-Modified-Since`) gets `304 Not Modified`.
+- Upgrading: no data change, no migration and no new permission. The plugin now asks to receive the request headers `If-None-Match` and `If-Modified-Since`, so the update asks the owner to confirm, and an approval of automatic updates must be given again. `Last-Modified` reaches clients once the host forwards it; until then revalidation uses the `ETag`.
+
 ## 0.9.0
 
 Ticket status, on-sale time, lineup and reschedules on events, richer structured data, and a Bandsintown import.

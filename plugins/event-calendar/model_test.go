@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 func mustLoc(t *testing.T, name string) *time.Location {
@@ -576,5 +578,69 @@ func TestEventFromEntityJoinAndEmbedFields(t *testing.T) {
 	e, _ = eventFromEntity(entity("b", "Talk", "published", `{"start_at":"2026-02-14T19:00","join_link_public":false,"embed_url":"https://zoom.us/j/1"}`), s)
 	if e.JoinPublic || e.EmbedURL != "https://zoom.us/j/1" {
 		t.Fatalf("set: public=%v embed=%q", e.JoinPublic, e.EmbedURL)
+	}
+}
+
+func TestPagePublishedReportsCompleteness(t *testing.T) {
+	(&fakeHost{}).install(t)
+	type page struct {
+		items string
+		next  string
+		err   error
+	}
+	run := func(slugs []string, pages map[string][]page, stopAt string) (complete bool, ids []string, err error) {
+		used := map[string]int{}
+		callHost = func(fn string, a, o any) error {
+			args := a.(map[string]any)
+			slug := args["schema_slug"].(string)
+			ps := pages[slug]
+			n := 0
+			if c, _ := args["cursor"].(string); c != "" {
+				n, _ = strconv.Atoi(c)
+			}
+			used[slug]++
+			p := ps[n]
+			if p.err != nil {
+				return p.err
+			}
+			next := ""
+			if p.next != "" {
+				next = strconv.Itoa(n + 1)
+			}
+			return json.Unmarshal([]byte(`{"items":[`+p.items+`],"next_cursor":"`+next+`"}`), o)
+		}
+		complete, err = pagePublished(slugs, time.Time{}, func(raw entityDTO) bool {
+			ids = append(ids, raw.ID)
+			return raw.ID == stopAt
+		})
+		return
+	}
+	item := func(id string) string { return `{"id":"` + id + `","schema_slug":"x"}` }
+	two := map[string][]page{"x": {{items: item("a"), next: "1"}, {items: item("b")}}}
+
+	if c, ids, err := run([]string{"x"}, two, ""); !c || err != nil || strings.Join(ids, ",") != "a,b" {
+		t.Errorf("two pages: complete=%v ids=%v err=%v", c, ids, err)
+	}
+	failLater := map[string][]page{"x": {{items: item("a"), next: "1"}, {err: errors.New("boom")}}}
+	if c, ids, err := run([]string{"x"}, failLater, ""); c || err != nil || len(ids) != 1 {
+		t.Errorf("error on page 2: complete=%v ids=%v err=%v", c, ids, err)
+	}
+	firstFail := map[string][]page{"x": {{err: errors.New("boom")}}}
+	if _, _, err := run([]string{"x"}, firstFail, ""); err == nil {
+		t.Error("error on the first page was swallowed")
+	}
+	missing := map[string][]page{"x": {{items: item("a")}}, "y": {{err: &sdk.HostError{Code: sdk.ErrNotFound}}}}
+	if c, _, err := run([]string{"x", "y"}, missing, ""); !c || err != nil {
+		t.Errorf("not_found type: complete=%v err=%v", c, err)
+	}
+	if c, _, _ := run([]string{"x"}, two, "a"); c {
+		t.Error("early stop reported complete")
+	}
+	var long []page
+	for i := 0; i <= maxListPages; i++ {
+		long = append(long, page{items: item("p" + strconv.Itoa(i)), next: "1"})
+	}
+	if c, ids, _ := run([]string{"x"}, map[string][]page{"x": long}, ""); c || len(ids) != maxListPages {
+		t.Errorf("page cap: complete=%v ids=%v", c, ids)
 	}
 }
