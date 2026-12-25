@@ -197,7 +197,7 @@ func TestPhoneBookingValidation(t *testing.T) {
 		"arrival":     {`18:00`, strings.Repeat("1", 21)},
 		"note":        {`Late arrival`, strings.Repeat("n", 2001)},
 		"dates":       {`2027-05-13`, `2027-05-09`},
-		"long stay":   {`2027-05-13`, `2027-07-13`},
+		"long stay":   {`2027-05-13`, `2027-08-13`},
 		"adults":      {`"adults":2`, `"adults":0`},
 		"room":        {`"room_type_id":"r1"`, `"room_type_id":"a/b"`},
 		"plan":        {`"rate_plan_id":1`, `"rate_plan_id":0`},
@@ -234,5 +234,98 @@ func TestPhoneBookingSkipsWebGates(t *testing.T) {
 		if h.index(sub) != -1 {
 			t.Errorf("phone booking ran the web gate %q", sub)
 		}
+	}
+}
+
+// phoneRuleHost answers a home whose arrivals are Fridays only; phoneBody
+// arrives on a Monday.
+func phoneRuleHost(t *testing.T, restriction string) *phoneHostT {
+	h := newPhoneHost(t)
+	if restriction == "" {
+		restriction = `{"room_type_id":"r1","first_night":"2027-05-01","last_night":"2027-05-31","arrival_days":16}`
+	}
+	h.avail = ruleCell(`"stay_kind":"entire_place"`, restriction)
+	return h
+}
+
+func withKeys(body, keys string) string {
+	return strings.Replace(body, `"guest_name"`, keys+`,"guest_name"`, 1)
+}
+
+func TestPhoneOverrideNeedsTheFlag(t *testing.T) {
+	h := phoneRuleHost(t, "")
+	status, body := phonePost(t, asEditor, phoneBody)
+	if status != http.StatusConflict || body["overridable"] != true || !strings.Contains(fmt.Sprint(body["error"]), "takes arrivals on Friday") {
+		t.Fatalf("book: %d %v", status, body)
+	}
+	if h.index("INSERT INTO stay_bookings") != -1 || h.index("INSERT INTO stay_holds") != -1 {
+		t.Error("a refused booking wrote rows")
+	}
+	status, body = phonePost(t, asOwner, withKeys(phoneBody, `"quote_only":true`))
+	if status != http.StatusOK || body["available"] != false || body["reason"] != "arrival_day" || body["overridable"] != true {
+		t.Errorf("quote: %d %v", status, body)
+	}
+}
+
+func TestPhoneOverrideBooksWithAWarning(t *testing.T) {
+	h := phoneRuleHost(t, "")
+	status, body := phonePost(t, asEditor, withKeys(phoneBody, `"quote_only":true,"override":true`))
+	if status != http.StatusOK || body["available"] != true || !strings.Contains(fmt.Sprint(body["warning"]), "Booked against a stay rule. This home takes arrivals on Friday.") {
+		t.Fatalf("quote: %d %v", status, body)
+	}
+	status, body = phonePost(t, asEditor, withKeys(phoneBody, `"override":true`))
+	if status != http.StatusOK || body["id"] != 9.0 || !strings.Contains(fmt.Sprint(body["warning"]), "Friday") {
+		t.Fatalf("book: %d %v", status, body)
+	}
+	var held bool
+	for _, c := range h.calls {
+		if c.sql == holdUnitSQL {
+			held = true
+			if c.args[9] != true {
+				t.Errorf("hold override arg = %v", c.args[9])
+			}
+		}
+	}
+	if !held {
+		t.Error("no hold statement ran")
+	}
+	// A stay that breaks no rule has no warning, with or without the flag.
+	h = phoneRuleHost(t, `{"room_type_id":"r1","first_night":"2027-05-01","last_night":"2027-05-31","arrival_days":1}`)
+	if _, body := phonePost(t, asEditor, withKeys(phoneBody, `"override":true`)); body["warning"] != nil || body["id"] != 9.0 {
+		t.Errorf("no rule broken: %v", body)
+	}
+}
+
+func TestPhoneOverrideNeverSkipsOtherRules(t *testing.T) {
+	for name, c := range map[string]struct{ cell, body string }{
+		"min stay":       {ruleCell(`"stay_kind":"entire_place"`, `{"first_night":"2027-05-01","last_night":"2027-05-31","min_stay":5}`), phoneBody},
+		"max stay":       {ruleCell(`"stay_kind":"room"`, `{"first_night":"2027-12-01","last_night":"2027-12-31"}`), strings.Replace(phoneBody, `"check_out":"2027-05-13"`, `"check_out":"2027-06-20"`, 1)},
+		"capacity":       {ruleCell(`"stay_kind":"entire_place"`, ``), strings.Replace(phoneBody, `"adults":2`, `"adults":3`, 1)},
+		"closed":         {strings.Replace(ruleCell(`"stay_kind":"entire_place"`, ``), `"closed":false`, `"closed":true`, 1), phoneBody},
+		"closed arrival": {ruleCell(`"stay_kind":"entire_place"`, `{"first_night":"2027-05-10","last_night":"2027-05-10","closed_arrival":true}`), phoneBody},
+	} {
+		h := newPhoneHost(t)
+		h.avail = c.cell
+		status, body := phonePost(t, asOwner, withKeys(c.body, `"override":true`))
+		if status != http.StatusConflict || body["overridable"] != nil {
+			t.Errorf("%s: %d %v", name, status, body)
+		}
+		if h.index("INSERT INTO stay_holds") != -1 {
+			t.Errorf("%s: a hold was written", name)
+		}
+	}
+}
+
+func TestPhoneHoldRaceRuleIsOverridable(t *testing.T) {
+	h := newPhoneHost(t)
+	h.held = `{"held":false,"picked":false,"rule":"gap"}`
+	status, body := phonePost(t, asEditor, phoneBody)
+	if status != http.StatusConflict || body["overridable"] != true {
+		t.Errorf("%d %v", status, body)
+	}
+	h = newPhoneHost(t)
+	h.held = `{"held":false}`
+	if status, body := phonePost(t, asEditor, phoneBody); status != http.StatusConflict || body["overridable"] != nil {
+		t.Errorf("taken: %d %v", status, body)
 	}
 }

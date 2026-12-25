@@ -308,3 +308,15 @@ func TestMinNightlyHotelOnlyArg(t *testing.T) {
 		t.Error("minNightlySQL lacks the plan filter")
 	}
 }
+
+func TestQuoteResultDiscountLine(t *testing.T) {
+	q := quote{Nights: make([]night, 7), RoomCents: 89600, DiscountLabel: "Weekly discount (10%)", DiscountCents: 8960, TotalCents: 80640, Currency: "EUR"}
+	r := toQuoteResult(q, settings{PricesIncludeTax: true})
+	if len(r.Lines) != 2 || r.Lines[0].Kind != "room" || r.Lines[0].Cents != 89600 ||
+		r.Lines[1] != (quoteLine{Label: "Weekly discount (10%)", Cents: -8960, Kind: "discount"}) {
+		t.Errorf("lines %+v", r.Lines)
+	}
+	if r.RoomTotal != 80640 || r.Total != 80640 {
+		t.Errorf("room total %d total %d", r.RoomTotal, r.Total)
+	}
+}

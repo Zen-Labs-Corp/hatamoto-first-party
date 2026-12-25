@@ -11,7 +11,7 @@ import (
 // and the guest form. The booking row is the source of every number; nothing
 // is priced from the query.
 func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext {
-	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc))
+	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc), newNightLimit(s.Base))
 	if problem != "" || st.Token == "" {
 		return notice(p, s, "bad_link")
 	}
@@ -40,17 +40,23 @@ func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext {
 	if !card && !hotel {
 		return notice(p, s, "opens_soon")
 	}
+	f := factFor(b.RoomTypeID)
+	at := nounsOf(f.Kind).AtPlace
 	c := map[string]any{
-		"step": "Step 3 of 3", "token": st.Token, "stay": stayText(b), "lines": breakdownLines(b),
+		"step": "Step 3 of 3", "token": st.Token, "stay": stayText(b), "lines": breakdownLines(b, at),
 		"total": formatMoney(b.Quote.Total, b.Currency), "show_card": card, "show_hotel": hotel,
 	}
 	if until := heldUntil(b, s.Loc); until != "" {
 		c["held_until"] = until
 	}
+	if f.home() {
+		c["held_noun"] = nounsOf(f.Kind).Room
+		c["hotel_label"] = "Pay on arrival"
+	}
 	if card {
 		c["pay_now_label"] = "Pay " + shortMoney(b.PayNowCents, b.Currency) + " now"
 		if b.PayMode == "deposit" {
-			c["balance_text"] = "Balance " + shortMoney(b.BalanceCents, b.Currency) + " at the hotel"
+			c["balance_text"] = "Balance " + shortMoney(b.BalanceCents, b.Currency) + " " + at
 		}
 	}
 	if st.Step == stepInvalid {
@@ -91,8 +97,9 @@ func holdEnded(p sdk.PageContext, s flowSettings, b *bookingView) sdk.PageContex
 }
 
 // breakdownLines are the booking's price lines as shown: amounts from the
-// stored quote, the city tax due at the hotel marked as such.
-func breakdownLines(b *bookingView) []map[string]string {
+// stored quote, the city tax due on site marked as such (at is "at the hotel"
+// or "on arrival").
+func breakdownLines(b *bookingView, at string) []map[string]string {
 	lines := make([]map[string]string, 0, len(b.Quote.Lines))
 	for _, l := range b.Quote.Lines {
 		label := l.Label
@@ -100,7 +107,7 @@ func breakdownLines(b *bookingView) []map[string]string {
 		case "tax_included":
 			label = "Tax (included)"
 		case "city_tax_hotel":
-			label = "City tax, paid at the hotel"
+			label = "City tax, paid " + at
 		}
 		lines = append(lines, map[string]string{"label": label, "amount": formatMoney(l.Cents, b.Currency)})
 	}

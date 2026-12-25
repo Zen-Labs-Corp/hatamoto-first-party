@@ -169,3 +169,37 @@ SELECT u.id, d::date, ev.id, 'ical', 'infinity' FROM (SELECT id FROM stay_units 
 		t.Errorf("quote after the block is gone: %v", q)
 	}
 }
+
+// A home whose arrivals are Fridays and Mondays: a Wednesday phone booking
+// needs the override, and the overlap check still stands.
+func TestPhonePGOverride(t *testing.T) {
+	e := openPG(t)
+	rt, plan := pgFixture(t, e, 1)
+	seed(t, e, `UPDATE stay_room_types SET stay_kind = 'entire_place' WHERE id = $1`, rt)
+	seed(t, e, `INSERT INTO stay_restrictions (first_night, last_night, arrival_days) VALUES ('2027-03-01', '2027-03-31', 17)`)
+	body := func(extra string) string {
+		return pgPhoneBody(rt, plan, "2027-03-10", "2027-03-13", "paid_desk", extra)
+	} // a Wednesday
+	status, out := adminPost(t, "/admin/bookings", nil, asEditor, body(""))
+	if status != http.StatusConflict || out["overridable"] != true {
+		t.Fatalf("without override: %d %v", status, out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_bookings`); n != 0 {
+		t.Fatalf("%d bookings after a refusal", n)
+	}
+	status, out = adminPost(t, "/admin/bookings", nil, asEditor, body(`,"override":true`))
+	if status != http.StatusOK || !strings.Contains(fmt.Sprint(out["warning"]), "takes arrivals on Monday and Friday") {
+		t.Fatalf("with override: %d %v", status, out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_bookings WHERE status = 'confirmed'`); n != 1 {
+		t.Errorf("%d confirmed bookings", n)
+	}
+	// Overlapping nights are never overridable.
+	status, out = adminPost(t, "/admin/bookings", nil, asEditor, pgPhoneBody(rt, plan, "2027-03-12", "2027-03-15", "paid_desk", `,"override":true`))
+	if status != http.StatusConflict || out["overridable"] == true {
+		t.Errorf("overlap: %d %v", status, out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stay_nights`); n != 3 {
+		t.Errorf("%d night rows, want 3", n)
+	}
+}

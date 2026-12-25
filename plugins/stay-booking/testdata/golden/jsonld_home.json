@@ -1,0 +1,14 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Hotel",
+  "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "Via Roma 1, Lucca"
+  },
+  "checkinTime": "15:00",
+  "checkoutTime": "11:00",
+  "email": "desk@hotel.example",
+  "name": "Casa Albero",
+  "telephone": "+39 0583 000000",
+  "url": "https://hotel.example/"
+}

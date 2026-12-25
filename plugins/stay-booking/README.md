@@ -105,7 +105,8 @@ All of it lives in the plugin's own database:
 
 ## Limits
 
-- A stay is at most 30 nights.
+- A stay is at most 30 nights for rooms and 90 for whole homes (setting **Longest stay**).
+- **Turnover and changeover** (whole homes): a home's **Turnover nights** keep that many nights free between two stays, and arrival and departure weekdays on a restriction limit which days a stay can start and end. Stays imported from a channel calendar count for turnover but are never refused, and moving a booking in the admin is not checked against these rules. A phone booking may override them after a warning.
 - The database pool is 2 connections, and a hold is one statement: when several guests ask for the last room at the same moment, exactly one gets it and the others are told it is sold out. A hold never keeps part of a stay.
 - A hold ends after the hold time. A lapsed hold never blocks another guest.
 - **Season rule**: a night is priced by the season that covers it and belongs to the rate plan (or to every plan). Covering seasons are tried in order: the highest priority, then the narrowest date range, then the lowest id. The first one with a price for the room type and number of adults is used. A night that no covering season can price uses the base price.

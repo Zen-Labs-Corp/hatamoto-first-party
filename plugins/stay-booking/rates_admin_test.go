@@ -41,11 +41,15 @@ func TestRatesSaveEachKind(t *testing.T) {
 		{"unit update", `{"kind":"unit","op":"save","row":{"id":3,"room_type_id":"r1","label":"102","active":false}}`,
 			"UPDATE stay_units SET label = $3, active = $4 WHERE id = $1 AND room_type_id = $2", []any{int64(3), "r1", "102", false}},
 		{"plan insert", `{"kind":"rate_plan","op":"save","row":{"code":"flex","name":"Flexible","payment_mode":"deposit","deposit_percent":30,"child_supplement_cents":500,"extra_adult_cents":2000,"cancellation_key":"","active":true,"cancel_days_before":7}}`,
-			"INSERT INTO stay_rate_plans", []any{"flex", "Flexible", "deposit", 30, int64(500), int64(2000), "", true, 7}},
+			"INSERT INTO stay_rate_plans", []any{"flex", "Flexible", "deposit", 30, int64(500), int64(2000), "", true, 7, 0, 0}},
 		{"plan non-refundable", `{"kind":"rate_plan","op":"save","row":{"id":2,"code":"saver","name":"Saver","payment_mode":"full","deposit_percent":0,"child_supplement_cents":0,"extra_adult_cents":0,"cancellation_key":"","active":true,"cancel_days_before":null}}`,
-			"UPDATE stay_rate_plans SET code = $2", []any{int64(2), "saver", "Saver", "full", 0, int64(0), int64(0), "", true, nil}},
+			"UPDATE stay_rate_plans SET code = $2", []any{int64(2), "saver", "Saver", "full", 0, int64(0), int64(0), "", true, nil, 0, 0}},
 		{"deposit 100", `{"kind":"rate_plan","op":"save","row":{"code":"pre","name":"Prepaid","payment_mode":"deposit","deposit_percent":100,"child_supplement_cents":0,"extra_adult_cents":0,"cancellation_key":"","active":true,"cancel_days_before":0}}`,
-			"INSERT INTO stay_rate_plans", []any{"pre", "Prepaid", "deposit", 100, int64(0), int64(0), "", true, 0}},
+			"INSERT INTO stay_rate_plans", []any{"pre", "Prepaid", "deposit", 100, int64(0), int64(0), "", true, 0, 0, 0}},
+		{"plan discounts", `{"kind":"rate_plan","op":"save","row":{"id":2,"code":"long","name":"Long","payment_mode":"full","deposit_percent":0,"child_supplement_cents":0,"extra_adult_cents":0,"cancellation_key":"","active":true,"cancel_days_before":null,"weekly_discount_percent":10,"monthly_discount_percent":20}}`,
+			"weekly_discount_percent = $11, monthly_discount_percent = $12", []any{int64(2), "long", "Long", "full", 0, int64(0), int64(0), "", true, nil, 10, 20}},
+		{"room type turnover", `{"kind":"room_type","op":"save","row":{"id":"casa","turnover_nights":2}}`,
+			"UPDATE stay_room_types SET turnover_nights = $2 WHERE id = $1", []any{"casa", 2}},
 		{"season insert", `{"kind":"season","op":"save","row":{"rate_plan_id":null,"name":"Summer","first_night":"2027-07-01","last_night":"2027-08-31","priority":10}}`,
 			"INSERT INTO stay_seasons", []any{nil, "Summer", "2027-07-01", "2027-08-31", 10}},
 		{"season update", `{"kind":"season","op":"save","row":{"id":4,"rate_plan_id":1,"name":"Summer","first_night":"2027-07-01","last_night":"2027-07-01","priority":-5}}`,
@@ -55,9 +59,11 @@ func TestRatesSaveEachKind(t *testing.T) {
 		{"season price", `{"kind":"price","op":"save","row":{"rate_plan_id":1,"room_type_id":"r1","season_id":4,"adults":1,"cents":0}}`,
 			"ON CONFLICT (rate_plan_id, room_type_id, season_id, adults) WHERE season_id IS NOT NULL DO UPDATE", []any{int64(1), "r1", int64(4), 1, int64(0)}},
 		{"restriction", `{"kind":"restriction","op":"save","row":{"rate_plan_id":null,"room_type_id":"r1","first_night":"2027-12-24","last_night":"2027-12-26","min_stay":3,"closed_arrival":true,"closed_departure":false}}`,
-			"INSERT INTO stay_restrictions", []any{nil, "r1", "2027-12-24", "2027-12-26", 3, true, false}},
+			"INSERT INTO stay_restrictions", []any{nil, "r1", "2027-12-24", "2027-12-26", 3, true, false, nil, nil}},
 		{"restriction no min", `{"kind":"restriction","op":"save","row":{"id":9,"rate_plan_id":2,"room_type_id":null,"first_night":"2027-12-24","last_night":"2027-12-26","min_stay":null,"closed_arrival":false,"closed_departure":true}}`,
-			"UPDATE stay_restrictions", []any{int64(9), int64(2), nil, "2027-12-24", "2027-12-26", nil, false, true}},
+			"UPDATE stay_restrictions", []any{int64(9), int64(2), nil, "2027-12-24", "2027-12-26", nil, false, true, nil, nil}},
+		{"restriction days", `{"kind":"restriction","op":"save","row":{"room_type_id":"r1","first_night":"2027-12-24","last_night":"2027-12-26","min_stay":60,"closed_arrival":false,"closed_departure":false,"arrival_days":17,"departure_days":127}}`,
+			"INSERT INTO stay_restrictions", []any{nil, "r1", "2027-12-24", "2027-12-26", 60, false, false, 17, 127}},
 		{"fee", `{"kind":"fee","op":"save","row":{"name":"Cleaning","kind":"per_stay","cents":3000,"taxable":true,"active":true}}`,
 			"INSERT INTO stay_fees", []any{"Cleaning", "per_stay", int64(3000), true, true}},
 		{"fee update", `{"kind":"fee","op":"save","row":{"id":1,"name":"Linen","kind":"per_person_night","cents":100,"taxable":false,"active":false}}`,
@@ -108,8 +114,18 @@ func TestRatesValidation(t *testing.T) {
 		"season dates":      `{"kind":"season","op":"save","row":{"name":"S","first_night":"2027-08-31","last_night":"2027-07-01","priority":0}}`,
 		"season priority":   `{"kind":"season","op":"save","row":{"name":"S","first_night":"2027-07-01","last_night":"2027-08-01","priority":1001}}`,
 		"season format":     `{"kind":"season","op":"save","row":{"name":"S","first_night":"1 July","last_night":"2027-08-01","priority":0}}`,
+		"discount 91":       strings.Replace(plan(``), `"cancel_days_before":7`, `"cancel_days_before":7,"weekly_discount_percent":91`, 1),
+		"discount -1":       strings.Replace(plan(``), `"cancel_days_before":7`, `"cancel_days_before":7,"monthly_discount_percent":-1`, 1),
+		"turnover 4":        `{"kind":"room_type","op":"save","row":{"id":"casa","turnover_nights":4}}`,
+		"turnover -1":       `{"kind":"room_type","op":"save","row":{"id":"casa","turnover_nights":-1}}`,
+		"room type id":      `{"kind":"room_type","op":"save","row":{"id":"a/b","turnover_nights":1}}`,
+		"room type extra":   `{"kind":"room_type","op":"save","row":{"id":"casa","turnover_nights":1,"name":"x"}}`,
 		"min stay 0":        `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","min_stay":0,"closed_arrival":false,"closed_departure":false}}`,
-		"min stay 31":       `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","min_stay":31,"closed_arrival":false,"closed_departure":false}}`,
+		"min stay 91":       `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","min_stay":91,"closed_arrival":false,"closed_departure":false}}`,
+		"arrival days 0":    `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","arrival_days":0,"closed_arrival":false,"closed_departure":false}}`,
+		"arrival days 128":  `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","arrival_days":128,"closed_arrival":false,"closed_departure":false}}`,
+		"departure days 0":  `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","departure_days":0,"closed_arrival":false,"closed_departure":false}}`,
+		"restriction extra": `{"kind":"restriction","op":"save","row":{"first_night":"2027-07-01","last_night":"2027-08-01","weekdays":3,"closed_arrival":false,"closed_departure":false}}`,
 		"restriction room":  `{"kind":"restriction","op":"save","row":{"room_type_id":"a/b","first_night":"2027-07-01","last_night":"2027-08-01","closed_arrival":false,"closed_departure":false}}`,
 		"fee kind":          `{"kind":"fee","op":"save","row":{"name":"x","kind":"per_pet","cents":1,"taxable":false,"active":true}}`,
 		"unit label long":   `{"kind":"unit","op":"save","row":{"room_type_id":"r1","label":"` + strings.Repeat("1", 21) + `","active":true}}`,
@@ -180,6 +196,12 @@ func TestRatesRefusals(t *testing.T) {
 	}
 	// Deleting is guarded by SQL, with constant table names.
 	for kind, k := range rateKinds {
+		if kind == "room_type" {
+			if k.del != "" {
+				t.Error("a room type has no delete statement")
+			}
+			continue
+		}
 		if !strings.HasPrefix(k.del, "WITH d AS (DELETE FROM stay_") {
 			t.Errorf("%s delete = %.60q", kind, k.del)
 		}
@@ -334,5 +356,57 @@ func TestRatesAdminPG(t *testing.T) {
 		if status, _ := save(row(kind, "delete", fmt.Sprintf(`{"id":%d}`, id))); status != 200 && status != 404 {
 			t.Errorf("delete %s: %d", kind, status)
 		}
+	}
+}
+
+func TestRatesAdminPGWeekdayMasks(t *testing.T) {
+	e := openPG(t)
+	rt, _ := pgFixture(t, e, 1)
+	body := fmt.Sprintf(`{"kind":"restriction","op":"save","row":{"room_type_id":%q,"first_night":"2027-07-01","last_night":"2027-08-31","min_stay":60,"closed_arrival":false,"closed_departure":false,"arrival_days":17,"departure_days":null}}`, rt)
+	if status, out := adminPost(t, "/admin/rates", nil, asOwner, body); status != 200 {
+		t.Fatalf("save: %d %v", status, out)
+	}
+	status, out := adminGet(t, "/admin/rates", asOwner, nil)
+	rows, _ := out["restrictions"].([]any)
+	if status != 200 || len(rows) != 1 {
+		t.Fatalf("page: %d %v", status, out)
+	}
+	r := rows[0].(map[string]any)
+	if r["arrival_days"] != float64(17) || r["departure_days"] != nil || r["min_stay"] != float64(60) {
+		t.Errorf("row %v", r)
+	}
+}
+
+func TestRatesRoomTypeHasNoInsertOrDelete(t *testing.T) {
+	h, _ := ratesHost(t)
+	status, _ := postRates(t, `{"kind":"room_type","op":"delete","row":{"id":1}}`)
+	if status != http.StatusConflict {
+		t.Errorf("delete: %d, want 409", status)
+	}
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "DELETE") || strings.Contains(c.sql, "INSERT") {
+			t.Errorf("room type statement writes: %s", c.sql)
+		}
+	}
+}
+
+func TestRatesAdminPGTurnoverAndDiscounts(t *testing.T) {
+	e := openPG(t)
+	rt, plan := pgFixture(t, e, 1)
+	if status, out := adminPost(t, "/admin/rates", nil, asOwner, fmt.Sprintf(`{"kind":"room_type","op":"save","row":{"id":%q,"turnover_nights":2}}`, rt)); status != 200 || out["id"] != rt {
+		t.Fatalf("turnover: %d %v", status, out)
+	}
+	if status, _ := adminPost(t, "/admin/rates", nil, asOwner, `{"kind":"room_type","op":"save","row":{"id":"nope","turnover_nights":2}}`); status != http.StatusNotFound {
+		t.Errorf("unknown room type: %d, want 404", status)
+	}
+	body := fmt.Sprintf(`{"kind":"rate_plan","op":"save","row":{"id":%d,"code":"std","name":"Standard","payment_mode":"full","deposit_percent":0,"child_supplement_cents":0,"extra_adult_cents":0,"cancellation_key":"","active":true,"cancel_days_before":null,"weekly_discount_percent":10,"monthly_discount_percent":20}}`, plan)
+	if status, out := adminPost(t, "/admin/rates", nil, asOwner, body); status != 200 {
+		t.Fatalf("plan: %d %v", status, out)
+	}
+	_, out := adminGet(t, "/admin/rates", asOwner, nil)
+	r := out["room_types"].([]any)[0].(map[string]any)
+	p := out["rate_plans"].([]any)[0].(map[string]any)
+	if r["turnover_nights"] != float64(2) || r["stay_kind"] != "room" || p["weekly_discount_percent"] != float64(10) || p["monthly_discount_percent"] != float64(20) {
+		t.Errorf("room type %v plan %v", r, p)
 	}
 }

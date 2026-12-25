@@ -20,6 +20,8 @@ type stayQuery struct {
 // roomAvail is one room type's answer to a search. FromTotal is the lowest
 // flow total over its available offers.
 type roomAvail struct {
+	Rule       *ruleInfo
+	Kind       string
 	RoomTypeID string
 	Available  bool
 	UnitsLeft  int
@@ -53,6 +55,8 @@ type quoteResult struct {
 	Total         int64       `json:"total"`
 	Currency      string      `json:"currency"`
 	Nights        int         `json:"nights"`
+	Rule          *ruleInfo   `json:"rule,omitempty"` // detail of a rule refusal
+	kind          string      // stay_kind of the room type, for the guest wording
 }
 
 // ratePlan is an active rate plan. CancelDaysBefore nil means non-refundable.
@@ -93,10 +97,13 @@ func toAvailQuery(q stayQuery, s settings, roomTypeID string, planID int64) avai
 
 // toQuoteResult maps an inventory quote. Total = TotalCents - DueAtHotelCents.
 func toQuoteResult(q quote, s settings) quoteResult {
-	r := quoteResult{OK: true, Lines: []quoteLine{}, RoomTotal: q.RoomCents, Tax: q.TaxCents,
+	r := quoteResult{OK: true, Lines: []quoteLine{}, RoomTotal: q.RoomCents - q.DiscountCents, Tax: q.TaxCents,
 		TaxIncluded: s.PricesIncludeTax, Total: q.TotalCents - q.DueAtHotelCents,
 		Currency: q.Currency, Nights: len(q.Nights)}
 	r.Lines = append(r.Lines, quoteLine{Label: nightsLabel(len(q.Nights)), Cents: q.RoomCents, Kind: "room"})
+	if q.DiscountCents > 0 {
+		r.Lines = append(r.Lines, quoteLine{Label: q.DiscountLabel, Cents: -q.DiscountCents, Kind: "discount"})
+	}
 	for _, f := range q.Fees {
 		r.Lines = append(r.Lines, quoteLine{Label: f.Name, Cents: f.Cents, Kind: "fee"})
 	}
@@ -147,7 +154,7 @@ func availRooms(q stayQuery, sellable func(planID int64) bool) ([]roomAvail, err
 		if !ok {
 			i = len(out)
 			idx[o.RoomTypeID] = i
-			out = append(out, roomAvail{RoomTypeID: o.RoomTypeID, Reason: o.Reason, Currency: s.Currency})
+			out = append(out, roomAvail{RoomTypeID: o.RoomTypeID, Reason: o.Reason, Rule: o.Rule, Kind: o.Kind, Currency: s.Currency})
 		}
 		r := &out[i]
 		if !o.Available || sellable != nil && !sellable(o.RatePlanID) {
@@ -157,7 +164,7 @@ func availRooms(q stayQuery, sellable func(planID int64) bool) ([]roomAvail, err
 		if !r.Available || total < r.FromTotal {
 			r.FromTotal = total
 		}
-		r.Available, r.Reason = true, ""
+		r.Available, r.Reason, r.Rule = true, "", nil
 		r.UnitsLeft = max(r.UnitsLeft, o.FreeUnits)
 		r.Currency = o.Quote.Currency
 	}
@@ -181,7 +188,7 @@ func roomRates(q stayQuery, roomTypeID string) (map[int64]quoteResult, error) {
 			return nil, errInvalidSearch
 		}
 		if !o.Available {
-			out[o.RatePlanID] = quoteResult{Reason: o.Reason}
+			out[o.RatePlanID] = quoteResult{Reason: o.Reason, Rule: o.Rule, kind: o.Kind}
 			continue
 		}
 		out[o.RatePlanID] = toQuoteResult(*o.Quote, s)
@@ -191,11 +198,19 @@ func roomRates(q stayQuery, roomTypeID string) (map[int64]quoteResult, error) {
 
 // quoteStay prices one room type and plan. (quote is the inventory's type.)
 func quoteStay(q stayQuery, roomTypeID string, planID int64) (quoteResult, error) {
+	return quoteStayWith(q, roomTypeID, planID, false)
+}
+
+// quoteStayWith is quoteStay; ignoreChangeover is the phone override: the
+// weekday and gap rules do not refuse.
+func quoteStayWith(q stayQuery, roomTypeID string, planID int64, ignoreChangeover bool) (quoteResult, error) {
 	s, err := loadSettings()
 	if err != nil {
 		return quoteResult{}, err
 	}
-	offers, err := availability(toAvailQuery(q, s, roomTypeID, planID))
+	aq := toAvailQuery(q, s, roomTypeID, planID)
+	aq.IgnoreChangeover = ignoreChangeover
+	offers, err := availability(aq)
 	if err != nil {
 		return quoteResult{}, err
 	}
@@ -204,7 +219,7 @@ func quoteStay(q stayQuery, roomTypeID string, planID int64) (quoteResult, error
 	}
 	o := offers[0]
 	if !o.Available {
-		return quoteResult{Reason: o.Reason}, nil
+		return quoteResult{Reason: o.Reason, Rule: o.Rule, kind: o.Kind}, nil
 	}
 	return toQuoteResult(*o.Quote, s), nil
 }
@@ -233,12 +248,18 @@ func planByCode(plans []ratePlan, code string) (ratePlan, bool) {
 // holdRoom holds one unit with the inventory hold, unchanged: it keeps the
 // hold for hold_minutes and retries lost races itself.
 func holdRoom(q stayQuery, roomTypeID string, planID int64) (holdOut, error) {
+	return holdRoomWith(q, roomTypeID, planID, false)
+}
+
+// holdRoomWith is holdRoom; override is the phone owner's: the weekday and
+// turnover rules are skipped. Guest routes never set it.
+func holdRoomWith(q stayQuery, roomTypeID string, planID int64, override bool) (holdOut, error) {
 	s, err := loadSettings()
 	if err != nil {
 		return holdOut{}, err
 	}
 	res, err := hold(holdRequest{RoomTypeID: roomTypeID, RatePlanID: planID, CheckIn: q.CheckIn,
-		CheckOut: q.CheckOut, Adults: q.Adults, ChildAges: childAges(q.Children, s)})
+		CheckOut: q.CheckOut, Adults: q.Adults, ChildAges: childAges(q.Children, s), Override: override})
 	if err != nil {
 		return holdOut{}, err
 	}

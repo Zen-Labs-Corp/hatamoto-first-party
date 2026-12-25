@@ -49,6 +49,9 @@ func dbJSON(sql string, out any, args ...any) error {
 // isLostRace reports whether err is a lost hold race: the host maps every
 // Postgres error to invalid_argument "database: <message>" (no SQLSTATE).
 func isLostRace(err error) bool {
+	if errors.Is(err, errLostRace) {
+		return true
+	}
 	var he *sdk.HostError
 	if !errors.As(err, &he) || he.Code != sdk.ErrInvalidArgument {
 		return false

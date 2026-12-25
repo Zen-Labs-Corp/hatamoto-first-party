@@ -54,7 +54,7 @@ func TestStateFromQueryValidates(t *testing.T) {
 		{"step unknown", with("step", "admin"), ""},
 	}
 	for _, c := range cases {
-		s, got := stateFromQuery(c.m, testToday)
+		s, got := stateFromQuery(c.m, testToday, nil)
 		if got != c.problem {
 			t.Errorf("%s: problem %q, want %q", c.name, got, c.problem)
 		}
@@ -62,11 +62,11 @@ func TestStateFromQueryValidates(t *testing.T) {
 			t.Errorf("%s: state kept on a problem: %+v", c.name, s)
 		}
 	}
-	s, _ := stateFromQuery(with("t", tok, "step", "pay", "rate", "flex"), testToday)
+	s, _ := stateFromQuery(with("t", tok, "step", "pay", "rate", "flex"), testToday, nil)
 	if s.Token != tok || s.Step != "pay" || s.Rate != "flex" || s.Q.Adults != 2 || s.Q.Children != 1 {
 		t.Errorf("state = %+v", s)
 	}
-	if s, _ := stateFromQuery(with("t", "nope", "step", "admin"), testToday); s.Token != "" || s.Step != "" {
+	if s, _ := stateFromQuery(with("t", "nope", "step", "admin"), testToday, nil); s.Token != "" || s.Step != "" {
 		t.Errorf("bad token and step kept: %+v", s)
 	}
 }
@@ -74,7 +74,7 @@ func TestStateFromQueryValidates(t *testing.T) {
 func TestStateQueryDropsTamperFields(t *testing.T) {
 	v := url.Values{"checkin": {"2027-05-10"}, "checkout": {"2027-05-13"}, "adults": {"2"}, "children": {"0"},
 		"room": {"r1"}, "rate": {"flex"}, "price": {"1"}, "total": {"1"}, "offer": {"x"}, "extras": {"1"}, "extra": {"1"}}
-	s, problem := stateFromForm(v, testToday)
+	s, problem := stateFromForm(v, testToday, nil)
 	if problem != "" {
 		t.Fatal(problem)
 	}
@@ -97,7 +97,7 @@ func TestRateCodeForms(t *testing.T) {
 		"flex": "", "non-refundable": "", "a_b-9": "", strings.Repeat("a", 40): "",
 		"id.5": "rate", "Flex": "rate", strings.Repeat("a", 41): "rate", "a b": "rate", "a/b": "rate",
 	} {
-		_, got := stateFromQuery(map[string]string{"rate": code}, testToday)
+		_, got := stateFromQuery(map[string]string{"rate": code}, testToday, nil)
 		if got != want {
 			t.Errorf("rate %q: problem %q, want %q", code, got, want)
 		}
@@ -118,5 +118,84 @@ func TestExtrasFromFormCap(t *testing.T) {
 	}
 	if got := extrasFromForm(url.Values{}); len(got) != 0 {
 		t.Errorf("empty = %v", got)
+	}
+}
+
+// stubSiteMax replaces the site-wide limit read and counts its calls.
+func stubSiteMax(t *testing.T, n int) *int {
+	t.Helper()
+	calls := new(int)
+	orig := siteMaxNights
+	t.Cleanup(func() { siteMaxNights = orig })
+	siteMaxNights = func(setting int64) int {
+		*calls++
+		if setting > 0 {
+			return int(setting)
+		}
+		return n
+	}
+	return calls
+}
+
+func TestSearchLimitIsAskedOnlyForLongStays(t *testing.T) {
+	q := func(out string) map[string]string {
+		return map[string]string{"checkin": "2027-05-10", "checkout": out, "adults": "2"}
+	}
+	for _, c := range []struct {
+		name     string
+		site     int
+		setting  int64
+		checkout string // 2027-05-10 plus the nights
+		problem  string
+		calls    int
+	}{
+		{"30 nights, hotel", 30, 0, "2027-06-09", "", 0},
+		{"31 nights, hotel", 30, 0, "2027-06-10", "dates", 1},
+		{"45 nights, home site", 90, 0, "2027-06-24", "", 1},
+		{"90 nights, home site", 90, 0, "2027-08-08", "", 1},
+		{"91 nights, home site", 90, 0, "2027-08-09", "dates", 1},
+		{"60 nights, setting 60", 30, 60, "2027-07-09", "", 1},
+		{"61 nights, setting 60", 30, 60, "2027-07-10", "dates", 1},
+	} {
+		calls := stubSiteMax(t, c.site)
+		_, got := stateFromQuery(q(c.checkout), testToday, &nightLimit{setting: c.setting})
+		if got != c.problem || *calls != c.calls {
+			t.Errorf("%s: problem %q after %d reads, want %q after %d", c.name, got, *calls, c.problem, c.calls)
+		}
+	}
+	// A short stay never reads, and a repeated question reads once.
+	calls := stubSiteMax(t, 90)
+	l := &nightLimit{}
+	if _, got := stateFromQuery(q("2027-05-13"), testToday, l); got != "" || *calls != 0 {
+		t.Errorf("3 nights: %q, %d reads", got, *calls)
+	}
+	l.get()
+	l.get()
+	if *calls != 1 {
+		t.Errorf("%d reads for two questions", *calls)
+	}
+}
+
+func TestSiteMaxNightsReadsTheSite(t *testing.T) {
+	for _, c := range []struct {
+		name, cell string
+		setting    int64
+		want       int
+	}{
+		{"no home", `{"homes":false}`, 0, 30}, {"home", `{"homes":true}`, 0, 90},
+		{"setting wins", `{"homes":true}`, 45, 45}, {"junk", `nope`, 0, 30},
+	} {
+		h := newFakeHost(t)
+		h.answer = func(call) (string, error) { return c.cell, nil }
+		if got := siteMaxNights(c.setting); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+		wantCalls := 1
+		if c.setting > 0 {
+			wantCalls = 0
+		}
+		if n := len(h.dbCalls()); n != wantCalls {
+			t.Errorf("%s: %d db calls, want %d", c.name, n, wantCalls)
+		}
 	}
 }

@@ -265,3 +265,83 @@ func TestManageCancelledNoCheckinLink(t *testing.T) {
 		}
 	}
 }
+
+// A whole home: registration line, "on arrival" and "Your home is held" words;
+// the hotel keeps every 0.2.1 word.
+func TestHomeWordingAfterBooking(t *testing.T) {
+	home := func() *flowHostT {
+		h := homeHost(t)
+		h.settings = keysSettings
+		return h
+	}
+	withReg := strings.Replace(homesList, `"max_adults":2,"max_children":1}},
+{"id":"r2"`, `"max_adults":2,"max_children":1,"registration_number":"ESFCTU00001234567"}},
+{"id":"r2"`, 1)
+
+	h := home()
+	get := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return get(fn, a)
+		}
+		return withReg, nil
+	}
+	h.booking = confirmedCell(`"paid_cents":51600`, `"paid_cents":15480`, `"balance_cents":0`, `"balance_cents":36120`)
+	out := managePage(t, h, nil).Blocks[0]
+	html := renderSection(t, "stay_manage", out.Content)
+	for _, want := range []string{"Registration no. ESFCTU00001234567", "EUR 361.20 on arrival"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("manage: missing %q in %s", want, html)
+		}
+	}
+	if strings.Contains(html, "hotel") {
+		t.Errorf("manage mentions the hotel: %s", html)
+	}
+
+	var b bookingView
+	if err := jsonInto(h.booking, &b); err != nil {
+		t.Fatal(err)
+	}
+	cc := confirmedContent(flowSettings{Loc: time.UTC}, &b, detailToken())
+	html = renderSection(t, "stay_confirmed", cc)
+	if !strings.Contains(html, "Registration no. ESFCTU00001234567") || strings.Contains(html, "hotel") || !strings.Contains(html, "on arrival") {
+		t.Errorf("confirmed: %s", html)
+	}
+
+	h = home()
+	h.booking = screen4Booking
+	c := detailsPage(t, h, nil).Blocks[0].Content
+	html = renderSection(t, "stay_details", c)
+	if !strings.Contains(html, "Your home is held until") || strings.Contains(html, "Your room") {
+		t.Errorf("details: %s", html)
+	}
+	if lineMap(c)["City tax, paid on arrival"] == "" {
+		t.Errorf("lines = %+v", c["lines"])
+	}
+	pay := map[string]any{"held_until": "17:42", "held_noun": "home", "pay_href": "https://checkout.stripe.com/c/pay/x", "amount": "EUR 516"}
+	if html = renderSection(t, "stay_pay", pay); !strings.Contains(html, "Your home is held until 17:42.") {
+		t.Errorf("pay: %s", html)
+	}
+
+	// Hotel: no registration, no home words.
+	h = manageHost(t)
+	html = renderSection(t, "stay_manage", managePage(t, h, nil).Blocks[0].Content)
+	if strings.Contains(html, "sb-reg") || strings.Contains(html, "on arrival") {
+		t.Errorf("hotel manage: %s", html)
+	}
+}
+
+func TestHomeCheckinCardWording(t *testing.T) {
+	v := &checkinView{Token: "tok", Code: "AB-2345", Room: "Larch Cabin", Currency: "EUR", Kind: kindHome, CityTax: 600}
+	s := checkinSettings{}
+	s.Flow.Base.CityTaxCollect = "hotel"
+	html := renderSection(t, "stay_checkin_card", cardContent(v, s, "card"))
+	if !strings.Contains(html, "Home: Larch Cabin") || !strings.Contains(html, "City tax on arrival: EUR 6") || strings.Contains(html, "hotel") {
+		t.Errorf("home card: %s", html)
+	}
+	v.Kind = ""
+	html = renderSection(t, "stay_checkin_card", cardContent(v, s, "card"))
+	if !strings.Contains(html, "Room: Larch Cabin") || !strings.Contains(html, "City tax at the hotel: ") {
+		t.Errorf("room card: %s", html)
+	}
+}

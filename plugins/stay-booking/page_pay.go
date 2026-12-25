@@ -14,6 +14,9 @@ func pagePay(p sdk.PageContext, s flowSettings, st stepState, b *bookingView) sd
 	c := map[string]any{"token": st.Token, "amount": shortMoney(b.PayNowCents, b.Currency)}
 	if until := heldUntil(b, s.Loc); until != "" {
 		c["held_until"] = until
+		if f := factFor(b.RoomTypeID); f.home() {
+			c["held_noun"] = nounsOf(f.Kind).Room
+		}
 	}
 	switch {
 	case open == nil:

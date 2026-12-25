@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func ptr[T any](v T) *T { return &v }
 
@@ -9,13 +13,31 @@ func TestPriceNightsRange(t *testing.T) {
 	if err != nil || len(got) != 3 || got[0] != "2027-02-27" || got[2] != "2027-03-01" {
 		t.Fatalf("nights = %v, %v", got, err)
 	}
-	for _, c := range [][2]string{{"2027-03-02", "2027-03-02"}, {"2027-03-03", "2027-03-02"}, {"x", "2027-03-02"}, {"2027-03-01", "2027-04-01"}} {
+	for _, c := range [][2]string{{"2027-03-02", "2027-03-02"}, {"2027-03-03", "2027-03-02"}, {"x", "2027-03-02"}, {"2027-06-01", "2027-09-01"}} {
 		if _, err := nights(c[0], c[1]); err == nil {
 			t.Errorf("nights(%v) accepted", c)
 		}
 	}
 	if got, err := nights("2027-03-01", "2027-03-31"); err != nil || len(got) != 30 {
 		t.Errorf("30 nights = %d, %v", len(got), err)
+	}
+	if got, err := nights("2027-06-01", "2027-08-30"); err != nil || len(got) != 90 {
+		t.Errorf("90 nights = %d, %v", len(got), err)
+	}
+	if got, err := nights("2027-06-01", "2027-07-31"); err != nil || len(got) != 60 {
+		t.Errorf("60 nights = %d, %v", len(got), err)
+	}
+}
+
+func TestMaxStay(t *testing.T) {
+	for _, c := range []struct {
+		kind    string
+		setting int64
+		want    int
+	}{{"room", 0, 30}, {"", 0, 30}, {"entire_place", 0, 90}, {"room", 45, 45}, {"entire_place", 14, 14}} {
+		if got := maxStay(c.kind, c.setting); got != c.want {
+			t.Errorf("maxStay(%q, %d) = %d, want %d", c.kind, c.setting, got, c.want)
+		}
 	}
 }
 
@@ -168,7 +190,7 @@ func TestPriceTaxes(t *testing.T) {
 	for _, c := range cases {
 		s := defaultSettings()
 		s.TaxPercent, s.PricesIncludeTax, s.CityTaxCents = 10, c.incl, 0
-		q := buildQuote(c.ns, c.fees, 2, nil, s)
+		q := buildQuote(c.ns, c.fees, 2, nil, s, discount{})
 		if q.TaxCents != c.wantTax || q.TotalCents != c.wantTotal || q.RoomCents != c.wantRoom {
 			t.Errorf("%s: tax %d total %d room %d, want %d %d %d", c.name, q.TaxCents, q.TotalCents, q.RoomCents, c.wantTax, c.wantTotal, c.wantRoom)
 		}
@@ -214,7 +236,7 @@ func TestPriceCityTax(t *testing.T) {
 	} {
 		s := defaultSettings()
 		s.PricesIncludeTax, s.CityTaxCents, s.CityTaxMaxNights, s.ChildFreeUnderAge, s.CityTaxCollect = false, 150, 7, 4, c.collect
-		q := buildQuote(ns, nil, 2, c.ages, s)
+		q := buildQuote(ns, nil, 2, c.ages, s, discount{})
 		if q.CityTaxCents != c.tax || q.CityTaxAtHotel != c.hotel || q.DueAtHotelCents != c.due || q.TotalCents != c.tax {
 			t.Errorf("%s %v: %+v", c.collect, c.ages, q)
 		}
@@ -249,5 +271,59 @@ func TestPriceFallsToNextSeason(t *testing.T) {
 	n, ok = nightPrice("2027-07-11", p, "suite", 2, nil, 4, ss, rows)
 	if !ok || n.Cents != 30000 {
 		t.Errorf("suite: %+v, %v, want 30000", n, ok)
+	}
+}
+
+func TestStayDiscountPicksOne(t *testing.T) {
+	p := plan{WeeklyDiscountPercent: 10, MonthlyDiscountPercent: 20}
+	for n, want := range map[int]string{1: "", 6: "", 7: "Weekly discount (10%)", 27: "Weekly discount (10%)", 28: "Monthly discount (20%)", 90: "Monthly discount (20%)"} {
+		if got := stayDiscount(p, n).Label; got != want {
+			t.Errorf("%d nights: %q, want %q", n, got, want)
+		}
+	}
+	if d := stayDiscount(plan{WeeklyDiscountPercent: 10}, 40); d.Label != "Weekly discount (10%)" {
+		t.Errorf("no monthly percent falls back to weekly: %+v", d)
+	}
+	if d := stayDiscount(plan{}, 40); d != (discount{}) {
+		t.Errorf("percent 0: %+v", d)
+	}
+}
+
+func TestBuildQuoteDiscount(t *testing.T) {
+	ns := make([]night, 7)
+	for i := range ns {
+		ns[i] = night{Cents: 12800}
+	}
+	s := defaultSettings()
+	s.TaxPercent, s.CityTaxCents, s.PricesIncludeTax = 10, 0, false
+	fees := []fee{{Name: "Cleaning", Kind: "per_stay", Cents: 2000, Taxable: true}}
+	disc := stayDiscount(plan{WeeklyDiscountPercent: 10}, 7)
+	q := buildQuote(ns, fees, 2, nil, s, disc)
+	// Room 89600, discount 8960 -> 80640; tax 10% on 80640 and on the fee 2000.
+	if q.RoomCents != 89600 || q.DiscountCents != 8960 || q.DiscountLabel != "Weekly discount (10%)" || q.TaxCents != 8064+200 || q.TotalCents != 80640+2000+8264 {
+		t.Errorf("exclusive: %+v", q)
+	}
+	s.PricesIncludeTax = true
+	q = buildQuote(ns, nil, 2, nil, s, disc)
+	// Inclusive: the tax is the part of the net 80640: (806400+55)/110 = 7330.
+	if q.TaxCents != 7331 || q.TotalCents != 80640 {
+		t.Errorf("inclusive: tax %d total %d", q.TaxCents, q.TotalCents)
+	}
+	// Half up: 5 cents at 10% is 1 (rounded from 0.5).
+	if q := buildQuote(stayOf(5), nil, 2, nil, s, discount{Label: "x", Percent: 10}); q.DiscountCents != 1 {
+		t.Errorf("rounding: %d", q.DiscountCents)
+	}
+}
+
+// With no discount the quote JSON is what 0.2.1 wrote, and an old snapshot decodes.
+func TestQuoteDiscountOmitted(t *testing.T) {
+	q := buildQuote(stayOf(10000), nil, 2, nil, defaultSettings(), stayDiscount(plan{}, 7))
+	raw, err := json.Marshal(q)
+	if err != nil || strings.Contains(string(raw), "discount") {
+		t.Fatalf("%s %v", raw, err)
+	}
+	var old quote
+	if err := json.Unmarshal(raw, &old); err != nil || old.DiscountCents != 0 {
+		t.Errorf("%+v %v", old, err)
 	}
 }

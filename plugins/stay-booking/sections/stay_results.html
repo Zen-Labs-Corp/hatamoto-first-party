@@ -8,7 +8,7 @@
 <h3>{{.name}}</h3>
 {{with .facts}}<p>{{.}}</p>{{end}}
 {{if .available}}<p><strong>{{.from}}</strong>{{with .left}} · {{.}}{{end}}</p>
-<p><a href="{{.href}}">Select this room</a></p>
+<p><a href="{{.href}}">{{or .select_label "Select this room"}}</a></p>
 {{else}}<p>{{.reason_text}}</p>
 {{if .hint}}<p>{{.hint}} <a href="{{.hint_href}}">Show those dates</a></p>{{end}}{{end}}
 </article>

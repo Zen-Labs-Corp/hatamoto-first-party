@@ -17,7 +17,7 @@ const reconcileBudget = 3 * time.Second
 // request. A held booking with an open session is checked once with Stripe
 // (the webhook may not have arrived yet) and confirmed when it was paid.
 func pageConfirmed(p sdk.PageContext, s flowSettings) sdk.PageContext {
-	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc))
+	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc), newNightLimit(s.Base))
 	if problem != "" || st.Token == "" {
 		return notice(p, s, "bad_link")
 	}
@@ -90,18 +90,21 @@ func confirmedContent(s flowSettings, b *bookingView, tok string) map[string]any
 	if b.GuestEmail != "" {
 		c["email"] = b.GuestEmail
 	}
-	if facts, err := roomFacts([]string{b.RoomTypeID}); err == nil {
-		if f, ok := facts[b.RoomTypeID]; ok && f.Name != "" {
-			c["room"] = f.Name
-		}
+	f := factFor(b.RoomTypeID)
+	if f.Name != "" {
+		c["room"] = f.Name
+	}
+	at := nounsOf(f.Kind).AtPlace
+	if f.home() && f.Registration != "" {
+		c["registration"] = "Registration no. " + f.Registration
 	}
 	if b.PaidCents > 0 {
 		c["payment_text"] = "Paid " + formatMoney(b.PaidCents, b.Currency)
 		if b.BalanceCents > 0 {
-			c["balance_text"] = "Balance " + shortMoney(b.BalanceCents, b.Currency) + " at the hotel"
+			c["balance_text"] = "Balance " + shortMoney(b.BalanceCents, b.Currency) + " " + at
 		}
 	} else {
-		c["payment_text"] = "Pay " + shortMoney(b.BalanceCents, b.Currency) + " at the hotel"
+		c["payment_text"] = "Pay " + shortMoney(b.BalanceCents, b.Currency) + " " + at
 	}
 	if b.CancelDeadline != "" {
 		c["deadline_text"] = "Free cancellation until " + shortDate(b.CancelDeadline) + "."

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -364,5 +365,66 @@ func TestMailCronDrainsAndNeverFails(t *testing.T) {
 	if len(h.logs) != 3 || h.logs[0] != "stay-booking mail held failed: unavailable" ||
 		h.logs[1] != "stay-booking mail prearrival failed: unavailable" || h.logs[2] != "stay-booking mail drain failed: unavailable" {
 		t.Errorf("logs = %v", h.logs)
+	}
+}
+
+func homeMailHost(t *testing.T) *mailHostT {
+	h := newMailHost(t)
+	list := strings.Replace(homesList, `"max_adults":2,"max_children":1}},
+{"id":"r2"`, `"max_adults":2,"max_children":1,"registration_number":"ESFCTU00001234567","check_in_from":"16:00","check_out_by":"10:00"}},
+{"id":"r2"`, 1)
+	get := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return get(fn, a)
+		}
+		return list, nil
+	}
+	return h
+}
+
+func TestConfirmMailForAHome(t *testing.T) {
+	h := homeMailHost(t)
+	h.put(4, `"paid_cents":51600`, `"paid_cents":15480`, `"balance_cents":0`, `"balance_cents":36120`)
+	_ = enqueueMail(mailConfirm, 4, "")
+	h.drain(t)
+	if len(h.sent) != 1 {
+		t.Fatalf("%d mails", len(h.sent))
+	}
+	for _, part := range []string{h.sent[0].Text, h.sent[0].HTML} {
+		for _, want := range []string{"Registration no.", "ESFCTU00001234567", "To pay on arrival", "from 16:00", "by 10:00", "paid on arrival"} {
+			if !strings.Contains(part, want) {
+				t.Errorf("mail lacks %q:\n%s", want, part)
+			}
+		}
+		if strings.Contains(part, "at the hotel") {
+			t.Errorf("home mail says hotel:\n%s", part)
+		}
+	}
+}
+
+// A hotel confirmation keeps its words and makes one entry lookup; a failing
+// lookup still sends the mail with the hotel words.
+func TestConfirmMailHotelAndFailOpen(t *testing.T) {
+	h := newMailHost(t)
+	h.put(4, `"paid_cents":51600`, `"paid_cents":15480`, `"balance_cents":0`, `"balance_cents":36120`)
+	_ = enqueueMail(mailConfirm, 4, "")
+	before := len(h.entityCalls)
+	h.drain(t)
+	m := h.sent[0]
+	if !strings.Contains(m.Text, "To pay at the hotel") || strings.Contains(m.Text, "Registration no.") || strings.Contains(m.Text, "from 15:00") == false {
+		t.Errorf("hotel mail:\n%s", m.Text)
+	}
+	if n := len(h.entityCalls) - before; n != 1 {
+		t.Errorf("%d entity lists for one confirmation", n)
+	}
+
+	h = homeMailHost(t)
+	h.put(4, `"paid_cents":51600`, `"paid_cents":15480`, `"balance_cents":0`, `"balance_cents":36120`)
+	h.entities = func(string, map[string]any) (string, error) { return "", errors.New("host down") }
+	_ = enqueueMail(mailConfirm, 4, "")
+	h.drain(t)
+	if len(h.sent) != 1 || !strings.Contains(h.sent[0].Text, "To pay at the hotel") || strings.Contains(h.sent[0].Text, "Registration no.") {
+		t.Errorf("fail open: %+v", h.sent)
 	}
 }

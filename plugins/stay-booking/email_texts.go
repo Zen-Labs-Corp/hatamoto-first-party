@@ -94,11 +94,10 @@ func manageLink(b *bookingView) string {
 	return origin + pathManage + "?" + stepState{Token: signCode(key, kindBooking, b.Secret)}.query().Encode()
 }
 
-func emailVars(b *bookingView) map[string]string {
-	room := ""
-	if facts, err := roomFacts([]string{b.RoomTypeID}); err == nil {
-		room = facts[b.RoomTypeID].Name
-	}
+// emailVars are the placeholder values of a booking; fact gives its room entry
+// (one lookup per mail, made only when a value is needed).
+func emailVars(b *bookingView, fact func() roomFact) map[string]string {
+	room := fact().Name
 	day := func(d string) string {
 		if t, err := time.Parse(dateLayout, d); err == nil {
 			return t.Format("2 Jan 2006")
@@ -114,13 +113,13 @@ func emailVars(b *bookingView) map[string]string {
 // withEmailText applies the owner's text of the mail's kind to doc: the
 // subject, and the opening paragraphs after the greeting. keep is a sentence
 // that stays after the text (the cancellation's refund line).
-func withEmailText(kind string, doc mailDoc, b *bookingView, keep string) mailDoc {
+func withEmailText(kind string, doc mailDoc, b *bookingView, keep string, fact func() roomFact) mailDoc {
 	textKind, ok := mailKindText[kind]
 	if !ok {
 		return doc
 	}
 	subject, body, custom := emailText(textKind, func() map[string]string {
-		v := emailVars(b)
+		v := emailVars(b, fact)
 		if kind == mailCheckinInvite && len(doc.Links) > 0 {
 			v["link"] = doc.Links[0][1] // the check-in link, not the manage link
 		}

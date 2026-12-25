@@ -56,6 +56,7 @@ func pageCheckin(p sdk.PageContext) sdk.PageContext {
 			}
 		}
 	case strings.HasPrefix(step, "card"):
+		v.Kind = factFor(v.RoomTypeID).Kind
 		return placeBlock(p, "stay_checkin_card", cardContent(v, s, step))
 	}
 	return placeBlock(p, "stay_checkin_arrival", arrivalContent(v, s, step))

@@ -1,0 +1,16 @@
+{
+  "content": {
+    "checkin_href": "/check-in?t=11111111111111111111111111111111.60dfd5dcf37ad826cc8d561bd3ea69a6",
+    "checkin_note": "We also email you this link 3 days before you arrive.",
+    "code": "AB-2345",
+    "dates": "Sat 19 to Tue 22 Jun",
+    "deadline_text": "Free cancellation until 5 Jun.",
+    "ics_href": "/p/stay-booking/ics/11111111111111111111111111111111.ca65933d1c6c4986748e72116c97dfe0",
+    "manage_href": "/my-booking?t=11111111111111111111111111111111.5d829af133f357b0ed5edecd7c9822a7",
+    "payment_text": "Pay EUR 0 at the hotel",
+    "room": "Double",
+    "times": "Check-in from 15:00, check-out by 11:00",
+    "total": "EUR 516.00"
+  },
+  "html": "\u003csection class=\"sb sb-confirmed\" style=\"max-width:720px;margin:0 auto\"\u003e\n\u003ch2\u003eYour booking is confirmed\u003c/h2\u003e\n\u003cp\u003eDouble\u003cbr\u003eSat 19 to Tue 22 Jun\u003c/p\u003e\n\u003cp\u003eBooking code: \u003cstrong\u003eAB-2345\u003c/strong\u003e\u003c/p\u003e\n\n\u003cp\u003eSave time at arrival:\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"/check-in?t=11111111111111111111111111111111.60dfd5dcf37ad826cc8d561bd3ea69a6\"\u003eCheck in online\u003c/a\u003e\u003c/p\u003e\n\u003cp\u003eWe also email you this link 3 days before you arrive.\u003c/p\u003e\n\n\u003ctable class=\"sb-breakdown\"\u003e\n\u003ctr\u003e\u003cth\u003eTotal\u003c/th\u003e\u003cth\u003eEUR 516.00\u003c/th\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd colspan=\"2\"\u003ePay EUR 0 at the hotel\u003c/td\u003e\u003c/tr\u003e\n\u003c/table\u003e\n\u003cp\u003eCheck-in from 15:00, check-out by 11:00\u003c/p\u003e\n\u003cp\u003eFree cancellation until 5 Jun.\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"/p/stay-booking/ics/11111111111111111111111111111111.ca65933d1c6c4986748e72116c97dfe0\"\u003eAdd to your calendar\u003c/a\u003e\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"/my-booking?t=11111111111111111111111111111111.5d829af133f357b0ed5edecd7c9822a7\"\u003eManage or cancel your booking\u003c/a\u003e\u003c/p\u003e\n\u003c/section\u003e"
+}

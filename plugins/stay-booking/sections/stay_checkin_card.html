@@ -1,8 +1,8 @@
 {{define "section-stay_checkin_card"}}{{$c := .Content}}{{if $c.token}}<section class="sb sb-checkin" style="max-width:720px;margin:0 auto">
 <h2>Registration card</h2>
-<p>Stay: {{$c.stay}}<br>Room: {{$c.room}}<br>Guests: {{$c.guests}}</p>
+<p>Stay: {{$c.stay}}<br>{{or $c.room_label "Room"}}: {{$c.room}}<br>Guests: {{$c.guests}}</p>
 {{with $c.balance}}<p>Balance due: {{.}}</p>
-{{end}}{{with $c.city_tax}}<p>City tax at the hotel: {{.}}</p>
+{{end}}{{with $c.city_tax}}<p>City tax {{or $c.at "at the hotel"}}: {{.}}</p>
 {{end}}{{with $c.message}}<p class="sb-problem" role="alert">{{.}}</p>
 {{end}}<form method="post" action="/p/stay-booking/checkin/sign">
 <input type="hidden" name="t" value="{{$c.token}}">

@@ -14,8 +14,8 @@ import (
 )
 
 // Owner editor of rooms (the numbered units), rate plans, seasons, prices,
-// stay restrictions and fees. Room types themselves are the room entries and
-// are read only here. Every save is one statement; table names are in the SQL
+// stay restrictions and fees. Room types themselves are the room entries: only
+// their turnover nights are edited here. Every save is one statement; table names are in the SQL
 // below, never built from input.
 
 const maxMoney = 99999999
@@ -24,13 +24,15 @@ var codeRe = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 
 // ratesSQL is the whole editor page in one jsonb cell. Each list is capped.
 const ratesSQL = `SELECT jsonb_build_object(
- 'room_types', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'active', r.active) ORDER BY r.name, r.id)
+ 'room_types', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'active', r.active,
+      'stay_kind', r.stay_kind, 'turnover_nights', r.turnover_nights) ORDER BY r.name, r.id)
     FROM (SELECT * FROM stay_room_types ORDER BY name, id LIMIT 100) r), '[]'::jsonb),
  'units', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', u.id, 'room_type_id', u.room_type_id, 'label', u.label, 'active', u.active) ORDER BY u.room_type_id, u.label)
     FROM (SELECT * FROM stay_units ORDER BY room_type_id, label LIMIT 500) u), '[]'::jsonb),
  'rate_plans', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'payment_mode', p.payment_mode,
       'deposit_percent', p.deposit_percent, 'child_supplement_cents', p.child_supplement_cents, 'extra_adult_cents', p.extra_adult_cents,
-      'cancellation_key', p.cancellation_key, 'active', p.active, 'cancel_days_before', p.cancel_days_before) ORDER BY p.id)
+      'cancellation_key', p.cancellation_key, 'active', p.active, 'cancel_days_before', p.cancel_days_before,
+      'weekly_discount_percent', p.weekly_discount_percent, 'monthly_discount_percent', p.monthly_discount_percent) ORDER BY p.id)
     FROM (SELECT * FROM stay_rate_plans ORDER BY id LIMIT 100) p), '[]'::jsonb),
  'seasons', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'rate_plan_id', s.rate_plan_id, 'name', s.name,
       'first_night', s.first_night, 'last_night', s.last_night, 'priority', s.priority) ORDER BY s.first_night, s.id)
@@ -40,7 +42,8 @@ const ratesSQL = `SELECT jsonb_build_object(
     FROM (SELECT * FROM stay_prices ORDER BY id LIMIT 2000) x), '[]'::jsonb),
  'restrictions', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', z.id, 'rate_plan_id', z.rate_plan_id, 'room_type_id', z.room_type_id,
       'first_night', z.first_night, 'last_night', z.last_night, 'min_stay', z.min_stay,
-      'closed_arrival', z.closed_arrival, 'closed_departure', z.closed_departure) ORDER BY z.first_night, z.id)
+      'closed_arrival', z.closed_arrival, 'closed_departure', z.closed_departure,
+      'arrival_days', z.arrival_days, 'departure_days', z.departure_days) ORDER BY z.first_night, z.id)
     FROM (SELECT * FROM stay_restrictions ORDER BY first_night, id LIMIT 300) z), '[]'::jsonb),
  'fees', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kind', f.kind, 'cents', f.cents,
       'taxable', f.taxable, 'active', f.active) ORDER BY f.id)
@@ -126,11 +129,36 @@ func unitSave(raw json.RawMessage) saveSQL {
 		return bad("the room number is 1 to 20 characters")
 	}
 	if r.ID > 0 {
-		return saveSQL{sql: `WITH r AS (UPDATE stay_units SET label = $3, active = $4 WHERE id = $1 AND room_type_id = $2 RETURNING id)
-SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: []any{r.ID, r.RoomTypeID, r.Label, r.Active}}
+		return saveSQL{sql: `WITH k AS (SELECT $4::boolean AND NOT COALESCE((SELECT active FROM stay_units WHERE id = $1), false)
+      AND EXISTS (SELECT 1 FROM stay_room_types t WHERE t.id = $2 AND t.stay_kind = 'entire_place')
+      AND EXISTS (SELECT 1 FROM stay_units x WHERE x.room_type_id = $2 AND x.active AND x.id <> $1) AS refused),
+r AS (UPDATE stay_units SET label = $3, active = $4 WHERE id = $1 AND room_type_id = $2 AND NOT (SELECT refused FROM k) RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM r), 'refused', (SELECT refused FROM k))`, args: []any{r.ID, r.RoomTypeID, r.Label, r.Active}}
 	}
-	return saveSQL{sql: `WITH r AS (INSERT INTO stay_units (room_type_id, label, active) VALUES ($1, $2, $3) RETURNING id)
-SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: []any{r.RoomTypeID, r.Label, r.Active}}
+	return saveSQL{sql: `WITH k AS (SELECT $3::boolean
+      AND EXISTS (SELECT 1 FROM stay_room_types t WHERE t.id = $1 AND t.stay_kind = 'entire_place')
+      AND EXISTS (SELECT 1 FROM stay_units x WHERE x.room_type_id = $1 AND x.active) AS refused),
+r AS (INSERT INTO stay_units (room_type_id, label, active) SELECT $1, $2, $3 WHERE NOT (SELECT refused FROM k) RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM r), 'refused', (SELECT refused FROM k))`, args: []any{r.RoomTypeID, r.Label, r.Active}}
+}
+
+type roomTypeRow struct {
+	ID             string `json:"id"`
+	TurnoverNights int    `json:"turnover_nights"`
+}
+
+// roomTypeSave updates the turnover nights of a room type. Room types come
+// from the room entries, so there is no insert and no delete.
+func roomTypeSave(raw json.RawMessage) saveSQL {
+	var r roomTypeRow
+	switch {
+	case !strictRow(raw, &r) || !roomTypeIDRe.MatchString(r.ID):
+		return bad("bad request")
+	case r.TurnoverNights < 0 || r.TurnoverNights > 3:
+		return bad("turnover is 0 to 3 nights")
+	}
+	return saveSQL{sql: `WITH r AS (UPDATE stay_room_types SET turnover_nights = $2 WHERE id = $1 RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: []any{r.ID, r.TurnoverNights}}
 }
 
 type planRow struct {
@@ -144,6 +172,9 @@ type planRow struct {
 	CancellationKey      string `json:"cancellation_key"`
 	Active               bool   `json:"active"`
 	CancelDaysBefore     *int   `json:"cancel_days_before"` // nil: non-refundable
+	// Long-stay discounts in percent: weekly from 7 nights, monthly from 28.
+	WeeklyDiscountPercent  int `json:"weekly_discount_percent"`
+	MonthlyDiscountPercent int `json:"monthly_discount_percent"`
 }
 
 func planSave(raw json.RawMessage) saveSQL {
@@ -167,20 +198,25 @@ func planSave(raw json.RawMessage) saveSQL {
 		return bad("the cancellation key is up to 40 characters")
 	case r.CancelDaysBefore != nil && (*r.CancelDaysBefore < 0 || *r.CancelDaysBefore > 365):
 		return bad("free cancellation is 0 to 365 days before arrival")
+	case r.WeeklyDiscountPercent < 0 || r.WeeklyDiscountPercent > 90 || r.MonthlyDiscountPercent < 0 || r.MonthlyDiscountPercent > 90:
+		return bad("discounts are 0 to 90 %")
 	}
 	var days any
 	if r.CancelDaysBefore != nil {
 		days = *r.CancelDaysBefore
 	}
-	vals := []any{r.Code, r.Name, r.PaymentMode, r.DepositPercent, r.ChildSupplementCents, r.ExtraAdultCents, r.CancellationKey, r.Active, days}
+	vals := []any{r.Code, r.Name, r.PaymentMode, r.DepositPercent, r.ChildSupplementCents, r.ExtraAdultCents, r.CancellationKey, r.Active, days,
+		r.WeeklyDiscountPercent, r.MonthlyDiscountPercent}
 	if r.ID > 0 {
 		return saveSQL{sql: `WITH r AS (UPDATE stay_rate_plans SET code = $2, name = $3, payment_mode = $4, deposit_percent = $5,
-  child_supplement_cents = $6, extra_adult_cents = $7, cancellation_key = $8, active = $9, cancel_days_before = $10
+  child_supplement_cents = $6, extra_adult_cents = $7, cancellation_key = $8, active = $9, cancel_days_before = $10,
+  weekly_discount_percent = $11, monthly_discount_percent = $12
   WHERE id = $1 RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: append([]any{r.ID}, vals...)}
 	}
 	return saveSQL{sql: `WITH r AS (INSERT INTO stay_rate_plans (code, name, payment_mode, deposit_percent, child_supplement_cents,
-  extra_adult_cents, cancellation_key, active, cancel_days_before) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id)
+  extra_adult_cents, cancellation_key, active, cancel_days_before, weekly_discount_percent, monthly_discount_percent)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: vals}
 }
 
@@ -272,7 +308,13 @@ type restrictionRow struct {
 	MinStay         *int    `json:"min_stay"`
 	ClosedArrival   bool    `json:"closed_arrival"`
 	ClosedDeparture bool    `json:"closed_departure"`
+	// ArrivalDays and DepartureDays are weekday masks (Mon=1 ... Sun=64); nil is every day.
+	ArrivalDays   *int `json:"arrival_days"`
+	DepartureDays *int `json:"departure_days"`
 }
+
+// validDays reports whether a weekday mask is nil (every day) or 1 to 127.
+func validDays(m *int) bool { return m == nil || (*m >= 1 && *m <= 127) }
 
 func restrictionSave(raw json.RawMessage) saveSQL {
 	var r restrictionRow
@@ -285,24 +327,32 @@ func restrictionSave(raw json.RawMessage) saveSQL {
 		return bad("pick a room type")
 	case !validRange(r.FirstNight, r.LastNight):
 		return bad("dates are YYYY-MM-DD and the last night is not before the first")
-	case r.MinStay != nil && (*r.MinStay < 1 || *r.MinStay > 30):
-		return bad("the minimum stay is 1 to 30 nights")
+	case r.MinStay != nil && (*r.MinStay < 1 || *r.MinStay > maxNightsCap):
+		return bad("the minimum stay is 1 to 90 nights")
+	case !validDays(r.ArrivalDays) || !validDays(r.DepartureDays):
+		return bad("choose at least one weekday")
 	}
-	var rt, min any
+	var rt, min, arrive, depart any
 	if r.RoomTypeID != nil {
 		rt = *r.RoomTypeID
 	}
 	if r.MinStay != nil {
 		min = *r.MinStay
 	}
-	vals := []any{nullInt(r.RatePlanID), rt, r.FirstNight, r.LastNight, min, r.ClosedArrival, r.ClosedDeparture}
+	if r.ArrivalDays != nil {
+		arrive = *r.ArrivalDays
+	}
+	if r.DepartureDays != nil {
+		depart = *r.DepartureDays
+	}
+	vals := []any{nullInt(r.RatePlanID), rt, r.FirstNight, r.LastNight, min, r.ClosedArrival, r.ClosedDeparture, arrive, depart}
 	if r.ID > 0 {
 		return saveSQL{sql: `WITH r AS (UPDATE stay_restrictions SET rate_plan_id = $2, room_type_id = $3, first_night = $4, last_night = $5,
-  min_stay = $6, closed_arrival = $7, closed_departure = $8 WHERE id = $1 RETURNING id)
+  min_stay = $6, closed_arrival = $7, closed_departure = $8, arrival_days = $9, departure_days = $10 WHERE id = $1 RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: append([]any{r.ID}, vals...)}
 	}
-	return saveSQL{sql: `WITH r AS (INSERT INTO stay_restrictions (rate_plan_id, room_type_id, first_night, last_night, min_stay, closed_arrival, closed_departure)
-  VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id)
+	return saveSQL{sql: `WITH r AS (INSERT INTO stay_restrictions (rate_plan_id, room_type_id, first_night, last_night, min_stay, closed_arrival, closed_departure,
+  arrival_days, departure_days) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: vals}
 }
 
@@ -343,7 +393,8 @@ var rateKinds = map[string]struct {
 	save func(json.RawMessage) saveSQL
 	del  string
 }{
-	"unit": {unitSave, deleteSQL("stay_units", `NOT EXISTS (SELECT 1 FROM stay_nights WHERE unit_id = $1)`)},
+	"room_type": {save: roomTypeSave}, // no delete: room types are the room entries
+	"unit":      {unitSave, deleteSQL("stay_units", `NOT EXISTS (SELECT 1 FROM stay_nights WHERE unit_id = $1)`)},
 	"rate_plan": {planSave, deleteSQL("stay_rate_plans", `NOT EXISTS (SELECT 1 FROM stay_holds WHERE rate_plan_id = $1)
     AND NOT EXISTS (SELECT 1 FROM stay_bookings WHERE rate_plan_id = $1 AND status IN ('held', 'confirmed', 'arrived') AND check_out >= current_date)`)},
 	"season":      {seasonSave, deleteSQL("stay_seasons", `true`)},
@@ -399,6 +450,9 @@ func serveRatesPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case "save":
 		return runSave(kind.save(in.Row))
 	case "delete":
+		if kind.del == "" {
+			return failReply(http.StatusConflict, "it comes from the room entries: edit or remove it in Content > Rooms")
+		}
 		return runDelete(kind.del, in.Row)
 	}
 	return failReply(http.StatusBadRequest, "unknown action")
@@ -409,15 +463,19 @@ func runSave(s saveSQL) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, s.msg)
 	}
 	var out struct {
-		ID *int64 `json:"id"`
+		ID      json.RawMessage `json:"id"` // a number, or a text for a room type
+		Refused bool            `json:"refused"`
 	}
 	if err := dbJSON(s.sql, &out, s.args...); err != nil {
 		return writeError(err)
 	}
-	if out.ID == nil {
+	if out.Refused {
+		return failReply(http.StatusConflict, "a whole home has one unit: it is one place to sell, so keep a single active unit")
+	}
+	if len(out.ID) == 0 || string(out.ID) == "null" {
 		return failReply(http.StatusNotFound, "not found")
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *out.ID})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": out.ID})
 }
 
 // runDelete reads the id of a row (other keys are ignored) and runs a delete

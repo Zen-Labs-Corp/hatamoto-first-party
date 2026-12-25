@@ -142,6 +142,7 @@ Write-only keys are marked WO.
 | `allow_pay_at_hotel` | false | scaffold-inventory | |
 | `max_unpaid_holds` | 0 | booking-flow | 0 = 3 x active units; 0-1000 |
 | `max_pay_at_hotel_per_email` | 3 | booking-flow | per address and day; 1-50 |
+| `max_stay_nights` | 0 | sb-whole-home | 0-90, 0 = per kind: 30 nights for `room`, 90 for `entire_place` |
 | `stripe_secret_key` | WO | scaffold-inventory | write-only |
 | `stripe_webhook_secret` | WO | scaffold-inventory | write-only |
 | `checkin_preset` | "off" | checkin | off/basic/es/it/de/pt |
@@ -189,6 +190,7 @@ Per plugin, goose Up only; append, never renumber.
 | `004_payments.sql` | `stay_payments`, `stay_webhook_events` | booking-flow | |
 | `005_ical.sql` | `stay_ical_feeds`, `stay_ical_events`, `stay_ical_clashes`, `stay_notes` | admin-ical | |
 | `006_checkin.sql` | `stay_checkin`, `stay_checkin_guests` | checkin | |
+| `007_homes.sql` | `stay_room_types.stay_kind`, `turnover_nights`; `stay_rate_plans.weekly_discount_percent`, `monthly_discount_percent`, `balance_days_before`; `stay_restrictions.arrival_days`, `departure_days`; `stay_units.hold_seq`; `stay_bookings.balance_due`, `balance_paid_at`, `balance_reminded`; `stay_payments.kind`; `stay_ical_feeds.fail_count`, `alerted_at`; widened CHECKs on holds nights, restrictions min stay, ical feed channels and email template kinds | sb-whole-home | all columns of section 22 in one file; `hold_seq` is internal (bumped by every hold of the unit, the optimistic lock of the hold statement) and is not part of the contract above |
 
 ## 14. Kit `hotel`
 

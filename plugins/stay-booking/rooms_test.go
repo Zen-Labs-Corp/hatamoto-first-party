@@ -72,6 +72,20 @@ func TestRoomRow(t *testing.T) {
 	}
 }
 
+func TestRoomRowStayKind(t *testing.T) {
+	for name, attrs := range map[string]map[string]any{
+		"missing": nil, "room": {"stay_kind": "room"}, "empty": {"stay_kind": ""},
+		"other case": {"stay_kind": "Entire_Place"}, "not a string": {"stay_kind": 42},
+	} {
+		if got := roomRow(roomEntry{Status: "published", Attributes: attrs})["stay_kind"]; got != "room" {
+			t.Errorf("%s: stay_kind = %v, want room", name, got)
+		}
+	}
+	if got := roomRow(roomEntry{Attributes: map[string]any{"stay_kind": "entire_place"}})["stay_kind"]; got != "entire_place" {
+		t.Errorf("stay_kind = %v, want entire_place", got)
+	}
+}
+
 func TestUpsertRoomsMarksMissingInactive(t *testing.T) {
 	h := newFakeHost(t)
 	if err := upsertRooms([]map[string]any{{"id": "a"}}, true); err != nil {
@@ -81,7 +95,7 @@ func TestUpsertRoomsMarksMissingInactive(t *testing.T) {
 	if len(c) != 1 || len(c[0].args) != 2 || c[0].args[1] != true {
 		t.Fatalf("calls = %+v", c)
 	}
-	for _, want := range []string{"active = false", "NOT IN (SELECT id FROM r)", "ON CONFLICT (id) DO UPDATE"} {
+	for _, want := range []string{"active = false", "NOT IN (SELECT id FROM r)", "ON CONFLICT (id) DO UPDATE", "stay_kind = EXCLUDED.stay_kind"} {
 		if !strings.Contains(c[0].sql, want) {
 			t.Errorf("SQL lacks %q", want)
 		}
@@ -257,5 +271,42 @@ func TestSyncRoomsIfDueOtherPaths(t *testing.T) {
 	_, _ = pageFilter(sdk.PageContext{Path: pathConfirmed})
 	if n := len(h.claimCalls); n != 1 {
 		t.Errorf("claims on /book/confirmed = %d", n)
+	}
+}
+
+func TestKeepHomeUnitsOnlyForHomes(t *testing.T) {
+	h := newFakeHost(t)
+	hotel := roomRow(roomEntry{ID: "r1", Slug: "double", Name: "Double", Status: "published"})
+	if err := keepHomeUnits([]map[string]any{hotel, {"id": ""}}); err != nil || len(h.dbCalls()) != 0 {
+		t.Fatalf("a hotel batch made db calls %+v (%v)", h.dbCalls(), err)
+	}
+	home := roomRow(roomEntry{ID: "h1", Slug: "cabin", Name: "Cabin", Status: "published", Attributes: map[string]any{"stay_kind": "entire_place"}})
+	h.answer = func(call) (string, error) { return `{"created":0,"activated":0,"deactivated":1,"kept_busy":1}`, nil }
+	if err := keepHomeUnits([]map[string]any{hotel, home}); err != nil {
+		t.Fatal(err)
+	}
+	c := h.dbCalls()
+	if len(c) != 1 || c[0].args[0] != `["h1"]` {
+		t.Fatalf("calls = %+v", c)
+	}
+	assertGuardWords(t, c[0].sql)
+	if strings.Contains(strings.ToUpper(c[0].sql), "DELETE") {
+		t.Error("units are never deleted")
+	}
+	if len(h.logs) != 1 || !strings.Contains(h.logs[0], "future nights") {
+		t.Errorf("logs = %q, want one kept-busy line", h.logs)
+	}
+}
+
+func TestSyncRoomsKeepsHomeUnits(t *testing.T) {
+	h := newFakeHost(t)
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"items":[{"id":"h1","slug":"cabin","name":"Cabin","status":"published","attributes":{"stay_kind":"entire_place"}}],"next_cursor":null}`, nil
+	}
+	if err := syncRooms(); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.dbCalls(); len(c) != 2 || !strings.Contains(c[1].sql, "stay_units") {
+		t.Fatalf("calls = %+v", c)
 	}
 }

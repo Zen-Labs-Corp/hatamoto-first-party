@@ -18,7 +18,7 @@ var manageSteps = map[string]string{
 // us" form. The token is the booking's own; a bad one and a booking that was
 // never confirmed look the same as an unknown booking.
 func pageManage(p sdk.PageContext, s flowSettings) sdk.PageContext {
-	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc))
+	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc), newNightLimit(s.Base))
 	if problem != "" || st.Token == "" {
 		return notice(p, s, "bad_link")
 	}
@@ -52,10 +52,13 @@ func manageContent(s flowSettings, b *bookingView, st stepState) map[string]any 
 		"plan":   plainText(b.RatePlanName, false),
 		"token":  st.Token,
 	}
-	if facts, err := roomFacts([]string{b.RoomTypeID}); err == nil {
-		if f, ok := facts[b.RoomTypeID]; ok && f.Name != "" {
-			c["room"] = f.Name
-		}
+	f := factFor(b.RoomTypeID)
+	if f.Name != "" {
+		c["room"] = f.Name
+	}
+	at := nounsOf(f.Kind).AtPlace
+	if f.home() && f.Registration != "" {
+		c["registration"] = "Registration no. " + f.Registration
 	}
 	if msg, ok := manageSteps[st.Step]; ok {
 		c["message"] = msg
@@ -63,11 +66,11 @@ func manageContent(s flowSettings, b *bookingView, st stepState) map[string]any 
 	}
 	switch {
 	case b.PaidCents > 0 && b.BalanceCents > 0:
-		c["paid"] = "Paid " + formatMoney(b.PaidCents, b.Currency) + " (card), " + shortMoney(b.BalanceCents, b.Currency) + " at the hotel"
+		c["paid"] = "Paid " + formatMoney(b.PaidCents, b.Currency) + " (card), " + shortMoney(b.BalanceCents, b.Currency) + " " + at
 	case b.PaidCents > 0:
 		c["paid"] = "Paid " + formatMoney(b.PaidCents, b.Currency) + " (card)"
 	default:
-		c["paid"] = "Pay " + shortMoney(b.BalanceCents, b.Currency) + " at the hotel"
+		c["paid"] = "Pay " + shortMoney(b.BalanceCents, b.Currency) + " " + at
 	}
 	if key, err := hmacSecret(); err == nil {
 		c["ics_href"] = routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, b.Secret))

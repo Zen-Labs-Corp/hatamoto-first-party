@@ -243,3 +243,26 @@ func TestCheckinPrearrivalUsesSavedText(t *testing.T) {
 		t.Errorf("text = %q", m.Text)
 	}
 }
+
+func TestCheckinInviteRoomRowWording(t *testing.T) {
+	flowHost(t)
+	b := &bookingView{Code: "AB-2345", Status: "confirmed", Secret: detailSecret, SiteOrigin: "https://casa-albero.example",
+		CheckIn: "2027-06-12", CheckOut: "2027-06-15"}
+	cases := []struct {
+		name string
+		f    roomFact
+		want [2]string
+	}{
+		{"room", roomFact{ID: "r1", Name: "Double", Kind: kindRoom}, [2]string{"Room", "Double"}},
+		{"home", roomFact{ID: "h1", Name: "Larch Cabin", Kind: kindHome}, [2]string{"Home", "Larch Cabin"}},
+	}
+	for _, c := range cases {
+		doc, ok := checkinInviteDoc(b, flowSettings{}, c.f)
+		if !ok || doc.Rows[1] != c.want {
+			t.Errorf("%s: %v %+v", c.name, ok, doc.Rows)
+		}
+	}
+	if doc, _ := checkinInviteDoc(b, flowSettings{}, roomFact{}); len(doc.Rows) != 2 {
+		t.Errorf("unknown entry: %+v", doc.Rows)
+	}
+}

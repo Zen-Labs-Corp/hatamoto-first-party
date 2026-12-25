@@ -29,7 +29,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	}
 	rates, err := roomRates(st.Q, st.Room)
 	if errors.Is(err, errInvalidSearch) {
-		return searchForm(p, stepState{}, hotelToday(s.Loc), problemText["dates"])
+		return searchForm(p, stepState{}, hotelToday(s.Loc), problemMessage("dates", newNightLimit(s.Base)))
 	}
 	if err != nil {
 		return notice(p, s, "error")
@@ -46,10 +46,14 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	var offered []map[string]any
 	for _, pl := range plans {
 		if q, ok := rates[pl.ID]; ok && q.OK && s.planSellable(pl.PayMode) {
-			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel))
+			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel, room.Kind))
 		}
 	}
+	ruleLine := firstRuleText(plans, rates, st.Q, hotelToday(s.Loc))
 	if len(offered) == 0 {
+		if ruleLine != "" {
+			return noticeRule(p, s, ruleLine, back)
+		}
 		return noticeBack(p, s, "no_rooms", back)
 	}
 	if len(offered) == 1 {
@@ -63,9 +67,18 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	if t := offerTitle(st.Rate, hotelToday(s.Loc)); t != "" {
 		c["offer"] = t
 	}
+	noun := nounsOf(room.Kind)
+	if room.home() {
+		c["back_label"] = "Back to " + noun.Rooms
+	}
 	switch st.Step {
 	case stepTaken:
-		c["problem"] = "Someone just booked the last one. Please choose another rate, another room or other dates."
+		c["problem"] = "Someone just booked the last one. Please choose another rate, another " + noun.Room + " or other dates."
+	case stepRule:
+		c["problem"] = "Those dates no longer work. Please choose again."
+		if ruleLine != "" {
+			c["problem"] = ruleLine
+		}
 	case stepNoRate:
 		c["problem"] = "Choose a rate to continue."
 	case stepExtraFull:
@@ -74,9 +87,23 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	return placeBlock(p, "stay_rates", c)
 }
 
+// firstRuleText is the sentence of the first plan (in plan order) that a stay
+// rule refuses, "" when none does.
+func firstRuleText(plans []ratePlan, rates map[int64]quoteResult, q stayQuery, today string) string {
+	for _, pl := range plans {
+		if r, ok := rates[pl.ID]; ok && !r.OK {
+			if t := ruleText(r.Reason, r.Rule, r.kind, q, today); t != "" {
+				return t
+			}
+		}
+	}
+	return ""
+}
+
 // planCard is one rate plan of the form. key is the plan code the form posts.
-func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool) map[string]any {
+func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool, kind string) map[string]any {
 	pay := planPayment(q, pl, false)
+	at := nounsOf(kind).AtPlace // "at the hotel" for rooms
 	card := map[string]any{"key": pl.Code, "name": pl.Name, "price": shortMoney(q.Total, q.Currency),
 		"checked": pl.Code == st.Rate}
 	if d, ok := cancelDeadline(st.Q.CheckIn, pl); ok {
@@ -88,14 +115,14 @@ func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool) map[str
 	}
 	switch pay.Mode {
 	case "pay_at_hotel":
-		card["pay_text"] = "Pay at the hotel."
+		card["pay_text"] = "Pay " + at + "."
 	case "deposit":
-		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " at the hotel."
+		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " " + at + "."
 	default:
 		// The details step offers both buttons for a refundable plan when the
 		// owner allows pay at hotel (see payButtons), so say so here too.
 		if _, refundable := cancelDeadline(st.Q.CheckIn, pl); allowHotel && refundable {
-			card["pay_text"] = "Pay now or at the hotel."
+			card["pay_text"] = "Pay now or " + at + "."
 			break
 		}
 		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now."

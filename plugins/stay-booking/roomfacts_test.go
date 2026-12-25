@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -60,5 +61,39 @@ func TestRoomFactsPhotoRules(t *testing.T) {
 		if got := roomPhoto(c.gallery); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestRoomFactsKindAndHomeFields(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = keysSettings
+	long := strings.Repeat("x", 65)
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"items":[
+{"id":"h1","slug":"larch-cabin","name":"Larch Cabin","status":"published","attributes":{"stay_kind":"entire_place","registration_number":" ESFCTU00001234567 ","location":"Near the lake","beds":"2 doubles","bedrooms":2,"bathrooms":1.5,"check_in_from":"16:00","check_out_by":"10:30","max_adults":4}},
+{"id":"h2","slug":"bad","name":"Bad","status":"published","attributes":{"stay_kind":"entire_place","registration_number":"AB\u0000C\nD","check_in_from":"25:00","check_out_by":"9:00","bathrooms":"2.74","bedrooms":"3"}},
+{"id":"h3","slug":"long","name":"Long","status":"published","attributes":{"stay_kind":"entire_place","registration_number":"` + long + `"}},
+{"id":"r1","slug":"double","name":"Double","status":"published","attributes":{"size_m2":18,"beds":"queen bed"}}],"next_cursor":null}`, nil
+	}
+	got, err := roomFacts([]string{"h1", "h2", "h3", "r1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h1 := got["h1"]
+	if !h1.home() || h1.Registration != "ESFCTU00001234567" || h1.Location != "Near the lake" || h1.Beds != "2 doubles" ||
+		h1.Bedrooms != 2 || h1.Bathrooms != 1.5 || h1.CheckInFrom != "16:00" || h1.CheckOutBy != "10:30" {
+		t.Errorf("h1 = %+v", h1)
+	}
+	h2 := got["h2"]
+	if h2.Registration != "ABCD" || h2.CheckInFrom != "" || h2.CheckOutBy != "" || h2.Bathrooms != 2.5 || h2.Bedrooms != 3 {
+		t.Errorf("h2 = %+v", h2)
+	}
+	if n := len([]rune(got["h3"].Registration)); n != 64 {
+		t.Errorf("long registration has %d runes, want it capped at 64", n)
+	}
+	r1 := got["r1"]
+	want := roomFact{ID: "r1", Name: "Double", Slug: "double", Facts: "18 m² · queen bed", Kind: kindRoom}
+	if r1 != want || r1.home() {
+		t.Errorf("r1 = %+v, want %+v", r1, want)
 	}
 }

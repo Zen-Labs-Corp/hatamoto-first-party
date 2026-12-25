@@ -84,7 +84,7 @@
     "properties": {
       "hotel_name": {
         "type": "string",
-        "title": "Hotel name",
+        "title": "Name shown to guests",
         "description": "Shown on booking confirmations. Leave empty to use the site name.",
         "default": "",
         "maxLength": 120
@@ -195,6 +195,14 @@
         "default": 3,
         "minimum": 1,
         "maximum": 50
+      },
+      "max_stay_nights": {
+        "type": "integer",
+        "title": "Longest stay (nights)",
+        "description": "The most nights one booking can have. 0 means 30 for hotel rooms and 90 for whole homes.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 90
       },
       "stripe_secret_key": {
         "type": "string",

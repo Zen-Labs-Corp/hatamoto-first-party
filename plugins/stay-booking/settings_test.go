@@ -49,6 +49,11 @@ func TestSettingsRanges(t *testing.T) {
 		{"tax 19", `{"tax_percent":19}`, func(s settings) bool { return s.TaxPercent == 19 }},
 		{"clock bad", `{"checkin_from":"25:00","checkout_by":"9:00"}`, func(s settings) bool { return s.CheckinFrom == "15:00" && s.CheckoutBy == "11:00" }},
 		{"clock ok", `{"checkin_from":"14:30","checkout_by":"10:00"}`, func(s settings) bool { return s.CheckinFrom == "14:30" && s.CheckoutBy == "10:00" }},
+		{"max stay missing", `{}`, func(s settings) bool { return s.MaxStayNights == 0 }},
+		{"max stay 45", `{"max_stay_nights":45}`, func(s settings) bool { return s.MaxStayNights == 45 }},
+		{"max stay 90", `{"max_stay_nights":90}`, func(s settings) bool { return s.MaxStayNights == 90 }},
+		{"max stay 91", `{"max_stay_nights":91}`, func(s settings) bool { return s.MaxStayNights == 0 }},
+		{"max stay -1", `{"max_stay_nights":-1}`, func(s settings) bool { return s.MaxStayNights == 0 }},
 		{"pay at hotel", `{"allow_pay_at_hotel":true}`, func(s settings) bool { return s.AllowPayAtHotel }},
 	}
 	for _, c := range cases {

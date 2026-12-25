@@ -119,7 +119,17 @@ func noticeLink(p sdk.PageContext, s flowSettings, kind, back, label string) sdk
 	if !ok {
 		t = noticeText["error"]
 	}
-	c := map[string]any{"title": t[0], "text": t[1], "back": back}
+	return noticeWith(p, s, t[0], t[1], back, label)
+}
+
+// noticeRule says which stay rule the dates break, with a link back to the search.
+func noticeRule(p sdk.PageContext, s flowSettings, text, back string) sdk.PageContext {
+	return noticeWith(p, s, "These dates do not work", text, back, "")
+}
+
+// noticeWith is the stay_notice block of a title and a text.
+func noticeWith(p sdk.PageContext, s flowSettings, title, text, back, label string) sdk.PageContext {
+	c := map[string]any{"title": title, "text": text, "back": back}
 	if label != "" {
 		c["back_label"] = label
 	}

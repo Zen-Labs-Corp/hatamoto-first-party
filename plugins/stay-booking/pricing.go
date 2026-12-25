@@ -3,14 +3,27 @@ package main
 import (
 	"errors"
 	"sort"
+	"strconv"
 	"time"
 )
 
 // Prices are int64 minor units (cents); there are no floats. Every function in
 // this file is pure: it reads neither settings nor the database.
 
-// maxNights is the longest stay.
-const maxNights = 30
+// maxNightsCap is the longest stay of any kind; a room type may allow less (see maxStay).
+const maxNightsCap = 90
+
+// maxStay is the longest stay of a room type: the setting when set, else 30
+// nights for a room and 90 for a whole home.
+func maxStay(kind string, setting int64) int {
+	if setting > 0 {
+		return int(setting)
+	}
+	if kind == kindHome {
+		return maxNightsCap
+	}
+	return 30
+}
 
 const dateLayout = "2006-01-02"
 
@@ -38,6 +51,27 @@ type plan struct {
 	DepositPercent       int    `json:"deposit_percent"`
 	ChildSupplementCents int64  `json:"child_supplement_cents"`
 	ExtraAdultCents      int64  `json:"extra_adult_cents"`
+	// Discount percents for stays of 7+ and 28+ nights (0 = none).
+	WeeklyDiscountPercent  int `json:"weekly_discount_percent"`
+	MonthlyDiscountPercent int `json:"monthly_discount_percent"`
+}
+
+// discount is the long-stay reduction of one quote.
+type discount struct {
+	Label   string
+	Percent int
+}
+
+// stayDiscount is the monthly discount from 28 nights, else the weekly one
+// from 7 nights, never both.
+func stayDiscount(p plan, n int) discount {
+	switch {
+	case n >= 28 && p.MonthlyDiscountPercent > 0:
+		return discount{Label: "Monthly discount (" + strconv.Itoa(p.MonthlyDiscountPercent) + "%)", Percent: p.MonthlyDiscountPercent}
+	case n >= 7 && p.WeeklyDiscountPercent > 0:
+		return discount{Label: "Weekly discount (" + strconv.Itoa(p.WeeklyDiscountPercent) + "%)", Percent: p.WeeklyDiscountPercent}
+	}
+	return discount{}
 }
 
 type night struct {
@@ -57,8 +91,8 @@ func nights(checkIn, checkOut string) ([]string, error) {
 		return nil, errors.New("check_out is not a date")
 	}
 	n := int(out.Sub(in).Hours() / 24) // both UTC midnights: exact days
-	if n < 1 || n > maxNights {
-		return nil, errors.New("a stay is 1 to 30 nights")
+	if n < 1 || n > maxNightsCap {
+		return nil, errors.New("a stay is 1 to 90 nights")
 	}
 	days := make([]string, n)
 	for i := range days {
@@ -195,6 +229,10 @@ type quote struct {
 	TotalCents      int64   `json:"total_cents"`
 	DueAtHotelCents int64   `json:"due_at_hotel_cents"`
 	Currency        string  `json:"currency"`
+	// DiscountCents is the long-stay reduction of RoomCents (before fees and
+	// tax), labelled DiscountLabel.
+	DiscountLabel string `json:"discount_label,omitempty"`
+	DiscountCents int64  `json:"discount_cents,omitempty"`
 }
 
 // taxOf is the tax on one line, rounded half up to the cent. Inclusive: cents
@@ -211,7 +249,8 @@ func taxOf(cents, pct int64, inclusive bool) int64 {
 // buildQuote totals a priced stay. Tax lines are the room subtotal (nights,
 // child supplements included) and each taxable fee. Exclusive prices add the
 // tax to the total, inclusive prices already hold it. City tax is never taxed.
-func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings) quote {
+// A discount reduces the room subtotal first: tax is on the net amount.
+func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings, disc discount) quote {
 	q := quote{Nights: ns, Fees: []line{}, Currency: s.Currency, CityTaxAtHotel: s.CityTaxCollect == "hotel"}
 	for _, n := range ns {
 		q.RoomCents += n.Cents
@@ -225,7 +264,11 @@ func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings)
 	}
 	persons := int64(adults + len(childAges))
 
-	taxable := []int64{q.RoomCents}
+	if disc.Percent > 0 {
+		q.DiscountLabel = disc.Label
+		q.DiscountCents = (q.RoomCents*int64(disc.Percent) + 50) / 100
+	}
+	taxable := []int64{q.RoomCents - q.DiscountCents}
 	var feesTotal int64
 	for _, f := range fees {
 		var c int64
@@ -250,7 +293,7 @@ func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings)
 	}
 	q.CityTaxCents = s.CityTaxCents * paying * min(count, s.CityTaxMaxNights)
 
-	q.TotalCents = q.RoomCents + feesTotal + q.CityTaxCents
+	q.TotalCents = q.RoomCents - q.DiscountCents + feesTotal + q.CityTaxCents
 	if !s.PricesIncludeTax {
 		q.TotalCents += q.TaxCents
 	}

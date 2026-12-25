@@ -32,12 +32,12 @@ const STRINGS = {
   cancelled: "Booking cancelled.", refunded: "Booking cancelled and refunded.",
   printCard: "Print registration card",
   checkinHint: "opens the card on the Check-in tab",
-  checkAvail: "Check availability", createBooking: "Create booking", cancel: "Cancel", block: "Block",
+  bookAnyway: "Book anyway (breaks the changeover or turnover rule)", checkAvail: "Check availability", createBooking: "Create booking", cancel: "Cancel", block: "Block",
   availableRooms: "Available", totalIncl: "Total", unit: "Room",
   payDesk: "Paid at the desk", payHotel: "Pay at hotel", noRoomsFree: "Not available",
   created: "Booking created.", blocked: "Dates blocked.", unblocked: "Block removed.",
   scopeUnit: "one room", scopeType: "a room type", scopeHotel: "the whole hotel",
-  readOnlyRooms: "Room types and their descriptions are edited in Content > Rooms.",
+  readOnlyRooms: "Room types and their descriptions are edited in Content > Rooms. Only the turnover nights are edited here.",
   childrenFree: "Children are free under age", save: "Save", delete: "Delete", add: "Add", saved: "Saved.", deleted: "Deleted.",
   deleteArmed: "Confirm delete", deleteHint: "Click Confirm delete to remove this row.",
   badMoney: "Enter an amount like 12.50.", badNumber: "Enter a whole number.",
@@ -602,20 +602,28 @@ function openPhone(pre) {
   const guest = el("div", { hidden: true });
   const stay = () => ({
     check_in: f.in.value, check_out: f.out.value, adults: Number(f.adults.value), children: Number(f.children.value),
-    room_type_id: f.room.value, rate_plan_id: Number(f.plan.value),
+    room_type_id: f.room.value, rate_plan_id: Number(f.plan.value), ...(override ? { override: true } : {}),
   });
   let unit = null;
+  let override = false; // book against the changeover and turnover rules
   const check = async () => {
     guest.hidden = true;
     const data = await run(() => api("POST", "/admin/bookings", { ...stay(), quote_only: true }));
     if (!data) return;
     if (!data.available) {
-      result.replaceChildren(p(`${STRINGS.noRoomsFree}: ${data.message}`, "notice error"));
+      const kids = [p(`${STRINGS.noRoomsFree}: ${data.message}`, "notice error")];
+      if (data.overridable) {
+        const box = el("input", { type: "checkbox", checked: override });
+        box.addEventListener("change", () => { override = box.checked; check(); });
+        kids.push(el("label", {}, box, STRINGS.bookAnyway));
+      }
+      result.replaceChildren(...kids);
       return;
     }
     unit = select(data.available_units.map((u) => [String(u.id), u.label]), String(pre.unitID || data.available_units[0].id));
     result.replaceChildren(el("div", { className: "row" }, el("span", { textContent: `${STRINGS.availableRooms}: ${data.available_units.map((u) => u.label).join(", ")}` }),
       el("span", { textContent: `${STRINGS.totalIncl} ${money(data.total_cents, data.currency)}` }), labelled(STRINGS.unit, unit)));
+    if (data.warning) result.append(p(data.warning, "notice error"));
     guest.hidden = false;
   };
   const create = async () => {
@@ -626,7 +634,7 @@ function openPhone(pre) {
     const data = await run(() => api("POST", "/admin/bookings", body));
     if (!data) return;
     if (data.moved === false) say(data.message || STRINGS.created);
-    else say(STRINGS.created);
+    else say(data.warning ? `${STRINGS.created} ${data.warning}` : STRINGS.created);
     openDetail(data.id);
   };
   guest.append(
@@ -634,7 +642,7 @@ function openPhone(pre) {
     el("div", { className: "row" }, labelled("Payment", f.pay), button(STRINGS.cancel, () => showTab(state.prev)), button(STRINGS.createBooking, create, { className: "primary" })));
   panel.replaceChildren(el("h2", { textContent: STRINGS.newPhone }),
     el("div", { className: "row" }, labelled("Check-in", f.in), labelled("Check-out", f.out), labelled("Adults", f.adults), labelled("Children", f.children)),
-    el("div", { className: "row" }, labelled("Room type", f.room), labelled("Rate plan", f.plan), button(STRINGS.checkAvail, check)),
+    el("div", { className: "row" }, labelled("Room type", f.room), labelled("Rate plan", f.plan), button(STRINGS.checkAvail, () => { override = false; return check(); })),
     result, guest);
 }
 
@@ -683,8 +691,10 @@ function openCheckin() { return CheckinTab.open(); }
 
 // ---- Owner tables
 
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
 // fieldInput builds the control of one column and how to read it back.
-// Types: text, int, money, date, bool, select, keep (carried, not shown).
+// Types: text, int, money, date, bool, select, days (weekday mask), show (read only), keep (carried, not shown).
 function fieldInput(f, value, cur) {
   switch (f.type) {
     case "bool": {
@@ -718,10 +728,27 @@ function fieldInput(f, value, cur) {
         },
       };
     }
+    case "days": {
+      // Seven weekday boxes, Mon=1 ... Sun=64; all or none is "every day" (null).
+      const boxes = DAY_NAMES.map((name, i) => {
+        const box = el("input", { type: "checkbox", checked: value != null && (value & (1 << i)) !== 0 });
+        return { box, label: el("label", { className: "day" }, box, name) };
+      });
+      const node = el("div", { className: "days" }, ...boxes.map((b) => b.label));
+      return {
+        node,
+        get: () => {
+          const mask = boxes.reduce((m, b, i) => (b.box.checked ? m | (1 << i) : m), 0);
+          return mask === 0 || mask === 127 ? null : mask;
+        },
+      };
+    }
     case "date": {
       const node = el("input", { type: "date", value: value || "" });
       return { node, get: () => node.value };
     }
+    case "show": // read-only text, never sent back
+      return { node: el("span", { textContent: f.format ? f.format(value) : String(value ?? "") }), get: () => undefined };
     case "keep":
       return { node: null, get: () => value ?? "" };
     default: {
@@ -733,7 +760,8 @@ function fieldInput(f, value, cur) {
 
 // editTable renders rows of editable columns with Save and Delete, and a
 // blank row to add. post(op, row) sends one change; reload re-reads the tab.
-function editTable(fields, rows, { post, reload, cur, noID }) {
+// fixed hides Add and Delete: the rows exist and only their fields are edited.
+function editTable(fields, rows, { post, reload, cur, noID, fixed }) {
   const table = el("table", { className: "edit" }, el("thead", {}, el("tr", {}, ...fields.filter((f) => f.type !== "keep").map((f) => th(f.label)), th(""))));
   const body = el("tbody");
   const addRow = (row, isNew) => {
@@ -743,13 +771,13 @@ function editTable(fields, rows, { post, reload, cur, noID }) {
       try {
         out = {};
         if (!isNew && !noID) out.id = row.id;
-        fields.forEach((f, i) => { out[f.key] = inputs[i].get(); });
+        fields.forEach((f, i) => { if (f.type !== "show") out[f.key] = inputs[i].get(); });
       } catch (e) { say(e.message, true); return; }
       const ok = await run(() => post("save", out));
       if (ok) { say(STRINGS.saved); await reload(); }
     });
     const actions = el("td", { className: "actions" }, save);
-    if (!isNew) {
+    if (!isNew && !fixed) {
       actions.append(confirmButton(STRINGS.delete, STRINGS.deleteArmed, STRINGS.deleteHint, async () => {
         const ok = await run(() => post("delete", { id: row.id }));
         if (ok) { say(STRINGS.deleted); await reload(); }
@@ -758,7 +786,7 @@ function editTable(fields, rows, { post, reload, cur, noID }) {
     body.append(el("tr", {}, ...inputs.filter((i) => i.node).map((i) => cell(i.node)), actions));
   };
   for (const r of rows) addRow(r, false);
-  addRow({}, true);
+  if (!fixed) addRow({}, true);
   table.append(body);
   return scrolling(table);
 }
@@ -780,7 +808,11 @@ async function openRates() {
   const section = (title, fields, rows, kind, extra = {}) => {
     out.push(el("h2", { textContent: title }), editTable(fields, rows, { post: post(kind), reload, cur, ...extra }));
   };
-  out.push(el("h2", { textContent: "Room types" }), el("p", { textContent: data.room_types.map((r) => r.name).join(", ") }));
+  section("Room types", [
+    { key: "name", label: "Name", type: "show" },
+    { key: "stay_kind", label: "Kind", type: "show", format: (k) => (k === "entire_place" ? "Whole home" : "Room") },
+    { key: "turnover_nights", label: "Turnover nights", type: "int" },
+  ], data.room_types, "room_type", { fixed: true });
   section("Rooms", [
     { key: "room_type_id", label: "Room type", type: "select", options: typeOpts },
     { key: "label", label: "Room number", type: "text" }, { key: "active", label: "Active", ...yes, default: true },
@@ -791,6 +823,8 @@ async function openRates() {
     { key: "deposit_percent", label: "Deposit %", type: "int" },
     { key: "child_supplement_cents", label: "Child supplement", type: "money" }, { key: "extra_adult_cents", label: "Extra adult", type: "money" },
     { key: "cancel_days_before", label: "Free cancellation days", type: "int", nullable: true, placeholder: "non-refundable" },
+    { key: "weekly_discount_percent", label: "Weekly discount %", type: "int" },
+    { key: "monthly_discount_percent", label: "Monthly discount % (28+ nights)", type: "int" },
     { key: "cancellation_key", type: "keep" }, { key: "active", label: "Active", ...yes, default: true },
   ], data.rate_plans, "rate_plan");
   section("Seasons", [
@@ -811,6 +845,7 @@ async function openRates() {
     { key: "first_night", label: "First night", type: "date" }, { key: "last_night", label: "Last night", type: "date" },
     { key: "min_stay", label: "Min stay", type: "int", nullable: true }, { key: "closed_arrival", label: "No arrival", ...yes },
     { key: "closed_departure", label: "No departure", ...yes },
+    { key: "arrival_days", label: "Arrivals on", type: "days" }, { key: "departure_days", label: "Departures on", type: "days" },
   ], data.restrictions, "restriction");
   section("Fees", [
     { key: "name", label: "Name", type: "text" }, { key: "kind", label: "Charged", type: "select", options: Object.entries(FEE_KINDS), default: "per_stay" },
