@@ -257,3 +257,30 @@ func TestPruneDeliveryDetailsPG(t *testing.T) {
 		t.Fatalf("members %d: %v", total, err)
 	}
 }
+
+// A repeated create (a double click) answers the existing run; a different
+// name or date makes another.
+func TestDeliveryCreateRunTwicePG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, time.Date(2027, 4, 1, 12, 0, 0, 0, time.UTC))
+	seed(t, e, `INSERT INTO tiers (slug, name, currency, quarterly_amount, includes_delivery, pickup_allowed) VALUES ('box', 'Box', 'EUR', 9900, true, true)`)
+	var tid int64
+	if err := dbJSON(`SELECT id FROM tiers WHERE slug = 'box'`, &tid); err != nil {
+		t.Fatal(err)
+	}
+	a, err := createRun(tid, "Spring", "2027-04-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := createRun(tid, "Spring", "2027-04-10")
+	if err != nil || b != a {
+		t.Fatalf("second create: %d, %v, want %d", b, err, a)
+	}
+	if c, err := createRun(tid, "Summer", "2027-04-10"); err != nil || c == a {
+		t.Fatalf("another name: %d, %v", c, err)
+	}
+	var n int
+	if err := dbJSON(`SELECT count(*) FROM delivery_runs`, &n); err != nil || n != 2 {
+		t.Fatalf("%d runs: %v", n, err)
+	}
+}

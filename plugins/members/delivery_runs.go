@@ -44,8 +44,11 @@ var (
 )
 
 const (
-	sqlInsertRun = `WITH i AS (INSERT INTO delivery_runs (tier, name, date, state, created_at) VALUES ($1::bigint, $2, $3::date, 'open', $4::timestamptz) RETURNING id) ` +
+	sqlInsertRun = `WITH i AS (INSERT INTO delivery_runs (tier, name, date, state, created_at) VALUES ($1::bigint, $2, $3::date, 'open', $4::timestamptz) ON CONFLICT (tier, date, name) DO NOTHING RETURNING id) ` +
 		`SELECT coalesce(jsonb_agg(jsonb_build_object('id', id)), '[]'::jsonb) FROM i`
+
+	// sqlRunByKey is the run a repeated create (a double click) hit.
+	sqlRunByKey = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id)), '[]'::jsonb) FROM delivery_runs WHERE tier = $1::bigint AND date = $2::date AND name = $3`
 
 	sqlDeliveryRunState = `SELECT coalesce(jsonb_agg(jsonb_build_object('state', state)), '[]'::jsonb) FROM delivery_runs WHERE id = $1::bigint`
 
@@ -191,7 +194,14 @@ func createRun(tierID int64, name, date string) (int64, error) {
 		return 0, err
 	}
 	if len(out) == 0 {
-		return 0, errRunMissing
+		// The same tier, date and name exists: answer that run as it is, not a second one.
+		if err := dbJSON(sqlRunByKey, &out, tierID, date, name); err != nil {
+			return 0, err
+		}
+		if len(out) == 0 {
+			return 0, errRunMissing
+		}
+		return out[0].ID, nil
 	}
 	return out[0].ID, refreshRun(out[0].ID)
 }

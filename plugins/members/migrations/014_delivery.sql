@@ -27,7 +27,8 @@ CREATE TABLE delivery_runs (
   name text NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
   date date NOT NULL,
   state text NOT NULL DEFAULT 'open' CHECK (state IN ('open','closed')),
-  created_at timestamptz NOT NULL
+  created_at timestamptz NOT NULL,
+  UNIQUE (tier, date, name)
 );
 CREATE INDEX delivery_runs_tier_idx ON delivery_runs (tier, date DESC);
 CREATE TABLE delivery_items (

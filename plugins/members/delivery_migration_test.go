@@ -50,6 +50,7 @@ func TestDeliveryMigrationShape(t *testing.T) {
 		"ADD COLUMN fulfilment text CHECK (fulfilment IN ('delivery','pickup'))",
 		"ADD COLUMN delivery_address jsonb",
 		"CREATE TABLE delivery_runs (",
+		"UNIQUE (tier, date, name)",
 		"CREATE TABLE delivery_items (",
 		"state IN ('open','closed')",
 		"state IN ('to_send','sent','to_collect','collected','hold','problem')",

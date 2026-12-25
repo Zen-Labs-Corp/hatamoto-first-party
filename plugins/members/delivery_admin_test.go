@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -102,6 +103,30 @@ func TestDeliveriesViewRolesAndPrivacy(t *testing.T) {
 	}
 	if code, _ := adminGet(t, "/admin/members", asEditor, map[string][]string{"view": {"deliveries"}, "run": {"99"}}); code != 404 {
 		t.Errorf("unknown run: %d", code)
+	}
+}
+
+// A repeated create (the statement hit the unique key) answers the existing run.
+func TestDeliveriesCreateRepeat(t *testing.T) {
+	g := useDeliveryHost(t)
+	var byKey []any
+	g.h.db[sqlInsertRun] = func([]any) (string, int64, error) { return "[]", 0, nil }
+	g.h.db[sqlRunByKey] = func(a []any) (string, int64, error) { byKey = a; return `[{"id":4}]`, 0, nil }
+	code, body := deliveryPost(t, asEditor, `{"op":"create","tier":1,"name":"Spring","date":"2027-04-10"}`)
+	if code != 200 || body["id"] != float64(4) || byKey[0] != float64(1) || byKey[1] != "2027-04-10" || byKey[2] != "Spring" {
+		t.Fatalf("%d %v %v", code, body, byKey)
+	}
+	if len(g.exec) != 0 {
+		t.Errorf("the existing run was snapshotted again: %v", g.exec)
+	}
+	for _, want := range []string{"ON CONFLICT (tier, date, name) DO NOTHING"} {
+		if !strings.Contains(sqlInsertRun, want) {
+			t.Errorf("insert lacks %q", want)
+		}
+	}
+	js, err := os.ReadFile("ui/deliveries.js")
+	if err != nil || !strings.Contains(string(js), "create.disabled = true") {
+		t.Errorf("the Create button stays enabled while the request runs: %v", err)
 	}
 }
 

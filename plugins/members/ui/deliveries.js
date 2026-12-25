@@ -103,8 +103,11 @@
         const date = el("input", { type: "date", id: "run-date" });
         const label = (t, c) => el("label", { htmlFor: c.id, textContent: t });
         const create = button(STR.create, async () => {
+          if (create.disabled) return;
+          create.disabled = true;
           const res = await run(() => post({ op: "create", tier: Number(tier.value), name: name.value, date: date.value }));
           if (res) showRun(res.id);
+          else create.disabled = false;
         });
         out.push(el("div", { className: "row" }, label(STR.tier, tier), tier, label(STR.name, name), name, label(STR.date, date), date, create));
       }
