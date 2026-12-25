@@ -1,0 +1,416 @@
+{
+  "1": [
+    {
+      "room_type_id": "r1",
+      "rate_plan_id": 1,
+      "available": true,
+      "unit_id": 11,
+      "free_units": 2,
+      "quote": {
+        "nights": [
+          {
+            "date": "2027-05-10",
+            "cents": 10000,
+            "season_id": null
+          }
+        ],
+        "room_cents": 10000,
+        "fees": [],
+        "tax_cents": 0,
+        "city_tax_cents": 0,
+        "city_tax_at_hotel": true,
+        "total_cents": 10000,
+        "due_at_hotel_cents": 0,
+        "currency": "EUR"
+      }
+    }
+  ],
+  "28": [
+    {
+      "room_type_id": "r1",
+      "rate_plan_id": 1,
+      "available": true,
+      "unit_id": 11,
+      "free_units": 2,
+      "quote": {
+        "nights": [
+          {
+            "date": "2027-05-10",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-11",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-12",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-13",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-14",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-15",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-16",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-17",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-18",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-19",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-20",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-21",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-22",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-23",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-24",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-25",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-26",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-27",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-28",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-29",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-30",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-31",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-01",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-02",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-03",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-04",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-05",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-06",
+            "cents": 10000,
+            "season_id": null
+          }
+        ],
+        "room_cents": 280000,
+        "fees": [],
+        "tax_cents": 0,
+        "city_tax_cents": 0,
+        "city_tax_at_hotel": true,
+        "total_cents": 280000,
+        "due_at_hotel_cents": 0,
+        "currency": "EUR"
+      }
+    }
+  ],
+  "30": [
+    {
+      "room_type_id": "r1",
+      "rate_plan_id": 1,
+      "available": true,
+      "unit_id": 11,
+      "free_units": 2,
+      "quote": {
+        "nights": [
+          {
+            "date": "2027-05-10",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-11",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-12",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-13",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-14",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-15",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-16",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-17",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-18",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-19",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-20",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-21",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-22",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-23",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-24",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-25",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-26",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-27",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-28",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-29",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-30",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-31",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-01",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-02",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-03",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-04",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-05",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-06",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-07",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-06-08",
+            "cents": 10000,
+            "season_id": null
+          }
+        ],
+        "room_cents": 300000,
+        "fees": [],
+        "tax_cents": 0,
+        "city_tax_cents": 0,
+        "city_tax_at_hotel": true,
+        "total_cents": 300000,
+        "due_at_hotel_cents": 0,
+        "currency": "EUR"
+      }
+    }
+  ],
+  "7": [
+    {
+      "room_type_id": "r1",
+      "rate_plan_id": 1,
+      "available": true,
+      "unit_id": 11,
+      "free_units": 2,
+      "quote": {
+        "nights": [
+          {
+            "date": "2027-05-10",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-11",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-12",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-13",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-14",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-15",
+            "cents": 10000,
+            "season_id": null
+          },
+          {
+            "date": "2027-05-16",
+            "cents": 10000,
+            "season_id": null
+          }
+        ],
+        "room_cents": 70000,
+        "fees": [],
+        "tax_cents": 0,
+        "city_tax_cents": 0,
+        "city_tax_at_hotel": true,
+        "total_cents": 70000,
+        "due_at_hotel_cents": 0,
+        "currency": "EUR"
+      }
+    }
+  ]
+}
