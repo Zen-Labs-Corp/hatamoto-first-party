@@ -10,6 +10,23 @@ yuugen offer_cards
 yuugen hero
 yuugen tour_cards
 yuugen guide_cards
+# yuugen 0.4.1+ (venue, themes #142): sections/space_grid.html, capacity_table.html, package_cards.html,
+# story_cards.html, video_tour.html, supplier_list.html, date_check_bar.html, and its own entry_list.html (the
+# built-in one plus branches). Props the theme must honour: space_grid, story_cards: eyebrow, heading, intro, limit,
+# linkLabel, linkUrl; package_cards: those plus eventType, currency, unitLabel; capacity_table: eyebrow, heading,
+# intro, spaceLabel, ceremonyLabel, seatedLabel, standingLabel, theatreLabel, boardroomLabel; video_tour: eyebrow,
+# heading, intro, videoUrl, poster, posterAlt, length, linkLabel; supplier_list: eyebrow, heading, intro, items
+# ({role, name}); date_check_bar (a GET form to /dates, hoisted into the home hero): heading, dateLabel,
+# unitsLabel, buttonLabel, note; entry_list: heading, subheading, schema, order, limit, display, showImage,
+# showExcerpt, showDate, emptyText, moreLabel, moreUrl
+yuugen space_grid
+yuugen capacity_table
+yuugen package_cards
+yuugen story_cards
+yuugen video_tour
+yuugen supplier_list
+yuugen date_check_bar
+yuugen entry_list
 # kawaakari 0.1: no sections dir; it renders core's default-theme hero and features sections
 kawaakari hero
 kawaakari features

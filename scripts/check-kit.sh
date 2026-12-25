@@ -367,6 +367,8 @@ case $name in
   # museum: no courses, so no enrol page; cart /collections (collection pages) is not used: the museum's
   # /collection is the object archive
   museum) omit_paths+=" members:/enrol cart:/collections" ;;
+  # venue: no postcode cover check, so no /coverage page; it carries /dates (the date check and calendar)
+  venue) omit_paths="members:/directory quotes:/coverage" ;;
 esac
 probs=""
 for p in "${plugs[@]}"; do
