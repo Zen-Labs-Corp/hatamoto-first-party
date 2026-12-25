@@ -36,7 +36,6 @@ func TestDeclaredRoutesAnswer404(t *testing.T) {
 	for _, r := range []sdk.HTTPRequest{
 		{Method: "GET", Path: "/mine.ics", Pattern: "/mine.ics"},
 		{Method: "POST", Path: "/mine", Pattern: "/mine"},
-		{Method: "GET", Path: "/admin/drafts", Pattern: "/admin/drafts", User: ownerUser},
 		{Method: "GET", Path: "/cfp", Pattern: "/cfp"},
 	} {
 		res, err := serve(r)
