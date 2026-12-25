@@ -238,6 +238,9 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 	if pageState == "holdshort" && (state == "pay" || state == "nopay") {
 		title, text = "Your date hold is about to end", "Ask us to extend your hold before paying."
 	}
+	if pageState == "datetaken" && (state == "pay" || state == "nopay") {
+		title, text = "This date is no longer free", "This date is no longer free; contact us."
+	}
 	c["banner_title"], c["banner_text"] = title, text
 	holdContent(c, cq.Hold, at, zone)
 	return c

@@ -17,7 +17,8 @@ func TestCheckoutExpiry(t *testing.T) {
 	}{
 		"hold ends first":       {hold(3 * time.Hour), 3 * time.Hour, true},
 		"24 hours caps it":      {hold(5 * 24 * time.Hour), 24 * time.Hour, true},
-		"exactly 30 minutes":    {hold(30 * time.Minute), 30 * time.Minute, true},
+		"30 minutes is short":   {hold(30 * time.Minute), 0, false},
+		"32 minutes":            {hold(32 * time.Minute), 32 * time.Minute, true},
 		"under 30 minutes":      {hold(29 * time.Minute), 0, false},
 		"already ended":         {hold(-time.Hour), 0, false},
 		"unreadable expiry":     {&holdView{ExpiresAt: "soon"}, 0, false},
@@ -115,5 +116,40 @@ func TestCheckoutWithDatesOffIsAsBefore(t *testing.T) {
 	}
 	if w := e.writes(); len(w) != 1 || w[0].args[8] != int64(0) {
 		t.Errorf("writes = %+v", w)
+	}
+}
+
+func TestCheckoutMetadataCarriesThePaidVersion(t *testing.T) {
+	e := holdCheckoutEnv(t, 3*time.Hour)
+	inner := e.answer
+	e.answer = func(c call) (string, error) {
+		if c.sql == clientHoldSQL {
+			return `{"id":9,"date":"2027-03-20","resource":"hall","state":"held","version":1,"queue":0,"expires_at":"` +
+				now().Add(3*time.Hour).UTC().Format(time.RFC3339) + `"}`, nil
+		}
+		return inner(c)
+	}
+	e.location(e.post("/q/checkout", e.form(nil)))
+	form, _ := url.ParseQuery(e.fetches[0]["body"].(string))
+	if got := form.Get("metadata[hold_version]"); got != "2" { // the quote version, not the hold's 1
+		t.Errorf("hold_version = %q", got)
+	}
+}
+
+func TestCheckoutRefusesATakenDate(t *testing.T) {
+	e := newClientEnv(t, pendingAcceptance)
+	e.settings = `{"resource_type":"room","stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testWebhookSecret + `"}`
+	inner := e.answer
+	e.answer = func(c call) (string, error) {
+		if c.sql == dateTakenSQL {
+			return "true", nil
+		}
+		return inner(c)
+	}
+	if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != "/quote?s=datetaken&t="+e.token {
+		t.Errorf("location = %q", loc)
+	}
+	if len(e.fetches) != 0 || len(e.writes()) != 0 {
+		t.Error("a taken date reached Stripe or the database")
 	}
 }

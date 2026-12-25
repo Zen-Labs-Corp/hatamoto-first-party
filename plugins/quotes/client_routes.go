@@ -211,6 +211,13 @@ func serveQuoteCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return startCheckout(c)
 }
 
+// dateTakenSQL is true when the quote names a date and a row of dates holds
+// that date, or the same date of a resource the quote's resource covers. It
+// is asked only when the request has no live hold of its own.
+const dateTakenSQL = `SELECT COALESCE((SELECT EXISTS (SELECT 1 FROM dates d WHERE d.date = q.date_on AND d.resource IN (
+    SELECT q.date_resource UNION SELECT jsonb_array_elements_text(rc.covers) FROM resources_cache rc WHERE rc.slug = q.date_resource))
+  FROM quotes q WHERE q.id = $1::bigint AND q.date_on IS NOT NULL AND q.date_resource IS NOT NULL), false)`
+
 // startCheckout sends the customer to the deposit session of a pending
 // acceptance: the open one when it has time left, a new one otherwise. The
 // amount is the deposit computed from the stored version and ticks.
@@ -233,6 +240,16 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 	hold := cq.Hold
 	if hold != nil && hold.State != "held" {
 		hold = nil
+	}
+	if hold == nil && datesOn(c.s) {
+		var taken bool
+		if err := dbJSON(dateTakenSQL, &taken, cq.ID); err != nil {
+			logf("warn", "quotes: quote date unreadable")
+			return backToQuote(c.token, "nopay")
+		}
+		if taken {
+			return backToQuote(c.token, "datetaken")
+		}
 	}
 	if p := cq.Payment; p != nil && p.Status == "pending" && p.CheckoutURL != "" && sessionFitsHold(p, hold) {
 		if exp, err := time.Parse(time.RFC3339Nano, p.ExpiresAt); err == nil && exp.After(now().Add(reuseSessionLeft)) {
@@ -274,7 +291,7 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 		if expires, ok = checkoutExpiry(hold, at); !ok {
 			return backToQuote(c.token, "holdshort")
 		}
-		dateID, holdVersion = hold.ID, hold.Version
+		dateID, holdVersion = hold.ID, v.Version
 	}
 	in := checkoutIn{QuoteID: cq.ID, AcceptanceID: a.ID, Version: v.Version, Attempt: attempt, Ref: cq.Ref,
 		Email: cq.CustomerEmail, Currency: v.Currency, Amount: t.DepositMinor,
@@ -298,6 +315,9 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 const (
 	minSessionLife = 30 * time.Minute
 	maxSessionLife = 24 * time.Hour
+	// sessionMargin keeps the expiry clear of the 30 minute floor while the
+	// request travels to Stripe.
+	sessionMargin = 2 * time.Minute
 )
 
 // checkoutExpiry is when a session for a held date ends: the end of the hold
@@ -312,7 +332,7 @@ func checkoutExpiry(h *holdView, at time.Time) (time.Time, bool) {
 	if limit := at.Add(maxSessionLife); exp.After(limit) {
 		exp = limit
 	}
-	if exp.Before(at.Add(minSessionLife)) {
+	if exp.Before(at.Add(minSessionLife + sessionMargin)) {
 		return time.Time{}, false
 	}
 	return exp, true

@@ -286,3 +286,30 @@ func TestPGWebhookDatesOwnHoldAfterTheSession(t *testing.T) {
 		t.Error("the payment is not plainly paid")
 	}
 }
+
+func TestPGDateTakenSQL(t *testing.T) {
+	e := datesWebhookEnv(t, "room")
+	other := seedDatesQuote(t, e, 1)
+	mine := seedDatesQuote(t, e, 2)
+	day := guardDay(3)
+	taken := func() bool {
+		var got bool
+		if err := dbJSON(dateTakenSQL, &got, mine.quote); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	seed(t, e, `UPDATE quotes SET date_resource = 'lawn', date_on = $2::date WHERE id = $1`, mine.quote, day)
+	if taken() {
+		t.Error("a free date is taken")
+	}
+	seedHold(t, e, "hall", day, other, 1) // the hall covers the lawn
+	seed(t, e, `UPDATE quotes SET date_resource = 'lawn', date_on = $2::date WHERE id = $1`, mine.quote, day)
+	if !taken() {
+		t.Error("a date held through a covering resource is free")
+	}
+	seed(t, e, `UPDATE quotes SET date_on = NULL WHERE id = $1`, mine.quote)
+	if taken() {
+		t.Error("a quote without a date is taken")
+	}
+}

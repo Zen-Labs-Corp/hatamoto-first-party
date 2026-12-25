@@ -208,7 +208,7 @@ Owner mail needs `notify_email`.
 | paid event books the date | the one statement that marks the session paid also books the date | dates | with `date_id`: `dates.id = date_id AND state = 'held' AND hold_version` matches and the request matches; without it, the quote's own `date_resource` and `date_on` are booked when still free, with the covered rows (a plain unique-key conflict re-runs the statement once and the retry sees the winner). Metadata is never trusted for amounts; the signature check and the stored amount rule are unchanged |
 | outcome `lost_date` | `webhook_events.outcome` when the deposit was paid and the date was not booked | dates | the money is kept and the quote stays accepted; the owner gets `owner_lost_date_paid` plus the usual paid mail; `payments.lost_date_at` is set in a second write (the event row is the source of truth); the owner refunds from the Calendar tab. With `resource_type` empty the date part of the statement is inert |
 | date metadata | `date_id`, `hold_version`, only when the request holds a date and `resource_type` is set | dates | a plain site sends exactly the form it always did, with the same idempotency key; the hold-aware key differs because the form differs; `payments.date_id` stores the hold |
-| session expiry with a hold | `expires_at` = the earlier of the hold's end and 24 hours from now | dates | Stripe takes 30 minutes to 24 hours; under 30 minutes the customer is sent back with `s=holdshort` ("Ask us to extend your hold before paying.") and no session is made; an open session is reused only when it was made for the same hold |
+| session expiry with a hold | `expires_at` = the earlier of the hold's end and 24 hours from now | dates | Stripe takes 30 minutes to 24 hours; under 32 minutes (30 and a margin) the customer is sent back with `s=holdshort` ("Ask us to extend your hold before paying.") and no session is made; an open session is reused only when it was made for the same hold |
 
 ## 14. Forms
 
@@ -383,6 +383,7 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | `hm-quotes-pricegrid` | the price grid | |
 | `hm-quotes-hold-banner` | the quote page note "Your date is held for you until ..." or "Date secured"; it only says that another request is waiting, never whose | |
 | page state `s=holdshort` | the quote page after a refused payment start | banner "Ask us to extend your hold before paying." |
+| page state `s=datetaken` | the quote page after a refused payment start for a date another row now holds | banner "This date is no longer free; contact us." |
 
 ### Mail
 
