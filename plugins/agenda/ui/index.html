@@ -34,6 +34,18 @@
       </div>
       <p id="unscheduled" class="muted pad" hidden></p>
       <p id="capped" class="muted pad" hidden>Only the first 2,000 sessions are shown.</p>
+
+      <section id="steps" class="detail" hidden>
+        <h2>Speaker and session pages</h2>
+        <p id="steps-counts"></p>
+        <p id="step1-line" class="muted"></p>
+        <button id="step1" type="button">Step 1: create the speaker pages</button>
+        <p id="step2-line" class="muted"></p>
+        <button id="step2" type="button">Step 2: create the session drafts</button>
+        <p id="steps-more" class="muted" hidden></p>
+        <p id="steps-hint" class="note" role="status" hidden></p>
+        <div id="steps-values" hidden></div>
+      </section>
     </section>
 
     <section id="panel-proposals" class="card" hidden>
@@ -82,7 +94,17 @@
           <button id="r-save" type="submit">Save and next</button>
           <p id="r-state" role="status"></p>
         </form>
-        <p class="note">Accept, waitlist and decline come in a later version.</p>
+
+        <section id="d-decision" hidden>
+          <h3>Decision</h3>
+          <p id="d-decision-state" class="muted"></p>
+          <div id="dec-buttons">
+            <button id="dec-accepted" type="button">Accept</button>
+            <button id="dec-waitlisted" type="button">Waitlist</button>
+            <button id="dec-declined" type="button">Decline</button>
+          </div>
+          <p id="dec-msg" role="status" hidden></p>
+        </section>
       </section>
     </section>
 

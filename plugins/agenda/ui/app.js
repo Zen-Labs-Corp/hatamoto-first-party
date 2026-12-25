@@ -2,7 +2,8 @@
 // Proposals tab where reviewers score proposals. It runs in a sandboxed iframe
 // and reaches the plugin only through the hatamoto bridge. It never changes a
 // session; it saves review scores, team comments and the owner's "Show
-// speaker". Text is set with textContent.
+// speaker", records the owner's decisions and hands the packed speaker and
+// session drafts to the create_session_pages run. Text is set with textContent.
 const $ = (sel) => document.querySelector(sel);
 
 function el(tag, props = {}, ...kids) {
@@ -125,7 +126,83 @@ async function load() {
     render();
   } catch (err) {
     show("#notice", err.message);
+    return;
   }
+  if (state.data.role === "owner") loadDrafts();
+}
+
+// Decisions and the two steps are the owner's; the server refuses anyone else.
+const RUN = "create_session_pages";
+let decisionArmed = "", drafts = null;
+
+async function loadDrafts() {
+  try {
+    drafts = await api("GET", "/admin/drafts");
+  } catch (err) {
+    show("#steps-hint", err.message);
+    $("#steps").hidden = false;
+    return;
+  }
+  renderSteps();
+}
+
+function stepLine(pack, one, many, none) {
+  if (!pack.packed) return pack.held ? "" : none;
+  const more = pack.left > pack.packed ? ` ${pack.left - pack.packed} more wait for the next click.` : "";
+  return `${plural(pack.packed, one, many)} ready.${more}`;
+}
+
+function renderSteps() {
+  const c = drafts.counts || {};
+  $("#steps").hidden = false;
+  $("#steps-counts").textContent = `${c.accepted || 0} accepted, ${c.confirmed || 0} confirmed, ${c.waiting || 0} waiting.`;
+  const sp = drafts.speakers, se = drafts.sessions;
+  $("#step1-line").textContent = stepLine(sp, "speaker page", "speaker pages", "No speaker pages to create.");
+  $("#step1").disabled = !sp.packed;
+  let two = stepLine(se, "session draft", "session drafts", "No session drafts to create.");
+  if (se.held) two += ` ${plural(se.held, "talk waits", "talks wait")} for its speaker page: publish step 1 first.`;
+  $("#step2-line").textContent = two.trim();
+  $("#step2").disabled = !se.packed;
+  const notes = [];
+  if (sp.shortened || se.shortened) notes.push("Some long texts were shortened. Complete them in the draft.");
+  if (drafts.no_origin) notes.push("Set Site address in Settings so accepted speakers get a working link.");
+  notes.push("Publish the change in Changes before clicking again.");
+  show("#steps-more", notes.join(" "));
+}
+
+// fillRun puts the inputs into the run form when the run cannot be started
+// from here (an older admin), and otherwise lists each value to copy.
+async function fillRun(inputs) {
+  try {
+    await hatamoto.runInputs(inputs);
+    show("#steps-hint", `The run "${RUN}" is filled in. Press Start, then review the change in Changes.`);
+  } catch {
+    show("#steps-hint", `This screen cannot fill in the run. On the plugin's Runs tab choose "${RUN}", enter these values and press Start.`);
+    const box = $("#steps-values");
+    box.replaceChildren(...Object.entries(inputs).map(([k, v]) => {
+      const field = el("input", { type: "text", readOnly: true, value: String(v) });
+      field.addEventListener("focus", () => field.select());
+      return el("label", {}, el("span", { textContent: k }), field);
+    }));
+    box.hidden = false;
+  }
+}
+
+// startRun starts the run from the click. Nothing may be awaited before
+// hatamoto.runInputs: the admin only opens its confirmation for a click.
+function startRun(inputs) {
+  $("#steps-values").hidden = true;
+  let started;
+  try {
+    started = hatamoto.runInputs(RUN, inputs);
+  } catch {
+    return fillRun(inputs);
+  }
+  return Promise.resolve(started).then((r) => {
+    if (r && r.ok) show("#steps-hint", "Started. Review the change in Changes when the run ends, then publish it.");
+    else if (r && r.error === "cancelled") show("#steps-hint", "");
+    else show("#steps-hint", (r && r.error) || "The run could not start.");
+  }, () => fillRun(inputs));
 }
 
 // Proposals tab.
@@ -234,6 +311,8 @@ async function openProposal(id) {
   show("#notice", "");
   cur = d;
   revealArmed = false;
+  decisionArmed = "";
+  renderDecision(d);
   $("#p-detail").hidden = false;
   $("#d-title").textContent = d.title;
   $("#d-meta").textContent = [d.format, d.level, d.track, d.status].filter(Boolean).join(" · ");
@@ -254,6 +333,53 @@ async function openProposal(id) {
   $("#r-comment").value = "";
   show("#r-state", "");
   $("#d-title").scrollIntoView?.();
+}
+
+const OUTCOMES = ["accepted", "waitlisted", "declined"];
+const DECIDABLE = ["submitted", "accepted", "waitlisted", "declined"];
+
+function decisionLine(d) {
+  const x = d.decision || {};
+  if (!x.outcome) return "Not decided yet.";
+  const sent = x.mail_sent ? "The speaker has the mail." : "The mail is queued.";
+  let line = `${x.outcome[0].toUpperCase()}${x.outcome.slice(1)}. ${sent}`;
+  if (x.outcome === "accepted") {
+    if (x.answer === "confirmed") line += " The speaker confirmed.";
+    else if (x.answer === "declined") line += " The speaker can no longer come.";
+    else if (x.answer_by) line += ` Waiting for an answer by ${x.answer_by}.`;
+  }
+  return line;
+}
+
+function renderDecision(d) {
+  const owner = d.role === "owner";
+  $("#d-decision").hidden = !owner;
+  if (!owner) return;
+  $("#d-decision-state").textContent = decisionLine(d);
+  $("#dec-buttons").hidden = !DECIDABLE.includes(d.status);
+  for (const o of OUTCOMES) $("#dec-" + o).disabled = (d.decision || {}).outcome === o;
+  show("#dec-msg", "");
+}
+
+async function decide(outcome) {
+  if (!cur) return;
+  let r;
+  try {
+    r = await api("POST", "/admin/decision", null, { proposal_id: cur.id, outcome, confirm: decisionArmed === outcome });
+  } catch (err) {
+    show("#dec-msg", err.message);
+    return;
+  }
+  if (r.needs_confirm) {
+    decisionArmed = outcome;
+    show("#dec-msg", "The speaker already has a mail. Press again to send the new decision.");
+    return;
+  }
+  decisionArmed = "";
+  await openProposal(cur.id);
+  if (r.no_origin) show("#dec-msg", "Set Site address in Settings so the speaker's mail can carry a link.");
+  await loadProposals();
+  if (state.data && state.data.role === "owner") loadDrafts();
 }
 
 function reviewState(msg, ok) {
@@ -324,6 +450,12 @@ $("#tab-agenda").addEventListener("click", () => switchTab("agenda"));
 $("#tab-proposals").addEventListener("click", () => switchTab("proposals"));
 $("#review").addEventListener("submit", saveReview);
 $("#reveal").addEventListener("click", reveal);
+for (const o of OUTCOMES) $("#dec-" + o).addEventListener("click", () => decide(o));
+for (const step of ["speakers", "sessions"]) {
+  $(step === "speakers" ? "#step1" : "#step2").addEventListener("click", () => {
+    if (drafts && drafts[step].packed) startRun(drafts[step].inputs);
+  });
+}
 $("#csv").addEventListener("click", downloadCSV);
 
 hatamoto.ready.then(load);

@@ -77,13 +77,9 @@ func TestUIAgendaScreen(t *testing.T) {
 			t.Errorf("index.html lacks %q", want)
 		}
 	}
-	// Decisions belong to a later version.
-	for _, name := range []string{"index.html", "app.js"} {
-		src := readUI(t, name)
-		for _, b := range []string{">Accept<", ">Decline<", `"/admin/decision"`} {
-			if strings.Contains(src, b) {
-				t.Errorf("ui/%s contains %q", name, b)
-			}
+	for _, want := range []string{">Accept<", ">Waitlist<", ">Decline<", "Step 1: create the speaker pages", "Step 2: create the session drafts"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html lacks %q", want)
 		}
 	}
 	if !strings.Contains(js, "Set it in Settings > Time zone") {
@@ -92,6 +88,7 @@ func TestUIAgendaScreen(t *testing.T) {
 	allowed := map[string]bool{
 		"GET /admin/overview": true, "GET /admin/clashes": true, "GET /admin/proposals": true, "GET /admin/proposal/": true,
 		"POST /admin/score": true, "POST /admin/comment": true, "POST /admin/reveal": true,
+		"POST /admin/decision": true, "GET /admin/drafts": true,
 	}
 	for _, m := range regexp.MustCompile(`api\("([A-Z]+)", "([^"]*)"`).FindAllStringSubmatch(js, -1) {
 		if !allowed[m[1]+" "+m[2]] {
@@ -102,6 +99,20 @@ func TestUIAgendaScreen(t *testing.T) {
 		if !strings.Contains(html+js, want) {
 			t.Errorf("ui lacks %q", want)
 		}
+	}
+}
+
+// The page starts the run by its name, once, and only from the click handler.
+func TestUINamesRunOnce(t *testing.T) {
+	js := readUI(t, "app.js")
+	if n := strings.Count(js, `"create_session_pages"`); n != 1 {
+		t.Errorf("app.js names the run %d times", n)
+	}
+	if !strings.Contains(js, "hatamoto.runInputs(RUN, inputs)") {
+		t.Error("app.js does not start the run by name")
+	}
+	if strings.Contains(js, "await hatamoto.runInputs(RUN") {
+		t.Error("the run must start straight from the click")
 	}
 }
 
