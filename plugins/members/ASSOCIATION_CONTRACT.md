@@ -432,6 +432,26 @@ The last range passes `Manifest.Validate()` and `Compatible()` in a throwaway SD
 
 Proposed core fix, the clean long-term answer, for the programme to schedule: make the runtime checks test "the range admits no version below X" (lower bound at least X), the way the load checks already work in reverse. E3 does not wait for it; only the clean `/directory/<slug>` URL does.
 
+### members-dues as built
+
+What lane `members-dues` (E2) built where the code forced a shape other than the one named above. Appended; no section above is renamed or renumbered.
+
+| Contract name | As built | Why |
+|---|---|---|
+| `POST /invoice` (§ 4) | `POST /checkout` with `pay=invoice` | members declares 64 routes, core's `MaxRoutes`; neither E1 nor E2 can add one |
+| `GET /invoice/confirm` (§ 4) | token purpose `invoice` through `GET /verify` (never consumes) and `POST /verify` (consumes, signs in, starts the plan) | same |
+| `GET /admin/renewals`, `GET /admin/renewals.csv` (§ 4) | `GET /admin/members?view=renewals` and `GET /admin/members.csv?view=renewals`, owner only in the handler | same |
+| `routes.go` E2 block (§ 8) | unused: the dispatch is one early line in `serveCheckout`, `serveVerifyPost`, `serveAdminMembers`, `serveMembersCSV` | same |
+| `members.invoice_event_at` "add" (§ 7) | not added: the column exists since `002_paid.sql` and keeps ordering invoice events in `sqlApplyInvoice` | the migration would fail on a duplicate column |
+| `pending_claims` holds invoice confirm tokens (§ 7) | `sign_in_tokens` (its purpose check gains `invoice` in `013_dues.sql`) plus plugin KV `dues.req.<hash>`, 15 minutes | every `pending_claims` query reads a row as a paid Checkout waiting for its owner |
+| `invoices`, `renewal_reminders` columns (§ 7) | `invoices` also has `subscription_id`, `is_first`, `created_at`, `updated_at`; `members` also has `invoice_due_at` | the access rule needs the first-invoice flag and the earliest unpaid due date |
+| `members_pricing` props (§ 9) | also per tier `per_year` | annual-only cards say "per year" |
+| `members_account` props (§ 9) | also `lapsed` | the account page offers a renewal after the plan ended |
+| `page_query` (§ 4) | no key added by E2: the invoice form is part of the one `/subscribe` form and answers with the existing `sent` and `e` keys | the 16 keys are full |
+| `prune.go` "none" (§ 8) | untouched: the cron `renewals` also deletes reminder rows older than 13 months | `prune.go` is not E2's file |
+
+Open: § 13 gives `members-dues` a `ProgramMembership` JSON-LD block on `/subscribe` through the `render.head` filter. It is not built: core keeps one function per export and the filter is E1's. A follow-up after E1 merges can add a `dues_head.go` helper that E1's filter calls for `/subscribe`.
+
 ## 21. Name index
 
 Names the six lane briefs cite that no section above needs. They are listed so one search finds each of them. Line numbers are approximate and drift.
