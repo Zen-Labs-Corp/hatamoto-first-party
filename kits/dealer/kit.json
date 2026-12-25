@@ -1,6 +1,6 @@
 {
   "name": "dealer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Used-car dealer",
@@ -18,27 +18,27 @@
     },
     {
       "name": "reviews",
-      "range": "^0.1",
+      "range": ">=0.1.0 <1.0.0",
       "grant": "all"
     },
     {
       "name": "form-alerts",
-      "range": "^0.1",
+      "range": ">=0.1.0 <1.0.0",
       "grant": "all"
     },
     {
       "name": "crm-sync",
-      "range": "^0.1",
+      "range": ">=0.1.0 <1.0.0",
       "grant": "all"
     },
     {
       "name": "share-buttons",
-      "range": "^0.1",
+      "range": ">=0.1.0 <1.0.0",
       "grant": "all"
     },
     {
       "name": "appointments",
-      "range": "^0.1",
+      "range": ">=0.2.0 <1.0.0",
       "grant": "all"
     }
   ],
