@@ -387,8 +387,7 @@ function reviewState(msg, ok) {
   $("#r-state").classList.toggle("ok", !!ok);
 }
 
-async function saveReview(ev) {
-  ev.preventDefault();
+async function saveReview() {
   if (!cur) return;
   const scores = {};
   cur.criteria.forEach((name, i) => {
@@ -448,7 +447,7 @@ for (const [sel, key] of [["#f-track", "track"], ["#f-format", "format"], ["#f-s
 }
 $("#tab-agenda").addEventListener("click", () => switchTab("agenda"));
 $("#tab-proposals").addEventListener("click", () => switchTab("proposals"));
-$("#review").addEventListener("submit", saveReview);
+$("#r-save").addEventListener("click", saveReview);
 $("#reveal").addEventListener("click", reveal);
 for (const o of OUTCOMES) $("#dec-" + o).addEventListener("click", () => decide(o));
 for (const step of ["speakers", "sessions"]) {
