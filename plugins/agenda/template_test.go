@@ -406,14 +406,19 @@ func TestSessionMetaRender(t *testing.T) {
 			t.Errorf("missing %q in %s", want, out)
 		}
 	}
-	if strings.Contains(strings.ToLower(out), "star") || strings.Contains(out, "ZgotmplZ") {
+	if strings.Contains(out, "ZgotmplZ") {
 		t.Errorf("unexpected content: %s", out)
+	}
+	for _, want := range []string{`data-agenda-star="e1"`, `aria-label="Star this session"`, `aria-pressed="false"`, " hidden>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
 	}
 	only := renderPartial(t, "session_meta", map[string]string{"when": "Thu 4 June, 10:30-11:00"})
 	if !strings.Contains(only, "<p>Thu 4 June, 10:30-11:00</p>") || strings.Contains(only, "calendar") {
 		t.Errorf("a session with only a time: %s", only)
 	}
-	if out := renderPartial(t, "session_meta", nil); strings.Contains(out, "<p>") {
+	if out := renderPartial(t, "session_meta", nil); strings.Contains(out, "<p>") || strings.Contains(out, "data-agenda-star") {
 		t.Errorf("an unscheduled session printed details: %s", out)
 	}
 }
