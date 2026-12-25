@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.13
+
+- Member directory: opt-in listings with consent, office approval of a first listing, public search at `/directory`, members-only fields, sitemap rows. Off by default.
+- Pay dues by Stripe invoice (card or bank transfer), annual-only tiers, a free sign-up switch, an hourly renewal reminder and an owner-only Renewals view with CSV.
+- Files behind sign-in: a media item set to Members, Paid subscribers or a tier opens only for visitors who may read a post at that level; the 403 page shows the members gate. Needs Hatamoto v1.5.5.
+- The manifest now declares `sdk` `>=0.32.0 <0.34.0`.
+- No new permission, no new migration beyond 012 (directory) and 013 (dues).
+
 ## 0.1.12
 
 - A course enrolment with an empty student name is stored as an empty string.

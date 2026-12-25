@@ -146,3 +146,25 @@ func TestReadmeSessionEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestReadmeMembersOnlyFiles(t *testing.T) {
+	b, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, w := range []string{"### Members-only files", "This file is for members"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("README lacks %q", w)
+		}
+	}
+	for _, line := range strings.Split(s, "\n") {
+		if strings.HasPrefix(line, "**Requires Hatamoto v1.5.5") {
+			if !strings.Contains(line, "files behind sign-in") {
+				t.Error("the Requires line does not mention files behind sign-in")
+			}
+			return
+		}
+	}
+	t.Error("README lacks the Requires Hatamoto v1.5.5 line")
+}
