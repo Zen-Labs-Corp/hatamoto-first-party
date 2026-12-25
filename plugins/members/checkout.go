@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -22,6 +24,40 @@ func (t tier) priceFor(interval string) (id string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// sells reports whether the owner priced the tier at the interval, whether or
+// not Stripe has caught up.
+func (t tier) sells(interval string) bool {
+	for _, side := range t.sides() {
+		if side.interval == interval {
+			return side.want != nil
+		}
+	}
+	return false
+}
+
+// ownInterval is the first period the tier sells (3 months, month, year), or
+// "" when it sells none: what a tier without the asked period charges instead.
+func (t tier) ownInterval() string {
+	for _, interval := range []string{intervalQuarter, "month", "year"} {
+		if _, ok := t.priceFor(interval); ok {
+			return interval
+		}
+	}
+	return ""
+}
+
+// anyTierSellsQuarter is the pricing page's quarterAny: some offered tier sells
+// 3 months, so the page shows every other tier at its own period.
+func anyTierSellsQuarter() (bool, error) {
+	tiers, err := offeredTiers()
+	for _, t := range tiers {
+		if t.Quarterly != nil {
+			return true, nil
+		}
+	}
+	return false, err
 }
 
 // serveCheckout is POST /checkout: it creates a Stripe Checkout session for a
@@ -64,7 +100,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 
 	slug, interval := form.Get("tier"), form.Get("interval")
-	if !tierSlugRe.MatchString(slug) || (interval != "month" && interval != "year") {
+	if !tierSlugRe.MatchString(slug) || (interval != "month" && interval != intervalQuarter && interval != "year") {
 		return unavailable("That plan is not available.")
 	}
 	t, err := tierBySlug(slug)
@@ -75,8 +111,42 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable("That plan is not available.")
 	}
 	priceID, ok := t.priceFor(interval)
+	// A tier that does not sell the asked period at all charges its own, but
+	// only where 3-month billing is in play (the asked period is 3 months, or the
+	// tier or some offered tier sells it: the pricing page's rule), so older
+	// sites answer exactly as before. A period it sells that is not synced or is out of date stays "not
+	// available": the buyer never pays for a period they did not pick.
+	if !ok && !t.sells(interval) {
+		quarter := interval == intervalQuarter || t.Quarterly != nil
+		if !quarter {
+			if quarter, err = anyTierSellsQuarter(); err != nil {
+				return tryLater()
+			}
+		}
+		if quarter {
+			if own := t.ownInterval(); own != "" {
+				interval = own
+				priceID, ok = t.priceFor(own)
+			}
+		}
+	}
 	if !ok {
 		return unavailable("That plan is not available.")
+	}
+	if strings.TrimSpace(t.ConfirmText) != "" && form.Get("confirm_"+t.Slug) != "1" {
+		return unavailable("Tick the box to continue.")
+	}
+	fulfilment := ""
+	if t.delivers() {
+		fulfilment = form.Get("fulfil_" + t.Slug)
+		if !t.IncludesDelivery {
+			fulfilment = "pickup"
+		} else if !t.PickupAllowed {
+			fulfilment = "delivery"
+		}
+		if (fulfilment != "delivery" || !t.IncludesDelivery) && (fulfilment != "pickup" || !t.PickupAllowed) {
+			return unavailable("Choose delivery or pickup.")
+		}
 	}
 	if t.FoundingCap != nil {
 		taken, err := foundingTaken(slug)
@@ -132,6 +202,15 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if memberID != 0 {
 		f.Set("client_reference_id", strconv.FormatInt(memberID, 10))
+	}
+	if fulfilment != "" {
+		f.Set("metadata[hm_fulfil]", fulfilment)
+		f.Set("subscription_data[metadata][hm_fulfil]", fulfilment)
+	}
+	if fulfilment == "delivery" {
+		for i, c := range t.DeliveryCountries {
+			f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
+		}
 	}
 	if t.TrialDays > 0 {
 		f.Set("subscription_data[trial_period_days]", strconv.Itoa(t.TrialDays))

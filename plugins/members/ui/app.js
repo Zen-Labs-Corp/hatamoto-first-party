@@ -26,7 +26,7 @@ const STRINGS = {
   delHint: "Deletes the member and all their data. This cannot be undone.", deleted: "Member deleted.",
 };
 
-const TABS = ["members", "directory", "emails", "tiers", "renewals", "courses", "import", "dashboard"]; // tiers, renewals, import and dashboard are owner only; courses shows while courses are on
+const TABS = ["members", "directory", "deliveries", "emails", "tiers", "renewals", "courses", "import", "dashboard"]; // tiers, renewals, import and dashboard are owner only; courses shows while courses are on
 
 const state = { me: null, tiers: [], tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
 
@@ -95,7 +95,7 @@ function planLabel(row, nowIso) {
   const status = row.plan_status || "";
   const holds = status === "trialing" || status === "active" || (status === "canceled" && periodEnd > now);
   if (holds && (row.tier_name || row.tier_slug)) {
-    const interval = { month: "monthly", year: "yearly" }[row.plan_interval];
+    const interval = { month: "monthly", quarter: "every 3 months", year: "yearly" }[row.plan_interval];
     return `${row.tier_name || row.tier_slug}${interval ? `, ${interval}` : ""}`;
   }
   if (status === "past_due" && (row.tier_name || row.tier_slug)) return `${row.tier_name || row.tier_slug}, payment failed`;
@@ -165,6 +165,7 @@ function showTab(tab) {
   if (tab === "courses") return membersCourses.mount($("#panel-courses"), { api, el, say, run, confirmButton, owner: canDelete(state.me) });
   if (tab === "dashboard") return membersDashboard.mount($("#panel-dashboard"), { api, el, say, run });
   if (tab === "import") return membersImport.mount($("#panel-import"), { api, el, say, run, confirmButton, copyField, tiers: state.tiers });
+  if (tab === "deliveries") return membersDeliveries.mount($("#panel-deliveries"), { api, el, say, run, copyField, csvPath: `${csvPath()}?view=deliveries` });
   if (tab === "directory") return membersDirectory.mount($("#panel-directory"), { api, el, say, run, confirmButton, owner: canDelete(state.me) });
   if (tab === "members") {
     if (!state.labelSelect) $("#panel-members").replaceChildren(toolbar(), el("div", { id: "add-slot" }), el("div", { id: "results" }));

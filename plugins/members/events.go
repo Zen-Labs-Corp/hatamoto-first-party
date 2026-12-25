@@ -45,6 +45,9 @@ type planPatch struct {
 	// Invoice is the invoice an invoice event is about; nil when its id,
 	// currency or amount is not one the invoices table accepts.
 	Invoice *invoicePatch `json:"invoice,omitempty"`
+	// Delivery is the member's delivery or pickup choice and address from a
+	// Checkout session of a tier that asked for one.
+	Delivery *deliveryPatch `json:"delivery,omitempty"`
 }
 
 // invoicePatch is the part of an invoice the invoices table keeps. Amounts are
@@ -75,6 +78,23 @@ var planStatuses = map[string]bool{
 type metadata struct {
 	Tier     string `json:"hm_tier"`
 	Interval string `json:"hm_interval"`
+	Fulfil   string `json:"hm_fulfil"`
+}
+
+// validInterval is a stored plan interval.
+func validInterval(s string) bool { return s == "month" || s == intervalQuarter || s == "year" }
+
+// planInterval is the stored interval of a Stripe recurring price: a month
+// price billed every 3 months is a quarter. A count of 0 is an absent one. An
+// interval this plugin does not sell gives "", and the stored one is kept.
+func planInterval(interval string, count int) string {
+	switch {
+	case interval == "month" && count == 3:
+		return intervalQuarter
+	case (interval == "month" || interval == "year") && count <= 1:
+		return interval
+	}
+	return ""
 }
 
 // ours is the tier slug of an object this plugin created, or "".
@@ -97,6 +117,13 @@ type checkoutObject struct {
 		Email string `json:"email"`
 	} `json:"customer_details"`
 	Metadata metadata `json:"metadata"`
+
+	// Stripe reports the address under shipping_details, or under
+	// collected_information on newer API versions; both are read.
+	ShippingDetails *shipping `json:"shipping_details"`
+	Collected       struct {
+		ShippingDetails *shipping `json:"shipping_details"`
+	} `json:"collected_information"`
 }
 
 type subscriptionObject struct {
@@ -114,7 +141,8 @@ type subscriptionObject struct {
 			Price            struct {
 				ID        string `json:"id"`
 				Recurring struct {
-					Interval string `json:"interval"`
+					Interval      string `json:"interval"`
+					IntervalCount int    `json:"interval_count"`
 				} `json:"recurring"`
 			} `json:"price"`
 		} `json:"data"`
@@ -187,7 +215,15 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 		p.Match, p.Ours = "email", true
 		p.Email, p.MemberRef, p.SessionID = strings.ToLower(strings.TrimSpace(email)), o.ClientReference, o.ID
 		p.CustomerID, p.SubscriptionID = o.Customer, o.Subscription
-		p.Tier, p.Interval = tier, o.Metadata.Interval
+		p.Tier = tier
+		if validInterval(o.Metadata.Interval) {
+			p.Interval = o.Metadata.Interval
+		}
+		sh := o.Collected.ShippingDetails
+		if sh == nil {
+			sh = o.ShippingDetails
+		}
+		p.Delivery = toDelivery(o.Metadata.Fulfil, sh)
 		p.Status = "active"
 		if o.PaymentStatus == "no_payment_required" {
 			p.Status = "trialing"
@@ -220,7 +256,8 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 			if p.PeriodEnd == nil {
 				p.PeriodEnd = o.Items.Data[0].CurrentPeriodEnd
 			}
-			p.Interval = o.Items.Data[0].Price.Recurring.Interval
+			rec := o.Items.Data[0].Price.Recurring
+			p.Interval = planInterval(rec.Interval, rec.IntervalCount)
 			p.PriceID = o.Items.Data[0].Price.ID
 		}
 		if ev.Type == "customer.subscription.deleted" {
@@ -272,8 +309,16 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 func applyStripeEvent(ev stripeEvent, p planPatch) error {
 	switch ev.Type {
 	case "checkout.session.completed":
-		_, _, err := applyCheckoutCompleted(p)
-		return err
+		id, trusted, err := applyCheckoutCompleted(p)
+		if err != nil || p.Delivery == nil {
+			return err
+		}
+		// Only here, from the signed event, is an address stored; a held
+		// claim keeps it until the claim is attached.
+		if trusted {
+			return saveMemberDelivery(id, *p.Delivery)
+		}
+		return saveClaimDelivery(hashHex(p.SessionID), *p.Delivery)
 	case "invoice.paid", "invoice.payment_failed", "invoice.overdue":
 		if err := applyInvoice(p); err != nil {
 			return err

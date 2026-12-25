@@ -83,6 +83,11 @@ func (h *fakeHost) useTiers() *tierModel {
 		t.MonthlyPriceID, t.MonthlyPriceAmount, t.PriceCurrency = a[1].(string), numPtr(a[2]), a[3].(string)
 		return "", 1, nil
 	}
+	h.db[sqlSetQuarterly] = func(a []any) (string, int64, error) {
+		t := m.byID(int64(a[0].(float64)))
+		t.QuarterlyPriceID, t.QuarterlyPriceAmount, t.PriceCurrency = a[1].(string), numPtr(a[2]), a[3].(string)
+		return "", 1, nil
+	}
 	h.db[sqlSetAnnual] = func(a []any) (string, int64, error) {
 		t := m.byID(int64(a[0].(float64)))
 		t.AnnualPriceID, t.AnnualPriceAmount, t.PriceCurrency = a[1].(string), numPtr(a[2]), a[3].(string)
@@ -95,7 +100,7 @@ func (h *fakeHost) useTiers() *tierModel {
 	return m
 }
 
-// fill stores the editable columns of an insert or update (args $2..$11 minus the time, or $1..$10 of an insert after the slug).
+// fill stores the editable columns of an insert or update (args $2..$19 minus the time, or $1..$18 of an insert after the slug).
 func (m *tierModel) fill(t *tier, a []any) {
 	t.Name, t.Benefits, t.Currency = a[0].(string), a[1].(string), a[2].(string)
 	t.Monthly, t.Annual = numPtr(a[3]), numPtr(a[4])
@@ -108,6 +113,12 @@ func (m *tierModel) fill(t *tier, a []any) {
 	}
 	t.TrialDays, t.SortOrder = int(a[7].(float64)), int(a[8].(float64))
 	t.InvoiceAllowed = a[9].(bool)
+	t.Quarterly, t.IncludesDelivery, t.PickupAllowed = numPtr(a[10]), a[11].(bool), a[12].(bool)
+	t.DeliveryCountries = nil
+	if c := a[13].(string); c != "" {
+		t.DeliveryCountries = strings.Split(c, ",")
+	}
+	t.PickupText, t.PerksText, t.PerksCode, t.ConfirmText = a[14].(string), a[15].(string), a[16].(string), a[17].(string)
 }
 
 func numPtr(v any) *int64 {
@@ -415,14 +426,79 @@ func TestAdminTiersInvoiceFlag(t *testing.T) {
 	}
 }
 
+func TestAdminTierDeliveryFields(t *testing.T) {
+	save := func(m map[string]any) map[string]any {
+		base := map[string]any{"slug": "box", "name": "Box", "quarterly_amount": "99"}
+		for k, v := range m {
+			base[k] = v
+		}
+		return base
+	}
+	t.Run("saved and read back", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{
+			"includes_delivery": true, "delivery_countries": []string{"gb", " ie", "GB"}, "pickup_allowed": true,
+			"pickup_text": " Ask at the desk ", "perks_text": "Free shipping", "perks_code": "SPRING-10", "confirm_text": "I am 18\nor older",
+		})))
+		if code != 200 || body["ok"] != true {
+			t.Fatalf("%d %v", code, body)
+		}
+		got := m.rows[0]
+		if got.Quarterly == nil || *got.Quarterly != 9900 || !got.IncludesDelivery || !got.PickupAllowed || strings.Join(got.DeliveryCountries, ",") != "GB,IE" ||
+			got.PickupText != "Ask at the desk" || got.PerksText != "Free shipping" || got.PerksCode != "SPRING-10" || got.ConfirmText != "I am 18 or older" {
+			t.Errorf("stored %+v", got)
+		}
+		view := body["tier"].(map[string]any)
+		if view["quarterly_amount"] != "99.00" || view["includes_delivery"] != true || view["perks_code"] != "SPRING-10" || len(view["delivery_countries"].([]any)) != 2 {
+			t.Errorf("view %v", view)
+		}
+	})
+	t.Run("countries are cleared without a delivery", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		code, _ := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{"pickup_allowed": true, "delivery_countries": []string{"GB"}})))
+		if code != 200 || len(m.rows[0].DeliveryCountries) != 0 {
+			t.Errorf("%d %+v", code, m.rows[0])
+		}
+	})
+	t.Run("refusals", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		for name, in := range map[string]map[string]any{
+			"delivery without countries": {"includes_delivery": true},
+			"unknown country":            {"includes_delivery": true, "delivery_countries": []string{"ZZ"}},
+			"bad perks code":             {"perks_code": "no spaces"},
+			"long pickup text":           {"pickup_text": strings.Repeat("p", 501)},
+			"long perks":                 {"perks_text": strings.Repeat("p", 2001)},
+			"long statement":             {"confirm_text": strings.Repeat("p", 501)},
+			"invoice with delivery":      {"annual": "90", "invoice_allowed": true, "includes_delivery": true, "delivery_countries": []string{"GB"}},
+			"invoice with pickup":        {"annual": "90", "invoice_allowed": true, "pickup_allowed": true},
+			"invoice with statement":     {"annual": "90", "invoice_allowed": true, "confirm_text": "I agree"},
+			"no price":                   {"quarterly_amount": ""},
+		} {
+			if code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(in))); code != 400 {
+				t.Errorf("%s: %d %v", name, code, body)
+			}
+		}
+		if len(m.rows) != 0 {
+			t.Errorf("%d tiers stored after refusals", len(m.rows))
+		}
+	})
+	t.Run("an old-shape body still saves", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		code, _ := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{"slug": "pro", "name": "Pro", "monthly": "9"}))
+		if code != 200 || m.rows[0].IncludesDelivery || m.rows[0].Quarterly != nil {
+			t.Errorf("%d %+v", code, m.rows[0])
+		}
+	})
+}
+
 func TestAdminMeTiersTab(t *testing.T) {
 	site(t)
 	_, body := adminGet(t, "/admin/me", asOwner, nil)
-	if !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "directory", "emails", "tiers", "renewals", "import"}) {
+	if !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "directory", "deliveries", "emails", "tiers", "renewals", "import"}) {
 		t.Errorf("owner tabs %v", body["tabs"])
 	}
 	_, body = adminGet(t, "/admin/me", asEditor, nil)
-	if !slices.Equal(toStrings(body["tabs"]), []string{"members", "directory", "emails"}) {
+	if !slices.Equal(toStrings(body["tabs"]), []string{"members", "directory", "deliveries", "emails"}) {
 		t.Errorf("editor tabs %v", body["tabs"])
 	}
 }

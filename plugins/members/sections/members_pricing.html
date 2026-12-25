@@ -15,7 +15,31 @@
 .hm-pricing button{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .hm-pricing small{opacity:.75}
 </style>
-{{if $c.invoice_form}}<style>
+{{if $c.quarter}}<style>
+.hm-pricing .hm-q{display:none}
+.hm-pricing #hm-int-q:checked ~ .hm-tiers .hm-m{display:none}
+.hm-pricing #hm-int-q:checked ~ .hm-tiers .hm-y{display:none}
+.hm-pricing #hm-int-q:checked ~ .hm-tiers .hm-q{display:inline}
+.hm-pricing .hm-fulfil{margin:1rem 0}
+.hm-pricing .hm-fulfil label{display:block;margin:.25rem 0}
+</style>
+{{end}}{{if $c.fulfil}}<style>
+@supports selector(:has(a)){
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(1) input:checked)) .hm-fulfil[data-n="0"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(2) input:checked)) .hm-fulfil[data-n="1"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(3) input:checked)) .hm-fulfil[data-n="2"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(4) input:checked)) .hm-fulfil[data-n="3"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(5) input:checked)) .hm-fulfil[data-n="4"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(6) input:checked)) .hm-fulfil[data-n="5"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(7) input:checked)) .hm-fulfil[data-n="6"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(8) input:checked)) .hm-fulfil[data-n="7"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(9) input:checked)) .hm-fulfil[data-n="8"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(10) input:checked)) .hm-fulfil[data-n="9"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(11) input:checked)) .hm-fulfil[data-n="10"]{display:none}
+.hm-pricing form:not(:has(.hm-tiers label.hm-tier:nth-of-type(12) input:checked)) .hm-fulfil[data-n="11"]{display:none}
+}
+</style>
+{{end}}{{if $c.invoice_form}}<style>
 .hm-pricing .hm-inv{margin:1rem 0}
 .hm-pricing .hm-inv summary{cursor:pointer}
 .hm-pricing .hm-inv label{display:block;margin:.5rem 0}
@@ -26,14 +50,21 @@
 {{end}}<h2>Choose a plan</h2>
 {{if $c.invoice_form.sent}}<p class="hm-note" role="status"><strong>Check your email.</strong> {{if $c.invoice_form.sent_to}}We sent a link to {{$c.invoice_form.sent_to}}. {{end}}Open it to confirm your address and we send your invoice.</p>
 {{end}}{{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{if $c.email_needed}}<label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
-{{end}}{{end}}<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend>{{if $c.annual_only}}<input type="hidden" name="interval" value="year">{{else}}<input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Yearly</label>{{end}}
+{{end}}{{end}}<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend>{{if $c.quarter}}{{if $c.quarter.single}}<input type="hidden" name="interval" value="quarter">{{else}}{{if $c.quarter.month}}<input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label>{{end}}<input type="radio" name="interval" value="quarter" id="hm-int-q" checked><label class="hm-int" for="hm-int-q">Every 3 months</label>{{if $c.quarter.year}}<input type="radio" name="interval" value="year" id="hm-int-y"><label class="hm-int" for="hm-int-y">Yearly</label>{{end}}{{end}}{{else if $c.annual_only}}<input type="hidden" name="interval" value="year">{{else}}<input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Yearly</label>{{end}}
 <fieldset class="hm-fs hm-tiers"><legend class="hm-vh">Plan</legend>
 {{if $c.show_free}}<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?join=1&from={{$c.from}}">Join free</a></p></div>
 {{end}}{{range $i, $t := $c.tiers}}{{if $c.payments_ready}}<label class="hm-tier">{{if eq $i 0}}<input type="radio" name="tier" value="{{$t.slug}}" checked>{{else}}<input type="radio" name="tier" value="{{$t.slug}}">{{end}} {{else}}<div class="hm-tier">{{end}}<strong>{{$t.name}}</strong>
-{{if $c.annual_only}}<p>{{$t.per_year}}</p>{{else}}<p><span class="hm-m">{{$t.monthly}}</span><span class="hm-y">{{$t.annual}}</span></p>{{end}}
+{{if $c.quarter}}{{if $c.quarter.single}}<p>{{$t.quarterly}}</p>{{else}}<p><span class="hm-m">{{$t.monthly}}</span><span class="hm-q">{{$t.quarterly}}</span><span class="hm-y">{{$t.annual}}</span></p>{{end}}{{else if $c.annual_only}}<p>{{$t.per_year}}</p>{{else}}<p><span class="hm-m">{{$t.monthly}}</span><span class="hm-y">{{$t.annual}}</span></p>{{end}}
 {{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.invoice}}<p><small>Invoice available</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
 {{end}}</fieldset></fieldset>
-{{if $c.payments_ready}}<input type="hidden" name="from" value="{{$c.from}}">
+{{if $c.payments_ready}}{{range $i, $t := $c.tiers}}{{with $t}}{{if or .delivery .pickup .confirm}}<fieldset class="hm-fs hm-fulfil" data-tier="{{.slug}}" data-n="{{$i}}"><legend>{{if or .delivery .pickup}}Delivery for {{end}}{{.name}}</legend>
+{{if and .delivery .pickup}}<label><input type="radio" name="fulfil_{{.slug}}" value="delivery"> Deliver to me{{if .delivery_where}} ({{.delivery_where}}){{end}}. Address on the next step.</label>
+<label><input type="radio" name="fulfil_{{.slug}}" value="pickup"> I'll collect{{if .pickup_text}}: {{.pickup_text}}{{end}}</label>
+{{else if .delivery}}<label><input type="radio" name="fulfil_{{.slug}}" value="delivery" checked> Delivered to you{{if .delivery_where}} ({{.delivery_where}}){{end}}. Address on the next step.</label>
+{{else if .pickup}}<label><input type="radio" name="fulfil_{{.slug}}" value="pickup" checked> Collect in person{{if .pickup_text}}: {{.pickup_text}}{{end}}</label>
+{{end}}{{if .confirm}}<label class="hm-confirm"><input type="checkbox" name="confirm_{{.slug}}" value="1"> {{.confirm}}</label>
+{{end}}</fieldset>
+{{end}}{{end}}{{end}}<input type="hidden" name="from" value="{{$c.from}}">
 {{if $c.invoice_form}}{{template "plugin/members/dues_invoice_form" $c}}{{else}}<p><button type="submit">Continue to checkout</button></p>{{end}}
 <p><small>{{if $c.then}}{{$c.then}} {{end}}Prices in your currency at checkout. Cancel any time from your account.</small></p>
 </form>{{else}}<p>Payments are not set up yet.</p>{{end}}

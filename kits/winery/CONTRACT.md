@@ -63,7 +63,7 @@ Status `folded`: the owner plugin already ships the name; the section is the own
 | `confirm_text` | tier field, text the member must tick | here | |
 | `fulfilment` | member field, `delivery` or `pickup` | here | |
 | `delivery_address` | member field; filled from Stripe only, never typed by the member | here | |
-| `delivery_runs` | table, columns `tier`, `name`, `date`, `state` | here | `state` values are not fixed yet: members-club-delivery lists them here before any code, and they never change after release |
+| `delivery_runs` | table, columns `tier`, `name`, `date`, `state` | here | `state` is `open` (items are refreshed and marked) or `closed` (read-only); the only values; never change after release |
 | `delivery_items` | table, columns `run`, `member`, `method` (`delivery` or `pickup`), `state`, `address` (snapshot of the member's `delivery_address` when the item is made) | here | |
 | `delivery_items.state` | `to_send`, `sent`, `to_collect`, `collected`, `hold`, `problem` | here | the only values; delivery items use `to_send` and `sent`, pickup items use `to_collect` and `collected` |
 | `Deliveries` | admin tab | here | |

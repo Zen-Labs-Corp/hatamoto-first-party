@@ -230,3 +230,68 @@ func TestStripeWebhook(t *testing.T) {
 		}
 	})
 }
+
+const shipCheckoutBody = `{"id":"evt_s1","type":"checkout.session.completed","created":1800000100,"data":{"object":{"id":"cs_test_ret1",` +
+	`"mode":"subscription","customer":"cus_new1","subscription":"sub_new1","payment_status":"paid","client_reference_id":"%s",` +
+	`"customer_details":{"email":"ada@example.com"},"metadata":{"hm_tier":"pro","hm_interval":"month","hm_fulfil":"delivery"},` +
+	`"collected_information":{"shipping_details":{"name":"Ada","address":{"line1":"1 Example Road","city":"London","postal_code":"N1 1AA","country":"GB"}}}}}}`
+
+// deliveryWrites records the delivery statements of a hook rig.
+func deliveryWrites(r *stripeHookRig) (members, claims *[][]any) {
+	members, claims = new([][]any), new([][]any)
+	r.h.db[sqlSaveMemberDelivery] = func(a []any) (string, int64, error) {
+		*members = append(*members, a)
+		return "", 1, nil
+	}
+	r.h.db[sqlSaveClaimDelivery] = func(a []any) (string, int64, error) {
+		*claims = append(*claims, a)
+		return "", 1, nil
+	}
+	return members, claims
+}
+
+func TestWebhookStoresDelivery(t *testing.T) {
+	t.Run("a new member gets the address once", func(t *testing.T) {
+		r := newStripeHookRig(t)
+		members, claims := deliveryWrites(r)
+		body := strings.Replace(shipCheckoutBody, "%s", "", 1)
+		for i := 0; i < 2; i++ {
+			if status, out := postHook(t, signedHook(body)); status != 200 {
+				t.Fatalf("%d %s", status, out)
+			}
+		}
+		if len(*members) != 1 || len(*claims) != 0 {
+			t.Fatalf("member writes %d, claim writes %d", len(*members), len(*claims))
+		}
+		a := (*members)[0]
+		if argStr(a, 1) != "delivery" || !strings.Contains(argStr(a, 2), `"line1":"1 Example Road"`) || !strings.Contains(argStr(a, 2), `"country":"GB"`) {
+			t.Fatalf("args %v", a)
+		}
+		for _, l := range r.h.logs {
+			if strings.Contains(l, "Example Road") || strings.Contains(l, "N1 1AA") {
+				t.Errorf("log holds the address: %s", l)
+			}
+		}
+	})
+	t.Run("an existing member reached by an unverified address gets it on the claim only", func(t *testing.T) {
+		r := newClaimRig(t, "active")
+		members, claims := deliveryWrites(r.stripeHookRig)
+		if status, out := postHook(t, signedHook(strings.Replace(shipCheckoutBody, "%s", "", 1))); status != 200 {
+			t.Fatalf("%d %s", status, out)
+		}
+		if len(*members) != 0 || len(*claims) != 1 || argStr((*claims)[0], 0) != hashHex("cs_test_ret1") {
+			t.Fatalf("member writes %d, claim writes %v", len(*members), *claims)
+		}
+	})
+	t.Run("a plain checkout writes no delivery", func(t *testing.T) {
+		r := newStripeHookRig(t)
+		members, claims := deliveryWrites(r)
+		body := strings.Replace(shipCheckoutBody, `,"hm_fulfil":"delivery"`, "", 1)
+		if status, out := postHook(t, signedHook(strings.Replace(body, "%s", "", 1))); status != 200 {
+			t.Fatalf("%d %s", status, out)
+		}
+		if len(*members)+len(*claims) != 0 {
+			t.Fatal("delivery written without a choice")
+		}
+	})
+}

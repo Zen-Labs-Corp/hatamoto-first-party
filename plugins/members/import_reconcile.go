@@ -31,6 +31,9 @@ func priceTiers(tiers []tier) []priceTier {
 		if t.MonthlyPriceID != "" {
 			out = append(out, priceTier{t.Slug, t.MonthlyPriceID, "month"})
 		}
+		if t.QuarterlyPriceID != "" {
+			out = append(out, priceTier{t.Slug, t.QuarterlyPriceID, intervalQuarter})
+		}
 		if t.AnnualPriceID != "" {
 			out = append(out, priceTier{t.Slug, t.AnnualPriceID, "year"})
 		}
@@ -195,19 +198,16 @@ func resultOf(customer string, sub listedSub, prices []priceTier, defTier string
 			end = item.CurrentPeriodEnd
 		}
 		r.PriceID = item.Price.ID
-		r.Interval = item.Price.Recurring.Interval
+		r.Interval = planInterval(item.Price.Recurring.Interval, item.Price.Recurring.IntervalCount)
 	}
 	if end != nil {
 		t := time.Unix(*end, 0).UTC()
 		r.PeriodEnd = &t
 	}
-	if r.Interval != "month" && r.Interval != "year" {
-		r.Interval = ""
-	}
 	for _, p := range prices {
 		if p.PriceID == r.PriceID && r.PriceID != "" {
 			r.Tier = p.Slug
-			if r.Interval == "" {
+			if r.Interval == "" || p.Interval == intervalQuarter {
 				r.Interval = p.Interval
 			}
 			break

@@ -166,10 +166,25 @@ func TestImportedSubscription(t *testing.T) {
 	})
 }
 
+func TestPlanInterval(t *testing.T) {
+	for _, c := range []struct {
+		interval string
+		count    int
+		want     string
+	}{
+		{"month", 1, "month"}, {"month", 0, "month"}, {"month", 3, intervalQuarter}, {"year", 1, "year"},
+		{"year", 0, "year"}, {"week", 1, ""}, {"month", 6, ""}, {"year", 2, ""}, {"", 0, ""},
+	} {
+		if got := planInterval(c.interval, c.count); got != c.want {
+			t.Errorf("%s/%d: %q, want %q", c.interval, c.count, got, c.want)
+		}
+	}
+}
+
 func TestStripeEvents(t *testing.T) {
 	t.Run("fixtures map to the plan patch", func(t *testing.T) {
 		names := []string{"checkout_completed", "subscription_created", "subscription_updated_items_period",
-			"subscription_deleted", "invoice_paid", "invoice_paid_parent", "invoice_payment_failed"}
+			"subscription_updated_quarter", "checkout_ship", "checkout_ship_collected", "subscription_deleted", "invoice_paid", "invoice_paid_parent", "invoice_payment_failed"}
 		for _, name := range names {
 			t.Run(name, func(t *testing.T) {
 				p, handled, err := mapEvent(fixtureEvent(t, name))
@@ -347,7 +362,7 @@ func TestStripeEvents(t *testing.T) {
 
 	t.Run("the statements order the tier price, stored, metadata", func(t *testing.T) {
 		for name, q := range map[string]string{"member": sqlApplySubscription, "claim": sqlApplyClaimSubscription} {
-			if !strings.Contains(q, "$9::text, '') IN (monthly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ") {
+			if !strings.Contains(q, "$9::text, '') IN (monthly_price_id, quarterly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ") {
 				t.Errorf("%s statement does not order price, stored tier, metadata", name)
 			}
 		}

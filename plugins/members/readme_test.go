@@ -85,7 +85,7 @@ func TestReadmeNeutral(t *testing.T) {
 
 func TestReadmeDataKept(t *testing.T) {
 	section := readmeSection(t, "Data kept")
-	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data", "36 months", "13 months", "7 days", "never stored"} {
+	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data", "36 months", "13 months", "7 days", "never stored", "Delivery details", "signed webhook", "24 months after its date"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}

@@ -98,3 +98,14 @@ func TestSnapshotCronFailsOpen(t *testing.T) {
 	}
 	assertNoSecrets(t, h.logs)
 }
+
+func TestSnapshotMRRCountsQuarter(t *testing.T) {
+	for _, want := range []string{
+		"WHEN 'quarter' THEN round(coalesce(t.quarterly_price_amount, t.quarterly_amount) / 3.0)",
+		"round(t.quarterly_amount / 3.0), round(t.annual_amount / 12.0)",
+	} {
+		if !strings.Contains(sqlMRR, want) {
+			t.Errorf("sqlMRR lacks %q", want)
+		}
+	}
+}

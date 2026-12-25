@@ -1,6 +1,10 @@
 package main
 
-import "time"
+import (
+	"slices"
+	"strings"
+	"time"
+)
 
 // planCard is the plan as the account page shows it.
 type planCard struct {
@@ -44,6 +48,8 @@ func planCardFor(p planState, t *tier, at time.Time, graceDays int) planCard {
 			c.Title += ", yearly"
 		case "month":
 			c.Title += ", monthly"
+		case intervalQuarter:
+			c.Title += ", every 3 months"
 		}
 		c.Price = tierPrice(t, p.Interval)
 		c.Line = subscriptionLine(p, at)
@@ -110,8 +116,11 @@ func tierPrice(t *tier, interval string) string {
 		return ""
 	}
 	amount := t.Monthly
-	if interval == "year" {
+	switch interval {
+	case "year":
 		amount = t.Annual
+	case intervalQuarter:
+		amount = t.Quarterly
 	}
 	if amount == nil {
 		return ""
@@ -180,6 +189,8 @@ func accountPlan(c map[string]any, memberID int64) {
 			meta += " a year"
 		case "month":
 			meta += " a month"
+		case intervalQuarter:
+			meta += " every 3 months"
 		}
 	}
 	if card.Line != "" {
@@ -200,6 +211,9 @@ func accountPlan(c map[string]any, memberID int64) {
 			line = "Your membership ended on " + card.EndedOn + "."
 		}
 		c["lapsed"] = map[string]any{"ended": card.EndedOn, "line": line + " Renew to get your member access back.", "renew_href": pathSubscribe}
+	}
+	if t != nil && slices.Contains(grantedTiers(p, now(), grace), t.Slug) {
+		accountPerks(c, *t, memberID)
 	}
 	if card.ManageHref != "" {
 		c["manage_href"] = card.ManageHref
@@ -233,4 +247,65 @@ func coursesActive() bool {
 	}
 	on, err := courseOn(cfg)
 	return err == nil && on
+}
+
+// sqlNextRun is the soonest open delivery run of a tier from a day on, with
+// where this member's items go: the choice and the town, never the whole address.
+const sqlNextRun = `SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (SELECT r.name, to_char(r.date, 'YYYY-MM-DD') AS date, ` +
+	`coalesce(m.fulfilment, '') AS fulfilment, coalesce(m.delivery_address->>'line1', '') AS line1, coalesce(m.delivery_address->>'city', '') AS city ` +
+	`FROM delivery_runs r JOIN members m ON m.id = $2::bigint WHERE r.tier = $1::bigint AND r.state = 'open' AND r.date >= $3::date ` +
+	`ORDER BY r.date LIMIT 1) x`
+
+// accountPerks adds what the member's own tier gives: its perks and the next
+// delivery run. It is called only for a tier the member holds now, and the
+// content goes to /account alone (private, never cached). A host error skips
+// the run line; the page never fails because of it.
+func accountPerks(c map[string]any, t tier, memberID int64) {
+	var lines []string
+	for _, line := range strings.Split(t.PerksText, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) > 0 || t.PerksCode != "" {
+		c["perks"] = map[string]any{"lines": lines, "code": t.PerksCode}
+	}
+	if !t.delivers() {
+		return
+	}
+	var rows []struct {
+		Name       string `json:"name"`
+		Date       string `json:"date"`
+		Fulfilment string `json:"fulfilment"`
+		Line1      string `json:"line1"`
+		City       string `json:"city"`
+	}
+	if err := dbJSON(sqlNextRun, &rows, t.ID, memberID, now().UTC().Format("2006-01-02")); err != nil {
+		logWarn("account: next run " + hostCode(err))
+		return
+	}
+	if len(rows) == 0 {
+		return
+	}
+	r := rows[0]
+	to := "collection"
+	if r.Fulfilment == "delivery" {
+		to = strings.Join(nonEmpty(r.Line1, r.City), ", ")
+	}
+	date := r.Date
+	if d, err := time.Parse("2006-01-02", r.Date); err == nil {
+		date = d.Format(cardDate)
+	}
+	c["next_run"] = map[string]any{"name": r.Name, "date": date, "to": to}
+}
+
+// nonEmpty is the arguments that are not empty.
+func nonEmpty(parts ...string) []string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

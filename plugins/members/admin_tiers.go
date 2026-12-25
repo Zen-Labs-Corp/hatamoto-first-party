@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -16,13 +17,20 @@ import (
 // state (ready, mode) but never the key, the webhook secret or Stripe's text.
 
 const (
-	maxTierName     = 80
-	maxTierBenefits = 2000
-	maxTrialDays    = 730
-	maxSortOrder    = 100000
-	defaultCurrency = "EUR"
-	adminStripeWait = 8 * time.Second // inside the 10 s http_handle limit
+	maxTierName          = 80
+	maxTierBenefits      = 2000
+	maxPickupText        = 500
+	maxPerksText         = 2000
+	maxConfirmText       = 500
+	maxDeliveryCountries = 50
+	maxTrialDays         = 730
+	maxSortOrder         = 100000
+	defaultCurrency      = "EUR"
+	adminStripeWait      = 8 * time.Second // inside the 10 s http_handle limit
 )
+
+// perksCodeRe is a Stripe promotion code as typed: letters, digits, _ and -.
+var perksCodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$`)
 
 // tierView is a tier as the Tiers tab shows it: amounts as decimal strings.
 type tierView struct {
@@ -32,6 +40,7 @@ type tierView struct {
 	Benefits    string `json:"benefits"`
 	Currency    string `json:"currency"`
 	Monthly     string `json:"monthly"`
+	Quarterly   string `json:"quarterly_amount"`
 	Annual      string `json:"annual"`
 	TrialDays   int    `json:"trial_days"`
 	Founding    bool   `json:"founding"`
@@ -41,11 +50,27 @@ type tierView struct {
 	Archived    bool   `json:"archived"`
 
 	InvoiceAllowed bool `json:"invoice_allowed"`
+
+	IncludesDelivery  bool     `json:"includes_delivery"`
+	PickupAllowed     bool     `json:"pickup_allowed"`
+	DeliveryCountries []string `json:"delivery_countries"`
+	PickupText        string   `json:"pickup_text"`
+	PerksText         string   `json:"perks_text"`
+	PerksCode         string   `json:"perks_code"`
+	ConfirmText       string   `json:"confirm_text"`
 }
 
 func viewOf(t tier) tierView {
 	v := tierView{ID: t.ID, Slug: t.Slug, Name: t.Name, Benefits: t.Benefits, Currency: t.Currency, TrialDays: t.TrialDays,
-		Founding: t.Founding, SortOrder: t.SortOrder, Synced: t.Synced && t.ProductID != "", Archived: t.Archived, InvoiceAllowed: t.InvoiceAllowed}
+		Founding: t.Founding, SortOrder: t.SortOrder, Synced: t.Synced && t.ProductID != "", Archived: t.Archived, InvoiceAllowed: t.InvoiceAllowed,
+		IncludesDelivery: t.IncludesDelivery, PickupAllowed: t.PickupAllowed, DeliveryCountries: t.DeliveryCountries, PickupText: t.PickupText,
+		PerksText: t.PerksText, PerksCode: t.PerksCode, ConfirmText: t.ConfirmText}
+	if v.DeliveryCountries == nil {
+		v.DeliveryCountries = []string{}
+	}
+	if t.Quarterly != nil {
+		v.Quarterly = decimalAmount(*t.Quarterly, t.Currency)
+	}
 	if t.Monthly != nil {
 		v.Monthly = decimalAmount(*t.Monthly, t.Currency)
 	}
@@ -121,6 +146,7 @@ type tierInput struct {
 	Benefits    string `json:"benefits"`
 	Currency    string `json:"currency"`
 	Monthly     string `json:"monthly"`
+	Quarterly   string `json:"quarterly_amount"`
 	Annual      string `json:"annual"`
 	TrialDays   int    `json:"trial_days"`
 	Founding    bool   `json:"founding"`
@@ -128,12 +154,22 @@ type tierInput struct {
 	SortOrder   int    `json:"sort_order"`
 
 	InvoiceAllowed bool `json:"invoice_allowed"`
+
+	IncludesDelivery  bool     `json:"includes_delivery"`
+	PickupAllowed     bool     `json:"pickup_allowed"`
+	DeliveryCountries []string `json:"delivery_countries"`
+	PickupText        string   `json:"pickup_text"`
+	PerksText         string   `json:"perks_text"`
+	PerksCode         string   `json:"perks_code"`
+	ConfirmText       string   `json:"confirm_text"`
 }
 
 // toTier validates the input; the string is the refusal for the owner.
 func (in tierInput) toTier() (tier, string) {
 	t := tier{ID: in.ID, Slug: in.Slug, Name: strings.TrimSpace(in.Name), Benefits: strings.TrimSpace(in.Benefits),
-		Currency: strings.ToUpper(strings.TrimSpace(in.Currency)), TrialDays: in.TrialDays, Founding: in.Founding, SortOrder: in.SortOrder, InvoiceAllowed: in.InvoiceAllowed}
+		Currency: strings.ToUpper(strings.TrimSpace(in.Currency)), TrialDays: in.TrialDays, Founding: in.Founding, SortOrder: in.SortOrder, InvoiceAllowed: in.InvoiceAllowed,
+		IncludesDelivery: in.IncludesDelivery, PickupAllowed: in.PickupAllowed, PickupText: strings.TrimSpace(in.PickupText),
+		PerksText: strings.TrimSpace(in.PerksText), PerksCode: strings.TrimSpace(in.PerksCode), ConfirmText: oneLine(in.ConfirmText)}
 	if t.Currency == "" {
 		t.Currency = defaultCurrency
 	}
@@ -154,6 +190,14 @@ func (in tierInput) toTier() (tier, string) {
 		return t, "bad order"
 	case in.FoundingCap < 0 || (in.FoundingCap > 0 && !in.Founding):
 		return t, "bad founding cap"
+	case utf8.RuneCountInString(t.PickupText) > maxPickupText:
+		return t, "pickup text too long"
+	case utf8.RuneCountInString(t.PerksText) > maxPerksText:
+		return t, "perks too long"
+	case t.PerksCode != "" && !perksCodeRe.MatchString(t.PerksCode):
+		return t, "bad perks code"
+	case utf8.RuneCountInString(t.ConfirmText) > maxConfirmText:
+		return t, "statement too long"
 	}
 	if in.FoundingCap > 0 {
 		t.FoundingCap = &in.FoundingCap
@@ -161,7 +205,7 @@ func (in tierInput) toTier() (tier, string) {
 	for _, p := range []struct {
 		text string
 		dst  **int64
-	}{{in.Monthly, &t.Monthly}, {in.Annual, &t.Annual}} {
+	}{{in.Monthly, &t.Monthly}, {in.Quarterly, &t.Quarterly}, {in.Annual, &t.Annual}} {
 		if strings.TrimSpace(p.text) == "" {
 			continue
 		}
@@ -171,13 +215,43 @@ func (in tierInput) toTier() (tier, string) {
 		}
 		*p.dst = &n
 	}
-	if t.Monthly == nil && t.Annual == nil {
-		return t, "set a monthly or an annual price"
+	if t.Monthly == nil && t.Quarterly == nil && t.Annual == nil {
+		return t, "Set at least one price."
+	}
+	codes, bad := cleanCountries(in.DeliveryCountries)
+	switch {
+	case bad:
+		return t, "Unknown country code."
+	case in.IncludesDelivery && len(codes) == 0:
+		return t, "Add at least one delivery country."
+	case in.InvoiceAllowed && (in.IncludesDelivery || in.PickupAllowed || t.ConfirmText != ""):
+		return t, "A tier paid by invoice cannot include a delivery, a pickup or a statement."
+	}
+	if in.IncludesDelivery {
+		t.DeliveryCountries = codes
 	}
 	if t.InvoiceAllowed && t.Annual == nil {
 		return t, "Invoices need an annual price."
 	}
 	return t, ""
+}
+
+// cleanCountries upper-cases and de-duplicates country codes. bad is true for
+// a code outside the list or for more than the maximum.
+func cleanCountries(in []string) (codes []string, bad bool) {
+	seen := map[string]bool{}
+	for _, c := range in {
+		c = strings.ToUpper(strings.TrimSpace(c))
+		if c == "" || seen[c] {
+			continue
+		}
+		if _, ok := countryName(c); !ok {
+			return nil, true
+		}
+		seen[c] = true
+		codes = append(codes, c)
+	}
+	return codes, len(codes) > maxDeliveryCountries
 }
 
 func serveAdminSaveTier(r sdk.HTTPRequest) sdk.HTTPResponse {

@@ -9,6 +9,24 @@ import (
 
 func init() { guest.OnCron("prune", onPrune) }
 
+// deliveryRunMonths is how long a delivery run, and with it its items and the
+// addresses they snapshot, is kept after its date.
+const deliveryRunMonths = 24
+
+// sqlPruneDeliveryRuns deletes runs dated before the UTC day of $1; their items cascade.
+const sqlPruneDeliveryRuns = `DELETE FROM delivery_runs WHERE id IN (SELECT id FROM delivery_runs WHERE date < ($1::timestamptz AT TIME ZONE 'UTC')::date LIMIT $2::int)`
+
+// sqlPruneDelivery clears the delivery choice and address of members whose plan
+// ended before $1 (the retention cutoff) and who hold no live comp, whether or
+// not they stay on a list: the address is kept at most retention() months after
+// the plan ends. It does not delete the member.
+const sqlPruneDelivery = `UPDATE members SET fulfilment = NULL, delivery_address = NULL WHERE id IN (SELECT id FROM members ` +
+	`WHERE (fulfilment IS NOT NULL OR delivery_address IS NOT NULL) ` +
+	`AND coalesce(plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') ` +
+	`AND (current_period_end IS NULL OR current_period_end < $1::timestamptz) ` +
+	`AND (comp_until IS NULL OR comp_until < $1::timestamptz) ` +
+	`AND NOT (comp_tier IS NOT NULL AND comp_until IS NULL) LIMIT $2::int)`
+
 const (
 	pruneBatch = 1000
 	// pruneBudget is the time one run may spend starting batches, across all
@@ -104,6 +122,7 @@ func onPrune(sdk.CronEvent) error {
 		orderCutoff := t.AddDate(-s.orderYears(), 0, 0)
 		steps = append(steps,
 			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0), []any{timeArg(orderCutoff)}},
+			step{"delivery details", sqlPruneDelivery, t.AddDate(0, -s.retention(), 0), nil},
 			step{"pending", sqlPrunePending, t.Add(-pendingTTL), []any{timeArg(orderCutoff)}},
 			step{"orders", sqlPruneOrders, orderCutoff, []any{timeArg(t.Add(-unpaidOrderTTL))}})
 	}
@@ -117,7 +136,8 @@ func onPrune(sdk.CronEvent) error {
 		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour), nil},
 		step{"import rows", sqlPruneImportRows, t.Add(-importRowsTTL), nil},
 		step{"import runs", sqlPruneImportRuns, t.AddDate(0, -13, 0), nil},
-		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0), nil})
+		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0), nil},
+		step{"delivery runs", sqlPruneDeliveryRuns, t.AddDate(0, -deliveryRunMonths, 0), nil})
 	for i, st := range steps {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
 		pruneStep(st.name, st.sql, st.cutoff, now().Add(share), st.extra...)

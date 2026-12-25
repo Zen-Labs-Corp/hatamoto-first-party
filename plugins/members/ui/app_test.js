@@ -35,6 +35,7 @@ assert.equal(planLabel({ comp_until: null }, now), "Free");
 assert.equal(planLabel({}, now), "Free");
 assert.equal(planLabel({ comp_tier: "pro", comp_until: null }, now), "Comp");
 assert.equal(planLabel({ plan_status: "active", tier_slug: "pro", tier_name: "Pro", plan_interval: "year" }, now), "Pro, yearly");
+assert.equal(planLabel({ plan_status: "active", tier_slug: "box", tier_name: "Box", plan_interval: "quarter" }, now), "Box, every 3 months");
 assert.equal(planLabel({ plan_status: "trialing", tier_slug: "pro", plan_interval: "month" }, now), "pro, monthly");
 assert.equal(planLabel({ plan_status: "past_due", tier_slug: "pro", tier_name: "Pro" }, now), "Pro, payment failed");
 assert.equal(planLabel({ plan_status: "canceled", tier_name: "Pro", plan_interval: "year", current_period_end: "2027-04-01T00:00:00Z" }, now), "Pro, yearly");
@@ -46,7 +47,7 @@ assert.equal(canDelete({ role: "editor" }), false);
 assert.equal(canDelete(null), false);
 
 assert.equal(csvPath(), "/api/v1/p/members/admin/members.csv");
-assert.deepEqual(TABS, ["members", "directory", "emails", "tiers", "renewals", "courses", "import", "dashboard"]);
+assert.deepEqual(TABS, ["members", "directory", "deliveries", "emails", "tiers", "renewals", "courses", "import", "dashboard"]);
 
 const tiers = require("./tiers.js");
 assert.equal(tiers.stripeLabel({ ready: true, mode: "test" }), "Stripe: connected, test mode");

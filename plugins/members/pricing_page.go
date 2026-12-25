@@ -15,7 +15,7 @@ func offeredTiers() ([]tier, error) {
 	}
 	var out []tier
 	for _, t := range tiers {
-		if t.Monthly == nil && t.Annual == nil {
+		if t.Monthly == nil && t.Quarterly == nil && t.Annual == nil {
 			continue
 		}
 		if t.Founding && t.FoundingCap != nil {
@@ -42,20 +42,52 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 	}
 	out := []map[string]any{}
 	var first *tier
-	annualOnly, invoiceAny := len(tiers) > 0, false
+	annualOnly, invoiceAny, quarterAny, monthAny, yearAny := len(tiers) > 0, false, false, false, false
 	for _, t := range tiers {
 		if first == nil {
 			f := t
 			first = &f
 		}
+		quarterAny = quarterAny || t.Quarterly != nil
+		monthAny = monthAny || t.Monthly != nil
+		yearAny = yearAny || t.Annual != nil
 		card := tierCard(t)
 		if card["invoice"] == true {
 			invoiceAny = true
 		}
-		annualOnly = annualOnly && t.Monthly == nil
+		annualOnly = annualOnly && t.Monthly == nil && t.Quarterly == nil
 		out = append(out, card)
 	}
 	c := map[string]any{"payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out, "show_free": s.freeSignup(), "annual_only": annualOnly}
+	for _, card := range out {
+		if card["delivery"] != nil || card["pickup"] != nil || card["confirm"] != nil {
+			c["fulfil"] = true
+		}
+	}
+	if quarterAny {
+		// The periods some tier sells; a tier without the chosen one shows
+		// (and is charged at) its own period.
+		c["quarter"] = map[string]any{"month": monthAny, "year": yearAny, "single": !monthAny && !yearAny}
+		for i, t := range tiers {
+			card := out[i]
+			own := card["monthly"]
+			switch {
+			case t.Quarterly != nil:
+				own = shortAmount(*t.Quarterly, t.Currency) + " every 3 months"
+				card["quarterly"] = own
+			case t.Monthly != nil:
+				card["quarterly"] = card["monthly"]
+			default:
+				own, card["quarterly"] = card["annual"], card["annual"]
+			}
+			if t.Monthly == nil {
+				card["monthly"] = own
+			}
+			if t.Annual == nil {
+				card["annual"] = own
+			}
+		}
+	}
 	if invoiceAny && s.stripeReady() {
 		list := make([]map[string]any, 0, len(countries))
 		for _, k := range countries {
@@ -87,6 +119,23 @@ func tierCard(t tier) map[string]any {
 	c := map[string]any{"slug": t.Slug, "name": t.Name, "monthly": monthly, "annual": annual}
 	if t.Annual != nil {
 		c["per_year"] = shortAmount(*t.Annual, t.Currency) + " per year"
+	}
+	if t.ConfirmText != "" {
+		c["confirm"] = t.ConfirmText
+	}
+	if t.IncludesDelivery {
+		c["delivery"] = true
+		var where []string
+		for _, code := range t.DeliveryCountries {
+			if name, ok := countryName(code); ok {
+				where = append(where, name)
+			}
+		}
+		c["delivery_where"] = strings.Join(where, ", ")
+	}
+	if t.PickupAllowed {
+		c["pickup"] = true
+		c["pickup_text"] = t.PickupText
 	}
 	if _, ok := t.priceFor("year"); ok && t.InvoiceAllowed {
 		c["invoice"] = true

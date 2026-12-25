@@ -31,7 +31,8 @@ const sqlAttachClaim = `WITH c AS (DELETE FROM pending_claims WHERE id = $2::big
 	`AND NOT EXISTS (SELECT 1 FROM members WHERE id = $1::bigint AND plan_status IN ('trialing', 'active', 'past_due', 'unpaid')) RETURNING *), ` +
 	`u AS (UPDATE members SET stripe_customer_id = coalesce(c.customer_id, members.stripe_customer_id), stripe_subscription_id = c.subscription_id, ` +
 	`tier_slug = c.tier_slug, plan_status = c.plan_status, plan_interval = c.plan_interval, current_period_end = c.current_period_end, ` +
-	`cancel_at_period_end = c.cancel_at_period_end, plan_event_at = c.plan_event_at, invoice_event_at = c.invoice_event_at, past_due_since = c.past_due_since, collection = 'card', invoice_due_at = NULL FROM c WHERE members.id = c.member_id RETURNING members.id) ` +
+	`cancel_at_period_end = c.cancel_at_period_end, plan_event_at = c.plan_event_at, invoice_event_at = c.invoice_event_at, past_due_since = c.past_due_since, collection = 'card', invoice_due_at = NULL, ` +
+	`fulfilment = coalesce(c.fulfilment, members.fulfilment), delivery_address = CASE WHEN c.fulfilment IS NULL THEN members.delivery_address ELSE c.delivery_address END FROM c WHERE members.id = c.member_id RETURNING members.id) ` +
 	`SELECT (SELECT count(*) FROM u)`
 
 // sqlApplyClaimSubscription is sqlApplySubscription for a pending claim.
@@ -39,7 +40,7 @@ const sqlApplyClaimSubscription = `WITH m AS (SELECT id FROM pending_claims WHER
 	`OR (nullif($3::text, '') IS NOT NULL AND customer_id = nullif($2::text, '') AND (subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
 	`u AS (UPDATE pending_claims SET subscription_id = CASE WHEN plan_status IN ('canceled', 'incomplete_expired') THEN $1 ELSE coalesce(subscription_id, $1) END, ` +
 	`customer_id = coalesce(customer_id, nullif($2::text, '')), ` +
-	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ` +
+	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, quarterly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ` +
 	`plan_status = $4::text, ` +
 	`past_due_since = CASE WHEN $4::text = 'past_due' THEN coalesce(pending_claims. past_due_since, to_timestamp($8::bigint)) ELSE NULL END, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +

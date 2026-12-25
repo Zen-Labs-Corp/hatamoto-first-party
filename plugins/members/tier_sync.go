@@ -17,8 +17,10 @@ type syncResult struct {
 const (
 	sqlSetProduct     = `UPDATE tiers SET stripe_product_id = $2 WHERE id = $1::bigint`
 	sqlSetMonthly     = `UPDATE tiers SET monthly_price_id = $2, monthly_price_amount = $3::bigint, price_currency = $4 WHERE id = $1::bigint`
+	sqlSetQuarterly   = `UPDATE tiers SET quarterly_price_id = $2, quarterly_price_amount = $3::bigint, price_currency = $4 WHERE id = $1::bigint`
 	sqlSetAnnual      = `UPDATE tiers SET annual_price_id = $2, annual_price_amount = $3::bigint, price_currency = $4 WHERE id = $1::bigint`
 	sqlClearMonthly   = `UPDATE tiers SET monthly_price_id = NULL, monthly_price_amount = NULL WHERE id = $1::bigint`
+	sqlClearQuarterly = `UPDATE tiers SET quarterly_price_id = NULL, quarterly_price_amount = NULL WHERE id = $1::bigint`
 	sqlClearAnnual    = `UPDATE tiers SET annual_price_id = NULL, annual_price_amount = NULL WHERE id = $1::bigint`
 	sqlClearCurrency  = `UPDATE tiers SET price_currency = NULL WHERE id = $1::bigint`
 	sqlMarkTierSynced = `UPDATE tiers SET synced_at = $2::timestamptz WHERE id = $1::bigint`
@@ -27,18 +29,21 @@ const (
 // priceSide is one billing interval of a tier: what is wanted and what Stripe
 // holds. Prices are immutable at Stripe, so a changed amount is a new price.
 type priceSide struct {
-	interval string
-	want     *int64
-	id       string
-	amount   *int64
-	set      string // SQL that records a new price
-	clear    string // SQL that forgets the price
+	interval       string // the key: month, quarter or year
+	stripeInterval string // Stripe's recurring[interval]
+	count          int    // Stripe's recurring[interval_count]
+	want           *int64
+	id             string
+	amount         *int64
+	set            string // SQL that records a new price
+	clear          string // SQL that forgets the price
 }
 
 func (t tier) sides() []priceSide {
 	return []priceSide{
-		{"month", t.Monthly, t.MonthlyPriceID, t.MonthlyPriceAmount, sqlSetMonthly, sqlClearMonthly},
-		{"year", t.Annual, t.AnnualPriceID, t.AnnualPriceAmount, sqlSetAnnual, sqlClearAnnual},
+		{interval: "month", stripeInterval: "month", count: 1, want: t.Monthly, id: t.MonthlyPriceID, amount: t.MonthlyPriceAmount, set: sqlSetMonthly, clear: sqlClearMonthly},
+		{interval: intervalQuarter, stripeInterval: "month", count: 3, want: t.Quarterly, id: t.QuarterlyPriceID, amount: t.QuarterlyPriceAmount, set: sqlSetQuarterly, clear: sqlClearQuarterly},
+		{interval: "year", stripeInterval: "year", count: 1, want: t.Annual, id: t.AnnualPriceID, amount: t.AnnualPriceAmount, set: sqlSetAnnual, clear: sqlClearAnnual},
 	}
 }
 
@@ -101,7 +106,8 @@ func syncTier(s settings, t tier, dl deadline) (syncResult, error) {
 		if err := dbExec(sqlClearCurrency, t.ID); err != nil {
 			return res, err
 		}
-		t.MonthlyPriceID, t.AnnualPriceID, t.MonthlyPriceAmount, t.AnnualPriceAmount = "", "", nil, nil
+		t.MonthlyPriceID, t.QuarterlyPriceID, t.AnnualPriceID = "", "", ""
+		t.MonthlyPriceAmount, t.QuarterlyPriceAmount, t.AnnualPriceAmount = nil, nil, nil
 	}
 
 	for _, side := range t.sides() {
@@ -123,9 +129,12 @@ func syncTier(s settings, t tier, dl deadline) (syncResult, error) {
 			form := url.Values{
 				"currency":            {strings.ToLower(t.Currency)},
 				"unit_amount":         {strconv.FormatInt(*side.want, 10)},
-				"recurring[interval]": {side.interval},
+				"recurring[interval]": {side.stripeInterval},
 				"product":             {t.ProductID},
 				"metadata[hm_tier]":   {t.Slug},
+			}
+			if side.count != 1 {
+				form.Set("recurring[interval_count]", strconv.Itoa(side.count))
 			}
 			if t.Founding {
 				form.Set("metadata[hm_founding]", "1")
