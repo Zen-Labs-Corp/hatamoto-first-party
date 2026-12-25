@@ -390,19 +390,37 @@ func TestStripeCreateSessionWithCompanyDetails(t *testing.T) {
 	}
 }
 
-func TestStripeCreateSessionInvoiceWithoutCompanyOrTaxID(t *testing.T) {
+func TestStripeCreateSessionInvoiceWithCompanyWithoutTaxID(t *testing.T) {
 	h := newProvHost(t)
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
-	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Invoice: true}); err != nil {
+	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, Company: "X", Invoice: true}); err != nil {
 		t.Fatal(err)
 	}
-	form, _ := url.ParseQuery(h.only(t).body)
-	if form.Get("invoice_creation[enabled]") != "true" || form.Get("customer_email") != "ana@example.com" || form.Get("customer") != "" {
+	form, _ := url.ParseQuery(h.calls[len(h.calls)-1].body)
+	if form.Get("invoice_creation[enabled]") != "true" {
 		t.Errorf("%v", form)
 	}
 	for k := range form {
 		if strings.Contains(k, "custom_fields") {
 			t.Errorf("a tax ID field without a tax ID: %s", k)
+		}
+	}
+}
+
+// An order without a company gets no Stripe invoice even with the switch on.
+func TestStripeCreateSessionNoInvoiceWithoutCompany(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	if _, _, err := stripeCreateSession(stripeSettings(), payIn{OrderID: 1, PayCode: "p", Email: "ana@example.com", Currency: "USD", Total: 100, TaxID: "Z", Invoice: true}); err != nil {
+		t.Fatal(err)
+	}
+	form, _ := url.ParseQuery(h.only(t).body)
+	if form.Get("customer_email") != "ana@example.com" {
+		t.Errorf("%v", form)
+	}
+	for k := range form {
+		if strings.Contains(k, "invoice_creation") {
+			t.Errorf("invoice field without a company: %s", k)
 		}
 	}
 }

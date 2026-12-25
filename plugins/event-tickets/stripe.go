@@ -99,7 +99,7 @@ func stripeCreateSession(s settings, o payIn) (id, pageURL string, err error) {
 	form.Set("success_url", o.SuccessURL)
 	form.Set("cancel_url", o.CancelURL)
 	form.Set("expires_at", strconv.FormatInt(now().Add(stripeMinLife).Unix(), 10))
-	if o.Invoice {
+	if o.Invoice && o.Company != "" {
 		form.Set("invoice_creation[enabled]", "true")
 		if o.TaxID != "" {
 			form.Set("invoice_creation[invoice_data][custom_fields][0][name]", "Tax ID")
