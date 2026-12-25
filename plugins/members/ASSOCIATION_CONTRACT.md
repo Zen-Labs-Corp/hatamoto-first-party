@@ -35,9 +35,9 @@ Rules:
 |---|---|---|---|
 | members release | `0.1.13` | `members-release` | from 0.1.12 on main (the first brief assumed 0.1.1, then 0.1.2; both are superseded). E1, E2 and E3 ship in this one release. Only `members-release` edits `version`. |
 | registry today | members 0.1.12 | | the first brief recorded 0.1.1 |
-| members `sdk` while the gap in § 20 is open | `^0.33` | `members-directory` | unchanged from today |
-| members `sdk` after the core fix | `^0.34` | `members-directory` | needed by `page_path_fallback`; moves in a later release |
-| members `sdk` for gated media | no valid range today | `members-gated-media` | see § 20, E3 is blocked. The first brief named `^0.32`. |
+| members `sdk` while the gap in § 20 is open | `>=0.32.0 <0.34.0` (release 0.1.13, with E3) | `members-release` | replaces today's `^0.33`; E1 keeps the `?member=<slug>` URL, which needs no fallback. Without E3 it stays `^0.33`. |
+| members `sdk` after the core fix | `^0.34` | `members-release` | needed by `page_path_fallback`; moves in a later release |
+| members `sdk` for gated media | `>=0.32.0 <0.34.0`, with `limits.hook_timeouts_ms["access.gate"]` dropped | `members-release` | requested by E3; see § 20. The first brief named `^0.32`. It cannot coexist with `page_path_fallback`. |
 | publisher kit | `kits/publisher/kit.json` members range `^0.1.9` | | admits 0.1.13 (`>=0.1.9 <0.2.0`), so the publisher kit needs no change |
 | kazahana | `^1.<minor kazahana-release ships>` | `kazahana-release` | main is 1.6.0, so expect `^1.7`; the first brief expected `^1.5` |
 | `requires` (kit) | `content.access`, `media.access` | `association-kit` | both present in core |
@@ -64,7 +64,7 @@ Every plugin in the kit is granted `grant: all`.
 | `page_path_fallback` | SDK 0.34 | manifest `true`; the base page is the prefix without its slash (`/directory`); core calls `render.page` with the full path and `path_found`/`title` come back from the plugin; a real page at the path always wins; one owner per prefix; the response is `private, no-store`; the base page's JSON-LD is dropped |
 | `access.check` with media | SDK 0.32 | the value carries `media {id, level}`; the SDK media reference is owned by the fleet core contract |
 | `access.gate` | SDK 0.33 | gate section `<plugin>_gate` receives `{media_id, level, tiers?}` for media and answers 403; no `kind: file` is provided |
-| `access.visitor` | SDK 0.32 | members is asked for the visitor's level on gated media |
+| `access.visitor` | SDK 0.32 | other plugins ask members for the visitor's level; not asked while the members range does not admit 0.32.0 (today: always `public`) |
 | `render.head` | kind `jsonld` | kinds are `meta`, `link`, `script-src`, `jsonld`; the site organisation id is `<origin>#organization` |
 | `sitemap.urls` | file `misc` | additions only |
 | features | `content.access`, `media.access` | both present in core (SDK 0.36.0) |
@@ -215,9 +215,9 @@ The two migrations touch no common table, and the new-file sets in § 8 share no
 |---|---|
 | E1 `members-directory` | `directory*.go` and their tests, `sections/members_directory.html`, `sections/members_profile.html`, `ui/directory.js`, `ui/directory_test.js`, `migrations/012_directory.sql` |
 | E2 `members-dues` | `dues*.go`, `invoice*.go`, `renewals*.go` and their tests, `ui/renewals.js`, `ui/renewals_test.js`, `migrations/013_dues.sql` |
-| E3 `members-gated-media` | `access_media.go`, `access_media_test.go`, `sections/members_gate.html` edits |
+| E3 `members-gated-media` | `access_media.go`, `access_media_test.go` |
 
-No path appears in two rows.
+No path appears in two rows. E3's `access_media_test.go` overrides the gated-media brief's `TestAccessCheckMedia` table in `access_test.go`: a new file avoids a shared one.
 
 ### Shared files
 
@@ -228,13 +228,14 @@ No path appears in two rows.
 | `CHANGELOG.md` | none | none | none | the `## 0.1.13` entry |
 | `ui/index.html` | `tab-directory` after `tab-members`, plus its panel | `tab-renewals` after `tab-tiers`, plus its panel | none | none |
 | `admin.go` | `directory` after `members` in both tab lists | `renewals` after `tiers` in the owner list only | none | none |
-| `routes.go` | one case block before `default:` | one case block before `default:` | none | none |
+| `routes.go` | one case block after `POST /prefs` | one case block after `POST /hooks/stripe` | none | none |
 | `settings.go` | block after the last field | block after `past_due_grace_days` | none | none |
 | `account.go`, `sections/members_account.html` | `listing {state, edit_url}` | `renews {date, by}` | none | none |
 | `access.go` | none | the members-level predicate call | one media dispatch line | none |
 | `page.go` | path dispatch; `welcomeContent` opt-in | `/signin` branch for `free_signup` | none | none |
 | `erase.go`, `prune.go` | cascade covers erase; hide-on-lapse in `prune` | none | none | none |
-| `/export/me` | one line | one line | none | none |
+| `account.go` (`serveExportMe`) | one line | one line | none | none |
+| `sections/members_gate.html` | none | none | the media copy edits | none |
 
 Rule: the second lane to merge rebases; neither edits the other's block. No lane edits `version` or `CHANGELOG.md`.
 
@@ -265,7 +266,7 @@ The Tiers form gains the checkbox "Members may pay by invoice" (`tiers.invoice_a
 
 ## 11. Stripe invoices
 
-Subscriptions use `collection_method=send_invoice` with `days_until_due` from `invoice_days_until_due`. A company tax id goes to Stripe as `tax_id_data`, and the site keeps it as metadata `tax_id`. `mapEvent` and `applyStripeEvent` in `events.go` map events to member state.
+Subscriptions use `collection_method=send_invoice` with `days_until_due` from `invoice_days_until_due`. A company tax id is sent as `tax_id_data` when the country maps to a Stripe tax id type, otherwise as Stripe customer metadata `tax_id`; the site does not store it. `mapEvent` and `applyStripeEvent` in `events.go` map events to member state.
 
 | Invoice state | Access |
 |---|---|
@@ -351,7 +352,7 @@ Theme `kazahana` (`themes/kazahana/`), owner `kazahana-association`; the release
 | File | Notes |
 |---|---|
 | `layouts/archive-resource.html` | new |
-| `layouts/single-resource.html` | new, shows the gated state |
+| `layouts/single-resource.html` | new, shows the gated state. Until E3 ships, gate the entry only and leave its `file` media public |
 | `assets/css/association.css` | new, scoped; hooks `.hm-mb`, `[class*="hm-section--members_"] .hm-mb`, `section-members_directory`, `section-members_profile` |
 | `assets/css/publisher.css` | kept |
 | `themes/kazahana/sections/members_gate.html` | kept; any override keeps every field of the plugin markup |
@@ -368,7 +369,7 @@ Sections styled: `members_pricing`, `members_gate`, `members_signin`, `members_w
 |---|---|
 | `/directory` | a page with a `members_directory` block holding 12 sample results |
 | `/directory/<slug>` | 3 child pages with `members_profile` blocks, one with `members_only_hidden` |
-| resources | 8 entries, 3 gated at members |
+| resources | 8 entries, 3 gated at members (entry only, the `file` media stays public until E3 ships) |
 | events | 4, as plain pages or posts; event-calendar is not seeded |
 | news | 6 posts |
 | board | a page with a `team` block |
@@ -383,6 +384,8 @@ Owner `association-kit`; released by `association-release`. Path `kits/associati
 |---|---|
 | plugins | `members`, `event-calendar`, `event-tickets`, `downloads`, `form-alerts`, `share-buttons` at the ranges in § 2, each `grant: all` |
 | theme | `kazahana`, made the active theme |
+| homepage | `home` |
+| comments | off |
 | `requires` | `content.access`, `media.access` |
 | content type | `resource` (§ 15) |
 | pages | Home, `/subscribe`, `/signin`, `/welcome`, `/account`, `/directory` (carries a `members_directory` block), Events, Resources, News, About, Board and committees, Governance, Partners, Contact, Privacy, Membership terms |
@@ -393,7 +396,7 @@ The pages `/subscribe`, `/signin`, `/welcome`, `/account` and `/directory` each 
 
 Limits a kit must respect: 16 schemas, 32 pages, 8 plugins. A kit cannot set plugin settings or create taxonomies.
 
-README "After applying" (owner steps): add the Stripe keys; turn on Stripe Invoicing and bank transfer; create the membership types; turn `free_signup` off; turn `directory_enabled` on and choose the fields; add Topics if core does not attach tags to resources; gate resources at Members. Files uploaded through `downloads` (served at `/p/downloads/f/<id>`) are not gated by `media.access`; gated resources use media at `/media/...`.
+README "After applying" (owner steps): add the Stripe keys; turn on Stripe Invoicing and bank transfer; create the membership types; turn `free_signup` off; turn `directory_enabled` on and choose the fields; add Topics if core does not attach tags to resources; gate resources at Members. Until E3 ships, gate the `resource` entry only and leave its `file` media public: gated media is denied for everyone but staff while members is not asked about it. Files uploaded through `downloads` (served at `/p/downloads/f/<id>`) are not gated by `media.access`; gated resources use media at `/media/...`.
 
 Checks: `hatamoto kit check kits/association` and `scripts/check-kit.sh kits/association`; the anchor plugins are listed in `scripts/kit-anchor-plugins.txt`.
 
@@ -402,13 +405,13 @@ Checks: `hatamoto kit check kits/association` and `scripts/check-kit.sh kits/ass
 | # | Check | Method | Result | Date |
 |---|---|---|---|---|
 | A3 | profile pages under `/directory/` render, a lapsed profile is 404 | the core fallback tests, run on core `d3d01ce85` with `go test ./internal/server/ ./internal/pluginhost/ -run Fallback` and `go test . -run Fallback` in the SDK module | pass: `TestPageFallbackClaimed`, `TestPageFallbackRealPageWins`, `TestPageFallbackNeedsFlag`, `TestPageFallbackFailsClosed`, `TestPageFallbackDropsBaseViewParts`, `TestPageFallbackGatedBase`, `TestPageFallbackTrailingSlash`, `TestPageFallbackCanonicalOverride` (server); `TestPageFallbackPrefix`, `TestPageFallbackRefusedAtLoad` and six more (pluginhost); `TestContractPagePathFallback`, `TestPagePathFallbackValidate` (SDK). Verified by core tests, not by a members build: members has no fallback code yet. A lapsed profile is a 404 by the rule `path_found: false` in § 4. | 2026-12-20 |
-| A4 | a gated `resource` entry shows `members_gate` at the cut | fallback method, no local site was brought up: in this repo `cd plugins/members && go test . -run 'Access|Gate' -count=1`; in core `d3d01ce85` `cd backend && go test ./internal/server/ -run 'Gated|AccessCheck' -count=1` | pass, both `ok`. Verified by tests, not by a local site. Media gating (E3) stays unverifiable until G1 closes. | 2026-12-20 |
+| A4 | a gated `resource` entry shows `members_gate` at the cut | fallback method, no local site was brought up: in this repo `cd plugins/members && go test . -run 'Access|Gate' -count=1`; in core `d3d01ce85` `cd backend && go test ./internal/server/ -run 'Gated|AccessCheck' -count=1` | pass, both `ok`. Verified by tests, not by a local site. Media gating (E3) is verified only once it ships on its non-caret range. | 2026-12-20 |
 
 ## 20. Gaps and open items
 
-### G1: provider SDK checks admit one minor only (blocks E3 and the clean profile URL)
+### G1: provider SDK checks admit one minor only (E3 needs a non-caret range; the clean profile URL is blocked)
 
-Core asks a provider about a feature only when the provider's `sdk` range admits the version that introduced it: `access.check` with media and `access.visitor` ask `Satisfies("0.32.0", range)`, `access.gate` asks `Satisfies("0.33.0", range)` (core `internal/pluginhost`, `access_media.go`, `access_visitor.go`, `access_gate.go`). A caret range admits one minor. `page_path_fallback` is refused at load for any range that admits 0.33.0, so it needs `^0.34` or higher.
+Core asks a provider about a feature only when the provider's `sdk` range admits the version that introduced it: `access.check` with media and `access.visitor` ask `Satisfies("0.32.0", range)`, `access.gate` asks `Satisfies("0.33.0", range)` (core `internal/pluginhost`, `access_media.go`, `access_visitor.go`, `access_gate.go`). A caret range admits one minor, but an AND range such as `>=0.32.0 <0.34.0` admits two. `page_path_fallback` is refused at load for any range that admits 0.33.0, so it needs `^0.34` or higher.
 
 Probe: a throwaway test in the SDK module on core `d3d01ce85`, deleted afterwards (the core checkout stayed clean), 2026-12-20.
 
@@ -417,16 +420,17 @@ Probe: a throwaway test in the SDK module on core `d3d01ce85`, deleted afterward
 | `^0.33` (today) | false | true |
 | `^0.34` | false | false |
 | `^0.36` | false | false |
+| `>=0.32.0 <0.34.0` | true | true |
 
-No single members range gets the fallback, the gate and media together.
+The last range passes `Manifest.Validate()` and `Compatible()` in a throwaway SDK test once `limits.hook_timeouts_ms["access.gate"]` is dropped (the load check refuses that key when the range admits 0.32.0; the host default cap is the same 1000 ms). No single members range gets the fallback, the gate and media together, because the fallback is refused for any range that admits 0.33.0.
 
 | Lane | Effect | Fallback |
 |---|---|---|
-| `members-gated-media` (E3) | members is never asked about media under any valid range | BLOCKED until the core fix |
+| `members-gated-media` (E3) | a caret range never asks about media | `sdk` `>=0.32.0 <0.34.0` and drop `hook_timeouts_ms["access.gate"]`; not blocked, no core change needed. It cannot ship together with E1's `^0.34` move |
 | `members-directory` (E1) | the clean `/directory/<slug>` URL needs `^0.34`, which also stops `access.gate` | ship `/directory?member=<slug>` on `^0.33`; move to `^0.34` and `page_path_fallback` in a later release after the fix |
 | `members-dues` (E2) | none | none needed |
 
-Proposed core fix, for the programme to schedule: make the runtime checks test "the range admits no version below X" (lower bound at least X), the way the load checks already work in reverse. BLOCKED to the programme.
+Proposed core fix, the clean long-term answer, for the programme to schedule: make the runtime checks test "the range admits no version below X" (lower bound at least X), the way the load checks already work in reverse. E3 does not wait for it; only the clean `/directory/<slug>` URL does.
 
 ## 21. Name index
 
