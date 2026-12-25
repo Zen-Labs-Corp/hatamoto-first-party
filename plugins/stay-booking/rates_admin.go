@@ -40,7 +40,8 @@ const ratesSQL = `SELECT jsonb_build_object(
     FROM (SELECT * FROM stay_prices ORDER BY id LIMIT 2000) x), '[]'::jsonb),
  'restrictions', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', z.id, 'rate_plan_id', z.rate_plan_id, 'room_type_id', z.room_type_id,
       'first_night', z.first_night, 'last_night', z.last_night, 'min_stay', z.min_stay,
-      'closed_arrival', z.closed_arrival, 'closed_departure', z.closed_departure) ORDER BY z.first_night, z.id)
+      'closed_arrival', z.closed_arrival, 'closed_departure', z.closed_departure,
+      'arrival_days', z.arrival_days, 'departure_days', z.departure_days) ORDER BY z.first_night, z.id)
     FROM (SELECT * FROM stay_restrictions ORDER BY first_night, id LIMIT 300) z), '[]'::jsonb),
  'fees', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kind', f.kind, 'cents', f.cents,
       'taxable', f.taxable, 'active', f.active) ORDER BY f.id)
@@ -272,7 +273,13 @@ type restrictionRow struct {
 	MinStay         *int    `json:"min_stay"`
 	ClosedArrival   bool    `json:"closed_arrival"`
 	ClosedDeparture bool    `json:"closed_departure"`
+	// ArrivalDays and DepartureDays are weekday masks (Mon=1 ... Sun=64); nil is every day.
+	ArrivalDays   *int `json:"arrival_days"`
+	DepartureDays *int `json:"departure_days"`
 }
+
+// validDays reports whether a weekday mask is nil (every day) or 1 to 127.
+func validDays(m *int) bool { return m == nil || (*m >= 1 && *m <= 127) }
 
 func restrictionSave(raw json.RawMessage) saveSQL {
 	var r restrictionRow
@@ -285,24 +292,32 @@ func restrictionSave(raw json.RawMessage) saveSQL {
 		return bad("pick a room type")
 	case !validRange(r.FirstNight, r.LastNight):
 		return bad("dates are YYYY-MM-DD and the last night is not before the first")
-	case r.MinStay != nil && (*r.MinStay < 1 || *r.MinStay > 30):
-		return bad("the minimum stay is 1 to 30 nights")
+	case r.MinStay != nil && (*r.MinStay < 1 || *r.MinStay > maxNightsCap):
+		return bad("the minimum stay is 1 to 90 nights")
+	case !validDays(r.ArrivalDays) || !validDays(r.DepartureDays):
+		return bad("choose at least one weekday")
 	}
-	var rt, min any
+	var rt, min, arrive, depart any
 	if r.RoomTypeID != nil {
 		rt = *r.RoomTypeID
 	}
 	if r.MinStay != nil {
 		min = *r.MinStay
 	}
-	vals := []any{nullInt(r.RatePlanID), rt, r.FirstNight, r.LastNight, min, r.ClosedArrival, r.ClosedDeparture}
+	if r.ArrivalDays != nil {
+		arrive = *r.ArrivalDays
+	}
+	if r.DepartureDays != nil {
+		depart = *r.DepartureDays
+	}
+	vals := []any{nullInt(r.RatePlanID), rt, r.FirstNight, r.LastNight, min, r.ClosedArrival, r.ClosedDeparture, arrive, depart}
 	if r.ID > 0 {
 		return saveSQL{sql: `WITH r AS (UPDATE stay_restrictions SET rate_plan_id = $2, room_type_id = $3, first_night = $4, last_night = $5,
-  min_stay = $6, closed_arrival = $7, closed_departure = $8 WHERE id = $1 RETURNING id)
+  min_stay = $6, closed_arrival = $7, closed_departure = $8, arrival_days = $9, departure_days = $10 WHERE id = $1 RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: append([]any{r.ID}, vals...)}
 	}
-	return saveSQL{sql: `WITH r AS (INSERT INTO stay_restrictions (rate_plan_id, room_type_id, first_night, last_night, min_stay, closed_arrival, closed_departure)
-  VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id)
+	return saveSQL{sql: `WITH r AS (INSERT INTO stay_restrictions (rate_plan_id, room_type_id, first_night, last_night, min_stay, closed_arrival, closed_departure,
+  arrival_days, departure_days) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, args: vals}
 }
 

@@ -683,8 +683,10 @@ function openCheckin() { return CheckinTab.open(); }
 
 // ---- Owner tables
 
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
 // fieldInput builds the control of one column and how to read it back.
-// Types: text, int, money, date, bool, select, keep (carried, not shown).
+// Types: text, int, money, date, bool, select, days (weekday mask), keep (carried, not shown).
 function fieldInput(f, value, cur) {
   switch (f.type) {
     case "bool": {
@@ -715,6 +717,21 @@ function fieldInput(f, value, cur) {
           const n = parseMoney(node.value, cur);
           if (Number.isNaN(n)) throw new Error(STRINGS.badMoney);
           return n;
+        },
+      };
+    }
+    case "days": {
+      // Seven weekday boxes, Mon=1 ... Sun=64; all or none is "every day" (null).
+      const boxes = DAY_NAMES.map((name, i) => {
+        const box = el("input", { type: "checkbox", checked: value != null && (value & (1 << i)) !== 0 });
+        return { box, label: el("label", { className: "day" }, box, name) };
+      });
+      const node = el("div", { className: "days" }, ...boxes.map((b) => b.label));
+      return {
+        node,
+        get: () => {
+          const mask = boxes.reduce((m, b, i) => (b.box.checked ? m | (1 << i) : m), 0);
+          return mask === 0 || mask === 127 ? null : mask;
         },
       };
     }
@@ -811,6 +828,7 @@ async function openRates() {
     { key: "first_night", label: "First night", type: "date" }, { key: "last_night", label: "Last night", type: "date" },
     { key: "min_stay", label: "Min stay", type: "int", nullable: true }, { key: "closed_arrival", label: "No arrival", ...yes },
     { key: "closed_departure", label: "No departure", ...yes },
+    { key: "arrival_days", label: "Arrivals on", type: "days" }, { key: "departure_days", label: "Departures on", type: "days" },
   ], data.restrictions, "restriction");
   section("Fees", [
     { key: "name", label: "Name", type: "text" }, { key: "kind", label: "Charged", type: "select", options: Object.entries(FEE_KINDS), default: "per_stay" },

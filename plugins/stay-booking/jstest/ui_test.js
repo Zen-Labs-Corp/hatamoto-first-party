@@ -346,6 +346,33 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await reset.handlers.click();
   same(ctx.routes[0].body, { kind: "confirmation", op: "reset" });
 
+  // Restrictions: weekday masks round-trip (Mon=1 ... Sun=64); all or none boxes is null (every day)
+  const RATES = {
+    ok: true, child_free_under_age: 3, room_types: [{ id: "casa", name: "Casa", active: true }], units: [], rate_plans: [], seasons: [], prices: [], fees: [],
+    restrictions: [{ id: 5, rate_plan_id: null, room_type_id: "casa", first_night: "2027-07-01", last_night: "2027-08-31", min_stay: 60, closed_arrival: false, closed_departure: false, arrival_days: 17, departure_days: null }],
+  };
+  ctx = await load({ respond: (m, p) => (p === "/admin/rates" && m === "GET" ? reply(200, RATES) : p === "/admin/rates" ? reply(200, { ok: true, id: 5 }) : quiet(m, p)) });
+  await ctx.api.showTab("rates");
+  const dayBoxes = find(ctx.els["#panel-rates"], (n) => n.className === "days");
+  const arrive = dayBoxes[0].children.map((l) => l.children[0].checked);
+  same(arrive, [true, false, false, false, true, false, false], "Mon and Fri are checked");
+  assert.ok(dayBoxes[1].children.every((l) => !l.children[0].checked), "no departure restriction shows no box checked");
+  const saveRow = () => find(ctx.els["#panel-rates"], (n) => n.tag === "button" && n.textContent === "Save")[0];
+  ctx.routes.length = 0;
+  await saveRow().handlers.click();
+  let sent = ctx.routes.find((r) => r.method === "POST").body.row;
+  assert.equal(sent.arrival_days, 17);
+  assert.equal(sent.departure_days, null);
+  assert.equal(sent.min_stay, 60);
+  const again = find(ctx.els["#panel-rates"], (n) => n.className === "days"); // the save reloaded the tab
+  again[0].children.forEach((l) => { l.children[0].checked = true; });
+  again[1].children[2].children[0].checked = true; // Wednesday only
+  ctx.routes.length = 0;
+  await saveRow().handlers.click();
+  sent = ctx.routes.find((r) => r.method === "POST").body.row;
+  assert.equal(sent.arrival_days, null, "all seven days is every day");
+  assert.equal(sent.departure_days, 4);
+
   // Extras: unit labels
   assert.equal(ctx.api.EXTRA_UNITS.guest_night, "per guest per night");
   assert.equal(ctx.api.EXTRA_UNITS.stay, "per stay");
