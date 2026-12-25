@@ -1,8 +1,12 @@
 # stay-booking
 
-Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.
+Direct booking for small hotels and holiday homes: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.
 
 This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. The admin page and the calendar sync (iCal) are in this release too. Online check-in with a registration card is part of it too. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
+
+## Updating to 0.3.0
+
+Updating to 0.3.0 asks for your confirmation and clears the plugin's grants on every site, because it reads two new calendar hosts; re-grant the plugin after updating. Hotel sites behave as before.
 
 ## Use
 
@@ -33,17 +37,27 @@ This release has the data and API layer (rooms, units, rates, availability, pric
 10. **Check-in.** Create two more `stay-page` pages for it: `/check-in` and `/check-in/done` (a child page under `check-in`), each with the `stay-booking` anchor, like the booking pages. When a registration form is chosen, the guest gets an email a few days before arrival with a link to the check-in page; the guest reaches check-in through that email link, which is also on the booking confirmation and manage pages. Step by step the guest gives arrival time, car number plate and requests, then each guest's details, then signs by typing their name. Afterwards the guest sees a page with a QR code and your arrival notes. Document numbers and addresses are encrypted when they are saved (`data.seal`) and the plugin keeps no readable copy. The country presets list the fields a local guest register usually asks for; check local rules, they change and differ by municipality.
 11. **At the desk.** The admin page lists the arrivals of a day with their check-in status, and the arrivals and the booking details have **Copy check-in link** and **Open** for the guest's online check-in link (**Open** shows the link to paste into a new browser tab, because the sandboxed admin page cannot open one). It opens a **registration card** per booking. Document numbers are masked on the card (`•••••4821`); **Show full numbers** reads the booking's details once for the screen and is logged with the booking id and your role, never the values. Owners and editors can open the card. **Printable card** shows the card in a print layout on the admin page. The sandboxed admin page cannot open a print dialog, so print it from the browser menu (Ctrl+P or ⌘P); the admin menu around the card prints too. Owners can also export a day's arrivals for a country's register: **Show register** puts the CSV in a box to copy into a spreadsheet or a `.csv` file, because the sandboxed admin page cannot download a file or open a new tab.  Each export is logged with the preset, the date and the number of bookings, never the values. A phone number that starts with `+` is exported as `'+34...` so a spreadsheet does not read it as a formula.
 
+### House guide (whole homes)
+
+- **Stay info tab.** Each whole home has a **Stay info** tab with the address, the arrival window, directions, the door code and the wifi name and password. The door code and the wifi password are sealed when saved and never shown again.
+- **Guest page.** The stay link opens `/my-stay`. The private details show from **Arrival details shown (days before)** (`guide_days_before`, default 7) before check-in until the day after check-out; outside that window the page says when they will appear.
+- **One email.** A confirmed booking of a home gets one pre-arrival email that has the stay link and, when online check-in is on, the check-in link. The check-in email is not sent a second time.
+
 ### Channels (iCal)
 
-Each room type can read the calendars of Booking.com, Airbnb, Expedia, Vrbo and Google and offers one calendar of its own.
+Each room type can read the calendars of Booking.com, Airbnb, Expedia, Vrbo, Google, Outlook and iCloud and offers one calendar of its own.
 
 - **Import.** On the Channels tab, paste a channel's calendar address under the room type and press Save. The plugin reads it every 15 minutes (or press *Sync now*), and the nights it shows are taken from your availability. An address is never shown again after you save it: you see the host and the last four characters. When a read fails the tab says why and the last good data stays.
 - **Clashes.** The sync is not instant, so a guest can book a night on the website while a channel books it too. Today then shows a warning row naming both bookings; the Calendar marks them with **!**. Nothing is cancelled for you.
 - **Export.** Each room type has a calendar address you paste into a channel's "import calendar" setting. It lists the nights taken by your own bookings, holds and blocked nights, never imported channel events (so channels do not feed each other), and no guest names. A night is listed only when **every** active unit of the room type is taken, so the channel never closes a room type that still has a free room. *New link* makes a new address and the old one stops working at once; the new address is shown once.
+- **Echoes.** A channel event with the same dates as a run of nights in your own export is treated as our calendar coming back and is ignored.
+- **Fresh read.** Before a hold on a home, feeds older than 5 minutes are read again. A feed that fails keeps its stored data.
+- **Broken feed.** The contact email gets one message when a feed fails 3 reads in a row and one when it works again.
 - **Not a channel manager.** The plugin does not send prices or availability to a channel. The export link needs your site address (the page that carries the booking form), which the Channels tab reads from the `/book` page.
 
 ## Settings
 
+- **Arrival details shown (days before)** (`guide_days_before`): default 7, 0 to 30. From this many days before check-in a whole-home guest sees the address, door code and wifi on the stay page.
 - **Hotel name**: shown on booking confirmations. Empty uses the site name. Up to 120 characters.
 - **Currency**: three-letter code, default `EUR`.
 - **Check-in from** and **Check-out by**: 24-hour times, default `15:00` and `11:00`.
@@ -78,7 +92,7 @@ The form on the rates page carries a single-use token: a booking form can be sen
 - `entities.read`: reads your `room` entries (name, maximum adults, maximum children, size) to build the room types.
 - `db`: keeps room types, units, closed dates, rates, seasons, prices, restrictions, fees, holds, nights, bookings, payments and the mail queue in the plugin's own database schema.
 - `settings`: reads the settings above. The Stripe keys are used only to call Stripe and are never logged.
-- `http.fetch`: talks to Stripe (`api.stripe.com`) to open Checkout sessions, read their state and send refunds, and reads the calendar addresses you paste on the Channels tab, only on these hosts: `*.booking.com`, `*.airbnb.com`, `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. The Stripe key goes only in the request header; Stripe's and the channels' answers are never logged.
+- `http.fetch`: talks to Stripe (`api.stripe.com`) to open Checkout sessions, read their state and send refunds, and reads the calendar addresses you paste on the Channels tab, only on these hosts: `*.booking.com`, `*.airbnb.com`, `*.expedia.com`, `*.vrbo.com`, `calendar.google.com`, `outlook.office365.com` and `*.icloud.com`. The Stripe key goes only in the request header; Stripe's and the channels' answers are never logged.
 - `mail.send`: sends the booking confirmation, cancellation and refund emails to guests and the booking notices to your contact email. Each message goes to one address; a failed send is retried later and never sent twice.
 - `log`: writes a short warning when a room copy or the hourly upkeep fails (the step and the error code, or a room entry id); it never logs a guest's personal data.
 - `data.seal`: encrypts guests' ID details with the site's secret key, so only this plugin can read them back.
@@ -99,6 +113,7 @@ All of it lives in the plugin's own database:
 - **Calendar feeds**: the address of each channel calendar you paste. It is a secret: it is never shown again and no route returns it; the Channels tab shows only the host and the last four characters. Removing a feed deletes it.
 - **Export links**: for each room type, a SHA-256 fingerprint of the current export link and when it was made. The link itself is not kept, so it is shown once.
 - **Imported events and their nights** from the channel calendars (dates and the channel only, no guest data), until the event leaves the calendar, and the **clashes** found between them and your own bookings, until the clash ends.
+- **Stay info**: per whole home the address, arrival window, directions and notes, and the sealed door code and wifi password. They are kept until you clear them or the room type goes.
 - **Staff notes** on a booking (the note, the user who wrote it and when). They are erased with the booking.
 - **Email texts**: the subject and opening text you save for the confirmation, cancellation and pre-arrival emails.
 - **Check-in**: per booking the status, arrival time, car number plate, requests, the typed signature and its time; per guest the name, nationality and birth date, and the encrypted document and address details with a masked hint (the last characters). Nothing else.
@@ -108,6 +123,7 @@ All of it lives in the plugin's own database:
 
 ## Limits
 
+- **Feed reads**: 2 seconds per feed and 6 seconds per hold. Holidu and Hipcamp are not supported, because they give no public calendar export address.
 - A stay is at most 30 nights for rooms and 90 for whole homes (setting **Longest stay**).
 - **Turnover and changeover** (whole homes): a home's **Turnover nights** keep that many nights free between two stays, and arrival and departure weekdays on a restriction limit which days a stay can start and end. Stays imported from a channel calendar count for turnover but are never refused, and moving a booking in the admin is not checked against these rules. A phone booking may override them after a warning.
 - The database pool is 2 connections, and a hold is one statement: when several guests ask for the last room at the same moment, exactly one gets it and the others are told it is sold out. A hold never keeps part of a stay.
