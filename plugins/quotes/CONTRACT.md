@@ -370,6 +370,14 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | Name | Value | Notes |
 |---|---|---|
 | prices | `GET\|POST /admin/prices` | roles `owner`, `editor`; `GET ?year=` lists the seasons, day groups, resources, prices and special dates of a year; `GET ?resource=&date=` answers the price of one day and its quote line; `POST` replaces one year (seasons, prices, special dates); 404 while `resource_type` is empty |
+| calendar | `GET /admin/calendar` | roles `owner`, `editor`; `?month=YYYY-MM` (default the current month at the site); lists the resources with their effective covers (read-only), the dates rows of the month with the request ref and customer name (admin only), the queue of the month, the number of holds ending within a week and which feed scopes have a token; 404 while `resource_type` is empty |
+| hold | `POST /admin/dates/hold` | roles `owner`, `editor`; body `{resource, date, request_id}`; holds until the end of the day `hold_days` after today at the site; the hold carries the latest sent quote version when there is one; `409 taken` when the date is not free |
+| extend | `POST /admin/dates/{id}/extend` | roles `owner`, `editor`; optional body `{days}` (1 to 90, default `hold_days`); re-arms the reminder |
+| release | `POST /admin/dates/{id}/release` | roles `owner`, `editor`; frees a hold and its covered rows, then offers the date to the queue |
+| close | `POST /admin/dates/close` | roles `owner`, `editor`; body `{resource, date, label}`; an empty `resource` closes every resource that is free that day; `label` is accepted and not stored; `409 taken` when nothing could be closed |
+| reopen | `POST /admin/dates/{id}/reopen` | roles `owner`, `editor`; opens a closed date |
+| queue add | `POST /admin/queue` | roles `owner`, `editor`; body `{resource, date, request_id}`; refused while the `queue` setting is off; `409 taken` when the request is already queued for the date |
+| queue remove | `POST /admin/queue/{id}/remove` | roles `owner`, `editor` |
 
 ## Appendix: service-area schema
 

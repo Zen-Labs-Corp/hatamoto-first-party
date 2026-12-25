@@ -45,6 +45,22 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return servePrint(r), nil
 	case (get || post) && r.Pattern == "/admin/prices":
 		return servePrices(r), nil
+	case get && r.Pattern == "/admin/calendar":
+		return serveCalendar(r), nil
+	case post && r.Pattern == "/admin/dates/hold":
+		return serveDateHold(r), nil
+	case post && r.Pattern == "/admin/dates/close":
+		return serveDateClose(r), nil
+	case post && r.Pattern == "/admin/dates/{id}/extend":
+		return serveDateExtend(r), nil
+	case post && r.Pattern == "/admin/dates/{id}/release":
+		return serveDateRelease(r), nil
+	case post && r.Pattern == "/admin/dates/{id}/reopen":
+		return serveDateReopen(r), nil
+	case post && r.Pattern == "/admin/queue":
+		return serveQueueAdd(r), nil
+	case post && r.Pattern == "/admin/queue/{id}/remove":
+		return serveQueueRemove(r), nil
 	case get && r.Pattern == "/admin/customers":
 		return serveCustomers(r), nil
 	case get && r.Pattern == "/admin/exports/customers.csv":
