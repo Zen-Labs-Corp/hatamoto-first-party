@@ -50,8 +50,8 @@ const STRINGS = {
   dateAsked: "Date asked", space: "Space", budget: "Budget", unitsDefault: "Units",
   minSpend: (a) => `Minimum spend ${a}`,
   help: [
-    "Requests come from the forms listed under Request forms in this plugin's Settings. By default these are quote-request and callback.",
-    "Each form field is matched to a part of the request by its id: name, email, phone, postcode, service, message, urgency, consent and photos. Change the mapping in Settings if your form uses other ids.",
+    "Requests come from the forms listed under Request forms in this plugin's Settings. By default these are quote-request, callback and enquiry.",
+    "Each form field is matched to a part of the request by its id: name, email, phone, postcode, service, message, urgency, consent and photos, and for an enquiry date, units, resource and budget. Change the mapping in Settings if your form uses other ids.",
     "A form that is not listed there leaves nothing behind in this plugin.",
     "Photos stay in the form answer on the site; a request only counts them.",
     "When you mark a job done, the customer gets one email asking for a review, if Ask for a review is on and a Review link is set. Every finished job gets the same email; customers can opt out with the link in it.",
