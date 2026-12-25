@@ -132,6 +132,10 @@ is and the header Book a consultation button is missing. Then apply the kit agai
 exist are kept as they are, never updated: new ones are created, and new menu items go in by hand. An
 existing `consultation` form, for example, is kept.
 
+If your site applied 0.1.0 or 0.1.1, make four edits by hand after updating: replace the Privacy page text
+with the new retention wording, remove the link from the consent label on the consultation form, add the new
+Privacy note line before the consent box, and move the consent box above "How did you hear about us".
+
 ## Apply
 
 ```
