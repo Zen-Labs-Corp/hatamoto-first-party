@@ -20,8 +20,8 @@ a footer menu. It needs a Hatamoto release with `content.access`, `media.access`
 | `members` (0.1.13 or newer in the 0.1 line) | membership types and dues, sign-in, the member account, the member directory, and the access gate for entries and files |
 | `event-calendar` (0.9 line) | the events calendar |
 | `event-tickets` (0.8 line) | free and paid tickets for events, with Stripe |
-| `downloads` (0.1 line) | files for the resource library |
-| `form-alerts` (0.1 line) | sends a form's submissions to Slack, Teams or Chat |
+| `downloads` (0.1 line) | counted download links (`/p/downloads/f/<id>`) to files in the media library |
+| `form-alerts` (0.1 line) | sends a form's submissions to Slack, Telegram, Chat or Teams |
 | `share-buttons` (0.1 line) | share buttons on posts |
 
 - Content type **Resources** (`resource`), addressed as `/resources/<slug>`, with its archive at
@@ -57,7 +57,7 @@ texts, or colour settings. Comments stay off.
   many unpaid bookings one connection can hold; no address is stored). Both are your own ticks.
   Without them the plugin still works, with plain forms and a coarser cap.
 
-On an existing site, grant them with the apply:
+With the CLI, grant them with `--grant` on the apply (fresh or existing site):
 
 ```
 hatamoto kit apply association --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key --activate-theme --homepage
@@ -88,7 +88,9 @@ About 20 minutes. Nothing is charged until your Stripe keys are in. Tick items o
 - [ ] Stripe: create a restricted key and a webhook endpoint for `members`, and put the key and the
   webhook signing secret in the `members` settings (see its README, § Stripe setup).
 - [ ] Stripe: turn on Invoicing and bank transfer, so a member can pay dues by invoice.
-- [ ] Stripe Tax: turn it on if your dues are taxable.
+- [ ] Tax: `members` does not add tax to dues (its Stripe Tax setting covers course sales only), and
+  turning on Stripe Tax does not change that. If your dues are taxable, set the tax in your
+  Stripe prices (tax-inclusive) or tax rates yourself.
 - [ ] Stripe: set up the customer portal, so members can update their card and see invoices.
 - [ ] `members`: create the membership types (tiers) with their yearly prices, and allow invoices
   where you want them.
@@ -106,7 +108,7 @@ About 20 minutes. Nothing is charged until your Stripe keys are in. Tick items o
   and the Board and Governance texts.
 - [ ] Add your partner logos on Partners.
 - [ ] Contact form: the kit ships none. Add one under Forms, place it on Contact, and route it to
-  Slack, Teams or Chat with `form-alerts`.
+  Slack, Telegram, Chat or Teams with `form-alerts`.
 - [ ] Gate resources at **Members**: set the access level of each resource entry to Members, and
   the media access level of its file as well (see below).
 - [ ] Topics: use tags, or add a Topics taxonomy under Settings > Entity models > Taxonomies. A kit
@@ -120,10 +122,10 @@ About 20 minutes. Nothing is charged until your Stripe keys are in. Tick items o
 
 ## Members-only resources and files
 
-Two gates apply, and both must be set. The entry's access level decides who sees the resource
-page. The file's media access level decides who can download it. Files uploaded through
-`downloads` (`/p/downloads/f/<id>` redirects to `/media/...`) follow the media access level. A
-member's profile is at `/directory?member=<slug>`.
+The file's media access level (set it to Members) is what keeps a file to members. Set it first.
+The entry's access level only hides the body text: the summary, type, year and file link stay
+public. Links made with `downloads` (`/p/downloads/f/<id>`) redirect to the media file and follow
+its access level. A member's profile is at `/directory?member=<slug>`.
 
 ## Privacy and competition law
 
@@ -150,7 +152,7 @@ only what is missing; new menu items go in by hand.
 ## Apply
 
 ```
-hatamoto kit apply association                                  # fresh site
+hatamoto kit apply association --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key    # fresh site
 hatamoto kit apply association --activate-theme --homepage --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key    # existing site
 ```
 

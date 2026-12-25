@@ -213,7 +213,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Welcome. Your membership is active.</p>"
+            "body": "<p>Thanks for joining.</p>"
           }
         },
         {
@@ -536,7 +536,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Postal address, phone number and email address.]</p><p>Add a contact form under Forms and place it here; form-alerts can send it to Slack, Teams or Chat.</p>"
+            "body": "<p>[Postal address, phone number and email address.]</p><p>Add a contact form under Forms and place it here; form-alerts can send it to Slack, Telegram, Chat or Teams.</p>"
           }
         }
       ]
