@@ -482,3 +482,78 @@ func TestHoldGuestNeverOverrides(t *testing.T) {
 		t.Errorf("%d hold statements, want 1", n)
 	}
 }
+
+// homeHoldHost is a flow host where room r1 is a whole home with three stale
+// feeds whose channel does not answer.
+func homeHoldHost(t *testing.T) *flowHostT {
+	h := flowHost(t)
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return `{"url":"` + siteURL + `/book"}`, nil
+		}
+		return strings.Replace(roomsList, `"attributes":{"size_m2":18`, `"attributes":{"stay_kind":"entire_place","size_m2":18`, 1), nil
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == staleFeedsSQL {
+			return staleFeedsAnswer(3), nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func TestHoldOfHomeReadsStaleFeedsFirstAndFailsOpen(t *testing.T) {
+	h := homeHoldHost(t)
+	req := holdForm(t, nil)
+	s := installSleepingFeeds(t, now())
+	res, err := serve(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := location(t, res); loc.Get("_path") != "/book/details" {
+		t.Fatalf("location = %v", loc)
+	}
+	if len(s.timeouts) == 0 || s.timeouts[0] > 2000 {
+		t.Errorf("fetch timeouts = %v", s.timeouts)
+	}
+	for _, sub := range []string{"UPDATE stay_ical_feeds", "INSERT INTO stay_mail_queue"} {
+		if n := len(h.statements(sub)); n != 0 {
+			t.Errorf("%d statements with %q from a failed fresh read", n, sub)
+		}
+	}
+	kept := 0
+	for _, l := range h.logs {
+		if l == "stay-booking fresh read: kept stored data" {
+			kept++
+		}
+	}
+	if kept != 1 {
+		t.Errorf("%d fresh-read log lines, want 1", kept)
+	}
+	// The stale feeds are read before the quote.
+	var stale, quote = -1, -1
+	for i, c := range h.dbCalls() {
+		if c.sql == staleFeedsSQL && stale < 0 {
+			stale = i
+		}
+		if strings.Contains(c.sql, "generate_series") && quote < 0 {
+			quote = i
+		}
+	}
+	if stale < 0 || (quote >= 0 && stale > quote) {
+		t.Errorf("stale-feed query at %d, first quote statement at %d", stale, quote)
+	}
+}
+
+func TestHoldOfHotelRoomDoesNotReadFeeds(t *testing.T) {
+	h := flowHost(t)
+	if res, err := serve(holdForm(t, nil)); err != nil {
+		t.Fatal(err)
+	} else {
+		location(t, res)
+	}
+	if n := len(h.statements("FROM stay_ical_feeds")); n != 0 {
+		t.Errorf("%d feed queries for a hotel room", n)
+	}
+}

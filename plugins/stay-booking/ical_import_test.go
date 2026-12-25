@@ -406,16 +406,16 @@ func TestReadFeedReturnsReasonAndWritesNothing(t *testing.T) {
 	h := newICalFetchHost(t)
 	h.status = 500
 	f := feedRow{ID: 1, RoomTypeID: "courtyard", URL: feedTestURL}
-	reason, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget))
-	if reason == "" || err != nil {
-		t.Fatalf("reason %q, err %v", reason, err)
+	reason, done, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget))
+	if reason == "" || done || err != nil {
+		t.Fatalf("reason %q, done %v, err %v", reason, done, err)
 	}
 	if n := len(h.dbCalls()); n != 0 {
 		t.Errorf("%d statements from readFeed on a failed read", n)
 	}
 	h.status = 200
 	h.body = readTestdata(t, "booking.ics")
-	if reason, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget)); reason != "" || err != nil {
-		t.Errorf("good read: reason %q, err %v", reason, err)
+	if reason, done, err := readFeed(f, time.UTC, "2027-01-01", newDeadline(icalBudget)); reason != "" || !done || err != nil {
+		t.Errorf("good read: reason %q, done %v, err %v", reason, done, err)
 	}
 }

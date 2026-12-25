@@ -60,7 +60,7 @@ func runICal(dl deadline) {
 // storage error is no failure of the feed: only the reason is kept. A feed
 // that runs out of time is left due. Every step can run again.
 func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
-	reason, err := readFeed(f, loc, today, dl)
+	reason, _, err := readFeed(f, loc, today, dl)
 	if reason != "" {
 		return feedFailed(f.ID, reason)
 	}
@@ -73,22 +73,23 @@ func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 }
 
 // readFeed fetches one feed and stores its events. It returns the reason the
-// feed could not be read ("" = read, or not reached for lack of time) and a
-// storage error. It writes no failure itself.
-func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason string, err error) {
+// feed could not be read ("" = read, or not reached for lack of time), whether
+// it was read to the end (done: the good read is recorded) and a storage
+// error. It writes no failure itself.
+func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason string, done bool, err error) {
 	body, reason := fetchICal(f.URL, dl)
 	if reason == reasonNoTime {
-		return "", nil
+		return "", false, nil
 	}
 	if reason != "" {
-		return reason, nil
+		return reason, false, nil
 	}
 	stays, err := parseICalStays(body, loc, today)
 	if errors.Is(err, errTooManyEvents) {
-		return "the calendar has too many events", nil
+		return "the calendar has too many events", false, nil
 	}
 	if err != nil {
-		return "the answer was not a calendar", nil
+		return "the answer was not a calendar", false, nil
 	}
 	echo := loadEchoes(f.RoomTypeID, today)
 	var uids []string
@@ -106,15 +107,15 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason 
 			continue
 		}
 		if dl.left() <= 0 {
-			return "", nil
+			return "", false, nil
 		}
 		uids = append(uids, st.UID)
 		if err := syncEvent(f, st, win); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
 	if dl.left() <= 0 {
-		return "", nil
+		return "", false, nil
 	}
 	// Events that are gone from the feed (or cancelled, or past) release their
 	// nights; the nights and clashes follow the event by cascade.
@@ -123,9 +124,12 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) (reason 
 	}
 	if err := dbExec(`DELETE FROM stay_ical_events WHERE feed_id = $1
   AND uid NOT IN (SELECT jsonb_array_elements_text($2::jsonb))`, f.ID, uids); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return "", dbExec(feedOKSQL, f.ID, len(uids))
+	if err := dbExec(feedOKSQL, f.ID, len(uids)); err != nil {
+		return "", false, err
+	}
+	return "", true, nil
 }
 
 // feedOKSQL records a good read ($1 feed id, $2 events kept): it clears the
