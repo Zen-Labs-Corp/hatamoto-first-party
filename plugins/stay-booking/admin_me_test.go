@@ -9,8 +9,8 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-const meAnswer = `{"room_types":[{"id":"courtyard","name":"Courtyard double","active":true,"units":[{"id":4,"label":"104","active":true}]},
- {"id":"loft","name":"Loft","active":false,"units":[]}],
+const meAnswer = `{"room_types":[{"id":"courtyard","name":"Courtyard double","active":true,"kind":"room","units":[{"id":4,"label":"104","active":true}]},
+ {"id":"loft","name":"Loft","active":false,"kind":"entire_place","units":[]}],
  "rate_plans":[{"id":1,"code":"std","name":"Standard","payment_mode":"full","active":true}]}`
 
 func TestMeAnswersRoleAndCatalogue(t *testing.T) {
@@ -35,6 +35,9 @@ func TestMeAnswersRoleAndCatalogue(t *testing.T) {
 		}
 		if first, _ := rts[0].(map[string]any); first["id"] != "courtyard" || len(first["units"].([]any)) != 1 {
 			t.Errorf("first room type = %v", first)
+		}
+		if kinds := []any{rts[0].(map[string]any)["kind"], rts[1].(map[string]any)["kind"]}; kinds[0] != "room" || kinds[1] != "entire_place" {
+			t.Errorf("kinds = %v", kinds)
 		}
 	}
 	for _, c := range h.dbCalls() {
@@ -81,5 +84,12 @@ func TestDecodeBody(t *testing.T) {
 		if got := decodeBody(sdk.HTTPRequest{Body: body}, &v); got != want {
 			t.Errorf("decodeBody(%.30q) = %q, want %q", body, got, want)
 		}
+	}
+}
+
+// TestMeCatalogueSQLSelectsKind pins that the catalogue statement reads the stay kind.
+func TestMeCatalogueSQLSelectsKind(t *testing.T) {
+	if !strings.Contains(meCatalogueSQL, "'kind', rt.stay_kind") {
+		t.Error("catalogue SQL does not select stay_kind")
 	}
 }

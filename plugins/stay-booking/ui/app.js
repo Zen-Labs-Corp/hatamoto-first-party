@@ -1,4 +1,4 @@
-// Stay booking admin page: Today, Calendar, Bookings, Rooms and rates, Extras, Channels, Check-in and Emails.
+// Stay booking admin page: Today, Calendar, Bookings, Rooms and rates, Stay info, Extras, Channels, Check-in and Emails.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -59,6 +59,13 @@ const STRINGS = {
   checkin: "Check-in", notStarted: "Not started",
   onlineCheckin: "Online check-in", copyLink: "Copy check-in link", openLink: "Open",
   linkCopied: "Check-in link copied.", copyByHand: "Press Ctrl+C or \u2318C to copy the selected link.",
+  stayInfoHead: (n) => `Shown to guests ${n} days before arrival`, stayInfoTitle: "Stay info",
+  stayInfoNone: "No whole homes yet. Set a room's stay kind to Entire place in Content.",
+  stayAddress: "Address", stayWindow: "Arrival window", stayDirections: "Directions", stayCode: "Access code",
+  stayWifiName: "Wifi name", stayWifiPassword: "Wifi password", home: "Home",
+  sealedHint: "(sealed, write-only)", keepSecret: "Leave empty to keep", clearSecret: "Remove",
+  stayTimes: (from, by) => `Check-in from ${from}   Check-out by ${by}`,
+  stayTimesNote: "Check-in and check-out times are edited in the home's entry.",
   openHint: "The admin page cannot open a new tab: paste this link into a new browser tab.",
 };
 
@@ -74,8 +81,8 @@ const CHANNELS = { booking: "Booking.com", airbnb: "Airbnb", expedia: "Expedia",
 const EMAIL_KINDS = { confirmation: "Confirmation", cancellation: "Cancellation", pre_arrival: "Pre-arrival",
   balance_due: "Balance due", balance_reminder: "Balance reminder", balance_paid: "Balance paid",
   owner_balance_unpaid: "Balance unpaid (to you)" };
-const TABS = ["today", "calendar", "bookings", "rates", "extras", "channels", "checkin", "emails"];
-const OWNER_TABS = ["rates", "extras", "channels", "emails"];
+const TABS = ["today", "calendar", "bookings", "rates", "stayinfo", "extras", "channels", "checkin", "emails"];
+const OWNER_TABS = ["rates", "stayinfo", "extras", "channels", "emails"];
 
 const state = {
   me: null, tab: "", cal: { from: null, days: 14, after: 0 },
@@ -942,6 +949,62 @@ function channelRoom(room, origin) {
   return box;
 }
 
+// ---- Stay info
+
+// homesOf is the whole homes of the catalogue (entire_place room types).
+function homesOf(me) {
+  return ((me && me.catalogue && me.catalogue.room_types) || []).filter((r) => r.kind === "entire_place");
+}
+
+// openStayInfo shows the stay info form of one home (the first, or the one
+// picked). Secret fields start empty and show only the hint the route sends.
+async function openStayInfo(id) {
+  const panel = $("#panel-stayinfo");
+  const homes = homesOf(state.me);
+  if (!homes.length) {
+    panel.replaceChildren(el("h2", { textContent: STRINGS.stayInfoTitle }), p(STRINGS.stayInfoNone, "muted"));
+    return;
+  }
+  const home = homes.find((h) => h.id === id) || homes[0];
+  const data = await run(() => api("GET", `/admin/stayinfo/${encodeURIComponent(home.id)}`));
+  if (!data) return;
+  const info = data.stay_info;
+  const pick = select(homes.map((h) => [h.id, h.name]), home.id);
+  pick.addEventListener("change", () => openStayInfo(pick.value));
+  const text = (value, max) => el("input", { type: "text", className: "wide", maxLength: max, value });
+  const secret = (hint) => el("input", { type: "password", className: "wide", autocomplete: "off", value: "",
+    placeholder: hint ? `${hint} ${STRINGS.sealedHint}` : STRINGS.keepSecret });
+  const address = text(info.address, 300), window_ = text(info.arrival_window, 60);
+  const directions = el("textarea", { rows: 5, maxLength: 2000, value: info.directions });
+  const code = secret(info.access_code_hint), wifiName = text(info.wifi_name, 64), wifi = secret(info.wifi_password_hint);
+  let clearCode = false, clearWifi = false;
+  const clearBox = (label, set) => {
+    const box = el("input", { type: "checkbox" });
+    box.addEventListener("change", () => set(Boolean(box.checked)));
+    return el("label", {}, box, ` ${label}`);
+  };
+  const save = button(STRINGS.save, async () => {
+    const body = { address: address.value, arrival_window: window_.value, directions: directions.value, wifi_name: wifiName.value };
+    if (code.value) body.access_code = code.value;
+    if (wifi.value) body.wifi_password = wifi.value;
+    if (clearCode) body.clear_access_code = true;
+    if (clearWifi) body.clear_wifi_password = true;
+    code.value = "";
+    wifi.value = "";
+    const ok = await run(() => api("POST", `/admin/stayinfo/${encodeURIComponent(home.id)}`, body));
+    if (ok) { say(STRINGS.saved); openStayInfo(home.id); }
+  }, { className: "primary" });
+  const out = [el("h2", { textContent: STRINGS.stayInfoTitle }), p(STRINGS.stayInfoHead(info.guide_days_before), "muted")];
+  if (homes.length > 1) out.push(labelled(STRINGS.home, pick));
+  out.push(labelled(STRINGS.stayAddress, address), labelled(STRINGS.stayWindow, window_),
+    labelled(STRINGS.stayDirections, directions),
+    labelled(STRINGS.stayCode, code), info.has_access_code ? clearBox(STRINGS.clearSecret, (v) => { clearCode = v; }) : "",
+    labelled(STRINGS.stayWifiName, wifiName),
+    labelled(STRINGS.stayWifiPassword, wifi), info.has_wifi_password ? clearBox(STRINGS.clearSecret, (v) => { clearWifi = v; }) : "",
+    p(STRINGS.stayTimes(info.check_in_from, info.check_out_by)), p(STRINGS.stayTimesNote, "muted"), save);
+  panel.replaceChildren(...out.filter((n) => n !== ""));
+}
+
 // ---- Emails
 
 async function openEmails() {
@@ -984,7 +1047,7 @@ function emailForm(e) {
 // ---- Startup
 
 const OPENERS = {
-  today: openToday, calendar: openCalendar, bookings: () => openBookings(), rates: openRates, extras: openExtras,
+  today: openToday, calendar: openCalendar, bookings: () => openBookings(), rates: openRates, stayinfo: () => openStayInfo(), extras: openExtras,
   channels: openChannels, checkin: openCheckin, emails: openEmails,
 };
 
@@ -1000,6 +1063,7 @@ const started = hatamoto.ready.then(async () => {
     return;
   }
   for (const tab of OWNER_TABS) $(`#tab-${tab}`).hidden = !isOwner();
+  $("#tab-stayinfo").hidden = !isOwner() || homesOf(state.me).length === 0;
   const want = typeof location !== "undefined" ? location.hash.slice(1) : "";
   await showTab(want || "today");
 });
@@ -1007,6 +1071,6 @@ const started = hatamoto.ready.then(async () => {
 if (typeof module !== "undefined") {
   module.exports = {
     state, started, money, parseMoney, plainMoney, csvPath, priceText, feedMask, feedStatus, EXTRA_UNITS, STRINGS,
-    showTab, openCalendar, openChannels, openEmails, openDetail, openToday, confirmButton, sourceLabel,
+    showTab, openCalendar, openChannels, openStayInfo, homesOf, openEmails, openDetail, openToday, confirmButton, sourceLabel,
   };
 }

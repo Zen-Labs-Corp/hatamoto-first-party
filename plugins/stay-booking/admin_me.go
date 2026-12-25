@@ -9,7 +9,7 @@ import (
 // meCatalogueSQL is the room types with their units and the active rate plans:
 // names and ids only, for the admin page's pickers.
 const meCatalogueSQL = `SELECT jsonb_build_object(
-  'room_types', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', rt.id, 'name', rt.name, 'active', rt.active,
+  'room_types', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', rt.id, 'name', rt.name, 'active', rt.active, 'kind', rt.stay_kind,
       'units', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', u.id, 'label', u.label, 'active', u.active) ORDER BY u.label), '[]'::jsonb)
                 FROM stay_units u WHERE u.room_type_id = rt.id)) ORDER BY rt.name, rt.id), '[]'::jsonb)
     FROM (SELECT * FROM stay_room_types ORDER BY name, id LIMIT 100) rt),
@@ -27,6 +27,7 @@ type meRoomType struct {
 	ID     string   `json:"id"`
 	Name   string   `json:"name"`
 	Active bool     `json:"active"`
+	Kind   string   `json:"kind"` // stay_kind: room or entire_place
 	Units  []meUnit `json:"units"`
 }
 
