@@ -108,6 +108,14 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return webhookReply(http.StatusOK, "ignored")
 	}
 
+	kind, err := paymentKind(b.ID, obj.ID)
+	if err != nil {
+		return unavailable()
+	}
+	if kind == payKindBalance { // never the deposit paths: they confirm, refund surplus or fail the booking
+		return balanceEvent(ev, b, unavailable)
+	}
+
 	outcome := "ignored"
 	switch {
 	case ev.Type == "checkout.session.expired" || ev.Type == "checkout.session.async_payment_failed":
@@ -150,4 +158,25 @@ func sessionEnded(b *bookingView, sessionID string) (string, error) {
 		return "ignored", nil
 	}
 	return "expired", nil
+}
+
+// balanceEvent handles an event of a balance session: it closes the session
+// when it ended unpaid, books the balance when it was paid, and records the
+// event after its effect. It never touches the booking's deposit state.
+func balanceEvent(ev stripeEvent, b *bookingView, unavailable func() sdk.HTTPResponse) sdk.HTTPResponse {
+	obj := ev.Data.Object
+	outcome := "ignored"
+	var err error
+	switch {
+	case ev.Type == "checkout.session.expired" || ev.Type == "checkout.session.async_payment_failed":
+		if err = markSessionExpired(b.ID, obj.ID); err == nil {
+			outcome = "expired"
+		}
+	case obj.PaymentStatus == "paid":
+		outcome, err = completeBalance(b, obj.ID, obj.PaymentIntent, obj.AmountTotal, obj.Currency)
+	}
+	if err != nil || recordEvent(ev.ID, b.ID, outcome) != nil {
+		return unavailable()
+	}
+	return webhookReply(http.StatusOK, outcome)
 }
