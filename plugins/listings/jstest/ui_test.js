@@ -77,7 +77,7 @@ const ENQ = (over = {}) => ({
     { id: 7, submission_id: "s7", form_slug: "enquiry", entity_id: "e1", entry_name: "4 Orchard Row", kind: "viewing", status: "new", confirmed_at: null, staff_mail: "sent", created_at: "2027-01-01T09:12:00Z", found: true, name: "Sam Example", email: "sam@example.com" },
     { id: 8, submission_id: "s8", form_slug: "enquiry", entity_id: null, entry_name: null, kind: "info", status: "booked", confirmed_at: "2027-01-14T10:30:00Z", staff_mail: "unavailable", created_at: "2026-12-20T09:12:00Z", found: false, unknown: false, name: "", email: "" },
   ],
-  total: 2, page: 1, per_page: 50, visit_label: "Viewing", owner_email_set: true, mail_unavailable: false, role: "owner",
+  total: 2, page: 1, per_page: 50, visit_label: "Viewing", time_zone: "UTC", owner_email_set: true, mail_unavailable: false, role: "owner",
   entries: [{ id: "e1", name: "4 Orchard Row" }], counts: {}, ...over,
 });
 
@@ -193,11 +193,15 @@ async function enquiriesTab() {
   const realRows = ["", "viewing", "info", "offer"].map((kind, n) => ({ ...ENQ().items[0], id: 30 + n, kind }));
   const ctxOwn = await load(withEnq({ items: realRows, total: 4, kinds: { viewing: 3, info: 1, offer: 1 } }));
   await ctxOwn.els["#tab-enquiries"].handlers.click();
-  for (const i of [0, 2, 4, 6]) {
+  for (const i of [0, 2, 6]) {
     const c = cellsOf(ctxOwn.els["#enq-rows"].children[i])[4];
     assert.match(c, /Confirm viewing/);
     assert.ok(!/Book a time/.test(c), c);
   }
+  // a question books no time
+  const qCell = ctxOwn.els["#enq-rows"].children[4].children[4];
+  assert.equal(find(qCell, (n) => n.tag === "button").length, 0);
+  assert.ok(!/Confirm viewing|Book a time/.test(textOf(qCell)));
   const ctxReal = await load(withEnq({ kinds: { viewing: 3, info: 1, offer: 1 } }));
   await ctxReal.els["#tab-enquiries"].handlers.click();
   assert.equal(textOf(ctxReal.els["#enq-visit"]).trim(), "Viewing");
@@ -225,8 +229,9 @@ async function enquiriesTab() {
   assert.equal(ctx.api.received(new Date(2027, 0, 18, 11, 5).toISOString(), nowDate), "Mon 11:05");
   assert.equal(ctx.api.received(new Date(2027, 0, 13, 11, 5).toISOString(), nowDate), "13 Jan");
   assert.equal(ctx.api.whenLabel(new Date(2027, 0, 14, 10, 30).toISOString()), "Thu 14 Jan 10:30");
-  assert.equal(ctx.api.isoWithOffset(""), null);
-  assert.match(ctx.api.isoWithOffset("2027-01-14T10:30"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
+  assert.equal(ctx.api.whenLabel("2027-01-14T10:30:00Z", "Australia/Sydney"), "Thu 14 Jan 21:30");
+  assert.equal(ctx.api.whenLabel("2027-01-14T10:30:00Z", "UTC"), "Thu 14 Jan 10:30");
+  assert.equal(ctx.api.whenLabel(new Date(2027, 0, 14, 10, 30).toISOString(), "No/Such_Zone"), "Thu 14 Jan 10:30");
   assert.equal(ctx.api.STATUS_LABELS.booked, "Booked");
   assert.equal(ctx.api.hasRealty({ kinds: { finance: 1 }, items: [] }), false);
   assert.equal(ctx.api.hasRealty({ kinds: { info: 1 } }), true);
@@ -257,7 +262,7 @@ async function enquiriesTab() {
   await find(visitCellNode, (n) => n.tag === "button")[0].handlers.click();
   last = ctx.routes.filter((r) => r.method === "POST").at(-1);
   assert.equal(last.p, "/admin/enquiries/7/confirm");
-  assert.match(last.body.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
+  same(last.body, { at: "2027-01-14T10:30" });
   assert.equal(ctx.els["#notice"].textContent, "Saved; no valid address to mail; set the site address for the calendar link");
 
   for (const [mail, text] of [["sent", "Confirmation sent"], ["unavailable", "Saved; mail is not configured"]]) {

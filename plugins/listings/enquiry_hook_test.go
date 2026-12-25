@@ -43,6 +43,7 @@ func enquiryEvent(path string) sdk.FormSubmittedEvent {
 func enquiryHost(t *testing.T, settings string) (*mailHost, *[]call) {
 	h := newMailHost(t)
 	h.settings = settings
+	h.siteInfo = `{"title":"Example Homes"}`
 	h.entities = func(fn string, a map[string]any) (string, error) {
 		switch {
 		case a["path"] == "/entries/orchard-row":

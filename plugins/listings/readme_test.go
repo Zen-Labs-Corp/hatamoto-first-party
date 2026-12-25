@@ -907,3 +907,12 @@ func TestReadmeStatesConfirmedViewingAddress(t *testing.T) {
 		t.Error("README does not say that the confirmed viewing carries the full address")
 	}
 }
+
+func TestReadmeLeadMailAndConfirmPage(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"lead mail", "Notification email", "one Confirm button", "site's time zone", "up to eight"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README lacks %q", want)
+		}
+	}
+}

@@ -387,23 +387,26 @@ function received(iso, nowDate = new Date()) {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
-function whenLabel(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return STRINGS.dash;
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${clock(d)}`;
+// zonedLabel formats d in the time zone zone, "" when the zone is unusable.
+function zonedLabel(d, zone) {
+  try {
+    const parts = {};
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(d).forEach((p) => { parts[p.type] = p.value; });
+    return `${parts.weekday} ${parts.day} ${parts.month} ${parts.hour}:${parts.minute}`;
+  } catch {
+    return "";
+  }
 }
 
-// isoWithOffset turns a datetime-local value into a timestamp with the
-// browser's offset: "2027-01-14T10:30" becomes "2027-01-14T10:30:00+01:00".
-function isoWithOffset(local) {
-  if (!local) return null;
-  const d = new Date(local);
-  if (Number.isNaN(d.getTime())) return null;
-  const off = -d.getTimezoneOffset();
-  const sign = off < 0 ? "-" : "+";
-  const abs = Math.abs(off);
-  const base = local.length === 16 ? `${local}:00` : local;
-  return `${base}${sign}${two(Math.floor(abs / 60))}:${two(abs % 60)}`;
+// whenLabel shows iso in the site's time zone when zone is given, else in the browser's.
+function whenLabel(iso, zone) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return STRINGS.dash;
+  const zoned = zone ? zonedLabel(d, zone) : "";
+  if (zoned) return zoned;
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${clock(d)}`;
 }
 
 let enquiriesLoaded = false;
@@ -468,19 +471,20 @@ function hasRealty(data) {
     || (data.items || []).some((it) => visitKinds.has(it.kind || ""));
 }
 
-function visitCell(it, visit, realty) {
+function visitCell(it, visit, realty, zone) {
   const td = cell();
   if (it.confirmed_at) {
-    td.append(whenLabel(it.confirmed_at));
+    td.append(whenLabel(it.confirmed_at, zone));
     return td;
   }
+  if (it.kind === "info") return td; // a question books no time
   if (it.kind !== "viewing" && it.status === "closed") return td;
   if (!visitKinds.has(it.kind || "") && !realty) return td;
   const word = visitKinds.has(it.kind || "") ? STRINGS.confirmWord(visit.toLowerCase()) : STRINGS.bookTime;
   td.append(button(word, () => {
     const when = el("input", { type: "datetime-local" });
     const save = button(STRINGS.save, () => {
-      const at = isoWithOffset(when.value);
+      const at = when.value || null;
       if (!at) {
         say(STRINGS.pickTime, true);
         return;
@@ -492,10 +496,10 @@ function visitCell(it, visit, realty) {
   return td;
 }
 
-function enquiryRows(it, visit, realty) {
+function enquiryRows(it, visit, realty, zone) {
   const main = el("tr", {},
     cell(received(it.created_at)), cell(it.entry_name || STRINGS.dash), cell(kindLabel(it.kind, visit)),
-    cell(statusSelect(it, realty)), visitCell(it, visit, realty));
+    cell(statusSelect(it, realty)), visitCell(it, visit, realty, zone));
   const detail = cell(`${it.name || STRINGS.dash} | ${it.email || STRINGS.dash} | `);
   detail.colSpan = 5;
   detail.append(copyField(it.submission_id), " ", it.found ? STRINGS.idHint : it.unknown ? STRINGS.dash : STRINGS.gone);
@@ -558,7 +562,7 @@ async function loadEnquiries() {
   if (!owner) $("#enq-csv").hidden = true;
   const items = data.items || [];
   if (items.length) {
-    $("#enq-rows").replaceChildren(...items.flatMap((it) => enquiryRows(it, visit, realty)));
+    $("#enq-rows").replaceChildren(...items.flatMap((it) => enquiryRows(it, visit, realty, data.time_zone || "")));
   } else {
     const text = enq.status || enq.entry || enq.kind ? STRINGS.noEnquiriesMatch : STRINGS.noEnquiries;
     $("#enq-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: text })));
@@ -1489,5 +1493,5 @@ $("#tab-plans").addEventListener("click", () => showTab("plans"));
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, hasRealty, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadSales, contributorRow, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, STATUS_LABELS, hasRealty, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadSales, contributorRow, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
 }

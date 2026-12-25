@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -77,6 +78,114 @@ func TestConfirmBooksAndMails(t *testing.T) {
 
 // The fake row carries kind only when the UPDATE asks for it, so dropping it
 // from RETURNING turns a test drive confirmation back into a viewing one.
+const conversionSQL = "SELECT to_jsonb(("
+
+// zoneHost answers the wall-time conversion with the given cell (a JSON string)
+// and records its args; every other statement keeps the confirm fakes.
+func zoneHost(t *testing.T, cell string, failZones ...string) (*mailHost, *[][]any) {
+	h := confirmHost(t, "https://example.com/x", map[string]any{"email": "ada@example.com"})
+	h.siteInfo = `{"time_zone":"Australia/Sydney"}`
+	var conv [][]any
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, conversionSQL) {
+			conv = append(conv, c.args)
+			if slices.Contains(failZones, c.args[1].(string)) {
+				return "", errors.New("unknown time zone")
+			}
+			return cell, nil
+		}
+		return confirmRow, nil
+	}
+	return h, &conv
+}
+
+func TestConfirmLocalTimeIsReadInSiteZone(t *testing.T) {
+	h, conv := zoneHost(t, `"2027-01-13T23:00:00+00:00"`)
+	code, body := confirmAt(t, owner, "5", `{"at":"2027-01-14T10:00"}`)
+	if code != http.StatusOK || body["confirmed_at"] != "2027-01-13T23:00:00Z" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if len(*conv) != 1 || (*conv)[0][0] != "2027-01-14T10:00:00" || (*conv)[0][1] != "Australia/Sydney" {
+		t.Errorf("conversion args = %v", *conv)
+	}
+	var stored any
+	for _, c := range h.dbCalls() {
+		if strings.HasPrefix(c.sql, "UPDATE lst_enquiries SET status") {
+			stored = c.args[1]
+		}
+	}
+	if stored != "2027-01-13T23:00:00Z" {
+		t.Errorf("stored %v", stored)
+	}
+	if len(h.sent) != 1 || !strings.Contains(h.sent[0].Text, "Thu 14 Jan, 10:00") || !strings.Contains(h.sent[0].Subject, "Thu 14 Jan, 10:00") {
+		t.Errorf("mail = %+v", h.sent)
+	}
+	if code, _ := confirmAt(t, owner, "5", `{"at":"2027-01-14T10:00:30"}`); code != http.StatusOK {
+		t.Errorf("with seconds: %d", code)
+	}
+}
+
+func TestConfirmLocalTimeUnknownZoneFallsBackToUTC(t *testing.T) {
+	_, conv := zoneHost(t, `"2027-01-14T10:00:00+00:00"`, "Australia/Sydney")
+	code, body := confirmAt(t, owner, "5", `{"at":"2027-01-14T10:00"}`)
+	if code != http.StatusOK || body["confirmed_at"] != "2027-01-14T10:00:00Z" || len(*conv) != 2 || (*conv)[1][1] != "UTC" {
+		t.Fatalf("%d %v %v", code, body, *conv)
+	}
+}
+
+func TestConfirmLocalTimeConversionFails(t *testing.T) {
+	h, _ := zoneHost(t, `""`, "Australia/Sydney", "UTC")
+	if code, _ := confirmAt(t, owner, "5", `{"at":"2027-01-14T10:00"}`); code != http.StatusServiceUnavailable {
+		t.Errorf("code %d", code)
+	}
+	for _, c := range h.dbCalls() {
+		if strings.HasPrefix(c.sql, "UPDATE") {
+			t.Errorf("row changed: %s", c.sql)
+		}
+	}
+	if len(h.sent) != 0 {
+		t.Error("mail sent")
+	}
+}
+
+func TestConfirmLocalTimeZoneUnreadableIsRetryable(t *testing.T) {
+	for name, tc := range map[string]struct{ info, fail string }{
+		"site info fails": {info: "", fail: ""},
+		"db error":        {info: `{"time_zone":"Australia/Sydney"}`, fail: "connection reset"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := confirmHost(t, "https://example.com/x", map[string]any{"email": "ada@example.com"})
+			h.siteInfo = tc.info
+			var conv int
+			h.answer = func(c call) (string, error) {
+				if strings.HasPrefix(c.sql, conversionSQL) {
+					conv++
+					return "", errors.New(tc.fail)
+				}
+				return confirmRow, nil
+			}
+			if tc.info == "" {
+				h.siteInfo = `{"time_zone":"Australia/Sydney"}`
+				h.siteInfoErr = true
+			}
+			if code, _ := confirmAt(t, owner, "5", `{"at":"2027-01-14T10:00"}`); code != http.StatusServiceUnavailable {
+				t.Errorf("code %d", code)
+			}
+			if conv > 1 {
+				t.Errorf("fell back to UTC: %d conversions", conv)
+			}
+			for _, c := range h.dbCalls() {
+				if strings.HasPrefix(c.sql, "UPDATE") {
+					t.Errorf("row changed: %s", c.sql)
+				}
+			}
+			if len(h.sent) != 0 {
+				t.Error("mail sent")
+			}
+		})
+	}
+}
+
 func TestConfirmNamesNonViewingKind(t *testing.T) {
 	h := confirmHost(t, "https://example.com/entries/orchard-row", map[string]any{"email": "ada@example.com"})
 	h.answer = func(c call) (string, error) {
@@ -135,8 +244,8 @@ func TestConfirmMailUnavailable(t *testing.T) {
 func TestConfirmRefusals(t *testing.T) {
 	h := confirmHost(t, "https://example.com/x", map[string]any{"email": "ada@example.com"})
 	for _, body := range []string{
-		`{"at":"2027-01-14 10:30"}`, `{"at":"2027-01-14T10:30:00"}`, `{"at":""}`, `{}`,
-		`{"at":"2026-12-30T10:30:00Z"}`, `{"at":"2028-03-01T10:30:00Z"}`, `{"at":"2027-01-14T10:30:00Z","x":1}`, `nope`,
+		`{"at":"2027-01-14 10:30"}`, `{"at":"tomorrow"}`, `{"at":""}`, `{}`,
+		`{"at":"2026-12-30T10:30:00Z"}`, `{"at":"2028-03-01T10:30:00Z"}`, `{"at":"0000-01-14T10:00"}`, `{"at":"2030-01-14T10:00"}`, `{"at":"2027-01-14T10:30:00Z","x":1}`, `nope`,
 	} {
 		if code, _ := confirmAt(t, owner, "5", body); code != http.StatusBadRequest {
 			t.Errorf("%s: %d", body, code)

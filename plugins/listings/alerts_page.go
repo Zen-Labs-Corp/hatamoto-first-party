@@ -14,7 +14,7 @@ const alertsSectionType = "listing_alerts"
 var alertsText = map[string]string{
 	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
-	"alert_all": "All entries", "weekly": "Weekly", "manage": "Your alerts", "change": "Change", "confirm": "Confirm", "renew": "Keep this alert",
+	"alert_all": "All listings", "weekly": "Weekly", "manage": "Your alerts", "change": "Change", "confirm": "Confirm", "renew": "Keep this alert",
 	"pending": "Waiting for your confirmation", "delete": "Delete", "delete_all": "Delete all my alerts",
 	"sent": "Check your inbox. Nothing is sent until you confirm.", "limit": "Too many alerts were created from here today. Try again tomorrow.",
 	"gone": "Your alert was deleted.", "unavailable": "Alerts are not available right now.",
@@ -28,6 +28,9 @@ var alertsSentinels = []string{"sent", "limit", "gone", "unavailable", "confirme
 
 // stopPrefix starts the t of the one-button unsubscribe view: stop-<view token>.
 const stopPrefix = "stop-"
+
+// confirmPrefix starts the t of the one-button confirm view: confirm-<view token>.
+const confirmPrefix = "confirm-"
 
 // manageRow is one alert in the manage view.
 type manageRow struct {
@@ -86,6 +89,33 @@ func alertsPage(b sdk.Block, t string, s settings, key func() []byte) (sdk.Block
 			view["stop"] = map[string]any{"t": v, "id": row.ID, "title": title, "question": words["unsubscribe_q"],
 				"button": words["unsubscribe"], "base": alertRoute,
 				"manage_href": alertsPathOf(s) + "?t=" + v, "manage_text": words["manage_link"]}
+		}
+	case strings.HasPrefix(t, confirmPrefix):
+		v := strings.TrimPrefix(t, confirmPrefix)
+		if !tokenRe.MatchString(v) {
+			view["message"] = words["expired"]
+			break
+		}
+		var row struct {
+			ID      int64  `json:"id"`
+			Title   string `json:"title"`
+			Pending bool   `json:"pending"`
+		}
+		err := dbJSON(`SELECT jsonb_build_object('id', id, 'title', COALESCE(filters->>'title', ''), 'pending', status = 'pending') FROM lst_alerts WHERE view_token_hash = $1 AND view_expires_at > now()`, &row, tokenHash(v))
+		switch {
+		case err == errNoRows:
+			view["message"] = words["expired"]
+		case err != nil:
+			return b, false
+		case !row.Pending:
+			view["message"] = words["confirmed"]
+		default:
+			title := plainText(row.Title, false)
+			if title == "" {
+				title = words["alert_all"]
+			}
+			view["confirm"] = map[string]any{"t": v, "id": row.ID, "title": title, "question": words["pending"],
+				"button": words["confirm"], "base": alertRoute}
 		}
 	case !tokenRe.MatchString(t):
 		view["message"] = words["expired"]

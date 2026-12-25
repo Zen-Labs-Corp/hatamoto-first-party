@@ -197,7 +197,7 @@ func TestParseQAttrs(t *testing.T) {
 		"absent": {nil, nil},
 		"mixed":  {[]any{"style", "series", "style", "bad name", "a.b.c.d", 1.0}, []string{"style", "series"}},
 		"dotted": {[]any{"dim.width"}, []string{"dim.width"}},
-		"cap":    {[]any{"a", "b", "c", "d", "e", "f", "g", "h"}, []string{"a", "b", "c", "d", "e", "f"}},
+		"cap":    {[]any{"a", "b", "c", "d", "e", "f", "g", "h", "i"}, []string{"a", "b", "c", "d", "e", "f", "g", "h"}},
 	} {
 		if got := parseQAttrs(c.in); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

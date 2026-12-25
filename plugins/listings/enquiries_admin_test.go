@@ -75,6 +75,7 @@ const listAnswer = `{"items":[
 func listHostWith(t *testing.T) *fakeHost {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return listAnswer, nil }
+	h.siteInfo = `{"time_zone":"Australia/Sydney"}`
 	withFormData(t, []string{"s9"}, map[string]map[string]any{
 		"s9": {"name": "Ada Example", "email": "ada@example.com"},
 	}, nil)
@@ -98,7 +99,7 @@ func TestEnquiriesListShape(t *testing.T) {
 			t.Errorf("second = %v", second)
 		}
 		if body["role"] != u.Role || body["owner_email_set"] != true || body["mail_unavailable"] != true ||
-			body["per_page"] != float64(50) || body["page"] != float64(1) || body["visit_label"] != "Viewing" {
+			body["time_zone"] != "Australia/Sydney" || body["per_page"] != float64(50) || body["page"] != float64(1) || body["visit_label"] != "Viewing" {
 			t.Errorf("body = %v", body)
 		}
 	}
@@ -165,6 +166,7 @@ func TestEnquiriesListBadQuery(t *testing.T) {
 func TestEnquiriesListSubmissionsFailure(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return listAnswer, nil }
+	h.siteInfo = `{"time_zone":"UTC"}`
 	withFormData(t, nil, nil, func() error { return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "boom"} })
 	code, body := enqGet(t, "/admin/enquiries", owner, nil)
 	if code != http.StatusOK {
@@ -251,6 +253,7 @@ func TestEnquiryStatusNoRowsAndErrors(t *testing.T) {
 func TestEnquiriesListUnknownWhenSearchIncomplete(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return listAnswer, nil }
+	h.siteInfo = `{"time_zone":"UTC"}`
 	order := ids("n", 0, 10*subPageSize+50)
 	data := map[string]map[string]any{}
 	for _, id := range order {

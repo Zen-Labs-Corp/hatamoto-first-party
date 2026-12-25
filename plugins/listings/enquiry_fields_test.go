@@ -14,7 +14,7 @@ func TestExtraRowsInStaffMail(t *testing.T) {
 		"annual_amount": 8000.0, "consent": true, "photo_1": file, "photo_2": []any{file},
 		"Bad Key": "x", "note": "<b>x</b>",
 	}}
-	text, html := staffBody(defaultSettings(), nil, "finance", ev)
+	text, html := staffBody(defaultSettings(), nil, "finance", ev, "Example Homes")
 	for _, want := range []string{"Deposit: 1500", "Term: 48", "Annual amount: 8000", "Files: 2 attached", "Type: Finance"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
@@ -52,13 +52,13 @@ func TestExtraRowsLimits(t *testing.T) {
 
 func TestSubjectForOtherKinds(t *testing.T) {
 	s := defaultSettings()
-	if got := staffSubject(s, "finance", nil); got != "Enquiry: "+fallbackTitle {
+	if got := staffSubject(s, "finance", nil, "Example Homes"); got != "Finance: Example Homes" {
 		t.Errorf("finance subject = %q", got)
 	}
-	if got := staffSubject(s, "", nil); got != "Enquiry: "+fallbackTitle {
+	if got := staffSubject(s, "", nil, ""); got != "Enquiry" {
 		t.Errorf("empty kind subject = %q", got)
 	}
-	if got := staffSubject(s, "site_visit", nil); got != "Enquiry: "+fallbackTitle {
+	if got := staffSubject(s, "site_visit", nil, ""); got != "Enquiry" {
 		t.Errorf("site_visit subject = %q", got)
 	}
 }

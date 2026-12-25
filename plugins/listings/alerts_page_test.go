@@ -47,7 +47,7 @@ func TestAlertsPageWithoutTokenIsAllEntriesForm(t *testing.T) {
 	newFakeHost(t)
 	out, _ := searchPage(alertsCtx("", alertsBlock()))
 	a, _ := alertsLst(t, out)["alert"].(map[string]any)
-	if a == nil || a["title"] != "All entries" {
+	if a == nil || a["title"] != "All listings" {
 		t.Fatalf("alert = %v", a)
 	}
 	key, _ := hmacSecret()
@@ -149,6 +149,38 @@ func TestPGAlertsPageStopView(t *testing.T) {
 		if l := alertsLst(t, out); l["message"] != alertsText["expired"] || l["stop"] != nil {
 			t.Errorf("%s: lst = %v", tok, l)
 		}
+	}
+}
+
+func TestPGAlertsPageConfirmView(t *testing.T) {
+	e := openPG(t)
+	seedAlerts(t, e)
+	view := viewFor(t, tokA)
+	out, _ := searchPage(alertsCtx(confirmPrefix+view, alertsBlock()))
+	l := alertsLst(t, out)
+	c, _ := l["confirm"].(map[string]any)
+	if c == nil || c["id"] != int64(1) || c["title"] != alertsText["alert_all"] || l["manage"] != nil {
+		t.Fatalf("lst = %v", l)
+	}
+	for _, tok := range []string{confirmPrefix + strings.Repeat("0", 64), confirmPrefix + "x"} {
+		out, _ = searchPage(alertsCtx(tok, alertsBlock()))
+		if l := alertsLst(t, out); l["message"] != alertsText["expired"] || l["confirm"] != nil {
+			t.Errorf("%s: lst = %v", tok, l)
+		}
+	}
+	seed(t, e, `UPDATE lst_alerts SET status = 'active' WHERE id = 1`)
+	out, _ = searchPage(alertsCtx(confirmPrefix+view, alertsBlock()))
+	if l := alertsLst(t, out); l["message"] != alertsText["confirmed"] || l["confirm"] != nil {
+		t.Errorf("active alert: lst = %v", l)
+	}
+}
+
+func TestSectionAlertsConfirmView(t *testing.T) {
+	confirm := map[string]any{"t": "tok", "id": 7, "title": "2+ bed", "question": "Waiting", "button": "Confirm", "base": "/p/listings/alerts"}
+	out := renderSection(t, "listing_alerts", map[string]any{"lst": map[string]any{"confirm": confirm}})
+	if strings.Count(out, "<button") != 1 || !strings.Contains(out, `action="/p/listings/alerts/confirm"`) ||
+		!strings.Contains(out, `name="next" value="confirmed"`) || strings.Contains(out, "Delete") {
+		t.Errorf("confirm view: %s", out)
 	}
 }
 

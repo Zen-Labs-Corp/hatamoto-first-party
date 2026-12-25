@@ -11,16 +11,16 @@ import (
 
 // serveAlerts answers the public alerts routes, which carry no user. ok is
 // false for any other route. Every unknown, tampered or expired token answers
-// the same 404. GET confirm confirms the alert at once. GET manage and GET
-// unsubscribe never change an alert, because mail scanners fetch links: they
-// only lead to a page. Every other change is a POST, with the view token in the
+// the same 404. GET confirm, GET manage and GET
+// unsubscribe never change an alert's state, because mail scanners fetch links:
+// they only lead to a page. Every other change is a POST, with the view token in the
 // field t, or the one-click POST of a mail client with the mail token in the path.
 func serveAlerts(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	switch {
 	case r.Method == http.MethodPost && r.Pattern == "/alerts":
 		return serveAlertSignup(r), true
 	case r.Method == http.MethodGet && r.Pattern == "/alerts/confirm/{token}":
-		return serveAlertConfirmLink(r), true
+		return serveAlertLink(r, confirmPrefix), true
 	case r.Method == http.MethodGet && r.Pattern == "/alerts/manage/{token}":
 		return serveAlertLink(r, ""), true
 	case r.Method == http.MethodGet && r.Pattern == "/alerts/unsubscribe/{token}":
@@ -38,26 +38,6 @@ func serveAlerts(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 }
 
 func notFound() sdk.HTTPResponse { return plain(http.StatusNotFound, "not found") }
-
-// serveAlertConfirmLink is GET /alerts/confirm/{token}: it activates the alert
-// of the mail token and lands on the alerts page with the confirmed message.
-// It touches pending alerts only: a scanner opening a renewal mail must not
-// renew an active alert.
-func serveAlertConfirmLink(r sdk.HTTPRequest) sdk.HTTPResponse {
-	tok := r.PathValues["token"]
-	if !tokenRe.MatchString(tok) {
-		return notFound()
-	}
-	n, err := dbExecN(`UPDATE lst_alerts SET status = 'active', confirmed_at = now(), checked_at = COALESCE(checked_at, now()), renewal_sent_at = NULL
- WHERE token = $1 AND status = 'pending'`, tok)
-	switch {
-	case err != nil:
-		return plain(http.StatusServiceUnavailable, "unavailable")
-	case n == 0:
-		return notFound()
-	}
-	return alertsBack(loadSettings(), "confirmed")
-}
 
 // serveOneClick is POST /alerts/unsubscribe/{token}, the RFC 8058 one-click
 // unsubscribe of a mail client. The mail token in the path is the proof; the
@@ -80,10 +60,12 @@ func serveOneClick(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return plain(http.StatusOK, "unsubscribed")
 }
 
-// serveAlertLink is GET /alerts/manage/{token} and /alerts/unsubscribe/{token}:
-// it makes a fresh 30 minute view token for the alert of the mail token and
-// sends the visitor to the alerts page with it (prefix is stopPrefix for the
-// one-button unsubscribe view). The alert itself is not changed.
+// serveAlertLink is GET /alerts/manage/{token}, /alerts/unsubscribe/{token} and
+// /alerts/confirm/{token}: it makes a fresh 30 minute view token for the alert
+// of the mail token and sends the visitor to the alerts page with it (prefix is
+// stopPrefix or confirmPrefix for the one-button views). The alert itself is
+// not changed. The confirm link only leads to a page, for a pending alert only:
+// a scanner opening a renewal mail must not renew an active alert.
 func serveAlertLink(r sdk.HTTPRequest, prefix string) sdk.HTTPResponse {
 	tok := r.PathValues["token"]
 	if !tokenRe.MatchString(tok) {
@@ -93,7 +75,11 @@ func serveAlertLink(r sdk.HTTPRequest, prefix string) sdk.HTTPResponse {
 	if err != nil {
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	}
-	n, err := dbExecN(`UPDATE lst_alerts SET view_token_hash = $2, view_expires_at = now() + interval '30 minutes' WHERE token = $1`, tok, tokenHash(view))
+	where := ""
+	if prefix == confirmPrefix {
+		where = " AND status = 'pending'"
+	}
+	n, err := dbExecN(`UPDATE lst_alerts SET view_token_hash = $2, view_expires_at = now() + interval '30 minutes' WHERE token = $1`+where, tok, tokenHash(view))
 	switch {
 	case err != nil:
 		return plain(http.StatusServiceUnavailable, "unavailable")
@@ -144,9 +130,13 @@ func serveAlertPost(r sdk.HTTPRequest, act alertAction) sdk.HTTPResponse {
 }
 
 // confirmAlert makes the alert active: the first confirmation, or the renewal.
-func confirmAlert(s settings, _ url.Values, sc alertScope, id int64, view string) sdk.HTTPResponse {
+// The confirm page posts next=confirmed and lands on the confirmed message.
+func confirmAlert(s settings, form url.Values, sc alertScope, id int64, view string) sdk.HTTPResponse {
 	n, err := dbExecN(`UPDATE lst_alerts SET status = 'active', confirmed_at = now(), checked_at = COALESCE(checked_at, now()), renewal_sent_at = NULL
  WHERE id = $1 AND email_hash = $2 AND status IN ('pending', 'active')`, id, sc.EmailHash)
+	if err == nil && n > 0 && form.Get("next") == "confirmed" {
+		return alertsBack(s, "confirmed")
+	}
 	return alertChanged(s, view, n, err)
 }
 

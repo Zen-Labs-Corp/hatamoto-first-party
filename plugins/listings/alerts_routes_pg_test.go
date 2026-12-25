@@ -31,10 +31,10 @@ func getReq(pattern, tok string) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: "GET", Path: pattern, Pattern: pattern, PathValues: map[string]string{"token": tok}}
 }
 
-// viewFor follows the confirm link of a mail token and returns the view token.
+// viewFor follows the manage link of a mail token and returns the view token.
 func viewFor(t *testing.T, tok string) string {
 	t.Helper()
-	r, ok := serveAlerts(getReq("/alerts/confirm/{token}", tok))
+	r, ok := serveAlerts(getReq("/alerts/manage/{token}", tok))
 	if !ok {
 		t.Fatal("route not served")
 	}
@@ -68,10 +68,19 @@ func TestPGAlertLinksMintViewTokenWithoutChangingAlert(t *testing.T) {
 	}
 }
 
-func TestPGAlertConfirmLinkActivatesAtOnce(t *testing.T) {
+func TestPGAlertConfirmLinkShowsPageAndPostConfirms(t *testing.T) {
 	e := openPG(t)
 	seedAlerts(t, e)
 	r, _ := serveAlerts(getReq("/alerts/confirm/{token}", tokA))
+	view, found := strings.CutPrefix(location(t, r), "/alerts?t="+confirmPrefix)
+	if !found || !tokenRe.MatchString(view) {
+		t.Fatalf("location %q", location(t, r))
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE id = 1 AND status = 'pending' AND confirmed_at IS NULL AND view_token_hash IS NOT NULL`); n != 1 {
+		t.Error("a GET must leave alert 1 pending")
+	}
+	post := postReq("/alerts/confirm", url.Values{"t": {view}, "id": {"1"}, "next": {"confirmed"}})
+	r, _ = serveAlerts(post)
 	if loc := location(t, r); loc != "/alerts?t=confirmed" {
 		t.Errorf("location %q", loc)
 	}
@@ -83,6 +92,9 @@ func TestPGAlertConfirmLinkActivatesAtOnce(t *testing.T) {
 	}
 	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", strings.Repeat("0", 64))); r.Status != 404 {
 		t.Errorf("unknown token: %d", r.Status)
+	}
+	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", tokA)); r.Status != 404 {
+		t.Errorf("active alert behind a confirm link: %d", r.Status)
 	}
 }
 

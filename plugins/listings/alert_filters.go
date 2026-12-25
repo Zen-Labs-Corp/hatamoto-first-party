@@ -137,11 +137,11 @@ func (a alertFilters) spec() (searchSpec, searchQuery) {
 }
 
 // alertTitle describes a search in a few words, "2+ bedrooms, £200k-£500k,
-// Kingsbridge", or "All entries" when nothing is chosen.
+// Kingsbridge", or "All listings" when nothing is chosen.
 func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) string {
 	all := spec.Text["alert_all"]
 	if all == "" {
-		all = "All entries" // specs built without Text (digests, tests)
+		all = "All listings" // specs built without Text (digests, tests)
 	}
 	var parts []string
 	minV, maxV := q.Vals["min"], q.Vals["max"]

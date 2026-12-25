@@ -126,6 +126,13 @@ func worse(a, b string) string {
 // daily mode: the cron mails that response later.
 func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent, instant bool) mailStatus {
 	var st mailStatus
+	// site names the site in a staff mail about no entry; read only when one is built.
+	site := func() string {
+		if e == nil {
+			return siteName("")
+		}
+		return ""
+	}
 	staff := func(m outMail, step string) {
 		err := sendMail(m)
 		if err != nil {
@@ -137,16 +144,18 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 	case rt.Kind == "submitter":
 		sendSubmitterMails(s, rt, e, kind, ev, instant, &st, staff)
 	case rt.Kind == "contributors":
-		text, html := staffBody(s, e, kind, ev)
-		subject := staffSubject(s, kind, e)
+		name := site()
+		text, html := staffBody(s, e, kind, ev, name)
+		subject := staffSubject(s, kind, e, name)
 		for _, to := range rt.Managers {
 			staff(outMail{To: to, Subject: subject, Text: text, HTML: html}, "manager")
 		}
 	case rt.To == "":
 		st.Staff = statusNone
 	default:
-		text, html := staffBody(s, e, kind, ev)
-		m := outMail{To: rt.To, Subject: staffSubject(s, kind, e), Text: text, HTML: html}
+		name := site()
+		text, html := staffBody(s, e, kind, ev, name)
+		m := outMail{To: rt.To, Subject: staffSubject(s, kind, e, name), Text: text, HTML: html}
 		staff(m, "staff")
 		if rt.Kind == "contact" && s.OwnerCopy && s.OwnerEmail != "" && !strings.EqualFold(s.OwnerEmail, rt.To) {
 			m.To, m.Subject = s.OwnerEmail, "Copy: "+m.Subject
@@ -184,17 +193,38 @@ func entryTitle(s settings, e *entryRef) string {
 	return t
 }
 
-func staffSubject(s settings, kind string, e *entryRef) string {
-	t := entryTitle(s, e)
+// subjectLabel is the kind word of a staff subject. Only kinds the plugin knows
+// (its own and replyKinds) are named; any other kind can come from a visitor and
+// the subject stays in the host log, so it reads "Enquiry".
+func subjectLabel(s settings, kind string) string {
 	switch kind {
 	case kindViewing:
-		return s.VisitLabel + " request: " + t
+		return s.VisitLabel + " request"
 	case kindInfo:
-		return "Question: " + t
+		return "Question"
 	case kindOffer:
-		return "Offer: " + t
+		return "Offer"
 	}
-	return "Enquiry: " + t
+	if slices.Contains(replyKinds, kind) {
+		return kindTitle(kind)
+	}
+	return "Enquiry"
+}
+
+// leadTitle is what a staff mail is about: the entry, else the site name, else "".
+func leadTitle(s settings, e *entryRef, site string) string {
+	if e != nil && plainText(e.Name, false) != "" {
+		return entryTitle(s, e)
+	}
+	return site
+}
+
+func staffSubject(s settings, kind string, e *entryRef, site string) string {
+	l := subjectLabel(s, kind)
+	if t := leadTitle(s, e, site); t != "" {
+		return l + ": " + t
+	}
+	return l
 }
 
 func kindLabel(s settings, kind string) string {
@@ -264,9 +294,12 @@ type labelled struct{ Label, Value string }
 
 // staffBody lists what the enquirer sent. mail.send has no reply-to, so the
 // body says where to answer.
-func staffBody(s settings, e *entryRef, kind string, ev sdk.FormSubmittedEvent) (text, html string) {
+func staffBody(s settings, e *entryRef, kind string, ev sdk.FormSubmittedEvent, site string) (text, html string) {
 	c := cardOf(s, e)
-	title := entryTitle(s, e)
+	title := leadTitle(s, e, site)
+	if title == "" {
+		title = subjectLabel(s, kind)
+	}
 	var rows []labelled
 	add := func(label, key string) string {
 		v := fieldText(ev.Fields, key, false, maxFieldText)

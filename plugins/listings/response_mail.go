@@ -325,8 +325,8 @@ func sendSubmitterMails(s settings, rt route, e *entryRef, kind string, ev sdk.F
 		st.Staff = worse(st.Staff, st.Submitter)
 	}
 	if len(rt.Managers) > 0 {
-		text, html := staffBody(s, e, kind, ev)
-		subject := staffSubject(s, kind, e)
+		text, html := staffBody(s, e, kind, ev, "")
+		subject := staffSubject(s, kind, e, "")
 		for _, to := range rt.Managers {
 			staff(outMail{To: to, Subject: subject, Text: text, HTML: html}, "manager")
 		}

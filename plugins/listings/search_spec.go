@@ -40,7 +40,7 @@ var defaultText = map[string]string{
 	"search": "Search", "q_label": "Search", "q_hint": "", "any": "Any", "sort": "Sort",
 	"newest": "Newest", "oldest": "Oldest", "price_asc": "Lowest price", "price_desc": "Highest price",
 	"grid": "Grid", "list": "List", "map": "Map", "map_note": "The map needs JavaScript.", "prev": "Previous", "next": "Next",
-	"alert_all": "All entries", "count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
+	"alert_all": "All listings", "count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "featured_tag": "Featured", "enquire": "", "similar": "See similar entries",
 	"rating": "Best rated", "reviews": "Most reviewed", "distance": "Nearest", "near": "Use my location", "km": "{d} km", "mi": "{d} mi", "no_reviews": "No reviews yet", "rating_count": "({n})",
 	"ranking": "How results are ranked", "feed": "RSS feed of this search",
@@ -388,9 +388,9 @@ func parseQFields(v any) []string {
 }
 
 // maxQAttrs bounds the q_attrs prop.
-const maxQAttrs = 6
+const maxQAttrs = 8
 
-// parseQAttrs reads the q_attrs prop: up to 6 distinct valid dotted attribute
+// parseQAttrs reads the q_attrs prop: up to 8 distinct valid dotted attribute
 // paths, in order; anything else is skipped.
 func parseQAttrs(v any) []string {
 	var out []string
