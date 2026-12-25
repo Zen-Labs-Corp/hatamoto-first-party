@@ -493,3 +493,18 @@ func TestExportMeListing(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountCardQuarter(t *testing.T) {
+	end := t0.AddDate(0, 2, 0)
+	tr := &tier{Slug: "box", Name: "Box", Currency: "EUR", Monthly: i64(1000), Quarterly: i64(2700), Annual: i64(9000)}
+	for interval, want := range map[string]struct{ title, price string }{
+		"quarter": {"Box, every 3 months", shortAmount(2700, "EUR")},
+		"month":   {"Box, monthly", shortAmount(1000, "EUR")},
+		"year":    {"Box, yearly", shortAmount(9000, "EUR")},
+	} {
+		c := planCardFor(planState{Tier: "box", Status: "active", Interval: interval, PeriodEnd: &end}, tr, t0, 0)
+		if c.Title != want.title || c.Price != want.price {
+			t.Errorf("%s: %q %q, want %q %q", interval, c.Title, c.Price, want.title, want.price)
+		}
+	}
+}

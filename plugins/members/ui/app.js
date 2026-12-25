@@ -95,7 +95,7 @@ function planLabel(row, nowIso) {
   const status = row.plan_status || "";
   const holds = status === "trialing" || status === "active" || (status === "canceled" && periodEnd > now);
   if (holds && (row.tier_name || row.tier_slug)) {
-    const interval = { month: "monthly", year: "yearly" }[row.plan_interval];
+    const interval = { month: "monthly", quarter: "every 3 months", year: "yearly" }[row.plan_interval];
     return `${row.tier_name || row.tier_slug}${interval ? `, ${interval}` : ""}`;
   }
   if (status === "past_due" && (row.tier_name || row.tier_slug)) return `${row.tier_name || row.tier_slug}, payment failed`;

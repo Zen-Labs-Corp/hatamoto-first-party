@@ -21,6 +21,7 @@ const (
 	// mrrExpr is the monthly equivalent of one paid member: the tier's synced
 	// Stripe price for the member's interval, else the owner-set amount.
 	mrrExpr = "CASE m.plan_interval WHEN 'year' THEN round(coalesce(t.annual_price_amount, t.annual_amount) / 12.0) " +
+		"WHEN 'quarter' THEN round(coalesce(t.quarterly_price_amount, t.quarterly_amount) / 3.0) " +
 		"WHEN 'month' THEN coalesce(t.monthly_price_amount, t.monthly_amount) END"
 	// churnedCond: a plan that ended in [$2, $3): the terminal status canceled, stamped in that window
 	// (a canceled subscription gets no later event). Not counted: unpaid (a dunning state that ends in
@@ -39,7 +40,7 @@ const (
 // is true when some member's interval is unknown, so a fallback amount stood in.
 const sqlMRR = "SELECT coalesce(jsonb_agg(x ORDER BY x.n DESC, x.currency), '[]'::jsonb) FROM (" +
 	"SELECT upper(coalesce(nullif(t.price_currency, ''), t.currency)) AS currency, " +
-	"sum(coalesce(" + mrrExpr + ", t.monthly_amount, round(t.annual_amount / 12.0)))::bigint AS minor, " +
+	"sum(coalesce(" + mrrExpr + ", t.monthly_amount, round(t.quarterly_amount / 3.0), round(t.annual_amount / 12.0)))::bigint AS minor, " +
 	"bool_or(" + mrrExpr + " IS NULL) AS estimated, count(*) AS n " +
 	"FROM members m JOIN tiers t ON t.slug = m.tier_slug WHERE " + paidCond + " AND NOT " + compCond + " GROUP BY 1) x"
 

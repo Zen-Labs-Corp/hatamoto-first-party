@@ -44,6 +44,8 @@ func planCardFor(p planState, t *tier, at time.Time, graceDays int) planCard {
 			c.Title += ", yearly"
 		case "month":
 			c.Title += ", monthly"
+		case intervalQuarter:
+			c.Title += ", every 3 months"
 		}
 		c.Price = tierPrice(t, p.Interval)
 		c.Line = subscriptionLine(p, at)
@@ -110,8 +112,11 @@ func tierPrice(t *tier, interval string) string {
 		return ""
 	}
 	amount := t.Monthly
-	if interval == "year" {
+	switch interval {
+	case "year":
 		amount = t.Annual
+	case intervalQuarter:
+		amount = t.Quarterly
 	}
 	if amount == nil {
 		return ""
@@ -180,6 +185,8 @@ func accountPlan(c map[string]any, memberID int64) {
 			meta += " a year"
 		case "month":
 			meta += " a month"
+		case intervalQuarter:
+			meta += " every 3 months"
 		}
 	}
 	if card.Line != "" {
