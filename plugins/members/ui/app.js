@@ -1,5 +1,5 @@
 // Members admin page: the Members tab (search, labels, add, comp, CSV address);
-// the Emails, Tiers, Import and Dashboard tabs are in emails.js, tiers.js, import.js and dashboard.js. It runs in a sandboxed iframe and reaches the
+// the Emails, Tiers, Renewals, Import and Dashboard tabs are in emails.js, tiers.js, renewals.js, import.js and dashboard.js. It runs in a sandboxed iframe and reaches the
 // plugin only through the hatamoto bridge. Text is set with textContent or
 // value, never as markup. The frame cannot download, so the CSV address is
 // shown in a field that selects on click.
@@ -26,7 +26,7 @@ const STRINGS = {
   delHint: "Deletes the member and all their data. This cannot be undone.", deleted: "Member deleted.",
 };
 
-const TABS = ["members", "emails", "tiers", "courses", "import", "dashboard"]; // tiers, import and dashboard are owner only; courses shows while courses are on
+const TABS = ["members", "emails", "tiers", "renewals", "courses", "import", "dashboard"]; // tiers, renewals, import and dashboard are owner only; courses shows while courses are on
 
 const state = { me: null, tiers: [], tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
 
@@ -161,6 +161,7 @@ function showTab(tab) {
   }
   say("");
   if (tab === "tiers") return membersTiers.mount($("#panel-tiers"), api, say);
+  if (tab === "renewals") return membersRenewals.mount($("#panel-renewals"), { api, el, say, run, copyField, csvPath: `${csvPath()}?view=renewals` });
   if (tab === "courses") return membersCourses.mount($("#panel-courses"), { api, el, say, run, confirmButton, owner: canDelete(state.me) });
   if (tab === "dashboard") return membersDashboard.mount($("#panel-dashboard"), { api, el, say, run });
   if (tab === "import") return membersImport.mount($("#panel-import"), { api, el, say, run, confirmButton, copyField, tiers: state.tiers });
@@ -306,7 +307,7 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
       for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
       return;
     }
-    // The Tiers, Import and Dashboard tabs are the owner's: the server answers tabs without it for editors.
+    // The Tiers, Renewals, Import and Dashboard tabs are the owner's: the server answers tabs without it for editors.
     const tabs = state.me.tabs || ["members", "emails"];
     for (const tab of TABS) $(`#tab-${tab}`).hidden = !tabs.includes(tab);
     // The Courses tab is for owner and editor, but only while courses are on: a 404 means off, with no notice.
