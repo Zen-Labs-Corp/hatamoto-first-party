@@ -393,5 +393,170 @@
       }
     }
   ],
-  "pages": []
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "[Dates] · [City]",
+            "headline": "[Conference name]: [one line on who it is for]",
+            "subheadline": "<p>[Two sentences: how many days, rooms and sessions, and who runs it.]</p>",
+            "primaryCta": "Get tickets",
+            "ctaUrl": "/tickets",
+            "secondaryCta": "See the agenda",
+            "secondaryCtaUrl": "/agenda"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "What to expect",
+            "body": "<p>Everything you need to plan your visit is a click away.</p><ul><li><a href=\"/agenda\">Agenda</a>: [one line on the days, rooms and tracks].</li><li><a href=\"/speakers\">Speakers</a>: [one line on who is speaking].</li><li><a href=\"/call-for-proposals\">Call for proposals</a>: [one line on the deadline and topics].</li><li><a href=\"/venue\">Venue</a>: [one line on where and how to get there].</li><li><a href=\"/sponsors\">Sponsors</a>: the companies that make it possible.</li><li><a href=\"/meetups\">Meetups</a>: [one line on what happens between conferences].</li></ul>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "agenda",
+      "name": "Agenda",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Pick a day, filter by track and star the sessions you want to see. Stars stay in this browser; your picks are on <a href=\"/my-agenda\">My agenda</a>.</p>"
+          }
+        },
+        {
+          "type": "agenda_grid",
+          "props": {
+            "mode": "all"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-agenda",
+      "name": "My agenda",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>The sessions you starred on the <a href=\"/agenda\">agenda</a>, with clashes marked. Download them as a calendar file to keep them on your phone.</p>"
+          }
+        },
+        {
+          "type": "agenda_grid",
+          "props": {
+            "mode": "mine"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tickets",
+      "name": "Tickets",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ticket types",
+            "body": "<ul><li>Early bird: [price] until [date]</li><li>Standard: [price]</li><li>Student: [price]</li><li>Workshop add-on: [price]</li></ul><p>Tickets are sold on the conference's event page: [add the link to your Calendar event here].</p><p>Need an invoice for your company? Choose it at checkout.</p><p>Cannot afford a ticket? Read about <a href=\"/financial-aid\">financial aid</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "venue",
+      "name": "Venue",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Getting there",
+            "body": "<p>[Venue name and address]</p><h3>Public transport</h3><p>[Lines, stops and walking time.]</p><h3>Car and bike</h3><p>[Parking and bike racks.]</p><h3>Access</h3><p>[One line on step-free access.] Read more on the <a href=\"/accessibility\">accessibility</a> page.</p><h3>Map</h3><p>[Map: add the Event calendar venue widget here.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "travel",
+      "name": "Travel and hotels",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Where to stay",
+            "body": "<p>[Hotel suggestions, or a discount code for a partner hotel.]</p><h3>From the airport or train station</h3><p>[How to get to the venue, how long it takes and what it costs.]</p><h3>Local tips</h3><p>[Places to eat, things to see.]</p><p>The conference itself is at the <a href=\"/venue\">venue</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "call-for-proposals",
+      "name": "Call for proposals",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What we are looking for",
+            "body": "<p>We are looking for talks on:</p><ul><li>[Topic]</li><li>[Topic]</li><li>[Topic]</li></ul><p>Formats and lengths:</p><ul><li>[Format]: [length]</li><li>[Format]: [length]</li></ul><p>First-time speakers are welcome.</p><p>Read the <a href=\"/speaker-guide\">speaker guide</a> before you send a proposal. After you send it you get an email with a link to edit it until the call closes.</p>"
+          }
+        },
+        {
+          "type": "cfp_status",
+          "props": {}
+        },
+        {
+          "type": "cfp_form",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "speaker-guide",
+      "name": "Speaker guide",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Before you apply",
+            "body": "<h3>What speakers get</h3><ul><li>[Free ticket]</li><li>[Travel support]</li></ul><h3>Key dates</h3><ul><li>Call closes: [date]</li><li>Replies by: [date]</li><li>Conference: [dates]</li></ul><h3>Recording and publishing</h3><p>We ask for your consent in the proposal form before we record or publish your talk.</p><h3>Slides and accessibility</h3><p>Use large text, add captions to videos and describe images. Read our <a href=\"/code-of-conduct\">code of conduct</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cfp-edit",
+      "name": "Edit your proposal",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "cfp_form",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "cfp-confirm",
+      "name": "Your talk",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "cfp_answer",
+          "props": {}
+        }
+      ]
+    }
+  ]
 }
