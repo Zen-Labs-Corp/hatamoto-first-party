@@ -291,6 +291,90 @@ Added by the check-in part. Sections 1 to 20 are unchanged.
 | status | `stay_checkin.status` is `none`, `partial` or `done` | checkin | read through `checkinStatusFor`; no other check-in value is shared |
 | mail kind | `checkin_invite` | checkin | the pre-arrival email; carries the link only |
 
+## 22. 0.3 additions (whole homes, calendar, balance, house guide)
+
+Added by the rentals-contract part. Sections 1 to 21 and the two appendices above are unchanged. Every 0.3 item is additive. A room type whose entry has no `stay_kind` is a `room` and behaves exactly as in 0.2 (every hotel site). Each row's notes say what such a site sees. Part names: `sb-whole-home`, `sb-calendar-balance`, `sb-house-guide-ical` (stay-booking), `yuugen-homes` (theme), `rentals-kit`, `hotel-kit-ranges`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| entry field `stay_kind` | `room` \| `entire_place`; missing = `room` | sb-whole-home | read through `entities.read`, synced to `stay_room_types.stay_kind`; hotel: unchanged (no field = room) |
+| entry field `bedrooms` | integer 0-50 | sb-whole-home | hotel: unchanged (optional, absent on Rooms) |
+| entry field `bathrooms` | number 0-50, step 0.5 | sb-whole-home | halves allowed; hotel: unchanged |
+| entry field `beds` | plaintext (existing key) | sb-whole-home | stays text ("1 double, 2 singles"), no type change; hotel: unchanged |
+| entry field `pets` | boolean "Pets welcome" | sb-whole-home | hotel: unchanged |
+| entry field `pets_note` | plaintext, max 200 | sb-whole-home | shown only when `pets` is true; hotel: unchanged |
+| entry field `registration_number` | plaintext, max 64 | sb-whole-home | local licence number; hotel: unchanged |
+| entry field `location` | plaintext, max 120 | sb-whole-home | area or village only; the street address is in `stay_info.address`; hotel: unchanged |
+| entry field `check_in_from` | `HH:MM` | sb-whole-home | overrides setting `checkin_from` for this type; entry key spelling differs from the setting on purpose (owner-confirmed); hotel: unchanged (empty = setting) |
+| entry field `check_out_by` | `HH:MM` | sb-whole-home | overrides setting `checkout_by`; hotel: unchanged |
+| entry field `house_rules` | lines | sb-whole-home | hotel: unchanged |
+| entry field `house_guide` | rich text | sb-house-guide-ical | public part of `/my-stay`; hotel: unchanged |
+| sleeps | `max_adults + max_children` | sb-whole-home | derived, never a field or column; hotel: unchanged |
+| existing entry fields | `gallery`, `size_m2`, `max_adults`, `max_children`, `amenities`, `view`, `highlights` | sb-whole-home | kept as in the room appendix; hotel: unchanged |
+| schema source | `## Appendix: room schema (Homes)` below | rentals-contract | pasted verbatim into the kit; a stay-booking test compares the kit entry with this appendix (sb-whole-home); no `schemas/` folder, no `entity_schema`; hotel: unchanged (hotel kit keeps the Rooms appendix) |
+| setting `max_stay_nights` | integer 0-90, default 0 | sb-whole-home | 0 = per kind: 30 nights for `room`, 90 for `entire_place`; replaces const `maxNights`; hotel: unchanged (30) |
+| setting `guide_days_before` | integer 0-30, default 7 | sb-house-guide-ical | 0 = the private guide part opens only on arrival day; window ends checkout + 1 day; hotel: unchanged (no guide without `entire_place`) |
+| setting `hotel_name` | key unchanged; title "Name shown to guests" | sb-whole-home | title change only; hotel: same value, new label |
+| migration `007_homes.sql` | all column changes below | sb-whole-home | shipped whole by sb-whole-home, every column and CHECK change of this section is in it, including `stay_payments.kind`; later parts never edit it; a change that was missed takes the next free number after 008 (`008_stay_info.sql` stays reserved for `stay_info`); hotel: unchanged (defaults keep 0.2 behaviour) |
+| column `stay_room_types.stay_kind` | `text NOT NULL DEFAULT 'room'`, CHECK `room`/`entire_place` | sb-whole-home | hotel: unchanged |
+| column `stay_room_types.turnover_nights` | `int NOT NULL DEFAULT 0`, CHECK 0-3 | sb-whole-home | blocked nights after each stay; hotel: unchanged (0) |
+| column `stay_rate_plans.weekly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 7+ nights; hotel: unchanged (0) |
+| column `stay_rate_plans.monthly_discount_percent` | `int NOT NULL DEFAULT 0`, CHECK 0-90 | sb-whole-home | 28+ nights, replaces weekly; hotel: unchanged (0) |
+| column `stay_rate_plans.balance_days_before` | `int NOT NULL DEFAULT 30`, CHECK 0-365 | sb-calendar-balance (column in 007) | read only for `payment_mode = 'deposit'` on `entire_place` types; hotel: unchanged (deposit rest still paid at the hotel) |
+| column `stay_restrictions.arrival_days` | `smallint` bitmask Mon=1 .. Sun=64, CHECK 0-127, NULL = every day | sb-whole-home | 0 allows no day; `closed_arrival` wins over this mask (a closed day stays closed); hotel: unchanged (NULL) |
+| column `stay_restrictions.departure_days` | `smallint` bitmask Mon=1 .. Sun=64, CHECK 0-127, NULL = every day | sb-whole-home | 0 allows no day; `closed_departure` wins over this mask; hotel: unchanged (NULL) |
+| CHECK `stay_restrictions.min_stay` | widened to 1-90 | sb-whole-home | was 1-30; hotel: unchanged (old values valid) |
+| CHECK `stay_holds` nights | unnamed `check_out - check_in <= 30` (Postgres name `stay_holds_check`) widened to `<= 90`: drop it and add a named constraint | sb-whole-home (CHECK in 007) | without it a 31+ night hold fails with a DB error; the other hard-coded 30s follow the per-kind cap: `pricing.go` const `maxNights` and its error text (lines 13, 61), `stepstate.go` `validStay` (line 94) and `maxSearchNights` (line 20), the `page_book.go` text (line 30), the `rates_admin.go` min stay check and message (lines 288-289); hotel: unchanged (old rows valid, cap stays 30) |
+| CHECK `stay_ical_feeds.channel` | adds `outlook` and `icloud` | sb-house-guide-ical (CHECK in 007) | `UNIQUE (room_type_id, channel)` kept; hotel: unchanged |
+| column `stay_ical_feeds.fail_count` | `int NOT NULL DEFAULT 0` | sb-house-guide-ical (column in 007) | hotel: counted too (generic) |
+| column `stay_ical_feeds.alerted_at` | `timestamptz` | sb-house-guide-ical (column in 007) | hotel: see owner feed emails |
+| column `stay_payments.kind` | `text NOT NULL DEFAULT 'deposit'`, CHECK `deposit`/`balance` | sb-calendar-balance (column in 007) | `stay_payments` has one row per Checkout session and no kind today; `cancel.go` `paidPayment` refunds only the latest paid session and `payments.go` `payingSessionSQL` calls a second paid session `surplus`, so a balance session needs its own kind; hotel: unchanged (every row `deposit`) |
+| column `stay_bookings.balance_due` | `date` | sb-calendar-balance (column in 007) | NULL = no balance step; hotel: unchanged (always NULL) |
+| column `stay_bookings.balance_paid_at` | `timestamptz` | sb-calendar-balance (column in 007) | hotel: unchanged |
+| column `stay_bookings.balance_reminded` | `smallint NOT NULL DEFAULT 0` | sb-calendar-balance (column in 007) | reminders sent (0-2); hotel: unchanged |
+| CHECK `stay_email_templates.kind` | widened with the 7 template keys below | sb-whole-home (CHECK in 007) | hotel: unchanged (old kinds valid) |
+| migration `008_stay_info.sql` | table `stay_info` | sb-house-guide-ical | hotel: unchanged (empty table) |
+| table `stay_info` | `room_type_id text PRIMARY KEY REFERENCES stay_room_types`, `address text`, `arrival_window text`, `directions text`, `access_code_sealed text`, `wifi_name text`, `wifi_password_sealed text`, `updated_at timestamptz` | sb-house-guide-ical | private part of `/my-stay`, shown only inside the guide window, only for a booking with status `confirmed` or `arrived`, read with the booking token kind `kindBooking` (the kind `/my-booking` uses, `bookingByToken(tok, kindBooking)`); a cancelled, expired or `attention` booking sees the public part only; hotel: unchanged |
+| seal context | `stayinfo:<room_type_id>:<field>`, field `access_code` or `wifi_password` | sb-house-guide-ical | 23 bytes + id, within `sdk.MaxSealContextBytes` 128 for ids up to 105 bytes; hotel: unchanged |
+| page path `/my-stay` | kit slug `my-stay` (root), schema `stay-page` | sb-house-guide-ical | manifest `page_paths` becomes 7 paths; `page_query` key `t` (section 6, no new key); sections `stay_guide`, `stay_access`; a kit without the page needs `<kit>) omit_paths="stay-booking:/my-stay"` in `scripts/check-kit.sh` step 6, added for `hotel` by the same PR; hotel: no page, `/my-stay` not linked |
+| public route | `POST /my-booking/pay-balance` | sb-calendar-balance | booking token `t` in the form; amount always from the booking, never the request; hotel: unchanged (no balance due) |
+| admin route | `GET /admin/stayinfo/{room_type}`, `POST /admin/stayinfo/{room_type}` | sb-house-guide-ical | owner only (no `roles`); hotel: unchanged (not shown without `entire_place`) |
+| admin filter | `GET /admin/bookings?balance=due` | sb-calendar-balance | query on the existing route, no new path; hotel: unchanged (empty) |
+| Stripe metadata `kind` | `balance` on balance Checkout sessions | sb-calendar-balance | besides `booking_id`; absent = deposit or full (0.2 sessions); idempotent by event id (`stay_webhook_events`); the webhook branches on `kind=balance` before the confirm, duplicate or surplus path (`completeStripe`, `settleDuplicate`), so a balance session never goes through `settleDuplicate` and is never auto-refunded as surplus; `stay_payments.kind` records it; cancel and refund cover both the deposit and the balance session (`paidPayment` today reads the latest paid session only); hotel: unchanged |
+| cron `mail` | 5m, unchanged name | sb-calendar-balance, sb-house-guide-ical | adds balance email, reminders 7 and 1 days before `balance_due`, guide email `guide_days_before` before arrival, owner feed broken/recovered; hotel: only the feed emails (generic) |
+| cron `ical` | 15m, unchanged name | sb-house-guide-ical | adds `fail_count` and the alert (`alerted_at`); fresh read before a hold, `entire_place` types only (5 min stale, 2 s per feed, at most 6 s over all feeds through the existing `deadline`; a feed not reached is skipped, fail open, so the hold never waits out the 10 s `http_handle` limit); hotel: no fresh read before a hold (unchanged), the `fail_count` counting applies too (generic) |
+| cron `maintain` | 1h, unchanged name | sb-calendar-balance | adds owner alert for balance still unpaid after `balance_due` (authoritative, not an alert on arrival day); no auto-cancel; hotel: unchanged |
+| template `balance_due` | email key (Emails tab) | sb-calendar-balance | hotel: unchanged (never sent) |
+| template `balance_reminder` | email key | sb-calendar-balance | hotel: unchanged |
+| template `balance_paid` | email key | sb-calendar-balance | hotel: unchanged |
+| template `guide_ready` | email key | sb-house-guide-ical | hotel: unchanged |
+| template `owner_feed_broken` | email key, to `contact_email` | sb-house-guide-ical | hotel: sent when a feed fails and `contact_email` is set (generic) |
+| template `owner_feed_recovered` | email key, to `contact_email` | sb-house-guide-ical | hotel: as `owner_feed_broken` |
+| template `owner_balance_unpaid` | email key, to `contact_email` | sb-calendar-balance | hotel: unchanged |
+| host `outlook.office365.com` | channel `outlook` | sb-house-guide-ical | published calendar `https://outlook.office365.com/owa/calendar/<calendar-id>/<token>/calendar.ics`; a new `allowed_hosts` entry: the 0.3.0 update needs the owner's confirmation and clears the plugin's grants on every site (hotel included), so release notes and README must say re-grant after updating; the host goes in both `plugin.json` `allowed_hosts` and `ical_fetch.go` `icalHosts`; hotel: one confirmation, then re-grant |
+| host `*.icloud.com` | channel `icloud` | sb-house-guide-ical | public calendar `webcal://pNN-caldav.icloud.com/published/2/<token>`; the owner pastes it with `https://` (feeds are https only); a new `allowed_hosts` entry: the 0.3.0 update needs the owner's confirmation and clears the plugin's grants on every site (hotel included), so release notes and README must say re-grant after updating; the host goes in both `plugin.json` `allowed_hosts` and `ical_fetch.go` `icalHosts`; hotel: one confirmation, then re-grant |
+| JSON-LD room entry | `@type ["VacationRental"]` for `entire_place` | sb-whole-home | `containsPlace {@type Accommodation, additionalType EntirePlace, occupancy {value}, numberOfBedrooms, numberOfBathroomsTotal, bed}`, `identifier` = entry id, `checkinTime`, `checkoutTime`, no `knowsLanguage`, `additionalProperty licenseNum` only when `registration_number` is set; the markup is schema.org `VacationRental`, and Google's rich-result requirements (latitude, longitude, several images) are not claimed because `location` is area-only and the address stays private; hotel: `HotelRoom` byte for byte |
+| JSON-LD home | `Hotel`, or `LodgingBusiness` when every active room type is `entire_place` | sb-whole-home | hotel: unchanged (`Hotel`) |
+| guest wording | "home" for "room" on `entire_place` types ("Choose your home", "In the home"); "Balance due by <date>" for "To pay at the hotel" when `balance_due` is set | sb-whole-home, sb-calendar-balance | hotel: unchanged wording |
+| kit schemas | `room` "Homes" (`/homes/{slug}`, archive page `homes`), `stay-page` (`/{path}`) | rentals-kit | room entry = the Homes appendix verbatim; kit content sets `stay_kind: entire_place` explicitly on every home, the schema default only pre-fills the admin form (core does not apply it on save, and a missing key means `room`); hotel: unchanged (hotel kit) |
+| kit pages | `home`, `homes`, `book`, `details` (under `book`), `confirmed` (under `book`), `my-booking`, `my-stay`, `check-in`, `done` (under `check-in`), `the-area`, `about` ("Your hosts"), `book-direct`, `faq`, `policies`, `contact`, `privacy` | rentals-kit | hotel: unchanged |
+| kit menu `header` | `Homes`, `The area`, `Your hosts`, `FAQ`, `Book` | rentals-kit | hotel: unchanged |
+| kit menu `footer` | `Book direct`, `My booking`, `Policies`, `Contact`, `Privacy` | rentals-kit | hotel: unchanged |
+| kit range | stay-booking `^0.3`; a site on 0.2.x is refused ("update stay-booking first") | rentals-kit | core behaviour, README says so; hotel: see the next row |
+| kit ranges, hotel | stay-booking `>=0.2.1 <0.4` | hotel-kit-ranges | only the stay-booking range changes; the hotel kit's yuugen range stays as it is (`>=0.3.0 <1.0.0` in `kits/hotel/kit.json`, which already admits the next yuugen); hotel: range only, no new fields |
+| kit range, theme | yuugen `>=0.4.0 <1.0.0` | rentals-kit | 0.4.0 is the yuugen release that carries the homes classes (the next minor after 0.3.2); hotel: unchanged |
+| theme class `.yg-facts--home` | sleeps, bedrooms, bathrooms, pets | yuugen-homes | hotel: unchanged (Rooms keep their facts row) |
+| theme class `.yg-reg` | registration line | yuugen-homes | only when `registration_number` is set; hotel: unchanged |
+| theme class `.yg-map` | area map link from `location` | yuugen-homes | hotel: unchanged |
+| theme class `.yg-cta--dates` | "See dates and prices" to `/book?room=<entry id>` | yuugen-homes | hotel: unchanged |
+| plugin classes | `.sb-cal`, `.sb-cal__day--free`, `.sb-cal__day--taken`, `.sb-cal__day--noarrive`, `.sb-balance`, `.sb-stay` | sb-calendar-balance, sb-house-guide-ical | styled by the theme; the theme never names `plugin_stay_booking_*`; hotel: unchanged |
+
+Not covered: personal Outlook.com calendars (host `outlook.live.com`), not confirmed as a published-calendar host, so owners of those get "the address is not allowed".
+
+Not added: `*.holidu.com` (no public export URL shape found).
+
+Not added: `*.hipcamp.com` (no public export URL shape found).
+
 ## Appendix: room schema
 
 ```json
@@ -338,5 +422,45 @@ Added by the check-in part. Sections 1 to 20 are unchanged.
     "x-hm-order": ["image", "summary", "valid_from", "valid_to", "rate_code"]
   },
   "settings": {"url_pattern": "/offers/{slug}"}
+}
+```
+
+## Appendix: room schema (Homes)
+
+The rentals kit's `room` entry, pasted verbatim (section 22, "schema source"). It keeps every Rooms field and adds the whole-home fields; `stay_kind` defaults to `entire_place`.
+
+```json
+{
+  "slug": "room",
+  "name": "Homes",
+  "schema": {
+    "type": "object",
+    "title": "Home",
+    "description": "A home or cabin guests book as a whole.",
+    "properties": {
+      "stay_kind": {"type": "string", "title": "Booked as", "enum": ["room", "entire_place"], "default": "entire_place"},
+      "gallery": {"type": "array", "title": "Gallery", "items": {"type": "string", "x-hm-field": "image"}, "maxItems": 12},
+      "location": {"type": "string", "title": "Area", "description": "Village or area shown on the page and map link. The street address goes in Stay info.", "x-hm-field": "plaintext", "maxLength": 120},
+      "size_m2": {"type": "integer", "title": "Size (m²)", "minimum": 0},
+      "bedrooms": {"type": "integer", "title": "Bedrooms", "minimum": 0, "maximum": 50, "default": 1},
+      "bathrooms": {"type": "number", "title": "Bathrooms", "minimum": 0, "maximum": 50, "multipleOf": 0.5, "default": 1},
+      "beds": {"type": "string", "title": "Beds", "x-hm-field": "plaintext"},
+      "max_adults": {"type": "integer", "title": "Max adults", "minimum": 1, "default": 2},
+      "max_children": {"type": "integer", "title": "Max children", "minimum": 0, "default": 0},
+      "pets": {"type": "boolean", "title": "Pets welcome", "default": false},
+      "pets_note": {"type": "string", "title": "Pets note", "x-hm-field": "plaintext", "maxLength": 200},
+      "amenities": {"type": "array", "title": "Amenities", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "view": {"type": "string", "title": "View", "x-hm-field": "plaintext"},
+      "highlights": {"type": "array", "title": "Highlights", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "check_in_from": {"type": "string", "title": "Check-in from", "description": "HH:MM. Empty uses the site setting.", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+      "check_out_by": {"type": "string", "title": "Check-out by", "description": "HH:MM. Empty uses the site setting.", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+      "house_rules": {"type": "array", "title": "House rules", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "registration_number": {"type": "string", "title": "Registration number", "x-hm-field": "plaintext", "maxLength": 64},
+      "house_guide": {"type": "string", "title": "House guide", "description": "Shown to booked guests on /my-stay.", "x-hm-field": "richtext"}
+    },
+    "required": ["max_adults"],
+    "x-hm-order": ["stay_kind", "gallery", "location", "size_m2", "bedrooms", "bathrooms", "beds", "max_adults", "max_children", "pets", "pets_note", "amenities", "view", "highlights", "check_in_from", "check_out_by", "house_rules", "registration_number", "house_guide"]
+  },
+  "settings": {"url_pattern": "/homes/{slug}"}
 }
 ```
