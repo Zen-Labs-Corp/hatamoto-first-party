@@ -306,19 +306,74 @@ The fallback drops the base page's JSON-LD, which is why profiles emit their own
 
 ## 14. Tests named
 
-Filled below.
+| Test | Part | Checks |
+|---|---|---|
+| `TestDirectoryNoMembersOnlyLeak` | E1 | members-only values never reach an anonymous page, sitemap or JSON-LD |
+| `TestListingGoneOnLapse` | E1 | a lapsed member's profile answers 404 |
+| `TestListingApproval` | E1 | a first listing waits when `directory_approval` is on |
+| `TestListingConsentVersion` | E1 | a new `directory_consent_version` asks again |
+| `TestDirectoryQueryBudget` | E1 | a fixed number of queries per page |
+| `TestDirectoryOffIsInert` | E1 | with the setting off nothing changes |
+| `TestFreeSignupOff` | E2 | `members` needs a current plan |
+| `TestInvoiceNeedsConfirmedEmail` | E2 | no Stripe call before the confirm link |
+| `TestInvoiceSignupIgnoresClientValues` | E2 | price and tier come from the server |
+| `TestInvoiceStateTable` | E2 | § 11 table |
+| `TestRenewalReminderOnce` | E2 | one reminder per period |
+| `TestAccessCheckMedia` | E3 | the media value gets the entry level rules |
+
+Extended existing tests: `erase_test.go`, `prune_test.go`, `events_test.go`, `checkout_test.go`, `access_paid_test.go`, `stripe_test.go`, `manifest_test.go`, `readme_test.go`, `access_test.go`.
 
 ## 15. `resource` schema
 
-Filled below.
+Kit only (`association-kit`); no core part.
+
+| Item | Value |
+|---|---|
+| slug | `resource` |
+| name | Resources |
+| `url_pattern` | `/resources/{slug}` |
+| `archive_path` | `/resources` |
+| `x-schema-org-type` | `DigitalDocument` |
+
+| Field | Type | Notes |
+|---|---|---|
+| `summary` | plain text | required |
+| `file` | media | `x-media` |
+| `resource_type` | select | Guide, Template, Standard, Recording, Briefing |
+| `year` | integer | |
+
+Topics: the built-in tag kind if core attaches it to custom types; otherwise the kit README tells the owner to add a "Topics" taxonomy, because a kit cannot create one.
 
 ## 16. Theme
 
-Filled below.
+Theme `kazahana` (`themes/kazahana/`), owner `kazahana-association`; the release is `kazahana-release`. Existing members section styles stay.
+
+| File | Notes |
+|---|---|
+| `layouts/archive-resource.html` | new |
+| `layouts/single-resource.html` | new, shows the gated state |
+| `assets/css/association.css` | new, scoped; hooks `.hm-mb`, `[class*="hm-section--members_"] .hm-mb`, `section-members_directory`, `section-members_profile` |
+| `assets/css/publisher.css` | kept |
+| `themes/kazahana/sections/members_gate.html` | kept; any override keeps every field of the plugin markup |
+
+kazahana has no `page.html` and no directory layout. `/directory` and the fallback profile use the existing page layout, styled through `members_directory` and `members_profile` in `association.css`; `.PathFallback` is available if a layout must branch. The first brief's templates `directory` and `directory-profile` map to that.
+
+Sections styled: `members_pricing`, `members_gate`, `members_signin`, `members_welcome`, `members_account`, `members_directory`, `members_profile`, `share_buttons`, core `team`, `logo_strip`, `faq`, `cta`, `hero`, `card_columns`. The list goes into `scripts/kit-theme-sections.txt`.
 
 ## 17. Site-type seed
 
-Filled below.
+`site-types/association/seed.json`, owner `site-type-association`. The seed carries no plugin data; plugin sections are blocks with sample `content`. The site type uses `.example` domains and `like: post` for its post-like items.
+
+| Part | Content |
+|---|---|
+| `/directory` | a page with a `members_directory` block holding 12 sample results |
+| `/directory/<slug>` | 3 child pages with `members_profile` blocks, one with `members_only_hidden` |
+| resources | 8 entries, 3 gated at members |
+| events | 4, as plain pages or posts; event-calendar is not seeded |
+| news | 6 posts |
+| board | a page with a `team` block |
+
+The three profile pages exist only in the seed, as a theme preview with no plugin. `kits/association/kit.json` never ships `/directory/<slug>` pages, because a real page beats the fallback.
 
 ## 18. Kit
 
