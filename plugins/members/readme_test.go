@@ -159,12 +159,15 @@ func TestReadmeMembersOnlyFiles(t *testing.T) {
 		}
 	}
 	for _, line := range strings.Split(s, "\n") {
-		if strings.HasPrefix(line, "**Requires Hatamoto v1.5.5") {
+		if strings.HasPrefix(line, "**Requires Hatamoto v1.5.4") {
 			if !strings.Contains(line, "files behind sign-in") {
 				t.Error("the Requires line does not mention files behind sign-in")
+			}
+			if !strings.Contains(line, "v1.5.5 adds files behind sign-in") {
+				t.Error("the Requires line does not name v1.5.5 for files behind sign-in")
 			}
 			return
 		}
 	}
-	t.Error("README lacks the Requires Hatamoto v1.5.5 line")
+	t.Error("README lacks the Requires Hatamoto v1.5.4 line")
 }

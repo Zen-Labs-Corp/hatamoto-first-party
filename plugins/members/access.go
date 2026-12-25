@@ -95,6 +95,7 @@ func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 		}
 	}()
 	if !wellFormedTarget(c) {
+		logWarn("access: target refused")
 		return out, nil
 	}
 	s, e := sessionStatus(c.Cookies[sessionCookie])

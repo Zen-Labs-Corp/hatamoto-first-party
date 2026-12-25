@@ -4,8 +4,10 @@
 
 - Member directory: opt-in listings with consent, office approval of a first listing, public search at `/directory`, members-only fields, sitemap rows. Off by default.
 - Pay dues by Stripe invoice (card or bank transfer), annual-only tiers, a free sign-up switch, an hourly renewal reminder and an owner-only Renewals view with CSV.
-- Files behind sign-in: a media item set to Members, Paid subscribers or a tier opens only for visitors who may read a post at that level; the 403 page shows the members gate. Needs Hatamoto v1.5.5.
-- The manifest now declares `sdk` `>=0.32.0 <0.34.0`.
+- Files behind sign-in: a media item set to Members, Paid subscribers or a tier opens only for visitors who may read a post at that level; the 403 page shows the members gate. Needs Hatamoto v1.5.5; the plan picker on the gate also needs v1.5.5.
+- The manifest now declares `sdk` `>=0.32.0 <0.34.0`. Now installs on Hatamoto v1.5.4 (SDK 0.32); v1.5.1 to v1.5.3 are not supported by this version.
+- The plan picker on the gate runs under the host's 250 ms filter default: when the plugin is slow it may be skipped and the gate fails open to the plain gate.
+- A file set to "Students of this lesson's course" is not supported; use "Students of <course>".
 - No new permission, no new migration beyond 012 (directory) and 013 (dues).
 
 ## 0.1.12
