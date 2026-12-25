@@ -59,6 +59,11 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 		out = append(out, card)
 	}
 	c := map[string]any{"payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out, "show_free": s.freeSignup(), "annual_only": annualOnly}
+	for _, card := range out {
+		if card["delivery"] != nil || card["pickup"] != nil || card["confirm"] != nil {
+			c["fulfil"] = true
+		}
+	}
 	if quarterAny {
 		// The periods some tier sells; a tier without the chosen one shows
 		// (and is charged at) its own period.

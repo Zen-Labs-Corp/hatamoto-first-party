@@ -66,3 +66,19 @@ func TestPricingFulfilmentMarkup(t *testing.T) {
 		t.Error("tiers without the new fields get the new markup")
 	}
 }
+
+func TestPricingFulfilmentPerTier(t *testing.T) {
+	out, _ := pricingPage(t, stripeSettingsJSON,
+		tier{Slug: "box", Name: "Box", Currency: "EUR", Quarterly: i64(9900), IncludesDelivery: true, PickupAllowed: true},
+		tier{Slug: "post", Name: "Post", Currency: "EUR", Quarterly: i64(5400), IncludesDelivery: true, DeliveryCountries: []string{"GB"}},
+		tier{Slug: "desk", Name: "Desk", Currency: "EUR", Quarterly: i64(3000), PickupAllowed: true})
+	for _, want := range []string{`data-tier="box"`, `data-tier="post"`, `data-tier="desk"`, "<legend>Delivery for Box</legend>",
+		`data-n="1"`, `label.hm-tier:nth-of-type(2) input:checked`, `name="fulfil_post" value="delivery" checked`, `name="fulfil_desk" value="pickup" checked`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+	if strings.Contains(out, `name="fulfil_box" value="delivery" checked`) || strings.Contains(out, `name="fulfil_box" value="pickup" checked`) {
+		t.Error("a tier with both methods preselects one")
+	}
+}
