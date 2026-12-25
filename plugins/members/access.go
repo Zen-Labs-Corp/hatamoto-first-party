@@ -80,7 +80,7 @@ func accessOptions(limit int) ([]sdk.BuilderDataItem, error) {
 //
 // An active session always answers Level members (what the visitor holds, for
 // display); Granted is true only when the entry requires exactly members.
-// A paid or tiers requirement is decided from the plan columns (access_paid.go):
+// With free_signup off the members level needs paid access too. A paid or tiers requirement is decided from the plan columns (access_paid.go):
 // the database only, never a call to Stripe. While courses are on, a lesson
 // that requires the tier "enrolled" is also granted to a member with an active
 // enrolment in its course, and any entry that requires a tier "course-<key>"
@@ -104,7 +104,23 @@ func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 	out.Level = sdk.AccessMembers
 	switch c.Required.Level {
 	case sdk.AccessMembers:
-		out.Granted = true
+		// With free sign-up off the members level is for paying members (and
+		// comps): a free session alone does not open it.
+		cfg, e := loadSettings()
+		if e != nil {
+			logWarn("access: settings " + hostCode(e))
+			return out, nil
+		}
+		if cfg.freeSignup() {
+			out.Granted = true
+			break
+		}
+		plan, e := planOf(s.MemberID)
+		if e != nil {
+			logWarn("access: plan " + hostCode(e))
+			return out, nil
+		}
+		out.Granted, _ = holdsPaid(plan, now(), cfg.graceDays())
 	case sdk.AccessPaid, sdk.AccessTiers:
 		plan, e := planOf(s.MemberID)
 		cfg, e2 := loadSettings()

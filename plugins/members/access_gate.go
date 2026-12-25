@@ -53,7 +53,7 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 		logWarn("gate: tiers " + hostCode(e))
 		return v, nil
 	}
-	plans := gatePlans(tiers, v.Required)
+	plans := gatePlans(tiers, v.Required, cfg.freeSignup())
 	if !slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return !p.Free }) {
 		return v, nil // nothing to buy: the plain gate says it better than Free alone
 	}
@@ -73,8 +73,9 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 
 // gatePlans is Free first, then the offered tiers that can be shown, at most
 // sdk.MaxGatePlans in all. A tier slugged "free" replaces the synthetic Free
-// plan (two plans must not share an id).
-func gatePlans(tiers []tier, req sdk.AccessRequirement) []sdk.GatePlan {
+// plan (two plans must not share an id); with free sign-up off there is no
+// synthetic Free plan.
+func gatePlans(tiers []tier, req sdk.AccessRequirement, freeSignup bool) []sdk.GatePlan {
 	var paid []sdk.GatePlan
 	for _, t := range tiers {
 		if p, ok := gatePlan(t); ok {
@@ -82,7 +83,7 @@ func gatePlans(tiers []tier, req sdk.AccessRequirement) []sdk.GatePlan {
 		}
 	}
 	var plans []sdk.GatePlan
-	if !slices.ContainsFunc(paid, func(p sdk.GatePlan) bool { return p.ID == freePlanID }) {
+	if freeSignup && !slices.ContainsFunc(paid, func(p sdk.GatePlan) bool { return p.ID == freePlanID }) {
 		plans = append(plans, sdk.GatePlan{ID: freePlanID, Name: "Free", Free: true})
 	}
 	plans = append(plans, paid...)

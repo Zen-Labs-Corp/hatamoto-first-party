@@ -28,6 +28,11 @@ type settings struct {
 	StripeSecretKey     string `json:"stripe_secret_key"`
 	StripeWebhookSecret string `json:"stripe_webhook_secret"`
 	PastDueGraceDays    *int   `json:"past_due_grace_days"`
+	FreeSignup          *bool  `json:"free_signup"`
+	InvoiceDaysUntilDue *int   `json:"invoice_days_until_due"`
+	InvoiceFirstAccess  string `json:"invoice_first_access"`
+	RenewalReminderDays *int   `json:"renewal_reminder_days"`
+	RenewalReminderCard bool   `json:"renewal_reminder_card"`
 
 	ImportDefaultTier string `json:"import_default_tier"`
 	ReconcileMode     string `json:"reconcile_mode"`
@@ -110,6 +115,35 @@ func (s settings) graceDays() int {
 		return defaultGraceDays
 	}
 	return min(max(*s.PastDueGraceDays, 0), 30)
+}
+
+// freeSignup is on unless the owner switched the Free plan off.
+func (s settings) freeSignup() bool { return s.FreeSignup == nil || *s.FreeSignup }
+
+// invoiceDays is the days an invoice stays payable: 7 to 90, 30 when unset or out of range.
+func (s settings) invoiceDays() int {
+	if s.InvoiceDaysUntilDue == nil || *s.InvoiceDaysUntilDue < 7 || *s.InvoiceDaysUntilDue > 90 {
+		return 30
+	}
+	return *s.InvoiceDaysUntilDue
+}
+
+// firstAccess is "none" when a first invoice grants nothing until it is paid,
+// "until_due" (the default) while it is open and not yet overdue.
+func (s settings) firstAccess() string {
+	if s.InvoiceFirstAccess == "none" {
+		return "none"
+	}
+	return "until_due"
+}
+
+// reminderDays is the days before the period end a renewal reminder goes out:
+// 0 (off) to 90, 30 when unset or out of range.
+func (s settings) reminderDays() int {
+	if s.RenewalReminderDays == nil || *s.RenewalReminderDays < 0 || *s.RenewalReminderDays > 90 {
+		return 30
+	}
+	return *s.RenewalReminderDays
 }
 
 // reconcileMode is "off" when the owner switched the Stripe lookup off during

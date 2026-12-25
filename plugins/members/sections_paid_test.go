@@ -81,7 +81,7 @@ func TestGateSection(t *testing.T) {
 
 func pricingSample(ready bool) map[string]any {
 	return map[string]any{
-		"payments_ready": ready, "email_needed": true, "from": "/posts/a", "then": "Then EUR 90 a year.",
+		"payments_ready": ready, "email_needed": true, "show_free": true, "from": "/posts/a", "then": "Then EUR 90 a year.",
 		"tiers": []map[string]any{
 			{"slug": "pro", "name": "Pro", "monthly": "EUR 9 a month", "annual": "EUR 90 a year (EUR 7.50 a month)", "trial": "14 days free", "benefits": []string{"Archive", "Chat"}},
 			{"slug": "team", "name": "Team", "monthly": "EUR 20 a month", "annual": "EUR 200 a year (EUR 16.66 a month)"},

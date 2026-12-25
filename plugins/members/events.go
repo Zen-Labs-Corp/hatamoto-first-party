@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 )
 
@@ -38,7 +39,32 @@ type planPatch struct {
 	PastDue        bool   `json:"past_due,omitempty"`    // invoice.payment_failed
 	EventAt        int64  `json:"event_at"`
 	Ours           bool   `json:"ours"`
+
+	// Collection is "card" or "invoice" from a subscription's collection method.
+	Collection string `json:"collection,omitempty"`
+	// Invoice is the invoice an invoice event is about; nil when its id,
+	// currency or amount is not one the invoices table accepts.
+	Invoice *invoicePatch `json:"invoice,omitempty"`
 }
+
+// invoicePatch is the part of an invoice the invoices table keeps. Amounts are
+// Stripe's minor units. First is the invoice that opened the subscription.
+type invoicePatch struct {
+	ID          string `json:"id"`
+	Status      string `json:"status"`
+	Currency    string `json:"currency"`
+	Amount      int64  `json:"amount"`
+	DueAt       *int64 `json:"due_at,omitempty"`
+	PaidAt      *int64 `json:"paid_at,omitempty"`
+	First       bool   `json:"first"`
+	SendInvoice bool   `json:"send_invoice"`
+}
+
+var (
+	invoiceIDRe       = regexp.MustCompile(`^in_[A-Za-z0-9]{1,250}$`)
+	invoiceCurrencyRe = regexp.MustCompile(`^[a-z]{3}$`)
+	invoiceStatuses   = map[string]bool{"draft": true, "open": true, "paid": true, "uncollectible": true, "void": true}
+)
 
 // planStatuses are the subscription states the members table accepts.
 var planStatuses = map[string]bool{
@@ -81,6 +107,7 @@ type subscriptionObject struct {
 	CurrentPeriodEnd  *int64   `json:"current_period_end"`
 	EndedAt           *int64   `json:"ended_at"`
 	Metadata          metadata `json:"metadata"`
+	CollectionMethod  string   `json:"collection_method"`
 	Items             struct {
 		Data []struct {
 			CurrentPeriodEnd *int64 `json:"current_period_end"`
@@ -95,6 +122,17 @@ type subscriptionObject struct {
 }
 
 type invoiceObject struct {
+	ID               string `json:"id"`
+	Status           string `json:"status"`
+	Currency         string `json:"currency"`
+	BillingReason    string `json:"billing_reason"`
+	CollectionMethod string `json:"collection_method"`
+	AmountDue        int64  `json:"amount_due"`
+	AmountPaid       int64  `json:"amount_paid"`
+	DueDate          *int64 `json:"due_date"`
+	Transitions      struct {
+		PaidAt *int64 `json:"paid_at"`
+	} `json:"status_transitions"`
 	Subscription string `json:"subscription"`
 	Parent       struct {
 		Details struct {
@@ -108,6 +146,20 @@ type invoiceObject struct {
 			} `json:"period"`
 		} `json:"data"`
 	} `json:"lines"`
+}
+
+// patch is the invoice as the invoices table keeps it, or nil when the id,
+// status, currency or amount is not one it accepts.
+func (o invoiceObject) patch() *invoicePatch {
+	amount := o.AmountDue
+	if o.Status == "paid" {
+		amount = o.AmountPaid
+	}
+	if !invoiceIDRe.MatchString(o.ID) || !invoiceStatuses[o.Status] || !invoiceCurrencyRe.MatchString(o.Currency) || amount < 0 {
+		return nil
+	}
+	return &invoicePatch{ID: o.ID, Status: o.Status, Currency: o.Currency, Amount: amount, DueAt: o.DueDate,
+		PaidAt: o.Transitions.PaidAt, First: o.BillingReason == "subscription_create", SendInvoice: o.CollectionMethod == "send_invoice"}
 }
 
 // mapEvent turns a verified event into a plan patch. It does no I/O. handled
@@ -155,6 +207,12 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 			return p, false, nil
 		}
 		p.Match, p.Ours = "subscription", tier != ""
+		switch o.CollectionMethod {
+		case "send_invoice":
+			p.Collection = "invoice"
+		case "charge_automatically":
+			p.Collection = "card"
+		}
 		p.SubscriptionID, p.CustomerID, p.Tier, p.Status = o.ID, o.Customer, tier, o.Status
 		p.CancelAtEnd = o.CancelAtPeriodEnd
 		p.PeriodEnd = o.CurrentPeriodEnd
@@ -173,7 +231,7 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 		}
 		return p, true, nil
 
-	case "invoice.paid", "invoice.payment_failed":
+	case "invoice.paid", "invoice.payment_failed", "invoice.finalized", "invoice.overdue", "invoice.marked_uncollectible", "invoice.voided":
 		var o invoiceObject
 		if err := json.Unmarshal(ev.Data.Object, &o); err != nil {
 			return p, false, err
@@ -186,9 +244,16 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 			return p, false, nil
 		}
 		p.Match = "subscription"
-		if ev.Type == "invoice.payment_failed" {
-			p.PastDue = true // a failed payment never moves the period end
-			return p, true, nil
+		p.Invoice = o.patch()
+		switch ev.Type {
+		case "invoice.payment_failed", "invoice.overdue":
+			// A declined attempt on an invoice that is not yet due leaves the
+			// subscription active at Stripe; access then ends at the due date
+			// plus grace (invoice.overdue and the invoice_due_at gate).
+			p.PastDue = ev.Type == "invoice.overdue" || o.CollectionMethod != "send_invoice"
+			return p, true, nil // a failed or overdue payment never moves the period end
+		case "invoice.finalized", "invoice.marked_uncollectible", "invoice.voided":
+			return p, true, nil // recorded only: no period end, no past due
 		}
 		p.ExtendOnly = true
 		var end int64
@@ -209,8 +274,23 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 	case "checkout.session.completed":
 		_, _, err := applyCheckoutCompleted(p)
 		return err
-	case "invoice.paid", "invoice.payment_failed":
-		return applyInvoice(p)
+	case "invoice.paid", "invoice.payment_failed", "invoice.overdue":
+		if err := applyInvoice(p); err != nil {
+			return err
+		}
+		return recordInvoice(p)
+	case "invoice.finalized", "invoice.marked_uncollectible", "invoice.voided":
+		return recordInvoice(p) // no member effect of its own
 	}
 	return applySubscription(p)
+}
+
+// recordInvoice keeps the invoice of an invoice event under the first-access
+// policy of the settings.
+func recordInvoice(p planPatch) error {
+	cfg, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	return applyInvoiceRecord(p, cfg.firstAccess())
 }

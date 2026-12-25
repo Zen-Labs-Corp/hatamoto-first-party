@@ -10,6 +10,15 @@ type planCard struct {
 	ManageHref string // the billing portal route, only with a Stripe customer
 	PlansHref  string // the plans page, for a free member
 	Free       bool
+
+	// Renewing is set while a paid plan renews: RenewsOn is the date and
+	// RenewsBy "by invoice" or "by card".
+	Renewing           bool
+	RenewsOn, RenewsBy string
+	// Lapsed is set for a member whose plan ended: EndedOn is the date, or ""
+	// when the books hold none.
+	Lapsed  bool
+	EndedOn string
 }
 
 const (
@@ -37,7 +46,10 @@ func planCardFor(p planState, t *tier, at time.Time, graceDays int) planCard {
 			c.Title += ", monthly"
 		}
 		c.Price = tierPrice(t, p.Interval)
-		c.Line = subscriptionLine(p)
+		c.Line = subscriptionLine(p, at)
+		if p.Status != "past_due" && p.Status != "canceled" && !p.CancelAtEnd && p.Status != "trialing" && p.PeriodEnd != nil && !invoiceOverdue(p, at) {
+			c.Renewing, c.RenewsOn, c.RenewsBy = true, p.PeriodEnd.UTC().Format(cardDate), collectionLabel(p)
+		}
 		return c
 	}
 	if paid, _ := holdsPaid(planState{CompTier: p.CompTier, CompUntil: p.CompUntil}, at, graceDays); paid {
@@ -50,8 +62,39 @@ func planCardFor(p planState, t *tier, at time.Time, graceDays int) planCard {
 		if p.CompUntil != nil {
 			c.Line += " until " + p.CompUntil.UTC().Format(cardDate)
 		}
+		return c
+	}
+	// A plan that existed and no longer grants access has lapsed.
+	if p.Status != "" && p.Status != "incomplete" && p.Status != "incomplete_expired" {
+		c.Lapsed = true
+		switch {
+		case p.PeriodEnd != nil && p.Status == "canceled":
+			c.EndedOn = p.PeriodEnd.UTC().Format(cardDate)
+		case p.InvoiceDueAt != nil: // the epoch is a first invoice that never granted access: no date
+			if p.InvoiceDueAt.Unix() > 0 {
+				c.EndedOn = p.InvoiceDueAt.AddDate(0, 0, graceDays).UTC().Format(cardDate)
+			}
+		case p.PastDueSince != nil:
+			c.EndedOn = p.PastDueSince.AddDate(0, 0, graceDays).UTC().Format(cardDate)
+		case p.PeriodEnd != nil && p.PeriodEnd.Before(at):
+			c.EndedOn = p.PeriodEnd.UTC().Format(cardDate)
+		}
 	}
 	return c
+}
+
+// collectionLabel says how a plan is paid: "by invoice", else "by card".
+func collectionLabel(p planState) string {
+	if p.Collection == "invoice" {
+		return "by invoice"
+	}
+	return "by card"
+}
+
+// invoiceOverdue is true for an invoice plan whose open invoice is past its
+// due date (still inside the grace, or access would have ended).
+func invoiceOverdue(p planState, at time.Time) bool {
+	return p.Collection == "invoice" && p.InvoiceDueAt != nil && p.InvoiceDueAt.Unix() > 0 && !at.Before(*p.InvoiceDueAt)
 }
 
 func tierLabel(slug string, t *tier) string {
@@ -76,18 +119,22 @@ func tierPrice(t *tier, interval string) string {
 	return shortAmount(*amount, t.Currency)
 }
 
-func subscriptionLine(p planState) string {
+func subscriptionLine(p planState, at time.Time) string {
 	end := ""
 	if p.PeriodEnd != nil {
 		end = " " + p.PeriodEnd.UTC().Format(cardDate)
 	}
 	switch {
+	case p.Status == "past_due" && p.Collection == "invoice", invoiceOverdue(p, at) && p.Status != "canceled":
+		return "Invoice overdue"
 	case p.Status == "past_due":
 		return "Payment failed: update your card"
 	case p.Status == "canceled" || p.CancelAtEnd:
 		return "Ends" + end
 	case p.Status == "trialing":
 		return "Trial ends" + end
+	case end != "" && p.Collection == "invoice":
+		return "Renews" + end + ", by invoice"
 	case end != "":
 		return "Renews" + end
 	}
@@ -144,10 +191,20 @@ func accountPlan(c map[string]any, memberID int64) {
 	if meta != "" {
 		c["plan_meta"] = meta
 	}
+	if card.Renewing {
+		c["renews"] = map[string]any{"date": card.RenewsOn, "by": card.RenewsBy}
+	}
+	if card.Lapsed {
+		line := "Your membership has ended."
+		if card.EndedOn != "" {
+			line = "Your membership ended on " + card.EndedOn + "."
+		}
+		c["lapsed"] = map[string]any{"ended": card.EndedOn, "line": line + " Renew to get your member access back.", "renew_href": pathSubscribe}
+	}
 	if card.ManageHref != "" {
 		c["manage_href"] = card.ManageHref
 	}
-	if card.PlansHref != "" {
+	if card.PlansHref != "" && !card.Lapsed { // the lapsed block has its own Renew now link
 		if card.Free && card.ManageHref == "" && coursesActive() && !sellsPlans() {
 			c["no_plan"] = true
 		} else {

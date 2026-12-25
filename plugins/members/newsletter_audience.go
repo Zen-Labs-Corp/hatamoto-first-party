@@ -20,15 +20,17 @@ const fanoutPageSize = 1000
 // The paid fragments are SQL over members m with the same rule as access.check
 // (holdsPaid in access_paid.go): a subscription that is trialing or active, past
 // due within the grace days of past_due_since, or canceled until the end of the
-// period; or a live comp (an end date ahead, or a comp tier with no end date).
+// period, and in every case not past the due date plus the grace days of an
+// unpaid invoice (invoice_due_at); or a live comp (an end date ahead, or a comp tier with no end date).
 // $at, $grace and $tiers are filled by planSQL: now, the grace days and the
 // post's tier slugs as a jsonb array. Each fragment is never null, so NOT of it
 // is the free members. A change here needs the same change in holdsPaid.
 const (
-	subLiveSQL = `(m.plan_status IN ('trialing', 'active') ` +
+	subLiveSQL = `((m.invoice_due_at IS NULL OR $at::timestamptz < ((m.invoice_due_at AT TIME ZONE 'UTC') + $grace::int * interval '1 day') AT TIME ZONE 'UTC') ` +
+		`AND (m.plan_status IN ('trialing', 'active') ` +
 		`OR (m.plan_status = 'past_due' AND m.past_due_since IS NOT NULL ` +
 		`AND $at::timestamptz < ((m.past_due_since AT TIME ZONE 'UTC') + $grace::int * interval '1 day') AT TIME ZONE 'UTC') ` +
-		`OR (m.plan_status = 'canceled' AND m.current_period_end IS NOT NULL AND $at::timestamptz < m.current_period_end))`
+		`OR (m.plan_status = 'canceled' AND m.current_period_end IS NOT NULL AND $at::timestamptz < m.current_period_end)))`
 	compLiveSQL = `((m.comp_until IS NOT NULL AND $at::timestamptz < m.comp_until) ` +
 		`OR (m.comp_tier IS NOT NULL AND m.comp_tier <> '' AND m.comp_until IS NULL))`
 

@@ -56,6 +56,9 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if o := headerValue(r.Headers, "origin"); o != "" && o != origin {
 		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
 	}
+	if form.Get("pay") == "invoice" {
+		return serveInvoiceJoin(r, form, s, from)
+	}
 	unavailable := func(line string) sdk.HTTPResponse {
 		return noticePage(http.StatusUnprocessableEntity, "Not available", line, "/subscribe?from="+url.QueryEscape(from))
 	}
@@ -150,12 +153,13 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 // liveSubscription reports whether the plan's own subscription is trialing,
-// active or past due within the grace; a comp does not count.
+// active or past due within the grace; a comp does not count. An owed invoice
+// does not end it: the plan is still live and a second one would bill twice.
 func liveSubscription(p planState, at time.Time, graceDays int) bool {
 	if p.Status == "canceled" {
 		return false
 	}
-	p.CompTier, p.CompUntil = "", nil
+	p.CompTier, p.CompUntil, p.InvoiceDueAt = "", nil, nil
 	paid, _ := holdsPaid(p, at, graceDays)
 	return paid
 }

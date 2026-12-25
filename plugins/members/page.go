@@ -52,7 +52,11 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	switch p.Path {
 	case pathSignin:
-		out = placeBlock(p, signinType, signinContent(p.Query, sess, p.Cookies[sentCookie]))
+		c := signinContent(p.Query, sess, p.Cookies[sentCookie])
+		if s, err := loadSettings(); err == nil && !s.freeSignup() {
+			delete(c, "join") // free sign-up is off: the plain sign-in form
+		}
+		out = placeBlock(p, signinType, c)
 	case pathWelcome:
 		s, err := loadSettings()
 		if err != nil {
@@ -72,6 +76,9 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if p.Query["claim"] == "held" && sess != nil {
 			ret.Note = heldNote
 		}
+		if p.Query["sent"] == "invoice" && sess != nil {
+			ret.Note = invoiceNote(sess)
+		}
 		out = placeBlock(p, welcomeType, paidWelcome(welcomeContent(p.Query["from"], sess, s), ret))
 	case pathSubscribe:
 		s, err := loadSettings()
@@ -82,6 +89,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if c == nil {
 			return p, nil
 		}
+		invoiceNotice(c, p.Query, p.Cookies[sentCookie])
 		out = placeBlock(p, pricingType, c)
 	case pathAccount:
 		out = placeBlock(p, accountType, accountContent(sess))

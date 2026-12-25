@@ -1,0 +1,31 @@
+<div class="hm-mb hm-pricing">
+<style>
+.hm-pricing{max-width:44rem;margin:0 auto;padding:2rem 1rem;line-height:1.5}
+.hm-pricing h2{margin:0 0 1rem}
+.hm-pricing .hm-fs{border:0;padding:0;margin:0;min-width:0}
+.hm-pricing .hm-vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.hm-pricing .hm-tiers{display:flex;flex-wrap:wrap;gap:1rem;margin:1rem 0}
+.hm-pricing .hm-tier{display:block;flex:1 1 11rem;padding:1rem;border:1px solid currentColor;border-radius:.5rem}
+.hm-pricing .hm-tier ul{margin:.5rem 0 0;padding-left:1.1rem}
+.hm-pricing .hm-y{display:none}
+.hm-pricing #hm-int-y:checked ~ .hm-tiers .hm-m{display:none}
+.hm-pricing #hm-int-y:checked ~ .hm-tiers .hm-y{display:inline}
+.hm-pricing label.hm-int{display:inline-block;margin-right:1rem}
+.hm-pricing input[type=email]{display:block;width:100%;max-width:26rem;padding:.5rem;margin-top:.25rem;font:inherit}
+.hm-pricing button{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.hm-pricing small{opacity:.75}
+</style>
+<h2>Choose a plan</h2>
+<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend><input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Yearly</label>
+<fieldset class="hm-fs hm-tiers"><legend class="hm-vh">Plan</legend>
+<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?join=1&from=%2fposts%2fa">Join free</a></p></div>
+<div class="hm-tier"><strong>Pro</strong>
+<p><span class="hm-m">EUR 9 a month</span><span class="hm-y">EUR 90 a year (EUR 7.50 a month)</span></p>
+<p><small>14 days free</small></p><ul><li>Archive</li><li>Chat</li></ul></div>
+<div class="hm-tier"><strong>Team</strong>
+<p><span class="hm-m">EUR 20 a month</span><span class="hm-y">EUR 200 a year (EUR 16.66 a month)</span></p>
+</div>
+</fieldset></fieldset>
+<p>Payments are not set up yet.</p>
+<p><small>Already a subscriber? <a href="/signin?from=%2fposts%2fa">Sign in</a></small></p>
+</div>

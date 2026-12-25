@@ -75,6 +75,8 @@ func sendLink(to, purpose, raw string, s settings) error {
 	switch purpose {
 	case "confirm":
 		subject, lead = "Confirm your email", "Open this link to confirm your email address and sign in:"
+	case "invoice":
+		subject, lead = "Confirm your email to get your invoice", "Open this link to confirm your email address; we then send your membership invoice:"
 	case "claim":
 		subject, lead = "Start your plan", "Your payment went through. Open this link to sign in and start your plan:"
 	}
