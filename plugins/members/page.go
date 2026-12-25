@@ -232,6 +232,11 @@ func welcomeContent(from string, sess *session, s settings) map[string]any {
 		}
 		c["lists"] = out
 	}
+	if s.DirectoryEnabled {
+		if v := directoryViewer(sess, s); canList(v) {
+			c["directory"] = listingContent(v, s)
+		}
+	}
 	if href := pathOrEmpty(from); href != "" {
 		c["back_href"], c["back_title"] = href, backTitle(href)
 	}

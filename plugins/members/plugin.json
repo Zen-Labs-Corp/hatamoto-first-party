@@ -448,7 +448,8 @@
     "/signin",
     "/welcome",
     "/account",
-    "/enrol"
+    "/enrol",
+    "/directory"
   ],
   "page_path_prefixes": [
     "/courses/"
@@ -462,7 +463,14 @@
     "session_id",
     "claim",
     "course",
-    "offer"
+    "offer",
+    "q",
+    "type",
+    "letter",
+    "page",
+    "f1",
+    "f2",
+    "member"
   ],
   "ui": {
     "title": "Members",

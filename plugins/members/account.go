@@ -104,6 +104,9 @@ func accountContent(sess *session) map[string]any {
 		}
 		c["lists"] = out
 	}
+	if s, err := loadSettings(); err == nil && s.DirectoryEnabled {
+		c["listing"] = listingContent(directoryViewer(sess, s), s)
+	}
 	items, err := savedItems(sess.MemberID)
 	if err != nil {
 		logWarn("account: saved " + hostCode(err))

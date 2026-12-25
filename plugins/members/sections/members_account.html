@@ -50,6 +50,8 @@
 {{range $c.saved}}<li><span><a href="{{.url}}">{{.title}}</a>{{if .dek}}<small>{{.dek}}</small>{{end}}</span><form method="post" action="/p/members/unsave"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="entity_id" value="{{.id}}"><input type="hidden" name="return_to" value="/account"><button type="submit">Remove</button></form></li>
 {{end}}</ul>
 {{else}}<p><small>Nothing saved yet.</small></p>
+{{end}}{{if $c.listing}}<h3>Directory listing</h3>
+{{template "plugin/members/directory_form" $c.listing}}
 {{end}}<h3>Your data</h3>
 <p><a href="{{$c.export}}">Download my data</a></p>
 <form method="post" action="/p/members/signout"><input type="hidden" name="csrf" value="{{$c.csrf}}"><p><button type="submit">Sign out</button></p></form>

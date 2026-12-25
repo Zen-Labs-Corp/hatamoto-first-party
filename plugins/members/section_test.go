@@ -33,7 +33,7 @@ func sectionFiles(t *testing.T) []string {
 // html/template as the host's section renderer does.
 func renderSection(t *testing.T, typ string, content map[string]any) string {
 	t.Helper()
-	tpl, err := template.ParseFiles("sections/" + typ + ".html")
+	tpl, err := template.ParseFiles("sections/"+typ+".html", "partials/directory_form.html")
 	if err != nil {
 		t.Fatal(err)
 	}
