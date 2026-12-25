@@ -30,7 +30,7 @@ func useDeliveryHost(t *testing.T) *deliveryRig {
 		if a[0] != float64(7) {
 			return "[]", 0, nil
 		}
-		return mustJSON([]runHead{{ID: 7, Tier: 1, Name: "Spring", Date: "2027-04-10", State: g.state}}), 0, nil
+		return mustJSON([]runHead{{ID: 7, Tier: 1, TierName: "Box", Name: "Spring", Date: "2027-04-10", State: g.state}}), 0, nil
 	}
 	h.db[sqlDeliveryRunState] = func(a []any) (string, int64, error) {
 		if a[0] != float64(7) {

@@ -83,8 +83,9 @@ const (
 		`address = EXCLUDED.address, paid_through = EXCLUDED.paid_through ` +
 		`WHERE delivery_items.state NOT IN ('sent', 'collected')`
 
-	sqlRunByID = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'tier', tier, 'name', name, 'date', to_char(date, 'YYYY-MM-DD'), 'state', state)), '[]'::jsonb) ` +
-		`FROM delivery_runs WHERE id = $1::bigint`
+	sqlRunByID = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'tier', r.tier, 'tier_name', t.name, 'name', r.name, ` +
+		`'date', to_char(r.date, 'YYYY-MM-DD'), 'state', r.state)), '[]'::jsonb) ` +
+		`FROM delivery_runs r JOIN tiers t ON t.id = r.tier WHERE r.id = $1::bigint`
 
 	sqlSetRunState = `UPDATE delivery_runs SET state = $2 WHERE id = $1::bigint AND state <> $2`
 
@@ -104,8 +105,9 @@ const (
 	sqlRunItems = `SELECT coalesce(jsonb_agg(jsonb_build_object('member', x.member, 'name', x.name, 'email', x.email, 'method', x.method, ` +
 		`'state', x.state, 'reason', x.reason, 'name_to', x.a->>'name', 'line1', x.a->>'line1', 'line2', x.a->>'line2', ` +
 		`'city', x.a->>'city', 'region', x.a->>'region', 'postcode', x.a->>'postcode', 'country', x.a->>'country', ` +
-		`'paid_through', x.paid_through) ORDER BY x.state, x.name, x.member), '[]'::jsonb) FROM (` +
-		`SELECT i.member, coalesce(nullif(m.name, ''), m.email) AS name, m.email, i.method, i.state, i.reason, i.address AS a, i.paid_through ` +
+		`'paid_through', x.paid_through, 'mailed', x.mailed, 'ready_mailed', x.ready_mailed) ORDER BY x.state, x.name, x.member), '[]'::jsonb) FROM (` +
+		`SELECT i.member, coalesce(nullif(m.name, ''), m.email) AS name, m.email, i.method, i.state, i.reason, i.address AS a, i.paid_through, ` +
+		`i.mailed_at IS NOT NULL AS mailed, i.ready_mailed_at IS NOT NULL AS ready_mailed ` +
 		`FROM delivery_items i JOIN members m ON m.id = i.member WHERE i.run = $1::bigint ` +
 		`ORDER BY i.state, coalesce(nullif(m.name, ''), m.email), i.member LIMIT $2::int) x`
 
@@ -129,11 +131,12 @@ type runRow struct {
 
 // runHead is the run itself, without counts.
 type runHead struct {
-	ID    int64  `json:"id"`
-	Tier  int64  `json:"tier"`
-	Name  string `json:"name"`
-	Date  string `json:"date"`
-	State string `json:"state"`
+	ID       int64  `json:"id"`
+	Tier     int64  `json:"tier"`
+	TierName string `json:"tier_name"`
+	Name     string `json:"name"`
+	Date     string `json:"date"`
+	State    string `json:"state"`
 }
 
 // runItem is one member of a run. A member without a name shows as a masked email; the email itself is not returned.
@@ -152,6 +155,8 @@ type runItem struct {
 	Postcode    string     `json:"postcode"`
 	Country     string     `json:"country"`
 	PaidThrough *time.Time `json:"paid_through"`
+	Mailed      bool       `json:"mailed"`
+	ReadyMailed bool       `json:"ready_mailed"`
 }
 
 // deliveryTier is a tier a run can be made for.
