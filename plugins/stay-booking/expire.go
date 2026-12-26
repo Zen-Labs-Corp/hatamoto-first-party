@@ -75,14 +75,14 @@ func closeEnded(done []expiredBooking) {
 
 // pruneBatchSQL ($1 days, $2 batch size) deletes the bookings whose check-out
 // is more than $1 days past, never a held one, with every row that belongs to
-// them (queued feed emails excluded: their ref_id is a feed id), in one statement. It returns how many bookings it deleted.
+// them (queued feed and clash emails excluded: their ref_id is a feed or event id), in one statement. It returns how many bookings it deleted.
 const pruneBatchSQL = `WITH d AS (SELECT id FROM stay_bookings
   WHERE check_out < current_date - $1::int AND status <> 'held' ORDER BY id LIMIT $2::int FOR UPDATE SKIP LOCKED),
 n AS (DELETE FROM stay_nights WHERE booking_id IN (SELECT id FROM d)),
 x AS (DELETE FROM stay_booking_extras WHERE booking_id IN (SELECT id FROM d)),
 p AS (DELETE FROM stay_payments WHERE booking_id IN (SELECT id FROM d)),
 w AS (DELETE FROM stay_webhook_events WHERE booking_id IN (SELECT id FROM d)),
-m AS (DELETE FROM stay_mail_queue WHERE ref_id IN (SELECT id FROM d) AND kind NOT IN ('owner_feed_broken', 'owner_feed_recovered')),
+m AS (DELETE FROM stay_mail_queue WHERE ref_id IN (SELECT id FROM d) AND kind NOT IN ('owner_feed_broken', 'owner_feed_recovered', 'owner_channel_clash')),
 b AS (DELETE FROM stay_bookings WHERE id IN (SELECT id FROM d) RETURNING 1)
 SELECT to_jsonb((SELECT count(*) FROM b))`
 

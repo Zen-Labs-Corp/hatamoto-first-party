@@ -6,7 +6,7 @@ import "strconv"
 // address, so the limits are counts the plugin can see itself.
 
 // maxHeldUnitsFactor is the default cap of live unpaid held bookings, as a
-// multiple of the active units.
+// multiple of the active units of the room type.
 const maxHeldUnitsFactor = 3
 
 // consumeTokenSQL ($1 key, $2 expiry in ms, $3 now in ms) records a form token
@@ -32,17 +32,24 @@ func consumeFormToken(token string) (bool, error) {
 	return first, err
 }
 
-// holdCapSQL ($1 the setting, 0 for automatic) tells whether the live held
-// bookings, those whose hold has not lapsed, reached the cap: the setting, or
-// three times the active units.
-const holdCapSQL = `SELECT to_jsonb((SELECT count(*) FROM stay_bookings b WHERE b.status = 'held'
+// holdCapSQL ($1 the setting, 0 for automatic; $2 the factor; $3 the room type
+// id) tells whether a new hold is refused. A setting counts the live held
+// bookings of the whole site, those whose hold has not lapsed. Automatic counts
+// those of the room type against $2 times its active units, so the holds of one
+// room type never lock another.
+const holdCapSQL = `SELECT to_jsonb(CASE WHEN $1::bigint > 0 THEN
+  (SELECT count(*) FROM stay_bookings b WHERE b.status = 'held'
+    AND EXISTS (SELECT 1 FROM stay_holds h WHERE h.id = b.hold_id AND h.expires_at > now())) >= $1::bigint
+ELSE
+  (SELECT count(*) FROM stay_bookings b WHERE b.status = 'held' AND b.room_type_id = $3::text
     AND EXISTS (SELECT 1 FROM stay_holds h WHERE h.id = b.hold_id AND h.expires_at > now()))
-  >= CASE WHEN $1::bigint > 0 THEN $1::bigint ELSE $2::bigint * (SELECT count(*) FROM stay_units WHERE active) END)`
+  >= $2::bigint * (SELECT count(*) FROM stay_units WHERE active AND room_type_id = $3::text)
+END)`
 
-// holdCapReached reports whether no more unpaid held bookings are taken.
-func holdCapReached(s settings) (bool, error) {
+// holdCapReached reports whether no more unpaid held bookings of the room type are taken.
+func holdCapReached(s settings, roomTypeID string) (bool, error) {
 	var full bool
-	err := dbJSON(holdCapSQL, &full, s.MaxUnpaidHolds, maxHeldUnitsFactor)
+	err := dbJSON(holdCapSQL, &full, s.MaxUnpaidHolds, maxHeldUnitsFactor, roomTypeID)
 	return full, err
 }
 

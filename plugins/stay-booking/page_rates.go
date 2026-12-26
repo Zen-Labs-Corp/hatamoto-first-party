@@ -83,6 +83,8 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 		c["problem"] = "Choose a rate to continue."
 	case stepExtraFull:
 		c["problem"] = "That extra just sold out. Please choose again."
+	case stepTryAgain:
+		c["problem"] = "We are updating the calendar of this " + noun.Room + ". Please try again in a moment."
 	}
 	return placeBlock(p, "stay_rates", c)
 }

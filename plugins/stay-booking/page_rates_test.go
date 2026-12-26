@@ -107,6 +107,13 @@ func TestRatesTakenNotice(t *testing.T) {
 	if !strings.Contains(renderSection(t, "stay_rates", c), `role="alert"`) {
 		t.Error("problem is not shown")
 	}
+	c = ratesPage(t, h, map[string]string{"step": stepTryAgain}).Blocks[0].Content
+	if p, _ := c["problem"].(string); !strings.Contains(p, "try again in a moment") {
+		t.Errorf("problem = %v", c["problem"])
+	}
+	if !strings.Contains(renderSection(t, "stay_rates", c), `role="alert"`) {
+		t.Error("the try again notice is not shown")
+	}
 }
 
 func TestRatesNothingOfferedAndUnknownRoom(t *testing.T) {

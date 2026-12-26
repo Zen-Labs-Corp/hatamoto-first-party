@@ -21,7 +21,8 @@ const (
 // call, so feeds are read one after the other), and at most freshSlots holds of
 // a site read at once. The slots are two lease rows in stay_meta ('fs:1',
 // 'fs:2', value = claim time) because instances share no memory. A hold that
-// finds no free slot reads nothing and holds on the stored data.
+// finds no free slot reads nothing and holds on the stored data, unless
+// another request is reading a feed of the room type right now (freshReadingSQL).
 
 // staleFeedsSQL lists the feeds of a room type that are not fresh ($1 room
 // type id, $2 most feeds): never read, or last read more than freshStale ago,
@@ -59,6 +60,14 @@ FROM c`
 // feed ids), so the next hold reads them.
 const releaseFreshSQL = `DELETE FROM stay_meta WHERE (key = $1 AND value = $2) OR key IN (SELECT 'fr:' || x FROM unnest($3::bigint[]) x)`
 
+// freshReadingSQL ($1 room type id) tells whether a feed of the room type is
+// being read by another request: its claim is younger than 5 seconds and no
+// good read landed since the claim. It is its own statement so that it sees a
+// claim the concurrent claimer committed after staleFeedsSQL took its snapshot.
+const freshReadingSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM stay_ical_feeds f JOIN stay_meta m ON m.key = 'fr:' || f.id
+  WHERE f.room_type_id = $1 AND CASE WHEN m.key = 'fr:' || f.id THEN m.value::timestamptz >= now() - interval '5 seconds'
+    AND (f.last_ok_at IS NULL OR f.last_ok_at < m.value::timestamptz) ELSE false END))`
+
 // freshClaim is the answer of staleFeedsSQL.
 type freshClaim struct {
 	Slot  string    `json:"slot"` // "" when no slot was taken
@@ -72,17 +81,19 @@ type freshClaim struct {
 // only while a site slot is free. A feed that fails keeps its stored nights, its
 // row is not touched (the cron counts failures) and its claim stays; a feed not
 // reached for lack of time is un-claimed. One fixed log line is written when
-// anything was kept. It never fails: the hold goes on with the stored data.
-func freshRead(roomTypeID string, loc *time.Location, today string) {
+// anything was kept. It never fails: the hold goes on with the stored data. It
+// returns true only when this request read nothing and another request is
+// reading a feed of the room type right now, so the hold should step aside.
+func freshRead(roomTypeID string, loc *time.Location, today string) (reading bool) {
 	var c freshClaim
 	if err := dbJSON(staleFeedsSQL, &c, roomTypeID, freshFeedsMax); err != nil {
-		return
+		return false
 	}
 	if c.Slot == "" {
 		if c.Busy {
 			logLine("stay-booking fresh read: kept stored data")
 		}
-		return
+		return feedBeingRead(roomTypeID) // this request reads nothing
 	}
 	all := newDeadline(freshBudget)
 	kept := 0
@@ -102,4 +113,17 @@ func freshRead(roomTypeID string, loc *time.Location, today string) {
 	if kept > 0 {
 		logLine("stay-booking fresh read: kept stored data")
 	}
+	// A slot taken but every claim lost to a concurrent request: nothing was read here.
+	return len(c.Feeds) == 0 && feedBeingRead(roomTypeID)
+}
+
+// feedBeingRead reports whether another request is reading a feed of the room
+// type now (freshReadingSQL). An error reads as false: the hold goes on with
+// the stored data.
+func feedBeingRead(roomTypeID string) bool {
+	var reading bool
+	if err := dbJSON(freshReadingSQL, &reading, roomTypeID); err != nil {
+		return false
+	}
+	return reading
 }

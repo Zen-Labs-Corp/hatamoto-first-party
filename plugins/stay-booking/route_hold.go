@@ -53,7 +53,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else if !first {
 		return ratesStep("")
 	}
-	if full, err := holdCapReached(s.Base); err != nil {
+	if full, err := holdCapReached(s.Base, st.Room); err != nil {
 		return formError(http.StatusServiceUnavailable)
 	} else if full {
 		return ratesStep(stepTaken) // too many unpaid holds: try again later
@@ -68,8 +68,10 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return ratesStep(stepNoRate) // no usable rate: say so, keep dates and room
 	}
 	fact := factFor(st.Room)
-	if fact.home() {
-		freshRead(st.Room, s.Loc, hotelToday(s.Loc)) // the quote and the hold see the channels' newest nights
+	if fact.home() && freshRead(st.Room, s.Loc, hotelToday(s.Loc)) {
+		// Another request is reading this home's channel calendars right now:
+		// holding on the stored nights could take a night the channel just sold.
+		return ratesStep(stepTryAgain)
 	}
 	quote, err := quoteStay(st.Q, st.Room, plan.ID)
 	if err != nil {

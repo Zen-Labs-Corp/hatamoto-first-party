@@ -74,10 +74,14 @@ var attentionText = map[string]string{
 // compose builds the message of a queue entry. ok is false when there is
 // nothing to send: the booking is unknown, not in the state the mail needs, or
 // there is no recipient (an owner mail without a contact email is logged and
-// skipped). The feed mails of the owner have a feed id as ref (composeFeedMail).
+// skipped). The feed mails of the owner have a feed id as ref (composeFeedMail)
+// and the clash mail an event id (composeClashMail).
 func compose(kind string, ref int64, payload string) (outMail, bool, error) {
 	if kind == mailOwnerFeedBroken || kind == mailOwnerFeedRecovered {
 		return composeFeedMail(kind, ref)
+	}
+	if kind == mailOwnerChannelClash {
+		return composeClashMail(ref)
 	}
 	b, err := bookingByID(ref)
 	if err != nil || b == nil {

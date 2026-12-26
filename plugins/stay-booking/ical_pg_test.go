@@ -133,6 +133,22 @@ func TestICalImportPGClashesWithBooking(t *testing.T) {
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes WHERE night = '2027-03-15'`); n != 1 {
 		t.Errorf("%d clash rows, want 1", n)
 	}
+	queued := func() int64 {
+		return count(t, p.e, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'owner_channel_clash' AND ref_id = (SELECT id FROM stay_ical_events)`)
+	}
+	if n := queued(); n != 1 {
+		t.Errorf("%d clash emails queued, want 1", n)
+	}
+	p.sync(t)
+	if n := queued(); n != 1 {
+		t.Errorf("%d clash emails after a repeated read, want 1", n)
+	}
+	// A sent email is deleted; the same clash does not queue another.
+	seed(t, p.e, `DELETE FROM stay_mail_queue`)
+	p.sync(t)
+	if n := queued(); n != 0 {
+		t.Errorf("%d clash emails re-queued for a standing clash", n)
+	}
 	// The clash clears when the night frees up.
 	seed(t, p.e, `DELETE FROM stay_nights WHERE booking_id = 1`)
 	p.sync(t)
@@ -141,6 +157,51 @@ func TestICalImportPGClashesWithBooking(t *testing.T) {
 	}
 	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 0 {
 		t.Errorf("%d clash rows left", n)
+	}
+}
+
+// A channel night that lands on a live unpaid hold queues one email; a lapsed
+// hold is taken over by the import and queues none.
+func TestICalClashWithLiveHoldQueuesPG(t *testing.T) {
+	for name, lapsed := range map[string]bool{"live hold": false, "lapsed hold": true} {
+		p := newICalPG(t, 1)
+		res, err := hold(stayReq(p.rt, p.plan, "2027-03-15", "2027-03-16"))
+		if err != nil || res.Status != "held" {
+			t.Fatalf("%s: hold = %+v, %v", name, res, err)
+		}
+		if lapsed {
+			seed(t, p.e, `UPDATE stay_nights SET expires_at = now() - interval '1 minute'`)
+			seed(t, p.e, `UPDATE stay_holds SET expires_at = now() - interval '1 minute'`)
+		}
+		p.body = calendar("a 20270314 20270317")
+		p.sync(t)
+		want := int64(1)
+		if lapsed {
+			want = 0
+		}
+		if n := count(t, p.e, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'owner_channel_clash'`); n != want {
+			t.Errorf("%s: %d clash emails, want %d", name, n, want)
+		}
+		if lapsed {
+			if n := p.icalNights(t); n != 3 {
+				t.Errorf("%s: %d imported nights, want 3", name, n)
+			}
+		}
+	}
+}
+
+// Two channels clashing with each other is no booking: clash rows, no email.
+func TestICalClashWithOtherEventQueuesNothingPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	seed(t, p.e, `INSERT INTO stay_ical_feeds (room_type_id, channel, url, url_host, url_tail)
+VALUES ($1, 'airbnb', $2, 'admin.booking.com', '.ics')`, p.rt, "https://admin.booking.com/ical/room-2.ics")
+	p.body = calendar("a 20270314 20270317")
+	p.sync(t) // both feeds read the same calendar: the second finds the unit taken
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n == 0 {
+		t.Fatal("no clash rows for two overlapping channel events")
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_mail_queue`); n != 0 {
+		t.Errorf("%d emails queued for a clash between channels", n)
 	}
 }
 
@@ -240,6 +301,7 @@ func TestICalImportPGSurvivesMaintenance(t *testing.T) {
 
 func TestICalImportPGHoldRace(t *testing.T) {
 	p := newICalPG(t, 1)
+	heldRounds := int64(0)
 	for i := range 10 {
 		day := fmt.Sprintf("2027-04-%02d", 1+2*i)
 		next := fmt.Sprintf("2027-04-%02d", 2+2*i)
@@ -271,12 +333,18 @@ func TestICalImportPGHoldRace(t *testing.T) {
 		if rows != 1 {
 			t.Fatalf("round %d: %d rows for the night, want exactly 1", i, rows)
 		}
+		if res.Status == "held" {
+			heldRounds++
+		}
 		switch {
 		case res.Status == "held" && (imported != 0 || clashes != 1):
 			t.Errorf("round %d: hold won but imported=%d clashes=%d", i, imported, clashes)
 		case res.Status != "held" && (imported != 1 || clashes != 0):
 			t.Errorf("round %d: import won but imported=%d clashes=%d (hold %s)", i, imported, clashes, res.Status)
 		}
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'owner_channel_clash'`); n != heldRounds {
+		t.Errorf("%d clash emails for %d rounds the hold won", n, heldRounds)
 	}
 }
 

@@ -163,3 +163,26 @@ func TestFreshReadForeignMetaRowsPG(t *testing.T) {
 		t.Fatalf("%d fetches, %d nights with other rows in stay_meta, want 1 and 2", *fetches, p.icalNights(t))
 	}
 }
+
+// TestFreshReadSeesOtherReaderPG: a fresh claim without a good read since
+// means another request is reading; an older claim or a later good read does
+// not. Nothing is fetched here in any case.
+func TestFreshReadSeesOtherReaderPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a 20270314 20270316")
+	seed(t, p.e, `UPDATE stay_ical_feeds SET last_ok_at = now() - interval '6 minutes'`)
+	seed(t, p.e, `INSERT INTO stay_meta (key, value) SELECT 'fr:' || id, now()::text FROM stay_ical_feeds`)
+	fetches := fetchCounter(t)
+	if !freshRead(p.rt, time.UTC, "2027-01-01") || *fetches != 0 {
+		t.Fatalf("a claim just taken was not seen (fetches %d)", *fetches)
+	}
+	seed(t, p.e, `UPDATE stay_meta SET value = (now() - interval '10 seconds')::text WHERE key LIKE 'fr:%'`)
+	if freshRead(p.rt, time.UTC, "2027-01-01") || *fetches != 0 {
+		t.Errorf("a claim older than 5 seconds counted as a reader (fetches %d)", *fetches)
+	}
+	seed(t, p.e, `UPDATE stay_meta SET value = now()::text WHERE key LIKE 'fr:%'`)
+	seed(t, p.e, `UPDATE stay_ical_feeds SET last_ok_at = now() + interval '1 second'`)
+	if freshRead(p.rt, time.UTC, "2027-01-01") {
+		t.Error("a good read after the claim still counted as a reader")
+	}
+}

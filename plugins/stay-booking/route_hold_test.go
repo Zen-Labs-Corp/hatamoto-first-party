@@ -401,6 +401,17 @@ func TestHoldTokenSingleUseAndCap(t *testing.T) {
 		if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
 			t.Errorf("%s: %d statements took a room", name, n)
 		}
+		if tc.capFull == "true" {
+			var args []any
+			for _, c := range h.dbCalls() {
+				if c.sql == holdCapSQL {
+					args = c.args
+				}
+			}
+			if len(args) != 3 || args[2] != "r1" {
+				t.Errorf("%s: cap args = %v, want the room type r1 last", name, args)
+			}
+		}
 	}
 }
 
@@ -543,6 +554,40 @@ func TestHoldOfHomeReadsStaleFeedsFirstAndFailsOpen(t *testing.T) {
 	}
 	if stale < 0 || (quote >= 0 && stale > quote) {
 		t.Errorf("stale-feed query at %d, first quote statement at %d", stale, quote)
+	}
+}
+
+// A hold on a home steps aside while another request reads its feed, and goes
+// on once nobody does.
+func TestHoldOfHomeWhileFeedIsReadTriesAgain(t *testing.T) {
+	for name, tc := range map[string]struct{ reading, path, step string }{
+		"being read": {reading: "true", path: "/book", step: stepTryAgain},
+		"not read":   {reading: "false", path: "/book/details", step: ""},
+	} {
+		h := homeHoldHost(t)
+		inner := h.answer
+		h.answer = func(c call) (string, error) {
+			switch c.sql {
+			case staleFeedsSQL:
+				return `{"slot":null,"stamp":null,"busy":false,"feeds":[]}`, nil
+			case freshReadingSQL:
+				return tc.reading, nil
+			}
+			return inner(c)
+		}
+		loc := location(t, mustServe(t, holdForm(t, nil)))
+		if loc.Get("_path") != tc.path || loc.Get("step") != tc.step {
+			t.Errorf("%s: location = %v", name, loc)
+		}
+		if tc.step == "" {
+			continue
+		}
+		if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
+			t.Errorf("%s: %d statements took a room", name, n)
+		}
+		if n := len(h.statements("generate_series")); n != 0 {
+			t.Errorf("%s: %d quote statements after the refusal", name, n)
+		}
 	}
 }
 

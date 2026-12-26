@@ -3,6 +3,11 @@
 ## Unreleased
 
 - A hold reads stale channel feeds for at most 2 seconds in total, and at most two holds per site do so at the same time; the others use the stored calendar.
+- The automatic limit of unpaid held bookings now counts per room type or home (three times its active units), so holds on one home no longer stop bookings of another. A number set in the setting still counts all guests together.
+- A hold on a home whose channel calendars another request is reading at that moment asks the guest to try again in a moment, instead of holding on the stored nights.
+- You get one email when a channel stay lands on nights already booked or held here (needs the contact email).
+- The plugin may use up to 32 MiB of memory per instance (was 16 MiB), after a rare failure when starting a card payment.
+- Admin Calendar works by keyboard: nights and bars are buttons, the grid scrolls by keyboard, a Block dates button, Esc closes the phone booking and block forms. The Bookings filters have names for screen readers.
 
 ## 0.3.0
 

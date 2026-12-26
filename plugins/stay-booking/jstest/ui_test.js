@@ -20,6 +20,7 @@ class Node {
     this.textContent = "";
     this.className = "";
     this.classes = new Set();
+    this.attrs = {};
     this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)), add: (c) => this.classes.add(c), remove: (c) => this.classes.delete(c) };
   }
   append(...kids) { this.children.push(...kids); }
@@ -27,6 +28,9 @@ class Node {
   addEventListener(type, fn) { this.handlers[type] = fn; }
   select() { this.selected = true; }
   focus() { this.focused = true; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
 }
 
 // textOf is every text in a subtree, as the page would show it.
@@ -143,8 +147,65 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   // guest text stays text: no element is made from it
   assert.ok(textOf(panel).includes("<img src=x>"));
   assert.equal(find(panel, (n) => n.tag === "img").length, 0);
-  // empty nights are clickable
-  assert.ok(find(panel, (n) => n.className === "empty").every((n) => typeof n.handlers.click === "function"));
+  // empty nights hold one named, clickable button; the cell itself has no handler
+  const empties = find(panel, (n) => n.className === "empty");
+  assert.ok(empties.length > 0);
+  for (const td of empties) {
+    assert.equal(td.handlers.click, undefined);
+    assert.equal(td.children.length, 1);
+    const b = td.children[0];
+    assert.equal(b.tag, "button");
+    assert.equal(b.className, "night");
+    assert.match(b.getAttribute("aria-label"), /^104 Courtyard, /);
+    assert.equal(typeof b.handlers.click, "function");
+  }
+  // booking and block bars are buttons; the channel bar is plain text
+  for (const cls of ["bar-direct", "bar-block"]) {
+    const bar = find(panel, (n) => n.className.includes(cls) && !n.className.includes("held"))[0];
+    const open = find(bar, (n) => n.tag === "button" && n.className === "bar-open");
+    assert.equal(open.length, 1, cls);
+    assert.equal(typeof open[0].handlers.click, "function");
+    assert.ok(open[0].getAttribute("aria-label"));
+  }
+  assert.equal(find(ical[0], (n) => n.tag === "button").length, 0);
+  const region = find(panel, (n) => n.className === "cal-scroll")[0];
+  assert.equal(region.tabIndex, 0);
+  assert.equal(region.getAttribute("role"), "region");
+  assert.equal(region.getAttribute("aria-label"), "Calendar");
+  // clicking a night button fills the chooser row
+  await empties[0].children[0].handlers.click();
+  assert.equal(find(panel, (n) => n.tag === "button" && n.textContent === "+ Phone booking").length, 1);
+
+  // the chooser takes focus; Escape clears it and refocuses the night
+  const phoneBtn = find(panel, (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0];
+  assert.equal(phoneBtn.focused, true);
+  const chooserNode = find(panel, (n) => n.children.includes(phoneBtn))[0];
+  const esc = { key: "Escape", preventDefault() {} };
+  await chooserNode.handlers.keydown({ key: "Enter", preventDefault() {} });
+  assert.equal(chooserNode.children.length, 3, "a non-Escape key does nothing");
+  empties[0].children[0].focused = false;
+  await chooserNode.handlers.keydown(esc);
+  assert.equal(chooserNode.children.length, 0);
+  assert.equal(empties[0].children[0].focused, true);
+
+  // the nav has a Block dates button that opens the block form without a preset
+  await find(panel, (n) => n.tag === "button" && n.textContent === "Block dates" && n.children.length === 0 && !chooserNode.children.includes(n))[0].handlers.click();
+  assert.equal(ctx.els["#panel-block"].hidden, false);
+  const scopeSel = find(ctx.els["#panel-block"], (n) => n.tag === "select")[0];
+  assert.equal(scopeSel.value, "hotel");
+
+  // Escape on the block and phone forms returns to the calendar; other keys do nothing
+  await ctx.els["#panel-block"].handlers.keydown({ key: "Enter", preventDefault() {} });
+  assert.equal(ctx.els["#panel-block"].hidden, false);
+  await ctx.els["#panel-block"].handlers.keydown(esc);
+  assert.equal(ctx.els["#panel-block"].hidden, true);
+  assert.equal(ctx.els["#panel-calendar"].hidden, false);
+  await empties[0].children[0].handlers.click();
+  await find(ctx.els["#panel-calendar"], (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0].handlers.click();
+  assert.equal(ctx.els["#panel-phone"].hidden, false);
+  await ctx.els["#panel-phone"].handlers.keydown(esc);
+  assert.equal(ctx.els["#panel-phone"].hidden, true);
+  assert.equal(ctx.els["#panel-calendar"].hidden, false);
   assert.equal(ctx.api.sourceLabel("manual"), "Phone");
   assert.equal(ctx.api.sourceLabel("direct"), "Direct");
 
@@ -176,6 +237,12 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   ctx.routes.length = 0;
   await find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Search")[0].handlers.click();
   assert.equal(ctx.routes[0].query.balance, "due");
+
+  // every Bookings filter has a name: a wrapping label or aria-label
+  const controls = find(ctx.els["#panel-bookings"], (n) => n.tag === "select" || (n.tag === "input" && n.type === "text"));
+  assert.equal(controls.filter((n) => n.tag === "select").length, 3);
+  for (const c of controls) assert.ok(c.getAttribute("aria-label"), `unnamed ${c.tag} ${c.value}`);
+  same(controls.filter((n) => n.tag === "select").map((n) => n.getAttribute("aria-label")), ["Status", "Source", "Balance"]);
 
   // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print opens the card on the Check-in tab
   const DETAIL = { id: 9, code: "CA-4K7Q", guest_name: "<img src=x>", guest_email: "a@example.test", guest_phone: "", arrival_time: "18:00",

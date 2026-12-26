@@ -263,13 +263,30 @@ func placeEvent(eventID int64, roomTypeID, in, out string) error {
 	return dbExec(placeEventSQL, roomTypeID, in, out, eventID)
 }
 
+// recordClashSQL ($1 event id, $2 first night, $3 end) writes a clash row for
+// each night of the event that has no unit. When a night is new as a clash and
+// a booking or a live hold owns it on a unit of the event's room type, it
+// queues one owner email for the event (nothing while one is pending). Clash
+// rows stay while the clash lasts, so a later read of the same clash queues
+// nothing. Nights held by another channel event or closed by the owner are no
+// booking: no email.
+const recordClashSQL = `WITH ins AS (INSERT INTO stay_ical_clashes (event_id, night)
+  SELECT $1::bigint, g::date FROM generate_series($2::date, $3::date - 1, interval '1 day') AS s(g)
+  WHERE NOT EXISTS (SELECT 1 FROM stay_nights n WHERE n.ical_event_id = $1::bigint AND n.night = g::date)
+  ON CONFLICT (event_id, night) DO NOTHING RETURNING night)
+INSERT INTO stay_mail_queue (kind, ref_id, payload)
+SELECT 'owner_channel_clash', $1::bigint, '' WHERE EXISTS (
+  SELECT 1 FROM ins JOIN stay_nights n ON n.night = ins.night
+  JOIN stay_units su ON su.id = n.unit_id
+  JOIN stay_ical_events e ON e.id = $1::bigint JOIN stay_ical_feeds f ON f.id = e.feed_id AND f.room_type_id = su.room_type_id
+  WHERE n.booking_id IS NOT NULL OR (n.hold_id IS NOT NULL AND n.expires_at > now()))
+AND NOT EXISTS (SELECT 1 FROM stay_mail_queue WHERE kind = 'owner_channel_clash' AND ref_id = $1::bigint)`
+
 // recordClashes writes a clash row for each night of the event that has no
-// unit, and removes the rows of nights that are placed now.
+// unit (queueing the owner email of a new clash over a booking or a live
+// hold), and removes the rows of nights that are placed now.
 func recordClashes(eventID int64, in, out string) error {
-	if err := dbExec(`INSERT INTO stay_ical_clashes (event_id, night)
-SELECT $1::bigint, g::date FROM generate_series($2::date, $3::date - 1, interval '1 day') AS s(g)
-WHERE NOT EXISTS (SELECT 1 FROM stay_nights n WHERE n.ical_event_id = $1::bigint AND n.night = g::date)
-ON CONFLICT (event_id, night) DO NOTHING`, eventID, in, out); err != nil {
+	if err := dbExec(recordClashSQL, eventID, in, out); err != nil {
 		return err
 	}
 	return dbExec(`DELETE FROM stay_ical_clashes c WHERE c.event_id = $1
