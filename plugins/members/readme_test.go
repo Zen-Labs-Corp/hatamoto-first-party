@@ -29,7 +29,7 @@ func readmeSection(t *testing.T, name string) string {
 }
 
 func TestReadmeSections(t *testing.T) {
-	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Import members", "Dashboard", "Members CSV", "Limits", "Security notes", "Build", "License"} {
+	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Podcast feed", "Import members", "Dashboard", "Members CSV", "Limits", "Security notes", "Build", "License"} {
 		readmeSection(t, h)
 	}
 	use := readmeSection(t, "Use")
@@ -88,6 +88,34 @@ func TestReadmeDataKept(t *testing.T) {
 	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data", "36 months", "13 months", "7 days", "never stored", "Delivery details", "signed webhook", "24 months after its date"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
+		}
+	}
+}
+
+// TestReadmePodcast: the README names what the feed keeps, the permission it
+// needs and why.
+func TestReadmePodcast(t *testing.T) {
+	kept := readmeSection(t, "Data kept")
+	for _, want := range []string{"`podcast_show`", "`podcast_items`", "`podcast_feed`", "No listener data"} {
+		if !strings.Contains(kept, want) {
+			t.Errorf("README Data kept does not say %q", want)
+		}
+	}
+	var line string
+	for _, l := range strings.Split(readmeSection(t, "Permissions"), "\n") {
+		if strings.HasPrefix(l, "- `media.read`") {
+			line = l
+		}
+	}
+	for _, want := range []string{"size", "artwork"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("media.read line lacks %q: %q", want, line)
+		}
+	}
+	feed := readmeSection(t, "Podcast feed")
+	for _, want := range []string{"/p/members/podcast.xml", "4,000 characters", "If-None-Match", "No directory links"} {
+		if !strings.Contains(feed, want) {
+			t.Errorf("README Podcast feed does not say %q", want)
 		}
 	}
 }
