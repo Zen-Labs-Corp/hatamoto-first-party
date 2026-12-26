@@ -93,3 +93,18 @@ func TestEligibleAge(t *testing.T) {
 		}
 	}
 }
+
+func TestEligibleTier(t *testing.T) {
+	lo, hi := 7, 9
+	tr := tier{MinAge: &lo, MaxAge: &hi}
+	dob := utcDate(2017, 1, 1)
+	if ok, _ := eligible(tr, &dob, utcDate(2025, 9, 1)); !ok {
+		t.Error("8 years old refused")
+	}
+	if ok, _ := eligible(tr, nil, utcDate(2025, 9, 1)); ok {
+		t.Error("no date of birth accepted")
+	}
+	if ok, _ := eligible(tier{}, nil, utcDate(2025, 9, 1)); !ok {
+		t.Error("tier without limits refused")
+	}
+}

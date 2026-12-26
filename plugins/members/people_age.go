@@ -72,3 +72,8 @@ func eligibleAge(minAge, maxAge *int, dob *time.Time, cutoff time.Time) (ok bool
 	}
 	return true, ""
 }
+
+// eligible reports whether a person born on dob may hold tier t on the cut-off date.
+func eligible(t tier, dob *time.Time, cutoff time.Time) (ok bool, reason string) {
+	return eligibleAge(t.MinAge, t.MaxAge, dob, cutoff)
+}

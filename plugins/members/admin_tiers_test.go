@@ -63,12 +63,14 @@ func (h *fakeHost) useTiers() *tierModel {
 		m.rows = append(m.rows, t)
 		m.fill(t, a[1:])
 		m.fillRenewal(t, a[19:])
+		m.fillHousehold(t, a[22:])
 		return fmt.Sprintf(`[{"id":%d}]`, t.ID), 0, nil
 	}
 	h.db[sqlUpdateTier] = func(a []any) (string, int64, error) {
 		t := m.byID(int64(a[0].(float64)))
 		m.fill(t, a[1:])
 		m.fillRenewal(t, a[20:])
+		m.fillHousehold(t, a[23:])
 		m.synced[t.ID] = false
 		return "", 1, nil
 	}
@@ -135,6 +137,21 @@ func (m *tierModel) fillRenewal(t *tier, a []any) {
 		t.RenewsDay = &v
 	}
 	t.InstalmentsEndAtRenewal = a[2].(bool)
+}
+
+// fillHousehold stores the price shape and age limit columns: pricing, max adults, min age, max age.
+func (m *tierModel) fillHousehold(t *tier, a []any) {
+	t.Pricing = a[0].(string)
+	t.MaxAdults, t.MinAge, t.MaxAge = intPtr(a[1]), intPtr(a[2]), intPtr(a[3])
+}
+
+func intPtr(v any) *int {
+	n := numPtr(v)
+	if n == nil {
+		return nil
+	}
+	i := int(*n)
+	return &i
 }
 
 func numPtr(v any) *int64 {
@@ -565,6 +582,64 @@ func TestAdminTierRenewalDate(t *testing.T) {
 			"with a trial":       {map[string]any{"renews_month": 9, "renews_day": 1, "trial_days": 7}, "A tier with a renewal date cannot have a free trial."},
 			"flag without date":  {map[string]any{"instalments_end_at_renewal": true}, "Monthly instalments need a renewal date and a monthly price."},
 			"flag without month": {map[string]any{"renews_month": 9, "renews_day": 1, "monthly": "", "instalments_end_at_renewal": true}, "Monthly instalments need a renewal date and a monthly price."},
+		} {
+			if code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(c.in))); code != 400 || body["error"] != c.want {
+				t.Errorf("%s: %d %v", name, code, body)
+			}
+		}
+		if len(m.rows) != 0 {
+			t.Errorf("%d tiers stored after refusals", len(m.rows))
+		}
+	})
+}
+
+func TestAdminTierHousehold(t *testing.T) {
+	save := func(m map[string]any) map[string]any {
+		base := map[string]any{"slug": "club", "name": "Club", "monthly": "9", "annual": "90"}
+		for k, v := range m {
+			base[k] = v
+		}
+		return base
+	}
+	t.Run("saved, read back and reset", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{
+			"pricing": "family", "max_adults": 2, "min_age": 0, "max_age": 17,
+		})))
+		if code != 200 {
+			t.Fatalf("%d %v", code, body)
+		}
+		got := m.rows[0]
+		if got.Pricing != "family" || !got.household() || got.MaxAdults == nil || *got.MaxAdults != 2 || *got.MinAge != 0 || *got.MaxAge != 17 {
+			t.Errorf("stored %+v", got)
+		}
+		view := body["tier"].(map[string]any)
+		if view["pricing"] != "family" || view["max_adults"] != float64(2) || view["min_age"] != float64(0) || view["max_age"] != float64(17) {
+			t.Errorf("view %v", view)
+		}
+		code, _ = adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{"id": 1, "pricing": "person"})))
+		if got := m.rows[0]; code != 200 || got.Pricing != "person" || got.MaxAdults != nil || got.MinAge != nil || got.MaxAge != nil {
+			t.Errorf("updated %d %+v", code, got)
+		}
+		code, body = adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{"id": 1})))
+		if got := m.rows[0]; code != 200 || got.Pricing != "single" || got.household() || body["tier"].(map[string]any)["pricing"] != "single" {
+			t.Errorf("reset %d %+v", code, got)
+		}
+	})
+	t.Run("refusals", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		for name, c := range map[string]struct {
+			in   map[string]any
+			want string
+		}{
+			"unknown pricing":      {map[string]any{"pricing": "group"}, "Pick one person, per person or one family."},
+			"adults on per person": {map[string]any{"pricing": "person", "max_adults": 2}, "Adults at most applies to a family price."},
+			"adults on single":     {map[string]any{"max_adults": 2}, "Adults at most applies to a family price."},
+			"zero adults":          {map[string]any{"pricing": "family", "max_adults": 0}, "Adults at most is from 1 to 20."},
+			"too many adults":      {map[string]any{"pricing": "family", "max_adults": 21}, "Adults at most is from 1 to 20."},
+			"negative age":         {map[string]any{"min_age": -1}, "Ages are from 0 to 120."},
+			"age over 120":         {map[string]any{"max_age": 121}, "Ages are from 0 to 120."},
+			"min above max":        {map[string]any{"min_age": 12, "max_age": 11}, "Age from cannot be above age to."},
 		} {
 			if code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(c.in))); code != 400 || body["error"] != c.want {
 				t.Errorf("%s: %d %v", name, code, body)
