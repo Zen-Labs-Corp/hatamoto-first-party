@@ -116,12 +116,14 @@ func stripeCreateCustomer(k stripeKeys, booking int64, idem string, dl deadline)
 // sessionIn is what a Checkout session is created for. Amount is what the
 // server computed, in minor units.
 type sessionIn struct {
-	Mode     string // "payment" | "setup"
-	Kind     string // deposit, prepaid, enquiry (payment), guarantee (setup), fee (payment link); metadata tb_kind
-	Booking  int64  // metadata tb_booking and client_reference_id: the booking id, never a name or an email
-	Enquiry  int64  // kind "enquiry" only: metadata tb_enquiry and client_reference_id "enquiry-<id>"; Booking stays 0
-	Gift     int64  // kind "gift" only: metadata tb_gift and client_reference_id "gift-<id>"; Booking and Enquiry stay 0
-	Amount   int64  // payment mode: one price_data line
+	Mode    string // "payment" | "setup"
+	Kind    string // deposit, prepaid, enquiry (payment), guarantee (setup), fee (payment link); metadata tb_kind
+	Booking int64  // metadata tb_booking and client_reference_id: the booking id, never a name or an email
+	Enquiry int64  // kind "enquiry" only: metadata tb_enquiry and client_reference_id "enquiry-<id>"; Booking stays 0
+	Gift    int64  // kind "gift" only: metadata tb_gift and client_reference_id "gift-<id>"; Booking and Enquiry stay 0
+	Amount  int64  // payment mode: one price_data line
+	// Lines is a prepaid payment only: one Checkout line per price, their sum is Amount. Empty = one Amount line.
+	Lines    []sessionLine
 	Currency string
 	Label    string
 	Customer string // setup mode (required) and the fee link
@@ -135,10 +137,36 @@ type sessionIn struct {
 	Idem      string
 }
 
+// sessionLine is one Checkout line of a prepaid experience: a price and how many guests take it.
+type sessionLine struct {
+	Name string
+	Unit int64 // minor units, > 0
+	Qty  int
+}
+
+// linesOK: lines belong to a prepaid payment, each is a priced, named, counted
+// line, and together they add up to the amount.
+func linesOK(in sessionIn) bool {
+	if in.Kind != "prepaid" || in.Mode != "payment" || len(in.Lines) > 50 {
+		return false
+	}
+	var sum int64
+	for _, l := range in.Lines {
+		if len(l.Name) < 1 || len(l.Name) > 250 || l.Unit < 1 || l.Unit > maxTotalCents || l.Qty < 1 || l.Qty > 50 {
+			return false
+		}
+		sum += l.Unit * int64(l.Qty)
+	}
+	return sum == in.Amount
+}
+
 // sessionInOK is the guard of stripeCreateSession: an enquiry session is a
 // payment with an enquiry id and no booking, a gift session a payment with a
 // gift id and neither; every other kind needs a booking and no enquiry or gift.
 func sessionInOK(in sessionIn) bool {
+	if len(in.Lines) > 0 && !linesOK(in) {
+		return false
+	}
 	if in.Kind == "gift" {
 		return in.Mode == "payment" && in.Gift > 0 && in.Booking == 0 && in.Enquiry == 0
 	}
@@ -192,10 +220,20 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 	switch in.Mode {
 	case "payment":
 		form.Set("payment_method_types[0]", "card") // a delayed method (bank debit) would charge after the hold is gone
-		form.Set("line_items[0][quantity]", "1")
-		form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
-		form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.Amount, 10))
-		form.Set("line_items[0][price_data][product_data][name]", in.Label)
+		if len(in.Lines) == 0 {
+			form.Set("line_items[0][quantity]", "1")
+			form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
+			form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.Amount, 10))
+			form.Set("line_items[0][price_data][product_data][name]", in.Label)
+		} else {
+			for i, l := range in.Lines {
+				p := "line_items[" + strconv.Itoa(i) + "]"
+				form.Set(p+"[quantity]", strconv.Itoa(l.Qty))
+				form.Set(p+"[price_data][currency]", strings.ToLower(in.Currency))
+				form.Set(p+"[price_data][unit_amount]", strconv.FormatInt(l.Unit, 10))
+				form.Set(p+"[price_data][product_data][name]", l.Name)
+			}
+		}
 		// The intent of a fee link is not an off-session fee charge: its own
 		// marker keeps the booking fallback of the webhook from settling an old row.
 		intentKind := in.Kind
