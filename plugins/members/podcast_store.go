@@ -44,6 +44,18 @@ const (
 		`SELECT xml, published_at, entity_id FROM podcast_items WHERE access_level = $1::text ` +
 		`ORDER BY published_at DESC NULLS LAST, entity_id LIMIT $3::int OFFSET $2::int) p`
 
+	// The private variants take the readable levels as a jsonb array ($1), so
+	// the SQL text never names a level, and the member's tiers ($2); the page
+	// takes the offset and length after them.
+	sqlPodcastPrivateSizes = `SELECT coalesce(jsonb_agg(s.esc_len ORDER BY s.published_at DESC NULLS LAST, s.entity_id), '[]'::jsonb) FROM (` +
+		`SELECT esc_len, published_at, entity_id FROM podcast_items WHERE ` + sqlPodcastPrivateWhere +
+		` ORDER BY published_at DESC NULLS LAST, entity_id LIMIT 5000) s`
+	sqlPodcastPrivatePage = `SELECT coalesce(jsonb_agg(p.xml ORDER BY p.published_at DESC NULLS LAST, p.entity_id), '[]'::jsonb) FROM (` +
+		`SELECT xml, published_at, entity_id FROM podcast_items WHERE ` + sqlPodcastPrivateWhere +
+		` ORDER BY published_at DESC NULLS LAST, entity_id LIMIT $4::int OFFSET $3::int) p`
+	sqlPodcastPrivateWhere = `(access_level IN (SELECT jsonb_array_elements_text($1::jsonb)) OR (access_level = 'tiers' AND EXISTS (` +
+		`SELECT 1 FROM jsonb_array_elements_text(access_tiers) t(v) WHERE t.v IN (SELECT jsonb_array_elements_text($2::jsonb)))))`
+
 	sqlPodcastSetGUID        = `UPDATE podcast_show SET podcast_guid = $1::text WHERE id = 1 AND podcast_guid = ''`
 	sqlPodcastFeedInsertPart = `INSERT INTO podcast_feed (gen, part, body, etag, built_at) ` +
 		`VALUES ($1::bigint, $2::int, $3::text, $4::text, $5::timestamptz)`
@@ -182,37 +194,9 @@ func assembleFeed() (body, etag string, left int, err error) {
 	origin, _ := siteBase()
 	var b strings.Builder
 	writeHead(&b, channelOf(show, origin))
-	size := escLen(b.String()+feedTail) - 2
-	var sizes []int
-	if err := dbJSON(sqlPodcastItemSizes, &sizes, podcastPublic); err != nil {
+	kept, left, err := fitItems(escLen(b.String()+feedTail)-2, sqlPodcastItemSizes, sqlPodcastItemsPage, podcastPublic)
+	if err != nil {
 		return "", "", 0, err
-	}
-	// The newest items that fit; the first that does not ends the list.
-	fit := 0
-	for _, n := range sizes {
-		if size+n-2 > feedMaxBytes {
-			break
-		}
-		size += n - 2
-		fit++
-	}
-	left = len(sizes) - fit
-	var kept []string
-	for offset := 0; offset < fit; {
-		n, total := 0, 0
-		for offset+n < fit && (n == 0 || total+sizes[offset+n]+1 <= pageMax) {
-			total += sizes[offset+n] + 1
-			n++
-		}
-		var page []string
-		if err := dbJSON(sqlPodcastItemsPage, &page, podcastPublic, offset, n); err != nil {
-			return "", "", 0, err
-		}
-		if len(page) == 0 {
-			break
-		}
-		kept = append(kept, page...)
-		offset += len(page)
 	}
 	if show.ShowType == "serial" {
 		slices.Reverse(kept)
@@ -224,6 +208,45 @@ func assembleFeed() (body, etag string, left int, err error) {
 	body = b.String()
 	sum := sha256.Sum256([]byte(body))
 	return body, `"` + hex.EncodeToString(sum[:])[:16] + `"`, left, nil
+}
+
+// fitItems reads the item sizes with sizesSQL and then the fragments with
+// pageSQL (args, then the offset and the page length): the newest items that
+// keep the document under feedMaxBytes, base being the escaped size of its head
+// and tail without the surrounding quotes. The
+// first item that does not fit ends the list; left counts those not kept.
+func fitItems(base int, sizesSQL, pageSQL string, args ...any) (kept []string, left int, err error) {
+	size := base
+	var sizes []int
+	if err := dbJSON(sizesSQL, &sizes, args...); err != nil {
+		return nil, 0, err
+	}
+	fit := 0
+	for _, n := range sizes {
+		if size+n-2 > feedMaxBytes {
+			break
+		}
+		size += n - 2
+		fit++
+	}
+	left = len(sizes) - fit
+	for offset := 0; offset < fit; {
+		n, total := 0, 0
+		for offset+n < fit && (n == 0 || total+sizes[offset+n]+1 <= pageMax) {
+			total += sizes[offset+n] + 1
+			n++
+		}
+		var page []string
+		if err := dbJSON(pageSQL, &page, append(slices.Clone(args), offset, n)...); err != nil {
+			return nil, 0, err
+		}
+		if len(page) == 0 {
+			break
+		}
+		kept = append(kept, page...)
+		offset += len(page)
+	}
+	return kept, left, nil
 }
 
 // splitParts cuts s into pieces of at most max JSON-escaped bytes on UTF-8
