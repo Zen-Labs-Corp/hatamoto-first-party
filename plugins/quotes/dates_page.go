@@ -86,6 +86,9 @@ func cleanDatesQuery(raw map[string]string) datesQuery {
 	if t, err := time.Parse(dateLayout, raw["date"]); err == nil && t.Format(dateLayout) == raw["date"] {
 		q.Date = raw["date"]
 	}
+	if q.Month == "" && q.Date != "" {
+		q.Month = q.Date[:7] // the calendars open on the checked day's month
+	}
 	if n, err := strconv.Atoi(raw["units"]); err == nil && n >= 1 && n <= maxUnits {
 		q.Units = n
 	}
