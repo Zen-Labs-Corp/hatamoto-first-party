@@ -263,6 +263,7 @@ function mountFixtures(panel, fx) {
     const every = el("input", { type: "number", min: 1, max: 60, value: 7 });
     const venue = select([["", "none"], ...f.venues.map((v) => [v.id, v.name])], "");
     const out = el("div");
+    const summary = el("p");
     const request = () => ({
       season_id: state.season, competition_id: f.comp, division_id: f.div,
       format: format.single.checked ? "single" : "double", first_date: first.value, time: time.value,
@@ -283,17 +284,17 @@ function mountFixtures(panel, fx) {
         for (const m of r.matches) out.append(p(`${m.home} v ${m.away}${m.venue ? ` · ${m.venue}` : ""}`));
         if (r.bye) out.append(p(`${r.bye} has a bye`, "fx-muted"));
       }
-      out.append(p(sum.text));
+      summary.textContent = sum.text;
       if (res.has_matches) out.append(p("This division already has matches.", "fx-errors"));
       create.disabled = Boolean(res.has_matches);
     });
     const fields = el("div", { className: "fx-fields" },
       el("span", { textContent: "Sides" }), el("span", { textContent: `${divisionSides().length} in ${(divisions().find((d) => d.id === f.div) || {}).name || ""}` }),
-      el("span", { textContent: "Format" }), el("span", {}, labelled("Home and away", format.double), labelled("Single", format.single)),
+      el("span", { textContent: "Format" }), el("span", {}, el("label", {}, format.double, " Home and away"), " ", el("label", {}, format.single, " Single")),
       el("span", { textContent: "First round" }), el("span", {}, first, " ", time, " Every ", every, " days"),
       el("span", { textContent: "Venue" }), el("span", {}, "home side's venue, else ", venue));
-    slot.append(el("div", { className: "fx-box" }, el("h2", { textContent: "Generate round robin" }), fields, out,
-      el("div", { className: "fx-row" }, preview, create, button("Cancel", () => slot.replaceChildren()))));
+    slot.append(el("div", { className: "fx-box" }, el("h2", { textContent: "Generate round robin" }), fields, summary,
+      el("div", { className: "fx-row" }, preview, create, button("Cancel", () => slot.replaceChildren())), out));
   }
 
   // ---- Import
