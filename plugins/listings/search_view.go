@@ -142,9 +142,8 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 		parentVal := ""
 		if f.DependsOn != "" {
 			parentVal = q.Vals[f.DependsOn]
-			m["disabled"] = parentVal == ""
-			if parentVal == "" && f.Pending != "" {
-				m["any_label"] = f.Pending
+			if f.Pending != "" {
+				m["pending"] = f.Pending // data-pending for a theme script
 			}
 		}
 		os := make([]map[string]any, 0, len(opts))

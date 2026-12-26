@@ -76,7 +76,7 @@ type filterSpec struct {
 	Step                        string // decimalText, number kinds
 	OptionText                  string // {v} and {n} placeholders, "" for the default
 	Thousands                   string // one rune, number steps only
-	Pending                     string // empty option label while the parent is unset
+	Pending                     string // label a theme script may show while the parent is unset (data-pending)
 }
 
 type statusLabel struct{ Label, Tone string }
@@ -557,11 +557,6 @@ func readQuery(q map[string]string, spec searchSpec, areaIDs map[string]bool) se
 			continue
 		}
 		out.Vals[f.Key] = v
-	}
-	for _, f := range spec.Filters {
-		if f.DependsOn != "" && out.Vals[f.DependsOn] == "" {
-			delete(out.Vals, f.Key)
-		}
 	}
 	if slices.Contains(spec.Sorts, "distance") {
 		out.Near = parseNear(q["near"])
