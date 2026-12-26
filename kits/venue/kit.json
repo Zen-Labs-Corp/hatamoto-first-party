@@ -1,6 +1,6 @@
 {
   "name": "venue",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Wedding and event venue",
@@ -13,7 +13,7 @@
   "plugins": [
     {
       "name": "quotes",
-      "range": "^0.5.2",
+      "range": "^0.5.4",
       "grant": "all"
     },
     {
@@ -45,7 +45,7 @@
   "themes": [
     {
       "name": "yuugen",
-      "range": ">=0.4.1 <1.0.0",
+      "range": ">=0.4.2 <1.0.0",
       "activate": true
     }
   ],
