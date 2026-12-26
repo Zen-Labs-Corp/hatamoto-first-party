@@ -12,6 +12,7 @@
 # Association cases: only /enrol may lack a members page.
 # Venue cases: only quotes /coverage may lack a page; /dates is required; a render_page section may sit on any page.
 # Winery cases: CONTRACT.md is allowed only in kits/winery; its own type addresses and the omitted /enrol and /collections pages are winery-only.
+# Podcast cases: members /enrol may lack a page only in kits/podcast; the listed members /podcast.xml route is a menu target.
 # Band block cases: link_list and press_* blocks must not ship empty (step 5c).
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -211,6 +212,20 @@ omitfix() { for pl in members:/enrol cart:/collections; do mkdir -p "$r/plugins/
   jq '.plugins += [{"name":"members","range":"^0.2.0","grant":"all"},{"name":"cart","range":"^0.4.1","grant":"all"}]' "$r/kits/$1/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/$1/kit.json"; }
 wineryfix; omitfix winery; wineryout "winery kit needs no /enrol or /collections page" '^ok    page parity'
 fixture; omitfix hn; expect_fail "other kits need /enrol and /collections pages" 'FAIL  page parity'
+# kits/podcast: members /enrol may lack a page; /p/members/podcast.xml (scripts/kit-public-routes.txt) is a menu target
+podfix() { fixture; mv "$r/kits/hn" "$r/kits/podcast"; mkdir -p "$r/plugins/members"
+  echo '{"name":"members","page_paths":["/enrol"],"routes":[{"method":"GET","path":"/podcast.xml","public":true}]}' >"$r/plugins/members/plugin.json"
+  jq '.name = "podcast" | .plugins += [{"name":"members","range":">=0.3.0 <1.0.0","grant":"all"}]' "$r/kits/podcast/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/podcast/kit.json"; }
+podout() { # <label> <regex>: the podcast fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/podcast 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+podfix; podout "podcast kit needs no /enrol page" '^ok    page parity'
+podfix; jq '.menus[0].items[0].url = "/p/members/podcast.xml"' "$r/kits/podcast/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/podcast/kit.json"
+podout "the members podcast feed is a menu target" '^ok    menu targets'
+fixture; mkdir -p "$r/plugins/members"; echo '{"name":"members","routes":[{"method":"GET","path":"/podcast.xml","public":true},{"method":"GET","path":"/podcast/{file}","public":true}]}' >"$r/plugins/members/plugin.json"
+mutate '.plugins += [{"name":"members","range":">=0.3.0 <1.0.0","grant":"all"}] | .menus[0].items[0].url = "/p/members/podcast/x.xml"'; expect_fail "members private feed path is no menu target" 'FAIL  menu targets'
 fixture; mv "$r/kits/hn" "$r/kits/dealer"; jq '.name = "dealer"' "$r/kits/dealer/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/dealer/kit.json"
 touch "$r/kits/dealer/"{CONTRACT.md,listing.schema.json,forms.json,check-contract.sh}
 if (cd "$r" && scripts/check-kit.sh kits/dealer >/dev/null 2>&1); then echo "ok   dealer contract files pass"; else echo "FAIL dealer contract files refused"; fails=$((fails + 1)); fi

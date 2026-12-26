@@ -1,0 +1,728 @@
+{
+  "name": "podcast",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.32",
+  "title": "Podcast",
+  "description": "Episode pages with a player and transcripts, guest pages, a podcast feed for every app, and listener support with a private feed for supporters.",
+  "plugins": [
+    {
+      "name": "members",
+      "range": ">=0.3.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "payment-links",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kazahana",
+      "range": "^1.3",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "guest",
+      "name": "Guests",
+      "schema": {
+        "type": "object",
+        "title": "Guest",
+        "description": "A person who appears on the show. The name is the title, the photo is the featured image and the bio is the body.",
+        "x-schema-org-type": "Person",
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Role",
+            "description": "What they do and where, for example: Owner, Horno Ruiz, Valencia."
+          },
+          "links": {
+            "type": "array",
+            "title": "Links",
+            "description": "Their website and profiles. Up to six.",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        },
+        "x-hm-order": [
+          "role",
+          "links"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/guests/{slug}",
+        "archive_path": "/guests"
+      }
+    },
+    {
+      "slug": "episode",
+      "name": "Episodes",
+      "schema": {
+        "type": "object",
+        "title": "Episode",
+        "description": "A podcast episode with an audio file, show notes, guests and a transcript. The notes are the body and the episode art is the featured image.",
+        "x-schema-org-type": "PodcastEpisode",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "uri",
+            "x-media": true,
+            "title": "Audio file"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Duration (seconds)"
+          },
+          "episode_number": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Episode number"
+          },
+          "season": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Season"
+          },
+          "episode_type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Full episode, trailer or bonus episode.",
+            "enum": [
+              "full",
+              "trailer",
+              "bonus"
+            ],
+            "default": "full"
+          },
+          "explicit": {
+            "type": "boolean",
+            "title": "Explicit",
+            "description": "Tick when this episode has explicit language.",
+            "default": false
+          },
+          "guests": {
+            "type": "array",
+            "title": "Guests",
+            "description": "Who appears in this episode. Each guest gets a page.",
+            "maxItems": 12,
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "guest",
+            "x-multiple": true
+          },
+          "transcript": {
+            "type": "string",
+            "title": "Transcript",
+            "x-hm-field": "richtext"
+          },
+          "guid": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Episode ID from your old host",
+            "description": "Only when you move a show here: keep the old ID so apps do not download the episode again. Leave empty for a new episode.",
+            "x-hm-group": "Feed"
+          },
+          "audio_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Audio size (bytes)",
+            "description": "Filled by a feed import. Empty: the size of the library file is used.",
+            "x-hm-group": "Feed"
+          },
+          "audio_type": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^audio/[a-z0-9.+-]+$",
+            "title": "Audio type",
+            "description": "For example audio/mpeg. Empty: the type of the library file is used.",
+            "x-hm-group": "Feed"
+          }
+        },
+        "x-hm-order": [
+          "audio",
+          "duration",
+          "episode_number",
+          "season",
+          "episode_type",
+          "explicit",
+          "guests",
+          "transcript",
+          "guid",
+          "audio_bytes",
+          "audio_type"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/episodes/{slug}",
+        "archive_path": "/episodes",
+        "comments": {
+          "order": "newest"
+        }
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "episode_hero",
+          "props": {
+            "heading": "Latest episode",
+            "schema": "episode"
+          }
+        },
+        {
+          "type": "episode_list",
+          "props": {
+            "heading": "More episodes",
+            "schema": "episode",
+            "limit": 6,
+            "more_label": "All episodes"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Support the show",
+            "subheadline": "[One sentence on what supporters get.]",
+            "buttonText": "Become a supporter",
+            "buttonUrl": "/subscribe"
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {}
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "listen",
+      "name": "Listen",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Listen"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Where to find the show. Paste each app link below once the show is listed.]</p>"
+          }
+        },
+        {
+          "type": "listen_links",
+          "props": {
+            "intro": "Listen in your favourite app.",
+            "apple_url": "",
+            "spotify_url": "",
+            "youtube_url": "",
+            "pocketcasts_url": "",
+            "overcast_url": "",
+            "feed_url": "/p/members/podcast.xml",
+            "copy_label": "Copy feed link"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Support",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Support the show"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Supporters keep the show going. Pick a plan below, or leave a one-off tip. Supporters get a private feed in their account, with any episodes kept for them.</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "Send a small tip",
+            "url": ""
+          }
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "Send a bigger tip",
+            "url": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Sign in"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Listeners sign in here. New listeners can join free.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Welcome"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining. Choose what we send you below.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Account"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Manage your plan and the emails you get from us. Supporters find their private feed here: add it to your podcast app to hear every episode kept for you.</p>"
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "About"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Tell listeners what the show is about, who it is for and how often it comes out.]</p>"
+          }
+        },
+        {
+          "type": "team",
+          "props": {
+            "heading": "[Who makes the show]",
+            "variant": "cards",
+            "members": [
+              {
+                "name": "[Host name]",
+                "title": "Host",
+                "bio": "[One line.]"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "advertise",
+      "name": "Advertise",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Advertise"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Describe your audience, how many listen, and the sponsorship slots you offer.] Tell us about your product below and we will reply with rates.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "sponsor",
+            "heading": "Sponsor enquiry",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "be-a-guest",
+      "name": "Be a guest",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Be a guest"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who you are looking for and what makes a good guest.] Pitch yourself and an episode idea below.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "be-a-guest",
+            "heading": "Pitch yourself as a guest",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Contact"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Questions, tips and corrections are welcome. Add your email address here.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Privacy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your privacy notice here before you publish: what you collect from listeners, supporters, guests and sponsors, what is logged when an app fetches the feed, why, how long you keep it, and how people can reach you about it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Terms"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your terms here before you publish: what supporters pay for, how they cancel, how refunds work, and the rules for comments.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "slug": "be-a-guest",
+      "name": "Be a guest",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "E-mail",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "about",
+          "type": "textarea",
+          "label": "About you",
+          "name": "about",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "idea",
+          "type": "textarea",
+          "label": "Episode idea",
+          "name": "idea",
+          "required": true,
+          "position": 3
+        },
+        {
+          "id": "links",
+          "type": "textarea",
+          "label": "Links",
+          "name": "links",
+          "required": false,
+          "help_text": "Your website or profiles, one per line",
+          "position": 4
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree that my name, photo and voice may be published if I appear on the show",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 5
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thanks, we read every pitch and reply if it fits the show.",
+        "notify_subject": "Guest pitch: {{name}}",
+        "notify_reply_to": "email",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "rate_limit_per_hour": 5
+      }
+    },
+    {
+      "slug": "sponsor",
+      "name": "Sponsor enquiry",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "company",
+          "type": "text",
+          "label": "Company",
+          "name": "company",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "E-mail",
+          "name": "email",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "budget",
+          "type": "select",
+          "label": "Budget",
+          "name": "budget",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 500",
+              "value": "Under 500"
+            },
+            {
+              "label": "500 to 2,000",
+              "value": "500 to 2,000"
+            },
+            {
+              "label": "2,000 to 10,000",
+              "value": "2,000 to 10,000"
+            },
+            {
+              "label": "Over 10,000",
+              "value": "Over 10,000"
+            }
+          ],
+          "help_text": "Per episode, in your currency.",
+          "position": 3
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 4
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thanks, we will reply with rates soon.",
+        "notify_subject": "Sponsor enquiry: {{company}}",
+        "notify_reply_to": "email",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true,
+        "rate_limit_per_hour": 5
+      }
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Episodes",
+          "url": "/episodes"
+        },
+        {
+          "label": "Guests",
+          "url": "/guests"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Support",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Listen",
+          "url": "/listen"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Episodes",
+          "url": "/episodes"
+        },
+        {
+          "label": "Guests",
+          "url": "/guests"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Advertise",
+          "url": "/advertise"
+        },
+        {
+          "label": "Be a guest",
+          "url": "/be-a-guest"
+        },
+        {
+          "label": "Support",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Account",
+          "url": "/account"
+        },
+        {
+          "label": "Podcast feed",
+          "url": "/p/members/podcast.xml"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home",
+    "comments": true
+  },
+  "requires": [
+    "content.access",
+    "kit.forms"
+  ]
+}
