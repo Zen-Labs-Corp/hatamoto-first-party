@@ -83,7 +83,8 @@ type expView struct {
 	Weekdays  []int
 	Times     []string // local HH:MM
 	// From the entry:
-	PerPerson            int64
+	PerPerson            int64 // base price; the first option's when HasBase is false
+	HasBase              bool  // the entry sets price_per_person
 	Options              []priceOption
 	GuestsMin, GuestsMax int
 	Minutes              int
@@ -123,7 +124,7 @@ func loadExperience(code string, s engineSettings) (*expView, bool) {
 			Weekdays: row.Weekdays, Times: row.Times, GuestsMin: 1, GuestsMax: 50, Minutes: 120,
 			ConfirmText: strings.TrimSpace(attrString(e.Attributes["confirm_text"]))}
 		var ok bool
-		if x.PerPerson, ok = toMinor(attrString(e.Attributes["price_per_person"]), s.Currency); !ok {
+		if x.PerPerson, x.HasBase, x.Options, ok = expPrices(e.Attributes, s.Currency); !ok {
 			return nil, false
 		}
 		if n, ok := attrNum(e.Attributes["guests_min"], 1, 50); ok {
@@ -135,19 +136,37 @@ func loadExperience(code string, s engineSettings) (*expView, bool) {
 		if n, ok := attrNum(e.Attributes["duration_minutes"], 15, 720); ok {
 			x.Minutes = n
 		}
-		opts, _ := e.Attributes["price_options"].([]any)
-		for _, o := range opts {
-			m, _ := o.(map[string]any)
-			label := strings.TrimSpace(attrString(m["label"]))
-			cents, ok := toMinor(attrString(m["price"]), s.Currency)
-			if label == "" || len(label) > 60 || !ok {
-				return nil, false
-			}
-			x.Options = append(x.Options, priceOption{label, cents})
-		}
 		return x, true
 	}
 	return nil, false
+}
+
+// expPrices reads the prices of an experience entry. Every option needs a label of
+// 1 to 60 bytes and a valid price. Without price_per_person the first option is the
+// base price (hasBase false); a price_per_person that is set must be valid.
+func expPrices(a map[string]any, cur string) (base int64, hasBase bool, opts []priceOption, ok bool) {
+	list, _ := a["price_options"].([]any)
+	for _, o := range list {
+		m, _ := o.(map[string]any)
+		label := strings.TrimSpace(attrString(m["label"]))
+		cents, valid := toMinor(attrString(m["price"]), cur)
+		if label == "" || len(label) > 60 || !valid {
+			return 0, false, nil, false
+		}
+		opts = append(opts, priceOption{label, cents})
+	}
+	raw := attrString(a["price_per_person"])
+	if raw == "" {
+		if len(opts) == 0 {
+			return 0, false, nil, false
+		}
+		return opts[0].Cents, false, opts, true
+	}
+	c, valid := toMinor(raw, cur)
+	if !valid {
+		return 0, false, nil, false
+	}
+	return c, true, opts, true
 }
 
 // attrNum reads a whole number from an entry attribute, clamped to lo..hi.

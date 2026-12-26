@@ -33,7 +33,7 @@ func listExpCards() ([]expCardView, error) {
 
 // buildExpCards turns entries into cards. It is pure: no host calls. An entry
 // that is not published, has no valid code, or that /reserve would refuse
-// (no valid price_per_person, a bad price option) is skipped, so every card's
+// (no valid price, a bad price option) is skipped, so every card's
 // Book link works.
 func buildExpCards(es []entry, cur string) []expCardView {
 	type ordered struct {
@@ -95,21 +95,11 @@ func expCardFrom(e entry, cur string) (expCardView, bool) {
 	return v, true
 }
 
-// expBookable applies the price rules loadExperience does: a valid
-// price_per_person and a valid label and price on every option.
+// expBookable applies the price rules loadExperience does (expPrices): valid
+// price_per_person or, without one, valid options; every option valid.
 func expBookable(a map[string]any, cur string) bool {
-	if _, ok := toMinor(attrString(a["price_per_person"]), cur); !ok {
-		return false
-	}
-	opts, _ := a["price_options"].([]any)
-	for _, o := range opts {
-		m, _ := o.(map[string]any)
-		label := strings.TrimSpace(attrString(m["label"]))
-		if _, ok := toMinor(attrString(m["price"]), cur); label == "" || len(label) > 60 || !ok {
-			return false
-		}
-	}
-	return true
+	_, _, _, ok := expPrices(a, cur)
+	return ok
 }
 
 // expLowestPrice is the lowest valid price among price_per_person and every
