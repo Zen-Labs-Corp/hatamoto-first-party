@@ -35,8 +35,8 @@ func init() {
 	})
 }
 
-// mailCron runs the 10 s cron: lapsed holds (2 s), the refunds of cancelled
-// times (4 s), then the mail with what is left of 8.5 s.
+// mailCron runs the one-minute cron: lapsed holds (2 s), the refunds of cancelled
+// times (4 s), then every queued mail it can send in what is left of 8.5 s (a peak of bookings drains within a few minutes).
 func mailCron() {
 	start := now()
 	expireHoldsStep(2 * time.Second)

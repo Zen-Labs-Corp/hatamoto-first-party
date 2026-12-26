@@ -31,6 +31,7 @@ type rsvpHost struct {
 	expired   bool   // the lapsed holds were released
 	hold      string // answer of holdSlot
 	booked    string // answer of the per-time order count (empty = 0)
+	freeFull  bool   // the free booking counters refuse
 }
 
 const (
@@ -61,6 +62,15 @@ func newRSVPHost(t *testing.T) *rsvpHost {
 			return nil
 		case h.dbErr != nil && !strings.Contains(sql, "meta"):
 			return h.dbErr
+		case strings.Contains(sql, "INSERT INTO free_clients"):
+			write()
+			if h.freeFull {
+				return jsonInto(`{"rows_affected":0}`, out)
+			}
+			return jsonInto(`{"rows_affected":1}`, out)
+		case strings.HasPrefix(sql, "UPDATE free_clients"):
+			write()
+			return jsonInto(`{"rows_affected":1}`, out)
 		case strings.HasPrefix(sql, "INSERT INTO meta"):
 			if h.key == "" {
 				h.key = ar[1].(string)

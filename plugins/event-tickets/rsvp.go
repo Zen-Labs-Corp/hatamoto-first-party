@@ -174,7 +174,7 @@ func guardPost(website, token, rawName, rawEmail string) (guardedPost, *sdk.HTTP
 		return guardedPost{}, replyPtr(rsvpOK(nil))
 	}
 	g := guardedPost{Key: key, Name: capRunes(plainText(rawName, false), maxPersonName+1), Email: strings.TrimSpace(rawEmail)}
-	if g.Name == "" || utf8.RuneCountInString(g.Name) > maxPersonName || len(g.Email) > maxEmailLen || !plainAddress(g.Email) {
+	if g.Name == "" || utf8.RuneCountInString(g.Name) > maxPersonName || len(g.Email) > maxEmailLen || !bookableAddress(g.Email) {
 		return guardedPost{}, replyPtr(failReply(http.StatusUnprocessableEntity, fieldsError))
 	}
 	return g, nil
@@ -239,11 +239,12 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	g.Addr, g.Net = r.AddrKey, r.NetKey
 	if b.Slot != 0 {
 		if b.WaitlistType != 0 {
 			return failReply(http.StatusUnprocessableEntity, fieldsError)
 		}
-		return serveSlotRSVP(b, g)
+		return withFreeCap(g, b.Token, func() sdk.HTTPResponse { return serveSlotRSVP(b, g) })
 	}
 	waitlisting := b.WaitlistType != 0
 	if !idOK(b.Event) || waitlisting == (len(b.Items) > 0) {
@@ -278,7 +279,9 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
-	return rsvpReserve(g.Key, b.Event, orderIn{Name: g.Name, Email: g.Email, Answers: answers}, items)
+	return withFreeCap(g, b.Token, func() sdk.HTTPResponse {
+		return rsvpReserve(g.Key, b.Event, orderIn{Name: g.Name, Email: g.Email, Answers: answers}, items)
+	})
 }
 
 // cleanItems checks the requested seats: every quantity at least one, types
@@ -408,4 +411,37 @@ func plainAddress(s string) bool {
 	}
 	a, err := mail.ParseAddress(s)
 	return err == nil && a.Address == s
+}
+
+// bookableAddress is plainAddress for a guest who is to get mail: the domain
+// must have a dot and no label that is empty, starts or ends with a hyphen, or
+// has anything but letters, digits and hyphens (an internationalised label
+// goes in as its ASCII form). So a@b, a@localhost and a@[127.0.0.1] are refused.
+func bookableAddress(s string) bool {
+	if !plainAddress(s) {
+		return false
+	}
+	at := strings.LastIndexByte(s, '@')
+	local, domain := s[:at], s[at+1:]
+	if local == "" || len(local) > 64 || strings.HasSuffix(domain, ".") {
+		return false
+	}
+	labels := strings.Split(domain, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for i, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, r := range l {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+		if i == len(labels)-1 && (len(l) < 2 || strings.IndexFunc(l, unicode.IsLetter) < 0) {
+			return false
+		}
+	}
+	return true
 }

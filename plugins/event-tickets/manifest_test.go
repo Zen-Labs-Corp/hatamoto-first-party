@@ -85,7 +85,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "event-tickets" || m.Version != "0.8.0" {
+	if m.Name != "event-tickets" || m.Version != "0.8.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 
@@ -125,7 +125,7 @@ func TestManifest(t *testing.T) {
 	if ps := m.BuilderSources[3].Params; len(ps) != 1 || ps[0].Name != "type" {
 		t.Errorf("entries params = %+v", ps)
 	}
-	if len(m.Cron) != 3 || m.Cron[2].Name != "emails" || m.Cron[2].Every != "5m" || m.Cron[0].Name != "mail" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "maintain" || m.Cron[1].Every != "1h" {
+	if len(m.Cron) != 3 || m.Cron[2].Name != "emails" || m.Cron[2].Every != "5m" || m.Cron[0].Name != "mail" || m.Cron[0].Every != "1m" || m.Cron[1].Name != "maintain" || m.Cron[1].Every != "1h" {
 		t.Errorf("cron = %+v", m.Cron)
 	}
 

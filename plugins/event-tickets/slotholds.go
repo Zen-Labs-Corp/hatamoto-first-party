@@ -79,7 +79,7 @@ func holdSlot(h holdIn) (holdResult, error) {
  c AS (UPDATE coupons SET used = used + 1 WHERE coupons.id = $8::bigint AND EXISTS (SELECT 1 FROM s) RETURNING coupons.id),
  o AS (INSERT INTO orders (event_id, slot_id, name, email, answers, status, currency, lines, subtotal_cents, discount_cents,
         fee_cents, fee_absorbed, total_cents, coupon_id, provider, pay_code, expires_at)
-    SELECT $1, $17, $4, $5, $6::jsonb, 'pending', $7, $2::jsonb, $9, $10, $11, $12, $13, $8::bigint, $14, $15,
+    SELECT $1, $17, $4, $5, $6::jsonb, 'pending', $7, $2::jsonb, $9, $10, $11, $12, $13, $8::bigint, $14, nullif($15::text, ''),
         now() + make_interval(mins => $19::int)
     FROM s RETURNING id),
  a AS (INSERT INTO attendees (order_id, event_id, type_id, code, status, slot_id, places)

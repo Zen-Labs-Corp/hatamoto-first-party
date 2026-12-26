@@ -1,6 +1,6 @@
 {
   "name": "event-tickets",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "sdk": "^0.36",
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island", "client.key"],
@@ -96,7 +96,7 @@
     { "method": "GET", "path": "/manage/{token}", "public": true }
   ],
   "cron": [
-    { "name": "mail", "every": "5m" },
+    { "name": "mail", "every": "1m" },
     { "name": "maintain", "every": "1h" },
     { "name": "emails", "every": "5m" }
   ],

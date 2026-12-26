@@ -388,7 +388,7 @@ func TestMaintainRetentionOfPaidState(t *testing.T) {
 		t.Errorf("anonymising clears the manage link: %+v", u)
 	}
 	for _, c := range h.calls {
-		if len(c.args) == 2 && strings.HasPrefix(c.sql, "DELETE FROM") && (c.args[0] != 24 || c.args[1] != retainBatch) {
+		if len(c.args) == 2 && strings.HasPrefix(c.sql, "DELETE FROM") && !strings.HasPrefix(c.sql, "DELETE FROM free_clients") && (c.args[0] != 24 || c.args[1] != retainBatch) {
 			t.Errorf("every retention step is called as (months, batch): %v", c.args)
 		}
 	}
