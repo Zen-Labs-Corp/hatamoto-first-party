@@ -375,6 +375,16 @@ Shared files are written one part at a time, serial P1, then P2, then P3: `plugi
 
 Added beyond the first plan: the P3 admin routes of section 8 (`GET /admin/results`, `POST /admin/matches/{id}/result`, `POST /admin/matches/{id}/resend`, `GET /admin/tables`, `POST /admin/tables`, `POST /admin/deductions`); the shared `/signin` and `/account` pages; the Instructors tab for the neutral label.
 
+## 21. Appended by P2
+
+Rows added after the first release of this file; nothing above is changed.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `match <match slug> <field>` | func; template `plugin_fixtures_match`; fields `last_meeting`, `directions_url`, `venue`, `calendar_url`, `state` | P2 | plain text; added by P2 for the match page |
+| `plugin/fixtures/match` | partial, file `partials/match.html` | P2 | themes call `{{ template "plugin/fixtures/match" . }}` on the `match` single layout; last meeting, directions, add to calendar; uses the funcs, so it is cached |
+| UID host | `<match entry id>@fixtures.hatamoto` | P2 | clarifies the `<site host>` of the calendar route in section 7: plugin routes receive no host, so the UID uses a constant host; the entry id never changes when a match moves |
+
 ## Appendix: match schema
 
 The `.schema` of the kit entry is `schemas/match.json` verbatim (kit schema parity); no second copy is kept here, so it cannot drift. Only the entry wrapper is fixed:

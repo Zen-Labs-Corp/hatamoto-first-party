@@ -132,7 +132,7 @@ func TestManifestSettings(t *testing.T) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	if want := []string{"default_duration_minutes", "mail_from_name", "timezone"}; !slices.Equal(keys, want) {
+	if want := []string{"all_feed", "default_duration_minutes", "mail_from_name", "timezone"}; !slices.Equal(keys, want) {
 		t.Fatalf("settings %v, want %v", keys, want)
 	}
 	p := man.Settings.Properties
@@ -143,6 +143,9 @@ func TestManifestSettings(t *testing.T) {
 		t.Fatal("plugin.json has writeOnly")
 	}
 }
+
+// p2Route is the one public route: the calendar feeds.
+const p2Route = "GET /calendar/{file}"
 
 var p1Routes = []string{
 	"GET /admin/status",
@@ -167,6 +170,12 @@ func TestManifestRoutes(t *testing.T) {
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
 		got = append(got, key)
+		if key == p2Route {
+			if !r.Public || len(r.Roles) != 0 {
+				t.Errorf("%s public %v roles %v", key, r.Public, r.Roles)
+			}
+			continue
+		}
 		if r.Public {
 			t.Errorf("%s is public", key)
 		}
@@ -178,8 +187,8 @@ func TestManifestRoutes(t *testing.T) {
 			t.Errorf("%s roles %v", key, r.Roles)
 		}
 	}
-	if !slices.Equal(got, p1Routes) {
-		t.Fatalf("routes %v, want %v", got, p1Routes)
+	if want := append(slices.Clone(p1Routes), p2Route); !slices.Equal(got, want) {
+		t.Fatalf("routes %v, want %v", got, want)
 	}
 }
 
@@ -194,7 +203,12 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	if want := []string{"http_handle", "on_cron_maintain", "on_entity_updated", "on_entity_deleted"}; !slices.Equal(got, want) {
+	want := []string{
+		"http_handle", "on_cron_maintain", "on_entity_updated", "on_entity_deleted",
+		"filter_render_page", "filter_jsonld_enrich",
+		"func_next_match", "func_last_result", "func_upcoming", "func_form", "func_match",
+	}
+	if !slices.Equal(got, want) {
 		t.Fatalf("exports %v, want %v", got, want)
 	}
 }
@@ -204,7 +218,70 @@ func TestManifestCron(t *testing.T) {
 	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
 		t.Fatalf("cron %+v, want exactly maintain every 1h", m.Cron)
 	}
-	if len(m.Limits.HookTimeoutsMS) != 0 {
+	if _, ok := m.Limits.HookTimeoutsMS["on_cron_maintain"]; ok {
 		t.Fatalf("hook_timeouts_ms %v: the 7 s batch budget fits the default", m.Limits.HookTimeoutsMS)
+	}
+}
+
+func TestManifestPublicPages(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var man struct {
+		PagePaths []string `json:"page_paths"`
+		PageQuery []string `json:"page_query"`
+	}
+	if err := json.Unmarshal(raw, &man); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/fixtures", "/results", "/tables"}; !slices.Equal(man.PagePaths, want) {
+		t.Fatalf("page_paths %v, want %v (never \"/\": home and team pages stay cached)", man.PagePaths, want)
+	}
+	if want := []string{"team", "competition", "season", "venue", "page"}; !slices.Equal(man.PageQuery, want) {
+		t.Fatalf("page_query %v, want %v", man.PageQuery, want)
+	}
+}
+
+func TestManifestFuncsExported(t *testing.T) {
+	m := loadManifest(t)
+	exports, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"next_match", "last_result", "upcoming", "form", "match"}; !slices.Equal(m.Funcs, want) {
+		t.Fatalf("funcs %v, want %v", m.Funcs, want)
+	}
+	for _, f := range m.Funcs {
+		if !strings.Contains(string(exports), "//go:wasmexport func_"+f+"\n") {
+			t.Errorf("no export for func %s", f)
+		}
+		if m.Limits.HookTimeoutsMS["func_"+f] != 1000 {
+			t.Errorf("func_%s timeout %d, want 1000", f, m.Limits.HookTimeoutsMS["func_"+f])
+		}
+	}
+	if m.Limits.HookTimeoutsMS["render.page"] != 5000 || m.Limits.HookTimeoutsMS["jsonld.enrich"] != 1000 {
+		t.Errorf("timeouts %v", m.Limits.HookTimeoutsMS)
+	}
+}
+
+func TestManifestAllFeedDefault(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var man struct {
+		Settings struct {
+			Properties map[string]struct {
+				Type    string `json:"type"`
+				Default any    `json:"default"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	if err := json.Unmarshal(raw, &man); err != nil {
+		t.Fatal(err)
+	}
+	if p := man.Settings.Properties["all_feed"]; p.Type != "boolean" || p.Default != true {
+		t.Fatalf("all_feed %+v", p)
 	}
 }

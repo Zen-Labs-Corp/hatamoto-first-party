@@ -88,3 +88,36 @@ func TestReadmeImportColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestReadmePublicSections(t *testing.T) {
+	text := readme(t)
+	last := -1
+	for _, h := range []string{"Public pages", "Sections and partials", "Template functions", "Calendar feeds", "Search data"} {
+		section := readmeSection(t, h)
+		at := strings.Index(text, "\n## "+h+"\n")
+		if at < last {
+			t.Errorf("README section %q is out of order", h)
+		}
+		last = at
+		if strings.TrimSpace(section) == "" {
+			t.Errorf("README section %q is empty", h)
+		}
+	}
+	for h, wants := range map[string][]string{
+		"Public pages":          {"/fixtures", "/results", "/tables", "`team`", "`venue`", "`page`", "W, D or L"},
+		"Sections and partials": {"fixtures_list", "results_list", "next_match", "plugin/fixtures/team", "plugin/fixtures/match"},
+		"Template functions":    {"next_match", "last_result", "upcoming", "form", "plugin_fixtures_match", "last_meeting"},
+		"Calendar feeds":        {"all.ics", "all_feed", "@fixtures.hatamoto", "SEQUENCE", "15 minutes", "404"},
+		"Search data":           {"SportsEvent", "postponed"},
+	} {
+		section := readmeSection(t, h)
+		for _, want := range wants {
+			if !strings.Contains(section, want) {
+				t.Errorf("README %s does not mention %s", h, want)
+			}
+		}
+	}
+	if !strings.Contains(readmeSection(t, "Settings"), "`all_feed`") {
+		t.Error("README Settings does not list all_feed")
+	}
+}
