@@ -14,6 +14,8 @@
     locked: "Only you can move this show to another host", moving: "Moving away", newFeed: "New feed address",
     newFeedHint: "Set this only after the show has moved to another host.",
     save: "Save", saved: "Saved.", badEmail: "The owner e-mail does not look right.", readOnly: "Only the owner can change the show.",
+    privateFeeds: "Private feeds", revoke: "Revoke", noFeedRows: "No private feeds yet.",
+    revoked: "Link revoked. The supporter gets a new one on their account page.",
     publicFeed: "Public feed", submit: "Submit it", check: "Feed check", checkAgain: "Check again", checking: "Checking…", noLines: "No lines.",
   };
 
@@ -50,7 +52,22 @@
     return out;
   }
 
-  const helpers = { checkIcon, subcategories, validEmail, showPayload };
+  // feedsSummary is the line above the private feeds list: how many links are
+  // live and how many look shared.
+  function feedsSummary(d) {
+    const active = Number((d || {}).active) || 0;
+    const shared = Number((d || {}).shared) || 0;
+    const head = `${active} active`;
+    return shared > 0 ? `${head} · ${shared} look shared (more than 6 apps on one link)` : head;
+  }
+
+  // appsLine is how many apps read one link this week.
+  function appsLine(n) {
+    const apps = Number(n) || 0;
+    return `${apps} ${apps === 1 ? "app" : "apps"} this week`;
+  }
+
+  const helpers = { checkIcon, subcategories, validEmail, showPayload, feedsSummary, appsLine };
 
   function mount(panel, deps) {
     const { api, el, say, run, copyField } = deps;
@@ -76,6 +93,20 @@
       checkBox.replaceChildren(...(lines.length
         ? lines.map((l) => text(`${checkIcon(l.level)} ${l.text}`, l.level === "ok" ? "" : l.level === "fail" ? "notice error" : "muted"))
         : [text(STR.noLines, "muted")]));
+    }
+
+    // The owner's list of private feeds: counts, the links that look shared,
+    // and a Revoke button per row.
+    const feedsBox = el("div");
+    async function loadFeeds() {
+      const d = await run(() => api("GET", path, null, { view: "podcast_feeds" }));
+      if (!d) return feedsBox.replaceChildren();
+      const rows = d.rows || [];
+      feedsBox.replaceChildren(text(feedsSummary(d)), ...(rows.length ? rows.map((r) => el("div", { className: "row" },
+        el("span", { textContent: `${r.email}  ${appsLine(r.apps)}` }),
+        button(STR.revoke, async () => {
+          if (await run(() => api("POST", path, { id: r.id }, { view: "podcast_feed_revoke" }))) { say(STR.revoked); loadFeeds(); }
+        }))) : [text(STR.noFeedRows, "muted")]));
     }
 
     function render(data) {
@@ -153,12 +184,14 @@
         el("h2", { textContent: STR.publicFeed }), copyField(data.feed_url || "", STR.publicFeed),
         el("h2", { textContent: STR.submit }),
         el("div", { className: "row" }, ...SUBMIT.map((l) => el("a", { href: l.href, target: "_blank", rel: "noopener", textContent: `${l.label} ›` }))),
-        el("h2", { textContent: STR.check }), el("div", { className: "row" }, button(STR.checkAgain, loadCheck)), checkBox);
+        el("h2", { textContent: STR.check }), el("div", { className: "row" }, button(STR.checkAgain, loadCheck)), checkBox,
+        ...(editable ? [el("h2", { textContent: STR.privateFeeds }), feedsBox] : []));
     }
 
     return run(() => api("GET", path, null, { view: "podcast" })).then((data) => {
       if (!data) return undefined;
       render(data);
+      if (data.editable === true) loadFeeds();
       return loadCheck();
     });
   }
