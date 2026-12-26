@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -139,9 +140,27 @@ const (
 		`sync = CASE WHEN sync IN ('create','error') AND entity_id IS NULL THEN 'create' ELSE 'update' END, ` +
 		`attempts = 0, sync_error = NULL, updated_at = now() ` +
 		`WHERE id = $1 AND season_id = $2 AND sync <> 'delete'`
+	// sqlMatchTaken finds another match in the same slot. The unique index
+	// cannot see a match without a competition, so this runs before the write.
+	sqlMatchTaken = `SELECT jsonb_build_object('taken', EXISTS (SELECT 1 FROM fx_matches WHERE season_id = $1 ` +
+		`AND competition_id IS NOT DISTINCT FROM $2::bigint AND home_side_id = $3 AND away_side_id = $4 ` +
+		`AND kickoff = $5::timestamptz AND id <> $6))`
 	sqlMatchSync = `SELECT jsonb_build_object('sync', (SELECT sync FROM fx_matches WHERE id = $1), ` +
 		`'pending', (SELECT count(*) FROM fx_matches WHERE sync IN ('create','update','delete')))`
 )
+
+const slotTaken = "A match for these sides at this date and time already exists in this competition."
+
+// isUniqueViolation reports whether a host error is a unique-index violation
+// (SQLSTATE 23505), by code or by the text the host passes through.
+func isUniqueViolation(err error) bool {
+	var he *sdk.HostError
+	if !errors.As(err, &he) {
+		return false
+	}
+	c := strings.ToLower(he.Code + " " + he.Message)
+	return strings.Contains(c, "23505") || strings.Contains(c, "unique") || strings.Contains(c, "duplicate key")
+}
 
 func positiveOrNil(n int64) any {
 	if n > 0 {
@@ -224,6 +243,17 @@ func saveMatch(r sdk.HTTPRequest) sdk.HTTPResponse {
 		b.HomeSideID, b.AwaySideID, timeArg(kickoff),
 		nilIfEmpty(venue.ID), nilIfEmpty(venue.Slug), nilIfEmpty(venueText), state, nilIfEmpty(reason)}
 	id := b.ID
+	var taken struct {
+		Taken bool `json:"taken"`
+	}
+	if err := dbJSON(sqlMatchTaken, &taken, b.SeasonID, positiveOrNil(b.CompetitionID), b.HomeSideID, b.AwaySideID,
+		timeArg(kickoff), id); err != nil {
+		logWarn("fixtures: match slot check failed: " + hostCode(err))
+		return unavailable()
+	}
+	if taken.Taken {
+		return failReply(http.StatusConflict, slotTaken)
+	}
 	if id == 0 {
 		var out struct {
 			ID int64 `json:"id"`
@@ -232,6 +262,9 @@ func saveMatch(r sdk.HTTPRequest) sdk.HTTPResponse {
 		args := append([]any{b.SeasonID}, fields...)
 		args = append(args, slug)
 		if err := dbJSON(sqlMatchInsert, &out, args...); err != nil {
+			if isUniqueViolation(err) {
+				return failReply(http.StatusConflict, slotTaken)
+			}
 			logWarn("fixtures: match insert failed: " + hostCode(err))
 			return unavailable()
 		}
@@ -239,6 +272,9 @@ func saveMatch(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else {
 		n, err := dbExecN(sqlMatchUpdate, append([]any{id, b.SeasonID}, fields...)...)
 		if err != nil {
+			if isUniqueViolation(err) {
+				return failReply(http.StatusConflict, slotTaken)
+			}
 			logWarn("fixtures: match update failed: " + hostCode(err))
 			return unavailable()
 		}

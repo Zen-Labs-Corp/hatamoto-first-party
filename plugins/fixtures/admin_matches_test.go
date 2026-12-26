@@ -15,6 +15,12 @@ const matchCheckOK = `{"season":true,"home":"Home","away":"Away","competition":t
 // matchesHost scripts the host for the matches routes. claimRows is the
 // number of pending rows the claim returns; createErr fails entities.create.
 func matchesHost(tz string, claimRows int, createErr error) *[]hostCall {
+	return matchesHostWith(tz, claimRows, createErr, false, nil)
+}
+
+// matchesHostWith also scripts the slot pre-check (taken) and an error for
+// the INSERT or UPDATE (writeErr).
+func matchesHostWith(tz string, claimRows int, createErr error, taken bool, writeErr error) *[]hostCall {
 	return fakeHost(func(fn, sql string, out any) error {
 		cell := func(v string) error {
 			return queryCells(v)(fn, sql, out)
@@ -30,6 +36,10 @@ func matchesHost(tz string, claimRows int, createErr error) *[]hostCall {
 				return createErr
 			}
 			return json.Unmarshal([]byte(`{"id":"e1","slug":"s"}`), out)
+		case strings.HasPrefix(sql, "SELECT jsonb_build_object('taken'"):
+			return cell(fmt.Sprintf(`{"taken":%v}`, taken))
+		case writeErr != nil && (strings.HasPrefix(sql, "INSERT INTO fx_matches") || strings.HasPrefix(sql, "UPDATE fx_matches SET competition_id")):
+			return writeErr
 		case fn == sdk.FnDBExec && strings.HasPrefix(sql, "UPDATE fx_matches SET competition_id"):
 			return json.Unmarshal([]byte(`{"rows_affected":1}`), out)
 		case strings.HasPrefix(sql, "SELECT jsonb_build_object('season'"):
@@ -183,5 +193,55 @@ func TestMatchListPagesAndZone(t *testing.T) {
 	r.Query = map[string][]string{}
 	if serveMatches(r).Status != http.StatusBadRequest {
 		t.Fatal("no season must be 400")
+	}
+}
+
+func TestMatchOnTakenSlotIs409(t *testing.T) {
+	edit := strings.Replace(matchBodyOK, `{"season_id"`, `{"id":9,"season_id"`, 1) + `}`
+	for name, body := range map[string]string{"create": matchBodyOK + `}`, "edit": edit} {
+		calls := matchesHostWith("UTC", 0, nil, true, nil)
+		resp := saveMatch(jsonBodyReq("POST", "/admin/matches", body))
+		if resp.Status != http.StatusConflict || !strings.Contains(resp.Body, "already exists") {
+			t.Errorf("%s: %d %s, want 409 with a sentence", name, resp.Status, resp.Body)
+		}
+		for _, c := range *calls {
+			if sql, _ := c.args["sql"].(string); strings.HasPrefix(sql, "INSERT INTO fx_matches") ||
+				strings.HasPrefix(sql, "UPDATE fx_matches SET competition_id") {
+				t.Errorf("%s: wrote despite a taken slot", name)
+			}
+		}
+	}
+}
+
+func TestMatchUniqueViolationFromWriteIs409(t *testing.T) {
+	dup := &sdk.HostError{Code: "db_error", Message: `duplicate key value violates unique constraint "fx_matches_fixture" (SQLSTATE 23505)`}
+	edit := strings.Replace(matchBodyOK, `{"season_id"`, `{"id":9,"season_id"`, 1) + `}`
+	for name, body := range map[string]string{"create": matchBodyOK + `}`, "edit": edit} {
+		matchesHostWith("UTC", 0, nil, false, dup)
+		if resp := saveMatch(jsonBodyReq("POST", "/admin/matches", body)); resp.Status != http.StatusConflict {
+			t.Errorf("%s: %d %s, want 409", name, resp.Status, resp.Body)
+		}
+	}
+	matchesHostWith("UTC", 0, nil, false, &sdk.HostError{Code: "db_error", Message: "boom"})
+	if resp := saveMatch(jsonBodyReq("POST", "/admin/matches", matchBodyOK+`}`)); resp.Status != http.StatusServiceUnavailable {
+		t.Errorf("other error: %d, want 503", resp.Status)
+	}
+}
+
+func TestSlotQueriesAndBulkInsertsAvoidClashes(t *testing.T) {
+	const target = "ON CONFLICT (season_id, competition_id, home_side_id, away_side_id, kickoff) DO NOTHING"
+	for name, sql := range map[string]string{"generate": sqlGenerate, "import": sqlImportFixtures} {
+		if !strings.Contains(sql, target) {
+			t.Errorf("%s: INSERT lacks %s", name, target)
+		}
+		if !strings.Contains(sql, "(SELECT count(*) FROM ins)") {
+			t.Errorf("%s: reply must count the inserted rows", name)
+		}
+	}
+	if !strings.Contains(sqlMatchTaken, "competition_id IS NOT DISTINCT FROM") || !strings.Contains(sqlMatchTaken, "id <> $6") {
+		t.Error("slot pre-check must cover a NULL competition and skip the row itself")
+	}
+	if !strings.Contains(sqlImportFixtures, "m.competition_id IS NOT DISTINCT FROM r.competition_id") {
+		t.Error("import filter must compare competitions")
 	}
 }

@@ -39,16 +39,23 @@ const sqlGenerateSides = `SELECT jsonb_build_object(` +
 // sqlGenerate adds the job and its matches in one statement, so a failure
 // leaves neither. The job row only appears while the division has no matches,
 // and the matches follow the job, so a second request finds nothing to write.
-const sqlGenerate = `WITH j AS (INSERT INTO fx_jobs (kind, season_id, total, created_by) ` +
-	`SELECT 'generate', $1::bigint, $5::int, $6::text WHERE NOT EXISTS ` +
-	`(SELECT 1 FROM fx_matches WHERE division_id = $3::bigint AND competition_id = $2::bigint) RETURNING id), ` +
+// Slots already taken (say by a manual match without a division) are left out,
+// and ON CONFLICT covers a request racing this one: one clash never aborts the
+// batch, and the reply counts only the rows inserted.
+const sqlGenerate = `WITH x AS (SELECT r.* FROM jsonb_to_recordset($4::jsonb) AS r(round int, home bigint, away bigint, ` +
+	`kickoff timestamptz, venue_id text, venue_slug text, venue_text text, slug text) ` +
+	`WHERE NOT EXISTS (SELECT 1 FROM fx_matches m WHERE m.season_id = $1::bigint AND m.competition_id = $2::bigint ` +
+	`AND m.home_side_id = r.home AND m.away_side_id = r.away AND m.kickoff = r.kickoff)), ` +
+	`j AS (INSERT INTO fx_jobs (kind, season_id, total, created_by) ` +
+	`SELECT 'generate', $1::bigint, (SELECT count(*) FROM x)::int, $5::text WHERE EXISTS (SELECT 1 FROM x) AND NOT EXISTS ` +
+	`(SELECT 1 FROM fx_matches WHERE division_id = $3::bigint AND competition_id = $2::bigint) RETURNING id, total), ` +
 	`ins AS (INSERT INTO fx_matches (season_id, competition_id, division_id, round, home_side_id, away_side_id, ` +
 	`kickoff, venue_entity_id, venue_slug, venue_text, state, slug, sync, job_id) ` +
 	`SELECT $1::bigint, $2::bigint, $3::bigint, x.round, x.home, x.away, x.kickoff, x.venue_id, x.venue_slug, x.venue_text, ` +
-	`'scheduled', x.slug, 'create', j.id ` +
-	`FROM j, jsonb_to_recordset($4::jsonb) AS x(round int, home bigint, away bigint, kickoff timestamptz, ` +
-	`venue_id text, venue_slug text, venue_text text, slug text) RETURNING id) ` +
-	`SELECT jsonb_build_object('job_id', (SELECT id FROM j), 'matches', (SELECT count(*) FROM ins))`
+	`'scheduled', x.slug, 'create', j.id FROM j, x ` +
+	`ON CONFLICT (season_id, competition_id, home_side_id, away_side_id, kickoff) DO NOTHING RETURNING id) ` +
+	`SELECT jsonb_build_object('job_id', (SELECT id FROM j), 'total', (SELECT total FROM j), ` +
+	`'matches', (SELECT count(*) FROM ins))`
 
 type genLoad struct {
 	Found      bool `json:"found"`
@@ -183,15 +190,21 @@ func generateMatches(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	var res struct {
 		JobID   *int64 `json:"job_id"`
+		Total   int    `json:"total"`
 		Matches int    `json:"matches"`
 	}
-	if err := dbJSON(sqlGenerate, &res, b.SeasonID, b.CompetitionID, b.DivisionID, string(body), len(records), r.User.ID); err != nil {
+	if err := dbJSON(sqlGenerate, &res, b.SeasonID, b.CompetitionID, b.DivisionID, string(body), r.User.ID); err != nil {
 		logWarn("fixtures: generate failed: " + hostCode(err))
 		return unavailable()
 	}
 	if res.JobID == nil {
 		return failReply(http.StatusConflict, exists)
 	}
+	if res.Matches == 0 {
+		dropEmptyJob(*res.JobID)
+		return failReply(http.StatusConflict, exists)
+	}
+	fixJobTotal(*res.JobID, res.Total, res.Matches)
 	runInlineSync(loc)
 	return jsonReply(http.StatusOK, map[string]any{"job_id": *res.JobID, "matches": res.Matches})
 }

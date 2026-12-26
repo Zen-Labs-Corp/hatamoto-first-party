@@ -45,3 +45,26 @@ func serveJob(r sdk.HTTPRequest) sdk.HTTPResponse {
 	job["limited"] = res.Limited
 	return jsonReply(http.StatusOK, job)
 }
+
+const (
+	sqlJobTotal = `UPDATE fx_jobs SET total = $2::int WHERE id = $1`
+	sqlJobDrop  = `DELETE FROM fx_jobs WHERE id = $1`
+)
+
+// fixJobTotal sets the job's total to what was inserted when a concurrent
+// request took some of the slots in between.
+func fixJobTotal(id int64, planned, inserted int) {
+	if planned == inserted {
+		return
+	}
+	if err := dbExec(sqlJobTotal, id, inserted); err != nil {
+		logWarn("fixtures: job total failed: " + hostCode(err))
+	}
+}
+
+// dropEmptyJob removes a job that got no matches, so no progress bar hangs.
+func dropEmptyJob(id int64) {
+	if err := dbExec(sqlJobDrop, id); err != nil {
+		logWarn("fixtures: job drop failed: " + hostCode(err))
+	}
+}

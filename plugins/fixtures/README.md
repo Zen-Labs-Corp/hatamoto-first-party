@@ -36,6 +36,7 @@ Open the plugin's settings tab in admin > Plugins.
 - The manager name and email of a side are kept until the side is deleted or the owner or an editor clears them. They are never shown on the site.
 - Season data is kept until the owner deletes the season, which deletes its match entries in batches.
 - Generator and import job rows are deleted 7 days after they finish.
+- A season holds one match per competition, two sides and kickoff; entering the same slot again is refused with a message.
 - Nothing about visitors is stored.
 
 ## Import CSV

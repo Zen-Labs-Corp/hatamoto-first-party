@@ -33,11 +33,11 @@ func generateHost(n int, hasMatches bool, pending int, claimed *int) *[]hostCall
 			return json.Unmarshal([]byte(`{"id":"e1","slug":"s"}`), out)
 		case strings.HasPrefix(sql, "SELECT jsonb_build_object('found'"):
 			return cell(fmt.Sprintf(`{"found":true,"has_matches":%v,"sides":%s}`, hasMatches, sidesJSON(n)))
-		case strings.HasPrefix(sql, "WITH j AS (INSERT INTO fx_jobs"):
+		case strings.HasPrefix(sql, "WITH x AS (SELECT r.* FROM jsonb_to_recordset"):
 			if hasMatches {
 				return cell(`{"job_id":null,"matches":0}`)
 			}
-			return cell(`{"job_id":5,"matches":132}`)
+			return cell(`{"job_id":5,"total":132,"matches":132}`)
 		case strings.HasPrefix(sql, "WITH c AS"):
 			take := min(pending, 15)
 			rows := make([]string, take)
@@ -110,7 +110,7 @@ func TestGenerateSendsOneStatementWithEveryMatch(t *testing.T) {
 	inserts := 0
 	for _, c := range *calls {
 		sql, _ := c.args["sql"].(string)
-		if !strings.HasPrefix(sql, "WITH j AS (INSERT INTO fx_jobs") {
+		if !strings.HasPrefix(sql, "WITH x AS (SELECT r.* FROM jsonb_to_recordset") {
 			continue
 		}
 		inserts++
@@ -119,8 +119,8 @@ func TestGenerateSendsOneStatementWithEveryMatch(t *testing.T) {
 		if err := json.Unmarshal([]byte(args[3].(string)), &records); err != nil {
 			t.Fatal(err)
 		}
-		if len(records) != 132 || args[4].(float64) != 132 || args[5] != "u1" {
-			t.Fatalf("%d records, total %v, user %v", len(records), args[4], args[5])
+		if len(records) != 132 || len(args) != 5 || args[4] != "u1" {
+			t.Fatalf("%d records, args %v", len(records), args)
 		}
 		if records[0]["kickoff"] != "2026-08-15T12:00:00Z" || records[0]["venue_id"] != nil || records[0]["slug"] == "" {
 			t.Fatalf("record %v", records[0])
@@ -141,7 +141,7 @@ func TestGenerateRefusesADivisionWithFixtures(t *testing.T) {
 		t.Fatalf("%d %s", resp.Status, resp.Body)
 	}
 	for _, c := range *calls {
-		if strings.HasPrefix(fmt.Sprint(c.args["sql"]), "WITH j AS") || c.fn == sdk.FnEntitiesCreate {
+		if strings.HasPrefix(fmt.Sprint(c.args["sql"]), "WITH x AS") || c.fn == sdk.FnEntitiesCreate {
 			t.Fatalf("wrote after a refusal: %s", c.fn)
 		}
 	}

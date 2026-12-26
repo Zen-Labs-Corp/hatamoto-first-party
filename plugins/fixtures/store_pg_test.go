@@ -529,7 +529,7 @@ func TestPGGenerateInsert(t *testing.T) {
 		JobID   *int64 `json:"job_id"`
 		Matches int    `json:"matches"`
 	}
-	if err := dbJSON(sqlGenerate, &res, l.season, l.comp, l.div, string(body), len(records), "owner-1"); err != nil {
+	if err := dbJSON(sqlGenerate, &res, l.season, l.comp, l.div, string(body), "owner-1"); err != nil {
 		t.Fatal(err)
 	}
 	if res.JobID == nil || res.Matches != 132 {
@@ -550,10 +550,40 @@ func TestPGGenerateInsert(t *testing.T) {
 		JobID   *int64 `json:"job_id"`
 		Matches int    `json:"matches"`
 	}
-	if err := dbJSON(sqlGenerate, &again, l.season, l.comp, l.div, string(body), len(records), "owner-1"); err != nil {
+	if err := dbJSON(sqlGenerate, &again, l.season, l.comp, l.div, string(body), "owner-1"); err != nil {
 		t.Fatal(err)
 	}
 	if again.JobID != nil || again.Matches != 0 || e.count(`SELECT count(*) FROM fx_matches`) != 132 {
 		t.Errorf("second generate = %+v", again)
+	}
+}
+
+// A manual match without a division holds a slot the generate guard cannot
+// see by division. Generate must leave that slot out and still write the rest,
+// and the same slot twice in one statement must not abort it either (the
+// planned total then exceeds the inserted rows, which the handler corrects).
+func TestPGGenerateAndImportSkipTakenSlots(t *testing.T) {
+	e := openPG(t)
+	l := e.seedLeague("2026/27", 3)
+	const kick = "2026-08-15T12:00:00Z"
+	e.must(`INSERT INTO fx_matches (season_id, competition_id, home_side_id, away_side_id, kickoff, slug) `+
+		`VALUES ($1, $2, $3, $4, $5::timestamptz, 'manual') RETURNING id`, l.season, l.comp, l.sides[0], l.sides[1], kick)
+	rec := func(h, a int) string {
+		return fmt.Sprintf(`{"round":1,"home":%d,"away":%d,"kickoff":%q,"slug":"s-%d-%d"}`, l.sides[h], l.sides[a], kick, h, a)
+	}
+	body := "[" + rec(0, 1) + "," + rec(1, 2) + "," + rec(1, 2) + "]"
+	var res struct {
+		JobID   *int64 `json:"job_id"`
+		Total   int    `json:"total"`
+		Matches int    `json:"matches"`
+	}
+	if err := dbJSON(sqlGenerate, &res, l.season, l.comp, l.div, body, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if res.JobID == nil || res.Total != 2 || res.Matches != 1 {
+		t.Fatalf("generate %+v, want a job planned for 2 with 1 inserted", res)
+	}
+	if n := e.count(`SELECT count(*) FROM fx_matches WHERE season_id = $1`, l.season); n != 2 {
+		t.Fatalf("%d matches, want 2", n)
 	}
 }

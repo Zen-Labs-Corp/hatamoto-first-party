@@ -29,7 +29,7 @@ func importHost() *[]hostCall {
 		case strings.HasPrefix(sql, "WITH ins AS (INSERT INTO fx_sides"):
 			return cell(`{"created":2}`)
 		case strings.HasPrefix(sql, "WITH x AS (SELECT DISTINCT ON"):
-			return cell(`{"job_id":8,"created":3}`)
+			return cell(`{"job_id":8,"total":3,"created":3}`)
 		case strings.HasPrefix(sql, "WITH c AS"):
 			return cell(`[]`)
 		}
@@ -180,7 +180,7 @@ func TestImportHeaderErrorIsBadRequest(t *testing.T) {
 // Committing the same file twice must not write its fixtures twice: the
 // statement skips rows already in the season and repeats inside the file.
 func TestImportCommitSkipsKnownFixtures(t *testing.T) {
-	for _, want := range []string{"SELECT DISTINCT ON (r.home, r.away, r.kickoff)", "WHERE NOT EXISTS (SELECT 1 FROM fx_matches m WHERE m.season_id"} {
+	for _, want := range []string{"SELECT DISTINCT ON (r.competition_id, r.home, r.away, r.kickoff)", "WHERE NOT EXISTS (SELECT 1 FROM fx_matches m WHERE m.season_id"} {
 		if !strings.Contains(sqlImportFixtures, want) {
 			t.Fatalf("import statement lacks %q", want)
 		}
@@ -215,7 +215,7 @@ func TestMigrationKeepsFixturesUnique(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "CREATE UNIQUE INDEX fx_matches_fixture ON fx_matches (season_id, home_side_id, away_side_id, kickoff)") {
+	if !strings.Contains(string(b), "CREATE UNIQUE INDEX fx_matches_fixture ON fx_matches (season_id, competition_id, home_side_id, away_side_id, kickoff)") {
 		t.Fatal("fx_matches needs its unique fixture index")
 	}
 }
