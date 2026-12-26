@@ -141,3 +141,15 @@ kyouka-suigetsu pricing
 kyouka-suigetsu faq
 kyouka-suigetsu cta
 kyouka-suigetsu contact_form
+
+# itadakimasu 0.3 (winery): no sections dir; the winery kit pages use core's default-theme sections
+itadakimasu hero
+itadakimasu entry_list
+itadakimasu pricing
+itadakimasu content
+itadakimasu testimonials
+itadakimasu contact_info
+itadakimasu contact_form
+itadakimasu cta
+itadakimasu faq
+itadakimasu overview

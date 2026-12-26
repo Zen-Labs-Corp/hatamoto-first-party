@@ -134,7 +134,7 @@ done | jq -cs .)
 # also carry their contract sources as flat files, kits/tours carries contract/tour.json and contract/guide.json, and
 # kits/clinic carries contract/condition.json, which `kit pack` leaves out; kits/photo carries CONTRACT.md and
 # contract/<slug>.json, which `kit pack` leaves out; kits/saas carries CONTRACT.md, contract/<slug>.json and
-# contract/forms.json, kits/band carries CONTRACT.md, contract/release.json and contract/video.json, and kits/conference carries contract/session.json, contract/speaker.json and contract/sponsor.json (no CONTRACT.md: its contract lives in plugins/agenda/CONTRACT.md) and, like tours and clinic, check-contract.sh, which `kit pack` leaves out)
+# contract/forms.json, kits/band carries CONTRACT.md, contract/release.json and contract/video.json, kits/winery carries CONTRACT.md, and kits/conference carries contract/session.json, contract/speaker.json and contract/sponsor.json (no CONTRACT.md: its contract lives in plugins/agenda/CONTRACT.md) and, like tours and clinic, check-contract.sh, which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
@@ -146,6 +146,7 @@ case $name in
   saas) allow="$allow|CONTRACT\.md|contract/feature\.json|contract/customer\.json|contract/update\.json|contract/forms\.json" ;;
   band) allow="$allow|CONTRACT\.md|contract/release\.json|contract/video\.json" ;;
   conference) allow="$allow|contract/session\.json|contract/speaker\.json|contract/sponsor\.json|check-contract\.sh" ;;
+  winery) allow="$allow|CONTRACT\.md" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')
@@ -263,6 +264,7 @@ fi
 own_settings=""
 case $name in
   clinic) own_settings="service.url_pattern service.archive_path team-member.url_pattern team-member.archive_path" ;;
+  winery) own_settings="experience.url_pattern space.url_pattern menu.url_pattern" ;;
 esac
 # Bounds the clinic kit adds to the service schema (maxLength on short plain-text fields, so core's admin shows a plain
 # box and not the rich editor). Stripped from the KIT side only, so a bound the plugin file gains still shows as drift.
@@ -376,6 +378,8 @@ case $name in
   museum) omit_paths+=" members:/enrol cart:/collections" ;;
   # venue: no postcode cover check, so no /coverage page; it carries /dates (the date check and calendar)
   venue) omit_paths="members:/directory quotes:/coverage" ;;
+  # winery: no courses, so no enrol page; browsing is /shop plus category archives, so no collections page
+  winery) omit_paths+=" members:/enrol cart:/collections" ;;
 esac
 probs=""
 for p in "${plugs[@]}"; do

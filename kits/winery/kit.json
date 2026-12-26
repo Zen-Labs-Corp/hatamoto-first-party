@@ -1,0 +1,1476 @@
+{
+  "name": "winery",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Winery, brewery or distillery",
+  "description": "Tastings and tours, a shop with delivery and pickup, a club that bills and ships, events and an age check at the door.",
+  "requires": [
+    "site.age-confirm",
+    "kit.forms",
+    "media.private",
+    "kit.page-doc",
+    "kit.theme-settings"
+  ],
+  "plugins": [
+    {
+      "name": "table-booking",
+      "range": "^0.1.3",
+      "grant": "all"
+    },
+    {
+      "name": "cart",
+      "range": "^0.4.1",
+      "grant": "all"
+    },
+    {
+      "name": "members",
+      "range": "^0.2.0",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "itadakimasu",
+      "range": "^0.3",
+      "activate": true
+    }
+  ],
+  "theme_settings": {
+    "itadakimasu": {
+      "booking_url": "/tastings",
+      "book_label": "Book a tasting",
+      "visit_path": "/visit",
+      "lines_style": "list",
+      "footer_note": "Please enjoy responsibly."
+    }
+  },
+  "switches": {
+    "homepage": "home",
+    "age_confirm": true
+  },
+  "schemas": [
+    {
+      "slug": "product",
+      "name": "Products",
+      "settings": {
+        "url_pattern": "/products/{slug}",
+        "archive_path": "/shop"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Product",
+        "description": "A product buyers can add to the cart.",
+        "properties": {
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "Price in the site currency, at most 2 decimals.",
+            "minimum": 0
+          },
+          "compare_at_price": {
+            "type": "number",
+            "title": "Compare-at price",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "format": "textarea",
+            "x-hm-field": "plaintext"
+          },
+          "details": {
+            "type": "string",
+            "title": "Details",
+            "x-hm-field": "richtext"
+          },
+          "option_label": {
+            "type": "string",
+            "title": "Option label",
+            "x-hm-field": "plaintext",
+            "maxLength": 40
+          },
+          "variants": {
+            "type": "array",
+            "title": "Variants",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "title": "Key",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 60
+                },
+                "sku": {
+                  "type": "string",
+                  "title": "SKU",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 64
+                },
+                "price": {
+                  "type": "number",
+                  "title": "Price",
+                  "minimum": 0
+                },
+                "image": {
+                  "type": "string",
+                  "title": "Image",
+                  "x-hm-field": "image"
+                },
+                "weight_g": {
+                  "type": "integer",
+                  "title": "Weight (g)",
+                  "minimum": 0
+                },
+                "gtin": {
+                  "type": "string",
+                  "title": "GTIN",
+                  "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ],
+              "x-hm-order": [
+                "key",
+                "label",
+                "sku",
+                "price",
+                "image",
+                "weight_g",
+                "gtin"
+              ]
+            }
+          },
+          "sku": {
+            "type": "string",
+            "title": "SKU",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "weight_g": {
+            "type": "integer",
+            "title": "Weight (g)",
+            "minimum": 0
+          },
+          "brand": {
+            "type": "string",
+            "title": "Brand",
+            "x-hm-field": "plaintext",
+            "maxLength": 120
+          },
+          "gtin": {
+            "type": "string",
+            "title": "GTIN",
+            "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+          },
+          "tax_code": {
+            "type": "string",
+            "title": "Tax code",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "confirm_text": {
+            "type": "string",
+            "title": "Buyer must confirm",
+            "x-hm-field": "plaintext",
+            "maxLength": 200
+          },
+          "pickup_only": {
+            "type": "boolean",
+            "title": "Collection only",
+            "default": false
+          },
+          "max_per_order": {
+            "type": "integer",
+            "title": "Max per order",
+            "minimum": 0,
+            "default": 0
+          },
+          "no_withdrawal": {
+            "type": "boolean",
+            "title": "No right of withdrawal",
+            "default": false
+          },
+          "specs": {
+            "type": "array",
+            "title": "Facts",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 40
+                },
+                "value": {
+                  "type": "string",
+                  "title": "Value",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "x-hm-order": [
+                "label",
+                "value"
+              ]
+            }
+          },
+          "quantity_step": {
+            "type": "integer",
+            "title": "Sold in steps of",
+            "minimum": 1,
+            "maximum": 48,
+            "default": 1
+          },
+          "min_per_order": {
+            "type": "integer",
+            "title": "Minimum per order",
+            "minimum": 0,
+            "maximum": 480,
+            "default": 0
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "x-hm-order": [
+          "gallery",
+          "price",
+          "compare_at_price",
+          "summary",
+          "details",
+          "option_label",
+          "variants",
+          "sku",
+          "weight_g",
+          "brand",
+          "gtin",
+          "tax_code",
+          "confirm_text",
+          "pickup_only",
+          "max_per_order",
+          "no_withdrawal",
+          "specs",
+          "quantity_step",
+          "min_per_order"
+        ]
+      }
+    },
+    {
+      "slug": "experience",
+      "name": "Experience",
+      "settings": {
+        "url_pattern": "/tastings/{slug}"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Experience",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "title": "Code",
+            "description": "Links the entry to the plugin's experience."
+          },
+          "price_per_person": {
+            "type": "string",
+            "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+            "title": "Price per person"
+          },
+          "guests_min": {
+            "type": "integer",
+            "title": "Guests (min)",
+            "minimum": 1
+          },
+          "guests_max": {
+            "type": "integer",
+            "title": "Guests (max)",
+            "minimum": 1
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "minimum": 15,
+            "maximum": 720
+          },
+          "includes": {
+            "type": "array",
+            "title": "Includes",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "price_options": {
+            "type": "array",
+            "title": "Price options",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "title": "Label"
+                },
+                "price": {
+                  "type": "string",
+                  "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+                  "title": "Price"
+                }
+              },
+              "required": [
+                "label",
+                "price"
+              ]
+            }
+          },
+          "confirm_text": {
+            "type": "string",
+            "title": "Confirmation text",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "x-hm-order": [
+          "code",
+          "summary",
+          "price_per_person",
+          "price_options",
+          "guests_min",
+          "guests_max",
+          "duration_minutes",
+          "includes",
+          "gallery",
+          "confirm_text"
+        ]
+      }
+    },
+    {
+      "slug": "space",
+      "name": "Private space",
+      "settings": {
+        "url_pattern": "/private-events/{slug}"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Private space",
+        "properties": {
+          "area_code": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "title": "Area code",
+            "description": "Links the entry to the plugin's area."
+          },
+          "seated": {
+            "type": "integer",
+            "title": "Seated",
+            "minimum": 0
+          },
+          "standing": {
+            "type": "integer",
+            "title": "Standing",
+            "minimum": 0
+          },
+          "minimum_spend": {
+            "type": "string",
+            "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+            "title": "Minimum spend"
+          },
+          "includes": {
+            "type": "array",
+            "title": "Includes",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "exclusive": {
+            "type": "boolean",
+            "title": "Exclusive",
+            "description": "A paid hold closes every area."
+          }
+        },
+        "required": [
+          "area_code"
+        ],
+        "x-hm-order": [
+          "area_code",
+          "summary",
+          "seated",
+          "standing",
+          "minimum_spend",
+          "includes",
+          "gallery",
+          "exclusive"
+        ]
+      }
+    },
+    {
+      "slug": "menu",
+      "name": "Menu",
+      "settings": {
+        "url_pattern": "/pouring/{slug}"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Menu",
+        "properties": {
+          "items": {
+            "type": "array",
+            "title": "Items",
+            "items": {
+              "type": "object",
+              "properties": {
+                "section": {
+                  "type": "string",
+                  "title": "Section"
+                },
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "description": {
+                  "type": "string",
+                  "title": "Description",
+                  "x-hm-field": "plaintext"
+                },
+                "price": {
+                  "type": "string",
+                  "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+                  "title": "Price"
+                },
+                "diets": {
+                  "type": "array",
+                  "title": "Diets",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "vegan",
+                      "vegetarian",
+                      "gluten_free",
+                      "dairy_free"
+                    ]
+                  }
+                },
+                "allergens": {
+                  "type": "array",
+                  "title": "Allergens",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "celery",
+                      "gluten",
+                      "crustaceans",
+                      "eggs",
+                      "fish",
+                      "lupin",
+                      "milk",
+                      "molluscs",
+                      "mustard",
+                      "tree_nuts",
+                      "peanuts",
+                      "sesame",
+                      "soy",
+                      "sulphites",
+                      "wheat"
+                    ]
+                  }
+                },
+                "photo": {
+                  "type": "string",
+                  "title": "Photo",
+                  "x-hm-field": "image"
+                },
+                "sold_out": {
+                  "type": "boolean",
+                  "title": "Sold out"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "served": {
+            "type": "string",
+            "title": "Served",
+            "description": "For example Tue to Sat, dinner."
+          },
+          "valid_on": {
+            "type": "string",
+            "title": "Valid on",
+            "format": "date"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "items",
+          "served",
+          "valid_on",
+          "notes"
+        ]
+      }
+    },
+    {
+      "slug": "table-booking-page",
+      "name": "Booking pages",
+      "settings": {
+        "url_pattern": "/{path}"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 3
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thanks. We have your message and will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "trade",
+      "name": "Trade enquiry",
+      "fields": [
+        {
+          "id": "business",
+          "type": "text",
+          "label": "Business name",
+          "name": "business",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "interest",
+          "type": "select",
+          "label": "What are you looking for?",
+          "name": "interest",
+          "required": true,
+          "position": 4,
+          "options": [
+            {
+              "label": "Wine",
+              "value": "Wine"
+            },
+            {
+              "label": "Beer",
+              "value": "Beer"
+            },
+            {
+              "label": "Cider",
+              "value": "Cider"
+            },
+            {
+              "label": "Spirits",
+              "value": "Spirits"
+            },
+            {
+              "label": "A mixed range",
+              "value": "A mixed range"
+            }
+          ]
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Tell us about your business",
+          "name": "message",
+          "required": true,
+          "position": 5
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thanks. We have your enquiry and will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "eyebrow": "[Your region]",
+            "headline": "[Your wines, beers or spirits, made here]",
+            "subheadline": "[One line about your place and what you make. Replace this text.]",
+            "primaryCta": "Book a tasting",
+            "ctaUrl": "/tastings",
+            "secondaryCta": "Shop",
+            "secondaryCtaUrl": "/shop"
+          }
+        },
+        {
+          "type": "experience_cards",
+          "props": {}
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "New releases",
+            "schema": "product",
+            "order": "newest",
+            "limit": 4,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "New releases are coming soon.",
+            "moreLabel": "Visit the shop",
+            "moreUrl": "/shop"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Join the club",
+            "body": "<p>[Our club brings a selection to your door or your cellar door on a schedule you choose. Replace this text.]</p><p><a href=\"/subscribe\">See the club</a></p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Plan your visit",
+            "body": "<h3>Getting here</h3><p>[Directions, parking and how to find the door. Replace this text.]</p><h3>House rules</h3><p>[Age, dogs, groups and walk-ins. Replace this text.]</p><p>Opening hours, address and map come from Settings, Business.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "contact",
+            "heading": "Ask us",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tastings",
+      "name": "Tastings and tours",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Tastings and tours at the estate",
+            "body": "<h3>What to expect</h3><p>[What a tasting or tour includes, how long it takes and what it costs. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "experience_cards",
+          "props": {}
+        },
+        {
+          "type": "booking_widget",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "reserve",
+      "name": "Book a tasting",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Book a tasting",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Your details",
+      "schema": "table-booking-page",
+      "parent": "reserve",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Booking confirmed",
+      "schema": "table-booking-page",
+      "parent": "reserve",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-reservation",
+      "name": "Manage booking",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Manage your booking",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pouring",
+      "name": "What's pouring",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "On the list today",
+            "body": "<p>[What is open to taste or pour today, and how we charge for it. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "menu_board",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "cart",
+      "name": "Cart",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your cart",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "checkout",
+      "name": "Checkout",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Checkout",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "order",
+      "name": "Order",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your order",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "orders",
+      "name": "Your orders",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your orders",
+            "body": "<p>Sign in with your email to see your orders and order again.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "unsubscribe",
+      "name": "Unsubscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Unsubscribe",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alert",
+      "name": "Back in stock",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Back in stock alerts",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Join the club",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Choose your club",
+            "body": "<p>[Pick a club, how often you want it and whether we deliver or you collect. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Enter your email and we send you a link to sign in.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Thank you for joining. Say what happens next. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "members_account",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your orders",
+            "body": "<p>Sign in to see your orders and order again.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "page_doc": {
+        "v": 2,
+        "nodes": [
+          {
+            "id": "h1",
+            "t": "heading",
+            "p": {
+              "text": "Events",
+              "level": 1
+            }
+          },
+          {
+            "id": "c1",
+            "t": "container",
+            "p": {
+              "tag": "section",
+              "v1": true
+            },
+            "c": [
+              {
+                "id": "s1",
+                "t": "component",
+                "p": {
+                  "type": "content",
+                  "content": {
+                    "body": "<p>[Release days, dinners, live music and open days. Replace this text.]</p>"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "cal",
+            "t": "event-calendar_calendar",
+            "p": {
+              "view": "list"
+            },
+            "c": [
+              {
+                "id": "l1",
+                "t": "loop",
+                "p": {
+                  "from": "source",
+                  "source": "ext.event-calendar.upcoming",
+                  "limit": 12
+                },
+                "c": [
+                  {
+                    "id": "a1",
+                    "t": "container",
+                    "p": {
+                      "tag": "article"
+                    },
+                    "c": [
+                      {
+                        "id": "t1",
+                        "t": "heading",
+                        "b": {
+                          "text": "loop.item.title"
+                        }
+                      },
+                      {
+                        "id": "w1",
+                        "t": "text",
+                        "b": {
+                          "text": "loop.item.attributes.when"
+                        }
+                      },
+                      {
+                        "id": "v1",
+                        "t": "text",
+                        "b": {
+                          "text": "loop.item.attributes.venue_name"
+                        }
+                      },
+                      {
+                        "id": "d1",
+                        "t": "button",
+                        "p": {
+                          "text": "Details"
+                        },
+                        "b": {
+                          "href": "loop.item.url"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "e1",
+                    "t": "loopempty",
+                    "c": [
+                      {
+                        "id": "x1",
+                        "t": "text",
+                        "p": {
+                          "text": "No upcoming events."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "blocks": []
+    },
+    {
+      "slug": "private-events",
+      "name": "Private events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Host your event with us",
+            "body": "<p>[Weddings, dinners and corporate days: the rooms, the capacity and how to ask. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "space_cards",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "enquire",
+      "name": "Enquire",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Ask about a date",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sent",
+      "name": "Enquiry sent",
+      "schema": "table-booking-page",
+      "parent": "enquire",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Enquiry sent",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-cards",
+      "name": "Gift cards",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Give a gift card",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thank you",
+      "schema": "table-booking-page",
+      "parent": "gift-cards",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Thank you",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "balance",
+      "name": "Gift card balance",
+      "schema": "table-booking-page",
+      "parent": "gift-cards",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Check a gift card",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-card",
+      "name": "Gift card",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your gift card",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Gift card",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book a tasting, ask about a private event or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "Our story",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How it began",
+            "body": "<p>[Who you are, where the grapes, grain or fruit come from and how you make it. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "trade",
+      "name": "Trade",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Stock our range",
+            "body": "<p>[Who you supply, minimum orders and how trade pricing works. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "trade",
+            "heading": "Trade enquiry",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "delivery-and-returns",
+      "name": "Delivery and returns",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Delivery and returns policy",
+            "body": "<h3>Where we deliver</h3><p>[The regions you are licensed to ship to. Replace this text.]</p><h3>Adult signature</h3><p>[An adult must sign for every delivery. Replace this text.]</p><h3>Breakages</h3><p>[What to do if something arrives damaged. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions we hear often",
+            "body": "<h3>How do I book a tasting?</h3><p>[Answer. Replace this text.]</p><h3>Do you ship to my area?</h3><p>[Answer. Replace this text.]</p><h3>How does the club work?</h3><p>[Answer. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of sale, club and bookings",
+            "body": "<p>[Terms of sale, club membership and bookings. Have a lawyer check this text before you publish. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we use your details",
+            "body": "<p>[What you collect, why, how long you keep it and how people can ask about it. Replace this text.]</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Tastings",
+          "url": "/tastings"
+        },
+        {
+          "label": "Shop",
+          "url": "/shop"
+        },
+        {
+          "label": "Club",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "Visit",
+          "url": "/visit"
+        },
+        {
+          "label": "Cart",
+          "url": "/cart"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Our story",
+          "url": "/about"
+        },
+        {
+          "label": "What's pouring",
+          "url": "/pouring"
+        },
+        {
+          "label": "Private events",
+          "url": "/private-events"
+        },
+        {
+          "label": "Gift cards",
+          "url": "/gift-cards"
+        },
+        {
+          "label": "Trade",
+          "url": "/trade"
+        },
+        {
+          "label": "Delivery and returns",
+          "url": "/delivery-and-returns"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Manage booking",
+          "url": "/my-reservation"
+        }
+      ]
+    }
+  ]
+}
