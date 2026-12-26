@@ -175,6 +175,37 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   // clicking a night button fills the chooser row
   await empties[0].children[0].handlers.click();
   assert.equal(find(panel, (n) => n.tag === "button" && n.textContent === "+ Phone booking").length, 1);
+
+  // the chooser takes focus; Escape clears it and refocuses the night
+  const phoneBtn = find(panel, (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0];
+  assert.equal(phoneBtn.focused, true);
+  const chooserNode = find(panel, (n) => n.children.includes(phoneBtn))[0];
+  const esc = { key: "Escape", preventDefault() {} };
+  await chooserNode.handlers.keydown({ key: "Enter", preventDefault() {} });
+  assert.equal(chooserNode.children.length, 3, "a non-Escape key does nothing");
+  empties[0].children[0].focused = false;
+  await chooserNode.handlers.keydown(esc);
+  assert.equal(chooserNode.children.length, 0);
+  assert.equal(empties[0].children[0].focused, true);
+
+  // the nav has a Block dates button that opens the block form without a preset
+  await find(panel, (n) => n.tag === "button" && n.textContent === "Block dates" && n.children.length === 0 && !chooserNode.children.includes(n))[0].handlers.click();
+  assert.equal(ctx.els["#panel-block"].hidden, false);
+  const scopeSel = find(ctx.els["#panel-block"], (n) => n.tag === "select")[0];
+  assert.equal(scopeSel.value, "hotel");
+
+  // Escape on the block and phone forms returns to the calendar; other keys do nothing
+  await ctx.els["#panel-block"].handlers.keydown({ key: "Enter", preventDefault() {} });
+  assert.equal(ctx.els["#panel-block"].hidden, false);
+  await ctx.els["#panel-block"].handlers.keydown(esc);
+  assert.equal(ctx.els["#panel-block"].hidden, true);
+  assert.equal(ctx.els["#panel-calendar"].hidden, false);
+  await empties[0].children[0].handlers.click();
+  await find(ctx.els["#panel-calendar"], (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0].handlers.click();
+  assert.equal(ctx.els["#panel-phone"].hidden, false);
+  await ctx.els["#panel-phone"].handlers.keydown(esc);
+  assert.equal(ctx.els["#panel-phone"].hidden, true);
+  assert.equal(ctx.els["#panel-calendar"].hidden, false);
   assert.equal(ctx.api.sourceLabel("manual"), "Phone");
   assert.equal(ctx.api.sourceLabel("direct"), "Direct");
 

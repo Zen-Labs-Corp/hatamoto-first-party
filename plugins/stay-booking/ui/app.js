@@ -388,10 +388,19 @@ async function openCalendar() {
   const nav = el("div", { className: "row" },
     button(STRINGS.earlier, () => moveCalendar(addDays(data.from, -state.cal.days))),
     button(STRINGS.today, () => moveCalendar(null)),
-    button(STRINGS.later, () => moveCalendar(addDays(data.from, state.cal.days))));
+    button(STRINGS.later, () => moveCalendar(addDays(data.from, state.cal.days))),
+    button(STRINGS.blockDates, () => openBlock({})));
   if (state.cal.after) nav.append(button(STRINGS.firstRooms, () => { state.cal.after = 0; openCalendar(); }));
   if (data.next_unit) nav.append(button(STRINGS.moreRooms, () => { state.cal.after = data.next_unit; openCalendar(); }));
   const chooser = el("div", { className: "row" });
+  // Escape clears the chooser and returns focus to the control that opened it.
+  chooser.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    const back = chooser.back;
+    chooser.replaceChildren();
+    if (back) back.focus();
+  });
   const scroll = named(el("div", { className: "cal-scroll", tabIndex: 0 }, calendarGrid(data, chooser)), STRINGS.calendarRegion);
   scroll.setAttribute("role", "region");
   const banner = [];
@@ -448,9 +457,8 @@ function calendarRow(u, data, chooser) {
 function barCell(bar, span, u, chooser) {
   const className = `bar bar-${bar.source}${bar.held ? " held" : ""}`;
   const td = el("td", { className, colSpan: span });
-  const act = bar.booking_id ? () => openDetail(bar.booking_id) : bar.block_id ? () => blockChooser(chooser, bar) : null;
-  if (act) {
-    const b = button(bar.label, act, { className: "bar-open" });
+  if (bar.booking_id || bar.block_id) {
+    const b = button(bar.label, () => (bar.booking_id ? openDetail(bar.booking_id) : blockChooser(chooser, bar, b)), { className: "bar-open" });
     b.setAttribute("aria-label", `${bar.booking_id ? STRINGS.openBooking : STRINGS.openBlockBar}: ${bar.label}, ${shortDay(bar.first)} - ${shortDay(addDays(bar.end, -1))}`);
     td.append(b);
   } else {
@@ -461,19 +469,25 @@ function barCell(bar, span, u, chooser) {
 }
 
 function nightChooser(chooser, u, night, from) {
+  const first = button(STRINGS.phoneBooking, () => openPhone({ unitID: u.id, checkIn: night }));
   chooser.replaceChildren(
     el("span", { textContent: `${u.label} ${u.room_type}, ${niceDay(night)}:` }),
-    button(STRINGS.phoneBooking, () => openPhone({ unitID: u.id, checkIn: night })),
+    first,
     button(STRINGS.blockDates, () => openBlock({ unitID: u.id, first: night })));
+  chooser.back = from || null;
+  first.focus();
 }
 
-function blockChooser(chooser, bar) {
+function blockChooser(chooser, bar, from) {
+  const remove = confirmButton(STRINGS.removeBlock, STRINGS.removeBlockArmed, STRINGS.blockHint, async () => {
+    const ok = await run(() => api("POST", `/admin/blocks/${bar.block_id}/delete`, {}));
+    if (ok) { say(STRINGS.unblocked); openCalendar(); }
+  });
   chooser.replaceChildren(
     el("span", { textContent: `${bar.label}, ${shortDay(bar.first)} - ${shortDay(addDays(bar.end, -1))}:` }),
-    confirmButton(STRINGS.removeBlock, STRINGS.removeBlockArmed, STRINGS.blockHint, async () => {
-      const ok = await run(() => api("POST", `/admin/blocks/${bar.block_id}/delete`, {}));
-      if (ok) { say(STRINGS.unblocked); openCalendar(); }
-    }));
+    remove);
+  chooser.back = from || null;
+  remove.focus();
 }
 
 // ---- Bookings
@@ -1073,6 +1087,15 @@ const OPENERS = {
 };
 
 for (const tab of TABS) $(`#tab-${tab}`).addEventListener("click", () => showTab(tab));
+
+// Escape leaves the phone booking and block forms for the tab they came from.
+for (const v of ["phone", "block"]) {
+  $(`#panel-${v}`).addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    showTab(state.prev);
+  });
+}
 
 const started = hatamoto.ready.then(async () => {
   try {
