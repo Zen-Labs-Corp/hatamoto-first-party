@@ -65,7 +65,7 @@ The owner column names the part that ships each item: `contract`, `P1` (manifest
 | `class` | kit-owned, class-booking's type | club-kit | the kit labels it Session (appendices) |
 | `instructor` | kit-owned, class-booking's type | club-kit | the kit labels it Coach (appendices) |
 | `class-booking-page` | kit-owned neutral page type | club-kit | appendices |
-| site type | see section 17 | site-type-club | seeds the same schemas and `match` |
+| site type | see section 17 | site-type-club | seeds only the 5 kit-owned types (`team`, `venue`, `class`, `instructor`, `class-booking-page`), never `match` |
 
 ## 5. Page paths and kit pages
 
@@ -324,7 +324,8 @@ Club and sport words are allowed in this section and in the appendices (kit labe
 | theme layouts | `single-team`, `archive-team`, `single-venue`, `archive-venue` | kasumi-club | `archive-team` is grouped by `section` |
 | theme settings | `crest`, `primary`, `secondary` (already in kasumi), `sport_name`, `status_bar` | kasumi-club | `sport_name` feeds `SportsTeam` JSON-LD (with `memberOf`); `status_bar` (default off) is the slot for popups in `base.html` |
 | theme sections | `logo_strip` (core), a results strip | kasumi-club | calls the fixtures funcs; never defines `section-<fixtures section>` or `section-members_*` |
-| site type | `site-types/club` | site-type-club | seeds the same 5 kit-owned schemas and `match` from `schemas/match.json`; `like: post` |
+| site type | `site-types/club` | site-type-club | seeds only the 5 kit-owned schemas, never `match`; `like: post` |
+| site type and `match` | not seeded | site-type-club | fixtures owns `match`, and core refuses to install a plugin whose content type already exists, so a seeded `match` would block the fixtures install or leave entries the plugin cannot update (`not_owned`); a site made from the type gets `match` when fixtures is installed, and demo fixtures come from the plugin's CSV import or generator after that |
 
 ## 18. File sets per part
 
