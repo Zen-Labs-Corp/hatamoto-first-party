@@ -20,20 +20,26 @@ func TestCreditStatement(t *testing.T) {
 	h := newFakeHost(t)
 	lastStatement = ""
 	t.Cleanup(func() { lastStatement = "" })
-	for raw, want := range map[string]string{
-		`{"credit_statement":"Text.","credit_frn":"123456"}`: "Text. FRN 123456",
-		`{"credit_statement":"Text."}`:                       "Text.",
-		`{"credit_frn":"123456"}`:                            "",
-		`{}`:                                                 "",
+	for _, c := range []struct{ raw, want string }{
+		{`{"credit_statement":"Text.","credit_frn":"123456"}`, "Text. FRN 123456"},
+		{`{"credit_statement":"Text."}`, "Text."},
+		{`{"credit_frn":"123456"}`, ""},
+		{`{}`, ""},
 	} {
-		h.settings = raw
-		if got := callStatement(t); got != want {
-			t.Errorf("%s = %q, want %q", raw, got, want)
+		h.settings = c.raw
+		if got := callStatement(t); got != c.want {
+			t.Errorf("%s = %q, want %q", c.raw, got, c.want)
 		}
 	}
+}
+
+func TestCreditStatementHostErrorWithoutGoodValue(t *testing.T) {
+	h := newFakeHost(t)
+	lastStatement = ""
+	t.Cleanup(func() { lastStatement = "" })
 	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
 	if got := callStatement(t); got != "" {
-		t.Errorf("host error = %q", got)
+		t.Errorf("host error = %q, want empty", got)
 	}
 }
 
