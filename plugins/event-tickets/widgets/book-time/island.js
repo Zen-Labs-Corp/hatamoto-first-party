@@ -137,6 +137,7 @@ function mount(box, env) {
   let token = "";
   let issued = 0;
   let types = [];
+  let tokenCurrency = "";
   let fields = [];
   let providers = [];
   let refs = {}; // the controls of the last render that keep focus after a pick
@@ -245,13 +246,14 @@ function mount(box, env) {
   async function getToken() {
     if (token && env.now() - issued < TOKEN_RENEW_MS) return true;
     try {
-      const r = await env.fetch(tokenApi + "?event=" + encodeURIComponent(entry), { headers: { Accept: "application/json" } });
+      const r = await env.fetch(tokenApi + "?event=" + encodeURIComponent(entry), { cache: "no-store", headers: { Accept: "application/json" } });
       if (!r.ok) return false;
       const body = await r.json();
       if (!body || typeof body.token !== "string" || !body.token || !Array.isArray(body.types)) return false;
       token = body.token;
       issued = env.now();
       types = body.types;
+      tokenCurrency = typeof body.currency === "string" ? body.currency : "";
       fields = Array.isArray(body.fields) ? body.fields : [];
       providers = Array.isArray(body.providers) ? body.providers.filter((x) => typeof x === "string") : [];
       return true;
@@ -308,6 +310,7 @@ function mount(box, env) {
     const heading = make(doc, "h3", "step", "Who is coming  " + shortDate(time.day) + " \u00b7 " + time.time);
     heading.tabIndex = -1;
     const ctl = {};
+    const priceEls = {};
     const kids = [heading];
     for (const x of shown) {
       if (!open(x)) {
@@ -324,10 +327,12 @@ function mount(box, env) {
       const plus = button(doc, "plus", "+", "More " + x.name, () => bump(x, 1));
       ctl[x.id] = { count, minus, plus };
       const row = make(doc, "div", "row type");
-      row.append(make(doc, "span", "name", x.name), make(doc, "span", "price", x.price || ""), minus, count, plus);
+      priceEls[x.id] = make(doc, "span", "price", x.price || "");
+      row.append(make(doc, "span", "name", x.name), priceEls[x.id], minus, count, plus);
       kids.push(row);
     }
     const left = make(doc, "p", "left-line");
+    left.setAttribute("aria-live", "polite");
     kids.push(left);
     let toggle = null;
     if (whole) {
@@ -340,7 +345,9 @@ function mount(box, env) {
       kids.push(line, toggle);
     }
     const total = make(doc, "p", "totals");
+    total.setAttribute("role", "status");
     const problem = make(doc, "p", "problem");
+    problem.setAttribute("role", "alert");
     const go = button(doc, "continue", "Continue", "", () => showDetails());
     go.disabled = true;
     kids.push(total, problem, go);
@@ -357,8 +364,8 @@ function mount(box, env) {
       for (const x of rows) {
         const c = ctl[x.id];
         c.count.textContent = String(qty[x.id]);
-        c.minus.disabled = priv || qty[x.id] < 1;
-        c.plus.disabled = priv || places() + per(x) > time.places_left || tickets() >= time.max_party;
+        limit(c.minus, priv || qty[x.id] < 1);
+        limit(c.plus, priv || places() + per(x) > time.places_left || tickets() >= time.max_party);
       }
       if (toggle) toggle.setAttribute("aria-pressed", priv ? "true" : "false");
       left.textContent = placesLine();
@@ -366,7 +373,22 @@ function mount(box, env) {
       go.disabled = !(quoteOK && n >= (priv ? 1 : time.min_party));
     }
 
+    // limit switches a stepper off. A stepper that has focus is only marked
+    // aria-disabled, so focus is not dropped to the page; a click on it does nothing.
+    function limit(b, on) {
+      if (on && doc.activeElement === b) {
+        b.disabled = false;
+        b.setAttribute("aria-disabled", "true");
+        return;
+      }
+      b.disabled = on;
+      if (on) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
+    }
+
     function bump(x, by) {
+      const c = ctl[x.id];
+      if ((by > 0 ? c.plus : c.minus).getAttribute("aria-disabled") === "true") return;
       qty[x.id] = Math.max(0, qty[x.id] + by);
       refresh();
       say();
@@ -379,6 +401,14 @@ function mount(box, env) {
       problem.textContent = text;
       live.textContent = text;
       refresh();
+    }
+
+    // repriceRows reads the ticket types again when the quote is in another
+    // currency than the row prices were (the settings changed after the token was read).
+    async function repriceRows() {
+      token = "";
+      if (!(await getToken()) || mine !== seat) return;
+      for (const x of types) if (priceEls[x.id]) priceEls[x.id].textContent = x.price || "";
     }
 
     // requote asks for the totals; only the server's display text is shown.
@@ -409,6 +439,7 @@ function mount(box, env) {
         if (r && r.status === 200 && body && body.ok === true && body.display) {
           quoteOK = true;
           total.textContent = "Total " + body.display.total;
+          if (tokenCurrency && body.quote && body.quote.currency && body.quote.currency !== tokenCurrency) repriceRows();
           problem.textContent = couponInput && couponInput.value.trim() && body.coupon_ok === false ? COUPON_BAD : "";
           live.textContent = (onDetails ? "" : placesLine() + " ") + total.textContent + (problem.textContent ? ". " + problem.textContent : "");
           refresh();

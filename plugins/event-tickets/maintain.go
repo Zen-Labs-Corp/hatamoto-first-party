@@ -32,6 +32,7 @@ func maintain(budget time.Duration) {
 	over := func() bool { return !now().Before(deadline) }
 	s := loadSettings()
 	closeWaitlists(over)
+	dropOldFree()
 	expireOffers(over)
 	if !over() {
 		refreshSnapshots(s, over)

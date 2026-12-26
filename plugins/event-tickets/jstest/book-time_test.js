@@ -57,7 +57,7 @@ const SLOTS = { ok: true, zone: "Europe/Lisbon", city: "Lisbon", from: "2026-04-
 
 // setup mounts a box with one no-script time row inside and a fake clock.
 function setup(route, entry = "e1") {
-  const doc = { createElement: (t) => new Node(t) };
+  const doc = { createElement: (t) => new Node(t), get activeElement() { return Node.focused || null; } };
   const box = new Node("div");
   Object.assign(box.attrs, { "data-slots-api": "/p/event-tickets/slots", "data-token-api": "/p/event-tickets/token", "data-api": "/p/event-tickets/rsvp" });
   const list = new Node("div");
@@ -225,6 +225,27 @@ async function main() {
     for (let i = 0; i < 3; i++) plus.click();
     assert.equal(p.party.byClass("count")[0].textContent, "3");
     assert.equal(plus.disabled, true);
+    // a stepper that is focused at its limit keeps focus: aria-disabled, not disabled
+    {
+      const q = await pick({ time: { types: [1, 2], max_party: 10 } });
+      const adult = byLabel(q.p.party, "More Adult");
+      adult.click();
+      adult.click();
+      adult.focus();
+      adult.click();
+      assert.equal(adult.disabled, false, "the focused stepper is not disabled");
+      assert.equal(adult.attrs["aria-disabled"], "true");
+      assert.equal(Node.focused, adult);
+      adult.click();
+      assert.equal(q.p.party.byClass("count")[0].textContent, "3", "a click at the limit changes nothing");
+      byLabel(q.p.party, "Fewer Adult").focus();
+      byLabel(q.p.party, "Fewer Adult").click();
+      assert.equal(adult.disabled, false, "back under the limit");
+      assert.equal(adult.attrs["aria-disabled"], undefined);
+      Node.focused = null;
+    }
+    assert.equal(p.party.byClass("totals")[0].attrs.role, "status");
+    assert.equal(p.party.byClass("problem")[0].attrs.role, "alert");
     assert.equal(p.live.textContent, b.UPDATING);
     assert.equal(p.party.byClass("private").length, 0, "no private option when whole_ok is false");
     assert.equal(p.party.byClass("continue")[0].disabled, true, "no total yet");
