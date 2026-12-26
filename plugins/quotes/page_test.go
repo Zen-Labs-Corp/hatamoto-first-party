@@ -220,3 +220,43 @@ func TestAcceptStoresTextShown(t *testing.T) {
 		t.Errorf("accepted_at = %v", accept.args[12])
 	}
 }
+
+func TestQuoteHeadingQtyAndReviewLabel(t *testing.T) {
+	at := time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC)
+	view := briefVersion()
+	view.Lines[1].QtyH, view.Lines[1].UnitPriceMinor = 11000, 6800
+	content := func(cq *clientQuote) map[string]any {
+		cq.Latest = view
+		return quoteContent(cq, settings{}, "tok", "", view, at, "UTC")
+	}
+
+	c := content(&clientQuote{Ref: "Q-7", EventDate: "2027-06-12", EventSpace: "Great Hall"})
+	if c["heading"] != "Saturday 12 June 2027, Great Hall" {
+		t.Errorf("heading = %v", c["heading"])
+	}
+	if c["review_label"] != "Accept this quote" {
+		t.Errorf("review_label = %v", c["review_label"])
+	}
+	lines := c["lines"].([]map[string]any)
+	if lines[1]["qty_text"] != "110 x £68" || lines[0]["qty_text"] != "" {
+		t.Errorf("qty_text = %q, %q", lines[1]["qty_text"], lines[0]["qty_text"])
+	}
+	if c := content(&clientQuote{Ref: "Q-7", EventDate: "2027-06-12"}); c["heading"] != "Saturday 12 June 2027" {
+		t.Errorf("heading without space = %v", c["heading"])
+	}
+	if c := content(&clientQuote{Ref: "Q-7"}); c["heading"] != "Quote Q-7" {
+		t.Errorf("fallback heading = %v", c["heading"])
+	}
+	hold := &holdView{Date: "2027-06-12", ResourceName: "Great Hall", State: "held", ExpiresAt: "2027-02-01T00:00:00Z"}
+	c = content(&clientQuote{Ref: "Q-7", Hold: hold})
+	if c["heading"] != "Saturday 12 June 2027, Great Hall" || c["review_label"] != "Accept and secure the date" {
+		t.Errorf("held content = %v / %v", c["heading"], c["review_label"])
+	}
+	c["show_accept"] = true
+	html := renderSection(t, "quotes_quote", c)
+	for _, want := range []string{`autocomplete="name"`, "<thead>", "110 x £68", "Accept and secure the date", "<h2 class=\"hm-quotes-event\">"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+}

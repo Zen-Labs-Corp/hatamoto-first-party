@@ -172,8 +172,12 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 			shown = "+" + shown
 		}
 		hasOptional = hasOptional || l.Optional
+		qtyText := ""
+		if l.QtyH > 0 && l.QtyH != 100 {
+			qtyText = formatQty(l.QtyH) + " x " + clientMoney(l.UnitPriceMinor, cur)
+		}
 		lines = append(lines, map[string]any{"position": l.Position, "description": l.Description,
-			"amount": shown, "optional": l.Optional, "ticked": l.Optional && slices.Contains(ticks, l.Position)})
+			"qty_text": qtyText, "amount": shown, "optional": l.Optional, "ticked": l.Optional && slices.Contains(ticks, l.Position)})
 	}
 	reasons := make([]map[string]any, len(declineReasons))
 	for i, r := range declineReasons {
@@ -242,8 +246,37 @@ func quoteContent(cq *clientQuote, s settings, token, pageState string, view *qu
 		title, text = "This date is no longer free", "This date is no longer free; contact us."
 	}
 	c["banner_title"], c["banner_text"] = title, text
+	if c["show_quote"] == true {
+		c["heading"] = quoteHeading(cq)
+	}
+	c["review_label"] = "Accept this quote"
 	holdContent(c, cq.Hold, at, zone)
+	if cq.Hold != nil && cq.Hold.State == "held" && c["hold_text"] != nil {
+		c["review_label"] = "Accept and secure the date"
+	}
 	return c
+}
+
+// quoteHeading names the event of a quote, "Saturday 12 June 2027, Space",
+// or the quote itself when it has no date. The date of the hold stands in
+// while the quote carries none.
+func quoteHeading(cq *clientQuote) string {
+	date, space := cq.EventDate, cq.EventSpace
+	if date == "" && cq.Hold != nil {
+		date, space = cq.Hold.Date, cq.Hold.ResourceName
+	}
+	if len(date) > 10 {
+		date = date[:10]
+	}
+	day, err := time.Parse(dateLayout, date)
+	if err != nil {
+		return "Quote " + cq.Ref
+	}
+	h := day.Format("Monday 2 January 2006")
+	if space != "" {
+		h += ", " + space
+	}
+	return h
 }
 
 // payLink is the stored Checkout address of a pending session that has more
