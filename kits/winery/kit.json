@@ -1,6 +1,6 @@
 {
   "name": "winery",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Winery, brewery or distillery",

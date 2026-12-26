@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+Pages ship neutral default text instead of placeholders in square brackets, and Tastings and
+tours says its cards appear once tastings and tours are added. The booking widget no longer sits
+under the cards, so there is no table form on that page. The kit now needs `table-booking` 0.1.5
+or newer. No new pages, blocks or plugins.
+
 ## 0.1.0
 
 First release: table-booking, cart, members, event-calendar, event-tickets, reviews, form-alerts and
