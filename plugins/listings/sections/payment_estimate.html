@@ -1,33 +1,30 @@
-{{define "section-payment_estimate"}}{{$id := ""}}{{$price := ""}}{{$full := false}}{{with .Content}}{{with .entry}}{{$id = printf "%v" .}}{{end}}{{with .price}}{{$price = .}}{{end}}{{if eq (printf "%v" .disclosure) "full"}}{{$full = true}}{{end}}{{end}}{{if plugin_listings_payment $id "credit_show" $price}}{{$months := plugin_listings_payment $id "credit_months" $price}}
-<section class="lst-pay lst-credit" id="lst-pay" data-lst-pay="{{$id}}">
+{{define "section-payment_estimate"}}{{$id := ""}}{{$price := ""}}{{$full := false}}{{with .Content}}{{with .entry}}{{$id = printf "%v" .}}{{end}}{{with .price}}{{$price = .}}{{end}}{{if eq (printf "%v" .disclosure) "full"}}{{$full = true}}{{end}}{{end}}{{$state := plugin_listings_payment $id "credit_state" $price}}{{$apr := ""}}{{$st := ""}}{{$cash := ""}}{{$dep := ""}}{{$amt := ""}}{{$mon := ""}}{{$months := ""}}{{$count := ""}}{{$fees := ""}}{{$total := ""}}{{$rate := ""}}{{$last := ""}}{{$final := ""}}{{$dmin := ""}}{{$dmax := ""}}{{$din := ""}}{{$ok := ""}}{{$pin := "="}}{{if eq $state "show"}}{{$apr = plugin_listings_payment $id "=credit_apr" $price}}{{$st = plugin_listings_payment $id "=credit_statement" $price}}{{$cash = plugin_listings_payment $id "=credit_price" $price}}{{$dep = plugin_listings_payment $id "=credit_deposit" $price}}{{$amt = plugin_listings_payment $id "=credit_amount" $price}}{{$mon = plugin_listings_payment $id "=credit_monthly" $price}}{{$months = plugin_listings_payment $id "=credit_months" $price}}{{$count = plugin_listings_payment $id "=credit_count" $price}}{{$fees = plugin_listings_payment $id "=credit_fees" $price}}{{$total = plugin_listings_payment $id "=credit_total" $price}}{{$rate = plugin_listings_payment $id "=credit_rate" $price}}{{$last = plugin_listings_payment $id "=credit_last" $price}}{{$final = plugin_listings_payment $id "=credit_final" $price}}{{$dmin = plugin_listings_payment $id "=credit_deposit_min" $price}}{{$dmax = plugin_listings_payment $id "=credit_deposit_max" $price}}{{$din = plugin_listings_payment $id "=credit_deposit_input" $price}}{{if not $id}}{{$pin = plugin_listings_payment $id "=credit_price_input" $price}}{{end}}{{$ok = and $apr $st $cash $dep $amt $mon $months $count $fees $total $rate $last $final $dmin $dmax $din $pin}}{{end}}{{$fb := or (eq $state "unavailable") (and (eq $state "show") (not $ok)) (and (eq $state "") $full)}}{{if $ok}}<section class="lst-pay lst-credit" id="lst-pay" data-lst-pay="{{$id}}">
 <h2 class="lst-pay-title">Representative example</h2>
 <form class="lst-pay-form" method="get" action="/p/listings/payment">
 <input type="hidden" name="disclosure" value="full">
-{{if $id}}<input type="hidden" name="entry" value="{{$id}}">{{else}}<input type="hidden" name="price" value="{{plugin_listings_payment $id "credit_price_input" $price}}">{{end}}
-<label class="lst-pay-field">Deposit <input type="number" name="deposit" min="{{plugin_listings_payment $id "credit_deposit_min" $price}}" max="{{plugin_listings_payment $id "credit_deposit_max" $price}}" step="1" value="{{plugin_listings_payment $id "credit_deposit_input" $price}}"></label>
-<label class="lst-pay-field">Term <select name="term">{{range $i := 12}}{{with plugin_listings_payment $id "credit_term" $price $i}}{{if eq . $months}}<option value="{{.}}" selected>{{.}} months</option>{{else}}<option value="{{.}}">{{.}} months</option>{{end}}{{end}}{{end}}</select></label>
+{{if $id}}<input type="hidden" name="entry" value="{{$id}}">{{else}}<input type="hidden" name="price" value="{{slice $pin 1}}">{{end}}
+<label class="lst-pay-field">Deposit <input type="number" name="deposit" min="{{slice $dmin 1}}" max="{{slice $dmax 1}}" step="1" value="{{slice $din 1}}"></label>
+<label class="lst-pay-field">Term <select name="term">{{range $i := 12}}{{with plugin_listings_payment $id "credit_term" $price $i}}{{if eq . (slice $months 1)}}<option value="{{.}}" selected>{{.}} months</option>{{else}}<option value="{{.}}">{{.}} months</option>{{end}}{{end}}{{end}}</select></label>
 <button type="submit" class="lst-pay-go">Calculate</button>
 </form>
-<p class="lst-credit-item">{{plugin_listings_payment $id "credit_count" $price}} monthly payments of {{plugin_listings_payment $id "credit_monthly" $price}}{{with plugin_listings_payment $id "credit_last" $price}}, then {{.}}{{end}}</p>
+<p class="lst-credit-item">{{slice $count 1}} monthly payments of {{slice $mon 1}}{{with slice $last 1}}, then {{.}}{{end}}</p>
 <dl class="lst-credit-list">
-<div class="lst-credit-item"><dt>Cash price</dt><dd>{{plugin_listings_payment $id "credit_price" $price}}</dd></div>
-<div class="lst-credit-item"><dt>Deposit</dt><dd>{{plugin_listings_payment $id "credit_deposit" $price}}</dd></div>
-<div class="lst-credit-item"><dt>Total amount of credit</dt><dd>{{plugin_listings_payment $id "credit_amount" $price}}</dd></div>
-<div class="lst-credit-item"><dt>Duration</dt><dd>{{$months}} months</dd></div>
-<div class="lst-credit-item"><dt>{{plugin_listings_payment $id "credit_count" $price}} monthly payments of</dt><dd>{{plugin_listings_payment $id "credit_monthly" $price}}</dd></div>
-{{with plugin_listings_payment $id "credit_last" $price}}<div class="lst-credit-item"><dt>Last monthly payment</dt><dd>{{.}}</dd></div>{{end}}
-{{with plugin_listings_payment $id "credit_final" $price}}<div class="lst-credit-item"><dt>Optional final payment</dt><dd>{{.}}</dd></div>{{end}}
-<div class="lst-credit-item"><dt>Other charges</dt><dd>{{plugin_listings_payment $id "credit_fees" $price}}</dd></div>
-<div class="lst-credit-item"><dt>Total amount payable</dt><dd>{{plugin_listings_payment $id "credit_total" $price}}</dd></div>
-<div class="lst-credit-item"><dt>Fixed rate of interest</dt><dd>{{plugin_listings_payment $id "credit_rate" $price}} a year</dd></div>
-<div class="lst-credit-item"><dt>Representative APR</dt><dd>{{plugin_listings_payment $id "credit_apr" $price}}</dd></div>
+<div class="lst-credit-item"><dt>Cash price</dt><dd>{{slice $cash 1}}</dd></div>
+<div class="lst-credit-item"><dt>Deposit</dt><dd>{{slice $dep 1}}</dd></div>
+<div class="lst-credit-item"><dt>Total amount of credit</dt><dd>{{slice $amt 1}}</dd></div>
+<div class="lst-credit-item"><dt>Duration</dt><dd>{{slice $months 1}} months</dd></div>
+<div class="lst-credit-item"><dt>{{slice $count 1}} monthly payments of</dt><dd>{{slice $mon 1}}</dd></div>
+{{with slice $last 1}}<div class="lst-credit-item"><dt>Last monthly payment</dt><dd>{{.}}</dd></div>{{end}}
+{{with slice $final 1}}<div class="lst-credit-item"><dt>Optional final payment</dt><dd>{{.}}</dd></div>{{end}}
+<div class="lst-credit-item"><dt>Other charges</dt><dd>{{slice $fees 1}}</dd></div>
+<div class="lst-credit-item"><dt>Total amount payable</dt><dd>{{slice $total 1}}</dd></div>
+<div class="lst-credit-item"><dt>Fixed rate of interest</dt><dd>{{slice $rate 1}} a year</dd></div>
+<div class="lst-credit-item"><dt>Representative APR</dt><dd>{{slice $apr 1}}</dd></div>
 </dl>
-{{with plugin_listings_credit_statement}}<p class="lst-credit-item lst-credit-statement">{{.}}</p>{{end}}
-</section>{{else if plugin_listings_payment $id "credit_unavailable" $price}}<section class="lst-pay lst-credit" id="lst-pay" data-lst-pay="{{$id}}">
-<h2 class="lst-pay-title">Representative example</h2>
-<p class="lst-credit-item lst-credit-unavailable">The representative example cannot be shown right now. Reload the page in a moment or ask us for the figures.</p>
-{{with plugin_listings_credit_statement}}<p class="lst-credit-item lst-credit-statement">{{.}}</p>{{end}}
-</section>{{else if not $full}}{{with $id}}{{with plugin_listings_payment $id "price"}}<section class="lst-pay" id="lst-pay" data-lst-pay="{{$id}}">
+{{with slice $st 1}}<p class="lst-credit-item lst-credit-statement">{{.}}</p>{{end}}
+</section>{{else if $fb}}<section class="lst-pay lst-credit" id="lst-pay" data-lst-pay="{{$id}}">
+<p class="lst-credit-item lst-credit-unavailable">Finance details are temporarily unavailable, please call us</p>
+</section>{{else if and (eq $state "none") (not $full)}}{{with $id}}{{with plugin_listings_payment $id "price"}}<section class="lst-pay" id="lst-pay" data-lst-pay="{{$id}}">
 <h2 class="lst-pay-title">Payment estimate</h2>
 <form class="lst-pay-form" method="get" action="/p/listings/payment">
 <input type="hidden" name="entry" value="{{$id}}">

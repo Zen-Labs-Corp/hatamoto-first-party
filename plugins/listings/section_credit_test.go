@@ -8,7 +8,7 @@ import (
 func withCreditStub(t *testing.T, m map[string]string, statement string) {
 	t.Helper()
 	creditStub, creditStatementStub = m, statement
-	t.Cleanup(func() { creditStub, creditStatementStub = nil, "" })
+	t.Cleanup(func() { creditStub, creditStatementStub, creditFail, statementCalls = nil, "", nil, 0 })
 }
 
 func sampleCredit() map[string]string {
@@ -95,14 +95,14 @@ func TestSectionPaymentCreditFromSettingsAlone(t *testing.T) {
 }
 
 func TestSectionPaymentCreditUnavailable(t *testing.T) {
-	withCreditStub(t, map[string]string{"credit_unavailable": "1"}, "Credit is subject to status.")
+	withCreditStub(t, map[string]string{"credit_state": "unavailable"}, "Credit is subject to status.")
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
-	for _, want := range []string{"lst-credit-unavailable", "Representative example", `<p class="lst-credit-item lst-credit-statement">Credit is subject to status.</p>`} {
+	for _, want := range []string{"lst-credit-unavailable", "Finance details are temporarily unavailable, please call us"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
 		}
 	}
-	for _, bad := range []string{"Cash price", "lst-pay-form", "<strong", "<b>", "<h3"} {
+	for _, bad := range []string{"Cash price", "Representative APR", "lst-credit-statement", "Credit is subject to status.", "lst-pay-form", "<strong", "<b>", "<h3"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("output has %q", bad)
 		}
@@ -110,7 +110,7 @@ func TestSectionPaymentCreditUnavailable(t *testing.T) {
 }
 
 func TestSectionPaymentCreditUnavailableWithoutStatement(t *testing.T) {
-	withCreditStub(t, map[string]string{"credit_unavailable": "1"}, "")
+	withCreditStub(t, map[string]string{"credit_state": "unavailable"}, "")
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
 	if !strings.Contains(out, "lst-credit-unavailable") {
 		t.Error("the fallback line is missing")
