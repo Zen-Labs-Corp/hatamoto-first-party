@@ -69,18 +69,18 @@ The owner column names the part that ships each item: `contract`, `P1` (manifest
 
 ## 5. Page paths and kit pages
 
-The manifest `page_paths` of fixtures are the first three rows (3 of the 25 kit pages, added by P2). Declared paths are served `private, no-store`, so they are never page-cached. Pages that plugins declare use schema `page` (path `/slug`), except class-booking pages, which use `class-booking-page`.
+The manifest `page_paths` of fixtures are the first three rows (3 of the 25 kit pages), all declared by P2; P3 ships the `standings_table` section that `/tables` shows. Declared paths are served `private, no-store`, so they are never page-cached. Pages that plugins declare use schema `page` (path `/slug`), except class-booking pages, which use `class-booking-page`. The shared `/signin` and `/account` pages use `class-booking-page`, as class-booking's own CONTRACT.md has it.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `/fixtures` | kit page `fixtures` (`page`), section `fixtures_list` | P2 | |
 | `/results` | kit page `results` (`page`), section `results_list` | P2 | |
-| `/tables` | kit page `tables` (`page`), section `standings_table` | P3 | |
+| `/tables` | kit page `tables` (`page`), section `standings_table` | P2 | P2 declares the path; P3 ships the section |
 | `/` | kit page `home` (`page`), homepage switch | club-kit | sections `next_match` and `class_today`; the homepage is exempt from page parity |
 | `/subscribe` | kit page `subscribe` (`page`), section `members_pricing` | club-kit | Join |
-| `/signin` | kit page `signin` (`page`), sections `members_signin` and `class_signin` | club-kit | members and class-booking both declare it (several plugins may declare one path); `class_signin` prints nothing in `signin_mode` `site` |
+| `/signin` | kit page `signin` (`class-booking-page`), sections `members_signin` and `class_signin` | club-kit | members and class-booking both declare it (several plugins may declare one path); `class_signin` prints nothing in `signin_mode` `site`. The default mode is `own` and a kit cannot set plugin settings, so a fresh install shows two sign-in forms and both react to the `t` token (a members link fails in the class-booking form and the reverse). `class_signin` in `own` mode on a page shared with a provider is unsupported: CB1 selects `site` when a `shares_identity` provider is present, and the kit README tells the owner to set `signin_mode` to `site` |
 | `/welcome` | kit page `welcome` (`page`), section `members_welcome` | club-kit | |
-| `/account` | kit page `account` (`page`), sections `members_account` and `class_account` | club-kit | shared like `/signin`; `class_account` is the My bookings card |
+| `/account` | kit page `account` (`class-booking-page`), sections `members_account` and `class_account` | club-kit | shared like `/signin`; `class_account` is the My bookings card |
 | `/schedule` | kit page `schedule` (`class-booking-page`), section `class_schedule` | club-kit | titled Training |
 | `/pricing` | kit page `pricing` (`class-booking-page`), section `class_pricing` | club-kit | titled Training prices |
 | `/new-here` | kit page `new-here` (`class-booking-page`), section `class_pricing` | club-kit | titled New to training |
@@ -156,7 +156,7 @@ Manifest `"ui": {"title": "Fixtures", "roles": ["owner","editor"]}`. Tabs: Fixtu
 
 ## 9. Settings keys (`settings_schema`)
 
-No `writeOnly` key. P1 ships `timezone`, `default_duration_minutes` and `mail_from_name`; P3 adds the rest, in the same manifest.
+No `writeOnly` key. P1 ships `timezone`, `default_duration_minutes` and `mail_from_name`; P2 adds `all_feed`; P3 adds the result-mail keys, all in the same manifest.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -263,7 +263,7 @@ Names for the two members parts; the parts write the code, this file edits nothi
 | `sensitive_roles` | setting, default `owner` | M2 | roles that may open sealed answers |
 | `people_retention_seasons` | setting, 2 | M2 | seasons a lapsed person is kept |
 | People | admin tab | M2 | |
-| `data.seal` | permission | M2 | widened access: the owner confirms the update and grants are cleared |
+| `data.seal` | permission | M2 | not a warning permission: a new permission, so the owner ticks it on the update (grants stay) |
 | export and erase | the existing `/export/me` route and the erase code | M2 | must cover `people` and sealed answers |
 | `prune` | existing cron, 1h | M2 | the retention job for `people_retention_seasons` lives here |
 | `stripe_events` | existing table | M1 | webhooks stay signed and idempotent through it |
@@ -277,7 +277,7 @@ Names for the three class-booking parts; this file edits nothing in `plugins/cla
 |---|---|---|---|
 | `signin_mode` | setting gains `site` (enum `own` or `site`, default `own`) | CB1 | in `site` mode the customer is the access provider's per-plugin `subject` plus verified `email` from `access.visitor`; sign-in goes to the provider's `/signin?next=<book url>`; `class_signin` prints nothing; every failure falls back to a public visitor |
 | My bookings | card of `class_account` on the provider's `/account` | CB1 | |
-| `booking` | class rule, `open` or `none` | CB1 | |
+| `booking` | class rule (table `cb_class_rules`, keyed by class entry id, created by CB1, altered by CB2; not `cb_rules`, which holds weekly timetable rules, so one-off sessions follow their class), `open` or `none` | CB1 | |
 | `who_may_book` | class rule, `everyone`, `members` or `tiers` | CB1 | |
 | `book_tiers` | class rule, tier slugs | CB1 | tiers that may book |
 | `included_tiers` | class rule, tier slugs | CB1 | tiers for which the booking is included |
@@ -288,7 +288,7 @@ Names for the three class-booking parts; this file edits nothing in `plugins/cla
 | `cb_attendees` | table | CB2 | booking id, first name, dob, sort |
 | `cb_saved_attendees` | table | CB2 | customer id, first name, dob |
 | `max_attendees` | setting, 4 | CB2 | |
-| `min_age`, `max_age` | class rules | CB2 | kept in the plugin's own rules, not in the `class` schema, so the kit's schema stays equal to the appendix |
+| `min_age`, `max_age` | columns of `cb_class_rules` | CB2 | kept in that table, not in the `class` schema, so the kit's schema stays equal to the appendix |
 | `cb_register` | table | CB3 | booking or attendee, mark `present`, `absent` or `late`, walk-in name |
 | `register_link_hours_before` | setting, 2 | CB3 | |
 | `GET /register/{token}` | public | CB3 | served at `/p/class-booking/register/{token}`, `private, no-store` |
@@ -320,22 +320,22 @@ Club and sport words are allowed in this section and in the appendices (kit labe
 | forms | none in the kit | club-kit | kits cannot carry forms until `kit-forms` ships; the kit README tells the owner to build them; a later kit bump adds `requires: kit.forms` |
 | check-kit `omit_paths` | `members:/enrol` | club-kit | the club has no courses; the kit lane adds one case line `club) omit_paths+=" members:/enrol"` to `scripts/check-kit.sh` (`/directory` is omitted by default) |
 | theme sections list | `kasumi <section>` lines | club-kit | in `scripts/kit-theme-sections.txt` |
-| theme | `kasumi-club` | kasumi-club | extends `kasumi`; studio pages render as before |
+| theme work | lane `kasumi-club` adds to theme `kasumi` | kasumi-club | an Extend of kasumi, not a new theme; the kit activates `kasumi`; studio pages render as before |
 | theme layouts | `single-team`, `archive-team`, `single-venue`, `archive-venue` | kasumi-club | `archive-team` is grouped by `section` |
 | theme settings | `crest`, `primary`, `secondary` (already in kasumi), `sport_name`, `status_bar` | kasumi-club | `sport_name` feeds `SportsTeam` JSON-LD (with `memberOf`); `status_bar` (default off) is the slot for popups in `base.html` |
-| theme sections | `logo_strip` (core), a results strip | kasumi-club | calls the fixtures funcs; never defines `section-<fixtures section>` or `section-members_*` |
+| theme sections | `logo_strip` (core), `results_strip` (theme-owned, no `fx-` prefix; the kit puts it on `/` and lists `kasumi results_strip` in `scripts/kit-theme-sections.txt`) | kasumi-club | calls the fixtures funcs; never defines `section-<fixtures section>` or `section-members_*` |
 | site type | `site-types/club` | site-type-club | seeds only the 5 kit-owned schemas, never `match`; `like: post` |
 | site type and `match` | not seeded | site-type-club | fixtures owns `match`, and core refuses to install a plugin whose content type already exists, so a seeded `match` would block the fixtures install or leave entries the plugin cannot update (`not_owned`); a site made from the type gets `match` when fixtures is installed, and demo fixtures come from the plugin's CSV import or generator after that |
 
 ## 18. File sets per part
 
-Shared files are written one part at a time: `plugin.json`, `go.mod`, `go.sum`, `migrations/`. `CONTRACT.md` is append only.
+Shared files are written one part at a time, serial P1, then P2, then P3: `plugin.json`, `go.mod`, `go.sum`, `migrations/`, `exports_wasip1.go`, `plugin.go`, the `http_handle` route table file, `README.md`, `manifest_test.go` and `ui/*` (P3 adds its Results and Tables tabs there after P1). `CONTRACT.md` is append only.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| P1 files | `admin_*.go`, `generate*.go`, `csv*.go`, `store*.go`, `entities*.go`, `migrations/001_core.sql`, `ui/*`, `plugin.json` | P1 | |
+| P1 files | `admin_*.go`, `generate*.go`, `csv*.go`, `store*.go`, `entities*.go`, `migrations/001_core.sql`, `ui/*`, `plugin.json` | P1 | the P1 brief also names `admin.go` and `import_*.go`; they belong to P1 |
 | P2 files | `page_*.go`, `sections/fixtures_list.html`, `sections/results_list.html`, `sections/next_match.html`, `partials/team.html`, `ics*.go`, `jsonld*.go`, `funcs*.go` | P2 | |
-| P3 files | `standings*.go`, `sections/standings_table.html`, `results_*.go`, `token*.go`, `mail*.go`, `migrations/002_results.sql`, admin tabs Results to add and Tables | P3 | |
+| P3 files | `standings*.go`, `sections/standings_table.html`, `results_*.go`, `token*.go`, `mail*.go`, `migrations/002_results.sql`, admin tabs Results to add and Tables (edits in `ui/*`, after P1) | P3 | |
 | M1, M2 files | `plugins/members` only | M1, M2 | names in section 15 |
 | CB1 to CB3 files | `plugins/class-booking` only | CB1, CB2, CB3 | names in section 16 |
 
