@@ -5,7 +5,12 @@
   "description": "Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator.",
   "permissions": [
     "settings",
-    "entities.write.own"
+    "entities.write.own",
+    "db",
+    "kv",
+    "entities.read",
+    "mail.send",
+    "log"
   ],
   "entity_schema": "match",
   "entity_fields": [
@@ -33,11 +38,27 @@
   "settings_schema": {
     "type": "object",
     "properties": {
-      "greeting": {
+      "timezone": {
         "type": "string",
-        "title": "Greeting",
-        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
+        "title": "Time zone",
+        "description": "IANA name, for example Europe/Paris. Empty uses the site time zone when the host provides it, else UTC.",
+        "default": "",
         "maxLength": 64
+      },
+      "default_duration_minutes": {
+        "type": "integer",
+        "title": "Match length (minutes)",
+        "description": "Used for calendar end times.",
+        "default": 105,
+        "minimum": 1,
+        "maximum": 1440
+      },
+      "mail_from_name": {
+        "type": "string",
+        "title": "Mail signature name",
+        "description": "Signs the mails the plugin sends.",
+        "default": "",
+        "maxLength": 80
       }
     }
   }

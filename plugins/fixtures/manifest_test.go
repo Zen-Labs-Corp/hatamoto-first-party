@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -91,5 +92,54 @@ func TestEntityFieldsMatchSchema(t *testing.T) {
 	}
 	if !slices.Equal(schema.Order, man.EntityFields) {
 		t.Fatalf("x-hm-order %v, entity_fields %v", schema.Order, man.EntityFields)
+	}
+}
+
+func TestManifestPermissions(t *testing.T) {
+	m := loadManifest(t)
+	got := make([]string, len(m.Permissions))
+	for i, p := range m.Permissions {
+		got[i] = string(p)
+	}
+	want := []string{"settings", "entities.write.own", "db", "kv", "entities.read", "mail.send", "log"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("permissions %v, want %v", got, want)
+	}
+	for _, bad := range []string{"http.fetch", "data.seal", "site.scripts"} {
+		if slices.Contains(got, bad) {
+			t.Errorf("permission %q must not be declared", bad)
+		}
+	}
+}
+
+func TestManifestSettings(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var man struct {
+		Settings struct {
+			Properties map[string]struct {
+				Default any `json:"default"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	if err := json.Unmarshal(raw, &man); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for k := range man.Settings.Properties {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if want := []string{"default_duration_minutes", "mail_from_name", "timezone"}; !slices.Equal(keys, want) {
+		t.Fatalf("settings %v, want %v", keys, want)
+	}
+	p := man.Settings.Properties
+	if p["timezone"].Default != "" || p["default_duration_minutes"].Default != float64(105) || p["mail_from_name"].Default != "" {
+		t.Fatalf("defaults %+v", p)
+	}
+	if strings.Contains(string(raw), "writeOnly") {
+		t.Fatal("plugin.json has writeOnly")
 	}
 }
