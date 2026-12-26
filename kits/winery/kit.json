@@ -746,7 +746,7 @@
           "type": "hero",
           "props": {
             "eyebrow": "Tastings, shop and club",
-            "headline": "Made here, poured here",
+            "headline": "Taste, shop, join the club",
             "subheadline": "Book a tasting, take a bottle home or join the club.",
             "primaryCta": "Book a tasting",
             "ctaUrl": "/tastings",
@@ -795,7 +795,7 @@
           "type": "content",
           "props": {
             "headline": "Plan your visit",
-            "body": "<h3>Getting here</h3><p>Find our address, opening hours and map on this page. Contact us if you need help finding us.</p><h3>House rules</h3><p>Ask us about age checks, dogs, groups and walk-ins before you visit.</p><p>Opening hours, address and map come from Settings, Business.</p>"
+            "body": "<h3>Getting here</h3><p>Find us at the address below. Contact us if you need help finding us.</p><h3>House rules</h3><p>Ask us about age checks, dogs, groups and walk-ins before you visit.</p>"
           }
         },
         {
@@ -816,8 +816,8 @@
         {
           "type": "content",
           "props": {
-            "headline": "Tastings and tours at the estate",
-            "body": "<h3>What to expect</h3><p>Each tasting or tour lists what it includes, how long it takes and what it costs.</p><p>Our tastings and tours appear below once they are added.</p>"
+            "headline": "Tastings and tours",
+            "body": "<h3>What to expect</h3><p>Each tasting or tour lists what it includes, how long it takes and what it costs.</p><p>Our tastings and tours appear below once they are added.</p><p><a href=\"/reserve\">Book a tasting</a></p>"
           }
         },
         {
@@ -1039,7 +1039,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Thank you for joining the club. We will be in touch before your first delivery or collection.</p>"
+            "body": "<p>Thank you for joining the club.</p>"
           }
         },
         {
@@ -1307,7 +1307,7 @@
           "type": "content",
           "props": {
             "headline": "How it began",
-            "body": "<p>We make what we pour, here, from start to finish. Come and taste it.</p>"
+            "body": "<p>Tell your story here: who you are, what you make and why.</p>"
           }
         }
       ]
@@ -1321,7 +1321,7 @@
           "type": "content",
           "props": {
             "headline": "Stock our range",
-            "body": "<p>We supply shops, bars and restaurants. Use the form below to ask about minimum orders and trade prices.</p>"
+            "body": "<p>Ask us about trade orders. Use the form below to ask about minimum orders and trade prices.</p>"
           }
         },
         {
@@ -1343,7 +1343,7 @@
           "type": "content",
           "props": {
             "headline": "Delivery and returns policy",
-            "body": "<h3>Where we deliver</h3><p>Delivery areas and costs are shown at checkout.</p><h3>Adult signature</h3><p>Someone of legal drinking age must receive every delivery.</p><h3>Breakages</h3><p>If something arrives damaged, contact us with your order number and a photo and we will put it right.</p>"
+            "body": "<h3>Where we deliver</h3><p>Delivery areas and costs are shown at checkout.</p><h3>Age check</h3><p>Deliveries of alcohol are for adults only. Ask us how we handle this.</p><h3>Breakages</h3><p>If something arrives damaged, contact us with your order number and a photo.</p>"
           }
         }
       ]
@@ -1357,7 +1357,7 @@
           "type": "content",
           "props": {
             "headline": "Questions we hear often",
-            "body": "<h3>How do I book a tasting?</h3><p>Open Tastings and tours, pick an experience and a time, and book online.</p><h3>Do you ship to my area?</h3><p>Checkout shows whether we deliver to your address.</p><h3>How does the club work?</h3><p>Pick a club, how often you want it and whether we deliver or you collect. You can manage it from your account.</p>"
+            "body": "<h3>How do I book a tasting?</h3><p>Open Tastings and tours, pick an experience and a time, and book online.</p><h3>Do you ship to my area?</h3><p>Checkout shows whether we deliver to your address.</p><h3>How does the club work?</h3><p>Pick a club, how often you want it and whether we deliver or you collect. You can see your plan from your account.</p>"
           }
         }
       ]
@@ -1371,7 +1371,7 @@
           "type": "content",
           "props": {
             "headline": "Terms of sale, club and bookings",
-            "body": "<p>Our terms of sale, club membership and bookings will be published here. Contact us with any questions.</p>"
+            "body": "<p>This page is a stub: replace it with your own terms before you launch.</p><p>Our terms of sale, club membership and bookings will be published here. Contact us with any questions.</p>"
           }
         }
       ]
@@ -1385,7 +1385,7 @@
           "type": "content",
           "props": {
             "headline": "How we use your details",
-            "body": "<p>Our privacy notice will be published here: what we collect, why, how long we keep it and how to contact us about it.</p>"
+            "body": "<p>This page is a stub: replace it with your own privacy notice before you launch.</p><p>Our privacy notice will be published here: what we collect, why, how long we keep it and how to contact us about it.</p>"
           }
         }
       ]
