@@ -46,18 +46,6 @@ type podcastShowIn struct {
 	NewFeedURL   string `json:"new_feed_url"`
 }
 
-// podcastCategories is the Apple category table the tab offers.
-func podcastCategories() []appleCategory { return nil }
-
-// validCategory reports whether cat (and sub) is in the category table. An
-// empty category is allowed: the feed check flags it.
-func validCategory(cat, sub string) bool { return true }
-
-type appleCategory struct {
-	Name string   `json:"name"`
-	Sub  []string `json:"sub"`
-}
-
 // sitePathOrHTTPS reports whether s is empty, a path on this site or an
 // https URL.
 func sitePathOrHTTPS(s string) bool {
@@ -160,16 +148,4 @@ func servePodcastSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return podcastShowReply(r)
-}
-
-// servePodcastCheck is GET /admin/members?view=podcast_check.
-func servePodcastCheck(sdk.HTTPRequest) sdk.HTTPResponse {
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "lines": []podcastLine{}})
-}
-
-// podcastLine is one line of the feed check.
-type podcastLine struct {
-	Level string `json:"level"`
-	Code  string `json:"code"`
-	Text  string `json:"text"`
 }

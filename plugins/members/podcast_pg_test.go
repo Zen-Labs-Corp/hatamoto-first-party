@@ -109,4 +109,21 @@ func TestPodcastStoreSQLPG(t *testing.T) {
 	if show, _ = loadShow(); show.ReconcileCursor != "" || show.ReconcileStartedAt != nil {
 		t.Fatalf("walk state kept %+v", show)
 	}
+	var rows []checkItem
+	if err := dbJSON(sqlPodcastCheckItems, &rows, podcastPublic); err != nil || len(rows) != 1 || rows[0].GUID != "g-b" || !rows[0].has("no_size") {
+		t.Fatalf("check items %+v %v", rows, err)
+	}
+	if err := dbExec(sqlPodcastShowSave, "talk", "T", "D", "A", "O", "o@example.org", "Arts", "Food", "en", true,
+		"serial", "/media/a.jpg", "/subscribe", "Support", false, "", timeArg(clock)); err != nil {
+		t.Fatal(err)
+	}
+	if show, _ = loadShow(); show.ContentType != "talk" || show.ShowType != "serial" || show.Locked {
+		t.Fatalf("saved show %+v", show)
+	}
+	if err := dbExec(sqlPodcastItemsClear); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbJSON(sqlPodcastCheckItems, &rows, podcastPublic); err != nil || len(rows) != 0 {
+		t.Fatalf("items left %+v %v", rows, err)
+	}
 }
