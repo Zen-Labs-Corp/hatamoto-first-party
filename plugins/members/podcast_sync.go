@@ -169,8 +169,9 @@ func reconcile(budget time.Duration) error {
 			break
 		}
 		cursor = *res.NextCursor
+		// After every page: a run the host kills still leaves the walk further on.
+		saveCursor(cursor)
 		if !now().Before(deadline) {
-			saveCursor(cursor)
 			if changed {
 				return rebuildFeed()
 			}

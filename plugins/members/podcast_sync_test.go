@@ -260,9 +260,11 @@ func TestPodcastWorkRunsAfterNewsletterWork(t *testing.T) {
 	h.db[sqlCancelPlannedLive] = func([]any) (string, int64, error) { return "", 0, nil }
 	h.db[sqlCancelPlanned] = func([]any) (string, int64, error) { return "", 0, nil }
 	run := map[string]func(){
-		"published": func() { _ = handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"}) },
-		"updated":   func() { _ = handleEntityUpdated(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "draft"}) },
-		"deleted":   func() { _ = handleEntityDeleted(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode"}) },
+		"published": func() {
+			_ = handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"})
+		},
+		"updated": func() { _ = handleEntityUpdated(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "draft"}) },
+		"deleted": func() { _ = handleEntityDeleted(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode"}) },
 	}
 	newsletter := map[string]string{"published": sqlStartPlanned, "updated": sqlCancelPlannedLive, "deleted": sqlCancelPlanned}
 	for name, fn := range run {
@@ -312,5 +314,37 @@ func TestPodcastGatedChangeLeavesFeedWhenHookFails(t *testing.T) {
 		if strings.Contains(m.body(), "Plain Ep") || m.items["e3"] != nil && m.items["e3"].Level == "public" {
 			t.Errorf("%s: the gated episode is still in the feed", name)
 		}
+	}
+}
+
+// The host may kill a cron run before it ends; the walk must still have
+// moved on by every page that was done.
+func TestPodcastReconcileSavesCursorAfterEveryPage(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	for i := range 45 {
+		id := "x" + strings.Repeat("a", i)
+		e := episodeEntry(id[:1]+"0", "Extra", map[string]any{"audio": "/media/x.mp3", "audio_bytes": 1.0, "audio_type": "audio/mpeg"})
+		e["id"], e["slug"] = id, id
+		h.entities = append(h.entities, e)
+	}
+	inner := callHost
+	lists := 0
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			if lists++; lists == 3 {
+				panic("killed by the host")
+			}
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	func() {
+		defer func() { _ = recover() }()
+		_ = reconcile(time.Hour)
+	}()
+	if m.show.ReconcileCursor != "40" {
+		t.Fatalf("cursor %q after two pages", m.show.ReconcileCursor)
 	}
 }
