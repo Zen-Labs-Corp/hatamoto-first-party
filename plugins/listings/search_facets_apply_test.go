@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 func facetHost(t *testing.T, doc string) *fakeHost {
@@ -180,5 +182,50 @@ func TestDropOrphans(t *testing.T) {
 	dropOrphans(spec, &q, b)
 	if len(h.calls) != n {
 		t.Error("host call without a child value")
+	}
+}
+
+func failFacetDB(h *fakeHost) {
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+}
+
+func TestLoadFacetsStaleOnError(t *testing.T) {
+	h := facetHost(t, `{"f1": [["Brand A", 3, null]]}`)
+	spec, _, b := facetSpecFor(t, brandProps(), nil)
+	loadFacets(spec, b)
+	bumpIndexVersion()
+	sets := len(h.kvSets)
+	failFacetDB(h)
+	if doc := loadFacets(spec, b); doc["f1"] == nil {
+		t.Fatalf("doc = %v, want the stale list", doc)
+	}
+	if len(h.kvSets) != sets {
+		t.Errorf("kv sets %d -> %d", sets, len(h.kvSets))
+	}
+}
+
+func TestLoadFacetsLiveFallsBackToBaseList(t *testing.T) {
+	h := facetHost(t, `{"f1": [["Brand A", 3, null]]}`)
+	props := map[string]any{"filters": []any{
+		fm("key", "f1", "attr", "brand", "options", "auto"), fm("key", "f2", "attr", "year", "kind", "min")}}
+	spec, _, base := facetSpecFor(t, props, nil)
+	loadFacets(spec, base)
+	sets := len(h.kvSets)
+	spec, _, b := facetSpecFor(t, props, map[string]string{"f2": "2016"})
+	failFacetDB(h)
+	if doc := loadFacets(spec, b); doc["f1"] == nil {
+		t.Fatalf("doc = %v, want the base list", doc)
+	}
+	if len(h.kvSets) != sets {
+		t.Errorf("kv sets %d -> %d", sets, len(h.kvSets))
+	}
+}
+
+func TestLoadFacetsErrorWithoutCacheIsNil(t *testing.T) {
+	h := newFakeHost(t)
+	failFacetDB(h)
+	spec, _, b := facetSpecFor(t, brandProps(), nil)
+	if doc := loadFacets(spec, b); doc != nil {
+		t.Errorf("doc = %v", doc)
 	}
 }
