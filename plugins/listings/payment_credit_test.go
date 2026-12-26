@@ -238,3 +238,93 @@ func TestCreditUnavailableColdInstance(t *testing.T) {
 		t.Errorf("cold instance = %q, want empty", got)
 	}
 }
+
+func TestCreditState(t *testing.T) {
+	state := func() string { return callCredit(t, `""`, `"credit_state"`, `10000`) }
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	if got := state(); got != "show" {
+		t.Errorf("example shown: %q, want show", got)
+	}
+
+	resetCredit()
+	h.settings = `{}`
+	if got := state(); got != "none" {
+		t.Errorf("credit not set: %q, want none", got)
+	}
+
+	resetCredit()
+	h.settings = `{"credit_apr":9.9}`
+	h.answer = func(call) (string, error) { return payRowJSON("null", "null"), nil }
+	if got := callCredit(t, `"e1"`, `"credit_state"`); got != "none" {
+		t.Errorf("entry without a price: %q, want none", got)
+	}
+
+	resetCredit()
+	h = newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	origNow := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = origNow })
+	if got := state(); got != "show" {
+		t.Fatalf("good read: %q", got)
+	}
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	clock = clock.Add(creditMemoTTL + creditGoodTTL + time.Second)
+	if got := state(); got != "unavailable" {
+		t.Errorf("settings lost after a good read: %q, want unavailable", got)
+	}
+
+	resetCredit()
+	if got := state(); got != "" {
+		t.Errorf("cold instance, settings unreadable: %q, want empty", got)
+	}
+}
+
+func TestCreditMarkedFields(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Text.","credit_frn":"123456"}`
+	for _, f := range creditFields {
+		plain := callCredit(t, `""`, `"`+f+`"`, `10000`)
+		if got := callCredit(t, `""`, `"=`+f+`"`, `10000`); got != "="+plain {
+			t.Errorf("=%s = %q, want %q", f, got, "="+plain)
+		}
+	}
+	if got := callCredit(t, `""`, `"=credit_statement"`, `10000`); got != "=Text. FRN 123456" {
+		t.Errorf("=credit_statement = %q", got)
+	}
+	if got := callCredit(t, `""`, `"=credit_nope"`, `10000`); got != "=" {
+		t.Errorf("unknown marked field = %q, want =", got)
+	}
+	if got := callCredit(t, `""`, `"=credit_apr"`, `0`); got != "=" {
+		t.Errorf("hidden example = %q, want =", got)
+	}
+}
+
+func TestCreditStatementPairsWithLastGood(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9,"credit_statement":"A."}`
+	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	origNow := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = origNow })
+	if got := callCredit(t, `""`, `"=credit_statement"`, `10000`); got != "=A." {
+		t.Fatalf("good read statement = %q", got)
+	}
+	h.settings = `{"credit_apr":9.9,"credit_statement":"B."}`
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	clock = clock.Add(creditMemoTTL + time.Second)
+	if got := callCredit(t, `""`, `"=credit_apr"`, `10000`); got != "=9.9%" {
+		t.Errorf("apr from last good = %q", got)
+	}
+	if got := callCredit(t, `""`, `"=credit_statement"`, `10000`); got != "=A." {
+		t.Errorf("statement from last good = %q, want =A.", got)
+	}
+	if got := callCredit(t, `""`, `"credit_state"`, `10000`); got != "show" {
+		t.Errorf("state = %q, want show", got)
+	}
+}
