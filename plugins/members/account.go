@@ -300,6 +300,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if res != nil {
 		return *res
 	}
+	if form.Get("person") != "" {
+		return servePersonForm(form, sess)
+	}
 	if form.Get("directory") != "" {
 		return serveDirectory(form, sess)
 	}
