@@ -323,6 +323,39 @@ type model struct {
 	orders     []*pruneOrderRow
 	certs      []*pruneCertRow
 	nextID     int64
+
+	people         []*personRow
+	answers        []*answerRow
+	peopleConsents map[[2]string]*personConsentRow // (person id, kind)
+	nextPerN       int64
+}
+
+// personRow, answerRow and personConsentRow are the people tables; the sealed
+// columns hold the sealed text the host returned.
+type personRow struct {
+	ID, MemberID                   int64
+	TierID                         *int64
+	Name                           string
+	DOB                            *string
+	IsPayer                        bool
+	EmergencySealed, MedicalSealed string
+}
+
+type answerRow struct {
+	MemberID int64
+	PersonID *int64
+	Key      string
+	Value    *string
+	Sealed   string
+}
+
+type personConsentRow struct {
+	PersonID int64
+	Kind     string
+	Granted  bool
+	Version  int
+	GivenAt  time.Time
+	GivenBy  int64
 }
 
 // pruneEnrolRow, pruneOrderRow and pruneCertRow are the course rows the prune rules read.
@@ -385,6 +418,7 @@ func (h *fakeHost) useModel() *model {
 	h.useAdminModel(m)
 	h.usePruneModel(m)
 	h.useClaimModel(m)
+	h.usePeopleModel(m)
 	h.db[sqlPlanOf] = func(a []any) (string, int64, error) { return mustJSON(m.plans[argInt(a, 0)]), 0, nil }
 	// Without the private feed fixture the install key is unavailable, so the
 	// account page leaves its feed block out.
@@ -999,4 +1033,182 @@ func fakeSeal(fn string, args, out any, off bool) error {
 	}
 	*(out.(*sdk.DataOpenResult)) = sdk.DataOpenResult{Plaintext: strings.TrimPrefix(a.Sealed, prefix)}
 	return nil
+}
+
+// ptr64 is &v for a literal.
+func ptr64(v int64) *int64 { return &v }
+
+// argPtr64 is argument i as an optional id (JSON null is nil).
+func argPtr64(a []any, i int) *int64 {
+	if a[i] == nil {
+		return nil
+	}
+	return ptr64(argInt(a, i))
+}
+
+// person finds a person of a member.
+func (m *model) person(memberID, id int64) *personRow {
+	for _, p := range m.people {
+		if p.ID == id && p.MemberID == memberID {
+			return p
+		}
+	}
+	return nil
+}
+
+// usePeopleModel answers the people store statements from the model, with the
+// scoping and the cap the SQL enforces. Lists carry no sealed text.
+func (h *fakeHost) usePeopleModel(m *model) {
+	if m.peopleConsents == nil {
+		m.peopleConsents = map[[2]string]*personConsentRow{}
+	}
+	answerKey := func(a *answerRow, member int64, person *int64, key string) bool {
+		same := (a.PersonID == nil && person == nil) || (a.PersonID != nil && person != nil && *a.PersonID == *person)
+		return a.MemberID == member && same && a.Key == key
+	}
+	h.db[sqlPeopleOf] = func(a []any) (string, int64, error) {
+		out := []person{}
+		for _, r := range m.people {
+			if r.MemberID != argInt(a, 0) {
+				continue
+			}
+			p := person{ID: r.ID, MemberID: r.MemberID, TierID: r.TierID, Name: r.Name, DOB: r.DOB, IsPayer: r.IsPayer,
+				HasEmergency: r.EmergencySealed != "", HasMedical: r.MedicalSealed != "",
+				Consents: map[string]personConsent{}, Answers: map[string]string{}, Sealed: []string{}}
+			for k, c := range m.peopleConsents {
+				if k[0] == fmt.Sprint(r.ID) {
+					p.Consents[c.Kind] = personConsent{Granted: c.Granted, Version: c.Version, GivenAt: rfc(c.GivenAt)}
+				}
+			}
+			for _, an := range m.answers {
+				if an.PersonID == nil || *an.PersonID != r.ID {
+					continue
+				}
+				if an.Value != nil {
+					p.Answers[an.Key] = *an.Value
+				} else {
+					p.Sealed = append(p.Sealed, an.Key)
+				}
+			}
+			sort.Strings(p.Sealed)
+			out = append(out, p)
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlPayerAnswers] = func(a []any) (string, int64, error) {
+		doc := struct {
+			Answers map[string]string `json:"answers"`
+			Sealed  []string          `json:"sealed"`
+		}{map[string]string{}, []string{}}
+		for _, an := range m.answers {
+			if an.MemberID != argInt(a, 0) || an.PersonID != nil {
+				continue
+			}
+			if an.Value != nil {
+				doc.Answers[an.Key] = *an.Value
+			} else {
+				doc.Sealed = append(doc.Sealed, an.Key)
+			}
+		}
+		sort.Strings(doc.Sealed)
+		return mustJSON(doc), 0, nil
+	}
+	h.db[sqlInsertPerson] = func(a []any) (string, int64, error) {
+		n := 0
+		for _, r := range m.people {
+			if r.MemberID == argInt(a, 0) {
+				n++
+			}
+		}
+		if int64(n) >= argInt(a, 6) {
+			return "{}", 0, nil
+		}
+		m.nextPerN++
+		r := &personRow{ID: m.nextPerN, MemberID: argInt(a, 0), Name: argStr(a, 1), TierID: argPtr64(a, 3), IsPayer: argBool(a, 4)}
+		if a[2] != nil {
+			d := argStr(a, 2)
+			r.DOB = &d
+		}
+		m.people = append(m.people, r)
+		return fmt.Sprintf(`{"id":%d}`, r.ID), 1, nil
+	}
+	h.db[sqlUpdatePerson] = func(a []any) (string, int64, error) {
+		r := m.person(argInt(a, 0), argInt(a, 1))
+		if r == nil {
+			return "", 0, nil
+		}
+		r.Name, r.TierID, r.DOB = argStr(a, 2), argPtr64(a, 4), nil
+		if a[3] != nil {
+			d := argStr(a, 3)
+			r.DOB = &d
+		}
+		return "", 1, nil
+	}
+	h.db[sqlSetPersonEmergency] = func(a []any) (string, int64, error) {
+		r := m.person(argInt(a, 0), argInt(a, 1))
+		if r == nil {
+			return "", 0, nil
+		}
+		r.EmergencySealed = argStr(a, 2)
+		return "", 1, nil
+	}
+	h.db[sqlSetPersonMedical] = func(a []any) (string, int64, error) {
+		r := m.person(argInt(a, 0), argInt(a, 1))
+		if r == nil {
+			return "", 0, nil
+		}
+		r.MedicalSealed = argStr(a, 2)
+		return "", 1, nil
+	}
+	h.db[sqlDeletePerson] = func(a []any) (string, int64, error) {
+		r := m.person(argInt(a, 0), argInt(a, 1))
+		if r == nil {
+			return "", 0, nil
+		}
+		m.people = slices.DeleteFunc(m.people, func(p *personRow) bool { return p == r })
+		m.answers = slices.DeleteFunc(m.answers, func(an *answerRow) bool { return an.PersonID != nil && *an.PersonID == r.ID })
+		for k := range m.peopleConsents {
+			if k[0] == fmt.Sprint(r.ID) {
+				delete(m.peopleConsents, k)
+			}
+		}
+		return "", 1, nil
+	}
+	h.db[sqlUpsertAnswer] = func(a []any) (string, int64, error) {
+		member, person, key := argInt(a, 0), argPtr64(a, 1), argStr(a, 2)
+		if person != nil && m.person(member, *person) == nil {
+			return "", 0, nil
+		}
+		row := &answerRow{MemberID: member, PersonID: person, Key: key, Sealed: ""}
+		if a[3] != nil {
+			v := argStr(a, 3)
+			row.Value = &v
+		}
+		if a[4] != nil {
+			row.Sealed = argStr(a, 4)
+		}
+		for i, an := range m.answers {
+			if answerKey(an, member, person, key) {
+				m.answers[i] = row
+				return "", 1, nil
+			}
+		}
+		m.answers = append(m.answers, row)
+		return "", 1, nil
+	}
+	h.db[sqlDeleteAnswer] = func(a []any) (string, int64, error) {
+		member, person, key := argInt(a, 0), argPtr64(a, 1), argStr(a, 2)
+		before := len(m.answers)
+		m.answers = slices.DeleteFunc(m.answers, func(an *answerRow) bool { return answerKey(an, member, person, key) })
+		return "", int64(before - len(m.answers)), nil
+	}
+	h.db[sqlUpsertConsent] = func(a []any) (string, int64, error) {
+		member, person := argInt(a, 0), argInt(a, 1)
+		if m.person(member, person) == nil {
+			return "", 0, nil
+		}
+		m.peopleConsents[[2]string{fmt.Sprint(person), argStr(a, 2)}] = &personConsentRow{PersonID: person, Kind: argStr(a, 2),
+			Granted: argBool(a, 3), Version: int(argInt(a, 4)), GivenAt: argTime(a, 5), GivenBy: member}
+		return "", 1, nil
+	}
 }
