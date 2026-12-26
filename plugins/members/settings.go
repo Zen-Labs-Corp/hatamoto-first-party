@@ -31,6 +31,7 @@ type settings struct {
 	FreeSignup          *bool  `json:"free_signup"`
 	InvoiceDaysUntilDue *int   `json:"invoice_days_until_due"`
 	InvoiceFirstAccess  string `json:"invoice_first_access"`
+	FirstPayment        string `json:"first_payment"`
 	RenewalReminderDays *int   `json:"renewal_reminder_days"`
 	RenewalReminderCard bool   `json:"renewal_reminder_card"`
 
@@ -144,6 +145,15 @@ func (s settings) firstAccess() string {
 		return "none"
 	}
 	return "until_due"
+}
+
+// firstPayment is "full" when a new subscription on a tier with a renewal date
+// pays the full yearly price at once; otherwise "prorate" (the default).
+func (s settings) firstPayment() string {
+	if s.FirstPayment == "full" {
+		return "full"
+	}
+	return "prorate"
 }
 
 // reminderDays is the days before the period end a renewal reminder goes out:

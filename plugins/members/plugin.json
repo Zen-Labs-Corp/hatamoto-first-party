@@ -262,6 +262,13 @@
         "description": "Reminders always go to members who pay by invoice. On: yearly card plans get one too.",
         "default": false
       },
+      "first_payment": {
+        "type": "string",
+        "title": "First payment on tiers with a renewal date",
+        "description": "Part: a late joiner pays for the time left until the renewal date. Full: the full yearly price now; the renewal date stays the same.",
+        "enum": ["prorate", "full"],
+        "default": "prorate"
+      },
       "import_default_tier": {
         "type": "string",
         "maxLength": 40,

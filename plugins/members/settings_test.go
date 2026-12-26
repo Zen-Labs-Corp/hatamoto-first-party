@@ -45,6 +45,11 @@ func TestSettingsDues(t *testing.T) {
 			t.Errorf("invoice_first_access %q -> %q, want %q", in, got, want)
 		}
 	}
+	for in, want := range map[string]string{"": "prorate", "prorate": "prorate", "full": "full", "x": "prorate"} {
+		if got := (settings{FirstPayment: in}).firstPayment(); got != want {
+			t.Errorf("first_payment %q -> %q, want %q", in, got, want)
+		}
+	}
 	for in, want := range map[int]int{-1: 30, 0: 0, 1: 1, 90: 90, 91: 30} {
 		if got := (settings{RenewalReminderDays: i(in)}).reminderDays(); got != want {
 			t.Errorf("renewal_reminder_days %d -> %d, want %d", in, got, want)
