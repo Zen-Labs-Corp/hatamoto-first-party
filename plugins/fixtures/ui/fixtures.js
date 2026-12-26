@@ -2,6 +2,8 @@
 // CSV import and the progress of the writes. app.js mounts it with the shared
 // helpers. Text is set with textContent or value, never as markup.
 const FX_POLL_MS = 20000; // each poll writes up to 15 entries: 45 a minute, under the host limit of 60
+const FX_RETRY_MS = 5000; // first wait after a failed poll; doubles up to FX_RETRY_MAX_MS
+const FX_RETRY_MAX_MS = 60000;
 const FX_BATCH_SIZE = 45; // matches written per minute
 
 // ---- Pure helpers (also run by node)
@@ -14,6 +16,41 @@ function progressText(job) {
   const base = `${job.done} of ${job.total} written`;
   const failed = job.failed ? `, ${job.failed} failed` : "";
   return job.status === "done" ? `${base}${failed}. Finished.` : `${base}${failed}`;
+}
+
+// retryDelay is the wait before poll attempt n+1 after n failures in a row.
+function retryDelay(failures) { return Math.min(FX_RETRY_MS * 2 ** Math.max(0, failures - 1), FX_RETRY_MAX_MS); }
+
+// runningJobID is the first job the status reply says is still running, else 0.
+function runningJobID(status) {
+  const job = ((status && status.running_jobs) || [])[0];
+  return job ? job.id : 0;
+}
+
+// pollJob polls a job until it stops running or the panel is gone. A failed
+// poll (server restarting, network) does not end it: it shows "reconnecting"
+// and tries again with a growing wait. io: get() -> job (throws on failure),
+// show(job), reconnecting(failures), alive(), sleep(ms). Resolves with the
+// last job seen when it is no longer running, else undefined.
+async function pollJob(io, firstWaitMs = FX_POLL_MS) {
+  let failures = 0;
+  let wait = firstWaitMs;
+  for (;;) {
+    await io.sleep(wait);
+    if (!io.alive()) return undefined;
+    let job;
+    try { job = await io.get(); } catch (e) {
+      failures++;
+      io.reconnecting(failures);
+      wait = retryDelay(failures);
+      continue;
+    }
+    if (!io.alive()) return undefined;
+    failures = 0;
+    wait = FX_POLL_MS;
+    io.show(job);
+    if (job.status !== "running") return job;
+  }
 }
 
 // fixtureLine is "Home v Away".
@@ -67,6 +104,7 @@ function mountFixtures(panel, fx) {
     if (!f.competitions.some((c) => c.id === f.comp)) f.comp = (f.competitions[0] || { id: 0 }).id;
     if (!divisions().some((d) => d.id === f.div)) f.div = (divisions()[0] || { id: 0 }).id;
     await loadRows(1);
+    await resumeJobs();
   }
 
   async function loadRows(page) {
@@ -188,22 +226,30 @@ function mountFixtures(panel, fx) {
   // ---- Progress
 
   // watchJob shows the progress of a job and polls it while it runs and the
-  // panel is on screen.
+  // panel is on screen. A resumed job (total unknown) is polled at once.
   function watchJob(slot, jobId, total) {
     const bar = el("progress", { className: "fx-progress", max: total || 1, value: 0 });
-    const text = el("p", { textContent: progressText({ done: 0, total, failed: 0, status: "running" }) });
+    const text = el("p", { textContent: progressText({ done: 0, total: total || 0, failed: 0, status: "running" }) });
     slot.replaceChildren(el("div", { className: "fx-box" }, bar, text));
-    const tick = async () => {
-      if (!slot.isConnected) return;
-      const job = await run(() => api("GET", `/admin/jobs/${jobId}`));
-      if (!job || !slot.isConnected) return;
-      bar.max = job.total || 1;
-      bar.value = job.done + job.failed;
-      text.textContent = progressText(job);
-      if (job.status === "running") { setTimeout(tick, FX_POLL_MS); return; }
-      await loadRows(1);
-    };
-    setTimeout(tick, FX_POLL_MS);
+    pollJob({
+      get: () => api("GET", `/admin/jobs/${jobId}`),
+      show: (job) => {
+        bar.max = job.total || 1;
+        bar.value = job.done + job.failed;
+        text.textContent = progressText(job);
+      },
+      reconnecting: (n) => { text.textContent = `Reconnecting (attempt ${n})... writing resumes when the site is back.`; },
+      alive: () => slot.isConnected,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    }, total ? FX_POLL_MS : 0).then((job) => (job ? loadRows(1) : undefined));
+  }
+
+  // resumeJobs picks up jobs still running (after a restart or a reload).
+  async function resumeJobs() {
+    let st;
+    try { st = await api("GET", "/admin/status"); } catch (e) { return; }
+    const id = runningJobID(st);
+    if (id && f.slot && f.slot.isConnected) watchJob(f.slot, id, 0);
   }
 
   // ---- Generate
@@ -300,5 +346,5 @@ function mountFixtures(panel, fx) {
 if (typeof globalThis !== "undefined") globalThis.FX_TABS = Object.assign(globalThis.FX_TABS || {}, { fixtures: mountFixtures });
 
 if (typeof module !== "undefined") {
-  module.exports = { whileBusy, batchMinutes, progressText, fixtureLine, previewSummary };
+  module.exports = { runningJobID, pollJob, retryDelay, whileBusy, batchMinutes, progressText, fixtureLine, previewSummary };
 }
