@@ -1,5 +1,5 @@
 // Fixtures admin page: the shell (tabs, season picker, helpers). The tabs are
-// in fixtures.js, competitions.js and sides.js; each registers a mount function
+// in fixtures.js, results.js, competitions.js and sides.js; each registers a mount function
 // in globalThis.FX_TABS. It runs in a sandboxed iframe and reaches the plugin
 // only through the hatamoto bridge. Text is set with textContent or value,
 // never as markup. Settings are core's plugin settings tab.
@@ -17,7 +17,7 @@ const STRINGS = {
   del: "Delete", delArmed: "Click again to delete", delHint: "This cannot be undone.",
 };
 
-const TABS = ["fixtures", "competitions", "sides"];
+const TABS = ["fixtures", "results", "competitions", "sides"];
 
 const state = { me: null, seasons: [], season: 0, tab: "" };
 

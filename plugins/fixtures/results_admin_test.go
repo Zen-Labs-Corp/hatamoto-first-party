@@ -46,8 +46,12 @@ func TestResultsList(t *testing.T) {
 		t.Fatalf("%d %s", resp.Status, resp.Body)
 	}
 	for _, c := range dbCalls(*calls) {
-		assertGuard(t, c.args["sql"].(string))
-		if strings.Contains(c.args["sql"].(string), "'manager_email'") {
+		sql, _ := c.args["sql"].(string)
+		if sql == "" {
+			continue
+		}
+		assertGuard(t, sql)
+		if strings.Contains(sql, "'manager_email'") {
 			t.Error("the list selects the manager email")
 		}
 	}

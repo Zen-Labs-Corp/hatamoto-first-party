@@ -44,7 +44,8 @@ func listResults(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("fixtures: results list failed: " + hostCode(err))
 		return unavailable()
 	}
-	return jsonReply(http.StatusOK, map[string]any{"rows": out.Rows, "count": out.Count})
+	_, tz := siteLocation(loadSettings())
+	return jsonReply(http.StatusOK, map[string]any{"rows": out.Rows, "count": out.Count, "timezone": tz})
 }
 
 // resultBody is one office entry or state change.
