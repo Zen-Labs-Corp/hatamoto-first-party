@@ -66,10 +66,25 @@ func feedTokenOfMember(key []byte, memberID int64, at time.Time) (string, error)
 	return tok, nil
 }
 
+// podcastInUse is true once the site has an episode a feed could carry. A read
+// that fails counts as not in use, so no block and no token row come of it.
+func podcastInUse() bool {
+	var in bool
+	if err := dbJSON(sqlPodcastInUse, &in); err != nil {
+		logWarn("account: feed podcast " + hostCode(err))
+		return false
+	}
+	return in
+}
+
 // accountFeed adds the private feed block to the account content for a member
-// whose plan holds (paid or complimentary). Any failure leaves the block out.
+// whose plan holds (paid or complimentary) and only when the site has an
+// episode to carry. Any failure leaves the block out.
 func accountFeed(c map[string]any, memberID int64, p planState, at time.Time, grace int) {
 	if paid, _ := holdsPaid(p, at, grace); !paid {
+		return
+	}
+	if !podcastInUse() {
 		return
 	}
 	key, err := nlKey()

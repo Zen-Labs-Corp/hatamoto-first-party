@@ -49,6 +49,9 @@ func privateFeedURL(origin, tok string) string {
 // The private feed's token and fetch statements. Never a token, nonce or hash
 // goes into a log line or a reply.
 const (
+	// Whether the show has anything a private feed could carry: one built
+	// episode with an access level. A site without a podcast has none.
+	sqlPodcastInUse = `SELECT EXISTS (SELECT 1 FROM podcast_items WHERE access_level <> 'unknown')`
 	// The member's live token row, or null.
 	sqlFeedTokenLive = `SELECT coalesce((SELECT jsonb_build_object('id', id, 'nonce', nonce, 'token_hash', token_hash) ` +
 		`FROM podcast_tokens WHERE member_id = $1::bigint AND revoked_at IS NULL), 'null'::jsonb)`

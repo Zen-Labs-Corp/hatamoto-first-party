@@ -30,6 +30,7 @@ func accountSetup(t *testing.T) (*fakeHost, *model, map[string]string) {
 	h.entities = append(h.entities,
 		map[string]any{"id": "p1", "path": "/posts/one", "name": "Post one"},
 		map[string]any{"id": "p2", "path": "/posts/two", "name": "Post two"})
+	h.db[sqlPodcastInUse] = func([]any) (string, int64, error) { return "false", 0, nil }
 	raw, _, err := createSession(1)
 	if err != nil {
 		t.Fatal(err)

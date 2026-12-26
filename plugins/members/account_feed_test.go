@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ type feedAccountRig struct {
 	cookies map[string]string
 	rows    []*feedAccountRow
 	inserts int
+	podcast bool // the site has an episode
 }
 
 type feedAccountRow struct {
@@ -35,6 +37,8 @@ func newFeedAccountRig(t *testing.T) *feedAccountRig {
 	h.db[sqlTierBySlug] = func([]any) (string, int64, error) {
 		return mustJSON([]tier{{ID: 1, Slug: "gold", Name: "Gold"}}), 0, nil
 	}
+	r.podcast = true
+	h.db[sqlPodcastInUse] = func([]any) (string, int64, error) { return strconv.FormatBool(r.podcast), 0, nil }
 	h.db[sqlKeyInsert] = func([]any) (string, int64, error) { return "", 1, nil }
 	h.db[sqlKeySelect] = func([]any) (string, int64, error) { return `"` + hexKey() + `"`, 0, nil }
 	h.db[sqlFeedTokenLive] = func(a []any) (string, int64, error) {
@@ -135,6 +139,23 @@ func TestAccountFeedCreatedOnceAndOnlyForPaid(t *testing.T) {
 		}
 		if strings.Contains(renderSection(t, "members_account", c), "Your private feed") {
 			t.Errorf("%s member sees the block", name)
+		}
+	}
+}
+
+func TestAccountFeedNeedsAPodcast(t *testing.T) {
+	r := newFeedAccountRig(t)
+	r.podcast = false
+	c := feedContent(t, r)
+	if c["feed"] != nil || len(r.rows) != 0 || r.inserts != 0 {
+		t.Fatalf("feed %v rows %d", c["feed"], len(r.rows))
+	}
+	if strings.Contains(renderSection(t, "members_account", c), "Your private feed") {
+		t.Error("a site without a podcast shows the block")
+	}
+	for _, call := range r.h.dbCalls() {
+		if call.sql == sqlKeySelect || call.sql == sqlKeyInsert {
+			t.Error("the key was read before the podcast check")
 		}
 	}
 }

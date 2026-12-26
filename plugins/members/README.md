@@ -288,7 +288,7 @@ The plugin serves a podcast feed at `/p/members/podcast.xml` (RSS 2.0 with the `
 
 ### Private feeds
 
-A member with a paid or complimentary plan gets a private feed of their own: **Your private feed** on `/account`, shown once the plan holds (paid, trialing, past due inside the grace days, cancelled until the period ends, or a current complimentary plan). It is made the first time they open the page.
+A member with a paid or complimentary plan gets a private feed of their own: **Your private feed** on `/account`, shown once the plan holds (paid, trialing, past due inside the grace days, cancelled until the period ends, or a current complimentary plan). It is made the first time they open the page. The block and the link appear only once the site has an episode with an access level; a site that never uses the Podcast tab shows neither and stores no link.
 
 - **What is in it**: the public episodes, the members and paid ones and the episodes of the member's tier. Course enrolments do not unlock episodes. The channel carries `itunes:block`, so directories do not list it.
 - **When support ends**: the feed answers with one item, "Your support has ended", linking to `/subscribe`, and no audio.
