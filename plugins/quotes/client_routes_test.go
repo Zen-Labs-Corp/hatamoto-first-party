@@ -423,6 +423,15 @@ func TestDeclineAndAsk(t *testing.T) {
 			t.Errorf("%s: location %q, %d mails, writes %v", name, loc, len(e.mails), e.writes())
 		}
 	}
+	if !strings.Contains(askMailDueSQL, "count(DISTINCT e.request_id)") {
+		t.Error("the site-wide ask cap must count quotes, not stored questions")
+	}
+	askCounts = "fail"
+	e.logs = nil
+	e.post("/q/ask", e.form(url.Values{"text": {"again"}}))
+	if !strings.Contains(strings.Join(e.logs, "\n"), "limit unreadable") {
+		t.Errorf("read error not logged: %v", e.logs)
+	}
 	askCounts = `{"quote":1,"all":1}`
 	for name, text := range map[string]string{"empty": "  ", "long": strings.Repeat("x", 2001)} {
 		e.calls = nil

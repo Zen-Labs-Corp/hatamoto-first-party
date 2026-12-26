@@ -106,20 +106,21 @@ const (
 	askMailGap      = 10 * time.Minute // one owner mail per quote per gap
 	askMailsPerHour = 20               // site-wide; the rest wait in the Inbox
 
-	// askMailDueSQL counts the customer questions on this quote since $2 and on
-	// all quotes since $3.
+	// askMailDueSQL counts the customer questions on this quote since $2 and the
+	// quotes with a question since $3 (one quote's flood counts once).
 	askMailDueSQL = `SELECT jsonb_build_object(
   'quote', (SELECT count(*) FROM request_events e JOIN quotes q ON q.request_id = e.request_id
      WHERE q.id = $1::bigint AND e.actor = 'customer' AND e.reason LIKE 'Asked for a change:%' AND e.created_at > $2::timestamptz),
-  'all', (SELECT count(*) FROM request_events e WHERE e.actor = 'customer' AND e.reason LIKE 'Asked for a change:%' AND e.created_at > $3::timestamptz))`
+  'all', (SELECT count(DISTINCT e.request_id) FROM request_events e WHERE e.actor = 'customer' AND e.reason LIKE 'Asked for a change:%' AND e.created_at > $3::timestamptz))`
 )
 
 // askMailDue reports whether the question just stored (at) should be mailed: it
 // is the only one on the quote in the last askMailGap and at most askMailsPerHour
-// were stored in the last hour. A read error means no mail.
+// quotes were asked about in the last hour. A read error means no mail.
 func askMailDue(quoteID int64, at time.Time) bool {
 	var n struct{ Quote, All int }
 	if err := dbJSON(askMailDueSQL, &n, quoteID, at.Add(-askMailGap), at.Add(-time.Hour)); err != nil {
+		logf("warn", "quotes: question mail limit unreadable")
 		return false
 	}
 	return n.Quote <= 1 && n.All <= askMailsPerHour
