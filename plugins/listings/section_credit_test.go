@@ -62,18 +62,15 @@ func TestSectionPaymentCreditTerms(t *testing.T) {
 	// that answers, and the chosen one is marked.
 	m := sampleCredit()
 	m["credit_term"] = "48"
-	withCreditStub(t, m, "")
+	withCreditStub(t, m, statementTxt)
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
 	if !strings.Contains(out, `<option value="48" selected>48 months</option>`) {
 		t.Errorf("no selected 48 option: %s", out)
 	}
-	if strings.Contains(out, "lst-credit-statement") {
-		t.Error("an empty statement must print nothing")
-	}
 }
 
 func TestSectionPaymentCreditPriceOnly(t *testing.T) {
-	withCreditStub(t, sampleCredit(), "")
+	withCreditStub(t, sampleCredit(), statementTxt)
 	out := renderSection(t, "payment_estimate", map[string]any{"price": 10000, "disclosure": "full"})
 	if !strings.Contains(out, `<input type="hidden" name="price" value="10000">`) || strings.Contains(out, `name="entry"`) {
 		t.Errorf("want a hidden price and no entry: %s", out)
@@ -87,7 +84,7 @@ func TestSectionPaymentCreditHiddenWhenUnset(t *testing.T) {
 }
 
 func TestSectionPaymentCreditFromSettingsAlone(t *testing.T) {
-	withCreditStub(t, sampleCredit(), "")
+	withCreditStub(t, sampleCredit(), statementTxt)
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1"})
 	if !strings.Contains(out, "Representative example") || strings.Contains(out, "lst-pay-result") {
 		t.Errorf("APR set without disclosure must show the full block: %s", out)

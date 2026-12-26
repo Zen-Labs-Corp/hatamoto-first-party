@@ -53,12 +53,16 @@ func stubPayment(id string, args ...any) string {
 	}
 	if strings.HasPrefix(field, "=credit_") {
 		if creditStub == nil {
-			return "="
+			return ""
 		}
+		v := creditStub[field[1:]]
 		if field == "=credit_statement" {
-			return "=" + creditStatementStub
+			v = creditStatementStub
 		}
-		return "=" + creditStub[field[1:]]
+		if v == "" && field != "=credit_last" && field != "=credit_final" {
+			return ""
+		}
+		return "=" + v
 	}
 	if strings.HasPrefix(field, "credit_") {
 		return creditStub[field]

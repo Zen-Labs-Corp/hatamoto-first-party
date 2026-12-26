@@ -343,7 +343,7 @@ Phase `forms-credit`; these rows add to sections 5, 8, 10 and 16. The `payment_e
 | func `payment` fields | `credit_*` | forms-credit | third argument a price in whole units for a page without an entry, fourth a term index for `credit_term` |
 | func `payment` field `credit_state` | `show`, `unavailable`, `none` or empty | forms-credit | empty when the plugin cannot tell; the section decides on it |
 | func `payment` field `credit_statement` | text | forms-credit | the statement of the same settings read as the example |
-| func `payment` marked fields | `=credit_<field>` | forms-credit | answers `=` and the plain value, so an empty answer means the call failed |
+| func `payment` marked fields | `=credit_<field>` | forms-credit | answers `=` and the plain value; empty means the call failed or this instance has no shown example (only `credit_last`, `credit_final` of a shown example answer a bare `=`) |
 | func `payment` field `credit_unavailable` | `1` or empty | forms-credit | still answered: `1` when `credit_apr` is set and host trouble kept the example out; the section now uses `credit_state` and shows the fallback line "Finance details are temporarily unavailable, please call us" |
 | section props | `disclosure`, `price` | forms-credit | `disclosure: "full"` or `credit_apr` set shows the full example; `price` for a page without an entry |
 | `render_page.sections` | adds `payment_estimate` | forms-credit | the template reads funcs; render.page changes nothing |

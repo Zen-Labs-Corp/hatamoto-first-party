@@ -96,6 +96,12 @@ func TestSectionCreditFallbackLine(t *testing.T) {
 		creditFail = map[string]bool{"=credit_apr": true}
 		assertFailClosed(t, renderSection(t, "payment_estimate", plain))
 	})
+	t.Run("show on one instance, cold example on another", func(t *testing.T) {
+		// credit_state answers show, the marked fields land on an instance
+		// with no shown example and answer empty.
+		withCreditStub(t, map[string]string{"credit_state": "show"}, "")
+		assertFailClosed(t, renderSection(t, "payment_estimate", plain))
+	})
 	t.Run("none, full", func(t *testing.T) {
 		withCreditStub(t, map[string]string{"credit_state": "none"}, "")
 		if out := renderSection(t, "payment_estimate", full); strings.TrimSpace(out) != "" {

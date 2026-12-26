@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The representative example and its statement show only together: if the example, any figure or the statement cannot be produced, the section shows "Finance details are temporarily unavailable, please call us" instead of the APR. New `payment` fields `credit_state` and `credit_statement`, and the marked form `=credit_<field>`.
+- The representative example and its statement show only together: if the example, any figure or the statement cannot be produced, the section shows "Finance details are temporarily unavailable, please call us" instead of the APR. New `payment` fields `credit_state` and `credit_statement`, and the marked form `=credit_<field>`, which answers empty (not `=`) when the instance has no shown example, so the section falls back to the unavailable line.
 - Not part of this plugin: the busy instance pool under load is core work.
 
 ## 0.18.0

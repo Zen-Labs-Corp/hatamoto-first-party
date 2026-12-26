@@ -116,8 +116,9 @@ func (e payEntry) payable() (int64, bool) {
 // value of deposit, monthly, years, rate or price. Nothing is stored. No
 // price, a rent period, a bad argument or any host trouble gives "", never an
 // error (a func that fails three times is paused). A field `=credit_<name>`
-// answers `=` and the plain value, so an empty answer always means the call
-// itself failed.
+// answers `=` and the plain value, so an empty answer means the call failed or
+// this instance has no shown example. Only credit_last and credit_final of a
+// shown example answer a bare `=` (no such payment).
 func paymentFunc(args []json.RawMessage) (out string, err error) {
 	defer func() {
 		if recover() != nil {
@@ -150,10 +151,16 @@ func paymentFunc(args []json.RawMessage) (out string, err error) {
 			}
 		}
 		v := creditField(id, field, price, index)
-		if marked {
+		if !marked {
+			return v, nil
+		}
+		// A marked field gives "=" and the value. Only a real value or a
+		// legitimately empty optional one of a shown example is a success: any
+		// other empty answer stays "" so the section gate fails closed.
+		if v != "" || ((field == "credit_last" || field == "credit_final") && creditExampleOf(id, price).ok) {
 			return "=" + v, nil
 		}
-		return v, nil
+		return "", nil
 	}
 	if len(args) > 2 {
 		return "", nil

@@ -289,18 +289,27 @@ func TestCreditMarkedFields(t *testing.T) {
 	h.settings = `{"credit_apr":9.9,"credit_statement":"Text.","credit_frn":"123456"}`
 	for _, f := range creditFields {
 		plain := callCredit(t, `""`, `"`+f+`"`, `10000`)
-		if got := callCredit(t, `""`, `"=`+f+`"`, `10000`); got != "="+plain {
-			t.Errorf("=%s = %q, want %q", f, got, "="+plain)
+		want := "=" + plain
+		if plain == "" && f != "credit_last" && f != "credit_final" {
+			want = ""
+		}
+		if got := callCredit(t, `""`, `"=`+f+`"`, `10000`); got != want {
+			t.Errorf("=%s = %q, want %q", f, got, want)
 		}
 	}
 	if got := callCredit(t, `""`, `"=credit_statement"`, `10000`); got != "=Text. FRN 123456" {
 		t.Errorf("=credit_statement = %q", got)
 	}
-	if got := callCredit(t, `""`, `"=credit_nope"`, `10000`); got != "=" {
-		t.Errorf("unknown marked field = %q, want =", got)
+	if got := callCredit(t, `""`, `"=credit_nope"`, `10000`); got != "" {
+		t.Errorf("unknown marked field = %q, want empty", got)
 	}
-	if got := callCredit(t, `""`, `"=credit_apr"`, `0`); got != "=" {
-		t.Errorf("hidden example = %q, want =", got)
+	if got := callCredit(t, `""`, `"=credit_apr"`, `0`); got != "" {
+		t.Errorf("hidden example = %q, want empty", got)
+	}
+	for _, f := range []string{"credit_last", "credit_final", "credit_apr", "credit_statement"} {
+		if got := callCredit(t, `""`, `"=`+f+`"`, `0`); got != "" {
+			t.Errorf("=%s of a hidden example = %q, want empty", f, got)
+		}
 	}
 }
 
@@ -326,5 +335,23 @@ func TestCreditStatementPairsWithLastGood(t *testing.T) {
 	}
 	if got := callCredit(t, `""`, `"credit_state"`, `10000`); got != "show" {
 		t.Errorf("state = %q, want show", got)
+	}
+}
+
+// State is answered by one instance, the marked fields by another whose memo
+// has no shown example: every marked field answers empty, never a bare "=".
+func TestCreditMarkedFieldsColdInstance(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Text."}`
+	if got := callCredit(t, `""`, `"credit_state"`, `10000`); got != "show" {
+		t.Fatalf("state = %q, want show", got)
+	}
+	resetCredit()
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	for _, f := range append([]string{"credit_statement"}, creditFields...) {
+		if got := callCredit(t, `""`, `"=`+f+`"`, `10000`); got != "" {
+			t.Errorf("=%s on a cold instance = %q, want empty", f, got)
+		}
 	}
 }
