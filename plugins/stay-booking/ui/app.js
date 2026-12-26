@@ -22,6 +22,8 @@ const STRINGS = {
   clickNight: "Click an empty night to book it by phone or block it.",
   removeBlock: "Remove block", removeBlockArmed: "Confirm remove", blockHint: "Click Confirm remove to open these nights again.",
   balanceDue: "Balance due", anyBalance: "Any balance",
+  statusFilter: "Status", sourceFilter: "Source", balanceFilter: "Balance", searchBookings: "Search bookings",
+  unitPick: "Room", typePick: "Room type",
   balanceBanner: (n, amount) => `Balance due: ${n} booking${n === 1 ? "" : "s"}, ${amount}`,
   search: "Search", searchHint: "Reference, name or email", anyStatus: "Any status", anySource: "Any source",
   arriveFrom: "Arrive from", arriveTo: "to", more: "More", noBookings: "No bookings match.",
@@ -161,6 +163,13 @@ function copyField(value) {
 }
 
 function labelled(text, control) { return el("label", {}, `${text} `, control); }
+
+// named gives a control its accessible name when no visible label wraps it.
+// The attribute is set, not a property: aria-label props do not reflect everywhere.
+function named(control, text) {
+  control.setAttribute("aria-label", text);
+  return control;
+}
 
 // ---- Formatting
 
@@ -465,12 +474,12 @@ async function openBookings(cursor) {
   const panel = $("#panel-bookings");
   const f = state.filter;
   const inputs = {
-    q: el("input", { type: "text", maxLength: 100, value: f.q, placeholder: STRINGS.searchHint }),
-    status: select([["", STRINGS.anyStatus], ...Object.entries(STATUS_LABELS)], f.status),
-    source: select([["", STRINGS.anySource], ["direct", STRINGS.sourceDirect], ["manual", STRINGS.sourceManual]], f.source),
+    q: named(el("input", { type: "text", maxLength: 100, value: f.q, placeholder: STRINGS.searchHint }), STRINGS.searchBookings),
+    status: named(select([["", STRINGS.anyStatus], ...Object.entries(STATUS_LABELS)], f.status), STRINGS.statusFilter),
+    source: named(select([["", STRINGS.anySource], ["direct", STRINGS.sourceDirect], ["manual", STRINGS.sourceManual]], f.source), STRINGS.sourceFilter),
     from: el("input", { type: "date", value: f.from }),
     to: el("input", { type: "date", value: f.to }),
-    balance: select([["", STRINGS.anyBalance], ["due", STRINGS.balanceDue]], f.balance),
+    balance: named(select([["", STRINGS.anyBalance], ["due", STRINGS.balanceDue]], f.balance), STRINGS.balanceFilter),
   };
   const go = () => {
     for (const k of Object.keys(inputs)) state.filter[k] = inputs[k].value;
@@ -679,8 +688,8 @@ function openBlock(pre) {
   const first = pre.first || (state.me && state.me.today) || "";
   const f = {
     scope: select([["unit", STRINGS.scopeUnit], ["room_type", STRINGS.scopeType], ["hotel", STRINGS.scopeHotel]], pre.unitID ? "unit" : "hotel"),
-    unit: select(units, String(pre.unitID || "")),
-    type: select(roomTypeOptions(), ""),
+    unit: named(select(units, String(pre.unitID || "")), STRINGS.unitPick),
+    type: named(select(roomTypeOptions(), ""), STRINGS.typePick),
     first: el("input", { type: "date", value: first }),
     last: el("input", { type: "date", value: first }),
     note: el("input", { type: "text", maxLength: 200 }),

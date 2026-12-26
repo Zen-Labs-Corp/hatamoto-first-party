@@ -20,6 +20,7 @@ class Node {
     this.textContent = "";
     this.className = "";
     this.classes = new Set();
+    this.attrs = {};
     this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)), add: (c) => this.classes.add(c), remove: (c) => this.classes.delete(c) };
   }
   append(...kids) { this.children.push(...kids); }
@@ -27,6 +28,9 @@ class Node {
   addEventListener(type, fn) { this.handlers[type] = fn; }
   select() { this.selected = true; }
   focus() { this.focused = true; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
 }
 
 // textOf is every text in a subtree, as the page would show it.
@@ -176,6 +180,12 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   ctx.routes.length = 0;
   await find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Search")[0].handlers.click();
   assert.equal(ctx.routes[0].query.balance, "due");
+
+  // every Bookings filter has a name: a wrapping label or aria-label
+  const controls = find(ctx.els["#panel-bookings"], (n) => n.tag === "select" || (n.tag === "input" && n.type === "text"));
+  assert.equal(controls.filter((n) => n.tag === "select").length, 3);
+  for (const c of controls) assert.ok(c.getAttribute("aria-label"), `unnamed ${c.tag} ${c.value}`);
+  same(controls.filter((n) => n.tag === "select").map((n) => n.getAttribute("aria-label")), ["Status", "Source", "Balance"]);
 
   // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print opens the card on the Check-in tab
   const DETAIL = { id: 9, code: "CA-4K7Q", guest_name: "<img src=x>", guest_email: "a@example.test", guest_phone: "", arrival_time: "18:00",
