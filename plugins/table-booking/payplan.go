@@ -167,8 +167,17 @@ type payPlan struct {
 	ExpName, Option               string
 	PerGuest, PayCents, NoShowFee int64
 	Currency                      string
-	CancelBy                      time.Time // zero = none
-	Units                         []int64   // price of each guest of a mixed party, dearest first; nil = PerGuest each
+	CancelBy                      time.Time  // zero = none
+	Counts                        []optCount // the stored counts the plan was priced from; nil = not priced from counts
+	Units                         []int64    // price of each guest of a mixed party, dearest first; nil = PerGuest each
+}
+
+// countsJSON is Counts for the database, nil (SQL null) when there are none.
+func (p payPlan) countsJSON() any {
+	if p.Counts == nil {
+		return nil
+	}
+	return jsonText(p.Counts)
 }
 
 // unitsJSON is Units for the database, nil (SQL null) when there are none.

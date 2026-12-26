@@ -155,6 +155,23 @@ func TestPartyOptionsGiftCardDearestFirstPG(t *testing.T) {
 	}
 }
 
+// TestPartyOptionsOverwrittenAbortsPayPG: counts saved after the plan was priced
+// stop the pay, so no session is opened for the old total.
+func TestPartyOptionsOverwrittenAbortsPayPG(t *testing.T) {
+	e := openPG(t)
+	b, _ := tourHeldPG(t, e)
+	saveCounts(t, b, adultChild)
+	plan, _ := tourPlan(t, b, adultChild)
+	saveCounts(t, b, []optCount{{Label: "Adult", Qty: 3}})
+	out, err := startPay(b.ID, "prepaid", time.Now().Add(40*time.Minute), plan)
+	if err != nil || out.Found {
+		t.Fatalf("startPay = %+v, %v; want not found", out, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND pay_cents <> 6000`, b.ID); n != 1 {
+		t.Error("the old plan was stored")
+	}
+}
+
 func TestPartyOptionsMigrationPG(t *testing.T) {
 	e := openPG(t)
 	b, _ := tourHeldPG(t, e)

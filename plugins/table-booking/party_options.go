@@ -120,7 +120,7 @@ func expPlanQty(x *expView, counts []optCount, start time.Time, party int, s eng
 	}
 	sort.Slice(units, func(i, j int) bool { return units[i] > units[j] })
 	id := x.ID
-	p := payPlan{Kind: "prepaid", Units: units, ExpID: &id, ExpName: x.Name, Option: option, PerGuest: (total + int64(party) - 1) / int64(party),
+	p := payPlan{Kind: "prepaid", Counts: counts, Units: units, ExpID: &id, ExpName: x.Name, Option: option, PerGuest: (total + int64(party) - 1) / int64(party),
 		PayCents: total, Currency: s.Currency, CancelBy: start.Add(-time.Duration(s.CancelHours) * time.Hour)}
 	return p, lines, true
 }

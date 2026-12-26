@@ -23,13 +23,16 @@ const (
 // chosen price ($4 option label, $5 per guest, $6 total, computed by the
 // caller from the published entry). A guest with no open session cannot start
 // another after payMaxSessions sessions of the kind or when the hold began more
-// than payMaxHold ago: repeating the request would otherwise keep a table
+// than payMaxHold ago ($7, the counts a prepaid plan was priced from as a json
+// array, must equal the booking's stored counts, or nothing starts: they were
+// overwritten since the plan was made; null = not priced from counts): repeating the request would otherwise keep a table
 // blocked, and open Stripe sessions, without ever paying. $1 the booking id,
 // $2 the pay kind, $3 the new end of the hold.
 const startPaySQL = `WITH b AS (SELECT b.id, b.hold_id, b.stripe_customer_id, b.currency,
      CASE b.pay_kind WHEN 'guarantee' THEN b.noshow_fee_cents WHEN 'prepaid' THEN $6::bigint - b.gift_cents ELSE b.pay_cents - b.gift_cents END AS cents
    FROM tb_bookings b JOIN tb_holds h ON h.id = b.hold_id AND h.expires_at > now()
    WHERE b.id = $1::bigint AND b.status = 'held' AND b.details_saved_at IS NOT NULL AND b.pay_kind = $2::text
+     AND ($7::jsonb IS NULL OR b.party_options = $7::jsonb)
      AND NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status IN ('paid', 'saved'))
      AND (EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status = 'pending'
          AND p.session_expires_at > now() + interval '5 minutes')
@@ -66,7 +69,7 @@ type payStart struct {
 // chosen on the pay step (ignored for the other kinds).
 func startPay(bookingID int64, kind string, until time.Time, plan payPlan) (payStart, error) {
 	var out payStart
-	err := dbJSON(startPaySQL, &out, bookingID, kind, until.UTC().Format(time.RFC3339), plan.Option, plan.PerGuest, plan.PayCents)
+	err := dbJSON(startPaySQL, &out, bookingID, kind, until.UTC().Format(time.RFC3339), plan.Option, plan.PerGuest, plan.PayCents, plan.countsJSON())
 	return out, err
 }
 
