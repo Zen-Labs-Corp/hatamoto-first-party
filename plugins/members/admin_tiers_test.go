@@ -62,11 +62,13 @@ func (h *fakeHost) useTiers() *tierModel {
 		t := &tier{ID: int64(len(m.rows) + 1), Slug: a[0].(string)}
 		m.rows = append(m.rows, t)
 		m.fill(t, a[1:])
+		m.fillRenewal(t, a[19:])
 		return fmt.Sprintf(`[{"id":%d}]`, t.ID), 0, nil
 	}
 	h.db[sqlUpdateTier] = func(a []any) (string, int64, error) {
 		t := m.byID(int64(a[0].(float64)))
 		m.fill(t, a[1:])
+		m.fillRenewal(t, a[20:])
 		m.synced[t.ID] = false
 		return "", 1, nil
 	}
@@ -119,6 +121,20 @@ func (m *tierModel) fill(t *tier, a []any) {
 		t.DeliveryCountries = strings.Split(c, ",")
 	}
 	t.PickupText, t.PerksText, t.PerksCode, t.ConfirmText = a[14].(string), a[15].(string), a[16].(string), a[17].(string)
+}
+
+// fillRenewal stores the renewal date columns: month, day, flag.
+func (m *tierModel) fillRenewal(t *tier, a []any) {
+	t.RenewsMonth, t.RenewsDay = nil, nil
+	if n := numPtr(a[0]); n != nil {
+		v := int(*n)
+		t.RenewsMonth = &v
+	}
+	if n := numPtr(a[1]); n != nil {
+		v := int(*n)
+		t.RenewsDay = &v
+	}
+	t.InstalmentsEndAtRenewal = a[2].(bool)
 }
 
 func numPtr(v any) *int64 {
@@ -487,6 +503,75 @@ func TestAdminTierDeliveryFields(t *testing.T) {
 		code, _ := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, map[string]any{"slug": "pro", "name": "Pro", "monthly": "9"}))
 		if code != 200 || m.rows[0].IncludesDelivery || m.rows[0].Quarterly != nil {
 			t.Errorf("%d %+v", code, m.rows[0])
+		}
+	})
+}
+
+func TestAdminTierRenewalDate(t *testing.T) {
+	save := func(m map[string]any) map[string]any {
+		base := map[string]any{"slug": "club", "name": "Club", "monthly": "9", "annual": "90"}
+		for k, v := range m {
+			base[k] = v
+		}
+		return base
+	}
+	t.Run("saved, read back and cleared", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{
+			"renews_month": 9, "renews_day": 1, "instalments_end_at_renewal": true,
+		})))
+		if code != 200 {
+			t.Fatalf("%d %v", code, body)
+		}
+		got := m.rows[0]
+		if mo, d, ok := got.renewal(); !ok || mo != 9 || d != 1 || !got.InstalmentsEndAtRenewal {
+			t.Errorf("stored %+v", got)
+		}
+		view := body["tier"].(map[string]any)
+		if view["renews_month"] != float64(9) || view["renews_day"] != float64(1) || view["instalments_end_at_renewal"] != true {
+			t.Errorf("view %v", view)
+		}
+		code, body = adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{"id": 1, "renews_month": 10, "renews_day": 15})))
+		if code != 200 {
+			t.Fatalf("update %d %v", code, body)
+		}
+		if mo, d, ok := m.rows[0].renewal(); !ok || mo != 10 || d != 15 || m.rows[0].InstalmentsEndAtRenewal {
+			t.Errorf("updated %+v", m.rows[0])
+		}
+		code, _ = adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(map[string]any{"id": 1})))
+		if _, _, ok := m.rows[0].renewal(); code != 200 || ok || m.rows[0].RenewsMonth != nil || m.rows[0].RenewsDay != nil {
+			t.Errorf("not cleared: %d %+v", code, m.rows[0])
+		}
+	})
+	t.Run("an undated save keeps the columns empty", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		code, _ := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(nil)))
+		got := m.rows[0]
+		if code != 200 || got.RenewsMonth != nil || got.RenewsDay != nil || got.InstalmentsEndAtRenewal {
+			t.Errorf("%d %+v", code, got)
+		}
+	})
+	t.Run("refusals", func(t *testing.T) {
+		_, m, _ := tiersRig(t, true)
+		for name, c := range map[string]struct {
+			in   map[string]any
+			want string
+		}{
+			"day only":           {map[string]any{"renews_day": 1}, "Set both the day and the month, or neither."},
+			"month only":         {map[string]any{"renews_month": 9}, "Set both the day and the month, or neither."},
+			"day 29":             {map[string]any{"renews_month": 9, "renews_day": 29}, "Pick a renewal day from 1 to 28."},
+			"month 13":           {map[string]any{"renews_month": 13, "renews_day": 1}, "Pick a renewal day from 1 to 28."},
+			"negative day":       {map[string]any{"renews_month": 9, "renews_day": -1}, "Pick a renewal day from 1 to 28."},
+			"with a trial":       {map[string]any{"renews_month": 9, "renews_day": 1, "trial_days": 7}, "A tier with a renewal date cannot have a free trial."},
+			"flag without date":  {map[string]any{"instalments_end_at_renewal": true}, "Monthly instalments need a renewal date and a monthly price."},
+			"flag without month": {map[string]any{"renews_month": 9, "renews_day": 1, "monthly": "", "instalments_end_at_renewal": true}, "Monthly instalments need a renewal date and a monthly price."},
+		} {
+			if code, body := adminPost(t, "/admin/tiers", nil, asOwner, saveBody(t, save(c.in))); code != 400 || body["error"] != c.want {
+				t.Errorf("%s: %d %v", name, code, body)
+			}
+		}
+		if len(m.rows) != 0 {
+			t.Errorf("%d tiers stored after refusals", len(m.rows))
 		}
 	})
 }

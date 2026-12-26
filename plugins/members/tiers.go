@@ -44,6 +44,12 @@ type tier struct {
 	PerksCode         string   `json:"perks_code"`
 	ConfirmText       string   `json:"confirm_text"`
 
+	// A fixed renewal date (both set, or neither) and whether monthly
+	// instalments stop at it.
+	RenewsMonth             *int `json:"renews_month"`
+	RenewsDay               *int `json:"renews_day"`
+	InstalmentsEndAtRenewal bool `json:"instalments_end_at_renewal"`
+
 	ProductID            string `json:"stripe_product_id"`
 	MonthlyPriceID       string `json:"monthly_price_id"`
 	MonthlyPriceAmount   *int64 `json:"monthly_price_amount"`
@@ -59,6 +65,15 @@ type tier struct {
 // delivers is true when the tier has something to fulfil: a delivery or a pickup.
 func (t tier) delivers() bool { return t.IncludesDelivery || t.PickupAllowed }
 
+// renewal is the tier's fixed renewal date; ok only when both parts are set and in range.
+func (t tier) renewal() (month, day int, ok bool) {
+	if t.RenewsMonth == nil || t.RenewsDay == nil {
+		return 0, 0, false
+	}
+	month, day = *t.RenewsMonth, *t.RenewsDay
+	return month, day, month >= 1 && month <= 12 && day >= 1 && day <= 28
+}
+
 const tierCols = `jsonb_build_object('id', id, 'slug', slug, 'name', name, 'benefits', benefits, 'currency', currency, ` +
 	`'monthly_amount', monthly_amount, 'annual_amount', annual_amount, 'founding', founding, 'founding_cap', founding_cap, ` +
 	`'trial_days', trial_days, 'sort_order', sort_order, 'invoice_allowed', invoice_allowed, 'stripe_product_id', coalesce(stripe_product_id, ''), ` +
@@ -67,6 +82,7 @@ const tierCols = `jsonb_build_object('id', id, 'slug', slug, 'name', name, 'bene
 	`'quarterly_amount', quarterly_amount, 'quarterly_price_id', coalesce(quarterly_price_id, ''), 'quarterly_price_amount', quarterly_price_amount, ` +
 	`'includes_delivery', includes_delivery, 'pickup_allowed', pickup_allowed, 'delivery_countries', to_jsonb(delivery_countries), ` +
 	`'pickup_text', pickup_text, 'perks_text', perks_text, 'perks_code', perks_code, 'confirm_text', confirm_text, ` +
+	`'renews_month', renews_month, 'renews_day', renews_day, 'instalments_end_at_renewal', instalments_end_at_renewal, ` +
 	`'price_currency', coalesce(price_currency, ''), 'synced', synced_at IS NOT NULL, 'archived', archived_at IS NOT NULL)`
 
 const sqlListTiers = `SELECT coalesce(jsonb_agg(` + tierCols + ` ORDER BY sort_order, id), '[]'::jsonb) FROM tiers ` +
@@ -77,9 +93,9 @@ const sqlTierByID = `SELECT coalesce(jsonb_agg(` + tierCols + `), '[]'::jsonb) F
 const sqlTierBySlug = `SELECT coalesce(jsonb_agg(` + tierCols + `), '[]'::jsonb) FROM tiers WHERE slug = $1`
 
 const sqlInsertTier = `WITH i AS (INSERT INTO tiers (slug, name, benefits, currency, monthly_amount, annual_amount, founding, founding_cap, ` +
-	`trial_days, sort_order, invoice_allowed, quarterly_amount, includes_delivery, pickup_allowed, delivery_countries, pickup_text, perks_text, perks_code, confirm_text) ` +
+	`trial_days, sort_order, invoice_allowed, quarterly_amount, includes_delivery, pickup_allowed, delivery_countries, pickup_text, perks_text, perks_code, confirm_text, renews_month, renews_day, instalments_end_at_renewal) ` +
 	`VALUES ($1, $2, $3, $4, $5::bigint, $6::bigint, $7::boolean, $8::integer, $9::integer, $10::integer, $11::boolean, ` +
-	`$12::bigint, $13::boolean, $14::boolean, string_to_array($15::text, ','), $16, $17, $18, $19) ` +
+	`$12::bigint, $13::boolean, $14::boolean, string_to_array($15::text, ','), $16, $17, $18, $19, $20::integer, $21::integer, $22::boolean) ` +
 	`ON CONFLICT (slug) DO NOTHING RETURNING id) SELECT coalesce(jsonb_agg(jsonb_build_object('id', id)), '[]'::jsonb) FROM i`
 
 // sqlUpdateTier never touches the slug: members and Stripe metadata hold it.
@@ -88,6 +104,7 @@ const sqlUpdateTier = `UPDATE tiers SET name = $2, benefits = $3, currency = $4,
 	`founding = $7::boolean, founding_cap = $8::integer, trial_days = $9::integer, sort_order = $10::integer, invoice_allowed = $11::boolean, ` +
 	`quarterly_amount = $12::bigint, includes_delivery = $13::boolean, pickup_allowed = $14::boolean, delivery_countries = string_to_array($15::text, ','), ` +
 	`pickup_text = $16, perks_text = $17, perks_code = $18, confirm_text = $19, ` +
+	`renews_month = $21::integer, renews_day = $22::integer, instalments_end_at_renewal = $23::boolean, ` +
 	`synced_at = NULL, updated_at = $20::timestamptz WHERE id = $1::bigint`
 
 const sqlArchiveTier = `UPDATE tiers SET archived_at = $2::timestamptz, updated_at = $2::timestamptz WHERE id = $1::bigint AND archived_at IS NULL`
@@ -122,13 +139,13 @@ func saveTier(t tier) (int64, error) {
 	countries := strings.Join(t.DeliveryCountries, ",")
 	if t.ID != 0 {
 		return t.ID, dbExec(sqlUpdateTier, t.ID, t.Name, t.Benefits, t.Currency, t.Monthly, t.Annual, t.Founding, t.FoundingCap, t.TrialDays, t.SortOrder, t.InvoiceAllowed,
-			t.Quarterly, t.IncludesDelivery, t.PickupAllowed, countries, t.PickupText, t.PerksText, t.PerksCode, t.ConfirmText, at)
+			t.Quarterly, t.IncludesDelivery, t.PickupAllowed, countries, t.PickupText, t.PerksText, t.PerksCode, t.ConfirmText, at, t.RenewsMonth, t.RenewsDay, t.InstalmentsEndAtRenewal)
 	}
 	var out []struct {
 		ID int64 `json:"id"`
 	}
 	if err := dbJSON(sqlInsertTier, &out, t.Slug, t.Name, t.Benefits, t.Currency, t.Monthly, t.Annual, t.Founding, t.FoundingCap, t.TrialDays, t.SortOrder, t.InvoiceAllowed,
-		t.Quarterly, t.IncludesDelivery, t.PickupAllowed, countries, t.PickupText, t.PerksText, t.PerksCode, t.ConfirmText); err != nil {
+		t.Quarterly, t.IncludesDelivery, t.PickupAllowed, countries, t.PickupText, t.PerksText, t.PerksCode, t.ConfirmText, t.RenewsMonth, t.RenewsDay, t.InstalmentsEndAtRenewal); err != nil {
 		return 0, err
 	}
 	if len(out) == 0 {
