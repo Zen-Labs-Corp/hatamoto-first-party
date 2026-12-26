@@ -10,6 +10,11 @@ import (
 // creditMemoTTL is how long the last example of an instance is reused.
 const creditMemoTTL = 10 * time.Second
 
+const (
+	creditGoodTTL = 15 * time.Minute // a last good example serves a host error this long
+	maxGoodCredit = 64
+)
+
 // creditMemo keeps the last example of this instance for 10 s, so the ~16
 // calls of one render make one settings read and one row read.
 type creditMemo struct {
@@ -20,9 +25,15 @@ type creditMemo struct {
 	currency string
 	terms    []int
 	lo, hi   int64
+	// unavailable: credit_apr is set but host trouble kept the example out.
+	unavailable bool
 }
 
-var lastCredit creditMemo
+var (
+	lastCredit creditMemo
+	goodCredit = map[string]creditMemo{} // last good example per key, this instance
+	creditSeen bool                      // the last good settings read had credit_apr set
+)
 
 // wholeNumber reads a JSON number or a digit string without a fraction.
 func wholeNumber(raw json.RawMessage) (int64, bool) {
@@ -35,9 +46,18 @@ func wholeNumber(raw json.RawMessage) (int64, bool) {
 }
 
 // creditField is one field of the finance example of an entry (id) or of a
-// price given in whole units. Any hidden example gives "".
+// price given in whole units. Any hidden example gives "". The field
+// credit_unavailable is "1" when credit_apr is set and the example was lost to
+// host trouble, and "" when credit is unset or the entry legitimately has no
+// example.
 func creditField(id, field string, price json.RawMessage, index int) string {
 	m := creditExampleOf(id, price)
+	if field == "credit_unavailable" {
+		if !m.ok && m.unavailable {
+			return "1"
+		}
+		return ""
+	}
 	if !m.ok {
 		return ""
 	}
@@ -105,15 +125,51 @@ func creditExampleOf(id string, price json.RawMessage) creditMemo {
 	return m
 }
 
+// readSettingsRetry reads the settings, once more after a host error.
+func readSettingsRetry() (settings, bool) {
+	if s, ok := readSettings(); ok {
+		return s, true
+	}
+	return readSettings()
+}
+
+// fallback serves the last good example of this key when it is fresh enough,
+// else marks the example unavailable when credit_apr was set at the last read.
+func (m *creditMemo) fallback() {
+	if g, ok := goodCredit[m.key]; ok && now().Sub(g.at) < creditGoodTTL {
+		key, at := m.key, m.at
+		*m = g
+		m.key, m.at = key, at
+		return
+	}
+	m.unavailable = creditSeen
+}
+
+func remember(m creditMemo) {
+	if len(goodCredit) >= maxGoodCredit {
+		clear(goodCredit)
+	}
+	goodCredit[m.key] = m
+}
+
 func (m *creditMemo) build(id string, price json.RawMessage) {
-	s, ok := readSettings()
-	if !ok || !s.CreditAPRSet {
+	s, ok := readSettingsRetry()
+	if !ok {
+		m.fallback()
+		return
+	}
+	creditSeen = s.CreditAPRSet
+	if !s.CreditAPRSet {
 		return
 	}
 	var minor int64
 	m.currency = s.Currency
 	if id != "" {
-		e, ok := payRow(id, s)
+		e, ok, err := payRowE(id, s)
+		if err != nil {
+			m.fallback()
+			return
+		}
 		if !ok || e.PriceMinor == nil || *e.PriceMinor < 1 || e.onRequest() {
 			return
 		}
@@ -141,4 +197,5 @@ func (m *creditMemo) build(id string, price json.RawMessage) {
 		return
 	}
 	m.ok, m.ex, m.terms, m.lo, m.hi = true, ex, s.CreditTerms, lo, hi
+	remember(*m)
 }

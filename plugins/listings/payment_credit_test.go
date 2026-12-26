@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
+	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
@@ -135,5 +137,104 @@ func TestPaymentCreditKeepsOldFields(t *testing.T) {
 	}
 	if got := callCredit(t, `"e1"`, `"monthly"`, `10000`); got != "" {
 		t.Errorf("old field with 3 args = %q", got)
+	}
+}
+
+func resetCredit() {
+	lastCredit = creditMemo{}
+	goodCredit = map[string]creditMemo{}
+	creditSeen = false
+}
+
+func TestCreditRetriesSettingsOnce(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":0}`
+	orig := callHost
+	n := 0
+	callHost = func(fn string, a, o any) error {
+		if fn == sdk.FnSettingsGet {
+			n++
+			if n == 1 {
+				return &sdk.HostError{Code: sdk.ErrUnavailable}
+			}
+		}
+		return orig(fn, a, o)
+	}
+	t.Cleanup(func() { callHost = orig })
+	if got := callCredit(t, `""`, `"credit_show"`, `10000`); got != "1" {
+		t.Errorf("credit_show = %q, want 1 after one retry", got)
+	}
+}
+
+func TestCreditServesLastGoodOnHostError(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":0}`
+	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	origNow := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = origNow })
+	if got := callCredit(t, `""`, `"credit_monthly"`, `10000`); got != "£187.50" {
+		t.Fatalf("good read = %q", got)
+	}
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	clock = clock.Add(creditMemoTTL + time.Second)
+	if got := callCredit(t, `""`, `"credit_monthly"`, `10000`); got != "£187.50" {
+		t.Errorf("last good = %q", got)
+	}
+	if got := callCredit(t, `""`, `"credit_unavailable"`, `10000`); got != "" {
+		t.Errorf("unavailable with a last good example = %q", got)
+	}
+	clock = clock.Add(creditGoodTTL)
+	if got := callCredit(t, `""`, `"credit_show"`, `10000`); got != "" {
+		t.Errorf("credit_show after the last good expired = %q", got)
+	}
+	if got := callCredit(t, `""`, `"credit_unavailable"`, `10000`); got != "1" {
+		t.Errorf("credit_unavailable = %q, want 1", got)
+	}
+}
+
+func TestCreditUnavailableOnRowHostError(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+	if got := callCredit(t, `"e1"`, `"credit_unavailable"`); got != "1" {
+		t.Errorf("credit_unavailable = %q, want 1", got)
+	}
+	if got := callCredit(t, `"e1"`, `"credit_show"`); got != "" {
+		t.Errorf("credit_show = %q", got)
+	}
+}
+
+func TestCreditUnavailableEmptyWhenNotConfigured(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{}`
+	h.answer = func(call) (string, error) { return payRowJSON("1299500", "null"), nil }
+	if got := callCredit(t, `"e1"`, `"credit_unavailable"`); got != "" {
+		t.Errorf("credit_apr unset: %q", got)
+	}
+	resetCredit()
+	h.settings = `{"credit_apr":9.9}`
+	for name, row := range map[string]string{
+		"no price": payRowJSON("null", "null"), "rent": payRowJSON("200000", `"month"`),
+		"on request": `{"price_minor":1299500,"currency":"GBP","path":"/x","period":null,"qualifier":"on_request","status":"available"}`,
+	} {
+		lastCredit = creditMemo{}
+		h.answer = func(call) (string, error) { return row, nil }
+		if got := callCredit(t, `"e1"`, `"credit_unavailable"`); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestCreditUnavailableColdInstance(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	if got := callCredit(t, `""`, `"credit_unavailable"`, `10000`); got != "" {
+		t.Errorf("cold instance = %q, want empty", got)
 	}
 }
