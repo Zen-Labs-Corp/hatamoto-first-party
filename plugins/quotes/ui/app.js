@@ -510,6 +510,7 @@ async function loadQuote(box, quoteId) {
   qs.doc = doc;
   qs.draft = draftFromDoc(doc);
   qs.dirty = false;
+  qs.holdWanted = null;
   paintQuote(box);
 }
 
@@ -655,7 +656,10 @@ function quoteButtons(box) {
   const offer = sendHoldOffer(state.request, state.resources);
   qs.holdBox = null;
   if (offer) {
-    qs.holdBox = el("input", { type: "checkbox", checked: offer.checked });
+    // The choice lives in qs, so a repaint (Add line, deposit rule) keeps it.
+    if (qs.holdWanted == null) qs.holdWanted = offer.checked;
+    qs.holdBox = el("input", { type: "checkbox", checked: qs.holdWanted });
+    qs.holdBox.addEventListener("change", () => { qs.holdWanted = qs.holdBox.checked; });
     row.append(el("label", {}, qs.holdBox, ` ${STRINGS.holdOnSend(offer.days)}`));
   }
   if (send.disabled) row.append(el("span", { className: "muted", textContent: doc.can_send.reason }));
@@ -769,5 +773,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues, applyTemplateTo, sendHoldOffer, sendBody };
+  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues, applyTemplateTo, sendHoldOffer, sendBody, quoteButtons, qs };
 }
