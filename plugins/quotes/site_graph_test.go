@@ -101,8 +101,28 @@ func TestSiteGraphUnchanged(t *testing.T) {
 	if got := runGraph(t, graphWith(graphOrg, nil)); got.Nodes[1]["containsPlace"] != nil {
 		t.Errorf("settings failure: %v", got.Nodes[1])
 	}
+	resetMemo()
 	callHost = func(string, any, any) error { panic("host exploded") }
 	if got := runGraph(t, graphWith(graphOrg, nil)); got.Nodes[1]["containsPlace"] != nil {
 		t.Errorf("panic: %v", got.Nodes[1])
+	}
+}
+
+func TestSiteGraphWarmMemoAndStaleOnError(t *testing.T) {
+	h := graphHost(t, `{"resource_type":"room"}`)
+	if got := runGraph(t, graphWith(graphOrg, nil)); got.Nodes[1]["containsPlace"] == nil {
+		t.Fatalf("cold: %v", got.Nodes[1])
+	}
+	other, db := len(h.other), len(h.dbCalls())
+	if got := runGraph(t, graphWith(graphOrg, nil)); got.Nodes[1]["containsPlace"] == nil {
+		t.Fatalf("warm: %v", got.Nodes[1])
+	}
+	if len(h.other) != other || len(h.dbCalls()) != db {
+		t.Errorf("warm render made host calls: %v, %d db", h.other[other:], len(h.dbCalls())-db)
+	}
+	// A failure with a copy in the memo keeps the places (stale on error is intended).
+	callHost = func(string, any, any) error { panic("host exploded") }
+	if got := runGraph(t, graphWith(graphOrg, nil)); got.Nodes[1]["containsPlace"] == nil {
+		t.Errorf("stale copy lost: %v", got.Nodes[1])
 	}
 }
