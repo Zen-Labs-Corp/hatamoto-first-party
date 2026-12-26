@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+Needs `event-tickets` 0.8.1 and the `omotenashi` theme 0.3.1, which fix repeat free bookings, the cap on free
+bookings, the stepper focus and the skip link found by the QA run. The three enquiry forms now accept 10
+submissions per hour from one visitor. The group visit form tells people not to give children's names or
+medical details. The Accessibility statement has a starter text to edit. The Data kept table in the README is
+complete (unsubscribe list, Gift Aid declarations, mail log, browser and page address on form entries).
+
 ## 0.1.1
 
 Found by the fresh-install proof. The Tickets page now carries the Book a time widget (the kit asks for

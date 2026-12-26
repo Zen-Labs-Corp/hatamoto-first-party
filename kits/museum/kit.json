@@ -1,6 +1,6 @@
 {
   "name": "museum",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Museum and gallery",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "event-tickets",
-      "range": "^0.8",
+      "range": "^0.8.1",
       "grant": "all"
     },
     {
@@ -49,7 +49,7 @@
   "themes": [
     {
       "name": "omotenashi",
-      "range": "^0.3",
+      "range": "^0.3.1",
       "activate": true
     }
   ],
@@ -826,7 +826,8 @@
           "type": "textarea",
           "label": "Access or learning needs",
           "name": "needs",
-          "required": false
+          "required": false,
+          "help_text": "Please do not give the names of children or any medical details."
         },
         {
           "id": "f_consent",
@@ -842,7 +843,8 @@
         "success_message": "Thank you. We will reply soon.",
         "store_submissions": true,
         "retention_days": 365,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -942,7 +944,8 @@
         "success_message": "Thank you. We will reply soon.",
         "store_submissions": true,
         "retention_days": 365,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -1041,7 +1044,8 @@
         "success_message": "Thank you. We will be in touch soon.",
         "store_submissions": true,
         "retention_days": 365,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     }
   ],
@@ -1121,7 +1125,68 @@
       "slug": "tickets",
       "name": "Tickets",
       "schema": "admission",
-      "page_doc": {"v": 2, "nodes": [{"id": "c1", "t": "container", "p": {"tag": "section", "v1": true}, "c": [{"id": "s1", "t": "component", "p": {"type": "content", "content": {"headline": "Book your visit", "body": "<p>Choose a day and time to book. Times, places and prices are set by the museum. Replace this text with your own.</p>"}}}]}, {"id": "bk", "t": "event-tickets_book-time", "p": {"heading": "Book a time"}, "c": [{"id": "lp", "t": "loop", "p": {"from": "source", "source": "ext.event-tickets.next", "limit": 48}, "c": [{"id": "st", "t": "event-tickets_slot-time", "b": {"entry_id": "loop.item.attributes.entry_id", "date": "loop.item.attributes.date", "time": "loop.item.attributes.time", "left": "loop.item.attributes.left", "full": "loop.item.attributes.full", "title": "loop.item.title"}}, {"id": "le", "t": "loopempty"}]}]}]}
+      "page_doc": {
+        "v": 2,
+        "nodes": [
+          {
+            "id": "c1",
+            "t": "container",
+            "p": {
+              "tag": "section",
+              "v1": true
+            },
+            "c": [
+              {
+                "id": "s1",
+                "t": "component",
+                "p": {
+                  "type": "content",
+                  "content": {
+                    "headline": "Book your visit",
+                    "body": "<p>Choose a day and time to book. Times, places and prices are set by the museum. Replace this text with your own.</p>"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "bk",
+            "t": "event-tickets_book-time",
+            "p": {
+              "heading": "Book a time"
+            },
+            "c": [
+              {
+                "id": "lp",
+                "t": "loop",
+                "p": {
+                  "from": "source",
+                  "source": "ext.event-tickets.next",
+                  "limit": 48
+                },
+                "c": [
+                  {
+                    "id": "st",
+                    "t": "event-tickets_slot-time",
+                    "b": {
+                      "entry_id": "loop.item.attributes.entry_id",
+                      "date": "loop.item.attributes.date",
+                      "time": "loop.item.attributes.time",
+                      "left": "loop.item.attributes.left",
+                      "full": "loop.item.attributes.full",
+                      "title": "loop.item.title"
+                    }
+                  },
+                  {
+                    "id": "le",
+                    "t": "loopempty"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "slug": "whats-on",
@@ -1503,7 +1568,7 @@
           "type": "content",
           "props": {
             "headline": "Our accessibility statement",
-            "body": "<p>Edit before publishing. State how accessible this website is and how to report a problem.</p>"
+            "body": "<p>Replace the bracketed parts with your own details before you publish.</p><p>We want everyone to be able to use this website. You can book tickets with a keyboard alone, zoom the text to 200%, and switch to a dark display. Animation respects the reduced motion setting of your device. Images carry a description, and a note appears before images some visitors may find upsetting.</p><p>[Name the standard you test against and the date of your last check. Say what is known not to work yet.]</p><p>If you find a problem or need this information in another format, contact us at [email address or phone number] and we will reply within [number] working days.</p>"
           }
         }
       ]
