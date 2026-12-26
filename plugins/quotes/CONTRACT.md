@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.5.2` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV), then 0.5.1 for dates, then 0.5.2 for templates (see "Dates and templates") | the plugin's own semver |
+| version | `0.5.3` | scaffold, bumped for the quote builder and the customer page, then for the coverage check, then for the aftercare (review mail, opt-out, purge, CSV), then 0.5.1 for dates, then 0.5.2 for templates (see "Dates and templates"), then 0.5.3 for fixes from a fresh-install test | the plugin's own semver |
 | `sdk` | `^0.32` | aftercare | the lowest range that serves `mail.send` headers (the one-click unsubscribe of the review mail) and the admin bridge calls `hatamoto.openAdmin` and `hatamoto.download`; `go.mod` requires `hatamoto.dev/sdk v0.33.0` (no 0.32 tag exists), and the code uses nothing newer than 0.32. The page feature-detects both bridge calls with `typeof` |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
@@ -73,13 +73,13 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 |---|---|---|---|
 | `ui` title | "Quotes" | scaffold | roles `owner`, `editor` |
 | inbox | `GET /admin/inbox` | scaffold | |
-| request | `GET\|POST /admin/requests/{id}` | scaffold | unmapped fields shown as label/value |
+| request | `GET\|POST /admin/requests/{id}` | scaffold | unmapped fields shown as label/value; the reply adds `hold_on_send`, `hold_days` and `has_date` (the Send hold box) |
 | request status | `POST /admin/requests/{id}/status` | scaffold | edges below |
 | request notes | `POST /admin/requests/{id}/notes` | scaffold | |
 | quote create | `POST /admin/requests/{id}/quote` | builder | one quote per request; returns the existing one |
 | request done | `POST /admin/requests/{id}/status` with `done` | client | accepted to done; no separate route |
 | quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
-| quote send | `POST /admin/quotes/{id}/send` | builder | optional body `hold {resource, date}` (the Send dialog's hold box, with `hold_on_send`); a hold the request already has follows the new version; the reply adds `hold`: `held` or `taken` (a refused hold never fails the send); with `resource_type` empty `hold` is ignored |
+| quote send | `POST /admin/quotes/{id}/send` | builder | optional body `hold {resource, date}` (the Send hold box, with `hold_on_send`: the box shows when the request has an asked date and resource and holds none, and starts ticked when `hold_on_send` is on); a hold the request already has follows the new version; the reply adds `hold`: `held` or `taken` (a refused hold never fails the send); with `resource_type` empty `hold` is ignored |
 | quote print | `GET /admin/quotes/{id}/print` | builder | |
 | customers | `GET /admin/customers` | scaffold | |
 | customers export | `GET /admin/exports/customers.csv` | aftercare | role `owner` only |
@@ -329,8 +329,9 @@ Note: `resource_type` defaults to empty (off). The shared contract's default `sp
 | Name | Here | Shared contract | Why |
 |---|---|---|---|
 | `resource_type` default | empty (off) | `space` | a site that only quotes jobs must work as before; the kit that needs dates sets it |
-| plugin version | `0.5.2`, `sdk` `^0.36` | patch release of a `0.1` line, range `^0.1` | quotes is on the `0.5` line; a kit that requires quotes needs `^0.5` (0.5.2 or later), and `^0.36` serves `render_page.sections` |
+| plugin version | `0.5.3`, `sdk` `^0.36` | patch release of a `0.1` line, range `^0.1` | quotes is on the `0.5` line; a kit that requires quotes needs `^0.5` (0.5.2 or later), and `^0.36` serves `render_page.sections` |
 | `tour_page` setting | added, empty by default | not listed | the source of `tourBookingPage` in the business structured data |
+| exclusive state | on the date check and the calendars an exclusive resource shows the state of the resources it covers (booked wins over held) | 0.5.3 | display only; no rows are written |
 | `covers` editing | edited in Settings; the Calendar tab shows the effective covers read-only | "Calendar tab" | plugin pages do not write settings |
 | `GET /admin/prices?year=` | also carries the `currency` | not listed | the Prices tab parses and formats money in that currency |
 | feed route | the 43-character token and `.ics` in the path | the same | listed here for the route table above |
@@ -400,7 +401,7 @@ A template is resolved into ordinary quote lines when it is applied (`POST /admi
 | `render_page.sections` | `quotes_date_check`, `quotes_calendar_month`, `quotes_price_grid` | they work on any page; the block `variant` field names one resource (slug or name), empty shows all |
 | section `quotes_date_check` | a GET form (`date`, `units`, optional `resource`) to `/dates` | lists the resources that fit with state, the hire price and an "Enquire about this date" link to `enquire_path` |
 | section `quotes_calendar_month` | one month per resource, from `month` | states are text plus a pattern, never colour alone |
-| section `quotes_price_grid` | seasons by day groups per resource of the current year, and the special dates | prints nothing when `show_prices` is off |
+| section `quotes_price_grid` | seasons by day groups per resource for the next 12 months, and the special dates | prints nothing when `show_prices` is off; says prices are not published yet when there are none |
 | `hm-quotes-datecheck`, `hm-quotes-result` | the date check and one answer in it | the answer also takes `hm-quotes-result--yes` or `--no` |
 | `hm-quotes-cal`, `hm-quotes-cal-free`, `hm-quotes-cal-held`, `hm-quotes-cal-booked`, `hm-quotes-cal-closed` | the calendar and its day states | |
 | `hm-quotes-pricegrid` | the price grid | |

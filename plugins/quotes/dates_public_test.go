@@ -77,6 +77,67 @@ func TestDateCheck(t *testing.T) {
 	}
 }
 
+func TestDateCheckExclusiveFollowsCovers(t *testing.T) {
+	setSiteNow(t, "2030-03-01")
+	s := publicSettings()
+	b := fixtureBook()
+	day := "2030-03-02"
+	all := resource{Slug: "all", Name: "Whole site", Covers: []string{"hall", "lawn"}}
+	rs := []resource{publicRes()[0], publicRes()[1], all}
+	state := func(s settings, rows []dateRow) checkRow {
+		return dateCheck(s, rs, b, rows, day, 0)[2]
+	}
+	if got := state(s, []dateRow{{Resource: "lawn", Date: day, State: "booked"}}); got.State != "booked" || got.EnquireURL != "" {
+		t.Errorf("covered booked = %+v", got)
+	}
+	if got := dateCheck(s, rs, b, []dateRow{{Resource: "lawn", Date: day, State: "booked"}}, day, 0)[0]; got.State != "free" {
+		t.Errorf("sibling space = %+v", got)
+	}
+	held := []dateRow{{Resource: "lawn", Date: day, State: "held"}}
+	if got := state(s, held); got.State != "held" || got.EnquireURL == "" {
+		t.Errorf("covered held = %+v", got)
+	}
+	s.Dates.ShowHeld = "free"
+	if got := state(s, held); got.State != "free" {
+		t.Errorf("show_held free = %+v", got)
+	}
+	s.Dates.ShowHeld = "held"
+	if got := state(s, []dateRow{{Resource: "hall", Date: day, State: "covered", ParentState: "booked"}}); got.State != "booked" {
+		t.Errorf("covered by another exclusive = %+v", got)
+	}
+	// A closed covered space cannot be held either: no free state, no link.
+	if got := state(s, []dateRow{{Resource: "lawn", Date: day, State: "closed"}}); got.State != "closed" || got.EnquireURL != "" {
+		t.Errorf("covered closed = %+v", got)
+	}
+	cm := calendarMonth(s, all, b, []dateRow{{Resource: "lawn", Date: day, State: "booked"}}, "2030-03", "UTC")
+	for _, w := range cm.Weeks {
+		for _, c := range w {
+			if c.Date == day && (c.State != "booked" || c.Link != "") {
+				t.Errorf("calendar cell = %+v", c)
+			}
+		}
+	}
+	// The reverse: a booked exclusive shows its spaces booked through covered rows.
+	rev := []dateRow{{Resource: "all", Date: day, State: "booked"}, {Resource: "lawn", Date: day, State: "covered", ParentState: "booked"}}
+	if got := dateCheck(s, rs, b, rev, day, 0)[1]; got.State != "booked" {
+		t.Errorf("reverse = %+v", got)
+	}
+}
+
+func TestPriceGridEmpty(t *testing.T) {
+	s := publicSettings()
+	if g := buildPriceGrid(s, publicRes(), priceBook{Groups: defaultDayGroups()}, 2030); !g.Empty {
+		t.Errorf("unpriced grid not empty: %+v", g)
+	}
+	if g := buildPriceGrid(s, publicRes(), fixtureBook(), 2030); g.Empty {
+		t.Errorf("priced grid is empty: %+v", g)
+	}
+	s.Dates.ShowPrices = false
+	if g := buildPriceGrid(s, publicRes(), fixtureBook(), 2030); g.Empty || !g.Hidden {
+		t.Errorf("hidden grid = %+v", g)
+	}
+}
+
 func TestCalendarMonth(t *testing.T) {
 	setSiteNow(t, "2030-03-10")
 	s := publicSettings()

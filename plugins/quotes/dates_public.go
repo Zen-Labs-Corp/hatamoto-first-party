@@ -64,16 +64,35 @@ func publicState(rowState, parentState, showHeld string) string {
 	return "free"
 }
 
-// dayState is the public state of resource on day, with its price.
-func dayState(s settings, idx dateIndex, b priceBook, resource, day string) (state string, p dayPrice) {
-	p = priceFor(b, resource, day)
+// dayState is the public state of r on day, with its price. An exclusive
+// resource is taken when a resource it covers is: closed or booked beats held
+// (the hold guard refuses on any row of a covered space).
+func dayState(s settings, idx dateIndex, b priceBook, r resource, day string) (state string, p dayPrice) {
+	p = priceFor(b, r.Slug, day)
 	if p.Closed {
 		return "closed", p
 	}
-	if row, ok := idx[resource+"|"+day]; ok {
-		return publicState(row.State, row.ParentState, s.Dates.ShowHeld), p
+	state = "free"
+	if row, ok := idx[r.Slug+"|"+day]; ok {
+		state = publicState(row.State, row.ParentState, s.Dates.ShowHeld)
 	}
-	return "free", p
+	if state == "free" || state == "held" {
+		for _, slug := range r.Covers {
+			row, ok := idx[slug+"|"+day]
+			if !ok {
+				continue
+			}
+			switch publicState(row.State, row.ParentState, s.Dates.ShowHeld) {
+			case "booked":
+				return "booked", p
+			case "closed":
+				return "closed", p
+			case "held":
+				state = "held"
+			}
+		}
+	}
+	return state, p
 }
 
 // priceText is the price of a free day, "" when prices are hidden or unset.
@@ -111,7 +130,7 @@ func dateCheck(s settings, rs []resource, b priceBook, rows []dateRow, day strin
 	idx := indexDates(rows)
 	out := make([]checkRow, 0, len(rs))
 	for _, r := range rs {
-		state, p := dayState(s, idx, b, r.Slug, day)
+		state, p := dayState(s, idx, b, r, day)
 		fits := r.Capacity == 0 || r.Capacity >= units
 		row := checkRow{Name: r.Name, Slug: r.Slug, State: state, Price: priceText(s, state, p), Fits: fits}
 		switch {
@@ -200,7 +219,7 @@ func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month st
 		if d.Before(today) || d.After(windowEnd) {
 			cell.State = "closed"
 		} else {
-			state, p := dayState(s, idx, b, r.Slug, day)
+			state, p := dayState(s, idx, b, r, day)
 			cell.State, cell.Price = state, priceText(s, state, p)
 			if state == "free" || state == "held" {
 				cell.Link = enquireURL(s, day, r.Name, 0)
@@ -226,6 +245,7 @@ func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month st
 type priceGrid struct {
 	Year      int                `json:"year"`
 	Hidden    bool               `json:"hidden"`
+	Empty     bool               `json:"empty"` // nothing is priced: the page says so
 	Groups    []string           `json:"groups"`
 	Resources []priceGridRes     `json:"resources"`
 	Specials  []priceGridSpecial `json:"specials"`
@@ -250,8 +270,8 @@ type priceGridSpecial struct {
 	Text     string `json:"text"`
 }
 
-// buildPriceGrid builds the grid of the given resources for a year from the
-// book (loaded for that year). Every price is read from the same table
+// buildPriceGrid builds the grid of the given resources from the book (loaded
+// for the days the grid covers; year is the current one). Every price is read from the same table
 // priceFor reads.
 func buildPriceGrid(s settings, rs []resource, b priceBook, year int) priceGrid {
 	g := priceGrid{Year: year, Groups: []string{}, Resources: []priceGridRes{}, Specials: []priceGridSpecial{}}
@@ -303,6 +323,12 @@ func buildPriceGrid(s settings, rs []resource, b priceBook, year int) priceGrid 
 			text = "Priced as " + labels[sp.DayGroup]
 		}
 		g.Specials = append(g.Specials, priceGridSpecial{Date: sp.Date, Resource: who, Label: sp.Label, Text: text})
+	}
+	g.Empty = len(g.Specials) == 0
+	for _, r := range g.Resources {
+		if len(r.Seasons) > 0 {
+			g.Empty = false
+		}
 	}
 	return g
 }

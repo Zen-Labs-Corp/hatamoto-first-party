@@ -86,6 +86,9 @@ func cleanDatesQuery(raw map[string]string) datesQuery {
 	if t, err := time.Parse(dateLayout, raw["date"]); err == nil && t.Format(dateLayout) == raw["date"] {
 		q.Date = raw["date"]
 	}
+	if q.Month == "" && q.Date != "" {
+		q.Month = q.Date[:7] // the calendars open on the checked day's month
+	}
 	if n, err := strconv.Atoi(raw["units"]); err == nil && n >= 1 && n <= maxUnits {
 		q.Units = n
 	}
@@ -221,10 +224,10 @@ func calendarContent(s settings, rs []resource, q datesQuery, zone string) map[s
 }
 
 func priceGridContent(s settings, rs []resource, zone string) map[string]any {
-	year := siteDay(zone).Year()
-	b, err := loadPriceBook(s, strconv.Itoa(year)+"-01-01", strconv.Itoa(year)+"-12-31")
+	today := siteDay(zone)
+	b, err := loadPriceBook(s, today.Format(dateLayout), today.AddDate(0, 12, -1).Format(dateLayout))
 	if err != nil {
 		return map[string]any{"unavailable": true}
 	}
-	return asMap(buildPriceGrid(s, rs, b, year))
+	return asMap(buildPriceGrid(s, rs, b, today.Year()))
 }

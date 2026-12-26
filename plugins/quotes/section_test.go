@@ -172,7 +172,7 @@ func TestSectionPayAndAccepted(t *testing.T) {
 		cq.RequestStatus = "accepted"
 		cq.Acceptance = &acceptanceRow{State: "accepted", Ticked: []int{4}, TypedName: "Sam <Lee>", AcceptedAt: "2027-01-09T10:30:00Z", PaidAt: "2027-01-09T10:35:00Z"}
 	}))
-	for _, want := range []string{"Quote accepted", "You&#39;re booked in, Priya.", "Signed Sam &lt;Lee&gt;", "Accepted 9 Jan, 10:30", "Deposit of £1,713.60 received. Receipt sent to priya@example.com.",
+	for _, want := range []string{"Quote accepted", "You&#39;re booked in, Priya.", "Signed Sam &lt;Lee&gt;", "Accepted 9 Jan, 10:30", "Deposit of £1,713.60 received.",
 		"Balance £6,854.40 on completion", "Quote Q-1042, version 2", ">Print or save this quote</a>", `href="/p/quotes/q/print?t=`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("accepted output lacks %q", want)

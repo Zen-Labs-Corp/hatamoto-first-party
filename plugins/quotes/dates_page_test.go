@@ -51,6 +51,12 @@ func TestCleanDatesQuery(t *testing.T) {
 	if q != (datesQuery{Month: "2030-03", Date: "2030-03-20", Units: 10000}) {
 		t.Errorf("good values = %+v", q)
 	}
+	if q := cleanDatesQuery(map[string]string{"date": "2030-06-12"}); q != (datesQuery{Month: "2030-06", Date: "2030-06-12"}) {
+		t.Errorf("date without month = %+v", q)
+	}
+	if q := cleanDatesQuery(map[string]string{"month": "2030-04", "date": "2030-06-12"}); q.Month != "2030-04" {
+		t.Errorf("explicit month = %q", q.Month)
+	}
 	if q := cleanDatesQuery(map[string]string{"units": "10001"}); q.Units != 0 {
 		t.Errorf("units = %d", q.Units)
 	}
@@ -79,6 +85,9 @@ func TestSectionsStateAsText(t *testing.T) {
 	}
 	if got := renderSection(t, priceGridSection, map[string]any{"hidden": true}); strings.Contains(got, "<section") {
 		t.Errorf("hidden grid renders: %q", got)
+	}
+	if got := renderSection(t, priceGridSection, map[string]any{"empty": true, "groups": []any{}, "resources": []any{}}); !strings.Contains(got, "Prices are not published yet. Ask us for a quote.") {
+		t.Errorf("empty grid lacks the message: %q", got)
 	}
 }
 

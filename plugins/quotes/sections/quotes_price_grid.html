@@ -5,10 +5,11 @@
 .hm-quotes-pricegrid th,.hm-quotes-pricegrid td{padding:6px;border:1px solid rgba(128,128,128,.5);text-align:left}
 </style>
 {{if $c.unavailable}}<p>We could not load the prices just now. Please try again later.</p>{{end}}
+{{if $c.empty}}<p>Prices are not published yet. Ask us for a quote.</p>{{end}}
 {{$groups := $c.groups}}{{range $c.resources}}{{if .seasons}}<h2>{{.name}}</h2>
 <table>
 <thead><tr><th>Season</th>{{range $groups}}<th>{{.}}</th>{{end}}</tr></thead>
-<tbody>{{range .seasons}}<tr><th>{{.name}}</th>{{range .prices}}<td>{{if .}}{{.}}{{else}}Ask us{{end}}</td>{{end}}</tr>{{end}}</tbody>
+<tbody>{{range .seasons}}<tr><th>{{.name}} <small>{{.from}} to {{.to}}</small></th>{{range .prices}}<td>{{if .}}{{.}}{{else}}Ask us{{end}}</td>{{end}}</tr>{{end}}</tbody>
 </table>{{end}}{{end}}
 {{if $c.specials}}<h2>Special dates</h2>
 <ul>{{range $c.specials}}<li>{{.date}}{{if .label}} ({{.label}}){{end}}, {{.resource}}: {{.text}}</li>{{end}}</ul>{{end}}
