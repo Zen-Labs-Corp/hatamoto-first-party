@@ -224,7 +224,7 @@ podout() { # <label> <regex>: the podcast fixture's check output must match
 podfix; podout "podcast kit needs no /enrol page" '^ok    page parity'
 podfix; jq '.menus[0].items[0].url = "/p/members/podcast.xml"' "$r/kits/podcast/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/podcast/kit.json"
 podout "the members podcast feed is a menu target" '^ok    menu targets'
-fixture; mkdir -p "$r/plugins/members"; echo '{"name":"members","routes":[{"method":"GET","path":"/podcast.xml","public":true}]}' >"$r/plugins/members/plugin.json"
+fixture; mkdir -p "$r/plugins/members"; echo '{"name":"members","routes":[{"method":"GET","path":"/podcast.xml","public":true},{"method":"GET","path":"/podcast/{file}","public":true}]}' >"$r/plugins/members/plugin.json"
 mutate '.plugins += [{"name":"members","range":">=0.3.0 <1.0.0","grant":"all"}] | .menus[0].items[0].url = "/p/members/podcast/x.xml"'; expect_fail "members private feed path is no menu target" 'FAIL  menu targets'
 fixture; mv "$r/kits/hn" "$r/kits/dealer"; jq '.name = "dealer"' "$r/kits/dealer/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/dealer/kit.json"
 touch "$r/kits/dealer/"{CONTRACT.md,listing.schema.json,forms.json,check-contract.sh}

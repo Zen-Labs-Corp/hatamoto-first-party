@@ -71,6 +71,7 @@ kazahana team
 kazahana logo_strip
 kazahana cta
 # kazahana podcast sections (podcast kit): sections/episode_hero.html, episode_list.html, listen_links.html;
+# not in a released kazahana yet (kazahana-podcast); raise the kit's kazahana range to the release that ships them before releasing the kit;
 # the advertise and be-a-guest pages also use core's default-theme contact_form through the lookup chain.
 # Props the theme must honour: episode_hero: heading, schema; episode_list: heading, schema, limit (1-24),
 # more_label; listen_links: intro, apple_url, spotify_url, youtube_url, pocketcasts_url, overcast_url,
