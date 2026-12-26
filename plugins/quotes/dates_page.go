@@ -39,16 +39,23 @@ func datesFilter(p sdk.PageContext) sdk.PageContext {
 			return p
 		}
 	}
-	s, err := loadSettings()
-	if err != nil || !datesOn(s) {
-		return p
-	}
-	rs, err := loadResources() // never refreshes: an anonymous hit must not reach the host; maintain and the admin do
-	if err != nil {
-		return p
-	}
-	zone := siteZone()
 	q := cleanDatesQuery(p.Query)
+	s, err := publicSettings()
+	var rs []resource
+	if err == nil {
+		if !datesOn(s) {
+			return p
+		}
+		rs, err = publicResources() // never refreshes: an anonymous hit must not reach the host; maintain and the admin do
+	}
+	content := func(typ, variant string) map[string]any {
+		if err != nil {
+			// No settings or resources and no memo copy: say so instead of
+			// serving the page without its date sections.
+			return map[string]any{"unavailable": true}
+		}
+		return datesContent(typ, s, rs, q, variant, publicZone())
+	}
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	found := false
 	for i, b := range blocks {
@@ -57,14 +64,14 @@ func datesFilter(p sdk.PageContext) sdk.PageContext {
 		}
 		found = true
 		variant, _ := b.Fields["variant"].(string)
-		blocks[i] = sdk.Block{ID: b.ID, Type: b.Type, Title: b.Title, Content: datesContent(b.Type, s, rs, q, variant, zone)}
+		blocks[i] = sdk.Block{ID: b.ID, Type: b.Type, Title: b.Title, Content: content(b.Type, variant)}
 	}
 	p.Blocks = blocks
 	if !found {
 		// /dates with no section on it: the date check in the quotes slot and
 		// the calendars under it.
-		p = placeBlock(p, dateCheckSection, datesContent(dateCheckSection, s, rs, q, "", zone))
-		p.Blocks = append(p.Blocks, sdk.Block{ID: calendarBlockID, Type: calendarSection, Content: datesContent(calendarSection, s, rs, q, "", zone)})
+		p = placeBlock(p, dateCheckSection, content(dateCheckSection, ""))
+		p.Blocks = append(p.Blocks, sdk.Block{ID: calendarBlockID, Type: calendarSection, Content: content(calendarSection, "")})
 	}
 	return p
 }
@@ -183,12 +190,10 @@ func dateCheckContent(s settings, rs []resource, q datesQuery, zone string) map[
 		c["error"] = "That date is outside the dates we take bookings for."
 		return c
 	}
-	rows, err := loadPublicDates(q.Date, q.Date)
-	if err != nil {
-		c["unavailable"] = true
-		return c
-	}
-	b, err := loadPriceBook(s, q.Date, q.Date)
+	// The whole month of the day: one read serves every day checked in it.
+	first := q.Date[:7] + "-01"
+	last := day.AddDate(0, 1, -day.Day()).Format(dateLayout)
+	rows, b, err := publicRange(s, first, last)
 	if err != nil {
 		c["unavailable"] = true
 		return c
@@ -206,18 +211,14 @@ func calendarContent(s settings, rs []resource, q datesQuery, zone string) map[s
 	m := clampMonth(s, q.Month, zone)
 	first := m.Format(dateLayout)
 	last := m.AddDate(0, 1, -1).Format(dateLayout)
-	rows, err := loadPublicDates(first, last)
+	rows, b, err := publicRange(s, first, last)
 	if err != nil {
 		return map[string]any{"unavailable": true}
 	}
-	b, err := loadPriceBook(s, first, last)
-	if err != nil {
-		return map[string]any{"unavailable": true}
-	}
-	cals := make([]map[string]any, 0, len(rs))
+	cals := make([]calMonth, 0, len(rs))
 	for _, r := range rs {
-		cm := asMap(calendarMonth(s, r, b, rows, m.Format(monthLayout), zone))
-		cm["name"] = r.Name
+		cm := calendarMonth(s, r, b, rows, m.Format(monthLayout), zone)
+		cm.Name = r.Name
 		cals = append(cals, cm)
 	}
 	return map[string]any{"calendars": cals}
@@ -225,7 +226,7 @@ func calendarContent(s settings, rs []resource, q datesQuery, zone string) map[s
 
 func priceGridContent(s settings, rs []resource, zone string) map[string]any {
 	today := siteDay(zone)
-	b, err := loadPriceBook(s, today.Format(dateLayout), today.AddDate(0, 12, -1).Format(dateLayout))
+	_, b, err := publicRange(s, today.Format(dateLayout), today.AddDate(0, 12, -1).Format(dateLayout))
 	if err != nil {
 		return map[string]any{"unavailable": true}
 	}

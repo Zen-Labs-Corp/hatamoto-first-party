@@ -160,6 +160,7 @@ type calCell struct {
 // of the booking window.
 type calMonth struct {
 	Resource string      `json:"resource"`
+	Name     string      `json:"name"`
 	Title    string      `json:"title"`
 	Month    string      `json:"month"`
 	Prev     string      `json:"prev"`

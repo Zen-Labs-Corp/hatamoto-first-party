@@ -176,3 +176,86 @@ func TestDatesPageNeverRefreshesTheCache(t *testing.T) {
 		}
 	}
 }
+
+// datesMemoHost is a fake host with dates on, two spaces and empty month data.
+func datesMemoHost(t *testing.T) *fakeHost {
+	t.Helper()
+	h := newFakeHost(t)
+	h.settings = `{"resource_type":"room","currency":"GBP"}`
+	h.siteInfo = `{"timezone":"UTC"}`
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case loadResourcesSQL:
+			return `[{"slug":"hall","name":"Hall","capacity":100},{"slug":"lawn","name":"Lawn","capacity":200}]`, nil
+		case publicDatesSQL:
+			return `[]`, nil
+		case priceBookSQL:
+			return `{"seasons":[],"prices":[],"specials":[]}`, nil
+		}
+		return "null", nil
+	}
+	return h
+}
+
+func countSQL(h *fakeHost, sql string) int {
+	n := 0
+	for _, c := range h.calls {
+		if c.sql == sql {
+			n++
+		}
+	}
+	return n
+}
+
+func TestDatesPageWarmMemoMakesNoHostCalls(t *testing.T) {
+	h := datesMemoHost(t)
+	setSiteNow(t, "2030-03-01")
+	p := sdk.PageContext{Path: datesPath, Query: map[string]string{"date": "2030-03-20", "month": "2030-03"}}
+	if _, err := pageFilter(p); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) == 0 || len(h.other) == 0 {
+		t.Fatalf("the cold render read nothing: %d db, %v", len(h.calls), h.other)
+	}
+	db, other := len(h.calls), len(h.other)
+	out, err := pageFilter(p)
+	if err != nil || len(out.Blocks) != 2 {
+		t.Fatalf("warm render: %+v, %v", out.Blocks, err)
+	}
+	if len(h.calls) != db || len(h.other) != other {
+		t.Errorf("warm render made host calls: db %d -> %d, other %d -> %d", db, len(h.calls), other, len(h.other))
+	}
+}
+
+func TestDateChecksOfOneMonthShareOneRead(t *testing.T) {
+	h := datesMemoHost(t)
+	setSiteNow(t, "2030-03-01")
+	for _, day := range []string{"2030-03-10", "2030-03-20"} {
+		// Same month in the query so the calendar shares the key with the check.
+		p := sdk.PageContext{Path: datesPath, Query: map[string]string{"date": day, "month": "2030-03"}}
+		if _, err := pageFilter(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, m := countSQL(h, publicDatesSQL), countSQL(h, priceBookSQL); n != 1 || m != 1 {
+		t.Errorf("month reads = %d dates, %d price book, want one each", n, m)
+	}
+}
+
+func TestDatesPageUnavailableWithoutSettings(t *testing.T) {
+	h := datesMemoHost(t)
+	h.settings = ""
+	p := sdk.PageContext{Path: datesPath, Blocks: []sdk.Block{{ID: "h", Type: "hero"}}}
+	out, err := pageFilter(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Blocks) != 3 || out.Blocks[1].Type != dateCheckSection || out.Blocks[2].Type != calendarSection {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	for _, b := range out.Blocks[1:] {
+		if b.Content["unavailable"] != true {
+			t.Errorf("%s content = %v, want unavailable", b.Type, b.Content)
+		}
+	}
+}
