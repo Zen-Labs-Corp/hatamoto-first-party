@@ -19,7 +19,7 @@ func pgSignupHost(t *testing.T) (*pgEnvT, *alertMail) {
 func TestPGSignupCreatesPendingRowAndMail(t *testing.T) {
 	e, mm := pgSignupHost(t)
 	r := serveAlertSignup(signupReq("Jo@Example.com", signedField(t, 0), "a1", "n1"))
-	if loc := location(t, r); loc != "/alerts?t=sent" {
+	if loc := location(t, r); loc != "/alerts?t=sent#lst-alerts-message" {
 		t.Fatalf("location %q", loc)
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE status = 'pending' AND confirm_sent_at IS NOT NULL AND confirmed_at IS NULL AND frequency = 'daily'`); n != 1 {
@@ -51,7 +51,7 @@ func TestPGSignupFloodFromOneAddressMakesFiveRows(t *testing.T) {
 		r := serveAlertSignup(signupReq(fmt.Sprintf("p%d@example.com", i), signedField(t, 0), "flood", fmt.Sprintf("net%d", i)))
 		last = location(t, r)
 	}
-	if last != "/alerts?t=limit" {
+	if last != "/alerts?t=limit#lst-alerts-message" {
 		t.Errorf("last answer %q", last)
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts`); n != 5 {
@@ -76,7 +76,7 @@ func TestPGSignupOnePendingPerEmailAndTenInAll(t *testing.T) {
 	e, mm := pgSignupHost(t)
 	serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "", ""))
 	r := serveAlertSignup(signupReq("A@example.com", signedField(t, 0), "", ""))
-	if loc := location(t, r); loc != "/alerts?t=sent" {
+	if loc := location(t, r); loc != "/alerts?t=sent#lst-alerts-message" {
 		t.Errorf("repeat answered %q: the answer must not differ", loc)
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts`); n != 1 || len(mm.sent) != 1 {
@@ -96,7 +96,7 @@ func TestPGSignupRateLimitedMailKeepsRowUnsent(t *testing.T) {
 	e, mm := pgSignupHost(t)
 	mm.sendErr = func(int) error { return &sdk.HostError{Code: sdk.ErrRateLimited, Message: "quota"} }
 	r := serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "", ""))
-	if loc := location(t, r); loc != "/alerts?t=sent" {
+	if loc := location(t, r); loc != "/alerts?t=sent#lst-alerts-message" {
 		t.Errorf("location %q", loc)
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE status = 'pending' AND confirm_sent_at IS NULL`); n != 1 {

@@ -26,6 +26,17 @@ func alertsBack(s settings, t string) sdk.HTTPResponse {
 	return seeOther(alertsPathOf(s) + "?t=" + url.QueryEscape(t))
 }
 
+// alertsMessageID is the id of the status line of the alerts section; a sign-up
+// result lands on it so the page scrolls to the message and focuses it.
+const alertsMessageID = "lst-alerts-message"
+
+// alertsResult is alertsBack for a sign-up outcome, with the fragment of the message.
+func alertsResult(s settings, word string) sdk.HTTPResponse {
+	r := alertsBack(s, word)
+	r.Headers["Location"] += "#" + alertsMessageID
+	return r
+}
+
 // formBody reads a form post of at most 16 KiB.
 func formBody(r sdk.HTTPRequest) (url.Values, bool) {
 	if r.BodyB64 != "" || len(r.Body) > maxBodyBytes {
@@ -73,12 +84,12 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	email := form.Get("email")
 	if !validEmail(email) {
-		return alertsBack(s, "sent")
+		return alertsResult(s, "sent")
 	}
 	origin := siteOrigin(s)
 	if origin == "" {
 		logLine("listings: alert sign-up refused, the site address is not set (Settings > General)")
-		return alertsBack(s, "no_address")
+		return alertsResult(s, "no_address")
 	}
 	if r.AddrKey == "" && r.NetKey == "" {
 		// No key from the host: one shared bucket keeps a single client from
@@ -88,7 +99,7 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return plain(http.StatusServiceUnavailable, "unavailable")
 		}
 		if !under {
-			return alertsBack(s, "limit")
+			return alertsResult(s, "limit")
 		}
 	}
 	for _, l := range []struct {
@@ -103,7 +114,7 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return plain(http.StatusServiceUnavailable, "unavailable")
 		}
 		if !under {
-			return alertsBack(s, "limit")
+			return alertsResult(s, "limit")
 		}
 	}
 	tok, err := newToken()
@@ -121,12 +132,12 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	}
 	if created == 0 {
-		return alertsBack(s, "sent")
+		return alertsResult(s, "sent")
 	}
 	// A spent alert budget or a refusal by the mail quota leaves confirm_sent_at
 	// null: cron sends it later.
 	if alertRoom() <= 0 {
-		return alertsBack(s, "sent")
+		return alertsResult(s, "sent")
 	}
 	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok, Site: siteName(origin)})); err != nil {
 		logMailStep("alert confirm", err)
@@ -136,5 +147,5 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logLine("listings alert confirm time not stored")
 		}
 	}
-	return alertsBack(s, "sent")
+	return alertsResult(s, "sent")
 }

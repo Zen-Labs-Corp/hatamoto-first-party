@@ -1,5 +1,5 @@
 {{define "section-listing_alerts"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-alerts">
-{{with $l.message}}<p class="lst-alerts-message" role="status">{{.}}</p>{{end}}
+{{with $l.message}}<p class="lst-alerts-message" id="lst-alerts-message" role="status" tabindex="-1">{{.}}</p>{{end}}
 {{with $l.stop}}<div class="lst-alerts-stop"><p class="lst-alert-title">{{.title}}</p><p>{{.question}}</p>
 <form method="post" action="{{.base}}/unsubscribe"><input type="hidden" name="t" value="{{.t}}"><input type="hidden" name="id" value="{{.id}}"><button type="submit">{{.button}}</button></form>
 <p><a href="{{.manage_href}}">{{.manage_text}}</a></p></div>{{end}}

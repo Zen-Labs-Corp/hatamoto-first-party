@@ -198,6 +198,9 @@ func TestSectionAlertsStates(t *testing.T) {
 	if !strings.Contains(out, "lst-alerts-message") || strings.Contains(out, "<b>") {
 		t.Errorf("message state: %s", out)
 	}
+	if !strings.Contains(out, `id="lst-alerts-message"`) || !strings.Contains(out, `tabindex="-1"`) {
+		t.Errorf("message lacks its id or tabindex: %s", out)
+	}
 	if strings.TrimSpace(renderSection(t, "listing_alerts", map[string]any{})) != "" {
 		t.Error("empty content must render nothing")
 	}
