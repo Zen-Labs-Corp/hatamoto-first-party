@@ -127,12 +127,39 @@ func (it *facetItem) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(raw[1], &it.N)
 }
 
+type facetCache struct {
+	V int64                      `json:"v"`
+	D map[string]json.RawMessage `json:"d"`
+}
+
+func facetKey(sql string, args []any) string {
+	sum := sha256.Sum256([]byte(sql + jsonText(args)))
+	return "facets_" + hex.EncodeToString(sum[:])[:24]
+}
+
+// cachedFacets is the stored base (unfiltered) list of the block, whatever
+// index version it was built under; nil when there is none. Used only after
+// a db error.
+func cachedFacets(spec searchSpec, b searchSQL) map[string]json.RawMessage {
+	sql, args := facetSQL(spec, b, false)
+	if sql == "" {
+		return nil
+	}
+	var c facetCache
+	if ok, err := kvGet(facetKey(sql, args), &c); err != nil || !ok {
+		return nil
+	}
+	return c.D
+}
+
 // loadFacets returns the facet document of the section's auto filters, nil
 // when it has none (no host call then) or on any error (fail open). With no
 // visitor filter the statement is cacheable: the list is read from kv under a
 // key made of the statement and its arguments, and kept while the index
-// version it was built under is current. With a visitor filter active the
-// counts run live, so visitor input never makes a key.
+// version it was built under is current. When the db fails, the cached list
+// of any version is served (stale beats empty). With a visitor filter active
+// the counts run live, so visitor input never makes a key; when the db fails
+// the base list of the block is served instead (counts unfiltered).
 func loadFacets(spec searchSpec, b searchSQL) map[string]json.RawMessage {
 	live := len(b.User) > 0
 	sql, args := facetSQL(spec, b, live)
@@ -142,22 +169,17 @@ func loadFacets(spec searchSpec, b searchSQL) map[string]json.RawMessage {
 	var doc map[string]json.RawMessage
 	if live {
 		if dbJSON(sql, &doc, args...) != nil {
-			return nil
+			return cachedFacets(spec, b)
 		}
 		return doc
 	}
-	sum := sha256.Sum256([]byte(sql + jsonText(args)))
-	key := "facets_" + hex.EncodeToString(sum[:])[:24]
-	ver := indexVersion()
-	var c struct {
-		V int64                      `json:"v"`
-		D map[string]json.RawMessage `json:"d"`
-	}
+	key, ver := facetKey(sql, args), indexVersion()
+	var c facetCache
 	if ok, err := kvGet(key, &c); err == nil && ok && c.V == ver && c.D != nil {
 		return c.D
 	}
 	if dbJSON(sql, &doc, args...) != nil {
-		return nil
+		return c.D
 	}
 	if raw, err := json.Marshal(map[string]any{"v": ver, "d": doc}); err == nil && len(raw) <= maxFacetCacheBytes {
 		_ = kvSetTTL(key, json.RawMessage(raw), facetCacheTTL)

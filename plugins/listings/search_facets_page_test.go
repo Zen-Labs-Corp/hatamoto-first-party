@@ -41,10 +41,10 @@ func renderFacetPage(t *testing.T, query map[string]string) (string, *fakeHost) 
 	return renderSection(t, "listing_search", out.Blocks[0].Content), h
 }
 
-func TestDependentFilterDisabledWithoutParent(t *testing.T) {
+func TestDependentFilterEnabledWithoutParent(t *testing.T) {
 	html, h := renderFacetPage(t, nil)
-	if !strings.Contains(html, `<select name="f2" disabled><option value="">Pick a brand</option>`) {
-		t.Errorf("child not disabled: %s", html)
+	if !strings.Contains(html, `<select name="f2" data-pending="Pick a brand"><option value="">Any</option>`) || strings.Contains(html, "disabled") {
+		t.Errorf("child not enabled with data-pending: %s", html)
 	}
 	for _, want := range []string{`<option value="S1" data-parent="Brand A">S1</option>`, `<option value="S2" data-parent="Brand B">S2</option>`} {
 		if !strings.Contains(html, want) {
@@ -66,6 +66,25 @@ func TestDependentFilterListsOnlyParentOptions(t *testing.T) {
 	}
 	if !strings.Contains(html, `<option value="Brand A" selected>Brand A (3)</option>`) {
 		t.Errorf("parent not selected: %s", html)
+	}
+}
+
+func TestDependentChildAloneFiltersInOneSubmit(t *testing.T) {
+	html, h := renderFacetPage(t, map[string]string{"f2": "S1"})
+	var page call
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "EXISTS(") {
+			t.Errorf("orphan check ran without a parent: %s", c.sql)
+		}
+		if strings.Contains(c.sql, "'total'") {
+			page = c
+		}
+	}
+	if page.sql == "" || !strings.Contains(fmt.Sprint(page.args), "S1") {
+		t.Errorf("page statement does not filter on S1: %v", page.args)
+	}
+	if !strings.Contains(html, `<option value="S1" data-parent="Brand A" selected>`) {
+		t.Errorf("child not selected: %s", html)
 	}
 }
 

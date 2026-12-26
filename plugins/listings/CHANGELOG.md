@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Option lists of auto filters fall back to the last cached list when the count query fails (a filtered page falls back to the unfiltered list), so a select is not left empty under load.
+- A dependent select is never disabled in the page: without JavaScript a visitor can pick it, and it filters on its own in one submit. The `pending` prop is now the select's `data-pending` attribute, and the empty choice uses the any label.
+- The `payment` and `credit_statement` funcs get 1000 ms. The credit example retries a failed settings read, reuses the last good example for up to 15 minutes, and shows a line saying the example cannot be shown (new field `credit_unavailable`) instead of an empty block.
+- The credit statement keeps the last good text when settings cannot be read.
+- After an alert sign-up the page lands on the status message and focuses it.
+- Not part of this plugin: the confirmation focus of enquiry forms is core and kit work, and a faster core option-list query is core work.
+
 ## 0.17.0
 
 - Staff mail subjects name the kind (`Test drive: <entry>`, `Finance: <entry>`, `Part exchange: <site name>`) and the site's name replaces "your site". Kinds the plugin does not know still read `Enquiry`.

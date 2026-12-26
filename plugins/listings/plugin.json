@@ -790,7 +790,9 @@
       "form.submitted": 9000,
       "render.page": 500,
       "on_cron_geocode": 10000,
-      "builder.data": 500
+      "builder.data": 500,
+      "func_payment": 1000,
+      "func_credit_statement": 1000
     }
   },
   "settings_schema": {

@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 
+	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
@@ -66,8 +68,15 @@ type payEntry struct {
 // payRow reads one published, not hidden entry. ok is false for an unknown
 // id, a bad id or any host error.
 func payRow(id string, s settings) (payEntry, bool) {
+	e, ok, _ := payRowE(id, s)
+	return e, ok
+}
+
+// payRowE is payRow that tells a missing row (found false, err nil) from host
+// trouble (err set).
+func payRowE(id string, s settings) (payEntry, bool, error) {
 	if !entryIDRe.MatchString(id) {
-		return payEntry{}, false
+		return payEntry{}, false, nil
 	}
 	var a argList
 	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'path', path,
@@ -76,9 +85,13 @@ func payRow(id string, s settings) (payEntry, bool) {
  FROM lst_entries WHERE entity_id = ` + a.add(id) + `::text AND published AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
 	var e payEntry
 	if err := dbJSON(sql, &e, a.args...); err != nil {
-		return payEntry{}, false
+		var he *sdk.HostError
+		if errors.As(err, &he) {
+			return payEntry{}, false, err
+		}
+		return payEntry{}, false, nil
 	}
-	return e, true
+	return e, true, nil
 }
 
 // onRequest reports whether the entry's price qualifier says the price is

@@ -100,7 +100,7 @@ func TestSignupBadEmailMakesNoRow(t *testing.T) {
 	h := originHost(t)
 	mm := recordMail(t)
 	r := serveAlertSignup(signupReq("not an email", signedField(t, 0), "ak", "nk"))
-	if loc := location(t, r); loc != "/alerts?t=sent" {
+	if loc := location(t, r); loc != "/alerts?t=sent#lst-alerts-message" {
 		t.Errorf("location %q", loc)
 	}
 	if len(h.dbCalls()) != 0 || len(mm.sent) != 0 {
@@ -112,7 +112,7 @@ func TestSignupWithoutSiteAddressIsNoAddress(t *testing.T) {
 	h := newFakeHost(t) // entities.get fails
 	mm := recordMail(t)
 	r := serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "ak", "nk"))
-	if loc := location(t, r); loc != "/alerts?t=no_address" {
+	if loc := location(t, r); loc != "/alerts?t=no_address#lst-alerts-message" {
 		t.Errorf("location %q", loc)
 	}
 	if len(h.dbCalls()) != 0 || len(mm.sent) != 0 {
@@ -161,7 +161,7 @@ func TestSignupRedirectUsesRememberedAlertsPage(t *testing.T) {
 	h := originHost(t)
 	h.kv[keyAlertsPage] = json.RawMessage(`"/job-alerts"`)
 	r := serveAlertSignup(signupReq("not an email", signedField(t, 0), "ak", "nk"))
-	if loc := location(t, r); loc != "/job-alerts?t=sent" {
+	if loc := location(t, r); loc != "/job-alerts?t=sent#lst-alerts-message" {
 		t.Errorf("location %q", loc)
 	}
 }

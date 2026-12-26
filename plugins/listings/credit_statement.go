@@ -8,20 +8,25 @@ import (
 
 func init() { guest.OnFunc("credit_statement", creditStatementFunc) }
 
+// lastStatement is the statement of the last good settings read of this instance.
+var lastStatement string
+
 // creditStatementFunc is plugin_listings_credit_statement: the owner's
-// statement and "FRN <n>", "" when the statement is unset. Plain text, never
-// an error (a func that fails three times is paused).
+// statement and "FRN <n>", "" when the statement is unset. After a failed
+// settings read (tried twice) it gives the last good text, "" when there is
+// none. Plain text, never an error (a func that fails three times is paused).
 func creditStatementFunc(args []json.RawMessage) (out string, err error) {
 	defer func() {
 		if recover() != nil {
 			out, err = "", nil
 		}
 	}()
-	s, ok := readSettings()
+	s, ok := readSettingsRetry()
 	if !ok {
-		return "", nil
+		return lastStatement, nil
 	}
-	return s.creditStatement(), nil
+	lastStatement = s.creditStatement()
+	return lastStatement, nil
 }
 
 // creditStatement is the owner's statement with "FRN <n>" after it, "" when

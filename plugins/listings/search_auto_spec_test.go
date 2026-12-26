@@ -72,8 +72,8 @@ func TestReadQueryDependentAndAuto(t *testing.T) {
 		fm("key", "f2", "attr", "series", "options", "auto", "depends_on", "f1"),
 		fm("key", "f3", "attr", "size.value", "kind", "max", "options", "auto"))
 	q := readQuery(map[string]string{"f2": "Series B"}, spec, nil)
-	if _, ok := q.Vals["f2"]; ok {
-		t.Errorf("child kept without parent: %v", q.Vals)
+	if q.Vals["f2"] != "Series B" {
+		t.Errorf("child dropped without parent: %v", q.Vals)
 	}
 	q = readQuery(map[string]string{"f1": "Brand A", "f2": "Series B", "f3": "12.5"}, spec, nil)
 	if q.Vals["f1"] != "Brand A" || q.Vals["f2"] != "Series B" || q.Vals["f3"] != "12.5" {
