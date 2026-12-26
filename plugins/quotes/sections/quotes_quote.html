@@ -85,7 +85,7 @@
 <p><button type="submit" class="hm-quotes-primary">Pay {{$c.pay_amount}} on Stripe</button></p>
 </form>{{end}}
 {{if eq $c.state "accepted"}}<div class="hm-quotes-receipt">
-{{if $c.deposit_paid}}<p>Deposit of {{$c.deposit}} received. Receipt sent to {{$c.email}}.</p>
+{{if $c.deposit_paid}}<p>Deposit of {{$c.deposit}} received.</p>
 {{end}}<p>Quote {{$c.ref}}, {{$c.version_note}}{{with $c.accepted_at}} · Accepted {{.}}{{end}}{{with $c.typed_name}} · Signed {{.}}{{end}} · Balance {{$c.balance}} on completion</p>
 <p><a class="hm-quotes-button hm-quotes-primary" href="{{$c.href_print}}">Print or save this quote</a></p>
 </div>{{end}}
