@@ -26,7 +26,7 @@ How a booking goes:
 
 - The guest picks a date, a party size and, if you have several areas, an area, then a time. A party above the online limit is sent to `/enquire`.
 - Choosing a time holds a table for the hold time (10 minutes by default). Another guest cannot take it meanwhile. Two guests who pick the last table at the same moment: one gets it, the other is told to choose again.
-- The guest gives a name and email (phone, occasion and a note are optional), ticks the line you set on the service if there is one, and confirms. The booking is confirmed once, however often the button is pressed.
+- The guest gives a name and email (phone, occasion and a note are optional), ticks the line you set on the service and the line of the experience, if there are any, and confirms. The booking is confirmed once, however often the button is pressed.
 - The guest gets an email with the details, a calendar link and a link to change or cancel. The same link is on the confirmation page. A reminder email goes out the set number of hours before the visit, once.
 - Until the cut-off the guest can change the time or party size, or cancel. After it the page asks them to contact you.
 - You can also get an email about each booking at the contact address in Settings.
@@ -50,7 +50,7 @@ Guests who want a private space or a party above the online limit send an enquir
 The booking pages use these sections, filled by the plugin on the pages above. Their classes start with `tb-`, they need no JavaScript, and a theme can restyle them with `--tb-*` custom properties.
 
 - `tb_slots`: the search and the times.
-- `tb_details`: the form for name, email and the optional fields.
+- `tb_details`: the form for name, email and the optional fields; for an experience with price options, a number of guests per price.
 - `tb_confirmed`: the confirmation with a calendar link and a link to change or cancel.
 - `tb_manage`: the booking, the change search and the cancel button.
 - `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
@@ -89,7 +89,7 @@ Payments are off until you add a payment rule or an experience. With neither, a 
 - Rules (Setup > Payment rules, owner only): each rule matches a party size range, a service, weekdays and a date range, and asks for either a deposit per guest or a card guarantee per guest. The rule with the lowest priority number that matches wins. A rule can set its own cancellation hours; otherwise the `cancel_window_hours` setting applies.
 - Deposit: the guest pays party size times the amount on Stripe Checkout, and the booking is confirmed when Stripe reports the payment. The guest sees the deposit on the booking; take it off the bill at the desk (the plugin does not touch the bill).
 - Card guarantee: the guest ticks the no-show fee and saves a card on Checkout. Nothing is charged now. The fee is the per-guest amount times the party size, fixed when the table is held.
-- Experiences (Setup > Experiences, plus an `experience` entry with the same code): the plugin row sets the service, the days and the start times; the entry sets the price per person or price options, the guest limits and the length. The guest pays in full on Checkout. Link to one with the `exp` prop of `tb_book_button`.
+- Experiences (Setup > Experiences, plus an `experience` entry with the same code): the plugin row sets the service, the days and the start times; the entry sets the price per person or price options, the guest limits and the length. The guest pays in full on Checkout. Link to one with the `exp` prop of `tb_book_button`. With price options the guest splits the party over the prices on the details step (the numbers must add up to the party; the price per person shows as "Standard" unless an option has the same price), sees each line and the total on the pay step, and Checkout shows one line per price, for example 2 adults at 25 and 1 child at 10 = 60. The entry's `confirm_text` is a second box the guest must tick, next to the service's.
 - Cancellation window: a guest who cancels until the cancel-by time (the visit time minus the hours) gets a deposit or prepaid payment refunded, and a guarantee is released. After that time, and before the booking cut-off, the deposit is kept and the fee can be charged. Guests cannot cancel after the cut-off at all; they are asked to call.
 - Bookings tab: one day at a time with each booking's money row. Mark a booking as a no-show once its time has come; the owner or an editor can then charge the no-show fee. The charge is made once, from the saved card, off session. If the bank asks the guest to confirm, the guest gets an email with a payment link that works for 23 hours (3-D Secure fallback). Refunds are for the owner only and give back the whole payment.
 - Promotion codes: turn on the `allow_promotion_codes` setting to show the Stripe promotion code field on deposit and experience payments (never on a guarantee or a fee link).
@@ -141,7 +141,7 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 ## Data kept
 
 - Holds: 10 minutes by default, then released. A hold that was never confirmed is deleted a day later.
-- Bookings: name, email, phone, occasion, notes and the Stripe customer and card ids are erased `retention_booking_months` (24 by default) after the visit. The row stays with its party, time, status, tables and money, and its payment rows are kept.
+- Bookings: name, email, phone, occasion, notes and the Stripe customer and card ids are erased `retention_booking_months` (24 by default) after the visit. The row stays with its party, the number of guests per price, time, status, tables and money, and its payment rows are kept.
 - Guests: a guest record is deleted when no booking refers to it any more and it was last used more than `retention_booking_months` ago. The note about a guest is sealed (context `guest:<guest>`).
 - Dietary notes and staff notes: the dietary note is sealed (context `diet:<booking>`); both are deleted the set number of days after the visit ends (`retention_diet_days`, 30 by default). They are shown only to signed-in staff.
 - Tokens: the link a guest gets to manage a booking and the calendar link are stored only as HMAC hashes; the manage link is also kept sealed (context `tok:<booking>`) for the emails. The HMAC key lives in the plugin's own table, so the hashing protects exports and a leak of single rows, not a copy of the whole database.
