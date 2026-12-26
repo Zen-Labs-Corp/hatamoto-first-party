@@ -24,6 +24,10 @@ func dbExecN(sql string, args ...any) (int64, error) {
 	return res.RowsAffected, err
 }
 
+// errNoRows is dbJSON's error for a query that returned nothing, e.g. an
+// INSERT ... SELECT whose parent row does not exist.
+var errNoRows = errors.New("query returned no rows")
+
 // dbJSON runs a query that returns a single jsonb (or json) cell and decodes
 // it into out. Selecting one document keeps column typing out of the guest.
 func dbJSON(sql string, out any, args ...any) error {
@@ -34,7 +38,7 @@ func dbJSON(sql string, out any, args ...any) error {
 		return err
 	}
 	if len(res.Rows) == 0 || len(res.Rows[0]) == 0 {
-		return errors.New("query returned no rows")
+		return errNoRows
 	}
 	cell := res.Rows[0][0]
 	// jsonb may arrive as a JSON value or as a JSON string holding JSON.
