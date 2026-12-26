@@ -1,0 +1,43 @@
+// Run with: node ui/podcast_test.js
+// Loads ui/podcast.js without a DOM and checks the pure helpers.
+"use strict";
+const assert = require("node:assert/strict");
+const p = require("./podcast.js");
+
+const cats = [{ name: "Arts", sub: ["Books", "Food"] }, { name: "True Crime", sub: null }];
+
+assert.equal(p.checkIcon("ok"), "✓");
+assert.equal(p.checkIcon("warn"), "!");
+assert.equal(p.checkIcon("fail"), "✗");
+assert.equal(p.checkIcon("other"), "?");
+
+assert.deepEqual(p.subcategories(cats, "Arts"), ["Books", "Food"]);
+assert.deepEqual(p.subcategories(cats, "True Crime"), []);
+assert.deepEqual(p.subcategories(cats, "Nope"), []);
+assert.deepEqual(p.subcategories(undefined, "Arts"), []);
+
+assert.equal(p.validEmail("show@example.org"), true);
+assert.equal(p.validEmail(" show@example.org "), true);
+assert.equal(p.validEmail("show@example"), false);
+assert.equal(p.validEmail("a b@example.org"), false);
+assert.equal(p.validEmail(""), false);
+
+const out = p.showPayload({
+  title: "  Example Show ", content_type: "episode", category: "Arts", subcategory: "Food", explicit: "yes",
+  show_type: "serial", locked: true, owner_email: "show@example.org", stray: "x",
+}, cats);
+assert.equal(out.title, "Example Show");
+assert.equal(out.subcategory, "Food");
+assert.equal(out.explicit, true);
+assert.equal(out.locked, true);
+assert.equal(out.show_type, "serial");
+assert.equal(out.stray, undefined);
+assert.equal(out.description, "");
+assert.equal(Object.keys(out).length, 16);
+// A subcategory of another category, or without one, is dropped; switches default off.
+assert.equal(p.showPayload({ category: "True Crime", subcategory: "Food" }, cats).subcategory, "");
+assert.equal(p.showPayload({ category: "", subcategory: "Food" }, cats).subcategory, "");
+const off = p.showPayload({ explicit: "no" }, cats);
+assert.equal(off.explicit, false);
+assert.equal(off.locked, false);
+console.log("podcast_test: ok");

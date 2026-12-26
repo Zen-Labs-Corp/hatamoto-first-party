@@ -1,5 +1,5 @@
 // Members admin page: the Members tab (search, labels, add, comp, CSV address);
-// the Emails, Tiers, Renewals, Import and Dashboard tabs are in emails.js, tiers.js, renewals.js, import.js and dashboard.js. It runs in a sandboxed iframe and reaches the
+// the Emails, Tiers, Renewals, Import and Dashboard tabs are in emails.js, tiers.js, renewals.js, import.js and dashboard.js, the Podcast tab in podcast.js. It runs in a sandboxed iframe and reaches the
 // plugin only through the hatamoto bridge. Text is set with textContent or
 // value, never as markup. The frame cannot download, so the CSV address is
 // shown in a field that selects on click.
@@ -26,7 +26,7 @@ const STRINGS = {
   delHint: "Deletes the member and all their data. This cannot be undone.", deleted: "Member deleted.",
 };
 
-const TABS = ["members", "directory", "deliveries", "emails", "tiers", "renewals", "courses", "import", "dashboard"]; // tiers, renewals, import and dashboard are owner only; courses shows while courses are on
+const TABS = ["members", "directory", "deliveries", "emails", "podcast", "tiers", "renewals", "courses", "import", "dashboard"]; // tiers, renewals, import and dashboard are owner only; courses shows while courses are on
 
 const state = { me: null, tiers: [], tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
 
@@ -166,6 +166,7 @@ function showTab(tab) {
   if (tab === "dashboard") return membersDashboard.mount($("#panel-dashboard"), { api, el, say, run });
   if (tab === "import") return membersImport.mount($("#panel-import"), { api, el, say, run, confirmButton, copyField, tiers: state.tiers });
   if (tab === "deliveries") return membersDeliveries.mount($("#panel-deliveries"), { api, el, say, run, copyField, csvPath: `${csvPath()}?view=deliveries` });
+  if (tab === "podcast") return membersPodcast.mount($("#panel-podcast"), { api, el, say, run, copyField });
   if (tab === "directory") return membersDirectory.mount($("#panel-directory"), { api, el, say, run, confirmButton, owner: canDelete(state.me) });
   if (tab === "members") {
     if (!state.labelSelect) $("#panel-members").replaceChildren(toolbar(), el("div", { id: "add-slot" }), el("div", { id: "results" }));
