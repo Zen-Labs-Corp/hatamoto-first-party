@@ -252,6 +252,36 @@
         "title": "Club calendar feed",
         "description": "Serve all.ics with every match of every team.",
         "default": true
+      },
+      "result_mail_morning": {
+        "type": "boolean",
+        "title": "Morning result link",
+        "description": "Send the result link at 08:00 on match day.",
+        "default": true
+      },
+      "result_mail_after_hours": {
+        "type": "integer",
+        "title": "Second link after (hours)",
+        "description": "Hours after the expected end of the match.",
+        "default": 2,
+        "minimum": 0,
+        "maximum": 48
+      },
+      "result_link_days": {
+        "type": "integer",
+        "title": "Link lasts (days)",
+        "description": "The link works until 23:59 on this day after kick-off.",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 14
+      },
+      "office_email": {
+        "type": "string",
+        "title": "Office email",
+        "description": "Gets a mail when a result comes in by link. Empty sends none.",
+        "default": "",
+        "format": "email",
+        "maxLength": 254
       }
     }
   },

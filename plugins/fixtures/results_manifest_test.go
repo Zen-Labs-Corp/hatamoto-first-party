@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 )
@@ -30,5 +32,42 @@ func TestResultsManifestPublicRoutes(t *testing.T) {
 	}
 	if !slices.Equal(public, p3Routes) {
 		t.Fatalf("public routes %v, want %v", public, p3Routes)
+	}
+}
+
+// p3Settings are the settings the results work adds; TestManifestSettings keeps the P1 list.
+var p3Settings = []string{"office_email", "result_link_days", "result_mail_after_hours", "result_mail_morning"}
+
+func p3Setting(key string) bool { return slices.Contains(p3Settings, key) }
+
+func TestResultsManifestSettings(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var man struct {
+		Settings struct {
+			Properties map[string]struct {
+				Default any `json:"default"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	if err := json.Unmarshal(raw, &man); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for k := range man.Settings.Properties {
+		if p3Setting(k) {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	if !slices.Equal(keys, p3Settings) {
+		t.Fatalf("result settings %v, want %v", keys, p3Settings)
+	}
+	p := man.Settings.Properties
+	if p["result_mail_morning"].Default != true || p["result_mail_after_hours"].Default != float64(2) ||
+		p["result_link_days"].Default != float64(2) || p["office_email"].Default != "" {
+		t.Fatalf("defaults %+v", p)
 	}
 }

@@ -129,7 +129,9 @@ func TestManifestSettings(t *testing.T) {
 	}
 	var keys []string
 	for k := range man.Settings.Properties {
-		keys = append(keys, k)
+		if !p3Setting(k) {
+			keys = append(keys, k)
+		}
 	}
 	slices.Sort(keys)
 	if want := []string{"all_feed", "default_duration_minutes", "mail_from_name", "timezone"}; !slices.Equal(keys, want) {
