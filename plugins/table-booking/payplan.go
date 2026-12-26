@@ -168,6 +168,15 @@ type payPlan struct {
 	PerGuest, PayCents, NoShowFee int64
 	Currency                      string
 	CancelBy                      time.Time // zero = none
+	Units                         []int64   // price of each guest of a mixed party, dearest first; nil = PerGuest each
+}
+
+// unitsJSON is Units for the database, nil (SQL null) when there are none.
+func (p payPlan) unitsJSON() any {
+	if p.Units == nil {
+		return nil
+	}
+	return jsonText(p.Units)
 }
 
 // matches reports whether the rule applies to this service, local day and party.

@@ -121,7 +121,7 @@ func TestPartyOptionsGiftCardPG(t *testing.T) {
 		party        int
 		cents        int64
 		covered, due int64
-	}{{3, 7500, 6000, 0}, {2, 5000, 4000, 2000}} {
+	}{{3, 7500, 6000, 0}, {2, 5000, 5000, 1000}} {
 		e := openPG(t)
 		b, _ := tourHeldPG(t, e)
 		saveCounts(t, b, adultChild)
@@ -136,6 +136,22 @@ func TestPartyOptionsGiftCardPG(t *testing.T) {
 		if left := *got.PayCents - *got.GiftCents; left != tc.due {
 			t.Errorf("party %d: %d left to pay, want %d", tc.party, left, tc.due)
 		}
+	}
+}
+
+// TestPartyOptionsGiftCardDearestFirstPG: a card for 2 guests at 25.00 covers
+// the two adults of 2 adults + 1 child, not an average of the three.
+func TestPartyOptionsGiftCardDearestFirstPG(t *testing.T) {
+	e := openPG(t)
+	b, _ := tourHeldPG(t, e)
+	saveCounts(t, b, adultChild)
+	id := giftCardWithCode(t, e, "experience", 5000)
+	seed(t, e, `UPDATE tb_gift_cards SET experience_code = 'tour', party = 2 WHERE id = $1`, id)
+	hash, _ := giftHashOf(giftCode)
+	plan, _ := tourPlan(t, b, adultChild)
+	got, err := applyGift(b.ID, hash, plan.PayCents, plan)
+	if err != nil || !got.Applied || *got.GiftCents != 5000 || *got.PayCents-*got.GiftCents != 1000 {
+		t.Fatalf("applyGift = %+v, %v; want 5000 covered, 1000 to pay", got, err)
 	}
 }
 

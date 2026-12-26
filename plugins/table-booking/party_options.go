@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -86,6 +87,7 @@ func expPlanQty(x *expView, counts []optCount, start time.Time, party int, s eng
 	seen := map[string]bool{}
 	var total int64
 	var lines []sessionLine
+	var units []int64
 	sum := 0
 	for _, c := range counts {
 		unit, ok := cents[c.Label]
@@ -95,6 +97,9 @@ func expPlanQty(x *expView, counts []optCount, start time.Time, party int, s eng
 		seen[c.Label] = true
 		sum += c.Qty
 		total += unit * int64(c.Qty)
+		for i := 0; i < c.Qty; i++ {
+			units = append(units, unit)
+		}
 		if total > maxTotalCents {
 			return payPlan{}, nil, false
 		}
@@ -113,8 +118,9 @@ func expPlanQty(x *expView, counts []optCount, start time.Time, party int, s eng
 	if len(counts) == 1 {
 		option = counts[0].Label
 	}
+	sort.Slice(units, func(i, j int) bool { return units[i] > units[j] })
 	id := x.ID
-	p := payPlan{Kind: "prepaid", ExpID: &id, ExpName: x.Name, Option: option, PerGuest: (total + int64(party) - 1) / int64(party),
+	p := payPlan{Kind: "prepaid", Units: units, ExpID: &id, ExpName: x.Name, Option: option, PerGuest: (total + int64(party) - 1) / int64(party),
 		PayCents: total, Currency: s.Currency, CancelBy: start.Add(-time.Duration(s.CancelHours) * time.Hour)}
 	return p, lines, true
 }
