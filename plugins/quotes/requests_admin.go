@@ -160,7 +160,9 @@ const requestSQL = `SELECT COALESCE((SELECT jsonb_build_object(
   'consent', r.consent, 'source_path', r.source_path, 'status', r.status,
   'lost_reason', r.lost_reason, 'address', r.address, 'notes', r.notes,
   'review_sent_at', (SELECT rr.sent_at FROM review_requests rr WHERE rr.request_id = r.id),
-  'asked_date', to_char(r.asked_date, 'YYYY-MM-DD'), 'units', r.units, 'resource', r.resource, 'budget', r.budget,
+  'asked_date', to_char(r.asked_date, 'YYYY-MM-DD'),
+  'has_date', EXISTS (SELECT 1 FROM dates d WHERE d.request_id = r.id AND d.parent_id IS NULL AND d.state IN ('held','booked')),
+  'units', r.units, 'resource', r.resource, 'budget', r.budget,
   'clash', CASE WHEN r.asked_date IS NOT NULL AND r.status IN ('new','quoted','accepted') THEN
     (SELECT count(*) FROM requests o WHERE o.asked_date = r.asked_date AND o.status IN ('new','quoted','accepted')) ELSE 0 END,
   'submitted_at', r.submitted_at, 'created_at', r.created_at, 'updated_at', r.updated_at,
@@ -213,6 +215,8 @@ func serveRequest(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if s, err := loadSettings(); err == nil {
 		req["units_label"] = s.Dates.UnitsLabel
+		req["hold_on_send"] = datesOn(s) && s.Dates.HoldOnSend
+		req["hold_days"] = s.Dates.HoldDays
 	}
 	req["ok"] = true
 	return jsonReply(http.StatusOK, req)

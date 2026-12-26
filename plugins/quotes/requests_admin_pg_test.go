@@ -66,4 +66,19 @@ func TestPGInboxMatchesTheSpace(t *testing.T) {
 	if d["resource_slug"] != "north-hall" || d["units_label"] != defaultUnitsLabel {
 		t.Fatalf("detail = %v", d)
 	}
+	if d["hold_on_send"] != true || d["hold_days"] != 7.0 || d["has_date"] != false {
+		t.Fatalf("hold keys = %v", d)
+	}
+	seed(t, e, `INSERT INTO dates (resource, date, state, request_id, expires_at) VALUES ('north-hall', '2027-06-12', 'held', 1, now() + interval '2 days')`)
+	if d = replyMap(t, serveRequest(req(editor, "1", ""))); d["has_date"] != true {
+		t.Errorf("has_date = %v, want true", d["has_date"])
+	}
+	e.settings = `{"resource_type":"room","hold_on_send":false}`
+	if d = replyMap(t, serveRequest(req(editor, "1", ""))); d["hold_on_send"] != false {
+		t.Errorf("hold_on_send = %v, want false", d["hold_on_send"])
+	}
+	e.settings = `{}`
+	if d = replyMap(t, serveRequest(req(editor, "1", ""))); d["hold_on_send"] != false {
+		t.Errorf("dates off: hold_on_send = %v, want false", d["hold_on_send"])
+	}
 }
