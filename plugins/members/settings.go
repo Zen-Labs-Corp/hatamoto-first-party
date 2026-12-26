@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk"
@@ -52,6 +53,14 @@ type settings struct {
 	DirectoryConsentVersion int              `json:"directory_consent_version"`
 	DirectoryFields         []directoryField `json:"directory_fields"`
 	DirectoryPageSize       int              `json:"directory_page_size"`
+
+	AgeCutoffMonth         int        `json:"age_cutoff_month"`
+	AgeCutoffDay           int        `json:"age_cutoff_day"`
+	AgeGroups              []ageGroup `json:"age_groups"`
+	SensitiveRoles         []string   `json:"sensitive_roles"`
+	PeopleRetentionSeasons int        `json:"people_retention_seasons"`
+	ConductVersion         int        `json:"conduct_version"`
+	ConductURL             string     `json:"conduct_url"`
 }
 
 func loadSettings() (settings, error) {
@@ -224,4 +233,86 @@ func (s settings) dirConsentText() string {
 		return t
 	}
 	return defaultDirConsent
+}
+
+// ageGroup is a named band of age on the season cut-off date.
+type ageGroup struct {
+	Name   string `json:"name"`
+	MinAge int    `json:"min_age"`
+	MaxAge int    `json:"max_age"`
+}
+
+// ageCutoff is the month and day ages are counted on: 1 September when unset
+// or out of range. A day past the end of the month is clamped by the date helpers.
+func (s settings) ageCutoff() (month, day int) {
+	month, day = s.AgeCutoffMonth, s.AgeCutoffDay
+	if month < 1 || month > 12 {
+		month = 9
+	}
+	if day < 1 || day > 31 {
+		day = 1
+	}
+	return month, day
+}
+
+// defaultAgeGroups is the list used when the owner has set none.
+func defaultAgeGroups() []ageGroup {
+	g := []ageGroup{{"U7", 0, 6}}
+	for n := 8; n <= 18; n++ {
+		g = append(g, ageGroup{"U" + strconv.Itoa(n), n - 1, n - 1})
+	}
+	return append(g, ageGroup{"Senior", 18, 34}, ageGroup{"Masters", 35, 120})
+}
+
+// ageGroups are the owner's groups without unusable rows (empty or long name,
+// ages out of range, min above max), the defaults when none are left.
+func (s settings) ageGroups() []ageGroup {
+	var out []ageGroup
+	for _, g := range s.AgeGroups {
+		g.Name = strings.TrimSpace(g.Name)
+		if g.Name == "" || len(g.Name) > 40 || g.MinAge < 0 || g.MaxAge > 120 || g.MinAge > g.MaxAge {
+			continue
+		}
+		out = append(out, g)
+	}
+	if len(out) == 0 {
+		return defaultAgeGroups()
+	}
+	return out
+}
+
+// sensitiveRoles are the roles that may open sealed details: owner and editor
+// only, the owner always.
+func (s settings) sensitiveRoles() []string {
+	out := []string{"owner"}
+	for _, r := range s.SensitiveRoles {
+		if r == "editor" {
+			out = append(out, r)
+			break
+		}
+	}
+	return out
+}
+
+// peopleRetentionSeasons is how many seasons people are kept after the
+// membership ends: 1 to 7, 2 when unset.
+func (s settings) peopleRetentionSeasons() int {
+	switch {
+	case s.PeopleRetentionSeasons < 1:
+		return 2
+	case s.PeopleRetentionSeasons > 7:
+		return 7
+	}
+	return s.PeopleRetentionSeasons
+}
+
+// conductVersion is the version of the code of conduct, 0 (not asked) to 999.
+func (s settings) conductVersion() int {
+	switch {
+	case s.ConductVersion < 0:
+		return 0
+	case s.ConductVersion > 999:
+		return 999
+	}
+	return s.ConductVersion
 }
