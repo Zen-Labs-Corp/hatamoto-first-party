@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Public podcast feed at `/p/members/podcast.xml`: the published, public entries of the content type you name, rebuilt on publish, update and delete and every hour.
+- Members > Podcast for owners and editors (editors read, owners save): show settings, the feed address and a feed check for what a directory would refuse.
+- New permission `media.read`: size and type of library audio for the feed, and artwork size for the check. Existing installs re-grant it; until then the feed uses the entry's own size and type fields.
+- Migration 015 adds `podcast_show`, `podcast_items` and `podcast_feed`; nothing earlier changes.
+- The dashboard reads its post and source lists from `/admin/insights` views (internal).
+
 ## 0.2.0
 
 - Billing every 3 months: a tier can have a quarterly price next to the monthly and annual ones; `/subscribe` shows the interval toggle for the intervals on sale, and `/account`, the Members tab and the dashboard revenue count the plan.

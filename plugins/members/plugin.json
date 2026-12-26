@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "sdk": ">=0.32.0 <0.34.0",
   "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
@@ -12,10 +12,12 @@
     "terms.read",
     "http.fetch",
     "builder.data",
-    "log"
+    "log",
+    "media.read"
   ],
   "limits": {
-    "memory_pages": 256,
+    "memory_pages": 512,
+    "max_output_bytes": 4194304,
     "max_instances": 5,
     "hook_timeouts_ms": {
       "render.page": 5000,
@@ -29,7 +31,8 @@
       "entity.deleted": 5000,
       "on_cron_send": 10000,
       "on_cron_snapshot": 10000,
-      "on_cron_renewals": 10000
+      "on_cron_renewals": 10000,
+      "on_cron_podcast": 10000
     }
   },
   "settings_schema": {
@@ -436,7 +439,8 @@
     "sns.eu-central-1.amazonaws.com"
   ],
   "request_headers": [
-    "stripe-signature"
+    "stripe-signature",
+    "if-none-match"
   ],
   "cookies": [
     "s",
@@ -558,6 +562,11 @@
     {
       "method": "POST",
       "path": "/hooks/stripe",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/podcast.xml",
       "public": true
     },
     {
@@ -839,6 +848,10 @@
     },
     {
       "name": "renewals",
+      "every": "1h"
+    },
+    {
+      "name": "podcast",
       "every": "1h"
     }
   ]

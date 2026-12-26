@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.2.0" {
+	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.3.0" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	// Core asks a provider only when its range admits the SDK of the feature
@@ -79,7 +79,7 @@ func TestManifestPermissions(t *testing.T) {
 	for i, p := range m.Permissions {
 		got[i] = string(p)
 	}
-	want := []string{"builder.data", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "settings", "terms.read"}
+	want := []string{"builder.data", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.read", "settings", "terms.read"}
 	if !slices.Equal(sortedCopy(got), want) {
 		t.Fatalf("permissions %v", sortedCopy(got))
 	}
@@ -115,7 +115,7 @@ func TestManifestPermissions(t *testing.T) {
 			t.Errorf("allowed host %q has a wildcard", h)
 		}
 	}
-	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature", "if-none-match"}) {
 		t.Fatalf("request headers %v", m.RequestHeaders)
 	}
 }
@@ -176,8 +176,9 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PagePathPrefixes, []string{"/courses/"}) {
 		t.Fatalf("page_path_prefixes %v", m.PagePathPrefixes)
 	}
-	if len(m.Cron) != 4 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
-		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" || m.Cron[3].Name != "renewals" || m.Cron[3].Every != "1h" {
+	if len(m.Cron) != 5 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
+		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" || m.Cron[3].Name != "renewals" || m.Cron[3].Every != "1h" ||
+		m.Cron[4].Name != "podcast" || m.Cron[4].Every != "1h" {
 		t.Fatalf("cron %+v", m.Cron)
 	}
 	if m.Limits.MaxInstances != 5 {
@@ -229,6 +230,8 @@ var contractRoutes = []string{
 	"POST /save", "POST /unsave", "POST /prefs", "GET /export/me",
 	// header state for themes, 0.1.3
 	"GET /session",
+	// podcast feed, 0.3.0
+	"GET /podcast.xml",
 	"GET /admin/me", "GET /admin/members", "POST /admin/members",
 	"POST /admin/members/{id}/labels", "POST /admin/members/{id}/comp", "GET /admin/members.csv",
 	// newsletter
@@ -279,12 +282,12 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune",
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune", "on_cron_podcast",
 		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send", "on_cron_snapshot", "on_cron_renewals"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
 	}
-	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 4 {
+	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 5 {
 		t.Fatalf("manifest no longer matches the exports: routes %d, access %v, cron %v", len(m.Routes), m.AccessProvider, m.Cron)
 	}
 }
@@ -363,7 +366,7 @@ func TestManifestPaid(t *testing.T) {
 	if got := m.Limits.HookTimeoutsMS["render.page"]; got != 5000 {
 		t.Errorf("render.page timeout %d", got)
 	}
-	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log"}
+	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions %v", m.Permissions)
 	}
@@ -395,5 +398,15 @@ func TestManifestCoursesSetting(t *testing.T) {
 func TestManifestStaysWithinTheRouteLimit(t *testing.T) {
 	if n := len(loadManifest(t).Routes); n > 64 {
 		t.Fatalf("%d routes, the SDK allows 64", n)
+	}
+}
+
+func TestManifestPodcastLimits(t *testing.T) {
+	m := loadManifest(t)
+	if m.Limits.MaxOutputBytes != 4194304 || m.Limits.MemoryPages != 512 {
+		t.Errorf("max_output_bytes %d memory_pages %d", m.Limits.MaxOutputBytes, m.Limits.MemoryPages)
+	}
+	if got := m.Limits.HookTimeoutsMS["on_cron_podcast"]; got != 10000 {
+		t.Errorf("on_cron_podcast timeout %d", got)
 	}
 }

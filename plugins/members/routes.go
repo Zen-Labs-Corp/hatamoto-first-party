@@ -25,6 +25,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "POST /verify":
 		// The only route that consumes a sign-in token.
 		return serveVerifyPost(r), nil
+	case "GET /podcast.xml", "HEAD /podcast.xml":
+		return servePodcastFeed(r), nil
 	case "POST /signout":
 		return serveSignout(r), nil
 	case "POST /save":

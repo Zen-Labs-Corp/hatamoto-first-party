@@ -34,6 +34,9 @@ func filterSitemapURLs() int32 { return guest.Run(sdk.SitemapURLsF.Export()) }
 //go:wasmexport on_cron_prune
 func onCronPrune() int32 { return guest.Run(guest.CronExport("prune")) }
 
+//go:wasmexport on_cron_podcast
+func onCronPodcast() int32 { return guest.Run(guest.CronExport("podcast")) }
+
 //go:wasmexport on_entity_published
 func onEntityPublished() int32 { return guest.Run(sdk.EntityPublished.Export()) }
 
