@@ -1,6 +1,7 @@
 -- +goose Up
--- One private podcast feed link per supporter. The link itself is never
--- stored: only the random nonce it is derived from and the hash of the token.
+-- One private podcast feed link per supporter. The link is derived from the
+-- random nonce and the plugin's key; the table keeps the nonce and the hash of
+-- the token, so a copy of the database can rebuild the link.
 CREATE TABLE podcast_tokens (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   member_id bigint NOT NULL REFERENCES members(id) ON DELETE CASCADE,

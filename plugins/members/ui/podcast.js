@@ -53,11 +53,11 @@
   }
 
   // feedsSummary is the line above the private feeds list: how many links are
-  // live and how many look shared.
+  // live (a lapsed member's link still counts) and how many look shared.
   function feedsSummary(d) {
     const active = Number((d || {}).active) || 0;
     const shared = Number((d || {}).shared) || 0;
-    const head = `${active} active`;
+    const head = `${active} live links`;
     return shared > 0 ? `${head} · ${shared} look shared (more than 6 apps on one link)` : head;
   }
 
