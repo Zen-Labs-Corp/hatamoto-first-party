@@ -7,7 +7,7 @@ eight plugins (`table-booking`, `cart`, `members`, `event-calendar`, `event-tick
 `form-alerts` and `popups`) and the `itadakimasu` theme (0.3 or newer), adds five content types, 32
 pages, two forms and a header and a footer menu. It needs a Hatamoto release that reports SDK 0.36
 or newer (`sdk ^0.36`) with `site.age-confirm`, `kit.forms`, `media.private`, `kit.page-doc` and
-`kit.theme-settings`, `members` 0.2.0 or newer (the club fields) and `cart` 0.4.1 or newer. Plugin
+`kit.theme-settings`, `members` 0.2.0 or newer (the club fields), `cart` 0.4.1 or newer and `table-booking` 0.1.5 or newer. Plugin
 details: [table-booking](../../plugins/table-booking/README.md), [cart](../../plugins/cart/README.md),
 [members](../../plugins/members/README.md),
 [event-calendar](../../plugins/event-calendar/README.md),
@@ -41,7 +41,7 @@ rules and the adult-signature rule for your country or state are yours to meet.
     yet, so the orders of `cart` do not appear there (see Known limits).
   - Each plugin page holds the block the plugin fills, with a short fallback text for when it
     cannot. Events is a page built from the `event-calendar` list.
-  - Placeholder text, in square brackets, you replace.
+  - Default text on every page; edit it to tell your own story and check every policy page before you publish.
 - Forms Contact and Trade enquiry, for the Visit and Trade pages.
 - Header menu: Tastings, Shop, Club, Events, Visit, Cart. Footer menu: Our story, What's pouring,
   Private events, Gift cards, Trade, Delivery and returns, FAQ, Terms, Privacy, Manage booking. A
@@ -135,8 +135,9 @@ Six permissions are your own ticks: nothing in the kit grants them. On the comma
 8. Add your events, your tasting list and your products with their specs (alcohol by volume,
    allergens) and photos. Create entries under Content > Products, Experience, Private space and
    Menu.
-9. Replace the placeholder text of every page, and write the legal pages: terms (sale, club and
-   bookings), delivery and returns, and the privacy notice. Point `form-alerts` at the two forms,
+9. Edit the default text of every page, and write the legal pages: terms (sale, club and
+   bookings), delivery and returns, and the privacy notice. Terms and Privacy ship as stubs: replace
+   them before going live. Point `form-alerts` at the two forms,
    and choose the mail sender under Settings > Email.
 
 ## Known limits
@@ -150,6 +151,11 @@ Six permissions are your own ticks: nothing in the kit grants them. On the comma
 
 - Orders do not show on `/account` yet: that needs `members` to share identity. Until then the
   account page shows the club plan only.
+- The Tastings and tours page and Home show experience cards only once you create entries under
+  Content > Experience; until then Tastings and tours shows its intro text. Bar slots are booked through the Book a tasting link to `/reserve`. The
+  cards show entries with a code and a price, and need `table-booking` 0.1.5 or newer.
+- Join the club (`/subscribe`) shows a Monthly/Yearly choice from the intervals your tiers sell,
+  even for a tier billed every 3 months. The kit cannot set this; it needs a change in `members`.
 
 ## Data kept
 
