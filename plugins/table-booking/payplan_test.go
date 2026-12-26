@@ -249,3 +249,14 @@ func TestLoadRulesDecodes(t *testing.T) {
 		t.Fatalf("rules %+v err %v", rs, err)
 	}
 }
+
+func TestExpPricesOptionsOnlySkipsFreeBase(t *testing.T) {
+	a := map[string]any{"price_options": []any{
+		map[string]any{"label": "Child", "price": "0"},
+		map[string]any{"label": "Adult", "price": "25"},
+	}}
+	base, hasBase, opts, ok := expPrices(a, "EUR")
+	if !ok || hasBase || len(opts) != 2 || base != 2500 {
+		t.Fatalf("base=%d hasBase=%v opts=%d ok=%v, want 2500 false 2 true", base, hasBase, len(opts), ok)
+	}
+}

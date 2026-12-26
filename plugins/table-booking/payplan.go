@@ -142,8 +142,8 @@ func loadExperience(code string, s engineSettings) (*expView, bool) {
 }
 
 // expPrices reads the prices of an experience entry. Every option needs a label of
-// 1 to 60 bytes and a valid price. Without price_per_person the first option is the
-// base price (hasBase false); a price_per_person that is set must be valid.
+// 1 to 60 bytes and a valid price. Without price_per_person the first option priced above
+// zero is the base price (0 when every option is free; hasBase false); a price_per_person that is set must be valid.
 func expPrices(a map[string]any, cur string) (base int64, hasBase bool, opts []priceOption, ok bool) {
 	list, _ := a["price_options"].([]any)
 	for _, o := range list {
@@ -160,7 +160,12 @@ func expPrices(a map[string]any, cur string) (base int64, hasBase bool, opts []p
 		if len(opts) == 0 {
 			return 0, false, nil, false
 		}
-		return opts[0].Cents, false, opts, true
+		for _, o := range opts {
+			if o.Cents > 0 {
+				return o.Cents, false, opts, true
+			}
+		}
+		return 0, false, opts, true
 	}
 	c, valid := toMinor(raw, cur)
 	if !valid {
