@@ -212,7 +212,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
 		}
 	}
-	if t.TrialDays > 0 {
+	if !renewalParams(f, *t, interval, s, now()) && t.TrialDays > 0 {
 		f.Set("subscription_data[trial_period_days]", strconv.Itoa(t.TrialDays))
 	}
 
@@ -241,4 +241,45 @@ func liveSubscription(p planState, at time.Time, graceDays int) bool {
 	p.CompTier, p.CompUntil, p.InvoiceDueAt = "", nil, nil
 	paid, _ := holdsPaid(p, at, graceDays)
 	return paid
+}
+
+// renewalParams adds the renewal date params of a dated tier to a Checkout
+// form; an undated tier adds nothing. It reports whether the subscription is
+// anchored (no trial then). Every value comes from the stored tier, the
+// settings and the clock, never from the request.
+func renewalParams(f url.Values, t tier, interval string, s settings, at time.Time) (anchored bool) {
+	month, day, ok := t.renewal()
+	if !ok {
+		return false
+	}
+	fp := renewalAt(month, day, at)
+	switch {
+	case interval == "year":
+		if fp.Anchor.IsZero() {
+			return false
+		}
+		f.Set("subscription_data[billing_cycle_anchor]", strconv.FormatInt(fp.Anchor.Unix(), 10))
+		if fp.Free || s.firstPayment() != "full" || t.AnnualPriceAmount == nil {
+			proration := "create_prorations"
+			if fp.Free {
+				proration = "none"
+			}
+			f.Set("subscription_data[proration_behavior]", proration)
+			return true
+		}
+		f.Set("subscription_data[proration_behavior]", "none")
+		f.Set("line_items[1][price_data][currency]", strings.ToLower(t.Currency))
+		f.Set("line_items[1][price_data][product]", t.ProductID)
+		f.Set("line_items[1][price_data][unit_amount]", strconv.FormatInt(*t.AnnualPriceAmount, 10))
+		f.Set("line_items[1][quantity]", "1")
+		return true
+	case interval == "month" && t.InstalmentsEndAtRenewal:
+		if a := monthlyAnchor(day, at); !a.IsZero() {
+			f.Set("subscription_data[billing_cycle_anchor]", strconv.FormatInt(a.Unix(), 10))
+			f.Set("subscription_data[proration_behavior]", "create_prorations")
+		}
+		f.Set("metadata[hm_cancel_at]", strconv.FormatInt(fp.End.Unix(), 10))
+		return true
+	}
+	return false
 }
