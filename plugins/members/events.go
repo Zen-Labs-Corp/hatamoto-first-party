@@ -356,6 +356,10 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 // setCancelAt ends a subscription at at without a final proration. The key
 // makes a retried webhook a no-op at Stripe.
 func setCancelAt(subscriptionID string, at int64) error {
+	if !stripeIDRe.MatchString(subscriptionID) {
+		logWarn("members: cancel_at skipped, the subscription id is not valid")
+		return nil
+	}
 	s, err := loadSettings()
 	if err != nil {
 		return err

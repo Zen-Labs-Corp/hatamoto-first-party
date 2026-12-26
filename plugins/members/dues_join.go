@@ -245,11 +245,17 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 		"metadata[hm_interval]": {"year"},
 		"expand[]":              {"latest_invoice"},
 	}
-	if !invoiceRenewalParams(f, *t, s, at) && t.TrialDays > 0 {
+	anchored := invoiceRenewalParams(f, *t, s, at)
+	if !anchored && t.TrialDays > 0 {
 		f.Set("trial_period_days", strconv.Itoa(t.TrialDays))
 	}
 	var sub invoiceSubscription
 	key := idemKey("inv", strconv.FormatInt(memberID, 10), t.Slug, customerID)
+	if anchored {
+		// The anchor and the proration change with the clock and the
+		// settings; Stripe refuses one key with other parameters.
+		key = idemKey("inv", strconv.FormatInt(memberID, 10), t.Slug, customerID, attemptHash(f))
+	}
 	if err := stripeCall(s, "POST", "/v1/subscriptions", f, key, dl, &sub); err != nil {
 		_ = dbExec(sqlClearInvoiceDue, memberID)
 		return res, err

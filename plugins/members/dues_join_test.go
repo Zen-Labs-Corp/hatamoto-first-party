@@ -400,6 +400,47 @@ func TestInvoicePlanRenewalDate(t *testing.T) {
 	}
 }
 
+func TestInvoicePlanKeyFollowsParams(t *testing.T) {
+	m, d := 9, 1
+	keyAt := func(at time.Time, dated bool) string {
+		r := newDueRig(t)
+		if dated {
+			tr := r.tiers["pro"]
+			tr.RenewsMonth, tr.RenewsDay = &m, &d
+			r.tiers["pro"] = tr
+		}
+		useClock(t, at)
+		if _, err := r.join(t, dueRequest()); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range r.st.calls {
+			if c.method+" "+c.url == dueSubscriptionURL {
+				return c.headers["Idempotency-Key"]
+			}
+		}
+		t.Fatal("no subscription call")
+		return ""
+	}
+	// Either side of the 14-day boundary the proration differs.
+	if a, b := keyAt(utc(2027, 8, 10, 10), true), keyAt(utc(2027, 8, 20, 10), true); a == b {
+		t.Errorf("same key %q for different parameters", a)
+	}
+	if got, want := keyAt(t0, false), idemKey("inv", "1", "pro", "cus_new1"); got != want {
+		t.Errorf("undated key %q, want %q", got, want)
+	}
+}
+
+func TestSetCancelAtRejectsBadID(t *testing.T) {
+	newStripeHookRig(t)
+	f := useStripe(t)
+	if err := setCancelAt("sub_1/../x", 1900000000); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("%d calls for a bad id", len(f.calls))
+	}
+}
+
 func TestInvoicePlanUndatedNoAnchor(t *testing.T) {
 	r := newDueRig(t)
 	if _, err := r.join(t, dueRequest()); err != nil {
