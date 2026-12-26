@@ -27,7 +27,17 @@ func TestPricingNextRenewal(t *testing.T) {
 	}
 	m2, d2 := 9, 1
 	noFlag := tierCard(tier{Slug: "x", Name: "X", Monthly: i64(500), RenewsMonth: &m2, RenewsDay: &d2})
-	if noFlag["renews"] == nil || noFlag["instalments"] != nil {
-		t.Errorf("card without the flag %v", noFlag)
+	if noFlag["renews"] != nil || noFlag["instalments"] != nil {
+		t.Errorf("monthly-only card without the flag %v", noFlag)
+	}
+	// In the free window the member is charged on the date, not a year later.
+	useClock(t, utc(2027, 8, 20, 10))
+	if c := tierCard(dated); c["renews"] != "Next renewal: 1 September 2027" {
+		t.Errorf("window card %v", c["renews"])
+	}
+	// On the date the new year is the next renewal.
+	useClock(t, utc(2027, 9, 1, 10))
+	if c := tierCard(dated); c["renews"] != "Next renewal: 1 September 2028" {
+		t.Errorf("on-the-date card %v", c["renews"])
 	}
 }

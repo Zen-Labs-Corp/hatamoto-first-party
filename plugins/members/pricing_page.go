@@ -149,10 +149,19 @@ func tierCard(t tier) map[string]any {
 	}
 	if month, day, ok := t.renewal(); ok {
 		at := now()
-		end := renewalAt(month, day, at).End.Format("2 January 2006")
-		c["renews"] = "Next renewal: " + end
+		fp := renewalAt(month, day, at)
+		end := fp.End.Format("2 January 2006")
+		if t.Annual != nil {
+			// The date the member is charged: the anchor, which in the
+			// free window comes before End.
+			charged := fp.Anchor
+			if charged.IsZero() {
+				charged = fp.End
+			}
+			c["renews"] = "Next renewal: " + charged.Format("2 January 2006")
+		}
 		if t.InstalmentsEndAtRenewal && t.Monthly != nil {
-			c["instalments"] = fmt.Sprintf("Or pay monthly: %d payments, the last before %s", instalmentCount(day, at, renewalAt(month, day, at).End), end)
+			c["instalments"] = fmt.Sprintf("Or pay monthly: %d payments, the last before %s", instalmentCount(day, at, fp.End), end)
 		}
 	}
 	var benefits []string
