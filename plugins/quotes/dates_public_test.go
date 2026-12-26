@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func publicSettings() settings {
+func datesTestSettings() settings {
 	s := settings{Currency: "GBP", Dates: cleanDates(rawDates{ResourceType: "room"})}
 	s.Dates.WindowMonths = 60
 	return s
@@ -51,7 +51,7 @@ func TestPublicState(t *testing.T) {
 }
 
 func TestDateCheck(t *testing.T) {
-	s := publicSettings()
+	s := datesTestSettings()
 	b := fixtureBook()
 	day := "2030-03-02" // Saturday: hall 250000, lawn 50000, yard none
 	rows := []dateRow{{Resource: "lawn", Date: day, State: "held"}, {Resource: "yard", Date: day, State: "covered", ParentState: "booked"}}
@@ -79,7 +79,7 @@ func TestDateCheck(t *testing.T) {
 
 func TestDateCheckExclusiveFollowsCovers(t *testing.T) {
 	setSiteNow(t, "2030-03-01")
-	s := publicSettings()
+	s := datesTestSettings()
 	b := fixtureBook()
 	day := "2030-03-02"
 	all := resource{Slug: "all", Name: "Whole site", Covers: []string{"hall", "lawn"}}
@@ -125,7 +125,7 @@ func TestDateCheckExclusiveFollowsCovers(t *testing.T) {
 }
 
 func TestPriceGridEmpty(t *testing.T) {
-	s := publicSettings()
+	s := datesTestSettings()
 	if g := buildPriceGrid(s, publicRes(), priceBook{Groups: defaultDayGroups()}, 2030); !g.Empty {
 		t.Errorf("unpriced grid not empty: %+v", g)
 	}
@@ -140,7 +140,7 @@ func TestPriceGridEmpty(t *testing.T) {
 
 func TestCalendarMonth(t *testing.T) {
 	setSiteNow(t, "2030-03-10")
-	s := publicSettings()
+	s := datesTestSettings()
 	b := fixtureBook()
 	rows := []dateRow{{Resource: "hall", Date: "2030-03-16", State: "booked"}, {Resource: "hall", Date: "2030-03-23", State: "held"}}
 	cm := calendarMonth(s, publicRes()[0], b, rows, "2030-03", "UTC")
@@ -189,7 +189,7 @@ func TestCalendarMonth(t *testing.T) {
 // show the same amount for the same resource and day.
 func TestPricePathsAgree(t *testing.T) {
 	setSiteNow(t, "2030-01-10")
-	s := publicSettings()
+	s := datesTestSettings()
 	b := fixtureBook()
 	rs := publicRes()
 	for _, c := range []struct {
@@ -242,7 +242,7 @@ func TestPricePathsAgree(t *testing.T) {
 }
 
 func TestPriceGridSpecialsAndHidden(t *testing.T) {
-	s := publicSettings()
+	s := datesTestSettings()
 	grid := buildPriceGrid(s, publicRes(), fixtureBook(), 2030)
 	text := map[string]string{}
 	for _, sp := range grid.Specials {
@@ -259,7 +259,7 @@ func TestPriceGridSpecialsAndHidden(t *testing.T) {
 
 // ISC-10 (model side): nothing of a request fits in the view models.
 func TestPublicViewsHoldNoRequestData(t *testing.T) {
-	s := publicSettings()
+	s := datesTestSettings()
 	rows := []dateRow{{Resource: "hall", Date: "2030-03-02", State: "held"}}
 	views := []any{
 		dateCheck(s, publicRes(), fixtureBook(), rows, "2030-03-02", 10),

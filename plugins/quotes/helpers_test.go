@@ -56,7 +56,8 @@ type fakeHost struct {
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	resetMemo()
+	t.Cleanup(func() { callHost = orig; resetMemo() })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		if ls, ok := args.(map[string]string); ok {

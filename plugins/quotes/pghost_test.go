@@ -49,7 +49,8 @@ func openPG(t *testing.T) *pgEnvT {
 	e := openPGBare(t)
 	e.migrate(t)
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	resetMemo()
+	t.Cleanup(func() { callHost = orig; resetMemo() })
 	callHost = e.host
 	return e
 }
