@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -344,5 +345,50 @@ func TestStartInvoicePlanDraftInvoiceKeepsProvisionalDue(t *testing.T) {
 	}
 	if len(r.invoices) != 0 || len(r.setPlans) != 1 {
 		t.Errorf("invoices %d, plans %d", len(r.invoices), len(r.setPlans))
+	}
+}
+
+func TestInvoicePlanRenewalDate(t *testing.T) {
+	m, d := 9, 1
+	anchor := strconv.FormatInt(utc(2027, 9, 1, 0).Unix(), 10)
+	for _, tc := range []struct {
+		name  string
+		first string
+		want  map[string]string
+		none  []string
+	}{
+		{"prorate", "", map[string]string{"billing_cycle_anchor": anchor, "proration_behavior": "create_prorations"}, []string{"add_invoice_items[0][quantity]"}},
+		{"full", "full", map[string]string{"billing_cycle_anchor": anchor, "proration_behavior": "none", "add_invoice_items[0][price_data][currency]": "eur",
+			"add_invoice_items[0][price_data][product]": "prod_pro", "add_invoice_items[0][price_data][unit_amount]": "5000", "add_invoice_items[0][quantity]": "1"}, nil},
+	} {
+		r := newDueRig(t)
+		tr := r.tiers["pro"]
+		tr.RenewsMonth, tr.RenewsDay, tr.ProductID = &m, &d, "prod_pro"
+		r.tiers["pro"] = tr
+		if tc.first != "" {
+			r.h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `","first_payment":"` + tc.first + `"}`
+		}
+		if _, err := r.join(t, dueRequest()); err != nil {
+			t.Fatal(err)
+		}
+		var sf url.Values
+		for _, c := range r.st.calls {
+			if c.method+" "+c.url == dueSubscriptionURL {
+				sf = c.form()
+			}
+		}
+		checkKeys(t, sf, tc.want, append(tc.none, "trial_period_days")...)
+	}
+}
+
+func TestInvoicePlanUndatedNoAnchor(t *testing.T) {
+	r := newDueRig(t)
+	if _, err := r.join(t, dueRequest()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range r.st.calls {
+		if c.method+" "+c.url == dueSubscriptionURL {
+			checkKeys(t, c.form(), map[string]string{"trial_period_days": "14"}, "billing_cycle_anchor", "proration_behavior", "add_invoice_items[0][quantity]")
+		}
 	}
 }
