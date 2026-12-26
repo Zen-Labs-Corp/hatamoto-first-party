@@ -116,7 +116,7 @@ func (f *mailFake) has(step string) bool {
 func mailRows(rows ...string) string { return "[" + strings.Join(rows, ",") + "]" }
 
 func mailRowJSON(id int, kind, extra string) string {
-	return `{"id":` + itoa(id) + `,"match_id":5,"side_id":10,"kind":"` + kind + `","kickoff":"2026-12-13T10:30:00Z",` +
+	return `{"id":` + itoa(id) + `,"match_id":5,"side_id":10,"kind":"` + kind + `","kickoff":"` + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + `",` +
 		`"entity_id":"e1","state":"scheduled","open":true,"side":"Home FC","manager":"Sam","email":"sam@club.example",` +
 		`"opponent":"Away Town","home":"Home FC","away":"Away Town","home_score":null,"away_score":null,"score_text":null,"report_line":null` + extra + `}`
 }
@@ -313,5 +313,33 @@ func TestMailCronNeverFails(t *testing.T) {
 	f.dbErr = &sdk.HostError{Code: sdk.ErrUnavailable}
 	if err := mailCron(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// kickedOff sets the kick-off of a queue row JSON, ago before now.
+func kickedOff(row string, ago time.Duration) string {
+	i := strings.Index(row, `"kickoff":"`) + len(`"kickoff":"`)
+	j := i + strings.Index(row[i:], `"`)
+	return row[:i] + time.Now().Add(-ago).UTC().Format(time.RFC3339) + row[j:]
+}
+
+func TestMailResendSignsFreshLinkAndSkipsExpiredScheduled(t *testing.T) {
+	old := 5 * 24 * time.Hour // well past the default 2 day link
+	f := newMailFake(t, mailRows(
+		kickedOff(mailRowJSON(1, "resend", ""), old),
+		kickedOff(mailRowJSON(2, "morning", ""), old),
+		kickedOff(mailRowJSON(3, "after", ""), old)))
+	sendDue(10, time.Minute)
+	if len(f.sends) != 1 || !f.has("sent:1") || !f.has("skip:2") || !f.has("skip:3") {
+		t.Fatalf("sends %d steps %v", len(f.sends), f.steps)
+	}
+	text := f.sends[0]["text"].(string)
+	i := strings.Index(text, "/p/fixtures/r/")
+	if i < 0 {
+		t.Fatalf("no link in %q", text)
+	}
+	tok := strings.Fields(text[i+len("/p/fixtures/r/"):])[0]
+	if _, ok := parseResultToken(cachedKey, tok, time.Now()); !ok {
+		t.Fatalf("resend token %q is already dead", tok)
 	}
 }

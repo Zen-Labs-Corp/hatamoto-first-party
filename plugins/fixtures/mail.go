@@ -113,6 +113,14 @@ func sendDue(max int, budget time.Duration) {
 			continue
 		}
 		var subject, text, htmlBody string
+		var exp time.Time
+		if row.Kind != "received" {
+			exp = rowExpiry(row, loc, days, time.Now())
+			if !time.Now().Before(exp) {
+				mailStep(sqlMailSkip, row.ID, "skip")
+				continue
+			}
+		}
 		if row.Kind == "received" {
 			subject, text, htmlBody = receivedMail(row, s.MailFromName)
 		} else {
@@ -131,7 +139,6 @@ func sendDue(max int, budget time.Duration) {
 				release(rows[i:])
 				return
 			}
-			exp := linkExpiry(row.Kickoff, loc, days)
 			tok := signResult(key, row.MatchID, row.SideID, exp)
 			if err := dbExec(sqlUpsertToken, tokenHash(tok), row.MatchID, row.SideID, timeArg(exp)); err != nil {
 				logWarn("fixtures: mail token failed: " + hostCode(err))
@@ -154,6 +161,17 @@ func sendDue(max int, budget time.Duration) {
 			mailStep(sqlMailFail, row.ID, "fail")
 		}
 	}
+}
+
+// rowExpiry is when the link in a queued mail stops working. A resend is a
+// fresh link, so it counts from the later of kick-off and now; the other kinds
+// count from the kick-off, and are not sent once that has passed.
+func rowExpiry(r mailRow, loc *time.Location, days int, now time.Time) time.Time {
+	base := r.Kickoff
+	if r.Kind == "resend" && now.After(base) {
+		base = now
+	}
+	return linkExpiry(base, loc, days)
 }
 
 // mailTarget is the address a row goes to. skip is true for a mail that has no
