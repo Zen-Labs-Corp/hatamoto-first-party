@@ -175,7 +175,327 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "episode_hero",
+          "props": {
+            "heading": "Latest episode",
+            "schema": "episode"
+          }
+        },
+        {
+          "type": "episode_list",
+          "props": {
+            "heading": "More episodes",
+            "schema": "episode",
+            "limit": 6,
+            "more_label": "All episodes"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Support the show",
+            "subheadline": "[One sentence on what supporters get.]",
+            "buttonText": "Become a supporter",
+            "buttonUrl": "/subscribe"
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {}
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "listen",
+      "name": "Listen",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Listen"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Where to find the show. Paste each app link below once the show is listed.]</p>"
+          }
+        },
+        {
+          "type": "listen_links",
+          "props": {
+            "intro": "Listen in your favourite app.",
+            "apple_url": "",
+            "spotify_url": "",
+            "youtube_url": "",
+            "pocketcasts_url": "",
+            "overcast_url": "",
+            "feed_url": "/p/members/podcast.xml",
+            "copy_label": "Copy feed link"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Support",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Support the show"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Supporters keep the show going. Pick a plan below, or leave a one-off tip. Supporters get a private feed in their account, with any episodes kept for them.</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "Send a small tip",
+            "url": ""
+          }
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "Send a bigger tip",
+            "url": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Sign in"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Listeners sign in here. New listeners can join free.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Welcome"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining. Choose what we send you below.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Account"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Manage your plan and the emails you get from us. Supporters find their private feed here: add it to your podcast app to hear every episode kept for you.</p>"
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "About"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Tell listeners what the show is about, who it is for and how often it comes out.]</p>"
+          }
+        },
+        {
+          "type": "team",
+          "props": {
+            "heading": "[Who makes the show]",
+            "variant": "cards",
+            "members": [
+              {
+                "name": "[Host name]",
+                "title": "Host",
+                "bio": "[One line.]"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "advertise",
+      "name": "Advertise",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Advertise"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Describe your audience, how many listen, and the sponsorship slots you offer.] Tell us about your product below and we will reply with rates.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "sponsor",
+            "heading": "Sponsor enquiry",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "be-a-guest",
+      "name": "Be a guest",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Be a guest"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who you are looking for and what makes a good guest.] Pitch yourself and an episode idea below.</p>"
+          }
+        },
+        {
+          "type": "contact_form",
+          "props": {
+            "form_slug": "be-a-guest",
+            "heading": "Pitch yourself as a guest",
+            "variant": "centered"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Contact"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Questions, tips and corrections are welcome. Add your email address here.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Privacy"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your privacy notice here before you publish: what you collect from listeners, supporters, guests and sponsors, what is logged when an app fetches the feed, why, how long you keep it, and how people can reach you about it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Terms"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Write your terms here before you publish: what supporters pay for, how they cancel, how refunds work, and the rules for comments.</p>"
+          }
+        }
+      ]
+    }
+  ],
   "forms": [],
   "menus": [],
   "switches": {
