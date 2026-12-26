@@ -14,7 +14,7 @@ import (
 
 const (
 	mailBatch  = 10
-	mailBudget = 7 * time.Second
+	mailBudget = 4 * time.Second
 )
 
 // mailCron queues the result mails that became due, then sends a few. It never

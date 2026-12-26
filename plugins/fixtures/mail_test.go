@@ -343,3 +343,9 @@ func TestMailResendSignsFreshLinkAndSkipsExpiredScheduled(t *testing.T) {
 		t.Fatalf("resend token %q is already dead", tok)
 	}
 }
+
+func TestMailBudgetIsShort(t *testing.T) {
+	if mailBudget > 4*time.Second {
+		t.Fatalf("mailBudget %v leaves too little of the cron run for the host", mailBudget)
+	}
+}
