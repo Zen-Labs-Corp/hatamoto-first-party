@@ -1,0 +1,123 @@
+{
+  "type": "object",
+  "title": "Match",
+  "description": "One fixture between two sides, with its state and score.",
+  "properties": {
+    "kickoff": {
+      "type": "string",
+      "title": "Start",
+      "description": "Date and start time, site time zone.",
+      "format": "date-time"
+    },
+    "competition": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Competition"
+    },
+    "division": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Division"
+    },
+    "round": {
+      "type": "integer",
+      "title": "Round",
+      "minimum": 1
+    },
+    "home_name": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Home side"
+    },
+    "away_name": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Away side"
+    },
+    "home_team": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Home team entry",
+      "description": "Slug of our team entry; empty for an opponent."
+    },
+    "away_team": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Away team entry",
+      "description": "Slug of our team entry; empty for an opponent."
+    },
+    "venue": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Venue entry",
+      "description": "Slug of a venue entry."
+    },
+    "venue_text": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Venue (text)"
+    },
+    "match_state": {
+      "type": "string",
+      "title": "State",
+      "enum": [
+        "scheduled",
+        "played",
+        "postponed",
+        "cancelled",
+        "abandoned"
+      ],
+      "default": "scheduled"
+    },
+    "state_reason": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Reason"
+    },
+    "home_score": {
+      "type": "integer",
+      "title": "Home score",
+      "minimum": 0
+    },
+    "away_score": {
+      "type": "integer",
+      "title": "Away score",
+      "minimum": 0
+    },
+    "score_text": {
+      "type": "string",
+      "x-hm-field": "plaintext",
+      "title": "Score as text",
+      "description": "For scores that are not two numbers."
+    },
+    "report": {
+      "type": "string",
+      "title": "Report",
+      "description": "Link to a post about the match.",
+      "format": "uri"
+    }
+  },
+  "required": [
+    "kickoff",
+    "home_name",
+    "away_name"
+  ],
+  "x-hm-order": [
+    "kickoff",
+    "competition",
+    "division",
+    "round",
+    "home_name",
+    "away_name",
+    "home_team",
+    "away_team",
+    "venue",
+    "venue_text",
+    "match_state",
+    "state_reason",
+    "home_score",
+    "away_score",
+    "score_text",
+    "report"
+  ]
+}
