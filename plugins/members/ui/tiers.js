@@ -20,6 +20,8 @@
     perksText: "Perks (shown on the account page to members of this tier)",
     perksCode: "Perks code (a promotion code you created in Stripe)",
     confirmText: "Statement members tick before paying",
+    renewsOn: "Renews on", renewsDay: "Renewal day (1 to 28)", renewsHint: "Empty: from the join date, as today.",
+    instalmentsEnd: "Monthly instalments end at the renewal date",
     invoiceTier: "Members may pay by invoice (needs an annual price)",
     save: "Save and sync", cancel: "Cancel", saved: "Tier saved.",
     syncedOk: "Tier synced with Stripe.", syncNotConfigured: "Saved. Stripe is not set up, so nothing was synced.",
@@ -92,6 +94,8 @@
     return String(text || "").split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
   }
 
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
   // tierBody is the save body from the typed form values (all strings or booleans).
   function tierBody(v) {
     return {
@@ -101,6 +105,7 @@
       sort_order: Number(v.order) || 0, invoice_allowed: v.invoice,
       includes_delivery: v.includesDelivery, pickup_allowed: v.pickupAllowed, delivery_countries: parseCountries(v.countries),
       pickup_text: v.pickupText, perks_text: v.perksText, perks_code: v.perksCode.trim(), confirm_text: v.confirmText,
+      renews_month: Number(v.renewsMonth) || 0, renews_day: Number(v.renewsDay) || 0, instalments_end_at_renewal: Boolean(v.instalments),
     };
   }
 
@@ -197,6 +202,10 @@
           perksCode: el("input", { type: "text", maxLength: 100, value: v.perks_code || "" }),
           confirmText: el("textarea", { rows: 2, className: "wide", maxLength: 500, value: v.confirm_text || "" }),
           trial: el("input", { type: "number", min: 0, max: 730, value: String(v.trial_days || 0) }),
+          renewsMonth: el("select", {}, el("option", { value: "", textContent: "" }),
+            ...MONTHS.map((m, i) => el("option", { value: String(i + 1), textContent: m, selected: v.renews_month === i + 1 }))),
+          renewsDay: el("input", { type: "number", min: 1, max: 28, value: v.renews_day ? String(v.renews_day) : "" }),
+          instalments: el("input", { type: "checkbox", checked: Boolean(v.instalments_end_at_renewal) }),
           founding: el("input", { type: "checkbox", checked: Boolean(v.founding) }),
           invoice: el("input", { type: "checkbox", checked: Boolean(v.invoice_allowed) }),
           cap: el("input", { type: "number", min: 0, value: String(v.founding_cap || 0) }),
@@ -208,7 +217,7 @@
             annual: f.annual.value, trial: f.trial.value, founding: f.founding.checked, cap: f.cap.value, order: f.order.value,
             invoice: f.invoice.checked, includesDelivery: f.includesDelivery.checked, pickupAllowed: f.pickupAllowed.checked,
             countries: f.countries.value, pickupText: f.pickupText.value, perksText: f.perksText.value, perksCode: f.perksCode.value,
-            confirmText: f.confirmText.value,
+            confirmText: f.confirmText.value, renewsMonth: f.renewsMonth.value, renewsDay: f.renewsDay.value, instalments: f.instalments.checked,
           });
           if (editing) body.id = t.id; else body.slug = f.slug.value.trim();
           const data = await attempt(() => api("POST", "/admin/tiers", body));
@@ -222,7 +231,9 @@
           [STR.name, f.name], [STR.slug, f.slug], [STR.benefits, f.benefits], [STR.currency, f.currency], [STR.monthlyPrice, f.monthly],
           [STR.quarterlyPrice, f.quarterly], [STR.annualPrice, f.annual], [STR.invoiceTier, f.invoice],
           [STR.includesDelivery, f.includesDelivery], [STR.deliveryCountries, f.countries], [STR.pickupAllowed, f.pickupAllowed], [STR.pickupText, f.pickupText],
-          [STR.perksText, f.perksText], [STR.perksCode, f.perksCode], [STR.confirmText, f.confirmText], [STR.trialDays, f.trial], [STR.foundingTier, f.founding], [STR.foundingCap, f.cap], [STR.order, f.order],
+          [STR.perksText, f.perksText], [STR.perksCode, f.perksCode], [STR.confirmText, f.confirmText], [STR.trialDays, f.trial],
+          [STR.renewsOn, f.renewsMonth], [`${STR.renewsDay}. ${STR.renewsHint}`, f.renewsDay], [STR.instalmentsEnd, f.instalments],
+          [STR.foundingTier, f.founding], [STR.foundingCap, f.cap], [STR.order, f.order],
         ]) fields.append(...field(text, control));
         state.form = el("div", { className: "panel-box" }, el("h2", { textContent: editing ? t.name : STR.newTier }), fields,
           el("div", { className: "row" }, button(STR.save, submit, { className: "primary" }),
