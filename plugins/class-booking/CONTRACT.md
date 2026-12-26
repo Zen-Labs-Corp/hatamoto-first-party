@@ -10,8 +10,8 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.3` | contract | the plugin's own semver |
-| `sdk` | `^0.30` | contract | no SDK change; core v1.5.1 serves 0.31.0; never above `^0.31` |
+| version | `0.1.4` | contract | the plugin's own semver |
+| `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |
 | table prefix | `cb_` | scaffold | every table in the plugin schema |
@@ -21,7 +21,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 
 ## 2. Permissions
 
-All plain; nothing Handle-with-care, so a kit grants all.
+All plain except `access.identity`: Handle with care (the provider's per-plugin customer id and verified email, read only in site sign-in mode).
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -31,6 +31,8 @@ All plain; nothing Handle-with-care, so a kit grants all.
 | `log` | permission | scaffold | |
 | `mail.send` | permission | scaffold | first used by book (`signin_link`); later pay (`session_cancelled`, `purchase_receipt`) |
 | `http.fetch` | permission | pay | Stripe (host in section 3) |
+| `access.read` | permission | site sign-in | visitor level and tiers from the access provider (who may book, included tiers) |
+| `access.identity` | permission | site sign-in | Handle with care: subject and verified email of the signed-in visitor, used only when `signin_mode` is `site` |
 | `data.seal` | not used | contract | not in mvp |
 | `entities.write.own` | not used | contract | not in mvp |
 | `site.scripts` | not used | contract | not in mvp |
@@ -167,7 +169,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `terms_path` | `"/waiver"` | scaffold | |
 | `terms_version` | 1 | scaffold | |
 | `retention_months` | 24 | scaffold | |
-| `signin_mode` | `"own"` | scaffold | enum with the single value `own`; reserved for club site sign-in |
+| `signin_mode` | `"own"` | scaffold | enum `own` or `site`; `site` identifies customers through the site's access provider; anything else reads as `own` |
 | `label_customer` | `"Client"` | scaffold | |
 | `mail_from_name` | `""` | scaffold | signature name in the mail body, falls back to `studio_name`; the From identity is the site's and the plugin cannot change it |
 | `signin_links_per_hour` | 3 | scaffold | sign-in links per address per hour; minimum 1, maximum 10 |
@@ -299,7 +301,7 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | neutral page type | taken | contract | `class-booking-page` |
 | ledger kind and `applies_to` | taken | scaffold | `cb_credits.kind` and the product `applies_to` carry later kinds; created by the scaffold, used by pay |
 | bookings time columns | taken | scaffold | `starts_at` and `ends_at`; rooms can grow nullable hourly columns later |
-| wording and sign-in mode | taken | book | "customer" and "terms acceptance" in code, `label_customer` and `signin_mode` (`own` only) in settings |
+| wording and sign-in mode | taken | book | "customer" and "terms acceptance" in code, `label_customer` and `signin_mode` (`own`, `site`) in settings |
 
 ## 19. Upfront defaults
 

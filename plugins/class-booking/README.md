@@ -76,7 +76,7 @@ Booking and payment use these.
 - `terms_path`: local path of your terms or waiver page (default `/waiver`).
 - `terms_version`: raise it after a change to the terms so customers accept again.
 - `retention_months`: months after the last visit before a customer is anonymised (default 24).
-- `signin_mode`: `own`, an emailed link.
+- `signin_mode`: `own`, an emailed link, or `site`, the site's own sign-in (needs an access provider that shares identity).
 - `label_customer`: the word for a customer, for example Client or Member.
 - `mail_from_name`: signature name in the mail body; falls back to the studio name.
 - `signin_links_per_hour`: sign-in links per address per hour, 1 to 10 (default 3).
@@ -91,6 +91,8 @@ Booking and payment use these.
 - `mail.send`: sends the sign-in links and the booking, cancel, waitlist and reminder emails, one recipient per message. The site's mail quota applies (360 recipients an hour by default).
 - `log`: writes warnings that name a step and an error code, never a name or an address.
 - `http.fetch`: calls the Stripe API (api.stripe.com only) to create products, prices, Checkout and billing portal sessions. Customers are sent to Stripe's own pages, which the plugin only links to. The webhook reads the `stripe-signature` header to check that an event comes from Stripe.
+- `access.read`: reads the visitor's level and tiers from the site's access provider. Updating an installed copy asks the owner to confirm this new access.
+- `access.identity`: Handle with care. Reads the provider's per-plugin customer id and verified email, only when Sign-in mode is `site`. Updating an installed copy asks the owner to confirm this new access.
 
 ## Data kept
 

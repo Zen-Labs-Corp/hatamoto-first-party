@@ -31,6 +31,7 @@ type settings struct {
 	TermsVersion          int    `json:"terms_version"`
 	HoldMinutes           int    `json:"hold_minutes"`
 	RetentionMonths       int    `json:"retention_months"`
+	SigninMode            string `json:"signin_mode"` // "own" or "site"
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -40,9 +41,12 @@ func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
 		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10,
-		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, RetentionMonths: 24,
+		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, RetentionMonths: 24, SigninMode: "own",
 	}
 }
+
+// siteSignin reports whether customers are identified by the site's sign-in.
+func (s settings) siteSignin() bool { return s.SigninMode == "site" }
 
 // clampInt returns v, or def when v lies outside min..max (the bounds of
 // plugin.json settings_schema).
@@ -91,6 +95,9 @@ func loadSettings() (settings, error) {
 	s.RetentionMonths = clampInt(s.RetentionMonths, 6, 120, d.RetentionMonths)
 	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
 		s.LateCancelRule = d.LateCancelRule
+	}
+	if s.SigninMode != "site" {
+		s.SigninMode = d.SigninMode
 	}
 	if !validTermsPath(s.TermsPath) {
 		s.TermsPath = d.TermsPath
