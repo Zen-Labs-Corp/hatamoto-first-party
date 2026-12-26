@@ -24,19 +24,25 @@ const (
 	sqlPodcastShow = `SELECT to_jsonb(s) FROM podcast_show s WHERE s.id = 1`
 
 	sqlPodcastItemUpsert = `INSERT INTO podcast_items (entity_id, version, fmt, guid, access_level, access_tiers, ` +
-		`published_at, title, xml, problems, seen_at, built_at) ` +
+		`published_at, title, xml, esc_len, problems, seen_at, built_at) ` +
 		`VALUES ($1::text, $2::bigint, $3::int, $4::text, $5::text, $6::jsonb, $7::timestamptz, $8::text, $9::text, ` +
-		`$10::jsonb, $11::timestamptz, $12::timestamptz) ` +
+		`$10::int, $11::jsonb, $12::timestamptz, $13::timestamptz) ` +
 		`ON CONFLICT (entity_id) DO UPDATE SET version = excluded.version, fmt = excluded.fmt, guid = excluded.guid, ` +
 		`access_level = excluded.access_level, access_tiers = excluded.access_tiers, published_at = excluded.published_at, ` +
-		`title = excluded.title, xml = excluded.xml, problems = excluded.problems, seen_at = excluded.seen_at, ` +
+		`title = excluded.title, xml = excluded.xml, esc_len = excluded.esc_len, problems = excluded.problems, seen_at = excluded.seen_at, ` +
 		`built_at = excluded.built_at`
 	sqlPodcastItemDelete = `DELETE FROM podcast_items WHERE entity_id = $1::text`
 
-	// One page of fragments of one access level, newest first.
-	sqlPodcastItemsPage = `SELECT coalesce(jsonb_agg(p.xml), '[]'::jsonb) FROM (` +
-		`SELECT xml FROM podcast_items WHERE access_level = $1::text ` +
-		`ORDER BY published_at DESC NULLS LAST, entity_id LIMIT 50 OFFSET $2::int) p`
+	// The JSON-escaped size of every fragment of one access level, newest
+	// first, and one page of the fragments in the same order. Core measures
+	// its 1 MiB result cap on the HTML-escaped JSON, so pages are cut on
+	// these sizes, not on rows.
+	sqlPodcastItemSizes = `SELECT coalesce(jsonb_agg(s.esc_len ORDER BY s.published_at DESC NULLS LAST, s.entity_id), '[]'::jsonb) FROM (` +
+		`SELECT esc_len, published_at, entity_id FROM podcast_items WHERE access_level = $1::text ` +
+		`ORDER BY published_at DESC NULLS LAST, entity_id LIMIT 5000) s`
+	sqlPodcastItemsPage = `SELECT coalesce(jsonb_agg(p.xml ORDER BY p.published_at DESC NULLS LAST, p.entity_id), '[]'::jsonb) FROM (` +
+		`SELECT xml, published_at, entity_id FROM podcast_items WHERE access_level = $1::text ` +
+		`ORDER BY published_at DESC NULLS LAST, entity_id LIMIT $3::int OFFSET $2::int) p`
 
 	sqlPodcastSetGUID        = `UPDATE podcast_show SET podcast_guid = $1::text WHERE id = 1 AND podcast_guid = ''`
 	sqlPodcastFeedInsertPart = `INSERT INTO podcast_feed (gen, part, body, etag, built_at) ` +
@@ -54,11 +60,35 @@ const (
 		`FROM podcast_feed f JOIN podcast_show s ON s.id = 1 AND f.gen = s.feed_gen WHERE f.part = $1::int`
 
 	podcastPublic = "public"
-	podcastPage   = 50
 
+	// Sizes are JSON-escaped sizes (see escLen), what core measures. The
+	// route answer is a JSON document of at most 4 MiB, the feed is its body.
 	feedMaxBytes = 3_900_000
-	feedPartMax  = 512 << 10
+	feedPartMax  = 512 << 10 // escaped; core's result cap is 1 MiB
+	pageMax      = 512 << 10 // escaped bytes of fragments per page read
 )
+
+// escLen is the size of s as a JSON string after core's HTML-escaping
+// marshal: quotes included, <, > and & cost 6 bytes.
+func escLen(s string) int {
+	n := 2
+	for _, r := range s {
+		n += runeEsc(r)
+	}
+	return n
+}
+
+func runeEsc(r rune) int {
+	switch {
+	case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t':
+		return 2
+	case r < 0x20 || r == '<' || r == '>' || r == '&' || r == 0x2028 || r == 0x2029:
+		return 6
+	case r == utf8.RuneError:
+		return 6
+	}
+	return utf8.RuneLen(r)
+}
 
 // podcastShow is the single podcast_show row.
 type podcastShow struct {
@@ -106,7 +136,7 @@ func saveItem(b builtItem, seen time.Time) error {
 		published = timeArg(b.Published)
 	}
 	return dbExec(sqlPodcastItemUpsert, b.EntityID, b.Version, podcastFmt, truncRunes(b.GUID, 255), b.Level,
-		string(tiersJSON), published, truncRunes(oneLine(b.Title), 512), b.XML, string(problemsJSON), timeArg(seen), timeArg(now()))
+		string(tiersJSON), published, truncRunes(oneLine(b.Title), 512), b.XML, escLen(b.XML), string(problemsJSON), timeArg(seen), timeArg(now()))
 }
 
 // channelOf builds the channel head. origin is the site origin, "" when
@@ -147,24 +177,37 @@ func assembleFeed() (body, etag string, left int, err error) {
 	origin, _ := siteBase()
 	var b strings.Builder
 	writeHead(&b, channelOf(show, origin))
-	size := b.Len() + len(feedTail)
-	var kept []string
-	for offset := 0; ; offset += podcastPage {
-		var page []string
-		if err := dbJSON(sqlPodcastItemsPage, &page, podcastPublic, offset); err != nil {
-			return "", "", 0, err
-		}
-		for _, x := range page {
-			if left == 0 && size+len(x) <= feedMaxBytes {
-				kept = append(kept, x)
-				size += len(x)
-			} else {
-				left++
-			}
-		}
-		if len(page) < podcastPage {
+	size := escLen(b.String()+feedTail) - 2
+	var sizes []int
+	if err := dbJSON(sqlPodcastItemSizes, &sizes, podcastPublic); err != nil {
+		return "", "", 0, err
+	}
+	// The newest items that fit; the first that does not ends the list.
+	fit := 0
+	for _, n := range sizes {
+		if size+n-2 > feedMaxBytes {
 			break
 		}
+		size += n - 2
+		fit++
+	}
+	left = len(sizes) - fit
+	var kept []string
+	for offset := 0; offset < fit; {
+		n, total := 0, 0
+		for offset+n < fit && (n == 0 || total+sizes[offset+n]+1 <= pageMax) {
+			total += sizes[offset+n] + 1
+			n++
+		}
+		var page []string
+		if err := dbJSON(sqlPodcastItemsPage, &page, podcastPublic, offset, n); err != nil {
+			return "", "", 0, err
+		}
+		if len(page) == 0 {
+			break
+		}
+		kept = append(kept, page...)
+		offset += len(page)
 	}
 	if show.ShowType == "serial" {
 		slices.Reverse(kept)
@@ -178,18 +221,20 @@ func assembleFeed() (body, etag string, left int, err error) {
 	return body, `"` + hex.EncodeToString(sum[:])[:16] + `"`, left, nil
 }
 
-// splitParts cuts s into pieces of at most max bytes on UTF-8 boundaries.
+// splitParts cuts s into pieces of at most max JSON-escaped bytes on UTF-8
+// boundaries.
 func splitParts(s string, max int) []string {
 	var parts []string
-	for len(s) > max {
-		cut := max
-		for cut > 0 && !utf8.RuneStart(s[cut]) {
-			cut--
+	start, size := 0, 0
+	for i, r := range s {
+		w := runeEsc(r)
+		if size+w > max {
+			parts = append(parts, s[start:i])
+			start, size = i, 0
 		}
-		parts = append(parts, s[:cut])
-		s = s[cut:]
+		size += w
 	}
-	return append(parts, s)
+	return append(parts, s[start:])
 }
 
 var errPodcastRace = errors.New("feed generation changed")

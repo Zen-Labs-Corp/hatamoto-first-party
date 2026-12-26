@@ -29,7 +29,7 @@ func TestPodcastMigrationShape(t *testing.T) {
 		"locked boolean NOT NULL DEFAULT true",
 		"podcast_guid text", "new_feed_url text", "owner_email text", "artwork_url text",
 		"feed_gen bigint", "reconcile_cursor text", "reconcile_started_at timestamptz",
-		"entity_id text PRIMARY KEY", "access_level text", "access_tiers jsonb", "fmt int", "xml text", "problems jsonb",
+		"entity_id text PRIMARY KEY", "access_level text", "access_tiers jsonb", "fmt int", "xml text", "esc_len int", "problems jsonb",
 		"PRIMARY KEY (gen, part)", "etag text",
 	} {
 		if !strings.Contains(sql, want) {

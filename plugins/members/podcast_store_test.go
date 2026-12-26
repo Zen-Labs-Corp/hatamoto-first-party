@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"encoding/xml"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -34,6 +35,7 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 		items: map[string]*podcastItemRow{},
 		feed:  map[[2]int64]podcastPartRow{},
 	}
+	h.dbCap = true
 	m.show.Title = "Example Show"
 	m.show.Description = "A show"
 	m.show.Language = "en"
@@ -43,7 +45,7 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 	h.db[sqlPodcastItemUpsert] = func(a []any) (string, int64, error) {
 		m.items[argStr(a, 0)] = &podcastItemRow{
 			ID: argStr(a, 0), Version: argInt(a, 1), Fmt: argInt(a, 2), Level: argStr(a, 4),
-			GUID: argStr(a, 3), Problems: argStr(a, 9), Published: argStr(a, 6), Title: argStr(a, 7), XML: argStr(a, 8), Seen: argTime(a, 10), Built: argTime(a, 11),
+			GUID: argStr(a, 3), Problems: argStr(a, 10), Published: argStr(a, 6), Title: argStr(a, 7), XML: argStr(a, 8), Seen: argTime(a, 11), Built: argTime(a, 12),
 		}
 		return "", 1, nil
 	}
@@ -55,10 +57,10 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 		}
 		return "", 0, nil
 	}
-	h.db[sqlPodcastItemsPage] = func(a []any) (string, int64, error) {
+	sorted := func(level string) []*podcastItemRow {
 		var rows []*podcastItemRow
 		for _, r := range m.items {
-			if r.Level == argStr(a, 0) {
+			if r.Level == level {
 				rows = append(rows, r)
 			}
 		}
@@ -68,9 +70,20 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 			}
 			return rows[i].ID < rows[j].ID
 		})
-		off := int(argInt(a, 1))
+		return rows
+	}
+	h.db[sqlPodcastItemSizes] = func(a []any) (string, int64, error) {
+		out := []int{}
+		for _, r := range sorted(argStr(a, 0)) {
+			out = append(out, escLen(r.XML))
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlPodcastItemsPage] = func(a []any) (string, int64, error) {
+		rows := sorted(argStr(a, 0))
+		off, n := int(argInt(a, 1)), int(argInt(a, 2))
 		out := []string{}
-		for i := off; i < len(rows) && i < off+podcastPage; i++ {
+		for i := off; i < len(rows) && i < off+n; i++ {
 			out = append(out, rows[i].XML)
 		}
 		return mustJSON(out), 0, nil
@@ -336,5 +349,69 @@ func TestAssembleFeedCapLeavesOldestOut(t *testing.T) {
 	}
 	if left != 2 || len(body) > feedMaxBytes || !strings.HasPrefix(etag, `"`) || len(etag) != 18 {
 		t.Fatalf("left %d, body %d bytes, etag %q", left, len(body), etag)
+	}
+}
+
+// cjkEpisode saves an episode whose notes are n CJK characters of linked
+// markup: the escaped JSON of its fragment is several times its raw size.
+func cjkEpisode(t *testing.T, i, n int) {
+	t.Helper()
+	notes := "<p>" + strings.Repeat("<a href=\"https://example.com/?a=1&b=2\">日本語の説明</a>", n/6) + "</p>"
+	e := episodeEntry(fmt.Sprintf("cjk%03d", i), "エピソード", map[string]any{
+		"audio": "/media/x.mp3", "audio_bytes": 1000.0, "audio_type": "audio/mpeg", "content": notes,
+	})
+	e["published_at"] = fmt.Sprintf("2026-01-01T00:%02d:00Z", i)
+	raw, _ := json.Marshal(e)
+	var pe podcastEntry
+	_ = json.Unmarshal(raw, &pe)
+	if err := saveItem(buildItem(pe, podcastOrigin, &mediaLookup{}), now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Core measures db.query results on HTML-escaped JSON and returns no rows
+// over 1 MiB; the route answer is JSON too, capped at 4 MiB.
+func TestFeedWithinCoreCapsOnEscapedJSON(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	for i := range 60 {
+		cjkEpisode(t, i, 12000)
+	}
+	if err := rebuildFeed(); err != nil {
+		t.Fatalf("rebuild: %v", err)
+	}
+	for _, it := range m.items {
+		if len(it.XML) > itemMax {
+			t.Fatalf("fragment of %d bytes", len(it.XML))
+		}
+	}
+	if n := strings.Count(m.body(), "<item>"); n != 60 {
+		t.Fatalf("%d items, want 60", n)
+	}
+	res := servePodcastFeed(feedRequest(nil))
+	if res.Status != 200 {
+		t.Fatalf("status %d", res.Status)
+	}
+	raw, _ := json.Marshal(res)
+	if len(raw) > 4<<20 {
+		t.Fatalf("route answer of %d bytes", len(raw))
+	}
+}
+
+func TestFeedCapCountsEscapedBytes(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	// 40 KB each of "<": 240 KB escaped per fragment, 16 of them go over the cap.
+	frag := "<item>" + strings.Repeat("<", 40_000) + "</item>"
+	for i := range 20 {
+		m.items[fmt.Sprint("i", i)] = &podcastItemRow{ID: fmt.Sprint("i", i), Level: "public", XML: frag, Published: fmt.Sprintf("2026-03-%02dT00:00:00Z", i+1)}
+	}
+	if err := rebuildFeed(); err != nil {
+		t.Fatalf("rebuild: %v", err)
+	}
+	res := servePodcastFeed(feedRequest(nil))
+	raw, _ := json.Marshal(res)
+	if res.Status != 200 || len(raw) > 4<<20 || strings.Count(res.Body, "<item>") >= 20 {
+		t.Fatalf("status %d, answer %d bytes, %d items", res.Status, len(raw), strings.Count(res.Body, "<item>"))
 	}
 }

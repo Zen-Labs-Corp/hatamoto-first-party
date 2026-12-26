@@ -34,6 +34,7 @@ CREATE TABLE podcast_items (
   published_at timestamptz,
   title text NOT NULL DEFAULT '' CHECK (length(title) <= 512),
   xml text NOT NULL,
+  esc_len int NOT NULL DEFAULT 0,
   problems jsonb NOT NULL DEFAULT '[]',
   seen_at timestamptz NOT NULL,
   built_at timestamptz NOT NULL

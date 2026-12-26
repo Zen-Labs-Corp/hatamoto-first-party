@@ -346,7 +346,7 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 - The admin list shows 50 members per page.
 - Newsletter sending is paced as described in Newsletter: Mailgun and Amazon SES about 1,560 messages an hour, site mail within half of the mail quota.
 - A members-only post checks the visitor's session once per request, in at most 1 second; any doubt or error shows the teaser, never the full post. A paid or tier post also reads the member's plan from the database in that call, and never calls Stripe.
-- The podcast feed is kept under 4 MiB (the oldest episodes are left out and the check says so), show notes are cut at 4,000 characters and an episode lists at most 12 guests. A save of the Podcast tab with another type reads the first episodes at once; the hourly walk finishes the rest.
+- The podcast feed is kept under 4 MiB as the host measures it, with `<`, `>` and `&` counted as 6 bytes each (the oldest episodes are left out and the check says so). One episode takes at most 48 KiB: over that it loses its full HTML notes and keeps the plain description. Show notes are cut at 4,000 characters and an episode lists at most 12 guests. A save of the Podcast tab with another type reads the first episodes at once; the hourly walk finishes the rest.
 - Calls to Stripe from a page request (tier sync, Checkout, billing portal) wait at most 8 seconds in total.
 
 ## Security notes

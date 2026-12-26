@@ -37,7 +37,7 @@ func TestPodcastStoreSQLPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	var page []string
-	if err := dbJSON(sqlPodcastItemsPage, &page, podcastPublic, 0); err != nil {
+	if err := dbJSON(sqlPodcastItemsPage, &page, podcastPublic, 0, 10); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(page, "") != "<item>new</item><item>old</item>" {

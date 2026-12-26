@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -44,6 +45,7 @@ type fakeHost struct {
 	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
 	kv       map[string]string               // key-value store
 	kvTTL    map[string]float64              // ttl_seconds of each key set
+	dbCap    bool                            // db.query answers no rows over 1 MiB of HTML-escaped JSON
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -154,6 +156,17 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		}
 		if fn == sdk.FnDBExec {
 			return jsonInto(fmt.Sprintf(`{"rows_affected":%d}`, n), out)
+		}
+		if fn == sdk.FnDBQuery && h.dbCap {
+			// Core marshals with HTML escaping and drops every row of a
+			// result over 1 MiB.
+			var v any
+			_ = json.Unmarshal([]byte(cell), &v)
+			var buf bytes.Buffer
+			_ = json.NewEncoder(&buf).Encode([][]any{{v}})
+			if buf.Len() > 1<<20 {
+				return jsonInto(`{"rows":[]}`, out)
+			}
 		}
 		return jsonInto(`{"rows":[[`+cell+`]]}`, out)
 	}

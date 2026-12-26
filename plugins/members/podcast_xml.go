@@ -16,6 +16,9 @@ import (
 // apps cut at 4,000.
 const notesMax = 4000
 
+// itemMax is the most bytes one stored <item> may take.
+const itemMax = 48 << 10
+
 // podcastIndexNS is the namespace of the Podcast Index GUID (uuid v5).
 var podcastIndexNS = [16]byte{0xea, 0xd4, 0xc2, 0x36, 0xbf, 0x58, 0x58, 0xc6, 0xa2, 0xc6, 0xa1, 0xb2, 0x8a, 0x12, 0x8c, 0xb6}
 
@@ -243,8 +246,23 @@ func xmlTag(b *strings.Builder, name, text string) {
 }
 
 // writeItem appends the <item> of it to b and returns what a directory would
-// complain about: no_audio, no_size, no_type, notes_cut:<n>.
+// complain about: no_audio, no_size, no_type, notes_cut:<n>. A fragment over
+// itemMax bytes loses its content:encoded (the plain description stays) and
+// reports notes_big.
 func writeItem(b *strings.Builder, it feedItem) (problems []string) {
+	var full strings.Builder
+	problems = writeItemParts(&full, it, true)
+	if full.Len() <= itemMax || it.Notes == "" {
+		b.WriteString(full.String())
+		return problems
+	}
+	var lean strings.Builder
+	problems = append(writeItemParts(&lean, it, false), "notes_big")
+	b.WriteString(lean.String())
+	return problems
+}
+
+func writeItemParts(b *strings.Builder, it feedItem, encoded bool) (problems []string) {
 	b.WriteString("<item>")
 	xmlTag(b, "title", it.Title)
 	if it.Link != "" {
@@ -262,7 +280,9 @@ func writeItem(b *strings.Builder, it feedItem) (problems []string) {
 		if d := notesPlainText(notes); d != "" {
 			xmlTag(b, "description", d)
 		}
-		b.WriteString("<content:encoded>" + cdata(notes) + "</content:encoded>")
+		if encoded {
+			b.WriteString("<content:encoded>" + cdata(notes) + "</content:encoded>")
+		}
 	}
 	if it.Enclosure == "" {
 		problems = append(problems, "no_audio")
