@@ -104,6 +104,35 @@ func TestPrivateFeedNotModifiedAndHead(t *testing.T) {
 	}
 }
 
+// A matching If-None-Match is answered from the stamp: no sizes or page read.
+func TestPrivateFeedNotModifiedSkipsAssembly(t *testing.T) {
+	h, m := privateFixture(t)
+	rig := newFeedRig(t, h)
+	useClock(t, t0)
+	rig.plans[1] = goldPlan()
+	first, _ := serve(privateRequest(rigToken+".xml", nil))
+	reads := func() int {
+		n := 0
+		for _, c := range h.dbCalls() {
+			if c.sql == sqlPodcastPrivateSizes || c.sql == sqlPodcastPrivatePage {
+				n++
+			}
+		}
+		return n
+	}
+	before := reads()
+	res, _ := serve(privateRequest(rigToken+".xml", map[string]string{"if-none-match": first.Headers["ETag"]}))
+	if res.Status != http.StatusNotModified || reads() != before {
+		t.Fatalf("status %d, %d assembly reads", res.Status, reads()-before)
+	}
+	// A new episode changes the stamp, so the old validator no longer matches.
+	m.items["e8"] = &podcastItemRow{ID: "e8", Level: "paid", XML: "<item>new</item>", Published: "2026-12-01"}
+	res, _ = serve(privateRequest(rigToken+".xml", map[string]string{"if-none-match": first.Headers["ETag"]}))
+	if res.Status != http.StatusOK || res.Headers["ETag"] == first.Headers["ETag"] {
+		t.Errorf("after a new episode: %d etag %q", res.Status, res.Headers["ETag"])
+	}
+}
+
 func TestPrivateFeedCountsTheAppNotTheUserAgent(t *testing.T) {
 	h, _ := privateFixture(t)
 	rig := newFeedRig(t, h)

@@ -55,22 +55,39 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 	at := now()
 	var body, etag string
 	if paid, _ := holdsPaid(p, at, grace); paid {
-		body, etag, err = assemblePrivate(show, origin, feedURL, grantedTiers(p, at, grace))
-		if err != nil {
+		tiers := grantedTiers(p, at, grace)
+		// The validator comes first, from a cheap stamp, so a poll that
+		// still matches never assembles the feed.
+		if etag, err = privateETag(show, origin, feedURL, tiers); err != nil {
+			logWarn("podcast: private stamp " + hostCode(err))
+			return privateUnavailable()
+		}
+		if etagMatch(r.Headers["if-none-match"], etag) {
+			return privateNotModified(row.ID, r.Headers["user-agent"], etag)
+		}
+		if body, err = assemblePrivate(show, origin, feedURL, tiers); err != nil {
 			logWarn("podcast: private feed " + hostCode(err))
 			return privateUnavailable()
 		}
 	} else {
 		body, etag = lapsedFeed(show, origin, feedURL)
+		if etagMatch(r.Headers["if-none-match"], etag) {
+			return privateNotModified(row.ID, r.Headers["user-agent"], etag)
+		}
 	}
 	countFetch(row.ID, r.Headers["user-agent"])
 	headers := privateHeaders()
 	headers["ETag"] = etag
-	if etagMatch(r.Headers["if-none-match"], etag) {
-		return sdk.HTTPResponse{Status: http.StatusNotModified, Headers: headers}
-	}
 	headers["Content-Type"] = "application/rss+xml; charset=utf-8"
 	return sdk.HTTPResponse{Status: http.StatusOK, Headers: headers, Body: body}
+}
+
+// privateNotModified is the 304 of the private feed; it counts as a fetch.
+func privateNotModified(tokenID int64, userAgent, etag string) sdk.HTTPResponse {
+	countFetch(tokenID, userAgent)
+	headers := privateHeaders()
+	headers["ETag"] = etag
+	return sdk.HTTPResponse{Status: http.StatusNotModified, Headers: headers}
 }
 
 // privateUnavailable is the 503 of the private feed, kept out of shared caches.

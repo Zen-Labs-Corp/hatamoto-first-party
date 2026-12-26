@@ -53,6 +53,10 @@ const (
 	sqlPodcastPrivatePage = `SELECT coalesce(jsonb_agg(p.xml ORDER BY p.published_at DESC NULLS LAST, p.entity_id), '[]'::jsonb) FROM (` +
 		`SELECT xml, published_at, entity_id FROM podcast_items WHERE ` + sqlPodcastPrivateWhere +
 		` ORDER BY published_at DESC NULLS LAST, entity_id LIMIT $4::int OFFSET $3::int) p`
+	// What a private feed's content rests on, without reading any XML: how many
+	// episodes the member's levels and tiers reach, their newest build and size.
+	sqlPodcastPrivateStamp = `SELECT jsonb_build_object('n', count(*), 'built', max(built_at), 'size', coalesce(sum(esc_len), 0)) ` +
+		`FROM podcast_items WHERE ` + sqlPodcastPrivateWhere
 	sqlPodcastPrivateWhere = `(access_level IN (SELECT jsonb_array_elements_text($1::jsonb)) OR (access_level = 'tiers' AND EXISTS (` +
 		`SELECT 1 FROM jsonb_array_elements_text(access_tiers) t(v) WHERE t.v IN (SELECT jsonb_array_elements_text($2::jsonb)))))`
 

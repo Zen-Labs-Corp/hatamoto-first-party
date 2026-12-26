@@ -41,6 +41,14 @@ func fakePrivateDB(h *fakeHost, m *podcastModel) {
 		})
 		return rows
 	}
+	h.db[sqlPodcastPrivateStamp] = func(a []any) (string, int64, error) {
+		rows := pick(a)
+		size := 0
+		for _, r := range rows {
+			size += escLen(r.XML)
+		}
+		return mustJSON(map[string]any{"n": len(rows), "built": "t", "size": size}), 0, nil
+	}
 	h.db[sqlPodcastPrivateSizes] = func(a []any) (string, int64, error) {
 		out := []int{}
 		for _, r := range pick(a) {
@@ -90,7 +98,8 @@ func seedPrivate(t *testing.T, h *fakeHost) *podcastModel {
 func TestAssemblePrivateHoldsPaidAndTierEpisodes(t *testing.T) {
 	_, m := privateFixture(t)
 	url := privateFeedURL(podcastOrigin, strings.Repeat("A", 43))
-	body, etag, err := assemblePrivate(m.show, podcastOrigin, url, []string{"gold"})
+	body, err := assemblePrivate(m.show, podcastOrigin, url, []string{"gold"})
+	etag, _ := privateETag(m.show, podcastOrigin, url, []string{"gold"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +120,7 @@ func TestAssemblePrivateHoldsPaidAndTierEpisodes(t *testing.T) {
 	if !strings.Contains(body, url) || etag == "" {
 		t.Error("private feed lacks its own address or etag")
 	}
-	none, _, err := assemblePrivate(m.show, podcastOrigin, url, nil)
+	none, err := assemblePrivate(m.show, podcastOrigin, url, nil)
 	if err != nil || strings.Contains(none, "Gold Ep") || !strings.Contains(none, "Gated Paid Ep") {
 		t.Errorf("no tiers: err %v", err)
 	}
