@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // stripeEvent is the part of a Stripe event the plugin reads. It is decoded
@@ -48,6 +51,9 @@ type planPatch struct {
 	// Delivery is the member's delivery or pickup choice and address from a
 	// Checkout session of a tier that asked for one.
 	Delivery *deliveryPatch `json:"delivery,omitempty"`
+	// CancelAt is when the subscription of a monthly plan that ends at the
+	// tier's renewal date is to stop, as unix seconds (from Checkout metadata).
+	CancelAt int64 `json:"cancel_at,omitempty"`
 }
 
 // invoicePatch is the part of an invoice the invoices table keeps. Amounts are
@@ -79,6 +85,7 @@ type metadata struct {
 	Tier     string `json:"hm_tier"`
 	Interval string `json:"hm_interval"`
 	Fulfil   string `json:"hm_fulfil"`
+	CancelAt string `json:"hm_cancel_at"`
 }
 
 // validInterval is a stored plan interval.
@@ -224,6 +231,9 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 			sh = o.ShippingDetails
 		}
 		p.Delivery = toDelivery(o.Metadata.Fulfil, sh)
+		if n, err := strconv.ParseInt(o.Metadata.CancelAt, 10, 64); err == nil && n > 0 {
+			p.CancelAt = n
+		}
 		p.Status = "active"
 		if o.PaymentStatus == "no_payment_required" {
 			p.Status = "trialing"
@@ -310,8 +320,16 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 	switch ev.Type {
 	case "checkout.session.completed":
 		id, trusted, err := applyCheckoutCompleted(p)
-		if err != nil || p.Delivery == nil {
+		if err != nil {
 			return err
+		}
+		if p.CancelAt > now().Unix() && p.SubscriptionID != "" {
+			if err := setCancelAt(p.SubscriptionID, p.CancelAt); err != nil {
+				return err
+			}
+		}
+		if p.Delivery == nil {
+			return nil
 		}
 		// Only here, from the signed event, is an address stored; a held
 		// claim keeps it until the claim is attached.
@@ -328,6 +346,18 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 		return recordInvoice(p) // no member effect of its own
 	}
 	return applySubscription(p)
+}
+
+// setCancelAt ends a subscription at at without a final proration. The key
+// makes a retried webhook a no-op at Stripe.
+func setCancelAt(subscriptionID string, at int64) error {
+	s, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	v := strconv.FormatInt(at, 10)
+	f := url.Values{"cancel_at": {v}, "proration_behavior": {"none"}}
+	return stripeCall(s, "POST", "/v1/subscriptions/"+subscriptionID, f, idemKey("cancel", subscriptionID, v), newDeadline(5*time.Second), nil)
 }
 
 // recordInvoice keeps the invoice of an invoice event under the first-access
