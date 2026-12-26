@@ -8,7 +8,7 @@ import (
 func withCreditStub(t *testing.T, m map[string]string, statement string) {
 	t.Helper()
 	creditStub, creditStatementStub = m, statement
-	t.Cleanup(func() { creditStub, creditStatementStub = nil, "" })
+	t.Cleanup(func() { creditStub, creditStatementStub, creditFail, statementCalls = nil, "", nil, 0 })
 }
 
 func sampleCredit() map[string]string {
@@ -62,18 +62,15 @@ func TestSectionPaymentCreditTerms(t *testing.T) {
 	// that answers, and the chosen one is marked.
 	m := sampleCredit()
 	m["credit_term"] = "48"
-	withCreditStub(t, m, "")
+	withCreditStub(t, m, statementTxt)
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
 	if !strings.Contains(out, `<option value="48" selected>48 months</option>`) {
 		t.Errorf("no selected 48 option: %s", out)
 	}
-	if strings.Contains(out, "lst-credit-statement") {
-		t.Error("an empty statement must print nothing")
-	}
 }
 
 func TestSectionPaymentCreditPriceOnly(t *testing.T) {
-	withCreditStub(t, sampleCredit(), "")
+	withCreditStub(t, sampleCredit(), statementTxt)
 	out := renderSection(t, "payment_estimate", map[string]any{"price": 10000, "disclosure": "full"})
 	if !strings.Contains(out, `<input type="hidden" name="price" value="10000">`) || strings.Contains(out, `name="entry"`) {
 		t.Errorf("want a hidden price and no entry: %s", out)
@@ -87,7 +84,7 @@ func TestSectionPaymentCreditHiddenWhenUnset(t *testing.T) {
 }
 
 func TestSectionPaymentCreditFromSettingsAlone(t *testing.T) {
-	withCreditStub(t, sampleCredit(), "")
+	withCreditStub(t, sampleCredit(), statementTxt)
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1"})
 	if !strings.Contains(out, "Representative example") || strings.Contains(out, "lst-pay-result") {
 		t.Errorf("APR set without disclosure must show the full block: %s", out)
@@ -95,14 +92,14 @@ func TestSectionPaymentCreditFromSettingsAlone(t *testing.T) {
 }
 
 func TestSectionPaymentCreditUnavailable(t *testing.T) {
-	withCreditStub(t, map[string]string{"credit_unavailable": "1"}, "Credit is subject to status.")
+	withCreditStub(t, map[string]string{"credit_state": "unavailable"}, "Credit is subject to status.")
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
-	for _, want := range []string{"lst-credit-unavailable", "Representative example", `<p class="lst-credit-item lst-credit-statement">Credit is subject to status.</p>`} {
+	for _, want := range []string{"lst-credit-unavailable", "Finance details are temporarily unavailable, please call us"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
 		}
 	}
-	for _, bad := range []string{"Cash price", "lst-pay-form", "<strong", "<b>", "<h3"} {
+	for _, bad := range []string{"Cash price", "Representative APR", "lst-credit-statement", "Credit is subject to status.", "lst-pay-form", "<strong", "<b>", "<h3"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("output has %q", bad)
 		}
@@ -110,7 +107,7 @@ func TestSectionPaymentCreditUnavailable(t *testing.T) {
 }
 
 func TestSectionPaymentCreditUnavailableWithoutStatement(t *testing.T) {
-	withCreditStub(t, map[string]string{"credit_unavailable": "1"}, "")
+	withCreditStub(t, map[string]string{"credit_state": "unavailable"}, "")
 	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
 	if !strings.Contains(out, "lst-credit-unavailable") {
 		t.Error("the fallback line is missing")

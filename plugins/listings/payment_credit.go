@@ -27,6 +27,10 @@ type creditMemo struct {
 	lo, hi   int64
 	// unavailable: credit_apr is set but host trouble kept the example out.
 	unavailable bool
+	// known: the settings were read (or a last good example served), so the
+	// state is certain. statement is the credit statement of that same read.
+	known     bool
+	statement string
 }
 
 var (
@@ -49,9 +53,22 @@ func wholeNumber(raw json.RawMessage) (int64, bool) {
 // price given in whole units. Any hidden example gives "". The field
 // credit_unavailable is "1" when credit_apr is set and the example was lost to
 // host trouble, and "" when credit is unset or the entry legitimately has no
-// example.
+// example. The field credit_state is "show", "unavailable", "none" or "" when
+// the plugin cannot tell (cold instance, settings unreadable). The field
+// credit_statement is the statement of the same settings read as the example.
 func creditField(id, field string, price json.RawMessage, index int) string {
 	m := creditExampleOf(id, price)
+	if field == "credit_state" {
+		switch {
+		case m.ok:
+			return "show"
+		case m.unavailable:
+			return "unavailable"
+		case m.known:
+			return "none"
+		}
+		return "" // cold instance, settings unreadable: cannot tell
+	}
 	if field == "credit_unavailable" {
 		if !m.ok && m.unavailable {
 			return "1"
@@ -72,6 +89,8 @@ func creditField(id, field string, price json.RawMessage, index int) string {
 	switch field {
 	case "credit_show":
 		return "1"
+	case "credit_statement":
+		return m.statement
 	case "credit_price":
 		return formatMinor(ex.PriceMinor, cur)
 	case "credit_deposit":
@@ -158,6 +177,7 @@ func (m *creditMemo) build(id string, price json.RawMessage) {
 		m.fallback()
 		return
 	}
+	m.known, m.statement = true, s.creditStatement()
 	creditSeen = s.CreditAPRSet
 	if !s.CreditAPRSet {
 		return

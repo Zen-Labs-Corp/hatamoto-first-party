@@ -26,6 +26,11 @@ var creditStub map[string]string
 // creditStatementStub is the text of the statement func stub.
 var creditStatementStub string
 
+var (
+	creditFail     map[string]bool // payment fields (plain or "=credit_x") whose call fails: answer ""
+	statementCalls int             // calls of plugin_listings_credit_statement
+)
+
 // stubPayment stands in for the plugin func plugin_listings_payment: fixed
 // answers for the entry "e1", "" for any other; credit_* fields come from
 // creditStub for any entry or price.
@@ -34,6 +39,31 @@ func stubPayment(id string, args ...any) string {
 		return ""
 	}
 	field, _ := args[0].(string)
+	if creditFail[field] {
+		return ""
+	}
+	if field == "credit_state" {
+		switch state, set := creditStub["credit_state"]; {
+		case set:
+			return state
+		case creditStub == nil:
+			return "none"
+		}
+		return "show"
+	}
+	if strings.HasPrefix(field, "=credit_") {
+		if creditStub == nil {
+			return ""
+		}
+		v := creditStub[field[1:]]
+		if field == "=credit_statement" {
+			v = creditStatementStub
+		}
+		if v == "" && field != "=credit_last" && field != "=credit_final" {
+			return ""
+		}
+		return "=" + v
+	}
 	if strings.HasPrefix(field, "credit_") {
 		return creditStub[field]
 	}
@@ -51,7 +81,7 @@ func parseSection(t *testing.T, file string) *template.Template {
 		"plugin_listings_placed":           func(s any, i int, f string) string { return placedStub(s, i, f) },
 		"plugin_listings_latest":           func(l any, i int, f string) string { return latestStub(l, i, f) },
 		"plugin_listings_payment":          stubPayment,
-		"plugin_listings_credit_statement": func() string { return creditStatementStub },
+		"plugin_listings_credit_statement": func() string { statementCalls++; return creditStatementStub },
 	}).ParseFiles(file)
 	if err != nil {
 		t.Fatalf("%s does not parse: %v", file, err)
