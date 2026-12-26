@@ -38,6 +38,7 @@ type fakeHost struct {
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
+	media    []map[string]any                // media library items
 	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
 	hostErr  map[string]error                // fails every call of that function
 	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
@@ -110,8 +111,27 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 			if id, ok := a["id"].(string); ok && e["id"] == id {
 				return jsonInto(mustJSON(e), out)
 			}
+			if sl, ok := a["slug"].(string); ok && e["slug"] == sl && e["schema_slug"] == a["schema_slug"] {
+				return jsonInto(mustJSON(e), out)
+			}
 		}
 		return &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such entry"}
+	case sdk.FnMediaList:
+		search, _ := a["search"].(string)
+		items := []map[string]any{}
+		for _, m := range h.media {
+			if name, _ := m["filename"].(string); strings.Contains(name, search) {
+				items = append(items, m)
+			}
+		}
+		return jsonInto(mustJSON(map[string]any{"items": items}), out)
+	case sdk.FnMediaGet:
+		for _, m := range h.media {
+			if m["id"] == a["id"] {
+				return jsonInto(mustJSON(m), out)
+			}
+		}
+		return &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such file"}
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		assertGuardWords(h.t, sql)
 		fnHandler, ok := h.db[sql]
