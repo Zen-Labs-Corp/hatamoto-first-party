@@ -318,7 +318,7 @@ func profileContent(slug string, v dirViewer, d dirFields, s settings) map[strin
 	}
 	fields := []map[string]any{}
 	hidden := false
-	for _, f := range d.All {
+	for _, f := range d.listing() {
 		var got []string
 		for _, x := range vals {
 			if x.Key == f.Key && x.Value != "" && (f.Kind != "url" || httpURL(x.Value)) {

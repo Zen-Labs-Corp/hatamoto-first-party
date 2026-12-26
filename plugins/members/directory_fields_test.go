@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -88,5 +89,96 @@ func TestSuggestedFieldsAreValid(t *testing.T) {
 	d := normaliseFields(suggestedFields)
 	if len(d.All) != len(suggestedFields) || len(d.Problems) != 0 || d.F1.Key != "sector" || d.F2.Key != "region" {
 		t.Errorf("%+v %q", d.All, d.Problems)
+	}
+}
+
+func TestNormaliseRegistrationFields(t *testing.T) {
+	d := normaliseFields([]directoryField{
+		{Key: "town", Kind: "text", Visibility: "public", Filter: true},
+		{Key: "shirt", Kind: "select", Options: []string{"S", "M"}, Scope: "each_person", Visibility: "public", Filter: true},
+		{Key: "allergy", Kind: "long_text", Scope: "each_person", Sensitive: true, OfficeOnly: true},
+		{Key: "phone2", Kind: "phone", Scope: "payer"},
+		{Key: "bad", Kind: "text", Scope: "team"},
+		{Key: "flagged", Kind: "text", Sensitive: true, OfficeOnly: true},
+		{Key: "region", Kind: "text", Visibility: "public", Filter: true},
+	})
+	keys := func(fs []directoryField) []string {
+		var out []string
+		for _, f := range fs {
+			out = append(out, f.Key)
+		}
+		return out
+	}
+	if got := keys(d.listing()); !slices.Equal(got, []string{"town", "flagged", "region"}) {
+		t.Errorf("listing %v", got)
+	}
+	if got := keys(d.registration("each_person")); !slices.Equal(got, []string{"shirt", "allergy"}) {
+		t.Errorf("each_person %v", got)
+	}
+	if got := keys(d.registration("payer")); !slices.Equal(got, []string{"phone2"}) {
+		t.Errorf("payer %v", got)
+	}
+	if len(d.registration("")) != 0 {
+		t.Error("an empty scope is not a registration scope")
+	}
+	if len(d.All) != 6 || slices.Contains(keys(d.All), "bad") {
+		t.Errorf("all %v", keys(d.All))
+	}
+	if d.F1 == nil || d.F1.Key != "town" || d.F2 == nil || d.F2.Key != "region" {
+		t.Errorf("filter slots %+v %+v: scoped fields take none", d.F1, d.F2)
+	}
+	for _, f := range d.All {
+		if f.Key == "flagged" && (f.Sensitive || f.OfficeOnly) {
+			t.Error("flags kept on a listing field")
+		}
+		if f.Key == "allergy" && !(f.Sensitive && f.OfficeOnly) {
+			t.Error("flags lost on a registration question")
+		}
+	}
+	if len(d.Problems) != 3 {
+		t.Errorf("problems %q", d.Problems)
+	}
+}
+
+func TestDirectoryScopedFieldsNeverListed(t *testing.T) {
+	const secret = "scoped-answer-4417"
+	d := normaliseFields([]directoryField{
+		{Key: "town", Kind: "text", Visibility: "public"},
+		{Key: "shirt", Kind: "text", Scope: "each_person", Visibility: "public"},
+		{Key: "contact", Kind: "text", Scope: "payer", Visibility: "public"},
+	})
+	if got := d.visibleKeys(true, false); !slices.Equal(got, []string{"town"}) {
+		t.Errorf("visibleKeys %v", got)
+	}
+	for name, v := range map[string]dirViewer{"anonymous": {Anonymous: true}, "current": {MemberID: 3, Current: true}} {
+		h := directoryHost(t, 1, `[]`)
+		s := settings{DirectoryEnabled: true, DirectoryMode: "public"}
+		var asked []string
+		h.db[sqlDirectoryValues] = func(a []any) (string, int64, error) {
+			asked = append(asked, fmt.Sprint(a[1]))
+			return `[{"member_id":1,"key":"shirt","value":"` + secret + `"},{"member_id":1,"key":"contact","value":"` + secret + `"},{"member_id":1,"key":"town","value":"Leeds"}]`, 0, nil
+		}
+		h.db[sqlDirectoryProfile] = func([]any) (string, int64, error) {
+			return `[{"member_id":1,"slug":"m-1","name":"Member 1","since":2020,"tier":"pro"}]`, 0, nil
+		}
+		list := directoryContent(dirQuery{}, v, d, s)
+		profile := profileContent("m-1", v, d, s)
+		seen := mustJSON(list) + mustJSON(profile) + renderSection(t, directoryType, list) + renderSection(t, profileType, profile)
+		if strings.Contains(seen, secret) {
+			t.Errorf("%s: a scoped answer reached the page", name)
+		}
+		if !strings.Contains(seen, "Leeds") {
+			t.Errorf("%s: the listing field is missing", name)
+		}
+		for _, k := range asked {
+			if strings.Contains(k, "shirt") || strings.Contains(k, "contact") {
+				t.Errorf("%s: scoped keys requested: %s", name, k)
+			}
+		}
+	}
+	form := url.Values{"v_town": {"Leeds"}, "v_shirt": {"M"}}
+	got, ok := listingValues(form, d)
+	if !ok || len(got) != 1 || got[0].Key != "town" {
+		t.Errorf("listing form values %+v %v", got, ok)
 	}
 }

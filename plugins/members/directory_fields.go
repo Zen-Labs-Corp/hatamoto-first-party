@@ -15,7 +15,21 @@ type directoryField struct {
 	Options    []string `json:"options"`
 	Visibility string   `json:"visibility"`
 	Filter     bool     `json:"filter"`
+
+	// Scope "" is a listing field. "payer" and "each_person" make it a
+	// registration question: asked once per membership or for every person,
+	// never part of a listing. OfficeOnly questions are answered by the
+	// office; Sensitive answers are sealed.
+	Scope      string `json:"scope"`
+	OfficeOnly bool   `json:"office_only"`
+	Sensitive  bool   `json:"sensitive"`
 }
+
+// Scopes of a registration question; the empty scope is a listing field.
+const (
+	scopePayer      = "payer"
+	scopeEachPerson = "each_person"
+)
 
 // maxDirectoryFields is how many fields a listing can carry.
 const maxDirectoryFields = 16
@@ -54,6 +68,9 @@ func normaliseFields(in []directoryField) dirFields {
 		case !slices.Contains(directoryKinds, f.Kind):
 			d.Problems = append(d.Problems, fmt.Sprintf("The field %q has an unknown kind and is ignored.", f.Key))
 			continue
+		case f.Scope != "" && f.Scope != scopePayer && f.Scope != scopeEachPerson:
+			d.Problems = append(d.Problems, fmt.Sprintf("The field %q has an unknown scope and is ignored.", f.Key))
+			continue
 		}
 		seen[f.Key] = true
 		if label == "" {
@@ -67,8 +84,15 @@ func normaliseFields(in []directoryField) dirFields {
 			f.Visibility = "public"
 		}
 		f.Options = cleanOptions(f)
+		if f.Scope == "" && (f.Sensitive || f.OfficeOnly) {
+			d.Problems = append(d.Problems, fmt.Sprintf("Sensitive and office only apply to registration questions, not to the listing field %s.", f.Label))
+			f.Sensitive, f.OfficeOnly = false, false
+		}
 		switch {
 		case !f.Filter:
+		case f.Scope != "":
+			d.Problems = append(d.Problems, fmt.Sprintf("A filter on a registration question is ignored: %s.", f.Label))
+			f.Filter = false
 		case f.Visibility == "members":
 			d.Problems = append(d.Problems, fmt.Sprintf("A filter on a members-only field is ignored: %s.", f.Label))
 			f.Filter = false
@@ -81,6 +105,28 @@ func normaliseFields(in []directoryField) dirFields {
 		d.All = append(d.All, f)
 	}
 	return d.slots()
+}
+
+// listing is the fields of the member listing, in list order: those with no scope.
+func (d dirFields) listing() []directoryField {
+	var out []directoryField
+	for _, f := range d.All {
+		if f.Scope == "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// registration is the registration questions of one scope, in list order.
+func (d dirFields) registration(scope string) []directoryField {
+	var out []directoryField
+	for _, f := range d.All {
+		if scope != "" && f.Scope == scope {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // slots points F1 and F2 at the first two fields that filter.
@@ -125,7 +171,7 @@ func cleanOptions(f directoryField) []string {
 // phone number for an anonymous visitor.
 func (d dirFields) visibleKeys(current, anonymous bool) []string {
 	keys := []string{}
-	for _, f := range d.All {
+	for _, f := range d.listing() {
 		if f.Visibility == "members" && !current {
 			continue
 		}

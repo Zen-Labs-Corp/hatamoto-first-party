@@ -477,6 +477,25 @@
               "title": "Filter",
               "description": "Offer this field as a search filter (public fields only, the first two).",
               "default": false
+            },
+            "scope": {
+              "type": "string",
+              "title": "Asked",
+              "description": "Empty: a listing detail. Once per membership, or for each person on it: a registration question that is never shown in the listing.",
+              "enum": ["", "payer", "each_person"],
+              "default": ""
+            },
+            "office_only": {
+              "type": "boolean",
+              "title": "Office only",
+              "description": "A registration question the office fills in; members are not asked.",
+              "default": false
+            },
+            "sensitive": {
+              "type": "boolean",
+              "title": "Sensitive",
+              "description": "A registration question whose answer is sealed and opened only by the roles allowed to open sensitive details.",
+              "default": false
             }
           }
         }

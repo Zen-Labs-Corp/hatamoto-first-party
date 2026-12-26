@@ -71,7 +71,7 @@ func serveDirectory(form url.Values, sess *session) sdk.HTTPResponse {
 // refuses the whole form.
 func listingValues(form url.Values, d dirFields) ([]listingValue, bool) {
 	var out []listingValue
-	for _, f := range d.All {
+	for _, f := range d.listing() {
 		var seen []string
 		for _, raw := range form["v_"+f.Key] {
 			v := strings.TrimSpace(raw)

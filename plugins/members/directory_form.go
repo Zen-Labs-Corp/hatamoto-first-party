@@ -36,8 +36,9 @@ func listingContent(v dirViewer, s settings) map[string]any {
 		have[x.Key] = append(have[x.Key], x.Value)
 	}
 	d := normaliseFields(s.DirectoryFields)
-	fields := make([]map[string]any, len(d.All))
-	for i, f := range d.All {
+	listing := d.listing()
+	fields := make([]map[string]any, len(listing))
+	for i, f := range listing {
 		got := have[f.Key]
 		field := map[string]any{"key": f.Key, "label": f.Label, "kind": f.Kind, "value": ""}
 		if len(got) > 0 {
