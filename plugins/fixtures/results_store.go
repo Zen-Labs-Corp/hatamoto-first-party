@@ -193,7 +193,12 @@ func storeOfficeResult(matchID int64, userID string, in resultInput) (found bool
 	return n > 0, err
 }
 
-const sqlMatchState = `UPDATE fx_matches SET state = $2::text, state_reason = NULLIF($3::text, ''), result_id = NULL, ` +
+// A new kick-off drops the match's morning and after mail rows, so the unique
+// queue key does not swallow the mails for the new date.
+const sqlMatchState = `WITH old AS (SELECT kickoff FROM fx_matches WHERE id = $1::bigint), ` +
+	`d AS (DELETE FROM fx_mail_queue WHERE match_id = $1::bigint AND kind IN ('morning', 'after') ` +
+	`AND $4::timestamptz IS NOT NULL AND $4::timestamptz IS DISTINCT FROM (SELECT kickoff FROM old)) ` +
+	`UPDATE fx_matches SET state = $2::text, state_reason = NULLIF($3::text, ''), result_id = NULL, ` +
 	`kickoff = coalesce($4::timestamptz, kickoff), ` + syncBump + ` WHERE id = $1::bigint AND sync <> 'delete'`
 
 // storeMatchState sets a match that is not (or no longer) played: postponed,

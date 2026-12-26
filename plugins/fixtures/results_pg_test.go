@@ -217,3 +217,28 @@ func TestResultStateWritePG(t *testing.T) {
 		t.Fatal("rearranged match: state, kick-off and version")
 	}
 }
+
+func TestMatchStateRearrangeClearsAutoMailsPG(t *testing.T) {
+	e := openPG(t)
+	l := e.seedLeague("2026/27", 2)
+	m := e.seedPastMatch(l, 0, 1)
+	for _, k := range []string{"morning", "after", "resend"} {
+		e.must(`INSERT INTO fx_mail_queue (match_id, side_id, kind, due_at, status) VALUES ($1, $2, $3, now(), 'sent') RETURNING id`, m, l.sides[0], k)
+	}
+	if ok, err := storeMatchState(m, "postponed", "waterlogged", nil); err != nil || !ok {
+		t.Fatalf("postponed: %v, %v", ok, err)
+	}
+	if n := e.count(`SELECT count(*) FROM fx_mail_queue WHERE match_id = $1`, m); n != 3 {
+		t.Fatalf("postponing without a new date must keep the rows, have %d", n)
+	}
+	ko := time.Now().Add(7 * 24 * time.Hour).UTC().Truncate(time.Second)
+	if ok, err := storeMatchState(m, "scheduled", "", &ko); err != nil || !ok {
+		t.Fatalf("scheduled: %v, %v", ok, err)
+	}
+	if n := e.count(`SELECT count(*) FROM fx_mail_queue WHERE match_id = $1 AND kind IN ('morning', 'after')`, m); n != 0 {
+		t.Fatalf("%d morning/after rows left after the kick-off changed", n)
+	}
+	if n := e.count(`SELECT count(*) FROM fx_mail_queue WHERE match_id = $1 AND kind = 'resend'`, m); n != 1 {
+		t.Fatal("the resend row must stay")
+	}
+}
