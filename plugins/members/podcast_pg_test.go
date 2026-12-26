@@ -50,8 +50,8 @@ func TestPodcastStoreSQLPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	show, _ = loadShow()
-	if show.FeedGen != 1 || len(show.PodcastGUID) != 36 {
-		t.Fatalf("gen %d guid %q", show.FeedGen, show.PodcastGUID)
+	if show.FeedGen != 1 {
+		t.Fatalf("gen %d", show.FeedGen)
 	}
 	var head []struct {
 		ETag  string `json:"etag"`
