@@ -52,7 +52,12 @@ func snapsJSON(from, to time.Time, fn func(d time.Time) snapRow) string {
 
 func insightsGet(t *testing.T, pattern string, user *sdk.HTTPUser) (int, map[string]any) {
 	t.Helper()
-	return adminGet(t, pattern, user, nil)
+	path, view, _ := strings.Cut(pattern, "?view=")
+	var q map[string][]string
+	if view != "" {
+		q = map[string][]string{"view": {view}}
+	}
+	return adminGet(t, path, user, q)
 }
 
 func TestInsightsNoEntityWrite(t *testing.T) {
@@ -163,7 +168,7 @@ func TestInsightsPosts(t *testing.T) {
 	}
 	f.opens = `{"e1":{"sent":10,"opened":6}}`
 	f.issues = `[{"title":"Issue 2","sent":20,"opened":5,"clicked":2},{"title":"Issue 1","sent":10,"opened":6,"clicked":0}]`
-	code, got := insightsGet(t, "/admin/insights/posts", asOwner)
+	code, got := insightsGet(t, "/admin/insights?view=posts", asOwner)
 	if code != 200 {
 		t.Fatalf("%d %v", code, got)
 	}
@@ -192,7 +197,7 @@ func TestInsightsPosts(t *testing.T) {
 		t.Errorf("%d entities.get calls", n)
 	}
 	for _, u := range []*sdk.HTTPUser{asEditor, nil} {
-		if code, _ := insightsGet(t, "/admin/insights/posts", u); code != 403 {
+		if code, _ := insightsGet(t, "/admin/insights?view=posts", u); code != 403 {
 			t.Errorf("%v: %d", u, code)
 		}
 	}
@@ -206,7 +211,7 @@ func TestInsightsPostsCapsEntityCalls(t *testing.T) {
 		rows = append(rows, fmt.Sprintf(`{"path":"/p%d","signups":1,"paid":0}`, i))
 	}
 	f.paths = "[" + strings.Join(rows, ",") + "]"
-	_, got := insightsGet(t, "/admin/insights/posts", asOwner)
+	_, got := insightsGet(t, "/admin/insights?view=posts", asOwner)
 	if n := len(got["posts"].([]any)); n != topPostsMax {
 		t.Errorf("%d posts", n)
 	}
@@ -225,7 +230,7 @@ func TestInsightsSources(t *testing.T) {
 		h, _ := site(t)
 		f := h.useInsights()
 		f.sources = cell
-		code, got := insightsGet(t, "/admin/insights/sources", asOwner)
+		code, got := insightsGet(t, "/admin/insights?view=sources", asOwner)
 		if code != 200 {
 			t.Fatalf("%d %v", code, got)
 		}
@@ -266,7 +271,7 @@ func TestInsightsDatabaseError(t *testing.T) {
 	h, _ := site(t)
 	h.useInsights()
 	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrInternal, Message: "row ada@example.com"}
-	for _, p := range []string{"/admin/insights", "/admin/insights/posts", "/admin/insights/sources"} {
+	for _, p := range []string{"/admin/insights", "/admin/insights?view=posts", "/admin/insights?view=sources"} {
 		if code, _ := insightsGet(t, p, asOwner); code != 503 {
 			t.Errorf("%s: %d", p, code)
 		}

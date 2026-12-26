@@ -128,7 +128,7 @@ var ownerOnlyRoutes = map[string]bool{
 	"POST /admin/import/commit": true, "GET /admin/import/runs": true,
 	"POST /admin/members/{id}/delete": true,
 	"GET /admin/lists":                true, "POST /admin/lists": true, "POST /admin/lists/{id}": true, "POST /admin/lists/{id}/delete": true,
-	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
+	"GET /admin/insights":       true,
 	"GET /admin/courses/offers": true, "POST /admin/courses/offers": true,
 	"POST /admin/courses/offers/{id}/sync": true,
 	"GET /admin/courses/orders":            true, "POST /admin/courses/orders/{id}/refund": true,
@@ -246,7 +246,7 @@ var contractRoutes = []string{
 	// import and insights
 	"POST /admin/import/chunk", "POST /admin/import/dry-run", "GET /admin/import/dry-run.csv",
 	"POST /admin/import/commit", "GET /admin/import/runs",
-	"GET /admin/insights", "GET /admin/insights/posts", "GET /admin/insights/sources",
+	"GET /admin/insights",
 	// courses, 0.1.7
 	"GET /admin/courses", "POST /admin/courses/{id}", "GET /admin/courses/students",
 	"POST /admin/courses/enrol", "POST /admin/courses/enrolments/{id}/revoke",

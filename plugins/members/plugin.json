@@ -760,14 +760,6 @@
       "path": "/admin/insights"
     },
     {
-      "method": "GET",
-      "path": "/admin/insights/posts"
-    },
-    {
-      "method": "GET",
-      "path": "/admin/insights/sources"
-    },
-    {
       "method": "POST",
       "path": "/admin/members/{id}/delete"
     },

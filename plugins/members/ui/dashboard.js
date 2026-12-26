@@ -130,7 +130,7 @@
     }
 
     async function load() {
-      const got = await run(() => Promise.all([api("GET", "/admin/insights"), api("GET", "/admin/insights/posts"), api("GET", "/admin/insights/sources")]));
+      const got = await run(() => Promise.all([api("GET", "/admin/insights"), api("GET", "/admin/insights", null, { view: "posts" }), api("GET", "/admin/insights", null, { view: "sources" })]));
       if (!got) return;
       const [ins, posts, src] = got;
       if (!ins.members) { panel.replaceChildren(text(STR.empty, "muted")); return; }
