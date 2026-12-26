@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- A tier can have a renewal date (a day from 1 to 28 and a month). New yearly subscriptions are anchored to it at 00:00 UTC; joining within 14 days before it is free until the date, and joining on it starts the normal yearly cycle.
+- New setting **First payment on tiers with a renewal date** (`first_payment`): Part (default) pro-rates the first payment, Full charges the full yearly price now.
+- Monthly instalments can end at the renewal date: the subscription is set to end then, from the signed Checkout webhook.
+- Invoice plans on a tier with a renewal date are anchored to it.
+- `/subscribe` shows the next renewal date, and the number of instalments when they end at the renewal date.
+- Migration 017 adds three tier columns. Nothing earlier changes.
+- No new permission.
+
 ## 0.3.0
 
 - Public podcast feed at `/p/members/podcast.xml`: the published, public entries of the content type you name, rebuilt on publish, update and delete and every hour.
