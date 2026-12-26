@@ -1,0 +1,107 @@
+# podcast kit
+
+An independent podcast on your own site: episode pages with a player, show notes and a transcript,
+a page for every guest, a podcast feed that every app can read, and listener support with a private
+feed for supporters. It installs three plugins and the `kazahana` theme, adds two content types,
+12 pages, two forms and two menus. It needs Hatamoto with SDK 0.32 or newer (`content.access` and
+`kit.forms`: linked entries, audio uploads, feed import); an older core refuses the kit. Plugin details:
+[members](../../plugins/members/README.md#podcast-feed),
+[payment-links](../../plugins/payment-links/README.md),
+[share-buttons](../../plugins/share-buttons/README.md).
+
+## What it creates
+
+- Plugins: `members` (`>=0.3.0 <1.0.0`; sign-in, supporter plans, newsletter, the podcast feed and
+  private supporter feeds), `payment-links` (`^0.1`; one-off tips) and `share-buttons` (`^0.1`).
+- Theme: `kazahana` (`^1.3`), made active.
+- Content type **Guests** (`guest`), addressed as `/guests/<slug>`, archive `/guests`: role and links;
+  the name is the title, the photo is the featured image and the bio is the body.
+- Content type **Episodes** (`episode`), addressed as `/episodes/<slug>`, archive `/episodes`: audio,
+  duration, episode number, season, type (full, trailer, bonus), explicit, guests, transcript, and a
+  Feed group with the episode ID from an old host (`guid`), audio size (`audio_bytes`) and audio type
+  (`audio_type`). The show notes are the body, the episode art is the featured image.
+- 12 pages: Home, Listen, Support (`/subscribe`), Sign in, Welcome, Account, About, Advertise,
+  Be a guest, Contact, Privacy and Terms.
+- Two forms: Be a guest and Sponsor enquiry.
+- Menus: Header with 5 items, Footer with 11, including the podcast feed.
+
+## What the owner ticks on the review screen
+
+- Use **Home** as the homepage.
+- Make `kazahana` the active theme (a fresh site does this by itself).
+- Comments on episodes, with sign-in by email. You moderate from Comments. The apply refuses
+  comments on a site that has no public address yet.
+
+## Permissions
+
+`grant: "all"` covers all three plugins. None of them asks for a permission the review screen marks
+"Handle with care", and no plugin script runs on your public pages.
+
+- `members`: db, kv, settings, mail.send, entities.read, terms.read, media.read, http.fetch,
+  builder.data, log. `media.read` reads each audio file's size and type for the feed.
+- `payment-links`: settings, http.fetch, db, mail.send, log.
+- `share-buttons`: settings.
+
+## After applying
+
+1. Open the **Podcast** tab of `members` and fill in the show: title, description, author, owner
+   name and e-mail (the e-mail is public in the feed), category, language and artwork.
+2. Add your Stripe keys in the `members` settings. Use test mode first, run a test payment, then
+   switch to the live keys.
+3. Set the mail sender in Settings > Mail: sender name and address, and a postal address.
+4. Check **Be a guest** and **Sponsor enquiry** in Forms: who is notified and how long submissions
+   are kept.
+5. Write the Privacy and Terms pages before you publish.
+6. Paste your app links into the Listen page once the show is listed in each app.
+7. Publish one episode, run the check on the Podcast tab, then submit `/p/members/podcast.xml` to
+   Apple Podcasts, Spotify and the other directories.
+8. On Support, paste a Payment Link URL into each tip button.
+
+## Moving in
+
+Bring a show from another host in Settings > Import > Import from another platform, kind feed (or
+`hatamoto import feed`). Choose the `episode` type and map the feed fields: `guid`, the enclosure
+(`audio`, `audio_bytes`, `audio_type`), duration, season, episode, episode type and explicit.
+Keeping the audio at its old address is the default; copying it into the library obeys the audio
+limit below.
+
+At the old host, set `itunes:new-feed-url` to the new feed address and redirect the old feed
+address to it with a 301. Keep `podcast:locked` on in the show settings so the move stays yours.
+
+## Uploads
+
+Audio and video uploads are limited by `MEDIA_MAX_AV_MB` (default 300 MB, a host setting). Limits
+you set in Settings > Media stay under it. A reverse proxy in front of Hatamoto needs a request body
+limit above it too: for nginx that is `client_max_body_size`, see the reverse proxy guide in the
+Hatamoto documentation.
+
+## Music licences
+
+You need the rights to every piece of music and every clip in an episode. Feeds and directories
+distribute the file worldwide. Keep your licences. Podsafe and royalty-free music still has terms.
+
+## Data kept
+
+- `members` keeps members, the feed cache, private-feed tokens and fetch counts (counts for 90
+  days); see [Data kept](../../plugins/members/README.md#data-kept).
+- Form submissions are kept for 365 days, without an IP address.
+- `payment-links` keeps what its README lists.
+- `share-buttons` keeps nothing.
+
+## Updating an existing site
+
+Update `members` to 0.3.0 or newer first, then apply the kit. The apply ensures each item by key: a
+site that applied the publisher kit keeps its own `episode` type (5 fields, at `/podcast`). The feed
+works with it. To get the new fields, add them by hand in the type editor (`guid`, `audio_bytes`,
+`audio_type`, `episode_type`, `explicit`, `guests`) and add the `guest` type.
+
+## Apply
+
+```
+hatamoto kit apply podcast --accept-comment-warnings      # fresh site
+hatamoto kit apply podcast --accept-comment-warnings --activate-theme --homepage    # existing site
+```
+
+Comments on episodes go on only with `--accept-comment-warnings` and a site address. Without the
+flag the kit applies and says `comments left off`. Add `--dry-run` to print the steps and change
+nothing.
