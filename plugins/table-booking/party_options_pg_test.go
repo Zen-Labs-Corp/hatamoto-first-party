@@ -204,3 +204,39 @@ func TestPartyOptionsCheckoutFlowPG(t *testing.T) {
 	}
 	countsMatch(t, e)
 }
+
+// TestPartyOptionsKeptAfterPayStartPG: counts saved while the session of a
+// started payment is being made do not replace the ones it was priced from.
+func TestPartyOptionsKeptAfterPayStartPG(t *testing.T) {
+	e := openPG(t)
+	b, _ := tourHeldPG(t, e)
+	saveCounts(t, b, adultChild)
+	plan, _ := tourPlan(t, b, adultChild)
+	if out, err := startPay(b.ID, "prepaid", time.Now().Add(40*time.Minute), plan); err != nil || !out.Found || out.Open {
+		t.Fatalf("startPay = %+v, %v", out, err)
+	}
+	saveCounts(t, b, []optCount{{Label: "Adult", Qty: 3}})
+	if !hasCounts(t, e, b.ID, adultChildJSON) {
+		t.Error("the counts changed after the payment started")
+	}
+}
+
+// TestPartyOptionsGiftAfterChangeNotAppliedPG: a card is not taken for a plan
+// priced from counts that were overwritten since.
+func TestPartyOptionsGiftAfterChangeNotAppliedPG(t *testing.T) {
+	e := openPG(t)
+	b, _ := tourHeldPG(t, e)
+	saveCounts(t, b, adultChild)
+	plan, _ := tourPlan(t, b, adultChild)
+	saveCounts(t, b, []optCount{{Label: "Adult", Qty: 3}})
+	id := giftCardWithCode(t, e, "experience", 7500)
+	seed(t, e, `UPDATE tb_gift_cards SET experience_code = 'tour', party = 3 WHERE id = $1`, id)
+	hash, _ := giftHashOf(giftCode)
+	got, err := applyGift(b.ID, hash, plan.PayCents, plan)
+	if err != nil || got.Applied || got.Found {
+		t.Fatalf("applyGift = %+v, %v; want not applied", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND gift_card_id IS NOT NULL`, b.ID); n != 0 {
+		t.Error("a card was stored")
+	}
+}

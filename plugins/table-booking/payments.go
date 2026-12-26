@@ -49,7 +49,7 @@ const startPaySQL = `WITH b AS (SELECT b.id, b.hold_id, b.stripe_customer_id, b.
  ag AS (UPDATE tb_bookings SET fee_agreed_at = CASE WHEN $2::text = 'guarantee' THEN COALESCE(fee_agreed_at, now()) ELSE fee_agreed_at END,
      price_option = CASE WHEN $2::text = 'prepaid' THEN $4::text ELSE price_option END,
      per_guest_cents = CASE WHEN $2::text = 'prepaid' THEN $5::bigint ELSE per_guest_cents END,
-     pay_cents = CASE WHEN $2::text = 'prepaid' THEN $6::bigint ELSE pay_cents END, updated_at = now()
+     pay_cents = CASE WHEN $2::text = 'prepaid' THEN $6::bigint ELSE pay_cents END, pay_started_at = now(), updated_at = now()
    FROM b WHERE tb_bookings.id = b.id AND NOT EXISTS (SELECT 1 FROM o) RETURNING 1)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'attempt', (SELECT n FROM n), 'open', EXISTS (SELECT 1 FROM o),
   'customer', (SELECT stripe_customer_id FROM b), 'currency', (SELECT currency FROM b),

@@ -326,6 +326,7 @@ const saveDetailsSQL = `WITH u AS (UPDATE tb_bookings SET name = $2::text, email
     news_wanted = $6::bool, confirm_ticked = $7::bool, token_sealed = $8::text, diet_sealed = $9::text,
     party_options = CASE WHEN $10::jsonb IS NULL OR gift_card_id IS NOT NULL
         OR EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = tb_bookings.id AND p.status = 'pending' AND p.session_expires_at > now())
+        OR pay_started_at > now() - interval '3 minutes'
       THEN party_options ELSE $10::jsonb END,
     details_saved_at = now(), updated_at = now()
   WHERE id = $1::bigint AND status = 'held' AND pay_kind <> 'none' RETURNING id)
@@ -339,7 +340,8 @@ func saveDetails(id int64, g guestIn, ticked bool, tok, diet any) (bool, error) 
 
 // saveDetailsQty is saveDetails that also stores the guests per price. nil
 // counts keep the stored ones; stored counts also stay while a gift card is
-// applied or a Checkout session is open.
+// applied, a Checkout session is open or a payment started in the last minutes
+// (its session is being made).
 func saveDetailsQty(id int64, g guestIn, ticked bool, tok, diet any, counts []optCount) (bool, error) {
 	var stored any
 	if counts != nil {
