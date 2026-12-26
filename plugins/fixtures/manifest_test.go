@@ -169,6 +169,9 @@ func TestManifestRoutes(t *testing.T) {
 	var got []string
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
+		if p3Route(key) {
+			continue
+		}
 		got = append(got, key)
 		if key == p2Route {
 			if !r.Public || len(r.Roles) != 0 {

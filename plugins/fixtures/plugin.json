@@ -210,6 +210,16 @@
       "method": "GET",
       "path": "/calendar/{file}",
       "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/r/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/r/{token}",
+      "public": true
     }
   ],
   "settings_schema": {

@@ -19,7 +19,8 @@ type route struct {
 // fills it from its init.
 var routeTable = map[string]route{}
 
-// publicTable holds the routes that need no signed-in user, keyed like routeTable.
+// publicTable holds the routes served without a user (the calendar feed, the
+// result link), keyed like routeTable.
 var publicTable = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{}
 
 func handle(key string, owner bool, h func(sdk.HTTPRequest) sdk.HTTPResponse) {
@@ -28,8 +29,10 @@ func handle(key string, owner bool, h func(sdk.HTTPRequest) sdk.HTTPResponse) {
 
 var editorRoles = []string{"owner", "editor"}
 
-// serve answers every admin route: unknown pattern 404, no user or a role
-// outside the route's roles 403. HEAD is served as GET.
+func handlePublic(key string, h func(sdk.HTTPRequest) sdk.HTTPResponse) { publicTable[key] = h }
+
+// serve answers every route: a public one first, without a user; else unknown
+// pattern 404, no user or a role outside the route's roles 403. HEAD is served as GET.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	method := r.Method
 	if method == http.MethodHead {

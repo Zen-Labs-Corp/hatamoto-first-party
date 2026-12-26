@@ -139,8 +139,14 @@ func TestStatusDatabaseErrorIsUnavailable(t *testing.T) {
 // is the owner).
 func TestEveryDeclaredRouteIsServed(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 22 || len(routeTable) != 21 || len(publicTable) != 1 {
-		t.Fatalf("%d manifest routes, %d admin and %d public served", len(m.Routes), len(routeTable), len(publicTable))
+	admin := 0
+	for _, r := range m.Routes {
+		if !r.Public {
+			admin++
+		}
+	}
+	if admin != len(routeTable) || len(m.Routes)-admin != len(publicTable) {
+		t.Fatalf("%d manifest admin and %d public routes, %d and %d served", admin, len(m.Routes)-admin, len(routeTable), len(publicTable))
 	}
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
