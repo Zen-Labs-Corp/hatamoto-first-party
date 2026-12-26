@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+Viewings and Thank you use the appointments booking button instead of the embedded scheduler, so
+they work without the `site.scripts` tick; the Viewings page always links to Enquire, and shows the
+booking button once a link is set. On fresh applies only, the enquiry confirmation mail no longer
+prints bare page paths and package cards show prices in GBP by default. Existing sites keep their
+old text and make these edits by hand (see Updating in the README). Needs `quotes` 0.5.4 or newer and `yuugen` 0.4.2 or newer. The README puts the
+dates setup (`resource_type`, `units_label`) first.
+
 ## 0.1.0
 
 First release: quotes 0.5.2 (dates, holds, date prices and templates), appointments, event-calendar,

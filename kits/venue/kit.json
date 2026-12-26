@@ -1,6 +1,6 @@
 {
   "name": "venue",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Wedding and event venue",
@@ -13,7 +13,7 @@
   "plugins": [
     {
       "name": "quotes",
-      "range": "^0.5.2",
+      "range": "^0.5.4",
       "grant": "all"
     },
     {
@@ -45,7 +45,7 @@
   "themes": [
     {
       "name": "yuugen",
-      "range": ">=0.4.1 <1.0.0",
+      "range": ">=0.4.2 <1.0.0",
       "activate": true
     }
   ],
@@ -381,7 +381,7 @@
         "success_redirect_url": "/thank-you",
         "success_message": "Thanks, we will reply within two working days.",
         "confirmation_subject": "We have your enquiry",
-        "confirmation_message": "Thank you for your enquiry. We will reply within two working days. In the meantime you can download the brochure at /brochure or book a viewing at /viewings.",
+        "confirmation_message": "Thank you for your enquiry. We will reply within two working days. In the meantime you can ask for the brochure or book a viewing on our website.",
         "notify_subject": "New enquiry from {{name}}",
         "notify_reply_to": "email"
       },
@@ -814,6 +814,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "eyebrow": "Packages",
             "heading": "Packages",
             "limit": 3,
@@ -895,6 +896,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "heading": "Wedding packages",
             "eventType": "Wedding",
             "unitLabel": "guest",
@@ -927,6 +929,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "heading": "Day packages",
             "eventType": "Meeting or conference",
             "unitLabel": "delegate",
@@ -957,6 +960,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "limit": 12,
             "unitLabel": "guest"
           }
@@ -1042,8 +1046,10 @@
           }
         },
         {
-          "type": "appointments",
-          "props": {}
+          "type": "appointments_button",
+          "props": {
+            "label": "Book a viewing"
+          }
         }
       ]
     },
@@ -1056,12 +1062,14 @@
           "type": "content",
           "props": {
             "headline": "Viewings",
-            "body": "<p>A viewing takes about an hour. We show you the spaces and talk through your day. Pick a time below.</p>"
+            "body": "<p>A viewing takes about an hour. We show you the spaces and talk through your day. <a href=\"/enquire\">Ask for a viewing</a> and we will suggest a few times.</p>"
           }
         },
         {
-          "type": "appointments",
-          "props": {}
+          "type": "appointments_button",
+          "props": {
+            "label": "Book a viewing online"
+          }
         },
         {
           "type": "content",
