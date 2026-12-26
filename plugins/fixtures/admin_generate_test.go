@@ -26,6 +26,9 @@ func generateHost(n int, hasMatches bool, pending int, claimed *int) *[]hostCall
 		switch {
 		case fn == sdk.FnSettingsGet:
 			return json.Unmarshal([]byte(`{"timezone":"Europe/Paris"}`), out)
+		case fn == sdk.FnDBExec && (strings.HasPrefix(sql, "UPDATE fx_matches SET create_tried_at") ||
+			strings.HasPrefix(sql, "UPDATE fx_matches SET entity_id")):
+			return json.Unmarshal([]byte(`{"rows_affected":1}`), out)
 		case fn == sdk.FnEntitiesCreate:
 			return json.Unmarshal([]byte(`{"id":"e1","slug":"s"}`), out)
 		case strings.HasPrefix(sql, "SELECT jsonb_build_object('found'"):

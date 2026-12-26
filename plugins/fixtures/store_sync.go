@@ -42,7 +42,17 @@ func (sqlStore) claim(max int) ([]syncRow, error) {
 }
 
 func (sqlStore) markTrying(id int64) error {
-	return dbExec(`UPDATE fx_matches SET create_tried_at = now() WHERE id = $1`, id)
+	return rowChanged(dbExecN(`UPDATE fx_matches SET create_tried_at = now() WHERE id = $1`, id))
+}
+
+// errRowGone is a write to a row that no longer exists.
+var errRowGone = errors.New("row gone")
+
+func rowChanged(n int64, err error) error {
+	if err == nil && n == 0 {
+		return errRowGone
+	}
+	return err
 }
 
 func (sqlStore) held(entityID string) (bool, error) {
@@ -52,9 +62,9 @@ func (sqlStore) held(entityID string) (bool, error) {
 }
 
 func (sqlStore) recordCreated(id int64, entityID string, version int) error {
-	return dbExec(`UPDATE fx_matches SET entity_id = $2, claimed_until = NULL, attempts = 0, sync_error = NULL, `+
+	return rowChanged(dbExecN(`UPDATE fx_matches SET entity_id = $2, claimed_until = NULL, attempts = 0, sync_error = NULL, `+
 		`sync = CASE WHEN sync = 'delete' THEN 'delete' WHEN version = $3 THEN 'none' ELSE 'update' END, updated_at = now() WHERE id = $1`,
-		id, entityID, version)
+		id, entityID, version))
 }
 
 // markSynced settles a row only when it was not edited meanwhile; an edited

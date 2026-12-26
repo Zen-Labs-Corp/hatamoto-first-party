@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -135,6 +136,9 @@ func createEntry(st syncStore, eh entityHost, loc *time.Location, row syncRow) (
 		return false, err
 	}
 	if err := st.markTrying(row.ID); err != nil {
+		if errors.Is(err, errRowGone) {
+			return false, nil
+		}
 		return false, err
 	}
 	ref, err := eh.create(matchName(row.View), row.Slug, attrs)
@@ -145,6 +149,9 @@ func createEntry(st syncStore, eh entityHost, loc *time.Location, row syncRow) (
 		// The entry exists but the row does not know it: remove it. If that
 		// fails too, the next call adopts it.
 		_ = eh.remove(ref.ID)
+		if errors.Is(err, errRowGone) {
+			return true, nil
+		}
 		return true, &sdk.HostError{Code: sdk.ErrInternal}
 	}
 	return true, nil

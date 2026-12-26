@@ -17,8 +17,10 @@ func init() {
 }
 
 const (
-	// A match never sent to the host is just a row.
-	sqlMatchDropUnwritten = `DELETE FROM fx_matches WHERE id = $1 AND entity_id IS NULL AND create_tried_at IS NULL`
+	// A match never sent to the host and not held by a running batch is just a
+	// row. A claimed row is marked instead: the batch may be creating its entry.
+	sqlMatchDropUnwritten = `DELETE FROM fx_matches WHERE id = $1 AND entity_id IS NULL AND create_tried_at IS NULL ` +
+		`AND (claimed_until IS NULL OR claimed_until < now())`
 	// Otherwise it is marked; syncBatch deletes the entry, then the row. A lease
 	// held by a running write is left alone.
 	sqlMatchMarkDelete = `UPDATE fx_matches SET sync = 'delete', attempts = 0, sync_error = NULL WHERE id = $1`
@@ -28,9 +30,10 @@ const (
 		`SELECT 'delete_season', s.id, (SELECT count(*) FROM fx_matches WHERE season_id = s.id AND entity_id IS NOT NULL), $2 ` +
 		`FROM s RETURNING id), ` +
 		`m AS (UPDATE fx_matches SET sync = 'delete', attempts = 0, sync_error = NULL, job_id = (SELECT id FROM j) ` +
-		`WHERE season_id IN (SELECT id FROM s) AND (entity_id IS NOT NULL OR create_tried_at IS NOT NULL) RETURNING id) ` +
+		`WHERE season_id IN (SELECT id FROM s) RETURNING id) ` +
 		`SELECT jsonb_build_object('job_id', (SELECT id FROM j))`
-	sqlSeasonDropUnwritten = `DELETE FROM fx_matches WHERE season_id = $1 AND entity_id IS NULL AND create_tried_at IS NULL`
+	sqlSeasonDropUnwritten = `DELETE FROM fx_matches WHERE season_id = $1 AND entity_id IS NULL AND create_tried_at IS NULL ` +
+		`AND (claimed_until IS NULL OR claimed_until < now())`
 
 	sqlPendingCount = `SELECT to_jsonb((SELECT count(*) FROM fx_matches WHERE sync IN ('create','update','delete')))`
 )
@@ -114,7 +117,7 @@ func deleteMatch(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "pending": pendingCount()})
 }
 
-// deleteSeason marks the season and its written matches, then lets syncBatch
+// deleteSeason marks the season and all its matches, then lets syncBatch
 // take the entries down. The season row goes once no match is left (cron
 // maintain and the job poll).
 func deleteSeason(r sdk.HTTPRequest) sdk.HTTPResponse {

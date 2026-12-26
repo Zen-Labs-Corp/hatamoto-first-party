@@ -65,7 +65,25 @@ func (s *fakeStore) claim(max int) ([]syncRow, error) {
 	return out, nil
 }
 
-func (s *fakeStore) markTrying(id int64) error { s.rows[id].Tried = true; return nil }
+func (s *fakeStore) markTrying(id int64) error {
+	r, ok := s.rows[id]
+	if !ok {
+		return errRowGone
+	}
+	r.Tried = true
+	return nil
+}
+
+// deleteMatch mirrors the delete route: an unwritten, unclaimed row goes, any
+// other row is marked for the engine.
+func (s *fakeStore) deleteMatch(id int64) {
+	r := s.rows[id]
+	if r.EntityID == "" && !r.Tried && !r.lease.After(s.clk.now()) {
+		delete(s.rows, id)
+		return
+	}
+	r.sync, r.attempts = "delete", 0
+}
 
 func (s *fakeStore) held(entityID string) (bool, error) {
 	for _, r := range s.rows {
@@ -81,11 +99,16 @@ func (s *fakeStore) recordCreated(id int64, entityID string, version int) error 
 		s.failRecord--
 		return errors.New("db down")
 	}
-	r := s.rows[id]
+	r, ok := s.rows[id]
+	if !ok {
+		return errRowGone
+	}
 	r.EntityID, r.lease, r.attempts, r.errCode = entityID, time.Time{}, 0, ""
-	r.sync = "update"
-	if r.Version == version {
-		r.sync = "none"
+	if r.sync != "delete" {
+		r.sync = "update"
+		if r.Version == version {
+			r.sync = "none"
+		}
 	}
 	return nil
 }
@@ -134,6 +157,7 @@ type limiterHost struct {
 	failRemove int
 	failWith   string // every create/update fails with this host code
 	onUpdate   func()
+	onCreate   func()
 	calls      int
 }
 
@@ -168,6 +192,9 @@ func (h *limiterHost) create(name, slug string, attrs jsontext.Value) (entityRef
 	}
 	if h.failWith != "" {
 		return entityRef{}, &sdk.HostError{Code: h.failWith}
+	}
+	if h.onCreate != nil {
+		h.onCreate()
 	}
 	got := slug
 	for n := 2; h.slugTaken(got); n++ {
@@ -406,5 +433,30 @@ func TestSyncBatchBudget(t *testing.T) {
 		if r.sync == "create" && r.lease.After(clk.now()) {
 			t.Fatal("an unfinished row kept its lease")
 		}
+	}
+}
+
+// A row deleted while a batch holds its claim must not leave a published entry.
+func TestDeleteOfClaimedRowLeavesNoOrphanEntry(t *testing.T) {
+	clk := &clock{time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	st, h := newFakeStore(clk), newLimiterHost(clk)
+	st.add(1, "create", "A", "B")
+	st.add(2, "create", "C", "D")
+	h.onCreate = func() {
+		if len(h.entries) == 0 { // creating row 1: the owner deletes row 2
+			st.deleteMatch(2)
+		}
+	}
+	for i := 0; i < 4 && (countPending(st) > 0 || i == 0); i++ {
+		if _, err := syncBatch(st, h, time.UTC, clk.now); err != nil {
+			t.Fatal(err)
+		}
+		clk.advance(3 * time.Minute)
+	}
+	if len(st.rows) != 1 || len(h.entries) != 1 {
+		t.Fatalf("%d rows, %d entries, want 1 and 1", len(st.rows), len(h.entries))
+	}
+	if st.rows[2] != nil {
+		t.Fatal("deleted row is back")
 	}
 }

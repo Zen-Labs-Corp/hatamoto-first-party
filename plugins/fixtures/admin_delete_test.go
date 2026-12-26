@@ -132,3 +132,14 @@ func TestDeleteUnknownIsNotFound(t *testing.T) {
 		t.Fatalf("status %d", resp.Status)
 	}
 }
+
+func TestDeleteStatementsRespectClaimsAndMarkEveryRow(t *testing.T) {
+	for _, q := range []string{sqlMatchDropUnwritten, sqlSeasonDropUnwritten} {
+		if !strings.Contains(q, "claimed_until IS NULL OR claimed_until < now()") {
+			t.Fatalf("drop ignores claims: %s", q)
+		}
+	}
+	if strings.Contains(sqlSeasonMarkDelete, "create_tried_at IS NOT NULL") {
+		t.Fatal("season delete must mark unwritten rows too")
+	}
+}

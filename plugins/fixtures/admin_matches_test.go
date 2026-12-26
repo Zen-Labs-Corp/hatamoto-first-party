@@ -22,6 +22,9 @@ func matchesHost(tz string, claimRows int, createErr error) *[]hostCall {
 		switch {
 		case fn == sdk.FnSettingsGet:
 			return json.Unmarshal([]byte(`{"timezone":"`+tz+`"}`), out)
+		case fn == sdk.FnDBExec && (strings.HasPrefix(sql, "UPDATE fx_matches SET create_tried_at") ||
+			strings.HasPrefix(sql, "UPDATE fx_matches SET entity_id")):
+			return json.Unmarshal([]byte(`{"rows_affected":1}`), out)
 		case fn == sdk.FnEntitiesCreate:
 			if createErr != nil {
 				return createErr
