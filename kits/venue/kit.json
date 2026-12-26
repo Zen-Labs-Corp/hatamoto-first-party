@@ -381,7 +381,7 @@
         "success_redirect_url": "/thank-you",
         "success_message": "Thanks, we will reply within two working days.",
         "confirmation_subject": "We have your enquiry",
-        "confirmation_message": "Thank you for your enquiry. We will reply within two working days. In the meantime you can download the brochure at /brochure or book a viewing at /viewings.",
+        "confirmation_message": "Thank you for your enquiry. We will reply within two working days. In the meantime you can ask for the brochure or book a viewing on our website.",
         "notify_subject": "New enquiry from {{name}}",
         "notify_reply_to": "email"
       },
@@ -814,6 +814,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "eyebrow": "Packages",
             "heading": "Packages",
             "limit": 3,
@@ -895,6 +896,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "heading": "Wedding packages",
             "eventType": "Wedding",
             "unitLabel": "guest",
@@ -927,6 +929,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "heading": "Day packages",
             "eventType": "Meeting or conference",
             "unitLabel": "delegate",
@@ -957,6 +960,7 @@
         {
           "type": "package_cards",
           "props": {
+            "currency": "GBP",
             "limit": 12,
             "unitLabel": "guest"
           }
