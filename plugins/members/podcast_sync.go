@@ -1,12 +1,226 @@
 package main
 
 import (
+	"errors"
+	"net/url"
+	"time"
+
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
 func init() { guest.OnCron("podcast", onPodcastCron) }
 
+const (
+	sqlPodcastItemStates = `SELECT coalesce(jsonb_agg(jsonb_build_object('entity_id', entity_id, 'version', version, ` +
+		`'fmt', fmt, 'built_at', built_at)), '[]'::jsonb) FROM podcast_items ` +
+		`WHERE entity_id = ANY(SELECT jsonb_array_elements_text($1::jsonb))`
+	sqlPodcastItemsSeen    = `UPDATE podcast_items SET seen_at = $2::timestamptz WHERE entity_id = ANY(SELECT jsonb_array_elements_text($1::jsonb))`
+	sqlPodcastItemsUnseen  = `DELETE FROM podcast_items WHERE seen_at < $1::timestamptz`
+	sqlPodcastWalkStart    = `UPDATE podcast_show SET reconcile_started_at = $1::timestamptz, reconcile_cursor = '' WHERE id = 1`
+	sqlPodcastWalkCursor   = `UPDATE podcast_show SET reconcile_cursor = $1::text WHERE id = 1`
+	sqlPodcastWalkFinished = `UPDATE podcast_show SET reconcile_started_at = NULL, reconcile_cursor = '' WHERE id = 1`
+
+	podcastListLimit = 20
+	podcastItemTTL   = 24 * time.Hour
+	podcastCronSpan  = 7 * time.Second
+)
+
+// entryOrigin is the origin of an entry's absolute url, else base (the site
+// origin, "" when unknown).
+func entryOrigin(e podcastEntry, base string) string {
+	if u, err := url.Parse(e.URL); err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") {
+		return u.Scheme + "://" + u.Host
+	}
+	return base
+}
+
+// podcastEntityEvent keeps the feed in step with a published or updated
+// entry. Fail open: it logs and returns, never an error.
+func podcastEntityEvent(ev sdk.EntityEvent) {
+	show, err := loadShow()
+	if err != nil {
+		logWarn("podcast: show " + hostCode(err))
+		return
+	}
+	if ev.SchemaSlug != show.ContentType {
+		podcastDrop(ev.ID)
+		return
+	}
+	var e podcastEntry
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": ev.ID}, &e); err != nil {
+		var he *sdk.HostError
+		if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
+			podcastDrop(ev.ID)
+			return
+		}
+		logWarn("podcast: entry " + hostCode(err))
+		return
+	}
+	if e.Status != "published" {
+		podcastDrop(ev.ID)
+		return
+	}
+	base, _ := siteBase()
+	if err := saveItem(buildItem(e, entryOrigin(e, base), &mediaLookup{}), now()); err != nil {
+		logWarn("podcast: save " + hostCode(err))
+		return
+	}
+	if err := rebuildFeed(); err != nil {
+		logWarn("podcast: rebuild " + hostCode(err))
+	}
+}
+
+// podcastEntityDeleted drops the item of a deleted entry.
+func podcastEntityDeleted(ev sdk.EntityEvent) { podcastDrop(ev.ID) }
+
+// podcastDrop deletes the item of an entry and reassembles the feed when
+// there was one.
+func podcastDrop(id string) {
+	n, err := dbExecN(sqlPodcastItemDelete, id)
+	if err != nil {
+		logWarn("podcast: delete " + hostCode(err))
+		return
+	}
+	if n == 0 {
+		return
+	}
+	if err := rebuildFeed(); err != nil {
+		logWarn("podcast: rebuild " + hostCode(err))
+	}
+}
+
 // onPodcastCron is the hourly feed reconcile. It fails open and never returns
 // an error.
-func onPodcastCron(sdk.CronEvent) error { return nil }
+func onPodcastCron(sdk.CronEvent) error {
+	if err := reconcile(podcastCronSpan); err != nil {
+		logWarn("podcast: reconcile " + hostCode(err))
+	}
+	return nil
+}
+
+type podcastItemState struct {
+	EntityID string `json:"entity_id"`
+	Version  int64  `json:"version"`
+	Fmt      int    `json:"fmt"`
+	BuiltAt  string `json:"built_at"`
+}
+
+// reconcile walks the published entries of the show's type, page by page,
+// until the budget is spent; the cursor is kept so the next run resumes. A
+// walk that reaches the end drops the items it did not see (deleted, retyped
+// or unpublished entries) and reassembles the feed.
+func reconcile(budget time.Duration) error {
+	show, err := loadShow()
+	if err != nil {
+		return err
+	}
+	deadline := now().Add(budget)
+	started := now()
+	cursor := show.ReconcileCursor
+	if t, err := time.Parse(time.RFC3339Nano, deref(show.ReconcileStartedAt)); err == nil && cursor != "" {
+		started = t
+	} else {
+		cursor = ""
+		if err := dbExec(sqlPodcastWalkStart, timeArg(started)); err != nil {
+			return err
+		}
+	}
+	base, _ := siteBase()
+	media := &mediaLookup{}
+	changed := false
+	for {
+		args := map[string]any{"schema_slug": show.ContentType, "status": "published", "limit": podcastListLimit}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		var res struct {
+			Items      []podcastEntry `json:"items"`
+			NextCursor *string        `json:"next_cursor"`
+		}
+		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			saveCursor(cursor)
+			return err
+		}
+		saved, err := syncPage(res.Items, base, media)
+		if err != nil {
+			saveCursor(cursor)
+			return err
+		}
+		changed = changed || saved
+		if res.NextCursor == nil || *res.NextCursor == "" {
+			break
+		}
+		cursor = *res.NextCursor
+		if !now().Before(deadline) {
+			saveCursor(cursor)
+			if changed {
+				return rebuildFeed()
+			}
+			return nil
+		}
+	}
+	if err := dbExec(sqlPodcastItemsUnseen, timeArg(started)); err != nil {
+		return err
+	}
+	if err := dbExec(sqlPodcastWalkFinished); err != nil {
+		return err
+	}
+	return rebuildFeed()
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func saveCursor(cursor string) {
+	if cursor == "" || len(cursor) > 1024 {
+		return
+	}
+	if err := dbExec(sqlPodcastWalkCursor, cursor); err != nil {
+		logWarn("podcast: cursor " + hostCode(err))
+	}
+}
+
+// syncPage rebuilds the items of one page whose stored version, format or age
+// is out of date and marks the others seen. It reports whether it saved any.
+func syncPage(items []podcastEntry, base string, media *mediaLookup) (saved bool, err error) {
+	if len(items) == 0 {
+		return false, nil
+	}
+	ids := make([]string, len(items))
+	for i, e := range items {
+		ids[i] = e.ID
+	}
+	var states []podcastItemState
+	if err := dbJSON(sqlPodcastItemStates, &states, jsonArg(ids)); err != nil {
+		return false, err
+	}
+	have := map[string]podcastItemState{}
+	for _, s := range states {
+		have[s.EntityID] = s
+	}
+	stamp := now()
+	var fresh []string
+	for _, e := range items {
+		if s, ok := have[e.ID]; ok && s.Version == e.Version && s.Fmt == podcastFmt {
+			if t, err := time.Parse(time.RFC3339Nano, s.BuiltAt); err == nil && stamp.Sub(t) < podcastItemTTL {
+				fresh = append(fresh, e.ID)
+				continue
+			}
+		}
+		if err := saveItem(buildItem(e, entryOrigin(e, base), media), stamp); err != nil {
+			return saved, err
+		}
+		saved = true
+	}
+	if len(fresh) > 0 {
+		if err := dbExec(sqlPodcastItemsSeen, jsonArg(fresh), timeArg(stamp)); err != nil {
+			return saved, err
+		}
+	}
+	return saved, nil
+}

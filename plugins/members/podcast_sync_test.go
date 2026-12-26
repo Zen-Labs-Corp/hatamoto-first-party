@@ -1,0 +1,251 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// fakePodcastSync adds the reconcile statements to the model of fakePodcastDB.
+func fakePodcastSync(h *fakeHost) *podcastModel {
+	m := fakePodcastDB(h)
+	// The newsletter side of the entity handlers: no planned issue.
+	for _, q := range []string{sqlStartPlanned, sqlCancelPlannedLive, sqlCancelPlanned} {
+		h.db[q] = func([]any) (string, int64, error) { return "", 0, nil }
+	}
+	idsOf := func(a []any) []string {
+		var ids []string
+		_ = json.Unmarshal([]byte(argStr(a, 0)), &ids)
+		return ids
+	}
+	h.db[sqlPodcastItemStates] = func(a []any) (string, int64, error) {
+		out := []map[string]any{}
+		for _, id := range idsOf(a) {
+			if r, ok := m.items[id]; ok {
+				out = append(out, map[string]any{"entity_id": id, "version": r.Version, "fmt": r.Fmt, "built_at": r.Built.Format(time.RFC3339Nano)})
+			}
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlPodcastItemsSeen] = func(a []any) (string, int64, error) {
+		for _, id := range idsOf(a) {
+			m.items[id].Seen = argTime(a, 1)
+		}
+		return "", 0, nil
+	}
+	h.db[sqlPodcastItemsUnseen] = func(a []any) (string, int64, error) {
+		var n int64
+		for id, r := range m.items {
+			if r.Seen.Before(argTime(a, 0)) {
+				delete(m.items, id)
+				n++
+			}
+		}
+		return "", n, nil
+	}
+	h.db[sqlPodcastWalkStart] = func(a []any) (string, int64, error) {
+		s := argStr(a, 0)
+		m.show.ReconcileStartedAt, m.show.ReconcileCursor = &s, ""
+		return "", 1, nil
+	}
+	h.db[sqlPodcastWalkCursor] = func(a []any) (string, int64, error) {
+		m.show.ReconcileCursor = argStr(a, 0)
+		return "", 1, nil
+	}
+	h.db[sqlPodcastWalkFinished] = func([]any) (string, int64, error) {
+		m.show.ReconcileStartedAt, m.show.ReconcileCursor = nil, ""
+		return "", 1, nil
+	}
+	return m
+}
+
+var syncStart = time.Date(2027, 4, 1, 12, 0, 0, 0, time.UTC)
+
+func TestPodcastEventPublishSavesAndRebuilds(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["e3"] == nil || m.items["e3"].Level != "public" {
+		t.Fatalf("items %v", m.items)
+	}
+	if !strings.Contains(m.body(), "Plain Ep") || m.show.FeedGen != 1 {
+		t.Fatalf("feed not rebuilt: gen %d", m.show.FeedGen)
+	}
+	// A gated entry is stored, never reaches the feed, and leaves the feed unchanged.
+	if err := handleEntityUpdated(sdk.EntityEvent{ID: "e4", SchemaSlug: "episode", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["e4"] == nil || m.items["e4"].Level != "paid" || strings.Contains(m.body(), "Gated Paid") || m.show.FeedGen != 1 {
+		t.Fatalf("gated item: %+v gen %d", m.items["e4"], m.show.FeedGen)
+	}
+}
+
+func TestPodcastEventUnpublishedAndDeletedDrop(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	storeFixtureItems(t, h)
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	h.entities[2]["status"] = "draft" // e3
+	if err := handleEntityUpdated(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "draft"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["e3"] != nil || strings.Contains(m.body(), "Plain Ep") {
+		t.Fatalf("unpublished entry stays")
+	}
+	h.calls = nil
+	if err := handleEntityDeleted(sdk.EntityEvent{ID: "e1", SchemaSlug: "episode"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["e1"] != nil || strings.Contains(m.body(), "Imported Ep") {
+		t.Fatalf("deleted entry stays")
+	}
+	for _, c := range h.callsOf(sdk.FnEntitiesGet) {
+		if c.raw["id"] != nil { // siteBase reads /signin while rebuilding
+			t.Fatalf("a delete read the entry: %v", c.raw)
+		}
+	}
+}
+
+func TestPodcastEventOtherTypeOnlyDeletes(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	h.calls = nil
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "p1", SchemaSlug: "post", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.callsOf(sdk.FnEntitiesGet)) != 0 || len(m.feed) != 0 {
+		t.Fatalf("other type did work: %d gets, %d parts", len(h.callsOf(sdk.FnEntitiesGet)), len(m.feed))
+	}
+	// An entry that left the type is dropped and the feed reassembled.
+	storeFixtureItems(t, h)
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	if err := handleEntityUpdated(sdk.EntityEvent{ID: "e2", SchemaSlug: "post", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["e2"] != nil || strings.Contains(m.body(), "Publisher Ep") {
+		t.Fatalf("retyped entry stays in the feed")
+	}
+}
+
+func TestPodcastReconcileDropsUnseen(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	clock := useClock(t, syncStart)
+	m.items["old"] = &podcastItemRow{ID: "old", Level: "public", XML: "<item><title>Retyped Ep</title></item>", Seen: syncStart.Add(-time.Hour), Built: syncStart}
+	*clock = syncStart.Add(time.Minute)
+	if err := reconcile(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["old"] != nil || len(m.items) != 5 {
+		t.Fatalf("%d items after the walk, old %v", len(m.items), m.items["old"])
+	}
+	if m.show.ReconcileCursor != "" || m.show.ReconcileStartedAt != nil {
+		t.Fatalf("walk state kept: %+v", m.show)
+	}
+	body := m.body()
+	if strings.Contains(body, "Retyped Ep") || strings.Count(body, "<item>") != 3 {
+		t.Fatalf("feed: %d items", strings.Count(body, "<item>"))
+	}
+	// A second walk finds every item current and builds none again.
+	h.calls = nil
+	*clock = clock.Add(time.Minute)
+	if err := reconcile(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.callsOf(sdk.FnDBExec) {
+		if c.sql == sqlPodcastItemUpsert {
+			t.Fatal("an unchanged item was rebuilt")
+		}
+	}
+	// An older fragment is rebuilt after 24 hours.
+	*clock = clock.Add(25 * time.Hour)
+	h.calls = nil
+	if err := reconcile(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(h.callsOf(sdk.FnDBExec)); n == 0 {
+		t.Fatal("nothing rebuilt after the fragment aged")
+	}
+}
+
+func TestPodcastReconcileBudgetKeepsCursor(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	clock := useClock(t, syncStart)
+	for i := range 45 {
+		id := "x" + strings.Repeat("a", i)
+		e := episodeEntry(id[:1]+"0", "Extra", map[string]any{"audio": "/media/x.mp3", "audio_bytes": 1.0, "audio_type": "audio/mpeg"})
+		e["id"], e["slug"] = id, id
+		h.entities = append(h.entities, e)
+	}
+	inner := callHost
+	var cursors []any
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			*clock = clock.Add(5 * time.Second)
+			cursors = append(cursors, args.(map[string]any)["cursor"])
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	if err := reconcile(7 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if m.show.ReconcileCursor != "40" || m.show.ReconcileStartedAt == nil {
+		t.Fatalf("cursor %q started %v", m.show.ReconcileCursor, m.show.ReconcileStartedAt)
+	}
+	if len(m.items) != 40 {
+		t.Fatalf("%d items after two pages", len(m.items))
+	}
+	if err := reconcile(7 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if m.show.ReconcileCursor != "" || len(m.items) != 50 {
+		t.Fatalf("cursor %q, %d items after the resume", m.show.ReconcileCursor, len(m.items))
+	}
+	// Run one: no cursor, then "20"; run two resumes from "40".
+	if len(cursors) != 3 || cursors[0] != nil || cursors[1] != "20" || cursors[2] != "40" {
+		t.Fatalf("list cursors %v", cursors)
+	}
+}
+
+func TestPodcastFailOpen(t *testing.T) {
+	h := podcastFixture(t)
+	fakePodcastSync(h)
+	useClock(t, syncStart)
+	h.hostErr[sdk.FnEntitiesGet] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "boom user@example.org"}
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode"}); err != nil {
+		t.Fatal(err)
+	}
+	delete(h.hostErr, sdk.FnEntitiesGet)
+	h.hostErr[sdk.FnEntitiesList] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "boom user@example.org"}
+	if err := onPodcastCron(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	delete(h.hostErr, sdk.FnEntitiesList)
+	h.db[sqlPodcastShow] = func([]any) (string, int64, error) {
+		return "", 0, &sdk.HostError{Code: sdk.ErrUnavailable, Message: "boom user@example.org"}
+	}
+	if err := handleEntityDeleted(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := onPodcastCron(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.logs) < 3 {
+		t.Fatalf("logs %v", h.logs)
+	}
+	assertNoSecrets(t, h.logs, "boom")
+}

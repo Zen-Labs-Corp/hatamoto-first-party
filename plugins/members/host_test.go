@@ -51,6 +51,12 @@ func newFakeHost(t *testing.T) *fakeHost {
 		t: t, settings: "{}", db: map[string]dbHandler{},
 		hostErr: map[string]error{}, kv: map[string]string{}, kvTTL: map[string]float64{},
 	}
+	// Every entity event reads the podcast show and deletes the entry's item;
+	// the defaults say: no podcast content yet. Podcast tests replace them.
+	h.db[sqlPodcastShow] = func([]any) (string, int64, error) {
+		return `{"content_type":"episode","show_type":"episodic"}`, 0, nil
+	}
+	h.db[sqlPodcastItemDelete] = func([]any) (string, int64, error) { return "", 0, nil }
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
 	callHost = h.handle

@@ -82,4 +82,31 @@ func TestPodcastStoreSQLPG(t *testing.T) {
 	if show, _ = loadShow(); show.FeedGen != 2 {
 		t.Fatalf("gen %d after a change", show.FeedGen)
 	}
+
+	// The reconcile statements.
+	var states []podcastItemState
+	if err := dbJSON(sqlPodcastItemStates, &states, `["b","c","zz"]`); err != nil || len(states) != 2 {
+		t.Fatalf("states %v %v", states, err)
+	}
+	if err := dbExec(sqlPodcastItemsSeen, `["b"]`, timeArg(clock.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlPodcastWalkStart, timeArg(clock)); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlPodcastWalkCursor, "cursor-1"); err != nil {
+		t.Fatal(err)
+	}
+	if show, _ = loadShow(); show.ReconcileCursor != "cursor-1" || show.ReconcileStartedAt == nil {
+		t.Fatalf("walk state %+v", show)
+	}
+	if n, err := dbExecN(sqlPodcastItemsUnseen, timeArg(clock.Add(30*time.Minute))); err != nil || n != 1 {
+		t.Fatalf("unseen %d %v", n, err) // "c" was seen at the clock, "b" an hour later
+	}
+	if err := dbExec(sqlPodcastWalkFinished); err != nil {
+		t.Fatal(err)
+	}
+	if show, _ = loadShow(); show.ReconcileCursor != "" || show.ReconcileStartedAt != nil {
+		t.Fatalf("walk state kept %+v", show)
+	}
 }
