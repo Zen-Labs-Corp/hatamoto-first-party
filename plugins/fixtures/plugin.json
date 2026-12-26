@@ -5,7 +5,12 @@
   "description": "Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator.",
   "permissions": [
     "settings",
-    "entities.write.own"
+    "entities.write.own",
+    "db",
+    "kv",
+    "entities.read",
+    "mail.send",
+    "log"
   ],
   "entity_schema": "match",
   "entity_fields": [
@@ -30,14 +35,193 @@
     "memory_pages": 256,
     "max_instances": 4
   },
+  "cron": [
+    {
+      "name": "maintain",
+      "every": "1h"
+    }
+  ],
+  "ui": {
+    "title": "Fixtures",
+    "roles": [
+      "owner",
+      "editor"
+    ]
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/admin/status",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/seasons",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seasons",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seasons/{id}/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/competitions",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/competitions",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/competitions/{id}/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/divisions",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/divisions",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/divisions/{id}/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/sides",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sides",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sides/{id}/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/matches",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/matches",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/matches/{id}/delete"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/import/dry-run",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/import/commit",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/generate/preview",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/generate",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/jobs/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    }
+  ],
   "settings_schema": {
     "type": "object",
     "properties": {
-      "greeting": {
+      "timezone": {
         "type": "string",
-        "title": "Greeting",
-        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
+        "title": "Time zone",
+        "description": "IANA name, for example Europe/Paris. Empty uses the site time zone when the host provides it, else UTC.",
+        "default": "",
         "maxLength": 64
+      },
+      "default_duration_minutes": {
+        "type": "integer",
+        "title": "Match length (minutes)",
+        "description": "Used for calendar end times.",
+        "default": 105,
+        "minimum": 1,
+        "maximum": 1440
+      },
+      "mail_from_name": {
+        "type": "string",
+        "title": "Mail signature name",
+        "description": "Signs the mails the plugin sends.",
+        "default": "",
+        "maxLength": 80
       }
     }
   }
