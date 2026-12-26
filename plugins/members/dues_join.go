@@ -291,7 +291,9 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 			amount, currency, dueText = &p.Amount, strings.ToUpper(p.Currency), time.Unix(*p.DueAt, 0).UTC().Format(courseDateLayout)
 		}
 	}
-	if amount != nil {
+	// A first invoice of 0 (the free window before the renewal date) is
+	// already paid: there is nothing to pay by a date.
+	if amount != nil && *amount > 0 {
 		_ = sendInvoiceSent(memberEmail, t.Name, formatAmount(*amount, currency), dueText, hosted.URL, s)
 	}
 	return res, nil

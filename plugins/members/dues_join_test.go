@@ -348,6 +348,25 @@ func TestStartInvoicePlanDraftInvoiceKeepsProvisionalDue(t *testing.T) {
 	}
 }
 
+func TestInvoicePlanFreeFirstInvoiceSendsNoMail(t *testing.T) {
+	r := newDueRig(t)
+	inner := r.st.answer
+	r.st.answer = func(c fetched) ([2]string, bool) {
+		if c.url == stripeAPI+"/v1/subscriptions" {
+			return [2]string{"200", `{"id":"sub_inv1","status":"active","latest_invoice":` +
+				`{"id":"in_first1","status":"paid","currency":"eur","amount_due":0,"amount_paid":0,"billing_reason":"subscription_create",` +
+				`"collection_method":"send_invoice","hosted_invoice_url":"https://invoice.stripe.com/i/acct_1/test_1"}}`}, true
+		}
+		return inner(c)
+	}
+	if _, err := r.join(t, dueRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.h.mails) != 0 {
+		t.Errorf("%d mails for a 0 invoice", len(r.h.mails))
+	}
+}
+
 func TestInvoicePlanRenewalDate(t *testing.T) {
 	m, d := 9, 1
 	anchor := strconv.FormatInt(utc(2027, 9, 1, 0).Unix(), 10)
