@@ -379,6 +379,11 @@ func (h *fakeHost) useModel() *model {
 	h.usePruneModel(m)
 	h.useClaimModel(m)
 	h.db[sqlPlanOf] = func(a []any) (string, int64, error) { return mustJSON(m.plans[argInt(a, 0)]), 0, nil }
+	// Without the private feed fixture the install key is unavailable, so the
+	// account page leaves its feed block out.
+	h.db[sqlKeyInsert] = func([]any) (string, int64, error) {
+		return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "no key in this fixture"}
+	}
 	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
 		k := [2]string{argStr(a, 0), argStr(a, 1)}
 		m.counters[k]++

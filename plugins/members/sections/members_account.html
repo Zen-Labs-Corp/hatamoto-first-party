@@ -21,6 +21,15 @@
 {{end}}{{if $c.perks}}<div class="hm-perks"><h3>Your perks</h3>{{range $c.perks.lines}}<p>{{.}}</p>{{end}}{{if $c.perks.code}}<p>Code: <strong class="hm-perks__code">{{$c.perks.code}}</strong></p>{{end}}</div>
 {{end}}{{if $c.lapsed}}<p>{{$c.lapsed.line}}</p>
 <p><a href="{{$c.lapsed.renew_href}}">Renew now</a></p>
+{{end}}{{if $c.feed}}<section class="hm-mb-feed"><h3>Your private feed</h3>
+<p>Bonus and ad-free episodes, in your own app.</p>
+<p><small>This link is yours: please don't share it.</small></p>
+<ul class="hm-mb-feed__apps"><li><a href="podcast://{{$c.feed.host_path}}">Add to Apple Podcasts</a></li>
+<li><a href="overcast://x-callback-url/add?url={{$c.feed.url}}">Add to Overcast</a></li>
+<li><a href="pktc://subscribe/{{$c.feed.host_path}}">Add to Pocket Casts</a></li></ul>
+<label>Copy private link <input class="hm-mb-feed__copy" type="text" readonly value="{{$c.feed.url}}"></label>
+<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account"><input type="hidden" name="rotate_feed" value="1">
+<p><small>Shared by accident? Make a new link. The old one stops working at once.</small></p><button type="submit">Make a new link</button></form></section>
 {{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>
 {{end}}{{if $c.plans_href}}<p><a href="{{$c.plans_href}}">See plans</a></p>
 {{end}}{{if $c.courses}}<section class="hm-crs hm-crs-account">

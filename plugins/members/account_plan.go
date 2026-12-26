@@ -215,6 +215,7 @@ func accountPlan(c map[string]any, memberID int64) {
 	if t != nil && slices.Contains(grantedTiers(p, now(), grace), t.Slug) {
 		accountPerks(c, *t, memberID)
 	}
+	accountFeed(c, memberID, p, now(), grace)
 	if card.ManageHref != "" {
 		c["manage_href"] = card.ManageHref
 	}

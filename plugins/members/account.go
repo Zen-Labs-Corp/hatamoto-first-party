@@ -297,6 +297,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if form.Get("directory") != "" {
 		return serveDirectory(form, sess)
 	}
+	if form.Get("rotate_feed") != "" {
+		return rotateFeed(sess)
+	}
 	if _, has := form["name"]; has {
 		return saveAccountName(form, sess)
 	}
