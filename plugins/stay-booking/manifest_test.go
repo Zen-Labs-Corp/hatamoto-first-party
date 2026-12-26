@@ -37,6 +37,7 @@ type manifestFile struct {
 		Every string `json:"every"`
 	} `json:"cron"`
 	Limits struct {
+		MaxInstances int            `json:"max_instances"`
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
 	} `json:"limits"`
 	Settings struct {
@@ -100,6 +101,18 @@ func TestManifest(t *testing.T) {
 		if r.Public && !allowed[r.Method+" "+r.Path] {
 			t.Errorf("route %s %s is public", r.Method, r.Path)
 		}
+	}
+}
+
+// A hold's fresh read pins one plugin instance for up to 2 s and at most two
+// run at once per site; eight instances leave six for pages and quick holds.
+func TestManifestMaxInstances(t *testing.T) {
+	m := loadManifest(t)
+	if m.Limits.MaxInstances != 8 {
+		t.Errorf("max_instances = %d, want 8", m.Limits.MaxInstances)
+	}
+	if m.Version != "0.3.0" {
+		t.Errorf("version = %q, the release bumps it", m.Version)
 	}
 }
 

@@ -62,7 +62,7 @@
   "funcs": ["search_date", "from_price"],
   "limits": {
     "memory_pages": 256,
-    "max_instances": 4,
+    "max_instances": 8,
     "hook_timeouts_ms": {
       "entity.created": 5000,
       "entity.published": 5000,

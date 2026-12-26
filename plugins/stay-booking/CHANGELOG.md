@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A hold reads stale channel feeds for at most 2 seconds in total, and at most two holds per site do so at the same time; the others use the stored calendar.
+
 ## 0.3.0
 
 **Updating asks for your confirmation and clears this plugin's grants: re-grant it after updating.** This release reads two more calendar hosts (outlook.office365.com and *.icloud.com). Hotel sites get two things: the calendar feed alert emails (a feed that keeps failing, and the feed working again) and a filter for our own export read back from a feed, which on room types works by UID only (events carrying our own UID are not stored). The echo filter never removes or changes an event already stored; events leave only when the channel drops them from its calendar. Every other new setting and column defaults to the 0.2.1 behaviour.

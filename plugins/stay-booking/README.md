@@ -123,7 +123,7 @@ All of it lives in the plugin's own database:
 
 ## Limits
 
-- **Feed reads**: 2 seconds per feed and 6 seconds per hold. Holidu and Hipcamp are not supported, because they give no public calendar export address.
+- **Feed reads**: at most 2 seconds per hold, and at most two holds read feeds at the same time; the others use the stored calendar. Holidu and Hipcamp are not supported, because they give no public calendar export address.
 - A stay is at most 30 nights for rooms and 90 for whole homes (setting **Longest stay**).
 - **Turnover and changeover** (whole homes): a home's **Turnover nights** keep that many nights free between two stays, and arrival and departure weekdays on a restriction limit which days a stay can start and end. Stays imported from a channel calendar count for turnover but are never refused, and moving a booking in the admin is not checked against these rules. A phone booking may override them after a warning.
 - The database pool is 2 connections, and a hold is one statement: when several guests ask for the last room at the same moment, exactly one gets it and the others are told it is sold out. A hold never keeps part of a stay.

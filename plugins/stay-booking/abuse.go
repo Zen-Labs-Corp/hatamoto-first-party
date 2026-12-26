@@ -1,9 +1,6 @@
 package main
 
-import (
-	"strconv"
-	"strings"
-)
+import "strconv"
 
 // Limits on what an anonymous visitor can reserve. The plugin sees no client
 // address, so the limits are counts the plugin can see itself.
@@ -24,7 +21,7 @@ SELECT to_jsonb(EXISTS (SELECT 1 FROM used))`
 // reports true for the first call with a token and false for any later one.
 // The rows live in stay_meta until the token could no longer pass tokenFresh.
 func consumeFormToken(token string) (bool, error) {
-	issued, mac, ok := strings.Cut(token, ".")
+	_, issued, mac, ok := splitFormToken(token)
 	ms, err := strconv.ParseInt(issued, 10, 64)
 	if !ok || err != nil {
 		return false, nil

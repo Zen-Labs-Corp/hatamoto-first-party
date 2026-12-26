@@ -20,6 +20,12 @@ const (
 
 var tokenRe = regexp.MustCompile(`^[0-9a-f]{32}\.[0-9a-f]{32}$`)
 
+// hmacSecretSQL inserts the candidate key when none exists and answers the
+// stored key, in one statement. A first request that loses the insert race to
+// a concurrent one may not see the winner's row yet and gets null.
+const hmacSecretSQL = `WITH ins AS (INSERT INTO stay_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING RETURNING value)
+SELECT to_jsonb(COALESCE((SELECT value FROM ins), (SELECT value FROM stay_meta WHERE key = $1)))`
+
 // hmacSecret is the signing key of booking links and of the form time token.
 // It is generated on first use: two first requests at once both insert, one
 // wins, both read the winner.
@@ -28,13 +34,14 @@ func hmacSecret() ([]byte, error) {
 	if _, err := rand.Read(buf[:]); err != nil {
 		return nil, err
 	}
-	if err := dbExec(`INSERT INTO stay_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`,
-		metaHmacKey, hex.EncodeToString(buf[:])); err != nil {
+	var value string
+	if err := dbJSON(hmacSecretSQL, &value, metaHmacKey, hex.EncodeToString(buf[:])); err != nil {
 		return nil, err
 	}
-	var value string
-	if err := dbJSON(`SELECT to_jsonb(value) FROM stay_meta WHERE key = $1`, &value, metaHmacKey); err != nil {
-		return nil, err
+	if value == "" {
+		if err := dbJSON(`SELECT to_jsonb(value) FROM stay_meta WHERE key = $1`, &value, metaHmacKey); err != nil {
+			return nil, err
+		}
 	}
 	key, err := hex.DecodeString(value)
 	if err != nil || len(key) != len(buf) {
@@ -50,22 +57,49 @@ func tokenMAC(key []byte, issued string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+// formNonce is the random part of a form token, 16 lowercase hex characters;
+// a variable so the golden test can pin it.
+var formNonce = func() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+var nonceRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
 // formToken is the time token a form carries: issue time in milliseconds, a
-// dot and its signature.
+// random nonce, and the signature of both, separated by dots. The nonce keeps
+// two tokens issued in the same millisecond apart.
 func formToken(key []byte) string {
-	issued := strconv.FormatInt(now().UnixMilli(), 10)
-	return issued + "." + tokenMAC(key, issued)
+	head := strconv.FormatInt(now().UnixMilli(), 10) + "." + formNonce()
+	return head + "." + tokenMAC(key, head)
+}
+
+// splitFormToken cuts a token into what the signature covers (head), the issue
+// time (issued) and the signature (mac). Two shapes are known: the current
+// "<ms>.<nonce>.<mac>" and the "<ms>.<mac>" of tokens issued before the nonce.
+func splitFormToken(token string) (head, issued, mac string, ok bool) {
+	i := strings.LastIndex(token, ".")
+	if i < 0 {
+		return "", "", "", false
+	}
+	head, mac = token[:i], token[i+1:]
+	issued, nonce, hasNonce := strings.Cut(head, ".")
+	if hasNonce && !nonceRe.MatchString(nonce) {
+		return "", "", "", false
+	}
+	return head, issued, mac, true
 }
 
 // tokenFresh reports whether token was issued by this plugin between three
 // seconds and an hour ago.
 func tokenFresh(key []byte, token string) bool {
-	issued, mac, ok := strings.Cut(token, ".")
+	head, issued, mac, ok := splitFormToken(token)
 	if !ok {
 		return false
 	}
 	got, err := hex.DecodeString(mac)
-	want, _ := hex.DecodeString(tokenMAC(key, issued))
+	want, _ := hex.DecodeString(tokenMAC(key, head))
 	if err != nil || !hmac.Equal(got, want) {
 		return false
 	}

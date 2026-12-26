@@ -37,13 +37,14 @@ func installSleepingFeeds(t *testing.T, start time.Time) *sleepingFeeds {
 	return s
 }
 
-// staleFeedsAnswer is n feeds of a home, as staleFeedsSQL would list them.
+// staleFeedsAnswer is n feeds of a home with a taken slot, as staleFeedsSQL
+// would answer.
 func staleFeedsAnswer(n int) string {
 	var parts []string
 	for i := 1; i <= n; i++ {
 		parts = append(parts, fmt.Sprintf(`{"id":%d,"room_type_id":"h1","url":"https://www.airbnb.com/calendar/ical/%d.ics"}`, i, i))
 	}
-	return "[" + strings.Join(parts, ",") + "]"
+	return `{"slot":"fs:1","stamp":"2027-01-01 12:00:00+00","busy":false,"feeds":[` + strings.Join(parts, ",") + "]}"
 }
 
 func TestFreshReadIsBoundedAndTouchesNothing(t *testing.T) {
@@ -58,21 +59,21 @@ func TestFreshReadIsBoundedAndTouchesNothing(t *testing.T) {
 	s := installSleepingFeeds(t, start)
 	freshRead("h1", time.UTC, "2027-01-01")
 
-	if len(s.timeouts) != 3 {
-		t.Fatalf("%d fetches, want 3 (the 4th has no time left): %v", len(s.timeouts), s.timeouts)
+	if len(s.timeouts) != 1 {
+		t.Fatalf("%d fetches, want 1 (the others have no time left): %v", len(s.timeouts), s.timeouts)
 	}
-	for _, ms := range s.timeouts {
-		if ms > 2000 || ms < minCallLeftMS {
-			t.Errorf("timeout_ms %d, want 1500..2000", ms)
-		}
+	if s.timeouts[0] > 2000 || s.timeouts[0] < minCallLeftMS {
+		t.Errorf("timeout_ms %d, want 1500..2000", s.timeouts[0])
 	}
-	if spent := s.clock.Sub(start); spent > freshBudget {
-		t.Errorf("spent %v, want at most %v", spent, freshBudget)
+	if spent := s.clock.Sub(start); spent > 2*time.Second {
+		t.Errorf("spent %v, want at most 2s", spent)
 	}
-	for _, c := range h.dbCalls() {
-		if c.sql != staleFeedsSQL {
-			t.Errorf("fresh read ran %.60q", c.sql)
-		}
+	calls := h.dbCalls()
+	if len(calls) != 2 || calls[0].sql != staleFeedsSQL || calls[1].sql != releaseFreshSQL {
+		t.Fatalf("db calls %d, want the claim then the release", len(calls))
+	}
+	if a := calls[1].args; len(a) != 3 || a[0] != "fs:1" || a[1] != "2027-01-01 12:00:00+00" || a[2] != "{2,3,4}" {
+		t.Errorf("release args %v, want the slot, its stamp and the 3 unreached feeds", a)
 	}
 	kept := 0
 	for _, l := range h.logs {
@@ -87,9 +88,27 @@ func TestFreshReadIsBoundedAndTouchesNothing(t *testing.T) {
 	}
 }
 
+func TestFreshReadNoSlotNoFetch(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		return `{"slot":null,"stamp":null,"busy":true,"feeds":[]}`, nil
+	}
+	s := installSleepingFeeds(t, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
+	freshRead("h1", time.UTC, "2027-01-01")
+	if len(s.timeouts) != 0 {
+		t.Errorf("fetched %v without a slot", s.timeouts)
+	}
+	if len(h.dbCalls()) != 1 {
+		t.Errorf("%d db calls, want only the claim", len(h.dbCalls()))
+	}
+	if len(h.logs) != 1 || h.logs[0] != "stay-booking fresh read: kept stored data" {
+		t.Errorf("logs %v, want the one fixed line", h.logs)
+	}
+}
+
 func TestFreshReadNoStaleFeedsNoFetch(t *testing.T) {
 	h := newFakeHost(t)
-	h.answer = func(c call) (string, error) { return "[]", nil }
+	h.answer = func(c call) (string, error) { return `{"slot":null,"stamp":null,"busy":false,"feeds":[]}`, nil }
 	s := installSleepingFeeds(t, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
 	freshRead("h1", time.UTC, "2027-01-01")
 	if len(s.timeouts) != 0 || len(h.logs) != 0 {

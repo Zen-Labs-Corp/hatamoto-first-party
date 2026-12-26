@@ -73,6 +73,9 @@ func TestGoldenPages(t *testing.T) {
 	golden(t, "page_results.json", pageGolden(t, out.Blocks[0], "stay_results"))
 
 	h := flowHost(t)
+	origNonce := formNonce
+	formNonce = func() string { return "0123456789abcdef" }
+	t.Cleanup(func() { formNonce = origNonce })
 	golden(t, "page_rates.json", pageGolden(t, ratesPage(t, h, map[string]string{"rate": "saver"}).Blocks[0], "stay_rates"))
 
 	c, html := confirmedPage(t, checkinOnSettings)

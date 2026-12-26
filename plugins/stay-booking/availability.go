@@ -114,7 +114,9 @@ type ruleInfo struct {
 const availabilitySQL = `WITH w AS (SELECT $1::date AS ci, $2::date AS co, $3::text AS rt, $4::bigint AS rp),
 rts AS (
   SELECT r.id, r.name, r.max_adults, r.max_children, r.stay_kind, r.turnover_nights,
-         CASE WHEN $5::boolean THEN 0 ELSE r.turnover_nights END AS tn FROM stay_room_types r, w
+         CASE WHEN $5::boolean THEN 0 ELSE r.turnover_nights END AS tn,
+         CASE WHEN r.stay_kind = 'entire_place' THEN ARRAY(SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id) END AS home_units
+  FROM stay_room_types r, w
   WHERE r.active AND (w.rt = '' OR r.id = w.rt) ORDER BY r.id LIMIT 100
 ),
 pl AS (
@@ -135,22 +137,22 @@ SELECT jsonb_build_object(
           SELECT su.id FROM stay_units su, w
           WHERE su.room_type_id = r.id AND su.active
             AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                            WHERE (n.unit_id = su.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.ci - r.tn AND n.night < w.co + r.tn
+                            WHERE n.unit_id = ANY(COALESCE(r.home_units, ARRAY[su.id])) AND n.night >= w.ci - r.tn AND n.night < w.co + r.tn
                               AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
             AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                             WHERE c.unit_id = su.id AND c.first_night < w.co AND c.last_night >= w.ci)
           ORDER BY su.id LIMIT 60) f), '[]'::jsonb),
       'gap', (SELECT jsonb_build_object(
           'before', (SELECT to_char(max(n.night), 'YYYY-MM-DD') FROM stay_nights n
-                     WHERE (n.unit_id = g.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.ci - r.tn AND n.night < w.ci
+                     WHERE n.unit_id = ANY(COALESCE(r.home_units, ARRAY[g.id])) AND n.night >= w.ci - r.tn AND n.night < w.ci
                        AND (n.booking_id IS NOT NULL OR n.expires_at > now())),
           'after', (SELECT to_char(min(n.night), 'YYYY-MM-DD') FROM stay_nights n
-                    WHERE (n.unit_id = g.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.co AND n.night < w.co + r.tn
+                    WHERE n.unit_id = ANY(COALESCE(r.home_units, ARRAY[g.id])) AND n.night >= w.co AND n.night < w.co + r.tn
                       AND (n.booking_id IS NOT NULL OR n.expires_at > now())))
         FROM (SELECT su.id FROM stay_units su, w
               WHERE r.tn > 0 AND su.room_type_id = r.id AND su.active
                 AND NOT EXISTS (SELECT 1 FROM stay_nights n
-                                WHERE (n.unit_id = su.id OR (r.stay_kind = 'entire_place' AND n.unit_id IN (SELECT x.id FROM stay_units x WHERE x.room_type_id = r.id))) AND n.night >= w.ci AND n.night < w.co
+                                WHERE n.unit_id = ANY(COALESCE(r.home_units, ARRAY[su.id])) AND n.night >= w.ci AND n.night < w.co
                                   AND (n.booking_id IS NOT NULL OR n.expires_at > now()))
                 AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c
                                 WHERE c.unit_id = su.id AND c.first_night < w.co AND c.last_night >= w.ci)
