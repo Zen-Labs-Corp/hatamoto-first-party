@@ -53,7 +53,7 @@ func (sqlStore) held(entityID string) (bool, error) {
 
 func (sqlStore) recordCreated(id int64, entityID string, version int) error {
 	return dbExec(`UPDATE fx_matches SET entity_id = $2, claimed_until = NULL, attempts = 0, sync_error = NULL, `+
-		`sync = CASE WHEN version = $3 THEN 'none' ELSE 'update' END, updated_at = now() WHERE id = $1`,
+		`sync = CASE WHEN sync = 'delete' THEN 'delete' WHEN version = $3 THEN 'none' ELSE 'update' END, updated_at = now() WHERE id = $1`,
 		id, entityID, version)
 }
 

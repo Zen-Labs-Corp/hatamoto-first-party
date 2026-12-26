@@ -67,6 +67,9 @@ func TestStoreSyncOneStatementPerCall(t *testing.T) {
 	if a := got[2].args["args"].([]any); a[0] != float64(1) || a[1] != "e1" || a[2] != float64(2) {
 		t.Fatalf("recordCreated args %v", a)
 	}
+	if !strings.Contains(got[2].args["sql"].(string), "WHEN sync = 'delete' THEN 'delete'") {
+		t.Fatal("recordCreated must not undo a delete mark")
+	}
 	if a := got[4].args["args"].([]any); a[0] != "[1,2]" {
 		t.Fatalf("release args %v", a)
 	}
