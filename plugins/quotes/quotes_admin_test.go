@@ -332,3 +332,70 @@ func TestQuoteReadReply(t *testing.T) {
 		t.Errorf("missing quote = %d", resp.Status)
 	}
 }
+
+// olderHost is a quoteHost whose open-sessions query answers ids.
+func olderHost(t *testing.T, ids string) *fakeHost {
+	h := quoteHost(t, quoteDoc("ada@example.com", "new", oneLineDraft, "null"))
+	h.settings = `{"currency":"GBP","tax_rate_bp":2000,"stripe_secret_key":"` + testStripeKey + `"}`
+	base := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == olderSessionsSQL {
+			return ids, nil
+		}
+		return base(c)
+	}
+	return h
+}
+
+func TestQuoteSendExpiresOlderSessions(t *testing.T) {
+	h := olderHost(t, `["cs_old1"]`)
+	h.fetch = func(map[string]any) (string, error) { return `{"status":200,"body":"{}"}`, nil }
+	if resp := serveQuoteSend(sendReq(owner, 2)); resp.Status != 200 {
+		t.Fatalf("reply = %d %s", resp.Status, resp.Body)
+	}
+	if len(h.fetches) != 1 || !strings.HasSuffix(fmt.Sprint(h.fetches[0]["url"]), "/v1/checkout/sessions/cs_old1/expire") {
+		t.Fatalf("fetches = %v", h.fetches)
+	}
+	for _, c := range h.dbCalls() {
+		if c.sql == olderSessionsSQL && (c.args[0] != int64(7) || c.args[1] != 1) {
+			t.Errorf("older sessions args = %v", c.args)
+		}
+	}
+}
+
+func TestQuoteSendSurvivesExpireFailure(t *testing.T) {
+	h := olderHost(t, `["cs_old1"]`)
+	h.fetch = func(map[string]any) (string, error) { return `{"status":400,"body":"{}"}`, nil }
+	if resp := serveQuoteSend(sendReq(owner, 2)); resp.Status != 200 || len(h.mails) != 1 {
+		t.Fatalf("reply = %d %s mails %d", resp.Status, resp.Body, len(h.mails))
+	}
+	found := false
+	for _, l := range h.logs {
+		found = found || strings.Contains(l, "not closed")
+	}
+	if !found {
+		t.Errorf("logs = %v", h.logs)
+	}
+}
+
+func TestQuoteSendWithoutStripeKeyClosesNothing(t *testing.T) {
+	h := olderHost(t, `["cs_old1"]`)
+	h.settings = `{"currency":"GBP","tax_rate_bp":2000}`
+	if resp := serveQuoteSend(sendReq(owner, 2)); resp.Status != 200 {
+		t.Fatalf("reply = %d %s", resp.Status, resp.Body)
+	}
+	if len(h.fetches) != 0 {
+		t.Errorf("fetches = %v", h.fetches)
+	}
+}
+
+func TestQuoteResendLeavesSessionsAlone(t *testing.T) {
+	latest := `{"version":2,"rev":3,"sent_at":"2026-12-01T10:00:00Z","valid_until":"2099-01-07","lines":[]}`
+	h := quoteHost(t, quoteDoc("a@b.c", "quoted", "null", latest))
+	serveQuoteSend(sendReq(owner, 0))
+	for _, c := range h.dbCalls() {
+		if c.sql == olderSessionsSQL {
+			t.Error("resend looked for older sessions")
+		}
+	}
+}

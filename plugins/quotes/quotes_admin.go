@@ -382,6 +382,7 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return failReply(http.StatusConflict, msgQuoteChanged)
 		}
 		version, validUntil = args.Version.Version, args.ValidUntil
+		expireSessions(s, olderSessions(id, version))
 	} else {
 		reset, err := setToken(id, hashToken(token))
 		if err != nil {
