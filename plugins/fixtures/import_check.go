@@ -28,6 +28,11 @@ type importLookup struct {
 	Venues       map[string]string
 	TeamNames    map[string]string // slug -> entry name
 	VenueNames   map[string]string
+	// Competition is the one the request names; a fixture row without a
+	// competition column joins it. DivisionComp says which competition owns
+	// each division id.
+	Competition  int64
+	DivisionComp map[int64]int64
 }
 
 type sideRow struct {
@@ -42,6 +47,8 @@ type sideRow struct {
 }
 
 type fixtureRow struct {
+	HomeName      string // as typed, for the slug
+	AwayName      string
 	Kickoff       time.Time
 	HomeID        int64
 	AwayID        int64
@@ -213,6 +220,7 @@ func checkFixture(rc *rowCheck, cell func(string) string, lk importLookup, loc *
 		return id
 	}
 	f.HomeID, f.AwayID = side("home"), side("away")
+	f.HomeName, f.AwayName = cell("home"), cell("away")
 	if f.HomeID != 0 && f.HomeID == f.AwayID {
 		fail("Home and away are the same side.")
 	}
@@ -222,8 +230,14 @@ func checkFixture(rc *rowCheck, cell func(string) string, lk importLookup, loc *
 			fail("Unknown competition: %s.", cleanCell(c))
 		}
 	}
+	if f.CompetitionID == 0 {
+		f.CompetitionID = lk.Competition
+	}
 	if d := cell("division"); d != "" {
 		f.DivisionID = lookupDivision(rc, d, lk)
+		if owner, ok := lk.DivisionComp[f.DivisionID]; ok && f.CompetitionID != 0 && owner != f.CompetitionID {
+			fail("Division %s is not in that competition.", cleanCell(d))
+		}
 	}
 	if v := cell("round"); v != "" {
 		n, err := strconv.Atoi(v)

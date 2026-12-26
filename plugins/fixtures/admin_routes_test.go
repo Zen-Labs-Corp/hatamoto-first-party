@@ -132,3 +132,23 @@ func TestStatusDatabaseErrorIsUnavailable(t *testing.T) {
 		t.Fatalf("%d %s", resp.Status, resp.Body)
 	}
 }
+
+// TestEveryDeclaredRouteIsServed: the route table and plugin.json name the
+// same 21 routes, and the table's owner flag is set exactly where the
+// manifest declares no roles (the host default is the owner).
+func TestEveryDeclaredRouteIsServed(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Routes) != 21 || len(routeTable) != 21 {
+		t.Fatalf("%d manifest routes, %d served", len(m.Routes), len(routeTable))
+	}
+	for _, r := range m.Routes {
+		key := r.Method + " " + r.Path
+		rt, ok := routeTable[key]
+		switch {
+		case !ok:
+			t.Errorf("%s is declared but not served", key)
+		case rt.owner != (len(r.Roles) == 0):
+			t.Errorf("%s: owner flag %v, manifest roles %v", key, rt.owner, r.Roles)
+		}
+	}
+}
