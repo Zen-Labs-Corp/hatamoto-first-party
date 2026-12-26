@@ -4,3 +4,4 @@
 # GET route without {params}. Only list routes a visitor can open as a plain page or file: never an
 # OAuth callback, a token or verify link, an unsubscribe link or a session endpoint.
 event-calendar /events.ics
+members /podcast.xml
