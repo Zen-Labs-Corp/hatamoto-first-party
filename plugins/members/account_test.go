@@ -508,3 +508,18 @@ func TestAccountCardQuarter(t *testing.T) {
 		}
 	}
 }
+
+// The export carries the private feed's dates and fetch days, never the
+// token, its nonce or its hash.
+func TestExportMePodcastFeedSQL(t *testing.T) {
+	for _, want := range []string{"'podcast_feed'", "FROM podcast_tokens t WHERE t.member_id = $1::bigint", "'fetch_days'", "'last_fetch_at', t.last_fetch_at"} {
+		if !strings.Contains(sqlExportMe, want) {
+			t.Errorf("sqlExportMe lacks %s", want)
+		}
+	}
+	for _, bad := range []string{"token_hash", "nonce"} {
+		if strings.Contains(sqlExportMe, bad) {
+			t.Errorf("sqlExportMe reads %s", bad)
+		}
+	}
+}
