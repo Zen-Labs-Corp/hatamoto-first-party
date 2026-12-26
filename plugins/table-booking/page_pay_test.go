@@ -145,6 +145,35 @@ func TestPayStepOptions(t *testing.T) {
 	}
 }
 
+func TestPayStepOptionsOnlyExperience(t *testing.T) {
+	h := payPageHost(t, payBookingJSON("held", "prepaid", `,"experience_id":4,"experience_name":"Guided walk","experience_code":"tasting"`))
+	origin := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if a["schema_slug"] == experienceSchema {
+			return `{"items":[{"slug":"t","name":"Guided walk","status":"published","attributes":{"code":"tasting","price_options":[{"label":"Adult","price":"25"},{"label":"Child","price":"10"}]}}],"next_cursor":null}`, nil
+		}
+		return origin(fn, a)
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, "SELECT to_jsonb(e) FROM tb_experiences") {
+			return tastingRow, nil
+		}
+		return inner(c)
+	}
+	b := detailsBlock(t, "")
+	pay, _ := b.Content["pay"].(map[string]any)
+	opts, _ := pay["options"].([]map[string]any)
+	if len(opts) != 2 || opts[0]["label"] != "Adult" || opts[1]["label"] != "Child" {
+		t.Fatalf("options = %v", opts)
+	}
+	html := markup(renderSection(t, "tb_details", b.Content))
+	if strings.Contains(html, "Standard") || strings.Contains(html, "Secure your table") || strings.Contains(html, "Table for") ||
+		!strings.Contains(html, "4 guests") || !strings.Contains(html, "Secure your booking") {
+		t.Errorf("experience pay step wording: %s", html)
+	}
+}
+
 // A field problem of the details form shows the form, not the pay step.
 func TestDetailsFieldProblemShowsForm(t *testing.T) {
 	payPageHost(t, payBookingJSON("held", "deposit", ""))
