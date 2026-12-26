@@ -143,3 +143,58 @@ func TestManifestSettings(t *testing.T) {
 		t.Fatal("plugin.json has writeOnly")
 	}
 }
+
+var p1Routes = []string{
+	"GET /admin/status",
+	"GET /admin/seasons", "POST /admin/seasons", "POST /admin/seasons/{id}/delete",
+	"GET /admin/competitions", "POST /admin/competitions", "POST /admin/competitions/{id}/delete",
+	"GET /admin/divisions", "POST /admin/divisions", "POST /admin/divisions/{id}/delete",
+	"GET /admin/sides", "POST /admin/sides", "POST /admin/sides/{id}/delete",
+	"GET /admin/matches", "POST /admin/matches", "POST /admin/matches/{id}/delete",
+	"POST /admin/import/dry-run", "POST /admin/import/commit",
+	"POST /admin/generate/preview", "POST /admin/generate", "GET /admin/jobs/{id}",
+}
+
+// isOwnerOnly: the delete routes declare no roles, so the host default (the owner) applies.
+func isOwnerOnly(key string) bool { return strings.HasSuffix(key, "/delete") }
+
+func TestManifestRoutes(t *testing.T) {
+	m := loadManifest(t)
+	if m.UI == nil || m.UI.Title != "Fixtures" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
+		t.Fatalf("ui %+v", m.UI)
+	}
+	var got []string
+	for _, r := range m.Routes {
+		key := r.Method + " " + r.Path
+		got = append(got, key)
+		if r.Public {
+			t.Errorf("%s is public", key)
+		}
+		if isOwnerOnly(key) {
+			if len(r.Roles) != 0 {
+				t.Errorf("%s carries roles %v", key, r.Roles)
+			}
+		} else if !slices.Equal(r.Roles, []string{"owner", "editor"}) {
+			t.Errorf("%s roles %v", key, r.Roles)
+		}
+	}
+	if !slices.Equal(got, p1Routes) {
+		t.Fatalf("routes %v, want %v", got, p1Routes)
+	}
+}
+
+// TestManifestWasmExports: exports_wasip1.go declares one export for every
+// handled hook, and nothing else. A missing one makes core skip the hook.
+func TestManifestWasmExports(t *testing.T) {
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
+		got = append(got, match[1])
+	}
+	if want := []string{"http_handle"}; !slices.Equal(got, want) {
+		t.Fatalf("exports %v, want %v", got, want)
+	}
+}

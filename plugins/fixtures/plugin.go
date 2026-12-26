@@ -4,4 +4,8 @@
 // live in exports_wasip1.go.
 package main
 
-func init() {}
+import "hatamoto.dev/sdk/guest"
+
+func init() {
+	guest.OnHTTP(serve)
+}
