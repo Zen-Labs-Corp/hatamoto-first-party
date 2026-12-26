@@ -105,6 +105,9 @@ func TestPGLoadMatchesHidesUnpublished(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows %d, err %v: only the published match shows", len(rows), err)
 	}
+	if rows, _, err = loadMatches(matchFilter{EntityID: rows[0].EntityID, Mode: modeAny}); err != nil || len(rows) != 1 {
+		t.Fatalf("by entry id: %d rows, err %v", len(rows), err)
+	}
 }
 
 func TestPGLoadMatchesPaging(t *testing.T) {
