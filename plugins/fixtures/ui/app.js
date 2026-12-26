@@ -13,6 +13,7 @@ const STRINGS = {
   unavailable: "Fixtures are unavailable right now.",
   season: "Season", newSeason: "New season", seasonName: "Name", starts: "Starts", ends: "Ends", add: "Add", cancel: "Cancel",
   seasonAdded: "Season added.", noSeason: "Add a season to begin.",
+  loadFailed: "The page did not load.", tryAgain: "Try again",
   del: "Delete", delArmed: "Click again to delete", delHint: "This cannot be undone.",
 };
 
@@ -181,15 +182,58 @@ async function showTab(tab) {
   if (typeof mount === "function") await mount(panel, ctx());
 }
 
-if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
-  for (const t of TABS) $(`#tab-${t}`).addEventListener("click", () => showTab(t));
-  run(async () => {
+// ---- Startup
+
+const START_ATTEMPTS = 4;
+const START_TIMEOUT_MS = 10000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+// startPage waits for the bridge greeting before the first call: a call sent
+// before it carries no nonce, the host drops it without an answer and the
+// page stays empty. A start that fails or hangs is tried again, then reports
+// the failure. io: ready() -> promise, boot() -> promise, sleep(ms),
+// fail(message). Resolves true once the page is up.
+async function startPage(io, attempts = START_ATTEMPTS, timeoutMs = START_TIMEOUT_MS) {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      await withTimeout(io.ready(), timeoutMs);
+      await withTimeout(io.boot(), timeoutMs);
+      return true;
+    } catch (e) {
+      if (i < attempts) await io.sleep(1000 * i);
+    }
+  }
+  io.fail(STRINGS.loadFailed);
+  return false;
+}
+
+function startUI() {
+  const boot = async () => {
     state.me = await api("GET", "/admin/status");
     await loadSeasons();
     await showTab(TABS[0]);
+  };
+  const begin = () => startPage({
+    ready: () => hatamoto.ready,
+    boot,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    fail: (msg) => {
+      say(msg, true);
+      const again = button(STRINGS.tryAgain, () => { again.remove(); begin(); });
+      $("#notice").after(again);
+    },
   });
+  for (const t of TABS) $(`#tab-${t}`).addEventListener("click", () => showTab(t));
+  begin();
 }
 
+if (typeof document !== "undefined" && typeof hatamoto !== "undefined") startUI();
+
 if (typeof module !== "undefined") {
-  module.exports = { isOwner, dateLabel, stateLabel, syncLabel, STRINGS, TABS, BASE };
+  module.exports = { startPage, isOwner, dateLabel, stateLabel, syncLabel, STRINGS, TABS, BASE };
 }

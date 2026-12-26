@@ -4,7 +4,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 
-const { isOwner, dateLabel, stateLabel, syncLabel, TABS } = require("./app.js");
+const { startPage, isOwner, dateLabel, stateLabel, syncLabel, TABS } = require("./app.js");
 
 assert.deepEqual(TABS, ["fixtures", "competitions", "sides"]);
 
@@ -30,4 +30,33 @@ assert.equal(syncLabel("error", "rate_limited"), "not written: rate_limited");
 assert.equal(isOwner({ role: "owner" }), true);
 assert.equal(isOwner({ role: "editor" }), false);
 assert.equal(isOwner(null), false);
-console.log("ok");
+
+// The race: the page script runs before the bridge greeting. The first call
+// must wait for it; a start that hangs or fails is retried, then reported.
+(async () => {
+  let greeted = false, calls = 0;
+  const ok = await startPage({
+    ready: () => new Promise((r) => setTimeout(() => { greeted = true; r(); }, 20)),
+    boot: async () => { calls++; assert.equal(greeted, true, "called the plugin before the greeting"); },
+    sleep: async () => {}, fail: () => assert.fail("no failure expected"),
+  });
+  assert.equal(ok, true);
+  assert.equal(calls, 1);
+
+  // A first call the host dropped (it never answers) times out and is retried.
+  let boots = 0;
+  const ok2 = await startPage({
+    ready: async () => {},
+    boot: () => (++boots === 1 ? new Promise(() => {}) : Promise.resolve()),
+    sleep: async () => {}, fail: () => assert.fail("no failure expected"),
+  }, 3, 30);
+  assert.equal(ok2, true);
+  assert.equal(boots, 2);
+
+  // Never up: an error is shown, not a blank page.
+  let msg = "";
+  const ok3 = await startPage({ ready: () => new Promise(() => {}), boot: async () => {}, sleep: async () => {}, fail: (m) => { msg = m; } }, 2, 20);
+  assert.equal(ok3, false);
+  assert.equal(msg, "The page did not load.");
+  console.log("ok");
+})();
