@@ -1,0 +1,339 @@
+package main
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+// podcastModel is the in-memory model behind the podcast SQL.
+type podcastModel struct {
+	show  podcastShow
+	items map[string]*podcastItemRow
+	feed  map[[2]int64]podcastPartRow // (gen, part)
+}
+
+type podcastItemRow struct {
+	ID, Level, XML, Title string
+	Version               int64
+	Fmt                   int64
+	Published             string
+	Seen, Built           time.Time
+}
+
+type podcastPartRow struct{ Body, ETag string }
+
+// fakePodcastDB registers handlers for every podcast statement of the store.
+func fakePodcastDB(h *fakeHost) *podcastModel {
+	m := &podcastModel{
+		show:  podcastShow{ContentType: "episode", ShowType: "episodic", FundingURL: "/subscribe", FundingLabel: "Support the show", Locked: true},
+		items: map[string]*podcastItemRow{},
+		feed:  map[[2]int64]podcastPartRow{},
+	}
+	m.show.Title = "Example Show"
+	m.show.Description = "A show"
+	m.show.Language = "en"
+	m.show.Category = "Arts"
+	m.show.ArtworkURL = "/media/art.jpg"
+	h.db[sqlPodcastShow] = func([]any) (string, int64, error) { return mustJSON(m.show), 0, nil }
+	h.db[sqlPodcastItemUpsert] = func(a []any) (string, int64, error) {
+		m.items[argStr(a, 0)] = &podcastItemRow{
+			ID: argStr(a, 0), Version: argInt(a, 1), Fmt: argInt(a, 2), Level: argStr(a, 4),
+			Published: argStr(a, 6), Title: argStr(a, 7), XML: argStr(a, 8), Seen: argTime(a, 10), Built: argTime(a, 11),
+		}
+		return "", 1, nil
+	}
+	h.db[sqlPodcastItemDelete] = func(a []any) (string, int64, error) {
+		_, ok := m.items[argStr(a, 0)]
+		delete(m.items, argStr(a, 0))
+		if ok {
+			return "", 1, nil
+		}
+		return "", 0, nil
+	}
+	h.db[sqlPodcastItemsPage] = func(a []any) (string, int64, error) {
+		var rows []*podcastItemRow
+		for _, r := range m.items {
+			if r.Level == argStr(a, 0) {
+				rows = append(rows, r)
+			}
+		}
+		sort.Slice(rows, func(i, j int) bool {
+			if rows[i].Published != rows[j].Published {
+				return rows[i].Published > rows[j].Published
+			}
+			return rows[i].ID < rows[j].ID
+		})
+		off := int(argInt(a, 1))
+		out := []string{}
+		for i := off; i < len(rows) && i < off+podcastPage; i++ {
+			out = append(out, rows[i].XML)
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlPodcastSetGUID] = func(a []any) (string, int64, error) {
+		if m.show.PodcastGUID != "" {
+			return "", 0, nil
+		}
+		m.show.PodcastGUID = argStr(a, 0)
+		return "", 1, nil
+	}
+	h.db[sqlPodcastFeedInsertPart] = func(a []any) (string, int64, error) {
+		k := [2]int64{argInt(a, 0), argInt(a, 1)}
+		if _, dup := m.feed[k]; dup {
+			h.t.Errorf("part %v inserted twice", k)
+		}
+		if len(argStr(a, 2)) > feedPartMax {
+			h.t.Errorf("part of %d bytes", len(argStr(a, 2)))
+		}
+		m.feed[k] = podcastPartRow{Body: argStr(a, 2), ETag: argStr(a, 3)}
+		return "", 1, nil
+	}
+	h.db[sqlPodcastFlipGen] = func(a []any) (string, int64, error) {
+		if m.show.FeedGen != argInt(a, 1) {
+			return "", 0, nil
+		}
+		m.show.FeedGen = argInt(a, 0)
+		return "", 1, nil
+	}
+	drop := func(keep func(gen, arg int64) bool) dbHandler {
+		return func(a []any) (string, int64, error) {
+			var n int64
+			for k := range m.feed {
+				if !keep(k[0], argInt(a, 0)) {
+					delete(m.feed, k)
+					n++
+				}
+			}
+			return "", n, nil
+		}
+	}
+	h.db[sqlPodcastFeedDropOld] = drop(func(gen, arg int64) bool { return gen >= arg })
+	h.db[sqlPodcastFeedDropNext] = drop(func(gen, arg int64) bool { return gen <= arg })
+	h.db[sqlPodcastFeedHead] = func([]any) (string, int64, error) {
+		parts, etag := 0, ""
+		for k, p := range m.feed {
+			if k[0] == m.show.FeedGen {
+				parts++
+				etag = p.ETag
+			}
+		}
+		if parts == 0 {
+			return "[]", 0, nil
+		}
+		return mustJSON([]map[string]any{{"etag": etag, "parts": parts}}), 0, nil
+	}
+	h.db[sqlPodcastFeedPart] = func(a []any) (string, int64, error) {
+		p, ok := m.feed[[2]int64{m.show.FeedGen, argInt(a, 0)}]
+		if !ok {
+			return "[]", 0, nil
+		}
+		return mustJSON([]map[string]any{{"body": p.Body, "etag": p.ETag}}), 0, nil
+	}
+	return m
+}
+
+// body joins the parts of the current generation.
+func (m *podcastModel) body() string {
+	var b strings.Builder
+	for i := int64(0); ; i++ {
+		p, ok := m.feed[[2]int64{m.show.FeedGen, i}]
+		if !ok {
+			return b.String()
+		}
+		b.WriteString(p.Body)
+	}
+}
+
+// storeFixtureItems builds and saves every fixture episode.
+func storeFixtureItems(t *testing.T, h *fakeHost) {
+	t.Helper()
+	m := &mediaLookup{}
+	for _, id := range []string{"e1", "e2", "e3", "e4", "e5"} {
+		if err := saveItem(buildItem(fixtureEntry(t, h, id), podcastOrigin, m), now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+type rssDoc struct {
+	Channel struct {
+		Title       string `xml:"title"`
+		Description string `xml:"description"`
+		Language    string `xml:"language"`
+		Image       struct {
+			Href string `xml:"href,attr"`
+		} `xml:"image"`
+		Category struct {
+			Text string `xml:"text,attr"`
+		} `xml:"category"`
+		Explicit string `xml:"explicit"`
+		Items    []struct {
+			Title     string `xml:"title"`
+			GUID      string `xml:"guid"`
+			Enclosure struct {
+				URL    string `xml:"url,attr"`
+				Length string `xml:"length,attr"`
+				Type   string `xml:"type,attr"`
+			} `xml:"enclosure"`
+		} `xml:"item"`
+	} `xml:"channel"`
+}
+
+func TestRebuildFeedPublicItemsOnly(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	storeFixtureItems(t, h)
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	body := m.body()
+	for _, gated := range []string{"Gated Paid Ep", "Gated Members Ep", "paid notes", "members notes"} {
+		if strings.Contains(body, gated) {
+			t.Errorf("gated text %q in the feed", gated)
+		}
+	}
+	var doc rssDoc
+	if err := xml.Unmarshal([]byte(body), &doc); err != nil {
+		t.Fatal(err)
+	}
+	ch := doc.Channel
+	if ch.Title != "Example Show" || ch.Description != "A show" || ch.Language != "en" ||
+		ch.Image.Href != podcastOrigin+"/media/art.jpg" || ch.Category.Text != "Arts" || ch.Explicit != "false" {
+		t.Fatalf("channel %+v", ch)
+	}
+	if len(ch.Items) != 3 {
+		t.Fatalf("%d items, want 3", len(ch.Items))
+	}
+	for _, it := range ch.Items {
+		if it.Title == "" || it.GUID == "" || it.Enclosure.URL == "" || it.Enclosure.Length == "" || it.Enclosure.Type == "" {
+			t.Errorf("incomplete item %+v", it)
+		}
+	}
+	// Newest first: e3, e2, e1.
+	if ch.Items[0].Title != "Plain Ep" || ch.Items[2].GUID != "a&b<c" {
+		t.Fatalf("order: %+v", ch.Items)
+	}
+	if m.show.PodcastGUID == "" || !strings.Contains(body, "<podcast:guid>"+m.show.PodcastGUID+"</podcast:guid>") {
+		t.Fatalf("podcast guid %q", m.show.PodcastGUID)
+	}
+	for _, c := range h.dbCalls() {
+		if c.sql == sqlPodcastItemsPage && c.args[0] != "public" {
+			t.Fatalf("page read with level %v", c.args[0])
+		}
+	}
+}
+
+func TestRebuildFeedSerialOldestFirstAndUnchanged(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	m.show.ShowType = "serial"
+	storeFixtureItems(t, h)
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	var doc rssDoc
+	if err := xml.Unmarshal([]byte(m.body()), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Channel.Items[0].Title != "Imported Ep" {
+		t.Fatalf("serial order: %+v", doc.Channel.Items)
+	}
+	gen := m.show.FeedGen
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	if m.show.FeedGen != gen {
+		t.Fatalf("unchanged feed got generation %d, was %d", m.show.FeedGen, gen)
+	}
+}
+
+func TestStoreFeedGenerations(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	big := strings.Repeat("é", feedPartMax) // 2 bytes each: 1 MiB, 3 parts
+	for i := 1; i <= 2; i++ {
+		if err := storeFeed(big+string(rune('a'+i)), `"x`+string(rune('0'+i))+`"`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m.show.FeedGen != 2 {
+		t.Fatalf("gen %d", m.show.FeedGen)
+	}
+	for k := range m.feed {
+		if k[0] != 2 {
+			t.Fatalf("old generation kept: %v", k)
+		}
+	}
+	got := m.body()
+	if got != big+"c" || !utf8Valid(m.feed) {
+		t.Fatalf("body of %d bytes differs or a part cuts a character", len(got))
+	}
+	// A dead earlier attempt above the current generation is cleaned.
+	m.feed[[2]int64{3, 0}] = podcastPartRow{Body: "stale"}
+	if err := storeFeed("fresh", `"y"`); err != nil {
+		t.Fatal(err)
+	}
+	if m.body() != "fresh" || m.show.FeedGen != 3 {
+		t.Fatalf("body %q gen %d", m.body(), m.show.FeedGen)
+	}
+}
+
+func utf8Valid(feed map[[2]int64]podcastPartRow) bool {
+	for _, p := range feed {
+		if strings.ToValidUTF8(p.Body, "") != p.Body {
+			return false
+		}
+	}
+	return true
+}
+
+func TestFeedSize300Episodes(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	notes := "<p>" + strings.Repeat("word ", 1000) + "</p>"
+	for i := range 300 {
+		e := episodeEntry("ep"+string(rune('a'+i%26))+strings.Repeat("x", i/26), "Episode", map[string]any{
+			"audio": "/media/x.mp3", "audio_bytes": 1000.0, "audio_type": "audio/mpeg", "content": notes,
+		})
+		raw, _ := json.Marshal(e)
+		var pe podcastEntry
+		_ = json.Unmarshal(raw, &pe)
+		if err := saveItem(buildItem(pe, podcastOrigin, &mediaLookup{}), now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	body := m.body()
+	if len(body) >= 4<<20 || len(body) > feedMaxBytes {
+		t.Fatalf("body of %d bytes", len(body))
+	}
+	if n := strings.Count(body, "<item>"); n != 300 {
+		t.Fatalf("%d items, want 300", n)
+	}
+	if parts := len(m.feed); parts < 2 {
+		t.Fatalf("%d parts for %d bytes", parts, len(body))
+	}
+}
+
+func TestAssembleFeedCapLeavesOldestOut(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	frag := "<item>" + strings.Repeat("x", 1_000_000) + "</item>"
+	for i, day := range []string{"01", "02", "03", "04", "05"} {
+		m.items["i"+day] = &podcastItemRow{ID: "i" + day, Level: "public", XML: frag, Published: "2026-03-" + day + "T00:00:00Z"}
+		_ = i
+	}
+	body, etag, left, err := assembleFeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left != 2 || len(body) > feedMaxBytes || !strings.HasPrefix(etag, `"`) || len(etag) != 18 {
+		t.Fatalf("left %d, body %d bytes, etag %q", left, len(body), etag)
+	}
+}

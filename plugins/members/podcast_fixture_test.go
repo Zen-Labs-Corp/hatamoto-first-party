@@ -53,7 +53,8 @@ func podcastFixture(t *testing.T) *fakeHost {
 		"path": "/guests/ada", "url": podcastOrigin + "/guests/ada", "version": 1,
 		"attributes": map[string]any{"featured_image": "/media/ada.jpg"},
 	}
-	h.entities = []map[string]any{imported, publisher, plain, paid, members, guest}
+	signin := map[string]any{"id": "s1", "path": "/signin", "url": podcastOrigin + "/signin", "attributes": map[string]any{}}
+	h.entities = []map[string]any{imported, publisher, plain, paid, members, guest, signin}
 	h.media = []map[string]any{
 		{"id": "m2", "filename": "e2.mp3", "mime_type": "audio/mpeg", "file_size": 4567, "public_url": "/media/e2.mp3"},
 		{"id": "m3", "filename": "art.jpg", "mime_type": "image/jpeg", "file_size": 9, "public_url": "/media/art.jpg", "width": 3000, "height": 3000},
