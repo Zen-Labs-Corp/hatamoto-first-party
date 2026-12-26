@@ -8,6 +8,10 @@ import (
 
 const maxSectionDivisions = 12
 
+// tablesPage is the page /tables: the standings section, headed "Tables" when
+// the page had no such block.
+var tablesPage = listPage{section: "standings_table", title: "Tables"}
+
 // standingsContent is the content of the standings_table section. query holds
 // the page_query keys "season" and "competition"; junk is ignored. It fails
 // open: a database error gives a short note, never an error.

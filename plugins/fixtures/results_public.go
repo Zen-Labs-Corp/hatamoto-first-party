@@ -79,8 +79,8 @@ func (c *linkCtx) view(kind string) formView {
 	}
 }
 
-// scoreText is how a stored result reads.
-func scoreText(r *storedResult) string {
+// storedScore is how a stored result reads.
+func storedScore(r *storedResult) string {
 	switch {
 	case r == nil:
 		return ""
@@ -92,7 +92,7 @@ func scoreText(r *storedResult) string {
 
 func (c *linkCtx) donePage(status int) sdk.HTTPResponse {
 	v := c.view("done")
-	v.Score = scoreText(c.lm.Result)
+	v.Score = storedScore(c.lm.Result)
 	v.Message = alreadySent
 	return htmlPage(status, v)
 }

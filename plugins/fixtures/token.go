@@ -90,7 +90,7 @@ type tokenClaim struct {
 	Expires         time.Time
 }
 
-func positiveInt(s string) (int64, bool) {
+func tokenID(s string) (int64, bool) {
 	if s == "" || strings.Trim(s, "0123456789") != "" {
 		return 0, false
 	}
@@ -108,9 +108,9 @@ func parseResultToken(key []byte, tok string, now time.Time) (tokenClaim, bool) 
 	if len(parts) != 4 {
 		return tokenClaim{}, false
 	}
-	matchID, ok1 := positiveInt(parts[0])
-	sideID, ok2 := positiveInt(parts[1])
-	unix, ok3 := positiveInt(parts[2])
+	matchID, ok1 := tokenID(parts[0])
+	sideID, ok2 := tokenID(parts[1])
+	unix, ok3 := tokenID(parts[2])
 	if !ok1 || !ok2 || !ok3 {
 		return tokenClaim{}, false
 	}

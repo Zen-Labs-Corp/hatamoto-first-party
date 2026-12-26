@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-func ip(n int) *int { return &n }
-
 func sideNames(rows []standRow) []string {
 	var out []string
 	for _, r := range rows {

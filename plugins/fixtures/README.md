@@ -76,7 +76,7 @@ Entries are written in batches of 15 while the progress panel is open and by the
 
 ## Public pages
 
-`/fixtures` and `/results` list matches as a table with column headers. They are never page-cached, so a new result shows at once. `/tables` is declared too and shows the league table once a later release ships it.
+`/fixtures` and `/results` list matches as a table with column headers. They are never page-cached, so a new result shows at once. `/tables` shows the league tables of the season.
 
 - `/fixtures` shows the next 14 days; `/results` the last 14 days, newest first. 20 rows a page.
 - Filters are plain links, no script: `team` (team entry slug), `competition`, `season` (ids), `venue` (`home` or `away`) and `page`. A filter opens the whole future (fixtures) or past (results). A value that is not valid is ignored and never printed.

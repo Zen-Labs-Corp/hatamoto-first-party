@@ -117,3 +117,28 @@ func TestStandingsContentBuildsRows(t *testing.T) {
 		t.Fatalf("content %v", got)
 	}
 }
+
+func TestStandingsTablesWired(t *testing.T) {
+	fakeHost(func(fn, sql string, out any) error {
+		switch {
+		case strings.HasPrefix(sql, "SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id"):
+			return queryCells(`[{"id":5,"title":"League Division 1"}]`)(fn, sql, out)
+		case strings.HasPrefix(sql, "SELECT jsonb_build_object('title'"):
+			return queryCells(`{"title":"League Division 1","rules":{"win":3,"draw":1,"loss":0,"forfeit":0,"bonus":false,"tie_breakers":[]},`+
+				`"sides":[],"results":[],"deductions":[],"manual":[{"position":1,"team":"Home FC","played":2,"won":2,"goals_for":5,"goals_against":1,"points":6}],"updated_on":"2026-12-12"}`)(fn, sql, out)
+		}
+		return nil
+	})
+	in := sdk.PageContext{Path: "/tables", Blocks: []sdk.Block{{ID: "kit", Type: "standings_table", Title: "League"}}}
+	out, err := pageFilter(in)
+	if err != nil || len(out.Blocks) != 1 || out.Blocks[0].ID != "kit" || out.Blocks[0].Title != "League" {
+		t.Fatalf("blocks %+v, %v", out.Blocks, err)
+	}
+	if tables, _ := out.Blocks[0].Content["tables"].([]map[string]any); len(tables) != 1 {
+		t.Fatalf("content %v", out.Blocks[0].Content)
+	}
+	bare, _ := pageFilter(sdk.PageContext{Path: "/tables"})
+	if len(bare.Blocks) != 1 || bare.Blocks[0].Type != "standings_table" || bare.Blocks[0].Content["title"] != "Tables" {
+		t.Fatalf("appended block %+v", bare.Blocks)
+	}
+}
