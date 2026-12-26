@@ -30,6 +30,11 @@ type bookHost struct {
 	// categories maps a class id to the category of its entry.
 	categories map[string]string
 	calls      atomic.Int64
+	// visitor answers access.visitor with a raw JSON result; nil is a host
+	// without a provider or grant (the call fails, the visitor is public).
+	// visits counts the calls.
+	visitor func() (string, error)
+	visits  atomic.Int64
 }
 
 // sent returns a copy of the mails sent so far.
@@ -57,6 +62,16 @@ func withBookHost(t *testing.T) *bookHost {
 		h.calls.Add(1)
 		a, _ := args.(map[string]any)
 		switch fn {
+		case sdk.FnAccessVisitor:
+			h.visits.Add(1)
+			if h.visitor == nil {
+				return &sdk.HostError{Code: sdk.ErrCapabilityDenied, Message: "capability_denied"}
+			}
+			raw, err := h.visitor()
+			if err != nil {
+				return err
+			}
+			return jsonInto(raw, out)
 		case sdk.FnMailSend:
 			h.mu.Lock()
 			defer h.mu.Unlock()
