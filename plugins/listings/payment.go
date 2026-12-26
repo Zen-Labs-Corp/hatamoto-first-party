@@ -115,7 +115,9 @@ func (e payEntry) payable() (int64, bool) {
 // One argument gives "<deposit>;<monthly>;<years>;<rate>", two give the single
 // value of deposit, monthly, years, rate or price. Nothing is stored. No
 // price, a rent period, a bad argument or any host trouble gives "", never an
-// error (a func that fails three times is paused).
+// error (a func that fails three times is paused). A field `=credit_<name>`
+// answers `=` and the plain value, so an empty answer always means the call
+// itself failed.
 func paymentFunc(args []json.RawMessage) (out string, err error) {
 	defer func() {
 		if recover() != nil {
@@ -132,6 +134,10 @@ func paymentFunc(args []json.RawMessage) (out string, err error) {
 	if len(args) >= 2 && json.Unmarshal(args[1], &field) != nil {
 		return "", nil
 	}
+	marked := strings.HasPrefix(field, "=credit_")
+	if marked {
+		field = field[1:]
+	}
 	if strings.HasPrefix(field, "credit_") {
 		var price json.RawMessage
 		index := -1
@@ -143,7 +149,11 @@ func paymentFunc(args []json.RawMessage) (out string, err error) {
 				index = int(n)
 			}
 		}
-		return creditField(id, field, price, index), nil
+		v := creditField(id, field, price, index)
+		if marked {
+			return "=" + v, nil
+		}
+		return v, nil
 	}
 	if len(args) > 2 {
 		return "", nil
