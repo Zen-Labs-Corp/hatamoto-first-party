@@ -574,19 +574,29 @@ func TestPGHoldAbuseLimits(t *testing.T) {
 
 	base := defaultSettings()
 	for i := range 3 {
-		if full, err := holdCapReached(base); err != nil || full {
+		if full, err := holdCapReached(base, rt); err != nil || full {
 			t.Fatalf("cap reached with %d held: %v %v", i, full, err)
 		}
 		in := "2027-0" + string(rune('6'+i)) + "-01"
 		out := "2027-0" + string(rune('6'+i)) + "-03"
 		pgBooking(t, s.pgEnvT, rt, plan, in, out, nil)
 	}
-	if full, err := holdCapReached(base); err != nil || !full {
+	if full, err := holdCapReached(base, rt); err != nil || !full {
 		t.Errorf("3 live holds on 1 unit: full = %v %v", full, err)
 	}
+	// Automatic: the holds of one room type never lock another.
+	seed(t, s.pgEnvT, `INSERT INTO stay_room_types (id, slug, name, max_adults) VALUES ('rt-2', 'second', 'Second', 2)`)
+	seed(t, s.pgEnvT, `INSERT INTO stay_units (room_type_id, label) VALUES ('rt-2', '201')`)
+	if full, err := holdCapReached(base, "rt-2"); err != nil || full {
+		t.Errorf("another room type locked by the first: full = %v %v", full, err)
+	}
 	base.MaxUnpaidHolds = 10
-	if full, _ := holdCapReached(base); full {
+	if full, _ := holdCapReached(base, rt); full {
 		t.Error("the setting did not raise the cap")
+	}
+	base.MaxUnpaidHolds = 3 // a setting counts the whole site
+	if full, _ := holdCapReached(base, "rt-2"); !full {
+		t.Error("the setting is not site-wide")
 	}
 
 	id := count(t, s.pgEnvT, `SELECT id FROM stay_bookings ORDER BY id LIMIT 1`)

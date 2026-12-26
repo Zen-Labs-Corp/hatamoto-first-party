@@ -401,6 +401,17 @@ func TestHoldTokenSingleUseAndCap(t *testing.T) {
 		if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
 			t.Errorf("%s: %d statements took a room", name, n)
 		}
+		if tc.capFull == "true" {
+			var args []any
+			for _, c := range h.dbCalls() {
+				if c.sql == holdCapSQL {
+					args = c.args
+				}
+			}
+			if len(args) != 3 || args[2] != "r1" {
+				t.Errorf("%s: cap args = %v, want the room type r1 last", name, args)
+			}
+		}
 	}
 }
 

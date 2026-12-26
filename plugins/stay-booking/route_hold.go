@@ -53,7 +53,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else if !first {
 		return ratesStep("")
 	}
-	if full, err := holdCapReached(s.Base); err != nil {
+	if full, err := holdCapReached(s.Base, st.Room); err != nil {
 		return formError(http.StatusServiceUnavailable)
 	} else if full {
 		return ratesStep(stepTaken) // too many unpaid holds: try again later
