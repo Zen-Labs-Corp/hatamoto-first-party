@@ -177,7 +177,13 @@ func weekly(snaps []snapRow, today time.Time, n int) []weekRow {
 func isoWeekKey(y, w int) string { return fmt.Sprintf("%04d-W%02d", y, w) }
 
 // serveInsights answers GET /admin/insights.
-func serveInsights(sdk.HTTPRequest) sdk.HTTPResponse {
+func serveInsights(r sdk.HTTPRequest) sdk.HTTPResponse {
+	switch first(r.Query["view"]) {
+	case "posts":
+		return serveInsightsPosts(r)
+	case "sources":
+		return serveInsightsSources(r)
+	}
 	t := now()
 	var raw struct {
 		Members   int64 `json:"members"`
@@ -238,7 +244,7 @@ type postRow struct {
 	OpensPct *float64 `json:"opens_pct"`
 }
 
-// serveInsightsPosts answers GET /admin/insights/posts: the top posts by
+// serveInsightsPosts answers GET /admin/insights?view=posts: the top posts by
 // signups, then the latest sent issues.
 func serveInsightsPosts(sdk.HTTPRequest) sdk.HTTPResponse {
 	t := now()
@@ -344,7 +350,7 @@ func sourceSplit(labels, stored map[string]int64) (mode string, total int64, row
 	return mode, total, rows
 }
 
-// serveInsightsSources answers GET /admin/insights/sources.
+// serveInsightsSources answers GET /admin/insights?view=sources.
 func serveInsightsSources(sdk.HTTPRequest) sdk.HTTPResponse {
 	var a struct {
 		Labels map[string]int64 `json:"labels"`

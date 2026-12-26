@@ -37,8 +37,6 @@ var importHandlers = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{
 	"POST /admin/import/commit":     serveCommit,
 	"GET /admin/import/runs":        serveRuns,
 	"GET /admin/insights":           serveInsights,
-	"GET /admin/insights/posts":     serveInsightsPosts,
-	"GET /admin/insights/sources":   serveInsightsSources,
 }
 
 // decodeImport decodes a JSON body of at most maxImportBody bytes into v, as

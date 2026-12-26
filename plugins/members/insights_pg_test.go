@@ -205,7 +205,7 @@ func TestInsightsPG(t *testing.T) {
 		`SELECT (SELECT id FROM issues), id, md5(email) || md5(email || 's'), 'full', CASE WHEN email = 'ad@example.com' THEN 'queued' ELSE 'sent' END, `+
 		`CASE WHEN email IN ('a1@example.com', 'a2@example.com', 'b1@example.com') THEN now() END, CASE WHEN email = 'a1@example.com' THEN now() END `+
 		`FROM members WHERE email IN ('a1@example.com', 'a2@example.com', 'a3@example.com', 'b1@example.com', 'i1@example.com', 'ad@example.com')`)
-	code, got = adminGet(t, "/admin/insights/posts", asOwner, nil)
+	code, got = adminGet(t, "/admin/insights", asOwner, map[string][]string{"view": {"posts"}})
 	if code != 200 {
 		t.Fatalf("%d %v", code, got)
 	}
@@ -231,7 +231,7 @@ func TestInsightsPG(t *testing.T) {
 	// on-site a1 a2 a3 b1 = 4, import 2, added 1, checkout 1.
 	check := func(mode string, total float64, want map[string]float64) {
 		t.Helper()
-		code, got := adminGet(t, "/admin/insights/sources", asOwner, nil)
+		code, got := adminGet(t, "/admin/insights", asOwner, map[string][]string{"view": {"sources"}})
 		if code != 200 || got["mode"] != mode || got["total"] != total {
 			t.Fatalf("sources %d %v", code, got)
 		}

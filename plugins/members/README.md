@@ -165,6 +165,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 - `terms.read`: resolves a tag segment of the newsletter to the posts that carry the tag.
 - `http.fetch`: calls the Stripe API (`api.stripe.com` only) to sync tiers and course products and prices, start Checkout, create refunds, read a finished Checkout session and open the billing portal, reads customers and subscriptions (GET only, during the dry run of an import, to match paid members), and posts newsletter batches to the email provider you chose and fetches the signing certificate of Amazon SNS messages. It reaches only the hosts the manifest lists. It is never used on a page view or by the access check.
 - `jsonld.enrich` (the hook that adds the course price and length to a course page's structured data) needs no permission of its own. It uses the `db` and `settings` permissions the plugin already holds.
+- `media.read`: reads the size and type of an episode's audio file in the media library for the feed's enclosure, and the artwork's pixel size for the feed check. Without it the feed uses the entry's own size and type fields and the check lists episodes without a size.
 - `builder.data`: answers the `access_options` source, which lists the choices of the post editor's "Who can read this" setting (see Use). It returns tier names and levels only, no member data.
 
 ## Data kept
@@ -202,6 +203,9 @@ Every row belongs to one member and is deleted with the member, except course or
 - **Snapshots**: one row per UTC day with counts only (members, paid, free, monthly recurring revenue and its currency, members who left, new paid members). No personal data. Deleted after 36 months.
 - **Import runs**: for each import the file name, the preset, the column mapping, the counts and the state. No address. Deleted after 13 months.
 - **Import staging** (`import_rows`): while an import is under way, the mapped fields of each row (address, name, note, tier hint, labels) and a keyed hash of the address. Deleted when the import ends, and in any case after 7 days. The uploaded file is never stored: the admin page reads it in your browser and sends only the mapped rows.
+- **Podcast show** (`podcast_show`): one row of show settings, including the owner e-mail you type, which is public in the feed, and the progress of the hourly walk. Kept while the plugin is installed.
+- **Podcast episodes** (`podcast_items`): one row per episode entry: its feed fragment, ID, access level, title, publish time and problems found. Deleted with the entry, or when it is unpublished or leaves the type.
+- **Podcast feed** (`podcast_feed`): the built feed in parts, replaced on every build, no history. No listener data is kept: the plugin does not log requests to the feed.
 - **Cookies**: `s` is the session. `sent` (15 minutes, only on `/signin`) holds a random value, never the address. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
 
 A member can download their profile, consents, lists and labels, saved posts, events, enrolments, course progress, directory listing, details and consents, the delivery choice and address, delivery run rows (method, state, address copy and dates), invoices and renewal reminders (states, amounts and dates), orders (amounts and dates, no Stripe ids; this includes orders placed with the member's address before it was linked to the account, once the address has been confirmed by a sign-in link) and certificates from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. The owner can delete a member from the Members tab (Delete, then click again). That removes the member and every row above that belongs to them at once (consents, sessions, saved posts, events, directory listings, send logs and the welcome record), plus any import staging rows that hold their address. A member whose subscription still bills cannot be deleted until the subscription is cancelled in Stripe. Entries on the suppression list are kept, as a keyed hash and never the address, so an address that unsubscribed or bounced is never mailed again. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to Stripe, which receives the buyer's email address, the tier, the interval and the delivery or pickup choice (and the member number as a reference). No card data is ever sent to or stored by the site: it is entered on Stripe.
@@ -265,6 +269,16 @@ Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe
 ### Data that leaves the site
 
 Only to the provider you chose: each recipient's email address and the rendered email, with a random send code so a bounce can be matched to its send. Nothing else, and nothing to any other party. The suppression list stores a keyed hash, not the address. Send logs are kept 13 months and webhook ids 30 days (see Data kept).
+
+## Podcast feed
+
+The plugin serves a podcast feed at `/p/members/podcast.xml` (RSS 2.0 with the `itunes`, `content` and `podcast` namespaces). It lists the published, public entries of the content type named on the **Podcast** tab (default `episode`), newest first, or oldest first for a serial show. An entry that is not public never appears in the feed, its notes, its counts or the feed check, whatever the tier or the access setting.
+
+- **Rebuilt** within seconds of a publish, an update or a delete of an entry, and by an hourly walk of the type that also drops entries that were deleted, unpublished or moved to another type.
+- **Served whole** with an `ETag`; a repeat request with `If-None-Match` answers `304` with no body. The site's cookie rules make core mark the response private, the `ETag` still works.
+- **Episodes** carry the entry's imported ID byte for byte as the `guid` (else `urn:uuid:<entry id>`), the audio as the enclosure with its size and type (the entry's own `audio_bytes` and `audio_type`, else the media library), duration, episode and season numbers, episode type, explicit flag, image, a transcript link, and up to 12 guests as `podcast:person`. Show notes are cut at 4,000 characters on a tag boundary; the full notes stay on the page.
+- **The Podcast tab** shows for the owner and editors; only the owner saves. It edits the show (title, description, author, owner e-mail, Apple category, language, explicit, order, artwork, support link, feed lock and the address to move to), shows the feed address and the submit links, and runs the **feed check**: artwork size and shape, category from the Apple list, owner e-mail, language, at least one episode, audio size and type of every episode, notes length, duplicate IDs and the site address. The owner e-mail is public in the feed: use a role address.
+- **No directory links**: the plugin does not link to or list directories; submit the feed address in each directory yourself.
 
 ## Import members
 
@@ -332,6 +346,7 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 - The admin list shows 50 members per page.
 - Newsletter sending is paced as described in Newsletter: Mailgun and Amazon SES about 1,560 messages an hour, site mail within half of the mail quota.
 - A members-only post checks the visitor's session once per request, in at most 1 second; any doubt or error shows the teaser, never the full post. A paid or tier post also reads the member's plan from the database in that call, and never calls Stripe.
+- The podcast feed is kept under 4 MiB as the host measures it, with `<`, `>` and `&` counted as 6 bytes each (the oldest episodes are left out and the check says so). One episode takes at most 48 KiB: over that it loses its full HTML notes and keeps the plain description. Show notes are cut at 4,000 characters and an episode lists at most 12 guests. A save of the Podcast tab with another type reads the first episodes at once; the hourly walk finishes the rest.
 - Calls to Stripe from a page request (tier sync, Checkout, billing portal) wait at most 8 seconds in total.
 
 ## Security notes

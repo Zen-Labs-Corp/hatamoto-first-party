@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -38,11 +39,13 @@ type fakeHost struct {
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
+	media    []map[string]any                // media library items
 	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
 	hostErr  map[string]error                // fails every call of that function
 	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
 	kv       map[string]string               // key-value store
 	kvTTL    map[string]float64              // ttl_seconds of each key set
+	dbCap    bool                            // db.query answers no rows over 1 MiB of HTML-escaped JSON
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -50,6 +53,12 @@ func newFakeHost(t *testing.T) *fakeHost {
 		t: t, settings: "{}", db: map[string]dbHandler{},
 		hostErr: map[string]error{}, kv: map[string]string{}, kvTTL: map[string]float64{},
 	}
+	// Every entity event reads the podcast show and deletes the entry's item;
+	// the defaults say: no podcast content yet. Podcast tests replace them.
+	h.db[sqlPodcastShow] = func([]any) (string, int64, error) {
+		return `{"content_type":"episode","show_type":"episodic"}`, 0, nil
+	}
+	h.db[sqlPodcastItemDelete] = func([]any) (string, int64, error) { return "", 0, nil }
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
 	callHost = h.handle
@@ -110,8 +119,27 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 			if id, ok := a["id"].(string); ok && e["id"] == id {
 				return jsonInto(mustJSON(e), out)
 			}
+			if sl, ok := a["slug"].(string); ok && e["slug"] == sl && e["schema_slug"] == a["schema_slug"] {
+				return jsonInto(mustJSON(e), out)
+			}
 		}
 		return &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such entry"}
+	case sdk.FnMediaList:
+		search, _ := a["search"].(string)
+		items := []map[string]any{}
+		for _, m := range h.media {
+			if name, _ := m["filename"].(string); strings.Contains(name, search) {
+				items = append(items, m)
+			}
+		}
+		return jsonInto(mustJSON(map[string]any{"items": items}), out)
+	case sdk.FnMediaGet:
+		for _, m := range h.media {
+			if m["id"] == a["id"] {
+				return jsonInto(mustJSON(m), out)
+			}
+		}
+		return &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such file"}
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		assertGuardWords(h.t, sql)
 		fnHandler, ok := h.db[sql]
@@ -128,6 +156,17 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		}
 		if fn == sdk.FnDBExec {
 			return jsonInto(fmt.Sprintf(`{"rows_affected":%d}`, n), out)
+		}
+		if fn == sdk.FnDBQuery && h.dbCap {
+			// Core marshals with HTML escaping and drops every row of a
+			// result over 1 MiB.
+			var v any
+			_ = json.Unmarshal([]byte(cell), &v)
+			var buf bytes.Buffer
+			_ = json.NewEncoder(&buf).Encode([][]any{{v}})
+			if buf.Len() > 1<<20 {
+				return jsonInto(`{"rows":[]}`, out)
+			}
 		}
 		return jsonInto(`{"rows":[[`+cell+`]]}`, out)
 	}

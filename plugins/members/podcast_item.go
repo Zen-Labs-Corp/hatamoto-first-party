@@ -1,0 +1,261 @@
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// podcastFmt is the format of a stored item fragment: raising it rebuilds
+// every fragment on the next reconcile.
+const podcastFmt = 1
+
+// podcastGuestMax caps the guests read per episode (one host call each).
+const podcastGuestMax = 12
+
+// podcastEntry is the part of an entry (entities.get) the feed reads.
+type podcastEntry struct {
+	ID          string         `json:"id"`
+	Slug        string         `json:"slug"`
+	Name        string         `json:"name"`
+	Status      string         `json:"status"`
+	Path        string         `json:"path"`
+	URL         string         `json:"url"`
+	PublishedAt string         `json:"published_at"`
+	Version     int64          `json:"version"`
+	Attributes  map[string]any `json:"attributes"`
+}
+
+// builtItem is one item fragment with what the store keeps beside it.
+type builtItem struct {
+	EntityID, GUID, Level, Title string
+	Tiers                        []string
+	Version                      int64
+	Published                    time.Time
+	XML                          string
+	Problems                     []string
+}
+
+// mediaInfo is a media library item as media.list reports it.
+type mediaInfo struct {
+	ID        string `json:"id"`
+	Filename  string `json:"filename"`
+	MimeType  string `json:"mime_type"`
+	FileSize  int64  `json:"file_size"`
+	PublicURL string `json:"public_url"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+}
+
+// mediaLookup finds library items by their public path and remembers the
+// answers for one run.
+type mediaLookup struct {
+	cache  map[string]*mediaInfo
+	denied bool
+}
+
+var errMediaDenied = errors.New("media access denied")
+
+// find returns the library item whose public_url is path (or its absolute
+// form), nil when there is none. Once the host refuses media.read, every
+// further call returns errMediaDenied without asking again.
+func (m *mediaLookup) find(p string) (*mediaInfo, error) {
+	if m.denied {
+		return nil, errMediaDenied
+	}
+	if it, ok := m.cache[p]; ok {
+		return it, nil
+	}
+	if m.cache == nil {
+		m.cache = map[string]*mediaInfo{}
+	}
+	want := urlPath(p)
+	var res struct {
+		Items []mediaInfo `json:"items"`
+	}
+	err := callHost(sdk.FnMediaList, map[string]any{"search": path.Base(want), "limit": 20}, &res)
+	if err != nil {
+		var he *sdk.HostError
+		if errors.As(err, &he) && he.Code == sdk.ErrCapabilityDenied {
+			m.denied = true
+			return nil, errMediaDenied
+		}
+		m.cache[p] = nil
+		return nil, err
+	}
+	var found *mediaInfo
+	for i := range res.Items {
+		if res.Items[i].PublicURL != "" && urlPath(res.Items[i].PublicURL) == want {
+			found = &res.Items[i]
+			break
+		}
+	}
+	m.cache[p] = found
+	return found, nil
+}
+
+// urlPath is the path of an absolute or relative URL.
+func urlPath(s string) string {
+	if u, err := url.Parse(s); err == nil {
+		return u.Path
+	}
+	return s
+}
+
+// siteURL makes a site path absolute with origin; an absolute URL stays.
+func siteURL(origin, s string) string {
+	switch {
+	case s == "":
+		return ""
+	case strings.HasPrefix(s, "http://"), strings.HasPrefix(s, "https://"):
+		return s
+	case strings.HasPrefix(s, "/") && origin != "":
+		return origin + s
+	}
+	return s
+}
+
+// attrText reads a text attribute; numbers print without an exponent.
+func attrText(a map[string]any, key string) string {
+	switch v := a[key].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return ""
+}
+
+func attrInt(a map[string]any, key string) int64 {
+	switch v := a[key].(type) {
+	case float64:
+		return int64(v)
+	case string:
+		n, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+		return n
+	}
+	return 0
+}
+
+// attrSeconds reads a duration: seconds, or [[h:]m:]s text.
+func attrSeconds(a map[string]any, key string) int {
+	if s, ok := a[key].(string); ok && strings.Contains(s, ":") {
+		total := 0
+		for _, part := range strings.Split(strings.TrimSpace(s), ":") {
+			n, err := strconv.Atoi(part)
+			if err != nil || n < 0 {
+				return 0
+			}
+			total = total*60 + n
+		}
+		return total
+	}
+	return int(attrInt(a, key))
+}
+
+// buildItem maps an entry to its <item> fragment. origin is the site origin
+// for absolute URLs ("" = unknown: relative paths stay and the item gets
+// no_origin). The access level comes from the entry's access attribute; the
+// caller never lets a fragment of another level than "public" into the feed.
+func buildItem(e podcastEntry, origin string, m *mediaLookup) builtItem {
+	raw, _ := json.Marshal(e.Attributes["access"])
+	level, tiers := accessOf(raw)
+	attrs := e.Attributes
+	if attrs == nil {
+		attrs = map[string]any{}
+	}
+	it := feedItem{
+		GUID:          attrText(attrs, "guid"),
+		Title:         e.Name,
+		Link:          siteURL(origin, cmp.Or(e.URL, e.Path)),
+		Enclosure:     siteURL(origin, attrText(attrs, "audio")),
+		Type:          attrText(attrs, "audio_type"),
+		Length:        attrInt(attrs, "audio_bytes"),
+		Image:         siteURL(origin, attrText(attrs, "featured_image")),
+		Notes:         attrText(attrs, "content"),
+		Season:        attrText(attrs, "season"),
+		Episode:       attrText(attrs, "episode_number"),
+		EpisodeType:   attrText(attrs, "episode_type"),
+		Duration:      attrSeconds(attrs, "duration"),
+		HasTranscript: attrText(attrs, "transcript") != "",
+	}
+	it.Explicit, _ = attrs["explicit"].(bool)
+	if it.GUID == "" {
+		it.GUID = "urn:uuid:" + e.ID
+	}
+	if t, err := time.Parse(time.RFC3339, e.PublishedAt); err == nil {
+		it.Published = t
+	}
+	var extra []string
+	if origin == "" {
+		extra = append(extra, "no_origin")
+	}
+	if it.Enclosure != "" && (it.Length <= 0 || it.Type == "") {
+		info, err := m.find(attrText(attrs, "audio"))
+		switch {
+		case errors.Is(err, errMediaDenied):
+			extra = append(extra, "no_media_access")
+		case err == nil && info != nil:
+			if it.Length <= 0 {
+				it.Length = info.FileSize
+			}
+			if it.Type == "" {
+				it.Type = info.MimeType
+			}
+		}
+	}
+	it.Persons = podcastGuests(attrs["guests"], origin)
+	var b strings.Builder
+	problems := append(extra, writeItem(&b, it)...)
+	return builtItem{
+		EntityID: e.ID, GUID: it.GUID, Level: level, Title: e.Name, Tiers: tiers,
+		Version: e.Version, Published: it.Published, XML: b.String(), Problems: problems,
+	}
+}
+
+// podcastGuests resolves the guests attribute (entry ids or slugs, or objects
+// holding one) to the published guest entries, at most podcastGuestMax.
+func podcastGuests(v any, origin string) []feedPerson {
+	list, _ := v.([]any)
+	var out []feedPerson
+	for _, g := range list {
+		if len(out) >= podcastGuestMax {
+			break
+		}
+		ref := ""
+		switch x := g.(type) {
+		case string:
+			ref = x
+		case map[string]any:
+			ref = cmp.Or(attrText(x, "id"), attrText(x, "slug"))
+		}
+		if ref == "" {
+			continue
+		}
+		var ge podcastEntry
+		err := callHost(sdk.FnEntitiesGet, map[string]any{"id": ref}, &ge)
+		if err != nil {
+			var he *sdk.HostError
+			if !errors.As(err, &he) || he.Code != sdk.ErrNotFound {
+				continue
+			}
+			err = callHost(sdk.FnEntitiesGet, map[string]any{"slug": ref, "schema_slug": "guest", "parent_id": nil}, &ge)
+		}
+		if err != nil || ge.Status != "published" || ge.Name == "" {
+			continue
+		}
+		out = append(out, feedPerson{
+			Name: ge.Name,
+			Href: siteURL(origin, cmp.Or(ge.URL, ge.Path)),
+			Img:  siteURL(origin, attrText(ge.Attributes, "featured_image")),
+		})
+	}
+	return out
+}

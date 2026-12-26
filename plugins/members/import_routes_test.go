@@ -11,7 +11,6 @@ import (
 var importRouteList = []struct{ method, pattern string }{
 	{"POST", "/admin/import/chunk"}, {"POST", "/admin/import/dry-run"}, {"GET", "/admin/import/dry-run.csv"},
 	{"POST", "/admin/import/commit"}, {"GET", "/admin/import/runs"}, {"GET", "/admin/insights"},
-	{"GET", "/admin/insights/posts"}, {"GET", "/admin/insights/sources"},
 }
 
 func TestAdminRolesImport(t *testing.T) {
