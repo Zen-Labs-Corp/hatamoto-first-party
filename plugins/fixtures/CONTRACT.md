@@ -234,3 +234,60 @@ Themes style `.fx-*` only and never redefine a plugin section; they call the sec
 | storage | hashed in `fx_result_tokens` with `used_at` | P3 | expired rows deleted by `maintain` |
 | free score text | needs the sender's outcome pick | P3 | |
 | did not go ahead | a reason only | P3 | the office sets `postponed`, `cancelled` or `abandoned` |
+
+## 15. members additions
+
+Names for the two members parts; the parts write the code, this file edits nothing in `plugins/members`. Migration numbers are the next free ones on members main when each part starts (after the association parts; 016 is the last on 2026-12-27). The members version is the next release after the one on main.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `renews_month` | tier column | M1 | month of the season renewal date |
+| `renews_day` | tier column | M1 | day of the season renewal date |
+| `instalments_end_at_renewal` | tier column | M1 | monthly instalments stop at the renewal date |
+| `first_payment` | setting, `prorate` or `full`, default `prorate` | M1 | first period pro-rated or the full season |
+| `billing_cycle_anchor` | Stripe parameter | M1 | the next renewal date; the amount is always the server's |
+| `cancel_at` | Stripe parameter | M1 | the renewal date, for instalments |
+| `cancel_at_period_end` | Stripe parameter | M1 | |
+| `subscription_data[metadata][hm_tier]` | Stripe metadata key | M1 | |
+| `people` | table | M2 | membership id, name, dob, tier id |
+| `person_answers` | table | M2 | sealed value or plain |
+| `consents_people` | table | M2 | |
+| `seal_opens` | table | M2 | who opened what, when |
+| `office_only` | flag on a `directory_fields` entry | M2 | hidden from the member |
+| `sensitive` | flag on a `directory_fields` entry | M2 | stored sealed; opened only by `sensitive_roles` |
+| `payer` | field scope | M2 | asked once per membership |
+| `each_person` | field scope | M2 | asked for every person |
+| `age_cutoff_month` | setting, 9 | M2 | month of the cut-off date for age groups |
+| `age_cutoff_day` | setting, 1 | M2 | day of the cut-off date |
+| `age_groups` | setting, list of name, min age and max age | M2 | ages on the cut-off date |
+| `sensitive_roles` | setting, default `owner` | M2 | roles that may open sealed answers |
+| `people_retention_seasons` | setting, 2 | M2 | seasons a lapsed person is kept |
+| People | admin tab | M2 | |
+| `data.seal` | permission | M2 | widened access: the owner confirms the update and grants are cleared |
+| `shares_identity` | manifest key, true | M2 | with `access_provider`; core lists it as SDK 0.34, so the range must admit 0.34 and not 0.31; the form follows the association contract § 20 G1 |
+
+## 16. class-booking additions
+
+Names for the three class-booking parts; this file edits nothing in `plugins/class-booking`. Migration numbers are the next free ones after class-booking main (006 is the last on 2026-12-27); the version is the next `0.1.x`. CB1 and CB3 need an SDK range that admits 0.34 (`access.read` and `access.identity` are listed as 0.34).
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `signin_mode` | setting gains `site` (enum `own` or `site`, default `own`) | CB1 | in `site` mode the customer is the access provider's per-plugin `subject` plus verified `email` from `access.visitor`; sign-in goes to the provider's `/signin?next=<book url>`; `class_signin` prints nothing; every failure falls back to a public visitor |
+| My bookings | card of `class_account` on the provider's `/account` | CB1 | |
+| `booking` | class rule, `open` or `none` | CB1 | |
+| `who_may_book` | class rule, `everyone`, `members` or `tiers` | CB1 | |
+| `book_tiers` | class rule, tier slugs | CB1 | tiers that may book |
+| `included_tiers` | class rule, tier slugs | CB1 | tiers for which the booking is included |
+| `access.read` | permission | CB1 | SDK 0.34 |
+| `access.identity` | permission (warning) | CB1 | widened access: the owner confirms the update; SDK 0.34 |
+| `cb_attendees` | table | CB2 | booking id, first name, dob, sort |
+| `cb_saved_attendees` | table | CB2 | customer id, first name, dob |
+| `max_attendees` | setting, 4 | CB2 | |
+| `min_age`, `max_age` | class rules | CB2 | kept in the plugin's own rules, not in the `class` schema, so the kit's schema stays equal to the appendix |
+| `cb_register` | table | CB3 | booking or attendee, mark `present`, `absent` or `late`, walk-in name |
+| `register_link_hours_before` | setting, 2 | CB3 | |
+| `GET /register/{token}` | public | CB3 | served at `/p/class-booking/register/{token}`, `private, no-store` |
+| `POST /register/{token}` | public | CB3 | |
+| Instructors | admin tab | CB3 | instructor entry to email; never on the public `instructor` entry |
+
+The used-by rows of class-booking's contract (neutral page type, ledger kind, time columns, `signin_mode`) are the ones this programme takes.
