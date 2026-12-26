@@ -376,6 +376,8 @@ case $name in
   # museum: no courses, so no enrol page; cart /collections (collection pages) is not used: the museum's
   # /collection is the object archive
   museum) omit_paths+=" members:/enrol cart:/collections" ;;
+  # podcast: no courses, so no enrol page
+  podcast) omit_paths+=" members:/enrol" ;;
   # venue: no postcode cover check, so no /coverage page; it carries /dates (the date check and calendar)
   venue) omit_paths="members:/directory quotes:/coverage" ;;
   # winery: no courses, so no enrol page; browsing is /shop plus category archives, so no collections page
