@@ -120,8 +120,8 @@ open Settings > Plugins > Quotes and set:
     (`cancellation_notice`). Dated leisure services are often exempt from a cooling-off period: check
     what applies where you work. Have a lawyer check all of it, and the Terms page.
 12. Viewings: in Appointments set `provider` and `link` (your Cal or Calendly address). The Viewings
-    and Thank you pages then show a booking button; until then the Viewings page asks visitors to
-    use the Enquire form. Mark event
+    and Thank you pages then show a booking button. The Viewings page always links to the Enquire form
+    as well. Mark event
     days busy in that calendar, or subscribe it to the private iCal feed from the Calendar tab in
     Quotes. Set `tour_page` in Quotes to `/viewings`.
 13. Open days: add them as Calendar events. The kit cannot place a list on a page, so on the Viewings
@@ -158,6 +158,11 @@ version prints `already applied: nothing to change`.
 
 A site set up with 0.1.0 keeps the embedded booking section on Viewings and Thank you; replace it
 with the booking button (Appointments) in the builder if you have not ticked `site.scripts`.
+
+The other 0.1.1 changes reach new sites only, so on a 0.1.0 site make them by hand. Edit the
+enquiry confirmation message under Forms so it links to /brochure and /viewings. Set `currency` on
+each package card block (Home, Weddings, Meetings and events, Packages). Change the first text block
+on Viewings, which still says "Pick a time below".
 
 ## Apply
 
