@@ -196,17 +196,28 @@ ticket count. School bookings are an enquiry.
 
 | Who | Plugin | Kept |
 |---|---|---|
-| Ticket buyers | `event-tickets` | Names and emails are erased some months after the event (setting "Keep attendee details for (months)", default 24). |
-| Members | `members` | Deleted 24 months after the last activity or lapse (`retention_months`, default 24). |
-| Donors | `donations` | 7 years by default, for the Gift Aid audit (you can choose 1 to 10 years). |
+| Ticket buyers | `event-tickets` | Names and emails are erased some months after the event (setting "Keep attendee details for (months)", default 24). Addresses on the unsubscribe list stay, so that nobody is mailed again. |
+| Members | `members` | Lapsed or unsubscribed members with no activity are deleted after `retention_months` (default 24). Active members are kept for as long as they are members. |
+| Donors | `donations` | 7 years by default, for the Gift Aid audit (you can choose 1 to 10 years). A Gift Aid declaration (first and last name, house, postcode and email in lower case) stays 6 years after it ends, even when the donor record is erased or `retention_years` is shorter. |
 | Shop buyers | `cart` | Order contact data for 6 years (`retention_years`, default 6). |
-| Enquiries (the three forms) | Hatamoto forms | 365 days, no IP address. |
+| Enquiries (the three forms) | Hatamoto forms | 365 days. No IP address is kept, but each entry keeps the visitor's browser (user agent) and the address of the page it was sent from. |
+| Outgoing mail | Hatamoto | The mail log keeps recipients for 90 days and message bodies for 30 days. A body can hold a link to manage or show a ticket. |
+
+The group visit form has a free text field, "Access or learning needs", with a hint not to give names
+of children or medical details. Say the same on your Privacy page, because people sometimes write
+them anyway and the text is kept for 365 days.
+
+Each form accepts 10 submissions per hour from one visitor, and each submission mails you. This
+limits floods but does not stop them. Turn on the captcha in Forms for a site that gets spam.
+
+The form fields do not yet set `autocomplete` hints for browsers (name, email, phone). That needs a
+change in Hatamoto forms.
 
 If a number here differs from a plugin README, the plugin README wins.
 
 ## Updating an existing site
 
-Update the plugins and the theme first (`omotenashi` 0.3 or a later 0.3 release), then apply the kit
+Update the plugins and the theme first (`omotenashi` 0.3.1 or a later 0.3 release), then apply the kit
 again. Pages, forms, types and menus that already exist are kept as they are: only the missing ones
 are added. That includes a form with the same slug, such as a `volunteer` form your site already
 has. A second apply prints `already applied: nothing to change`.
