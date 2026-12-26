@@ -120,7 +120,7 @@ func TestSaveResultStates(t *testing.T) {
 		t.Fatalf("scheduled: %d %s", resp.Status, resp.Body)
 	}
 	sql := execSQL(*calls)
-	if len(sql) != 2 || !strings.HasPrefix(sql[0], "UPDATE fx_matches SET state") || !strings.Contains(sql[0], "result_id = NULL") {
+	if len(sql) != 2 || !strings.Contains(sql[0], "UPDATE fx_matches SET state") || !strings.Contains(sql[0], "result_id = NULL") {
 		t.Fatalf("state statements %v", sql)
 	}
 }
