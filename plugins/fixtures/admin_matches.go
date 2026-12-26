@@ -136,7 +136,9 @@ const (
 	// The slug column is create-only, as in core: an edit never touches it.
 	sqlMatchUpdate = `UPDATE fx_matches SET competition_id = $3::bigint, division_id = $4::bigint, round = $5::int, ` +
 		`home_side_id = $6, away_side_id = $7, kickoff = $8::timestamptz, venue_entity_id = $9, venue_slug = $10, ` +
-		`venue_text = $11, state = $12, state_reason = $13, version = version + 1, ` +
+		`venue_text = $11, ` +
+		`state = CASE WHEN result_id IS NOT NULL THEN 'played' ELSE $12 END, ` +
+		`state_reason = CASE WHEN result_id IS NOT NULL THEN NULL ELSE $13 END, version = version + 1, ` +
 		`sync = CASE WHEN sync IN ('create','error') AND entity_id IS NULL THEN 'create' ELSE 'update' END, ` +
 		`attempts = 0, sync_error = NULL, updated_at = now() ` +
 		`WHERE id = $1 AND season_id = $2 AND sync <> 'delete'`

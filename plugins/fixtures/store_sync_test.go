@@ -116,6 +116,9 @@ func TestStoreSyncClaim(t *testing.T) {
 	}
 	sql := (*calls)[0].args["sql"].(string)
 	assertGuard(t, sql)
+	if !strings.Contains(sql, "r.id = u.result_id") || !strings.Contains(sql, "'home_score', r.home_score") {
+		t.Fatal("claim must carry the result score")
+	}
 	if !strings.Contains(sql, "FOR UPDATE SKIP LOCKED") {
 		t.Fatal("claim must lease with SKIP LOCKED")
 	}

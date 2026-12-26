@@ -21,9 +21,11 @@ const sqlClaim = `WITH c AS (` +
 	`'tried', u.create_tried_at IS NOT NULL, 'kickoff', u.kickoff, 'round', u.round, ` +
 	`'home_name', h.name, 'away_name', a.name, 'home_team', h.team_slug, 'away_team', a.team_slug, ` +
 	`'competition', c2.name, 'division', d.name, 'venue', u.venue_slug, 'venue_text', u.venue_text, ` +
-	`'state', u.state, 'state_reason', u.state_reason) ORDER BY u.id), '[]'::jsonb) ` +
+	`'state', u.state, 'state_reason', u.state_reason, ` +
+	`'home_score', r.home_score, 'away_score', r.away_score, 'score_text', r.score_text) ORDER BY u.id), '[]'::jsonb) ` +
 	`FROM u JOIN fx_sides h ON h.id = u.home_side_id JOIN fx_sides a ON a.id = u.away_side_id ` +
-	`LEFT JOIN fx_competitions c2 ON c2.id = u.competition_id LEFT JOIN fx_divisions d ON d.id = u.division_id`
+	`LEFT JOIN fx_competitions c2 ON c2.id = u.competition_id LEFT JOIN fx_divisions d ON d.id = u.division_id ` +
+	`LEFT JOIN fx_results r ON r.id = u.result_id`
 
 func (sqlStore) claim(max int) ([]syncRow, error) {
 	var claimed []struct {
