@@ -19,6 +19,7 @@ CREATE TABLE podcast_show (
   new_feed_url text NOT NULL DEFAULT '' CHECK (length(new_feed_url) <= 2048),
   podcast_guid text NOT NULL DEFAULT '' CHECK (length(podcast_guid) <= 36),
   feed_gen bigint NOT NULL DEFAULT 0,
+  build_seq bigint NOT NULL DEFAULT 0,
   reconcile_cursor text NOT NULL DEFAULT '' CHECK (length(reconcile_cursor) <= 1024),
   reconcile_started_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now()

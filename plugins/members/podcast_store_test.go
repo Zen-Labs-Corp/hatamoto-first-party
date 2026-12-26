@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -106,36 +107,37 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 		m.feed[k] = podcastPartRow{Body: argStr(a, 2), ETag: argStr(a, 3)}
 		return "", 1, nil
 	}
+	h.db[sqlPodcastClaimBuild] = func([]any) (string, int64, error) {
+		m.show.BuildSeq++
+		return fmt.Sprint(m.show.BuildSeq), 0, nil
+	}
 	h.db[sqlPodcastFlipGen] = func(a []any) (string, int64, error) {
-		if m.show.FeedGen != argInt(a, 1) {
+		if m.show.FeedGen >= argInt(a, 0) {
 			return "", 0, nil
 		}
 		m.show.FeedGen = argInt(a, 0)
 		return "", 1, nil
 	}
-	drop := func(keep func(gen, arg int64) bool) dbHandler {
-		return func(a []any) (string, int64, error) {
-			var n int64
-			for k := range m.feed {
-				if !keep(k[0], argInt(a, 0)) {
-					delete(m.feed, k)
-					n++
-				}
+	h.db[sqlPodcastFeedDropOld] = func([]any) (string, int64, error) {
+		var n int64
+		for k := range m.feed {
+			if k[0] < m.show.FeedGen {
+				delete(m.feed, k)
+				n++
 			}
-			return "", n, nil
 		}
+		return "", n, nil
 	}
-	h.db[sqlPodcastFeedDropOld] = drop(func(gen, arg int64) bool { return gen >= arg })
-	h.db[sqlPodcastFeedDropNext] = drop(func(gen, arg int64) bool { return gen <= arg })
 	h.db[sqlPodcastFeedHead] = func([]any) (string, int64, error) {
-		parts, etag := 0, ""
+		parts, etag, mixed := 0, "", false
 		for k, p := range m.feed {
 			if k[0] == m.show.FeedGen {
+				mixed = mixed || (parts > 0 && p.ETag != etag)
 				parts++
 				etag = p.ETag
 			}
 		}
-		if parts == 0 {
+		if parts == 0 || mixed {
 			return "[]", 0, nil
 		}
 		return mustJSON([]map[string]any{{"etag": etag, "parts": parts}}), 0, nil
@@ -288,10 +290,11 @@ func TestStoreFeedGenerations(t *testing.T) {
 	}
 	// A dead earlier attempt above the current generation is cleaned.
 	m.feed[[2]int64{3, 0}] = podcastPartRow{Body: "stale"}
+	m.show.BuildSeq = 3
 	if err := storeFeed("fresh", `"y"`); err != nil {
 		t.Fatal(err)
 	}
-	if m.body() != "fresh" || m.show.FeedGen != 3 {
+	if m.body() != "fresh" || m.show.FeedGen != 4 {
 		t.Fatalf("body %q gen %d", m.body(), m.show.FeedGen)
 	}
 }
@@ -413,5 +416,55 @@ func TestFeedCapCountsEscapedBytes(t *testing.T) {
 	raw, _ := json.Marshal(res)
 	if res.Status != 200 || len(raw) > 4<<20 || strings.Count(res.Body, "<item>") >= 20 {
 		t.Fatalf("status %d, answer %d bytes, %d items", res.Status, len(raw), strings.Count(res.Body, "<item>"))
+	}
+}
+
+// A build that is still writing when a newer one flips must neither delete
+// the newer generation nor mix its parts into it.
+func TestStoreFeedConcurrentBuilds(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	insert := h.db[sqlPodcastFeedInsertPart]
+	nested := false
+	h.db[sqlPodcastFeedInsertPart] = func(a []any) (string, int64, error) {
+		if !nested && argInt(a, 1) == 0 { // first part of the first build
+			nested = true
+			if err := storeFeed(strings.Repeat("b", feedPartMax*2+5), `"b"`); err != nil {
+				t.Errorf("second build: %v", err)
+			}
+		}
+		return insert(a)
+	}
+	err := storeFeed(strings.Repeat("a", feedPartMax*3), `"a"`)
+	if !errors.Is(err, errPodcastRace) {
+		t.Fatalf("slower build: %v", err)
+	}
+	if m.show.FeedGen != 2 || m.body() != strings.Repeat("b", feedPartMax*2+5) {
+		t.Fatalf("gen %d, body of %d bytes", m.show.FeedGen, len(m.body()))
+	}
+	for k := range m.feed {
+		if k[0] != 2 {
+			t.Fatalf("stray part %v", k)
+		}
+	}
+}
+
+// A generation that holds parts of two builds is no generation: it gets
+// rebuilt instead of being treated as up to date.
+func TestMixedGenerationIsRebuilt(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastDB(h)
+	storeFixtureItems(t, h)
+	m.show.FeedGen, m.show.BuildSeq = 1, 1
+	m.feed[[2]int64{1, 0}] = podcastPartRow{Body: "x", ETag: `"one"`}
+	m.feed[[2]int64{1, 1}] = podcastPartRow{Body: "y", ETag: `"two"`}
+	if head, err := currentFeedHead(); err != nil || head != nil {
+		t.Fatalf("head %v %v", head, err)
+	}
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	if m.show.FeedGen != 2 || !strings.Contains(m.body(), "Plain Ep") {
+		t.Fatalf("gen %d", m.show.FeedGen)
 	}
 }

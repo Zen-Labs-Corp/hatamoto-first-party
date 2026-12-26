@@ -47,14 +47,18 @@ const (
 	sqlPodcastSetGUID        = `UPDATE podcast_show SET podcast_guid = $1::text WHERE id = 1 AND podcast_guid = ''`
 	sqlPodcastFeedInsertPart = `INSERT INTO podcast_feed (gen, part, body, etag, built_at) ` +
 		`VALUES ($1::bigint, $2::int, $3::text, $4::text, $5::timestamptz)`
-	sqlPodcastFlipGen      = `UPDATE podcast_show SET feed_gen = $1::bigint WHERE id = 1 AND feed_gen = $2::bigint`
-	sqlPodcastFeedDropOld  = `DELETE FROM podcast_feed WHERE gen < $1::bigint`
-	sqlPodcastFeedDropNext = `DELETE FROM podcast_feed WHERE gen > $1::bigint`
+	// A build claims its number first, so two builds never share a generation.
+	sqlPodcastClaimBuild = `WITH u AS (UPDATE podcast_show SET build_seq = build_seq + 1 WHERE id = 1 RETURNING build_seq) ` +
+		`SELECT to_jsonb(u.build_seq) FROM u`
+	// Only forward: a build that lost to a newer one flips nothing.
+	sqlPodcastFlipGen = `UPDATE podcast_show SET feed_gen = $1::bigint WHERE id = 1 AND feed_gen < $1::bigint`
+	// Never above the current generation: builds still writing keep their parts.
+	sqlPodcastFeedDropOld = `DELETE FROM podcast_feed WHERE gen < (SELECT feed_gen FROM podcast_show WHERE id = 1)`
 
-	// The current generation: [] when none is built yet.
+	// The current generation: [] when none is built yet or its parts are mixed.
 	sqlPodcastFeedHead = `SELECT coalesce(jsonb_agg(jsonb_build_object('etag', h.etag, 'parts', h.parts)), '[]'::jsonb) FROM (` +
 		`SELECT min(f.etag) AS etag, count(*) AS parts FROM podcast_feed f ` +
-		`JOIN podcast_show s ON s.id = 1 AND f.gen = s.feed_gen GROUP BY f.gen) h`
+		`JOIN podcast_show s ON s.id = 1 AND f.gen = s.feed_gen GROUP BY f.gen HAVING count(DISTINCT f.etag) = 1) h`
 	// One part of the current generation: [] when it was just replaced.
 	sqlPodcastFeedPart = `SELECT coalesce(jsonb_agg(jsonb_build_object('body', f.body, 'etag', f.etag)), '[]'::jsonb) ` +
 		`FROM podcast_feed f JOIN podcast_show s ON s.id = 1 AND f.gen = s.feed_gen WHERE f.part = $1::int`
@@ -110,6 +114,7 @@ type podcastShow struct {
 	NewFeedURL         string  `json:"new_feed_url"`
 	PodcastGUID        string  `json:"podcast_guid"`
 	FeedGen            int64   `json:"feed_gen"`
+	BuildSeq           int64   `json:"build_seq"`
 	ReconcileCursor    string  `json:"reconcile_cursor"`
 	ReconcileStartedAt *string `json:"reconcile_started_at"`
 }
@@ -239,32 +244,30 @@ func splitParts(s string, max int) []string {
 
 var errPodcastRace = errors.New("feed generation changed")
 
-// storeFeed writes body as the next generation, makes it current and drops
-// the older ones.
+// storeFeed writes body under a freshly claimed build number, makes it
+// current unless a newer build already is, and drops the older generations.
 func storeFeed(body, etag string) error {
-	show, err := loadShow()
-	if err != nil {
+	var gen int64
+	if err := dbJSON(sqlPodcastClaimBuild, &gen); err != nil {
 		return err
 	}
-	// A build that died before the flip leaves parts above the current one.
-	if err := dbExec(sqlPodcastFeedDropNext, show.FeedGen); err != nil {
-		return err
-	}
-	gen := show.FeedGen + 1
 	stamp := timeArg(now())
 	for i, p := range splitParts(body, feedPartMax) {
 		if err := dbExec(sqlPodcastFeedInsertPart, gen, i, p, etag, stamp); err != nil {
 			return err
 		}
 	}
-	n, err := dbExecN(sqlPodcastFlipGen, gen, show.FeedGen)
+	n, err := dbExecN(sqlPodcastFlipGen, gen)
 	if err != nil {
+		return err
+	}
+	if err := dbExec(sqlPodcastFeedDropOld); err != nil {
 		return err
 	}
 	if n == 0 {
 		return errPodcastRace
 	}
-	return dbExec(sqlPodcastFeedDropOld, gen)
+	return nil
 }
 
 // rebuildFeed reassembles the document and stores it when it changed. It
