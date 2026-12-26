@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.0
+
 - Option lists of auto filters fall back to the last cached list when the count query fails (a filtered page falls back to the unfiltered list), so a select is not left empty under load.
 - A dependent select is never disabled in the page: without JavaScript a visitor can pick it, and it filters on its own in one submit. The `pending` prop is now the select's `data-pending` attribute, and the empty choice uses the any label.
 - The `payment` and `credit_statement` funcs get 1000 ms. The credit example retries a failed settings read, reuses the last good example for up to 15 minutes, and shows a line saying the example cannot be shown (new field `credit_unavailable`) instead of an empty block.
