@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The representative example and its statement show only together: if the example, any figure or the statement cannot be produced, the section shows "Finance details are temporarily unavailable, please call us" instead of the APR. New `payment` fields `credit_state` and `credit_statement`, and the marked form `=credit_<field>`.
+- Not part of this plugin: the busy instance pool under load is core work.
+
 ## 0.18.0
 
 - Option lists of auto filters fall back to the last cached list when the count query fails (a filtered page falls back to the unfiltered list), so a select is not left empty under load.
