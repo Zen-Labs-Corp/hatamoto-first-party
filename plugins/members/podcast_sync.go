@@ -107,9 +107,24 @@ func podcastDrop(id string) {
 	}
 }
 
-// onPodcastCron is the hourly feed reconcile. It fails open and never returns
-// an error.
+// feedPruneSpan is the part of the hook's 10 s budget the private feed
+// clean-up may take before the reconcile gets its own.
+const feedPruneSpan = time.Second
+
+// prunePodcastFeeds drops the fetch counters of days and the revoked tokens
+// older than feedKeepDays, in batches, each step for half of the span; the
+// next hour continues where a step ran out.
+func prunePodcastFeeds(span time.Duration) {
+	t := now()
+	fetchCutoff := t.UTC().Truncate(24*time.Hour).AddDate(0, 0, -feedKeepDays)
+	pruneStep("podcast fetches", sqlFeedPruneFetches, fetchCutoff, t.Add(span/2))
+	pruneStep("podcast tokens", sqlFeedPruneRevoked, t.AddDate(0, 0, -feedKeepDays), now().Add(span/2))
+}
+
+// onPodcastCron is the hourly private feed clean-up and feed reconcile. It
+// fails open and never returns an error.
 func onPodcastCron(sdk.CronEvent) error {
+	prunePodcastFeeds(feedPruneSpan)
 	if err := reconcile(podcastCronSpan); err != nil {
 		logWarn("podcast: reconcile " + hostCode(err))
 	}
