@@ -93,3 +93,29 @@ func TestSectionPaymentCreditFromSettingsAlone(t *testing.T) {
 		t.Errorf("APR set without disclosure must show the full block: %s", out)
 	}
 }
+
+func TestSectionPaymentCreditUnavailable(t *testing.T) {
+	withCreditStub(t, map[string]string{"credit_unavailable": "1"}, "Credit is subject to status.")
+	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
+	for _, want := range []string{"lst-credit-unavailable", "Representative example", `<p class="lst-credit-item lst-credit-statement">Credit is subject to status.</p>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"Cash price", "lst-pay-form", "<strong", "<b>", "<h3"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output has %q", bad)
+		}
+	}
+}
+
+func TestSectionPaymentCreditUnavailableWithoutStatement(t *testing.T) {
+	withCreditStub(t, map[string]string{"credit_unavailable": "1"}, "")
+	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1", "disclosure": "full"})
+	if !strings.Contains(out, "lst-credit-unavailable") {
+		t.Error("the fallback line is missing")
+	}
+	if strings.Contains(out, "lst-credit-statement") {
+		t.Error("an empty statement is rendered")
+	}
+}

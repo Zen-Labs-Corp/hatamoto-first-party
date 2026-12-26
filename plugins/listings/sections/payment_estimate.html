@@ -23,6 +23,10 @@
 <div class="lst-credit-item"><dt>Representative APR</dt><dd>{{plugin_listings_payment $id "credit_apr" $price}}</dd></div>
 </dl>
 {{with plugin_listings_credit_statement}}<p class="lst-credit-item lst-credit-statement">{{.}}</p>{{end}}
+</section>{{else if plugin_listings_payment $id "credit_unavailable" $price}}<section class="lst-pay lst-credit" id="lst-pay" data-lst-pay="{{$id}}">
+<h2 class="lst-pay-title">Representative example</h2>
+<p class="lst-credit-item lst-credit-unavailable">The representative example cannot be shown right now. Reload the page in a moment or ask us for the figures.</p>
+{{with plugin_listings_credit_statement}}<p class="lst-credit-item lst-credit-statement">{{.}}</p>{{end}}
 </section>{{else if not $full}}{{with $id}}{{with plugin_listings_payment $id "price"}}<section class="lst-pay" id="lst-pay" data-lst-pay="{{$id}}">
 <h2 class="lst-pay-title">Payment estimate</h2>
 <form class="lst-pay-form" method="get" action="/p/listings/payment">

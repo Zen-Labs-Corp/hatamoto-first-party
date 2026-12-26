@@ -18,6 +18,8 @@ func callStatement(t *testing.T) string {
 
 func TestCreditStatement(t *testing.T) {
 	h := newFakeHost(t)
+	lastStatement = ""
+	t.Cleanup(func() { lastStatement = "" })
 	for raw, want := range map[string]string{
 		`{"credit_statement":"Text.","credit_frn":"123456"}`: "Text. FRN 123456",
 		`{"credit_statement":"Text."}`:                       "Text.",
@@ -32,5 +34,41 @@ func TestCreditStatement(t *testing.T) {
 	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
 	if got := callStatement(t); got != "" {
 		t.Errorf("host error = %q", got)
+	}
+}
+
+func TestCreditStatementLastGoodOnHostError(t *testing.T) {
+	h := newFakeHost(t)
+	lastStatement = ""
+	t.Cleanup(func() { lastStatement = "" })
+	h.settings = `{"credit_statement":"X","credit_frn":"1"}`
+	if got := callStatement(t); got != "X FRN 1" {
+		t.Fatalf("good read = %q", got)
+	}
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	if got := callStatement(t); got != "X FRN 1" {
+		t.Errorf("host error = %q, want the last good text", got)
+	}
+}
+
+func TestCreditStatementRetriesOnce(t *testing.T) {
+	h := newFakeHost(t)
+	lastStatement = ""
+	t.Cleanup(func() { lastStatement = "" })
+	h.settings = `{"credit_statement":"Text."}`
+	orig := callHost
+	n := 0
+	callHost = func(fn string, a, o any) error {
+		if fn == sdk.FnSettingsGet {
+			n++
+			if n == 1 {
+				return &sdk.HostError{Code: sdk.ErrUnavailable}
+			}
+		}
+		return orig(fn, a, o)
+	}
+	t.Cleanup(func() { callHost = orig })
+	if got := callStatement(t); got != "Text." {
+		t.Errorf("after one failed read = %q", got)
 	}
 }
