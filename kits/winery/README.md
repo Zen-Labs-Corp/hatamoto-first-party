@@ -7,7 +7,7 @@ eight plugins (`table-booking`, `cart`, `members`, `event-calendar`, `event-tick
 `form-alerts` and `popups`) and the `itadakimasu` theme (0.3 or newer), adds five content types, 32
 pages, two forms and a header and a footer menu. It needs a Hatamoto release that reports SDK 0.36
 or newer (`sdk ^0.36`) with `site.age-confirm`, `kit.forms`, `media.private`, `kit.page-doc` and
-`kit.theme-settings`, `members` 0.2.0 or newer (the club fields), `cart` 0.4.1 or newer and `table-booking` 0.1.5 or newer. Plugin
+`kit.theme-settings`, `members` 0.2 or 0.3 (the club fields need 0.2.0 or newer), `cart` 0.4.1 or newer and `table-booking` 0.1.5 or newer. Plugin
 details: [table-booking](../../plugins/table-booking/README.md), [cart](../../plugins/cart/README.md),
 [members](../../plugins/members/README.md),
 [event-calendar](../../plugins/event-calendar/README.md),
@@ -77,7 +77,7 @@ stays a separate tick.
   `builder.data`, `media.read` and `access.read`, plus the two ticks below, and the web
   addresses `api.stripe.com` and `checkout.stripe.com`.
 - `members`: `db`, `kv`, `settings`, `mail.send`, `entities.read`, `terms.read`, `http.fetch`,
-  `builder.data` and `log`, and the web addresses of Stripe and of the mail services it can send
+  `builder.data`, `media.read` (0.3 and newer, for podcast feeds) and `log`, and the web addresses of Stripe and of the mail services it can send
   through.
 - `event-calendar`: `entities.read`, `builder.data`, `settings`, `db`, `http.fetch` and `mail.send`,
   plus the two ticks below, and the web addresses of the calendar and event sites it can read.

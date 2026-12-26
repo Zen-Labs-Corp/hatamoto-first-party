@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+The kit now accepts `members` 0.3.x as well as 0.2.x (`>=0.2.0 <0.4.0`), so it applies against the
+current registry. `members` 0.3.0 only adds podcast feeds and the `media.read` permission; the
+pages and settings the kit uses are unchanged.
+
 ## 0.1.1
 
 Pages ship neutral default text instead of placeholders in square brackets, and Tastings and
