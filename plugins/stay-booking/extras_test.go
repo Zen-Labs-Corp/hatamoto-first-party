@@ -185,3 +185,10 @@ func TestWithExtrasKeepsDiscountUnderNights(t *testing.T) {
 		t.Errorf("lines = %+v", got.Lines)
 	}
 }
+
+// The booked quantities are aggregated once, not per extra and night.
+func TestListExtrasNoPerNightSubquery(t *testing.T) {
+	if strings.Contains(listExtrasSQL, "be.extra_id = e.id AND") {
+		t.Fatal("listExtrasSQL counts booked quantities in a correlated subquery")
+	}
+}

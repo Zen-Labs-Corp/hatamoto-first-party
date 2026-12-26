@@ -25,15 +25,28 @@ const usedExtras = `COALESCE((SELECT sum(be.qty) FROM stay_booking_extras be
         AND b.check_in <= d.night::date AND b.check_out > d.night::date), 0)`
 
 // listExtrasSQL ($1 check-in, $2 check-out) lists the active extras with the
-// free count on the tightest night of the stay.
-var listExtrasSQL = fmt.Sprintf(`SELECT COALESCE(jsonb_agg(jsonb_build_object(
+// free count on the tightest night of the stay. The booked quantities are
+// summed once per extra and night of the stay, not once per extra and night in
+// a correlated subquery.
+const listExtrasSQL = `WITH d AS (
+  SELECT g::date AS night FROM generate_series($1::date, $2::date - 1, interval '1 day') AS g
+),
+u AS (
+  SELECT be.extra_id, d.night, sum(be.qty) AS q
+  FROM stay_booking_extras be
+  JOIN stay_bookings b ON b.id = be.booking_id
+  JOIN d ON b.check_in <= d.night AND b.check_out > d.night
+  WHERE b.status IN ('held', 'confirmed', 'arrived') AND b.check_in < $2::date AND b.check_out > $1::date
+  GROUP BY be.extra_id, d.night
+)
+SELECT COALESCE(jsonb_agg(jsonb_build_object(
   'id', e.id, 'code', e.code, 'name', e.name, 'unit', e.unit, 'price_cents', e.price_cents,
   'cap_per_night', e.cap_per_night,
   'left', CASE WHEN e.cap_per_night IS NULL THEN -1 ELSE GREATEST(0, (
-      SELECT min(e.cap_per_night - %s)
-      FROM generate_series($1::date, $2::date - 1, interval '1 day') AS d(night))) END
+      SELECT min(e.cap_per_night - COALESCE(u.q, 0))
+      FROM d LEFT JOIN u ON u.extra_id = e.id AND u.night = d.night)) END
 ) ORDER BY e.sort, e.id), '[]'::jsonb)
-FROM (SELECT * FROM stay_extras WHERE active ORDER BY sort, id LIMIT 50) e`, fmt.Sprintf(usedExtras, "e.id"))
+FROM (SELECT * FROM stay_extras WHERE active ORDER BY sort, id LIMIT 50) e`
 
 // listExtras lists what a guest can add to the stay, with what is left.
 func listExtras(q stayQuery) ([]extra, error) {
