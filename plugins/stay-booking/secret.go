@@ -20,6 +20,12 @@ const (
 
 var tokenRe = regexp.MustCompile(`^[0-9a-f]{32}\.[0-9a-f]{32}$`)
 
+// hmacSecretSQL inserts the candidate key when none exists and answers the
+// stored key, in one statement. A first request that loses the insert race to
+// a concurrent one may not see the winner's row yet and gets null.
+const hmacSecretSQL = `WITH ins AS (INSERT INTO stay_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING RETURNING value)
+SELECT to_jsonb(COALESCE((SELECT value FROM ins), (SELECT value FROM stay_meta WHERE key = $1)))`
+
 // hmacSecret is the signing key of booking links and of the form time token.
 // It is generated on first use: two first requests at once both insert, one
 // wins, both read the winner.
@@ -28,13 +34,14 @@ func hmacSecret() ([]byte, error) {
 	if _, err := rand.Read(buf[:]); err != nil {
 		return nil, err
 	}
-	if err := dbExec(`INSERT INTO stay_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`,
-		metaHmacKey, hex.EncodeToString(buf[:])); err != nil {
+	var value string
+	if err := dbJSON(hmacSecretSQL, &value, metaHmacKey, hex.EncodeToString(buf[:])); err != nil {
 		return nil, err
 	}
-	var value string
-	if err := dbJSON(`SELECT to_jsonb(value) FROM stay_meta WHERE key = $1`, &value, metaHmacKey); err != nil {
-		return nil, err
+	if value == "" {
+		if err := dbJSON(`SELECT to_jsonb(value) FROM stay_meta WHERE key = $1`, &value, metaHmacKey); err != nil {
+			return nil, err
+		}
 	}
 	key, err := hex.DecodeString(value)
 	if err != nil || len(key) != len(buf) {
