@@ -264,6 +264,9 @@ Names for the two members parts; the parts write the code, this file edits nothi
 | `people_retention_seasons` | setting, 2 | M2 | seasons a lapsed person is kept |
 | People | admin tab | M2 | |
 | `data.seal` | permission | M2 | widened access: the owner confirms the update and grants are cleared |
+| export and erase | the existing `/export/me` route and the erase code | M2 | must cover `people` and sealed answers |
+| `prune` | existing cron, 1h | M2 | the retention job for `people_retention_seasons` lives here |
+| `stripe_events` | existing table | M1 | webhooks stay signed and idempotent through it |
 | `shares_identity` | manifest key, true | M2 | with `access_provider`; core lists it as SDK 0.34, so the range must admit 0.34 and not 0.31; the form follows the association contract § 20 G1 |
 
 ## 16. class-booking additions
@@ -280,6 +283,8 @@ Names for the three class-booking parts; this file edits nothing in `plugins/cla
 | `included_tiers` | class rule, tier slugs | CB1 | tiers for which the booking is included |
 | `access.read` | permission | CB1 | SDK 0.34 |
 | `access.identity` | permission (warning) | CB1 | widened access: the owner confirms the update; SDK 0.34 |
+| `cb_bookings`, `cb_waitlist` | existing tables | CB2 | `cb_bookings` has `session_id`, `starts_at`, `ends_at`; attendees are deleted with their booking |
+| `retention_months` | existing setting, 24 | CB2 | |
 | `cb_attendees` | table | CB2 | booking id, first name, dob, sort |
 | `cb_saved_attendees` | table | CB2 | customer id, first name, dob |
 | `max_attendees` | setting, 4 | CB2 | |
@@ -301,8 +306,8 @@ Club and sport words are allowed in this section and in the appendices (kit labe
 | kit | `club` | club-kit | directory `kits/club`, title "Sports club", version `0.1.0`; `sdk` the lowest range that covers its plugins |
 | plugins | 8 of 8 | club-kit | `members`, `class-booking`, `fixtures`, `event-calendar`, `event-tickets`, `payment-links`, `popups`, `form-alerts` |
 | grants | `members` grant all; the others grant all except care permissions | club-kit | the owner ticks `entities.write.own` for fixtures and `access.identity` for class-booking |
-| plugin ranges | the releases that ship P3, M2 and CB3 | club-kit | the form `{name, range, grant}` |
-| theme | `kasumi`, activate | club-kit | range of the release that ships the club pieces |
+| plugin ranges | fixtures `^0.1`; class-booking from the CB3 release up to `<0.2.0`; members from the M2 release up to `<1.0.0` (the next release after 0.3.0 is outside `^0.1`); the others as released | club-kit | the form `{name, range, grant}` |
+| theme | `kasumi`, activate | club-kit | `>=0.<club minor>.0 <1.0.0`, the release that ships the club pieces (expected `>=0.2.0 <1.0.0`) |
 | `requires` | `content.access` | club-kit | for the gated Members' area page |
 | schemas | 6 of 16 | club-kit | `team`, `venue`, `class`, `instructor`, `class-booking-page`, `match` |
 | `match` in the kit | `.schema` = `schemas/match.json` verbatim, settings `{"url_pattern": "/matches/{slug}"}` | club-kit | check-kit step 4 compares it with the plugin file |
@@ -311,7 +316,8 @@ Club and sport words are allowed in this section and in the appendices (kit labe
 | `header` menu | Teams `/teams`, Fixtures `/fixtures`, Results `/results`, Tables `/tables`, Training `/schedule`, Join `/subscribe`, Sponsors `/sponsors`, News `/news`, Sign in `/signin` | club-kit | |
 | `footer` menu | Find us `/find-us`, Events `/events`, About `/about`, Committee `/committee`, Safeguarding `/safeguarding`, Policies `/policies`, Volunteer `/volunteer`, Contact `/contact`, Privacy `/privacy` | club-kit | |
 | switches | `homepage: home` | club-kit | |
-| comments | off on every type | club-kit | |
+| comments | `settings.comments` off on every type | club-kit | |
+| forms | none in the kit | club-kit | kits cannot carry forms until `kit-forms` ships; the kit README tells the owner to build them; a later kit bump adds `requires: kit.forms` |
 | check-kit `omit_paths` | `members:/enrol` | club-kit | the club has no courses; the kit lane adds one case line `club) omit_paths+=" members:/enrol"` to `scripts/check-kit.sh` (`/directory` is omitted by default) |
 | theme sections list | `kasumi <section>` lines | club-kit | in `scripts/kit-theme-sections.txt` |
 | theme | `kasumi-club` | kasumi-club | extends `kasumi`; studio pages render as before |
@@ -359,7 +365,9 @@ Shared files are written one part at a time: `plugin.json`, `go.mod`, `go.sum`, 
 | SDK `^0.32` for `shares_identity`, `access.read`, `access.identity` | a range that admits 0.34 |
 | members "next 0.1.x" | the next release after the version on main |
 | `/training` Training page | `/schedule` titled Training |
-| `/p/fixtures/calendar/<team>.ics` | `GET /calendar/{file}` |
+| `/p/fixtures/calendar/<team slug>.ics` and `/p/fixtures/calendar/all.ics` | `GET /calendar/{file}` (`<slug>.ics`, `all.ics`) |
+| `SportsOrganization` in site settings | none; core prints the organisation from Settings > Business, the theme prints `SportsTeam` per team only |
+| kit ranges `^0.1` for members and class-booking | members from the M2 release; class-booking from the CB3 release |
 | Teams intro page | the `team` archive `/teams` |
 | "`match` comes with fixtures, not in the kit" | the kit carries `match` verbatim |
 | tie-breakers "head-to-head" | `head_to_head` |
