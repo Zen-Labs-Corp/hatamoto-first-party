@@ -63,7 +63,7 @@ func getTables(r sdk.HTTPRequest) sdk.HTTPResponse {
 		lines = []string{}
 	}
 	return jsonReply(http.StatusOK, map[string]any{
-		"table": map[string]any{"division_id": t.DivisionID, "title": t.Title, "manual": t.Manual, "updated": t.Updated,
+		"table": map[string]any{"division_id": t.DivisionID, "competition_id": t.CompetitionID, "sides": t.Sides, "title": t.Title, "manual": t.Manual, "updated": t.Updated,
 			"rows": rowViews(t.Rows), "deductions": lines},
 		"manual_rows": manual,
 		"deductions":  ded,

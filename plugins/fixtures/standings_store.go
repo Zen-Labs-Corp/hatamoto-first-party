@@ -7,17 +7,19 @@ import (
 
 // divisionTable is one division's table, ready to print.
 type divisionTable struct {
-	DivisionID int64
-	Title      string // "<competition> <division>"
-	Rules      pointsRules
-	Rows       []standRow
-	Deductions []string
-	Manual     bool   // the rows were typed in, not computed
-	Updated    string // YYYY-MM-DD of the manual table; "" for a computed one
+	DivisionID    int64
+	CompetitionID int64
+	Sides         []standSide
+	Title         string // "<competition> <division>"
+	Rules         pointsRules
+	Rows          []standRow
+	Deductions    []string
+	Manual        bool   // the rows were typed in, not computed
+	Updated       string // YYYY-MM-DD of the manual table; "" for a computed one
 }
 
 // sqlDivisionData reads everything one table needs in one statement.
-const sqlDivisionData = `SELECT jsonb_build_object('title', c.name || ' ' || d.name, ` +
+const sqlDivisionData = `SELECT jsonb_build_object('title', c.name || ' ' || d.name, 'competition_id', c.id, ` +
 	`'rules', jsonb_build_object('win', c.points_win, 'draw', c.points_draw, 'loss', c.points_loss, ` +
 	`'forfeit', c.points_forfeit, 'bonus', c.bonus_enabled, 'tie_breakers', to_jsonb(c.tie_breakers)), ` +
 	`'sides', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) ORDER BY s.id), '[]'::jsonb) ` +
@@ -37,8 +39,9 @@ const sqlDivisionData = `SELECT jsonb_build_object('title', c.name || ' ' || d.n
 	`FROM fx_divisions d JOIN fx_competitions c ON c.id = d.competition_id WHERE d.id = $1::bigint`
 
 type divisionData struct {
-	Title string `json:"title"`
-	Rules struct {
+	Title         string `json:"title"`
+	CompetitionID int64  `json:"competition_id"`
+	Rules         struct {
 		Win         int      `json:"win"`
 		Draw        int      `json:"draw"`
 		Loss        int      `json:"loss"`
@@ -85,7 +88,7 @@ func loadDivisionData(divisionID int64, loc *time.Location) (divisionTable, erro
 	if err := dbJSON(sqlDivisionData, &d, divisionID); err != nil {
 		return divisionTable{}, err
 	}
-	t := divisionTable{DivisionID: divisionID, Title: d.Title, Rules: pointsRules{
+	t := divisionTable{DivisionID: divisionID, CompetitionID: d.CompetitionID, Sides: d.Sides, Title: d.Title, Rules: pointsRules{
 		Win: d.Rules.Win, Draw: d.Rules.Draw, Loss: d.Rules.Loss, Forfeit: d.Rules.Forfeit,
 		Bonus: d.Rules.Bonus, TieBreakers: d.Rules.TieBreakers}}
 	if len(d.Manual) > 0 {

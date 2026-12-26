@@ -117,7 +117,7 @@ func TestTablesGetLists(t *testing.T) {
 		switch {
 		case fn == sdk.FnSettingsGet:
 			return json.Unmarshal([]byte(`{}`), out)
-		case strings.Contains(sql, "'title', c.name || ' ' || d.name, 'rules'"):
+		case strings.HasPrefix(sql, "SELECT jsonb_build_object('title'"):
 			return queryCells(`{"title":"League Division 1","rules":{"win":3,"draw":1,"loss":0,"forfeit":0,"bonus":false,"tie_breakers":["difference"]},`+
 				`"sides":[{"id":1,"name":"Home FC"},{"id":2,"name":"Away Town"}],`+
 				`"results":[{"home":1,"away":2,"home_score":2,"away_score":0}],"deductions":[],"manual":[],"updated_on":null}`)(fn, sql, out)
