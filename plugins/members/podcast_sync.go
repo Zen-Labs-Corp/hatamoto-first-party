@@ -36,7 +36,10 @@ func entryOrigin(e podcastEntry, base string) string {
 }
 
 // podcastEntityEvent keeps the feed in step with a published or updated
-// entry. Fail open: it logs and returns, never an error.
+// entry. It never returns an error, and it fails closed: the stored item is
+// deleted before anything that can fail, so an entry that turned gated, or an
+// event that dies half way, leaves nothing public behind once the feed is
+// next built.
 func podcastEntityEvent(ev sdk.EntityEvent) {
 	show, err := loadShow()
 	if err != nil {
@@ -47,28 +50,42 @@ func podcastEntityEvent(ev sdk.EntityEvent) {
 		podcastDrop(ev.ID)
 		return
 	}
+	n, err := dbExecN(sqlPodcastItemDelete, ev.ID)
+	if err != nil {
+		logWarn("podcast: delete " + hostCode(err))
+		n = 1
+	}
+	// rebuild makes the deletion reach the stored feed when there was an item.
+	rebuild := func() {
+		if err := rebuildFeed(); err != nil {
+			logWarn("podcast: rebuild " + hostCode(err))
+		}
+	}
+	dropped := func() {
+		if n > 0 {
+			rebuild()
+		}
+	}
 	var e podcastEntry
 	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": ev.ID}, &e); err != nil {
 		var he *sdk.HostError
-		if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
-			podcastDrop(ev.ID)
-			return
+		if !errors.As(err, &he) || he.Code != sdk.ErrNotFound {
+			logWarn("podcast: entry " + hostCode(err))
 		}
-		logWarn("podcast: entry " + hostCode(err))
+		dropped()
 		return
 	}
 	if e.Status != "published" {
-		podcastDrop(ev.ID)
+		dropped()
 		return
 	}
 	base, _ := siteBase()
 	if err := saveItem(buildItem(e, entryOrigin(e, base), &mediaLookup{}), now()); err != nil {
 		logWarn("podcast: save " + hostCode(err))
+		dropped()
 		return
 	}
-	if err := rebuildFeed(); err != nil {
-		logWarn("podcast: rebuild " + hostCode(err))
-	}
+	rebuild()
 }
 
 // podcastEntityDeleted drops the item of a deleted entry.

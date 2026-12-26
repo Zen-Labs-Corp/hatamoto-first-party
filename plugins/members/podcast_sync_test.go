@@ -282,3 +282,35 @@ func TestPodcastWorkRunsAfterNewsletterWork(t *testing.T) {
 		}
 	}
 }
+
+// An episode that turns paid must leave the public feed even when the hook
+// cannot read the entry back.
+func TestPodcastGatedChangeLeavesFeedWhenHookFails(t *testing.T) {
+	for name, setup := range map[string]func(h *fakeHost, m *podcastModel){
+		"entry read fails": func(h *fakeHost, _ *podcastModel) {
+			h.hostErr[sdk.FnEntitiesGet] = &sdk.HostError{Code: sdk.ErrUnavailable}
+		},
+		"save fails": func(h *fakeHost, _ *podcastModel) {
+			h.db[sqlPodcastItemUpsert] = func([]any) (string, int64, error) {
+				return "", 0, &sdk.HostError{Code: sdk.ErrUnavailable}
+			}
+			h.entities[2]["attributes"].(map[string]any)["access"] = "paid"
+		},
+	} {
+		h := podcastFixture(t)
+		m := fakePodcastSync(h)
+		useClock(t, syncStart)
+		storeFixtureItems(t, h)
+		if err := rebuildFeed(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(m.body(), "Plain Ep") {
+			t.Fatal("setup: episode not public")
+		}
+		setup(h, m)
+		_ = handleEntityUpdated(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"})
+		if strings.Contains(m.body(), "Plain Ep") || m.items["e3"] != nil && m.items["e3"].Level == "public" {
+			t.Errorf("%s: the gated episode is still in the feed", name)
+		}
+	}
+}
