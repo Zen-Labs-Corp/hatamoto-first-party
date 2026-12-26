@@ -346,3 +346,33 @@ func TestSectionGiftBalance(t *testing.T) {
 		t.Errorf("result: %s", m)
 	}
 }
+
+func TestSectionSlotsPicker(t *testing.T) {
+	pick := []map[string]any{{"name": "Guided walk", "summary": "A slow loop", "facts": "From €10 per guest, 2 h",
+		"href": "/reserve?exp=guided-walk&date=2027-01-15&party=2"}}
+	c := slotsContent()
+	c["experiences"], c["pick_heading"] = pick, "Choose an experience"
+	m := markup(renderSection(t, "tb_slots", c))
+	for _, want := range []string{"Choose an experience", "Guided walk", "From €10 per guest, 2 h", `href="/reserve?exp=guided-walk&amp;date=2027-01-15&amp;party=2"`, "Choose<span", `<form class="tb-search"`, "Find a table"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("mixed picker lacks %q", want)
+		}
+	}
+	only := map[string]any{"venue": "Osteria Marea", "date": "2027-01-15", "party": 2, "ft": "x", "experiences": pick, "pick_heading": "Choose an experience", "no_tables": true}
+	out := renderSection(t, "tb_slots", only)
+	assertFlowMarkup(t, "tb_slots", out)
+	m = markup(out)
+	if !strings.Contains(m, "Guided walk") {
+		t.Error("experience-only page lacks the picker")
+	}
+	for _, bad := range []string{`<form class="tb-search"`, "No tables are free", "private dining", "tb-empty", "Find a table"} {
+		if strings.Contains(m, bad) {
+			t.Errorf("experience-only page has %q", bad)
+		}
+	}
+	c = slotsContent()
+	c["exp"], c["exp_name"], c["exp_facts"] = "guided-walk", "Guided walk", "From €10 per guest"
+	if m = markup(renderSection(t, "tb_slots", c)); !strings.Contains(m, "Show times") || strings.Contains(m, "Find a table") {
+		t.Error("experience search button must say Show times")
+	}
+}
