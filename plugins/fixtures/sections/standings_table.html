@@ -1,0 +1,7 @@
+{{define "section-standings_table"}}{{$c := .Content}}<section class="fx fx-standings" aria-label="League tables">
+<style>.fx-table{border-collapse:collapse;width:100%}.fx-table th,.fx-table td{padding:.4rem .5rem;text-align:right}.fx-table .fx-team{text-align:left}@media (max-width:599px){.fx-table .fx-col-x{display:none}}</style>
+{{range $c.tables}}<table class="fx-table"><caption>{{.title}}</caption>
+<thead><tr><th scope="col">#</th><th scope="col" class="fx-team">Team</th><th scope="col"><abbr title="Played">P</abbr></th><th scope="col" class="fx-col-x"><abbr title="Won">W</abbr></th><th scope="col" class="fx-col-x"><abbr title="Drawn">D</abbr></th><th scope="col" class="fx-col-x"><abbr title="Lost">L</abbr></th><th scope="col" class="fx-col-x"><abbr title="Goals for">F</abbr></th><th scope="col" class="fx-col-x"><abbr title="Goals against">A</abbr></th><th scope="col"><abbr title="Goal difference">GD</abbr></th><th scope="col"><abbr title="Points">Pts</abbr></th></tr></thead>
+<tbody>{{range .rows}}<tr><td>{{.pos}}</td><th scope="row" class="fx-team">{{.team}}</th><td>{{.p}}</td><td class="fx-col-x">{{.w}}</td><td class="fx-col-x">{{.d}}</td><td class="fx-col-x">{{.l}}</td><td class="fx-col-x">{{.f}}</td><td class="fx-col-x">{{.a}}</td><td>{{.gd}}</td><td>{{.pts}}</td></tr>{{end}}</tbody></table>
+{{with .deductions}}<ul class="fx-deductions">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{with .updated}}<p class="fx-updated">{{.}}</p>{{end}}{{else}}<p>{{$c.empty}}</p>{{end}}
+</section>{{end}}
