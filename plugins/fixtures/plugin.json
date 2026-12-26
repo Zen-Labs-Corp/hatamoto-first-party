@@ -1,0 +1,44 @@
+{
+  "name": "fixtures",
+  "version": "0.1.0",
+  "sdk": "^0.27",
+  "description": "Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator.",
+  "permissions": [
+    "settings",
+    "entities.write.own"
+  ],
+  "entity_schema": "match",
+  "entity_fields": [
+    "kickoff",
+    "competition",
+    "division",
+    "round",
+    "home_name",
+    "away_name",
+    "home_team",
+    "away_team",
+    "venue",
+    "venue_text",
+    "match_state",
+    "state_reason",
+    "home_score",
+    "away_score",
+    "score_text",
+    "report"
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4
+  },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "greeting": {
+        "type": "string",
+        "title": "Greeting",
+        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
+        "maxLength": 64
+      }
+    }
+  }
+}
