@@ -237,8 +237,31 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != "" {
 		return see303(pathDetails, url.Values{"t": {t}, "step": {bad}})
 	}
+	var counts []optCount
+	if b.ExperienceCode != "" {
+		x, ok := loadExperience(b.ExperienceCode, s)
+		if !ok {
+			return see303(pathDetails, url.Values{"t": {t}, "step": {"error"}})
+		}
+		b.ExpConfirmText = x.ConfirmText
+		if x.ConfirmText != "" && v.Get("confirm_exp") != "1" {
+			return see303(pathDetails, url.Values{"t": {t}, "step": {"tick"}})
+		}
+		if b.PayKind == "prepaid" && len(x.Options) > 0 {
+			c, code := qtyFrom(v, x, b.Party)
+			if code == "" {
+				if _, _, ok := expPlanQty(x, c, b.Starts(), b.Party, s); !ok {
+					code = "qty"
+				}
+			}
+			if code != "" {
+				return see303(pathDetails, url.Values{"t": {t}, "step": {code}})
+			}
+			counts = c
+		}
+	}
 	if b.Pays() {
-		return saveForPayment(b, t, g, f)
+		return saveForPayment(b, t, g, f, counts)
 	}
 	out, err := confirm(b, t, g)
 	if err != nil {
@@ -265,7 +288,7 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 // the guest to the pay step. Nothing is confirmed here: the payment is. The
 // per-email limit is checked first, so no money is asked for a booking that
 // could not be confirmed.
-func saveForPayment(b *bookingView, t string, g guestIn, f flowParams) sdk.HTTPResponse {
+func saveForPayment(b *bookingView, t string, g guestIn, f flowParams, counts []optCount) sdk.HTTPResponse {
 	back := func(step string) sdk.HTTPResponse { return see303(pathDetails, url.Values{"t": {t}, "step": {step}}) }
 	limit, err := emailLimitReached(b.ID, g.Email)
 	if err != nil {
@@ -276,7 +299,7 @@ func saveForPayment(b *bookingView, t string, g guestIn, f flowParams) sdk.HTTPR
 		return back("limit")
 	}
 	tok, diet, noteKept := sealDetails(b.ID, t, g.Notes)
-	saved, err := saveDetails(b.ID, g, b.ConfirmText != "", tok, diet)
+	saved, err := saveDetailsQty(b.ID, g, b.ticked(), tok, diet, counts)
 	if err != nil {
 		logStep("save details", err)
 		return back("error")

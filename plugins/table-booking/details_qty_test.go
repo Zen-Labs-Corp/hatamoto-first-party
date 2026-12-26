@@ -26,7 +26,13 @@ func tourHost(t *testing.T, booking, entries string) *flowHost {
 	h := newFlowHost(t, nil)
 	h.settings = `{"timezone":"Europe/Lisbon"}`
 	h.booking = strings.Replace(booking, `"party":4`, `"party":3`, 1)
-	h.entities = func(string, map[string]any) (string, error) { return entries, nil }
+	origin := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if a["schema_slug"] == experienceSchema {
+			return entries, nil
+		}
+		return origin(fn, a)
+	}
 	inner := h.answer
 	h.answer = func(c call) (string, error) {
 		if strings.HasPrefix(c.sql, "SELECT to_jsonb(e) FROM tb_experiences") {
