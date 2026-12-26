@@ -50,22 +50,49 @@ func tokenMAC(key []byte, issued string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+// formNonce is the random part of a form token, 16 lowercase hex characters;
+// a variable so the golden test can pin it.
+var formNonce = func() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+var nonceRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
 // formToken is the time token a form carries: issue time in milliseconds, a
-// dot and its signature.
+// random nonce, and the signature of both, separated by dots. The nonce keeps
+// two tokens issued in the same millisecond apart.
 func formToken(key []byte) string {
-	issued := strconv.FormatInt(now().UnixMilli(), 10)
-	return issued + "." + tokenMAC(key, issued)
+	head := strconv.FormatInt(now().UnixMilli(), 10) + "." + formNonce()
+	return head + "." + tokenMAC(key, head)
+}
+
+// splitFormToken cuts a token into what the signature covers (head), the issue
+// time (issued) and the signature (mac). Two shapes are known: the current
+// "<ms>.<nonce>.<mac>" and the "<ms>.<mac>" of tokens issued before the nonce.
+func splitFormToken(token string) (head, issued, mac string, ok bool) {
+	i := strings.LastIndex(token, ".")
+	if i < 0 {
+		return "", "", "", false
+	}
+	head, mac = token[:i], token[i+1:]
+	issued, nonce, hasNonce := strings.Cut(head, ".")
+	if hasNonce && !nonceRe.MatchString(nonce) {
+		return "", "", "", false
+	}
+	return head, issued, mac, true
 }
 
 // tokenFresh reports whether token was issued by this plugin between three
 // seconds and an hour ago.
 func tokenFresh(key []byte, token string) bool {
-	issued, mac, ok := strings.Cut(token, ".")
+	head, issued, mac, ok := splitFormToken(token)
 	if !ok {
 		return false
 	}
 	got, err := hex.DecodeString(mac)
-	want, _ := hex.DecodeString(tokenMAC(key, issued))
+	want, _ := hex.DecodeString(tokenMAC(key, head))
 	if err != nil || !hmac.Equal(got, want) {
 		return false
 	}

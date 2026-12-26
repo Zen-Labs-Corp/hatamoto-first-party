@@ -113,7 +113,55 @@ func TestFormTokenFreshness(t *testing.T) {
 	if tokenFresh(key, ms+"."+strings.SplitN(tok, ".", 2)[1]) {
 		t.Error("a token with a changed time passed")
 	}
+	parts := strings.Split(tok, ".")
+	if tokenFresh(key, parts[0]+".0000000000000000."+parts[2]) {
+		t.Error("a token with a changed nonce passed")
+	}
+	if tokenFresh(key, parts[0]+"."+strings.ToUpper(parts[1])+"."+parts[2]) || tokenFresh(key, parts[0]+"."+parts[1]+"00."+parts[2]) {
+		t.Error("a token with a malformed nonce passed")
+	}
 	if tokenFresh([]byte("x"), tok) || tokenFresh(key, "nodot") || tokenFresh(key, ".zz") {
 		t.Error("a bad token passed")
+	}
+}
+
+// Two renders in the same millisecond get different tokens, and each is
+// accepted once.
+func TestFormTokenUniqueSameInstant(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	orig := now
+	t.Cleanup(func() { now = orig })
+	issued := orig()
+	now = func() time.Time { return issued }
+	a, b := formToken(key), formToken(key)
+	if a == b {
+		t.Fatal("two tokens of the same instant are equal")
+	}
+	now = func() time.Time { return issued.Add(3 * time.Second) }
+	if !tokenFresh(key, a) || !tokenFresh(key, b) {
+		t.Error("a fresh token was refused")
+	}
+	_, _, macA, _ := splitFormToken(a)
+	_, _, macB, _ := splitFormToken(b)
+	if macA == macB {
+		t.Error("the consume key (the signature) is shared")
+	}
+}
+
+// A token issued before the nonce existed ("<ms>.<mac>") still passes.
+func TestFormTokenLegacyAccepted(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	orig := now
+	t.Cleanup(func() { now = orig })
+	issued := orig()
+	issuedMS := strconv.FormatInt(issued.UnixMilli(), 10)
+	legacy := issuedMS + "." + tokenMAC(key, issuedMS)
+	now = func() time.Time { return issued.Add(10 * time.Second) }
+	if !tokenFresh(key, legacy) {
+		t.Error("a legacy token was refused")
+	}
+	now = func() time.Time { return issued.Add(2 * time.Hour) }
+	if tokenFresh(key, legacy) {
+		t.Error("an old legacy token passed")
 	}
 }
