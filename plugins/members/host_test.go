@@ -38,6 +38,8 @@ type fakeHost struct {
 	siteInfo string // site.info answer; default an empty title
 	mails    []map[string]any
 	logs     []string
+	sealOff  bool               // data.seal and data.open answer unavailable
+	seals    []sdk.DataSealArgs // every data.seal call
 	entities []map[string]any
 	media    []map[string]any                // media library items
 	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
@@ -94,6 +96,11 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		k, _ := a["key"].(string)
 		delete(h.kv, k)
 		return nil
+	case sdk.FnDataSeal, sdk.FnDataOpen:
+		if sa, ok := args.(sdk.DataSealArgs); ok {
+			h.seals = append(h.seals, sa)
+		}
+		return fakeSeal(fn, args, out, h.sealOff)
 	case sdk.FnLog:
 		msg, _ := a["message"].(string)
 		h.logs = append(h.logs, msg)
@@ -972,4 +979,24 @@ func (h *fakeHost) usePruneModel(m *model) {
 		m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.Expires.Before(cutoff) })
 		return "null", int64(before - len(m.sessions)), nil
 	}
+}
+
+// fakeSeal answers data.seal and data.open: the sealed text is
+// "S(<ctx>):<plain>", and open refuses a context that does not match.
+func fakeSeal(fn string, args, out any, off bool) error {
+	if off {
+		return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "sealing is not set up"}
+	}
+	if fn == sdk.FnDataSeal {
+		a := args.(sdk.DataSealArgs)
+		*(out.(*sdk.DataSealResult)) = sdk.DataSealResult{Sealed: "S(" + a.Context + "):" + a.Plaintext}
+		return nil
+	}
+	a := args.(sdk.DataOpenArgs)
+	prefix := "S(" + a.Context + "):"
+	if !strings.HasPrefix(a.Sealed, prefix) {
+		return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "cannot open"}
+	}
+	*(out.(*sdk.DataOpenResult)) = sdk.DataOpenResult{Plaintext: strings.TrimPrefix(a.Sealed, prefix)}
+	return nil
 }

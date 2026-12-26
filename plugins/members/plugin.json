@@ -13,7 +13,8 @@
     "http.fetch",
     "builder.data",
     "log",
-    "media.read"
+    "media.read",
+    "data.seal"
   ],
   "limits": {
     "memory_pages": 512,

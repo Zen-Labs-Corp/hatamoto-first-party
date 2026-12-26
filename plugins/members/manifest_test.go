@@ -79,7 +79,7 @@ func TestManifestPermissions(t *testing.T) {
 	for i, p := range m.Permissions {
 		got[i] = string(p)
 	}
-	want := []string{"builder.data", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.read", "settings", "terms.read"}
+	want := []string{"builder.data", "data.seal", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.read", "settings", "terms.read"}
 	if !slices.Equal(sortedCopy(got), want) {
 		t.Fatalf("permissions %v", sortedCopy(got))
 	}
