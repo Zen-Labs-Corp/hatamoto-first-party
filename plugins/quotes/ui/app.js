@@ -39,6 +39,8 @@ const STRINGS = {
   previewTitle: (ref, v) => `Quote ${ref}${v ? ` (version ${v})` : " (draft)"}`, previewExtras: "Optional extras (not included)",
   sendQuote: "Send quote", sendAgain: "Send again", sendArmed: "Confirm send",
   sendHint: "Click Confirm send to email the quote link to the customer.", sentOk: (v) => `Quote version ${v} sent.`,
+  holdOnSend: (n) => `Hold this date for ${n} days`, sentHoldTaken: (v) => `Quote version ${v} sent. That date is taken, so it is not held.`,
+  sentHeld: (v) => `Quote version ${v} sent. The date is held.`,
   sentVersions: "Sent versions", notMailed: "The last version has not been emailed yet. Press Send again.", mailedAt: (t) => `Emailed ${t}`,
   badLine: (n) => `Check line ${n}: it needs a description, a quantity (up to 2 decimals) and a price.`,
   badDeposit: "Check the deposit amount.", badDate: "Check the valid-until date.",
@@ -428,6 +430,17 @@ function draftBody(doc, d) {
   return { body: { rev: d.rev, valid_until: d.validUntil, deposit, lines } };
 }
 
+// sendHoldOffer says whether Send offers to hold the asked date, and if the box starts ticked.
+function sendHoldOffer(r, resources) {
+  if (!r || resources.length === 0 || !r.asked_date || !r.resource_slug || r.has_date) return null;
+  return { checked: Boolean(r.hold_on_send), days: r.hold_days || 7 };
+}
+
+// sendBody is the body of POST /admin/quotes/{id}/send.
+function sendBody(rev, r, hold) {
+  return hold ? { rev, hold: { resource: r.resource_slug, date: r.asked_date } } : { rev };
+}
+
 // templateActions are the buttons that turn the enquiry into a held date and a proposal.
 function templateActions(r) {
   const row = el("div", { className: "row" });
@@ -616,12 +629,13 @@ async function saveQuote(box) {
 }
 
 async function sendQuote(box) {
+  const hold = Boolean(qs.holdBox && qs.holdBox.checked && sendHoldOffer(state.request, state.resources));
   if (qs.dirty && !(await saveQuote(box))) return;
   const reload = () => openRequest(state.request.id);
   try {
-    const res = await api("POST", `/admin/quotes/${qs.doc.id}/send`, { rev: qs.draft.rev });
+    const res = await api("POST", `/admin/quotes/${qs.doc.id}/send`, sendBody(qs.draft.rev, state.request, hold));
     await reload();
-    say(STRINGS.sentOk(res.version));
+    say(res.hold === "taken" ? STRINGS.sentHoldTaken(res.version) : res.hold === "held" ? STRINGS.sentHeld(res.version) : STRINGS.sentOk(res.version));
   } catch (e) {
     say(e.message, true);
     // A mail failure still froze the version: show it so Send again is offered.
@@ -638,6 +652,12 @@ function quoteButtons(box) {
   const send = confirmButton(again ? STRINGS.sendAgain : STRINGS.sendQuote, STRINGS.sendArmed, STRINGS.sendHint, () => sendQuote(box));
   send.disabled = !doc.can_send.ok && !qs.dirty;
   row.append(send);
+  const offer = sendHoldOffer(state.request, state.resources);
+  qs.holdBox = null;
+  if (offer) {
+    qs.holdBox = el("input", { type: "checkbox", checked: offer.checked });
+    row.append(el("label", {}, qs.holdBox, ` ${STRINGS.holdOnSend(offer.days)}`));
+  }
   if (send.disabled) row.append(el("span", { className: "muted", textContent: doc.can_send.reason }));
   return row;
 }
@@ -749,5 +769,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues, applyTemplateTo };
+  module.exports = { state, started, STRINGS, age, outward, photoLine, isUrgent, showTab, confirmButton, clashBadge, requestValues, applyTemplateTo, sendHoldOffer, sendBody };
 }

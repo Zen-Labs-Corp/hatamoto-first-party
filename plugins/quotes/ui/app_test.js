@@ -12,7 +12,7 @@ class Node {
 }
 global.document = { createElement: (tag) => new Node(tag), querySelector: () => new Node("div") };
 global.hatamoto = { ready: new Promise(() => {}) };
-const { photoLine, clashBadge, requestValues, applyTemplateTo } = require("./app.js");
+const { photoLine, clashBadge, requestValues, applyTemplateTo, sendHoldOffer, sendBody } = require("./app.js");
 
 // No photos: no "Photos: 0" line.
 assert.equal(photoLine({ photo_count: 0, form_slug: "quote-request" }), null);
@@ -48,3 +48,14 @@ assert.equal(requestValues({ units: 5 })[0][0], "Units");
   assert.ok(apply, "template route called");
   assert.deepEqual(apply[2], { template_id: 3, rev: 1 });
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// Send hold box: offered only for a request with a date and a space, not yet holding one.
+const asked = { asked_date: "2030-03-02", resource_slug: "hall", hold_on_send: true, hold_days: 7 };
+assert.equal(sendHoldOffer(asked, []), null);
+assert.equal(sendHoldOffer({ ...asked, asked_date: "" }, [{}]), null);
+assert.equal(sendHoldOffer({ ...asked, resource_slug: "" }, [{}]), null);
+assert.equal(sendHoldOffer({ ...asked, has_date: true }, [{}]), null);
+assert.deepEqual(sendHoldOffer(asked, [{}]), { checked: true, days: 7 });
+assert.deepEqual(sendHoldOffer({ ...asked, hold_on_send: false }, [{}]), { checked: false, days: 7 });
+assert.deepEqual(sendBody(3, asked, true), { rev: 3, hold: { resource: "hall", date: "2030-03-02" } });
+assert.deepEqual(sendBody(3, asked, false), { rev: 3 });
