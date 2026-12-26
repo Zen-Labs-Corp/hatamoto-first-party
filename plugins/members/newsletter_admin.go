@@ -12,7 +12,8 @@ import (
 
 const (
 	adminPostsPerStatus = 50
-	adminPostsMax       = 50
+	adminPostsMax       = 50 // posts listed
+	adminEpisodesMax    = 25 // episodes listed, on top of the posts, so a long blog never hides them
 	maxSegmentName      = 80
 )
 
@@ -66,13 +67,18 @@ type postChoice struct {
 }
 
 // recentPosts lists scheduled, then published posts and episodes of the show
-// (not pages, not drafts), newest first within each status and type. A show
-// that cannot be read lists posts only.
+// (not pages, not drafts), newest first within each status and type. Posts and
+// episodes each have their own cap. A show that cannot be read lists posts only.
 func recentPosts() []postChoice {
 	posts := []postChoice{}
 	types := []string{"post"}
 	if s, err := loadShow(); err == nil && s.ContentType != "" && s.ContentType != "post" {
 		types = append(types, s.ContentType)
+	}
+	listed := map[string]int{}
+	capOf := map[string]int{"post": adminPostsMax}
+	for _, typ := range types[1:] {
+		capOf[typ] = adminEpisodesMax
 	}
 	for _, status := range []string{"scheduled", "published"} {
 		for _, typ := range types {
@@ -94,7 +100,8 @@ func recentPosts() []postChoice {
 				if when == "" && status == "scheduled" {
 					when = it.PublishedAt
 				}
-				if it.ID != "" && len(posts) < adminPostsMax {
+				if it.ID != "" && listed[typ] < capOf[typ] {
+					listed[typ]++
 					posts = append(posts, postChoice{ID: it.ID, Title: oneLine(it.Name), Status: status, ScheduledAt: when})
 				}
 			}

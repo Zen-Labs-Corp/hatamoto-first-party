@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -345,6 +346,45 @@ func TestRecentPostsListsEpisodes(t *testing.T) {
 	interceptDB(t, sqlRule{"FROM podcast_show", func([]any) (string, int64, error) { return "", 0, errors.New("down") }})
 	if got := titles(); got != "A post" {
 		t.Errorf("show unreadable: %q", got)
+	}
+}
+
+// 50 posts must not push the episode out of the picker.
+func TestRecentPostsKeepsEpisodesBehindManyPosts(t *testing.T) {
+	adminFixture(t)
+	base := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			var a struct {
+				Schema string `json:"schema_slug"`
+				Status string `json:"status"`
+			}
+			b, _ := json.Marshal(args)
+			_ = json.Unmarshal(b, &a)
+			items := []any{}
+			if a.Status == "published" && a.Schema == "post" {
+				for i := 0; i < 50; i++ {
+					items = append(items, map[string]any{"id": "p" + strconv.Itoa(i), "name": "Post", "status": "published"})
+				}
+			}
+			if a.Status == "published" && a.Schema == "episode" {
+				items = append(items, map[string]any{"id": "e1", "name": "Episode", "status": "published"})
+			}
+			return jsonInto(mustJSON(map[string]any{"items": items, "next_cursor": nil}), out)
+		}
+		return base(fn, args, out)
+	}
+	interceptDB(t, sqlRule{"FROM podcast_show", okCell(`{"content_type":"episode"}`)})
+	posts, episodes := 0, 0
+	for _, p := range recentPosts() {
+		if p.Title == "Episode" {
+			episodes++
+		} else {
+			posts++
+		}
+	}
+	if posts != 50 || episodes != 1 {
+		t.Errorf("%d posts, %d episodes; want 50 and 1", posts, episodes)
 	}
 }
 
