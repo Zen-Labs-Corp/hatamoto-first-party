@@ -166,6 +166,16 @@ func asMap(v any) map[string]any {
 	return m
 }
 
+// resourceLabel is the resource type as a field label: "meeting-room" becomes
+// "Meeting room". It falls back to "Choice".
+func resourceLabel(kind string) string {
+	v := strings.TrimSpace(strings.NewReplacer("-", " ", "_", " ").Replace(kind))
+	if v == "" {
+		return "Choice"
+	}
+	return strings.ToUpper(v[:1]) + v[1:]
+}
+
 type resourceOption struct {
 	Name     string `json:"name"`
 	Selected bool   `json:"selected"`
@@ -181,6 +191,7 @@ func dateCheckContent(s settings, rs []resource, q datesQuery, zone string) map[
 		opts = append(opts, resourceOption{Name: r.Name, Selected: strings.EqualFold(r.Name, q.Resource) || strings.EqualFold(r.Slug, q.Resource)})
 	}
 	c["options"] = opts
+	c["resource_label"] = resourceLabel(s.Dates.ResourceType)
 	if q.Date == "" {
 		return c
 	}

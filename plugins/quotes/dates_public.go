@@ -129,18 +129,23 @@ type checkRow struct {
 // and what state each is in. units 0 means any size.
 func dateCheck(s settings, rs []resource, b priceBook, rows []dateRow, day string, units int) []checkRow {
 	idx := indexDates(rows)
+	label := strings.ToLower(s.Dates.UnitsLabel)
 	out := make([]checkRow, 0, len(rs))
 	for _, r := range rs {
 		state, p := dayState(s, idx, b, r, day)
-		fits := r.Capacity == 0 || r.Capacity >= units
+		fits := units == 0 || r.Capacity >= units
+		unknown := units > 0 && r.Capacity == 0
 		row := checkRow{Name: r.Name, Slug: r.Slug, State: state, Price: priceText(s, state, p), Fits: fits}
+		capacity := strconv.Itoa(r.Capacity) + " " + label
 		switch {
+		case unknown:
+			row.Note = "No capacity is listed for " + r.Name + ". Ask us whether it suits " + strconv.Itoa(units) + " " + label + "."
 		case r.Capacity > 0 && !fits:
-			row.Note = "Up to " + strconv.Itoa(r.Capacity) + " " + s.Dates.UnitsLabel + ". Too small for " + strconv.Itoa(units) + "."
+			row.Note = "Up to " + capacity + ". Too small for " + strconv.Itoa(units) + "."
 		case r.Capacity > 0:
-			row.Note = "Up to " + strconv.Itoa(r.Capacity) + " " + s.Dates.UnitsLabel + "."
+			row.Note = "Up to " + capacity + "."
 		}
-		if fits && (state == "free" || state == "held") {
+		if (fits || unknown) && (state == "free" || state == "held") {
 			row.EnquireURL = enquireURL(s, day, r.Name, units)
 		}
 		out = append(out, row)

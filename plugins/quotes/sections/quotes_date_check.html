@@ -14,7 +14,7 @@
 <form action="{{$c.action}}" method="get">
 <label>Date<input type="date" name="date" value="{{$c.date}}" required></label>
 <label>{{with $c.units_label}}{{.}}{{else}}People{{end}}<input type="number" name="units" min="1" max="10000" value="{{$c.units}}"></label>
-{{if $c.options}}<label>Choice<select name="resource"><option value="">Any</option>{{range $c.options}}{{if .selected}}<option value="{{.name}}" selected>{{.name}}</option>{{else}}<option value="{{.name}}">{{.name}}</option>{{end}}{{end}}</select></label>{{end}}
+{{if $c.options}}<label>{{with $c.resource_label}}{{.}}{{else}}Choice{{end}}<select name="resource"><option value="">Any</option>{{range $c.options}}{{if .selected}}<option value="{{.name}}" selected>{{.name}}</option>{{else}}<option value="{{.name}}">{{.name}}</option>{{end}}{{end}}</select></label>{{end}}
 <button type="submit" class="hm-quotes-button hm-quotes-primary">Check</button>
 </form>
 {{if $c.unavailable}}<p>We could not check the dates just now. Please try again later.</p>{{end}}

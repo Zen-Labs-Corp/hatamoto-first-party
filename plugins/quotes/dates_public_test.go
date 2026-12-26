@@ -60,14 +60,14 @@ func TestDateCheck(t *testing.T) {
 		t.Fatalf("rows = %+v", got)
 	}
 	hall, lawn, yard := got[0], got[1], got[2]
-	if hall.State != "free" || hall.Price != "£2,500" || !hall.Fits || hall.Note != "Up to 120 People." ||
+	if hall.State != "free" || hall.Price != "£2,500" || !hall.Fits || hall.Note != "Up to 120 people." ||
 		hall.EnquireURL != "/enquire?date=2030-03-02&resource=Great+Hall&units=60" {
 		t.Errorf("hall = %+v", hall)
 	}
-	if lawn.State != "held" || lawn.Price != "" || lawn.Fits || lawn.Note != "Up to 40 People. Too small for 60." || lawn.EnquireURL != "" {
+	if lawn.State != "held" || lawn.Price != "" || lawn.Fits || lawn.Note != "Up to 40 people. Too small for 60." || lawn.EnquireURL != "" {
 		t.Errorf("lawn = %+v", lawn)
 	}
-	if yard.State != "booked" || yard.Fits != true || yard.EnquireURL != "" {
+	if yard.State != "booked" || yard.Fits || yard.EnquireURL != "" {
 		t.Errorf("yard = %+v", yard)
 	}
 	// Prices off.
@@ -310,5 +310,21 @@ func TestCalendarLabelsPastUnitsAndSkipLinks(t *testing.T) {
 	linkCalendars(one)
 	if one[0].SkipHref != "" {
 		t.Errorf("single calendar skip = %q", one[0].SkipHref)
+	}
+}
+
+func TestDateCheckUnknownCapacity(t *testing.T) {
+	s := datesTestSettings()
+	day := "2030-03-02"
+	got := dateCheck(s, publicRes(), fixtureBook(), nil, day, 110)[2] // yard: no capacity
+	if got.Fits || !strings.Contains(got.Note, "110") || got.EnquireURL == "" {
+		t.Errorf("unknown capacity with a count = %+v", got)
+	}
+	got = dateCheck(s, publicRes(), fixtureBook(), nil, day, 0)[2]
+	if !got.Fits || got.Note != "" {
+		t.Errorf("unknown capacity, any size = %+v", got)
+	}
+	if resourceLabel("meeting-room") != "Meeting room" || resourceLabel("") != "Choice" || resourceLabel("space") != "Space" {
+		t.Error("resourceLabel")
 	}
 }
