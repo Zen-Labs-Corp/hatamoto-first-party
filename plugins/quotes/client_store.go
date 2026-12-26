@@ -18,7 +18,8 @@ const (
 	clientQuoteSQL = `SELECT COALESCE((SELECT jsonb_build_object(
   'id', q.id, 'ref', q.prefix || q.number, 'request_status', r.status, 'lost_reason', r.lost_reason,
   'customer_name', c.name, 'customer_email', c.email, 'postcode', c.postcode, 'service', r.service,
-  'mailed_at', q.mailed_at,
+  'mailed_at', q.mailed_at, 'event_date', q.date_on,
+  'event_space', COALESCE((SELECT rc.name FROM resources_cache rc WHERE rc.slug = q.date_resource), q.date_resource, ''),
   'latest', (SELECT ` + versionObjectSQL + ` FROM quote_versions v WHERE v.quote_id = q.id AND v.sent_at IS NOT NULL ORDER BY v.version DESC LIMIT 1),
   'acceptance', (SELECT to_jsonb(a) FROM acceptances a WHERE a.quote_id = q.id AND a.version =
     (SELECT max(version) FROM quote_versions WHERE quote_id = q.id AND sent_at IS NOT NULL)),
@@ -83,6 +84,8 @@ type clientQuote struct {
 	Postcode      string         `json:"postcode"`
 	Service       string         `json:"service"`
 	MailedAt      string         `json:"mailed_at"`
+	EventDate     string         `json:"event_date"`
+	EventSpace    string         `json:"event_space"`
 	Latest        *quoteVersion  `json:"latest"`
 	Acceptance    *acceptanceRow `json:"acceptance"`
 	Payment       *paymentRow    `json:"payment"`

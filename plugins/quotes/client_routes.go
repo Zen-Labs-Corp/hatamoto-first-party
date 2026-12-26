@@ -384,7 +384,8 @@ func serveQuoteAsk(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if text == "" || len([]rune(text)) > maxAskRunes {
 		return backToQuote(c.token, "ask")
 	}
-	ok, err := recordAsk(c.cq.ID, askReason(text), now())
+	at := now()
+	ok, err := recordAsk(c.cq.ID, askReason(text), at)
 	if err != nil {
 		logf("warn", "quotes: question not saved")
 		return unavailable()
@@ -392,6 +393,10 @@ func serveQuoteAsk(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return backToQuote(c.token, "closed")
 	}
-	notifyOwner(c.s, ownerNote{Kind: "asked", Ref: c.cq.Ref, Customer: c.cq.CustomerName, Email: c.cq.CustomerEmail, Text: text})
+	if askMailDue(c.cq.ID, at) {
+		notifyOwner(c.s, ownerNote{Kind: "asked", Ref: c.cq.Ref, Customer: c.cq.CustomerName, Email: c.cq.CustomerEmail, Text: text})
+	} else {
+		logf("info", "quotes: question stored, owner mail skipped (limit)")
+	}
 	return backToQuote(c.token, "asked")
 }

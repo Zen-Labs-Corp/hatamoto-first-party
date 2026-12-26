@@ -50,13 +50,13 @@ func TestJSONLDOtherNodesUntouched(t *testing.T) {
 			t.Errorf("%q: %v, %v", schema, out.Doc, err)
 		}
 	}
-	// Dates off: one settings read per node with a schema, nothing else.
+	// Dates off: one settings read for all nodes (memo), nothing else.
 	for _, c := range h.other {
 		if c != sdk.FnSettingsGet {
 			t.Errorf("host calls for other nodes: %v", h.other)
 		}
 	}
-	if len(h.other) != 2 || len(h.dbCalls()) != 0 {
+	if len(h.other) != 1 || len(h.dbCalls()) != 0 {
 		t.Errorf("host calls for other nodes: %v", h.other)
 	}
 }
@@ -67,6 +67,7 @@ func TestJSONLDFailsOpen(t *testing.T) {
 	if out, err := jsonldFilter(areaDoc("service-area")); err != nil || len(out.Doc) != 2 {
 		t.Errorf("host error: %v, %v", out.Doc, err)
 	}
+	resetMemo()
 	callHost = func(string, any, any) error { panic("host exploded") }
 	if out, err := jsonldFilter(areaDoc("service-area")); err != nil || len(out.Doc) != 2 {
 		t.Errorf("panic: %v, %v", out.Doc, err)
@@ -122,5 +123,23 @@ func TestJSONLDResourceEntry(t *testing.T) {
 	h.settings = ""
 	if out, _ := jsonldFilter(areaDoc("room")); out.Doc["@type"] != "Service" {
 		t.Errorf("settings failure: %v", out.Doc)
+	}
+}
+
+func TestResourceNodeWarmMemoSkipsNonResources(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"resource_type":"room"}`
+	h.entity = func(map[string]any) (string, error) { return `{"attributes":{"capacity":80}}`, nil }
+	d := areaDoc("room")
+	d.Entity.ID = "e1"
+	if out := resourceNode(d); out.Doc["@type"] != "EventVenue" {
+		t.Fatalf("resource entry: %v", out.Doc)
+	}
+	before := len(h.other)
+	if out := resourceNode(areaDoc("page")); len(out.Doc) != 2 {
+		t.Fatalf("other node changed: %v", out.Doc)
+	}
+	if len(h.other) != before || len(h.dbCalls()) != 0 {
+		t.Errorf("warm memo, other node: host calls %v", h.other[before:])
 	}
 }

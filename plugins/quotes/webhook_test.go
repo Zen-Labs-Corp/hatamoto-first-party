@@ -141,6 +141,26 @@ func TestWebhookDuplicateAndPaid(t *testing.T) {
 	}
 }
 
+func TestWebhookLostDateSendsOneMail(t *testing.T) {
+	h := webhookHost(t)
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case webhookOutcomeSQL:
+			return `"lost_date"`, nil
+		case lostInfoSQL:
+			return `{"ref":"Q-1042","customer_name":"Priya Shah","customer_email":"priya@example.com","amount_minor":171360,"currency":"GBP","resource_name":"Studio","date":"2027-02-01"}`, nil
+		}
+		return "null", nil
+	}
+	resp, _ := serve(signed(completedBody))
+	if resp.Status != 200 || !strings.Contains(resp.Body, `"lost_date"`) || len(h.mails) != 1 {
+		t.Fatalf("lost date: %d %q, %d mails", resp.Status, resp.Body, len(h.mails))
+	}
+	if subj, _ := h.mails[0]["subject"].(string); !strings.Contains(subj, "A deposit was paid for a date that is no longer free") {
+		t.Errorf("subject = %q", subj)
+	}
+}
+
 func TestWebhookExpiredAndDatabaseError(t *testing.T) {
 	h := webhookHost(t)
 	h.answer = func(c call) (string, error) { return `"expired"`, nil }

@@ -29,12 +29,12 @@ func siteGraphFilter(g sdk.SiteGraph) (out sdk.SiteGraph, err error) {
 	if origin == "" {
 		return g, nil
 	}
-	s, err := loadSettings()
+	s, err := publicSettings()
 	if err != nil || !datesOn(s) {
 		return g, nil
 	}
 	add := map[string]any{}
-	if rs, err := loadResources(); err == nil && len(rs) > 0 {
+	if rs, err := publicResources(); err == nil && len(rs) > 0 {
 		if len(rs) > maxGraphPlaces {
 			rs = rs[:maxGraphPlaces]
 		}

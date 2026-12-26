@@ -48,7 +48,7 @@ func jsonldFilter(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 // capacity, contained in the site organisation. Any other node, dates off or a
 // host failure returns d as it came.
 func resourceNode(d sdk.JSONLDDoc) sdk.JSONLDDoc {
-	s, err := loadSettings()
+	s, err := publicSettings()
 	if err != nil || !datesOn(s) || d.Entity.SchemaSlug != s.Dates.ResourceType {
 		return d
 	}

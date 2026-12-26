@@ -41,7 +41,7 @@ func TestPGPublicDatesLeakNothing(t *testing.T) {
 		var out []any
 		out = append(out, dateCheck(s, rs, book, rows, day, 10))
 		for _, r := range rs {
-			out = append(out, calendarMonth(s, r, book, rows, month, "UTC"))
+			out = append(out, calendarMonth(s, r, book, rows, month, "UTC", 0))
 		}
 		raw, _ := json.Marshal(out)
 		return string(raw)

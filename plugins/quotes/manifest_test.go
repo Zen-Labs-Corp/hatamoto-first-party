@@ -78,7 +78,7 @@ func sorted(s []string) []string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "quotes" || m.Version != "0.5.3" || m.SDK != "^0.36" {
+	if m.Name != "quotes" || m.Version != "0.5.4" || m.SDK != "^0.36" {
 		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
 	}
 	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -240,9 +240,16 @@ func TestManifestBudgets(t *testing.T) {
 		Routes    []json.RawMessage `json:"routes"`
 		PageQuery []string          `json:"page_query"`
 		PagePaths []string          `json:"page_paths"`
+		Limits    struct {
+			MaxInstances int `json:"max_instances"`
+		} `json:"limits"`
 	}
 	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
 		t.Fatal(err)
+	}
+	// Worst case 8 x 256 pages x 64 KiB x 2 = 256 MiB.
+	if m.Limits.MaxInstances != 8 {
+		t.Errorf("max_instances = %d, want 8", m.Limits.MaxInstances)
 	}
 	if len(m.Routes) > 64 {
 		t.Errorf("%d routes, the limit is 64", len(m.Routes))

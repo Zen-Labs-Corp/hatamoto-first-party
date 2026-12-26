@@ -142,7 +142,7 @@ func TestSectionQuoteFormPostsVersionAndTicks(t *testing.T) {
 
 func TestSectionAcceptPanel(t *testing.T) {
 	out := renderSection(t, "quotes_quote", sectionContent(t, "accept", nil))
-	for _, want := range []string{`name="op" value="accept"`, `name="v" value="2"`, `name="name" maxlength="200" required`, `name="terms" required`,
+	for _, want := range []string{`name="op" value="accept"`, `name="v" value="2"`, `name="name" maxlength="200" autocomplete="name" required`, `name="terms" required`,
 		`name="early_start"`, defaultEarlyStartText, "Accept and pay £1,713.60 deposit", "We never see your card",
 		`<div class="hm-quotes-notice">Your right to cancel &lt;b&gt;within&lt;/b&gt; 14 days.` + "\nThe form is below.</div>"} {
 		if !strings.Contains(out, want) {

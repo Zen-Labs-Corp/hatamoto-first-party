@@ -3,6 +3,7 @@ package main
 import (
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -128,18 +129,23 @@ type checkRow struct {
 // and what state each is in. units 0 means any size.
 func dateCheck(s settings, rs []resource, b priceBook, rows []dateRow, day string, units int) []checkRow {
 	idx := indexDates(rows)
+	label := strings.ToLower(s.Dates.UnitsLabel)
 	out := make([]checkRow, 0, len(rs))
 	for _, r := range rs {
 		state, p := dayState(s, idx, b, r, day)
-		fits := r.Capacity == 0 || r.Capacity >= units
+		fits := units == 0 || r.Capacity >= units
+		unknown := units > 0 && r.Capacity == 0
 		row := checkRow{Name: r.Name, Slug: r.Slug, State: state, Price: priceText(s, state, p), Fits: fits}
+		capacity := strconv.Itoa(r.Capacity) + " " + label
 		switch {
+		case unknown:
+			row.Note = "No capacity is listed for " + r.Name + ". Ask us whether it suits " + strconv.Itoa(units) + " " + label + "."
 		case r.Capacity > 0 && !fits:
-			row.Note = "Up to " + strconv.Itoa(r.Capacity) + " " + s.Dates.UnitsLabel + ". Too small for " + strconv.Itoa(units) + "."
+			row.Note = "Up to " + capacity + ". Too small for " + strconv.Itoa(units) + "."
 		case r.Capacity > 0:
-			row.Note = "Up to " + strconv.Itoa(r.Capacity) + " " + s.Dates.UnitsLabel + "."
+			row.Note = "Up to " + capacity + "."
 		}
-		if fits && (state == "free" || state == "held") {
+		if (fits || unknown) && (state == "free" || state == "held") {
 			row.EnquireURL = enquireURL(s, day, r.Name, units)
 		}
 		out = append(out, row)
@@ -154,17 +160,53 @@ type calCell struct {
 	State string `json:"state"`
 	Price string `json:"price"`
 	Link  string `json:"link"`
+	Label string `json:"label"`
 }
 
 // calMonth is one month of one resource. Prev and Next are empty at the ends
 // of the booking window.
 type calMonth struct {
 	Resource string      `json:"resource"`
+	Name     string      `json:"name"`
 	Title    string      `json:"title"`
 	Month    string      `json:"month"`
 	Prev     string      `json:"prev"`
 	Next     string      `json:"next"`
 	Weeks    [][]calCell `json:"weeks"`
+
+	ID        string `json:"id"`
+	PrevLabel string `json:"prev_label"`
+	NextLabel string `json:"next_label"`
+	SkipHref  string `json:"skip_href"`
+	SkipLabel string `json:"skip_label"`
+}
+
+// calendarAnchor is the id of the heading of the calendar of a resource.
+func calendarAnchor(slug string) string {
+	return "hm-quotes-cal-" + strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + 'a' - 'A'
+		}
+		return '-'
+	}, slug)
+}
+
+// stateWord is the state of a day as a screen reader says it.
+func stateWord(state string) string {
+	switch state {
+	case "free":
+		return "free"
+	case "held":
+		return "held"
+	case "booked":
+		return "booked"
+	case "past":
+		return "past"
+	}
+	return "closed"
 }
 
 const monthLayout = "2006-01"
@@ -187,8 +229,9 @@ func parseMonth(v string) (time.Time, bool) {
 
 // calendarMonth builds the month calendar of r. A month outside the booking
 // window falls back to the current month. Days before today and after the
-// window show as closed.
-func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month string, zone string) calMonth {
+// window show as closed; days before today are past. units is carried to the
+// enquiry links.
+func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month string, zone string, units int) calMonth {
 	today := siteDay(zone)
 	first := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
 	last := first.AddDate(0, s.Dates.WindowMonths, 0)
@@ -196,7 +239,10 @@ func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month st
 	if !ok || m.Before(first) || m.After(last) {
 		m = first
 	}
-	cm := calMonth{Resource: r.Slug, Title: m.Format("January 2006"), Month: m.Format(monthLayout)}
+	cm := calMonth{
+		Resource: r.Slug, Name: r.Name, Title: m.Format("January 2006"), Month: m.Format(monthLayout),
+		ID: calendarAnchor(r.Slug), PrevLabel: "Earlier month, " + r.Name, NextLabel: "Later month, " + r.Name,
+	}
 	link := func(t time.Time) string {
 		return datesPath + "?" + url.Values{"month": {t.Format(monthLayout)}, "resource": {r.Slug}}.Encode()
 	}
@@ -216,14 +262,20 @@ func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month st
 	for d := m; d.Month() == m.Month(); d = d.AddDate(0, 0, 1) {
 		day := d.Format(dateLayout)
 		cell := calCell{Day: d.Day(), Date: day}
-		if d.Before(today) || d.After(windowEnd) {
+		if d.Before(today) {
+			cell.State = "past"
+		} else if d.After(windowEnd) {
 			cell.State = "closed"
 		} else {
 			state, p := dayState(s, idx, b, r, day)
 			cell.State, cell.Price = state, priceText(s, state, p)
 			if state == "free" || state == "held" {
-				cell.Link = enquireURL(s, day, r.Name, 0)
+				cell.Link = enquireURL(s, day, r.Name, units)
 			}
+		}
+		cell.Label = d.Format("Monday 2 January 2006") + ", " + r.Name + ", " + stateWord(cell.State)
+		if cell.Price != "" {
+			cell.Label += ", " + cell.Price
 		}
 		week = append(week, cell)
 		if len(week) == 7 {

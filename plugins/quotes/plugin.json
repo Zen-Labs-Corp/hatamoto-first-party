@@ -1,6 +1,6 @@
 {
   "name": "quotes",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "sdk": "^0.36",
   "description": "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.",
   "permissions": [
@@ -329,7 +329,7 @@
   ],
   "limits": {
     "memory_pages": 256,
-    "max_instances": 4,
+    "max_instances": 8,
     "hook_timeouts_ms": {
       "http_handle": 10000,
       "render.page": 5000,
