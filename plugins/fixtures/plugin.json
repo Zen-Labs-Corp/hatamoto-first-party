@@ -213,6 +213,30 @@
     },
     {
       "method": "GET",
+      "path": "/admin/results",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/matches/{id}/result",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/matches/{id}/resend",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/calendar/{file}",
       "public": true
     },

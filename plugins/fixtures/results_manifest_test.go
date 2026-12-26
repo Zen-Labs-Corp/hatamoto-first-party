@@ -8,8 +8,12 @@ import (
 	"time"
 )
 
-// p3Routes are the routes the results work adds; the P1 route list stays as it was.
-var p3Routes = []string{"GET /r/{token}", "POST /r/{token}"}
+// The routes the results work adds; the P1 route list stays as it was.
+var (
+	p3PublicRoutes = []string{"GET /r/{token}", "POST /r/{token}"}
+	p3AdminRoutes  = []string{"GET /admin/results", "POST /admin/matches/{id}/result", "POST /admin/matches/{id}/resend"}
+	p3Routes       = slices.Concat(p3AdminRoutes, p3PublicRoutes)
+)
 
 func p3Route(key string) bool { return slices.Contains(p3Routes, key) }
 
@@ -31,8 +35,29 @@ func TestResultsManifestPublicRoutes(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(public, p3Routes) {
-		t.Fatalf("public routes %v, want %v", public, p3Routes)
+	if !slices.Equal(public, p3PublicRoutes) {
+		t.Fatalf("public routes %v, want %v", public, p3PublicRoutes)
+	}
+}
+
+func TestResultsManifestAdminRoutes(t *testing.T) {
+	m := loadManifest(t)
+	for _, key := range p3AdminRoutes {
+		found := false
+		for _, r := range m.Routes {
+			if r.Method+" "+r.Path == key {
+				found = true
+				if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
+					t.Errorf("%s: public %v roles %v", key, r.Public, r.Roles)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s missing from plugin.json", key)
+		}
+		if rt, ok := routeTable[key]; !ok || rt.owner {
+			t.Errorf("%s: in routeTable %v, owner %v", key, ok, rt.owner)
+		}
 	}
 }
 

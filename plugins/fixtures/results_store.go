@@ -176,8 +176,11 @@ func storeOffReport(c tokenClaim, hash, reason string) error {
 
 const sqlOfficeResult = `WITH r AS (INSERT INTO fx_results (match_id, home_score, away_score, score_text, outcome, forfeit_side, ` +
 	`home_bonus, away_bonus, report_line, source, entered_by) ` +
-	`SELECT id, $3::int, $4::int, NULLIF($5::text, ''), NULLIF($6::text, ''), NULLIF($7::text, ''), $8::int, $9::int, ` +
-	`NULLIF($10::text, ''), 'office', 'user:' || $2::text FROM fx_matches WHERE id = $1::bigint AND sync <> 'delete' ` +
+	`SELECT id, $3::int, $4::int, NULLIF($5::text, ''), NULLIF($6::text, ''), NULLIF($7::text, ''), ` +
+	`CASE WHEN bonus_on THEN $8::int ELSE 0 END, CASE WHEN bonus_on THEN $9::int ELSE 0 END, ` +
+	`NULLIF($10::text, ''), 'office', 'user:' || $2::text FROM fx_matches ` +
+	`CROSS JOIN LATERAL (SELECT coalesce((SELECT bonus_enabled FROM fx_competitions WHERE id = fx_matches.competition_id), false) AS bonus_on) b ` +
+	`WHERE id = $1::bigint AND sync <> 'delete' ` +
 	`RETURNING id, match_id) ` +
 	`UPDATE fx_matches SET result_id = r.id, state = 'played', state_reason = NULL, ` + syncBump + ` ` +
 	`FROM r WHERE fx_matches.id = r.match_id`
