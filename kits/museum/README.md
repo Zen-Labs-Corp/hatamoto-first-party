@@ -42,10 +42,10 @@ details: [event-tickets](../../plugins/event-tickets/README.md),
   pages Cart, Checkout, Order, Your orders, Gift card, Unsubscribe and Back in stock (`/cart`,
   `/checkout`, `/order`, `/orders`, `/gift-card`, `/unsubscribe`, `/alert`), Access (`/access`),
   Venue hire (`/hire`), Volunteer (`/volunteer`), About (`/about`), Contact (`/contact`), FAQ
-  (`/faq`), Terms (`/terms`), Privacy (`/privacy`) and Accessibility statement
+  (`/faq`), Terms of sale (`/terms-of-sale`), Privacy (`/privacy`) and Accessibility statement
   (`/accessibility-statement`). The plain pages hold placeholder text you replace.
 - Header menu: Visit, Exhibitions, What's on, Collection, Shop, Membership, Book tickets. Footer
-  menu: Support us, Donate, Learning, Venue hire, Volunteer, Access, About, Contact, FAQ, Terms,
+  menu: Support us, Donate, Learning, Venue hire, Volunteer, Access, About, Contact, FAQ, Terms of sale,
   Privacy, Accessibility statement. A location that already holds a menu is kept: add the items by
   hand.
 - Home is the homepage. Comments stay off.
@@ -135,8 +135,8 @@ Each plugin's README says what every permission is for.
 3. Open event-tickets > Times and make the `tickets` entry of the Admission type bookable (Make an
    entry bookable, then Edit schedule). Set the times, the places per time, the ticket types with
    their prices and the closed dates. Add free types such as Member, Under 5 and Carer. Give the
-   entry a meeting point, for example the entrance. Do the same for each ticketed exhibition. Add
-   the Book a time widget to the Tickets page only if your theme version does not show it there.
+   entry a meeting point, for example the entrance. Do the same for each ticketed exhibition, and add
+   the Book a time widget to that exhibition's page in the page builder. The Tickets page has it already.
 4. Open Members. Turn off free sign-up (`free_signup`) so the Membership page shows no Free card.
    Make tiers that have a yearly price only: the page then shows prices as "a year". Add the
    benefits. Write a members-only post that carries the shop promotion code you made in Stripe.
