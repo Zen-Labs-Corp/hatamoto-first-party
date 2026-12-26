@@ -399,3 +399,28 @@ func TestQuoteResendLeavesSessionsAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestQuoteSendClosesOlderSessionsAfterMail(t *testing.T) {
+	ids := make([]string, maxOlderSessions+2)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%q", fmt.Sprintf("cs_%02d", i))
+	}
+	h := olderHost(t, "["+strings.Join(ids, ",")+"]")
+	early := false
+	h.fetch = func(map[string]any) (string, error) {
+		early = early || len(h.mails) == 0
+		return `{"status":200,"body":"{}"}`, nil
+	}
+	if resp := serveQuoteSend(sendReq(owner, 2)); resp.Status != 200 {
+		t.Fatalf("reply = %d %s", resp.Status, resp.Body)
+	}
+	if early {
+		t.Error("a session was closed before the quote mail went out")
+	}
+	if len(h.fetches) != maxOlderSessions || !strings.Contains(fmt.Sprint(h.fetches[0]["url"]), "cs_00") {
+		t.Errorf("%d fetches, first %v", len(h.fetches), h.fetches[0])
+	}
+	if !strings.Contains(olderSessionsSQL, "ORDER BY p.id DESC") {
+		t.Error("older sessions are not read newest first")
+	}
+}

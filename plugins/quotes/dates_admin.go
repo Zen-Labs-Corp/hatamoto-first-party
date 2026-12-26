@@ -291,7 +291,7 @@ func serveDateRelease(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !done {
 			return notFound()
 		}
-		expireSessions(s, sessions)
+		expireSessions(s, sessions, newDeadline(checkoutBudget))
 		handOver(s, row.Resource, row.Date)
 		return jsonReply(http.StatusOK, map[string]any{"ok": true})
 	})

@@ -369,6 +369,7 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	token := newToken()
 	version, validUntil := 0, ""
+	var older []string // open sessions of earlier versions, closed once the mail is out
 	if q.Draft != nil {
 		args, err := freezeFor(q, s, today, r.User.ID, token)
 		if err != nil {
@@ -382,7 +383,7 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return failReply(http.StatusConflict, msgQuoteChanged)
 		}
 		version, validUntil = args.Version.Version, args.ValidUntil
-		expireSessions(s, olderSessions(id, version))
+		older = olderSessions(id, version)
 	} else {
 		reset, err := setToken(id, hashToken(token))
 		if err != nil {
@@ -396,7 +397,9 @@ func serveQuoteSend(r sdk.HTTPRequest) sdk.HTTPResponse {
 	hold := holdOnSend(s, q, version, body.Hold)
 	until, _ := time.Parse(dateLayout, validUntil)
 	subject, text, htmlBody := quoteMail(q.Ref, q.CustomerName, origin, token, until, siteTitle())
-	if err := sendQuoteMail(q.CustomerEmail, subject, text, htmlBody); err != nil {
+	mailErr := sendQuoteMail(q.CustomerEmail, subject, text, htmlBody)
+	expireSessions(s, older, newDeadline(expireBudget))
+	if err := mailErr; err != nil {
 		logf("warn", "quote mail failed for version %d", version)
 		return failReply(http.StatusServiceUnavailable, "The quote is saved as sent (version "+strconv.Itoa(version)+
 			") but the email did not go out: "+mailErrorText(err)+". Press Send again to retry.")

@@ -88,11 +88,15 @@ func pendingSessions(dateID int64) []string {
 
 // olderSessionsSQL lists the open Checkout sessions of the versions of a quote
 // before version $2.
-const olderSessionsSQL = `SELECT COALESCE(jsonb_agg(p.session_id ORDER BY p.id), '[]'::jsonb) FROM payments p
+const olderSessionsSQL = `SELECT COALESCE(jsonb_agg(p.session_id ORDER BY p.id DESC), '[]'::jsonb) FROM payments p
   JOIN acceptances a ON a.id = p.acceptance_id WHERE a.quote_id = $1::bigint AND a.version < $2::int AND p.status = 'pending'`
 
-// maxOlderSessions caps how many sessions one send closes.
+// maxOlderSessions caps how many sessions one send closes (the newest first).
 const maxOlderSessions = 10
+
+// expireBudget is the time one send may spend closing older sessions, all
+// together, so a slow provider cannot run the send past the hook timeout.
+const expireBudget = 3 * time.Second
 
 // olderSessions reads the open session ids of the versions of a quote before
 // version; nil when the read fails.
@@ -107,14 +111,14 @@ func olderSessions(quoteID int64, version int) []string {
 	return ids
 }
 
-// expireSessions closes the given sessions, best effort: a failure is logged
-// and never undoes the release.
-func expireSessions(s settings, ids []string) {
+// expireSessions closes the given sessions within dl, best effort: a failure is
+// logged and never undoes the release.
+func expireSessions(s settings, ids []string, dl deadline) {
 	for _, id := range ids {
 		if s.StripeKey == "" {
 			return
 		}
-		if err := stripeExpireSession(s.StripeKey, id, newDeadline(checkoutBudget)); err != nil {
+		if err := stripeExpireSession(s.StripeKey, id, dl); err != nil {
 			logf("warn", "quotes: session of a released hold not closed")
 		}
 	}
