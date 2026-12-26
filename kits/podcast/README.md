@@ -46,22 +46,33 @@ feed for supporters. It installs three plugins and the `kazahana` theme, adds tw
 
 1. Open the **Podcast** tab of `members` and fill in the show: title, description, author, owner
    name and e-mail (the e-mail is public in the feed), category, language and artwork.
-2. Add your Stripe keys in the `members` settings. Use test mode first, run a test payment, then
-   switch to the live keys.
-3. Set the mail sender in Settings > Mail: sender name and address, and a postal address.
+2. Set up Stripe for `members`: a restricted key, a webhook endpoint
+   `https://<your site>/p/members/hooks/stripe` and its signing secret, all in the `members`
+   settings; see [Stripe setup](../../plugins/members/README.md#stripe-setup). Use test mode first,
+   run a test payment, then switch to the live keys.
+3. Set the mail identity: the site's mail settings in Settings > Email, and in the `members`
+   settings the **Sender name**, **Sender email** and **Postal address**.
 4. Check **Be a guest** and **Sponsor enquiry** in Forms: who is notified and how long submissions
    are kept.
 5. Write the Privacy and Terms pages before you publish.
 6. Paste your app links into the Listen page once the show is listed in each app.
 7. Publish one episode, run the check on the Podcast tab, then submit `/p/members/podcast.xml` to
    Apple Podcasts, Spotify and the other directories.
-8. On Support, paste a Payment Link URL into each tip button.
+8. Set up `payment-links` for the tips: a restricted key with read access to Events and Checkout
+   Sessions (and Payment Links read), your links in its Settings tab, and a Stripe webhook
+   `https://<your site>/p/payment-links/webhook` for `checkout.session.completed` and
+   `checkout.session.async_payment_succeeded`; see the
+   [payment-links README](../../plugins/payment-links/README.md).
+9. Support: create a Payment Link in your Stripe account and add it in the `payment-links` Settings
+   tab. The page editor has no field for the tip buttons' URL yet, so put the link in the Support
+   text above the buttons. The buttons stay inactive until `payment-links` offers an editor field.
 
 ## Moving in
 
-Bring a show from another host in Settings > Import > Import from another platform, kind feed (or
-`hatamoto import feed`). Choose the `episode` type and map the feed fields: `guid`, the enclosure
+Bring a show from another host in Settings > Import > Import from another platform, kind feed. Choose the
+`episode` type and map the feed fields: `guid`, the enclosure
 (`audio`, `audio_bytes`, `audio_type`), duration, season, episode, episode type and explicit.
+The `hatamoto import feed` command imports into posts only, so use the wizard for episodes.
 Keeping the audio at its old address is the default; copying it into the library obeys the audio
 limit below.
 
@@ -93,7 +104,8 @@ distribute the file worldwide. Keep your licences. Podsafe and royalty-free musi
 Update `members` to 0.3.0 or newer first, then apply the kit. The apply ensures each item by key: a
 site that applied the publisher kit keeps its own `episode` type (5 fields, at `/podcast`). The feed
 works with it. To get the new fields, add them by hand in the type editor (`guid`, `audio_bytes`,
-`audio_type`, `episode_type`, `explicit`, `guests`) and add the `guest` type.
+`audio_type`, `episode_type`, `explicit`, `guests`) and add the `guest` type. Menus the site already holds are kept, so add Guests, Listen and the podcast
+feed link to them by hand; the publisher's episode archive stays at `/podcast`.
 
 ## Apply
 
