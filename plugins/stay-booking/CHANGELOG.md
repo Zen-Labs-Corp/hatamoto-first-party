@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
+
+Fix release: load and hold budget, double-booking guard and admin keyboard access.
 
 - A hold reads stale channel feeds for at most 2 seconds in total, and at most two holds per site do so at the same time; the others use the stored calendar.
 - The automatic limit of unpaid held bookings now counts per room type or home (three times its active units), so holds on one home no longer stop bookings of another. A number set in the setting still counts all guests together.

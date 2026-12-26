@@ -66,7 +66,7 @@ func loadManifest(t *testing.T) manifestFile {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "stay-booking" || m.Version != "0.3.0" {
+	if m.Name != "stay-booking" || m.Version != "0.3.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -112,7 +112,7 @@ func TestManifestMaxInstances(t *testing.T) {
 	if m.Limits.MaxInstances != 8 {
 		t.Errorf("max_instances = %d, want 8", m.Limits.MaxInstances)
 	}
-	if m.Version != "0.3.0" {
+	if m.Version != "0.3.1" {
 		t.Errorf("version = %q, the release bumps it", m.Version)
 	}
 }
@@ -497,7 +497,7 @@ func TestFlowManifest(t *testing.T) {
 	}
 	// The version of the current release. After each release
 	// the PR that bumps it must change it here and in TestManifest.
-	if m.Version != "0.3.0" {
+	if m.Version != "0.3.1" {
 		t.Errorf("version = %q", m.Version)
 	}
 	// Every func and every filter or action hook has its wasm export.
