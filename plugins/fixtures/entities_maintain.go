@@ -20,6 +20,7 @@ func maintain(sdk.CronEvent) error {
 	loc, _ := siteLocation(loadSettings())
 	runInlineSync(loc)
 	finishWork()
+	pruneResults()
 	if err := dbExec(sqlPruneJobs); err != nil {
 		logWarn("fixtures: job prune failed: " + hostCode(err))
 	}

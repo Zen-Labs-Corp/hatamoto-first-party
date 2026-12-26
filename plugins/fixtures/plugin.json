@@ -41,13 +41,18 @@
       "func_last_result": 1000,
       "func_upcoming": 1000,
       "func_form": 1000,
-      "func_match": 1000
+      "func_match": 1000,
+      "on_cron_mail": 10000
     }
   },
   "cron": [
     {
       "name": "maintain",
       "every": "1h"
+    },
+    {
+      "name": "mail",
+      "every": "5m"
     }
   ],
   "ui": {

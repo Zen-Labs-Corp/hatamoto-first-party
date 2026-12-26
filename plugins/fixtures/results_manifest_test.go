@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 )
 
 // p3Routes are the routes the results work adds; the P1 route list stays as it was.
@@ -69,5 +70,25 @@ func TestResultsManifestSettings(t *testing.T) {
 	if p["result_mail_morning"].Default != true || p["result_mail_after_hours"].Default != float64(2) ||
 		p["result_link_days"].Default != float64(2) || p["office_email"].Default != "" {
 		t.Fatalf("defaults %+v", p)
+	}
+}
+
+func TestResultsManifestMailCron(t *testing.T) {
+	m := loadManifest(t)
+	found := false
+	for _, c := range m.Cron {
+		if c.Name == "mail" {
+			found = c.Every == "5m"
+		}
+	}
+	if !found {
+		t.Fatalf("cron %+v lacks mail every 5m", m.Cron)
+	}
+	if m.Limits.HookTimeoutsMS["on_cron_mail"] != 10000 {
+		t.Fatalf("hook_timeouts_ms %v", m.Limits.HookTimeoutsMS)
+	}
+	// the 7 s send budget plus one slow call must fit the hook timeout
+	if mailBudget >= 10*time.Second {
+		t.Fatalf("mail budget %v does not fit the 10 s hook timeout", mailBudget)
 	}
 }
