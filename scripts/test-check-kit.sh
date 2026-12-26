@@ -34,6 +34,10 @@ fixture() { # a fresh throwaway repo at $r
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
   rm -rf "$r/kits/hn/build"
+  # a registry with only the hn kit's plugin and theme, and nothing known: other cases that add
+  # plugins see "not in the registry fixture" notes
+  echo '{"issued_at":"2026-01-01T00:00:00Z","packages":[{"kind":"plugin","name":"hn","version":"1.3.0"},{"kind":"theme","name":"hn-classic","version":"1.2.2"}]}' >"$r/scripts/kit-registry-fixture.json"
+  : >"$r/scripts/kit-range-known.txt"
   git -C "$r" init -q
 }
 mutate() { jq "$1" "$r/kits/hn/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/hn/kit.json"; }
@@ -453,6 +457,51 @@ conffix; touch "$r/kits/conference/contract/notes.txt"; confparity "conference u
 conffix; touch "$r/kits/conference/CONTRACT.md"; confparity "conference CONTRACT.md is refused" 'FAIL  files'
 conffix; touch "$r/kits/conference/check-contract.sh"; confparity "conference check-contract.sh is allowed" '^ok    files'
 fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "CONTRACT.md outside the kits that allow it" 'FAIL  files'
+
+# ranges: the kit's range against the version the registry fixture serves (mirrors core sdk.Satisfies)
+regset() { # <kind> <name> <version>
+  jq -c --arg k "$1" --arg n "$2" --arg v "$3" '(.packages[] | select(.kind == $k and .name == $n) | .version) = $v' "$r/scripts/kit-registry-fixture.json" >"$tmp/m" && mv "$tmp/m" "$r/scripts/kit-registry-fixture.json"
+}
+rangecase() { # <range> <registry version> in|out
+  fixture; mutate "(.plugins[] | select(.name == \"hn\") | .range) = \"$1\""; regset plugin hn "$2"; pmutate '.version = "0.0.1"' # the repo plugin never satisfies, so no "waits for release" note
+  if [ "$3" = in ]; then passes "range $1 accepts $2"; else expect_fail "range $1 refuses $2" "FAIL  ranges +plugin hn $2 .*outside the range [^ ]+( [^ ]+)? the kit asks for"; fi
+}
+rangecase '^1.2' 1.3.0 in
+rangecase '^1.2' 2.0.0 out
+rangecase '^1.2' 1.1.9 out
+rangecase '^1' 1.9.9 in
+rangecase '^0' 0.9.0 in
+rangecase '^0' 1.0.0 out
+rangecase '^0.2.0' 0.3.0 out
+rangecase '^0.2.0' 0.2.7 in
+rangecase '^0.0.3' 0.0.3 in
+rangecase '^0.0.3' 0.0.4 out
+rangecase '~1' 1.9.0 in
+rangecase '~1' 2.0.0 out
+rangecase '~1.2' 1.2.9 in
+rangecase '~1.2' 1.3.0 out
+rangecase '>=0.2.0 <0.4.0' 0.3.0 in
+rangecase '>=0.2.0 <0.4.0' 0.4.0 out
+rangecase '<0.4' 0.3.9 in
+rangecase '<0.4' 0.4.0 out
+rangecase '>1.0' 1.0.0 out
+rangecase '<=1.3' 1.3.0 in
+rangecase '1.3.0' 1.3.0 in
+rangecase '=1.3' 1.3.1 out
+rangecase '^v1.2' 1.3.0 in
+fixture; mutate '(.themes[] | select(.name == "hn-classic") | .range) = "^0.9"'; expect_fail "theme out of range" 'FAIL  ranges +theme hn-classic 1.2.2 '
+fixture; mutate '(.plugins[] | select(.name == "hn") | .range) = "^2"'; echo "hn plugin hn" >"$r/scripts/kit-range-known.txt"
+passes "known out-of-range entry passes"
+fixture; echo "hn plugin hn" >"$r/scripts/kit-range-known.txt"; expect_fail "known entry whose range now accepts" 'in range now: remove it'
+fixture; mutate '(.plugins[] | select(.name == "hn") | .range) = "^2"'; regset plugin hn 1.3.0; pmutate '.version = "2.0.0"'
+passes "plugin and kit bumped together wait for the release"
+fixture; mutate '(.plugins[] | select(.name == "hn") | .range) = "^2"'; regset plugin hn 3.0.0; pmutate '.version = "2.0.0"'
+expect_fail "above the range is not pending" 'FAIL  ranges'
+fixture; mutate '(.plugins[] | select(.name == "hn") | .range) = "^2"'; regset plugin hn 1.3.0
+expect_fail "below the range, plugin not bumped" 'FAIL  ranges'
+fixture; jq 'del(.packages[] | select(.name == "hn" and .kind == "plugin"))' "$r/scripts/kit-registry-fixture.json" >"$tmp/m" && mv "$tmp/m" "$r/scripts/kit-registry-fixture.json"
+passes "plugin not in the registry fixture"
+fixture; rm "$r/scripts/kit-registry-fixture.json"; expect_fail "missing registry fixture" 'FAIL  ranges +registry fixture'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"
