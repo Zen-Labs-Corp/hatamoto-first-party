@@ -697,3 +697,16 @@ As in class-booking's appendix.
 ```json
 {"slug": "class-booking-page", "name": "Booking pages", "schema": {"type": "object", "properties": {}}, "settings": {"url_pattern": "/{path}"}}
 ```
+
+## Appended by P3
+
+New rows for the tables above; no existing row changes.
+
+| Section | Name | Value | Phase/owner | Notes |
+|---|---|---|---|---|
+| §7 | public route order | `publicRoutes` first | P3 | public routes are dispatched before the role check (`publicRoutes` in `routes.go`), so a link needs no session |
+| §9 | `office_email` | `""` | P3 | gets `result_received` when a result comes in by link; empty sends none |
+| §10 | `maintain` | also drops mail rows | P3 | `maintain` deletes `fx_mail_queue` rows older than 30 days |
+| §12 | `fx_results` P3 columns | `outcome`, `forfeit_side`, `home_bonus`, `away_bonus`, `report_line`, `side_id`, `off_reason` | P3 | added by `ALTER` in `002_results.sql`; `report_line` is not an entry field (the schema's `report` is a link), so `results_list` may print it as a P2 follow-up |
+| §8 | admin routes | `GET /admin/results`, `POST /admin/matches/{id}/result`, `POST /admin/matches/{id}/resend`, `GET /admin/tables`, `POST /admin/tables`, `POST /admin/deductions` | P3 | roles owner and editor |
+| §11 | section `standings_table` | `sections/standings_table.html` | P3 | content from `standingsContent`; the `/tables` page path binds it |
