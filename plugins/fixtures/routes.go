@@ -19,6 +19,9 @@ type route struct {
 // fills it from its init.
 var routeTable = map[string]route{}
 
+// publicTable holds the routes that need no signed-in user, keyed like routeTable.
+var publicTable = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{}
+
 func handle(key string, owner bool, h func(sdk.HTTPRequest) sdk.HTTPResponse) {
 	routeTable[key] = route{owner, h}
 }
@@ -31,6 +34,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	method := r.Method
 	if method == http.MethodHead {
 		method = http.MethodGet
+	}
+	if h, ok := publicTable[method+" "+r.Pattern]; ok {
+		return h(r), nil
 	}
 	rt, ok := routeTable[method+" "+r.Pattern]
 	if !ok {

@@ -134,15 +134,22 @@ func TestStatusDatabaseErrorIsUnavailable(t *testing.T) {
 }
 
 // TestEveryDeclaredRouteIsServed: the route table and plugin.json name the
-// same 21 routes, and the table's owner flag is set exactly where the
-// manifest declares no roles (the host default is the owner).
+// same 21 admin routes plus the public calendar route, and the table's owner
+// flag is set exactly where the manifest declares no roles (the host default
+// is the owner).
 func TestEveryDeclaredRouteIsServed(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 21 || len(routeTable) != 21 {
-		t.Fatalf("%d manifest routes, %d served", len(m.Routes), len(routeTable))
+	if len(m.Routes) != 22 || len(routeTable) != 21 || len(publicTable) != 1 {
+		t.Fatalf("%d manifest routes, %d admin and %d public served", len(m.Routes), len(routeTable), len(publicTable))
 	}
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
+		if r.Public {
+			if _, ok := publicTable[key]; !ok {
+				t.Errorf("%s is declared public but not served", key)
+			}
+			continue
+		}
 		rt, ok := routeTable[key]
 		switch {
 		case !ok:
