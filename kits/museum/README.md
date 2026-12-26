@@ -59,7 +59,7 @@ the slug `tickets` would be hidden by that entry, so keep the slug for the entry
 
 No `/collections` or `/enrol` page is created: add one if you use cart collections or member courses.
 
-The kit accepts `members` 0.1.13 or a later 0.1 release: the first with yearly-only tiers and the
+The kit accepts `members` 0.1.13 up to 0.2.x: 0.1.13 is the first with yearly-only tiers and the
 free sign-up switch. Only one plugin per site decides who reads members-only posts. Here it is
 Members.
 
