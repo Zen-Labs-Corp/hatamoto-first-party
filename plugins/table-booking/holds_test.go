@@ -42,6 +42,8 @@ func holdHost(t *testing.T, holdAnswer func(n int) (string, error)) *fakeHost {
 			return holdAnswer(holds)
 		case strings.HasPrefix(c.sql, "WITH used AS (INSERT INTO tb_meta"):
 			return `true`, nil
+		case strings.HasPrefix(c.sql, "SELECT jsonb_build_object(\n 'codes'"):
+			return `{"codes":[],"tables":true}`, nil
 		case strings.HasPrefix(c.sql, "WITH i AS (INSERT INTO tb_meta"):
 			return `"` + strings.Repeat("ab", 32) + `"`, nil
 		}
