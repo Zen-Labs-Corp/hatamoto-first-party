@@ -332,3 +332,14 @@ func TestAvailabilityQuoteDiscount(t *testing.T) {
 		t.Errorf("monthly: %+v", o.Quote)
 	}
 }
+
+// The home-wide probe is computed once per room type, so every night lookup is
+// an index probe on (unit_id, night), not an OR over a correlated subquery.
+func TestAvailabilitySQLNoOrProbe(t *testing.T) {
+	if strings.Contains(availabilitySQL, "n.unit_id IN (SELECT x.id") {
+		t.Fatal("availabilitySQL probes stay_nights with an OR over a unit subquery")
+	}
+	if got := strings.Count(availabilitySQL, "= ANY(COALESCE(r.home_units"); got != 4 {
+		t.Fatalf("stay_nights probes by unit array = %d, want 4", got)
+	}
+}
