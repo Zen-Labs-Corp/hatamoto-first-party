@@ -368,7 +368,7 @@ func TestManifestPaid(t *testing.T) {
 	if got := m.Limits.HookTimeoutsMS["render.page"]; got != 5000 {
 		t.Errorf("render.page timeout %d", got)
 	}
-	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read"}
+	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read", "data.seal"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions %v", m.Permissions)
 	}
