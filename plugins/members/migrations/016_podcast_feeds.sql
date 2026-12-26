@@ -13,6 +13,7 @@ CREATE TABLE podcast_tokens (
 );
 CREATE UNIQUE INDEX podcast_tokens_live ON podcast_tokens (member_id) WHERE revoked_at IS NULL;
 CREATE INDEX podcast_tokens_revoked ON podcast_tokens (revoked_at) WHERE revoked_at IS NOT NULL;
+CREATE INDEX podcast_tokens_member ON podcast_tokens (member_id);
 
 -- Fetch counters per link, UTC day and hashed app name.
 CREATE TABLE podcast_fetches (

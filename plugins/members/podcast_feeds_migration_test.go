@@ -38,6 +38,7 @@ func TestPodcastFeedsMigrationShape(t *testing.T) {
 	for _, want := range []string{
 		"CREATE UNIQUE INDEX podcast_tokens_live ON podcast_tokens (member_id) WHERE revoked_at IS NULL",
 		"token_hash text NOT NULL UNIQUE CHECK (length(token_hash) = 64)",
+		"CREATE INDEX podcast_tokens_member ON podcast_tokens (member_id);",
 		"PRIMARY KEY (token_id, day, app)",
 	} {
 		if !strings.Contains(flat, want) {
