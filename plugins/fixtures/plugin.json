@@ -33,7 +33,16 @@
   ],
   "limits": {
     "memory_pages": 256,
-    "max_instances": 4
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "render.page": 5000,
+      "jsonld.enrich": 1000,
+      "func_next_match": 1000,
+      "func_last_result": 1000,
+      "func_upcoming": 1000,
+      "func_form": 1000,
+      "func_match": 1000
+    }
   },
   "cron": [
     {
@@ -196,6 +205,11 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/calendar/{file}",
+      "public": true
     }
   ],
   "settings_schema": {
@@ -222,7 +236,32 @@
         "description": "Signs the mails the plugin sends.",
         "default": "",
         "maxLength": 80
+      },
+      "all_feed": {
+        "type": "boolean",
+        "title": "Club calendar feed",
+        "description": "Serve all.ics with every match of every team.",
+        "default": true
       }
     }
-  }
+  },
+  "page_paths": [
+    "/fixtures",
+    "/results",
+    "/tables"
+  ],
+  "page_query": [
+    "team",
+    "competition",
+    "season",
+    "venue",
+    "page"
+  ],
+  "funcs": [
+    "next_match",
+    "last_result",
+    "upcoming",
+    "form",
+    "match"
+  ]
 }

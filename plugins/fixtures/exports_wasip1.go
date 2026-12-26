@@ -21,5 +21,26 @@ func entityUpdatedExport() int32 { return guest.Run(sdk.EntityUpdated.Export()) 
 //go:wasmexport on_entity_deleted
 func entityDeletedExport() int32 { return guest.Run(sdk.EntityDeleted.Export()) }
 
+//go:wasmexport filter_render_page
+func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
+
+//go:wasmexport filter_jsonld_enrich
+func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
+
+//go:wasmexport func_next_match
+func funcNextMatchExport() int32 { return guest.Run(guest.FuncExport("next_match")) }
+
+//go:wasmexport func_last_result
+func funcLastResultExport() int32 { return guest.Run(guest.FuncExport("last_result")) }
+
+//go:wasmexport func_upcoming
+func funcUpcomingExport() int32 { return guest.Run(guest.FuncExport("upcoming")) }
+
+//go:wasmexport func_form
+func funcFormExport() int32 { return guest.Run(guest.FuncExport("form")) }
+
+//go:wasmexport func_match
+func funcMatchExport() int32 { return guest.Run(guest.FuncExport("match")) }
+
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}
