@@ -237,6 +237,30 @@
     },
     {
       "method": "GET",
+      "path": "/admin/tables",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tables",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/deductions",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/calendar/{file}",
       "public": true
     },

@@ -11,8 +11,9 @@ import (
 // The routes the results work adds; the P1 route list stays as it was.
 var (
 	p3PublicRoutes = []string{"GET /r/{token}", "POST /r/{token}"}
-	p3AdminRoutes  = []string{"GET /admin/results", "POST /admin/matches/{id}/result", "POST /admin/matches/{id}/resend"}
-	p3Routes       = slices.Concat(p3AdminRoutes, p3PublicRoutes)
+	p3AdminRoutes  = []string{"GET /admin/results", "POST /admin/matches/{id}/result", "POST /admin/matches/{id}/resend",
+		"GET /admin/tables", "POST /admin/tables", "POST /admin/deductions"}
+	p3Routes = slices.Concat(p3AdminRoutes, p3PublicRoutes)
 )
 
 func p3Route(key string) bool { return slices.Contains(p3Routes, key) }
