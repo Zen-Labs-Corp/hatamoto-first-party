@@ -57,7 +57,9 @@ func TestFreshReadIsBoundedAndTouchesNothing(t *testing.T) {
 	}
 	start := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 	s := installSleepingFeeds(t, start)
-	freshRead("h1", time.UTC, "2027-01-01")
+	if freshRead("h1", time.UTC, "2027-01-01") {
+		t.Error("freshRead reported another reader after reading itself")
+	}
 
 	if len(s.timeouts) != 1 {
 		t.Fatalf("%d fetches, want 1 (the others have no time left): %v", len(s.timeouts), s.timeouts)
@@ -98,8 +100,8 @@ func TestFreshReadNoSlotNoFetch(t *testing.T) {
 	if len(s.timeouts) != 0 {
 		t.Errorf("fetched %v without a slot", s.timeouts)
 	}
-	if len(h.dbCalls()) != 1 {
-		t.Errorf("%d db calls, want only the claim", len(h.dbCalls()))
+	if calls := h.dbCalls(); len(calls) != 2 || calls[1].sql != freshReadingSQL {
+		t.Errorf("%d db calls, want the claim then the reader check", len(calls))
 	}
 	if len(h.logs) != 1 || h.logs[0] != "stay-booking fresh read: kept stored data" {
 		t.Errorf("logs %v, want the one fixed line", h.logs)
@@ -197,5 +199,34 @@ func TestFreshReadBackOffPG(t *testing.T) {
 	freshRead(p.rt, time.UTC, "2027-01-01")
 	if fetches != 2 {
 		t.Fatalf("%d fetches after the back-off, want 2", fetches)
+	}
+}
+
+// TestFreshReadReportsOtherReader: a request that reads nothing says so when
+// another request is reading a feed of the room type, and fails open.
+func TestFreshReadReportsOtherReader(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer string
+		err    error
+		want   bool
+	}{
+		"other reader": {answer: "true", want: true},
+		"no reader":    {answer: "false", want: false},
+		"error":        {err: fmt.Errorf("db down"), want: false},
+	} {
+		h := newFakeHost(t)
+		h.answer = func(c call) (string, error) {
+			if c.sql == freshReadingSQL {
+				return tc.answer, tc.err
+			}
+			return `{"slot":null,"stamp":null,"busy":false,"feeds":[]}`, nil
+		}
+		s := installSleepingFeeds(t, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
+		if got := freshRead("h1", time.UTC, "2027-01-01"); got != tc.want {
+			t.Errorf("%s: freshRead = %v, want %v", name, got, tc.want)
+		}
+		if len(s.timeouts) != 0 {
+			t.Errorf("%s: fetched %v while another request reads", name, s.timeouts)
+		}
 	}
 }
