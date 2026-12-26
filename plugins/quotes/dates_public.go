@@ -65,7 +65,8 @@ func publicState(rowState, parentState, showHeld string) string {
 }
 
 // dayState is the public state of r on day, with its price. An exclusive
-// resource is taken when a resource it covers is: booked beats held.
+// resource is taken when a resource it covers is: closed or booked beats held
+// (the hold guard refuses on any row of a covered space).
 func dayState(s settings, idx dateIndex, b priceBook, r resource, day string) (state string, p dayPrice) {
 	p = priceFor(b, r.Slug, day)
 	if p.Closed {
@@ -84,9 +85,11 @@ func dayState(s settings, idx dateIndex, b priceBook, r resource, day string) (s
 			switch publicState(row.State, row.ParentState, s.Dates.ShowHeld) {
 			case "booked":
 				return "booked", p
+			case "closed":
+				return "closed", p
 			case "held":
 				state = "held"
-			} // a closed covered space is ignored
+			}
 		}
 	}
 	return state, p

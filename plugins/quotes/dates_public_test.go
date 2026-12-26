@@ -105,6 +105,10 @@ func TestDateCheckExclusiveFollowsCovers(t *testing.T) {
 	if got := state(s, []dateRow{{Resource: "hall", Date: day, State: "covered", ParentState: "booked"}}); got.State != "booked" {
 		t.Errorf("covered by another exclusive = %+v", got)
 	}
+	// A closed covered space cannot be held either: no free state, no link.
+	if got := state(s, []dateRow{{Resource: "lawn", Date: day, State: "closed"}}); got.State != "closed" || got.EnquireURL != "" {
+		t.Errorf("covered closed = %+v", got)
+	}
 	cm := calendarMonth(s, all, b, []dateRow{{Resource: "lawn", Date: day, State: "booked"}}, "2030-03", "UTC")
 	for _, w := range cm.Weeks {
 		for _, c := range w {
