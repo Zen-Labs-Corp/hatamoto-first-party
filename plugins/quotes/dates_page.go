@@ -217,11 +217,26 @@ func calendarContent(s settings, rs []resource, q datesQuery, zone string) map[s
 	}
 	cals := make([]calMonth, 0, len(rs))
 	for _, r := range rs {
-		cm := calendarMonth(s, r, b, rows, m.Format(monthLayout), zone)
-		cm.Name = r.Name
+		cm := calendarMonth(s, r, b, rows, m.Format(monthLayout), zone, q.Units)
 		cals = append(cals, cm)
 	}
+	linkCalendars(cals)
 	return map[string]any{"calendars": cals}
+}
+
+// linkCalendars gives each calendar a link that skips to the next one, the
+// last a link past them all. A single calendar needs none.
+func linkCalendars(cals []calMonth) {
+	if len(cals) < 2 {
+		return
+	}
+	for i := range cals {
+		if i < len(cals)-1 {
+			cals[i].SkipHref, cals[i].SkipLabel = "#"+cals[i+1].ID, "Skip to "+cals[i+1].Name
+		} else {
+			cals[i].SkipHref, cals[i].SkipLabel = "#hm-quotes-cal-end", "Skip past the calendars"
+		}
+	}
 }
 
 func priceGridContent(s settings, rs []resource, zone string) map[string]any {

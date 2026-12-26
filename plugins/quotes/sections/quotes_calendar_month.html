@@ -6,14 +6,16 @@
 .hm-quotes-cal small{display:block}
 .hm-quotes-cal-held{background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(128,128,128,.3) 5px 6px)}
 .hm-quotes-cal-booked{background-image:repeating-linear-gradient(135deg,rgba(128,128,128,.35) 0 4px,transparent 4px 8px)}
-.hm-quotes-cal-closed{background:rgba(128,128,128,.2);color:GrayText}
+.hm-quotes-cal-past,.hm-quotes-cal-closed{background:rgba(128,128,128,.2);color:GrayText}
 .hm-quotes-cal-nav{display:flex;justify-content:space-between;gap:8px}
 </style>
 {{if $c.unavailable}}<p>We could not load the calendar just now. Please try again later.</p>{{end}}
-{{range $c.calendars}}<h2>{{.name}}: {{.title}}</h2>
-<p class="hm-quotes-cal-nav"><span>{{if .prev}}<a href="{{.prev}}">Earlier month</a>{{end}}</span><span>{{if .next}}<a href="{{.next}}">Later month</a>{{end}}</span></p>
+{{range $c.calendars}}<h2 id="{{.id}}">{{.name}}: {{.title}}</h2>
+<p class="hm-quotes-cal-nav"><span>{{if .prev}}<a href="{{.prev}}" aria-label="{{.prev_label}}">Earlier month</a>{{end}}</span><span>{{if .next}}<a href="{{.next}}" aria-label="{{.next_label}}">Later month</a>{{end}}</span></p>
+{{if .skip_href}}<p><a href="{{.skip_href}}">{{.skip_label}}</a></p>{{end}}
 <table>
 <thead><tr><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
-<tbody>{{range .weeks}}<tr>{{range .}}{{if .day}}<td class="hm-quotes-cal-{{.state}}">{{if .link}}<a href="{{.link}}">{{.day}}</a>{{else}}{{.day}}{{end}}<small>{{if eq .state "free"}}Free{{else if eq .state "held"}}Held{{else if eq .state "booked"}}Booked{{else}}Closed{{end}}</small>{{if .price}}<small>{{.price}}</small>{{end}}</td>{{else}}<td></td>{{end}}{{end}}</tr>{{end}}</tbody>
+<tbody>{{range .weeks}}<tr>{{range .}}{{if .day}}<td class="hm-quotes-cal-{{.state}}">{{if .link}}<a href="{{.link}}" aria-label="{{.label}}">{{.day}}</a>{{else}}{{.day}}{{end}}<small>{{if eq .state "free"}}Free{{else if eq .state "held"}}Held{{else if eq .state "booked"}}Booked{{else if eq .state "past"}}Past{{else}}Closed{{end}}</small>{{if .price}}<small>{{.price}}</small>{{end}}</td>{{else}}<td></td>{{end}}{{end}}</tr>{{end}}</tbody>
 </table>{{end}}
+<span id="hm-quotes-cal-end"></span>
 </section>{{end}}

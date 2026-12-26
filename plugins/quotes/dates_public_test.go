@@ -109,7 +109,7 @@ func TestDateCheckExclusiveFollowsCovers(t *testing.T) {
 	if got := state(s, []dateRow{{Resource: "lawn", Date: day, State: "closed"}}); got.State != "closed" || got.EnquireURL != "" {
 		t.Errorf("covered closed = %+v", got)
 	}
-	cm := calendarMonth(s, all, b, []dateRow{{Resource: "lawn", Date: day, State: "booked"}}, "2030-03", "UTC")
+	cm := calendarMonth(s, all, b, []dateRow{{Resource: "lawn", Date: day, State: "booked"}}, "2030-03", "UTC", 0)
 	for _, w := range cm.Weeks {
 		for _, c := range w {
 			if c.Date == day && (c.State != "booked" || c.Link != "") {
@@ -143,7 +143,7 @@ func TestCalendarMonth(t *testing.T) {
 	s := datesTestSettings()
 	b := fixtureBook()
 	rows := []dateRow{{Resource: "hall", Date: "2030-03-16", State: "booked"}, {Resource: "hall", Date: "2030-03-23", State: "held"}}
-	cm := calendarMonth(s, publicRes()[0], b, rows, "2030-03", "UTC")
+	cm := calendarMonth(s, publicRes()[0], b, rows, "2030-03", "UTC", 0)
 	if cm.Title != "March 2030" || cm.Prev != "" || cm.Next != "/dates?month=2030-04&resource=hall" {
 		t.Errorf("header = %+v", cm)
 	}
@@ -161,7 +161,7 @@ func TestCalendarMonth(t *testing.T) {
 	if len(cells) != 31 || cm.Weeks[0][4].Day != 1 { // 2030-03-01 is a Friday
 		t.Errorf("cells = %d, first row %+v", len(cells), cm.Weeks[0])
 	}
-	for day, want := range map[string]string{"2030-03-09": "closed", "2030-03-16": "booked", "2030-03-23": "held", "2030-03-30": "free"} {
+	for day, want := range map[string]string{"2030-03-09": "past", "2030-03-16": "booked", "2030-03-23": "held", "2030-03-30": "free"} {
 		if cells[day].State != want {
 			t.Errorf("%s state = %q, want %q", day, cells[day].State, want)
 		}
@@ -173,14 +173,14 @@ func TestCalendarMonth(t *testing.T) {
 		t.Errorf("booked cell = %+v", c)
 	}
 	// A month in the past falls back to the current one; the next month has a Prev.
-	if got := calendarMonth(s, publicRes()[0], b, nil, "2020-01", "UTC"); got.Month != "2030-03" {
+	if got := calendarMonth(s, publicRes()[0], b, nil, "2020-01", "UTC", 0); got.Month != "2030-03" {
 		t.Errorf("past month = %s", got.Month)
 	}
-	if got := calendarMonth(s, publicRes()[0], b, nil, "2030-04", "UTC"); got.Prev != "/dates?month=2030-03&resource=hall" {
+	if got := calendarMonth(s, publicRes()[0], b, nil, "2030-04", "UTC", 0); got.Prev != "/dates?month=2030-03&resource=hall" {
 		t.Errorf("prev = %q", got.Prev)
 	}
 	s.Dates.WindowMonths = 1
-	if got := calendarMonth(s, publicRes()[0], b, nil, "2030-04", "UTC"); got.Next != "" {
+	if got := calendarMonth(s, publicRes()[0], b, nil, "2030-04", "UTC", 0); got.Next != "" {
 		t.Errorf("next beyond the window = %q", got.Next)
 	}
 }
@@ -210,7 +210,7 @@ func TestPricePathsAgree(t *testing.T) {
 			t.Errorf("%s %s: date check %q, resolver %q", r.Slug, c.day, check.Price, text)
 		}
 		var cell calCell
-		for _, w := range calendarMonth(s, r, b, nil, c.day[:7], "UTC").Weeks {
+		for _, w := range calendarMonth(s, r, b, nil, c.day[:7], "UTC", 0).Weeks {
 			for _, x := range w {
 				if x.Date == c.day {
 					cell = x
@@ -263,7 +263,7 @@ func TestPublicViewsHoldNoRequestData(t *testing.T) {
 	rows := []dateRow{{Resource: "hall", Date: "2030-03-02", State: "held"}}
 	views := []any{
 		dateCheck(s, publicRes(), fixtureBook(), rows, "2030-03-02", 10),
-		calendarMonth(s, publicRes()[0], fixtureBook(), rows, "2030-03", "UTC"),
+		calendarMonth(s, publicRes()[0], fixtureBook(), rows, "2030-03", "UTC", 0),
 		buildPriceGrid(s, publicRes(), fixtureBook(), 2030),
 	}
 	for _, v := range views {
@@ -273,5 +273,42 @@ func TestPublicViewsHoldNoRequestData(t *testing.T) {
 				t.Errorf("%T holds %q: %.120s", v, banned, raw)
 			}
 		}
+	}
+}
+
+func TestCalendarLabelsPastUnitsAndSkipLinks(t *testing.T) {
+	setSiteNow(t, "2030-03-10")
+	s := datesTestSettings()
+	rows := []dateRow{{Resource: "hall", Date: "2030-03-16", State: "booked"}}
+	cm := calendarMonth(s, publicRes()[0], fixtureBook(), rows, "2030-03", "UTC", 110)
+	cells := map[string]calCell{}
+	for _, w := range cm.Weeks {
+		for _, c := range w {
+			if c.Day > 0 {
+				cells[c.Date] = c
+			}
+		}
+	}
+	if got, want := cells["2030-03-30"].Label, "Saturday 30 March 2030, "+publicRes()[0].Name+", free, £2,500"; got != want {
+		t.Errorf("free label = %q, want %q", got, want)
+	}
+	if got, want := cells["2030-03-16"].Label, "Saturday 16 March 2030, "+publicRes()[0].Name+", booked"; got != want {
+		t.Errorf("booked label = %q, want %q", got, want)
+	}
+	if cells["2030-03-09"].State != "past" {
+		t.Errorf("past day = %+v", cells["2030-03-09"])
+	}
+	if !strings.Contains(cells["2030-03-30"].Link, "units=110") {
+		t.Errorf("link = %q", cells["2030-03-30"].Link)
+	}
+	cals := []calMonth{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}
+	linkCalendars(cals)
+	if cals[0].SkipHref != "#b" || cals[0].SkipLabel != "Skip to B" || cals[1].SkipHref != "#hm-quotes-cal-end" {
+		t.Errorf("skip links = %+v", cals)
+	}
+	one := []calMonth{{ID: "a"}}
+	linkCalendars(one)
+	if one[0].SkipHref != "" {
+		t.Errorf("single calendar skip = %q", one[0].SkipHref)
 	}
 }
