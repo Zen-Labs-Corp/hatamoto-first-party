@@ -42,5 +42,8 @@ func funcFormExport() int32 { return guest.Run(guest.FuncExport("form")) }
 //go:wasmexport func_match
 func funcMatchExport() int32 { return guest.Run(guest.FuncExport("match")) }
 
+//go:wasmexport on_cron_mail
+func cronMailExport() int32 { return guest.Run(guest.CronExport("mail")) }
+
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}

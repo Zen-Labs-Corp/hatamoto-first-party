@@ -2,7 +2,7 @@
 
 Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator.
 
-This release covers seasons, competitions, divisions, sides and fixtures: add one by one, import from CSV or generate a round robin. It also publishes them: fixtures and results pages, a next-match card, team and match page blocks, calendar feeds and search data. Result entry, tables and result links arrive in later releases.
+This release covers seasons, competitions, divisions, sides and fixtures (add one by one, import from CSV or generate a round robin), results entered by team managers through a link or by the office, and league tables. It also publishes them: fixtures and results pages, a next-match card, team and match page blocks, calendar feeds and search data.
 
 ## Use
 
@@ -12,31 +12,49 @@ Each fixture is a published `match` entry on the site, written by the plugin in 
 
 The owner and editors can add and edit. Only the owner can delete.
 
+### Results
+
+The Results to add tab lists matches that have kicked off without a result, and postponed ones. Enter a score (or a score text with who won, a forfeit, bonus points when the competition has them, and a line for the website), or set what happened: postponed, cancelled, abandoned or rearranged with a new kick-off. A correction adds a new entry to the result history; the match points to the latest one.
+
+Each side's manager gets a signed result link by mail: at 08:00 on match day, and again a few hours after the expected end. The link works until 23:59 on day N after kick-off (`result_link_days`), accepts one result per match and shows what was sent. The page can also report "the match did not go ahead", which the office sees in the list. Resend link queues the mail again; it goes out within 5 minutes. When a result comes in by link, the office email (if set) gets a note.
+
+### Tables
+
+The Tables tab shows each division's table, computed from the played results with the competition's points rules and tie-breaker order. Points deductions are listed under the table with their reason. A manual table (typed or pasted rows with a last-updated date) replaces the computed one until it is cleared. The section `standings_table` prints the tables on the `/tables` page.
+
 ## Settings
 
 Open the plugin's settings tab in admin > Plugins.
 
 - `timezone` (default empty): an IANA name such as `Europe/London`. Empty uses the site time zone when the host provides it, else UTC.
 - `default_duration_minutes` (default 105): length of a match, for the calendar end time.
-- `mail_from_name` (default empty): the name that signs result mails, used by a later release.
+- `mail_from_name` (default empty): the name that signs result mails.
 - `all_feed` (default on): serves `all.ics`, the calendar of every team. Team feeds are always served.
+- `result_mail_morning` (default on): send the first result link at 08:00 on match day.
+- `result_mail_after_hours` (default 2): hours after the expected end of the match for the second link.
+- `result_link_days` (default 2): the link works until 23:59 on this day after kick-off.
+- `office_email` (default empty): gets a mail when a result comes in by link; empty sends none.
 
 ## Permissions
 
 - `db`: seasons, competitions, divisions, sides, fixtures and write batches.
-- `kv`: the signing key of result links (used by a later release; asked now so the release asks once).
+- `kv`: the signing key of result links.
 - `settings`: its own settings.
 - `entities.read`: links sides and fixtures to team and venue entries.
 - `entities.write.own`: creates, updates and deletes its own `match` entries, at most 15 per call within the host limit of 60 a minute (Handle with care).
-- `mail.send`: result links to side managers (a later release; asked now).
+- `mail.send`: result links to side managers and the result note to the office.
 - `log`: operational lines with ids and host error codes only.
 
 ## Data kept
 
-- Tables `fx_seasons`, `fx_competitions`, `fx_divisions`, `fx_sides`, `fx_matches` and `fx_jobs` in the plugin's own schema.
+- Tables `fx_seasons`, `fx_competitions`, `fx_divisions`, `fx_sides`, `fx_matches`, `fx_jobs`, `fx_results`, `fx_deductions`, `fx_result_tokens`, `fx_mail_queue` and `fx_manual_rows` in the plugin's own schema.
 - The manager name and email of a side are kept until the side is deleted or the owner or an editor clears them. They are never shown on the site.
 - Season data is kept until the owner deletes the season, which deletes its match entries in batches.
 - Generator and import job rows are deleted 7 days after they finish.
+- Result history: who entered each result, when, and every correction.
+- Result-link tokens are stored hashed and deleted after they expire.
+- Mail queue rows hold no addresses (the manager email is read from the side when a mail is sent) and are deleted after 30 days.
+- Manual table rows are kept until the division is deleted.
 - A season holds one match per competition, two sides and kickoff; entering the same slot again is refused with a message.
 - Nothing about visitors is stored.
 
@@ -58,7 +76,7 @@ Entries are written in batches of 15 while the progress panel is open and by the
 
 ## Public pages
 
-`/fixtures` and `/results` list matches as a table with column headers. They are never page-cached, so a new result shows at once. `/tables` is declared too and shows the league table once a later release ships it.
+`/fixtures` and `/results` list matches as a table with column headers. They are never page-cached, so a new result shows at once. `/tables` shows the league tables of the season.
 
 - `/fixtures` shows the next 14 days; `/results` the last 14 days, newest first. 20 rows a page.
 - Filters are plain links, no script: `team` (team entry slug), `competition`, `season` (ids), `venue` (`home` or `away`) and `page`. A filter opens the whole future (fixtures) or past (results). A value that is not valid is ignored and never printed.
@@ -99,6 +117,8 @@ The page of a `match` entry gets a `SportsEvent` in its structured data: start a
 - The host allows 60 entry writes a minute; the plugin writes at most 15 per call and the progress panel polls every 20 seconds.
 - 2000 rows and 256 KiB per CSV import.
 - Lists show 50 fixtures per page in admin and 20 on the public pages.
+- The mail cron runs every 5 minutes and sends up to 10 mails a run.
+- A manual table has up to 40 rows.
 
 ## Build
 

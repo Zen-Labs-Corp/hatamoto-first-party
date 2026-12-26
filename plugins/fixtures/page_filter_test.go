@@ -51,7 +51,7 @@ func hostSQL(calls []hostCall) string {
 
 func TestPageFilterOtherPathsUntouched(t *testing.T) {
 	calls := pageHost(rowsJSON, false)
-	for _, path := range []string{"/", "/tables", "/matches/x", "/schedule"} {
+	for _, path := range []string{"/", "/matches/x", "/schedule"} {
 		in := sdk.PageContext{Path: path, Blocks: []sdk.Block{{ID: "b", Type: "text"}}}
 		out, err := pageFilter(in)
 		if err != nil || len(out.Blocks) != 1 || out.Blocks[0].Type != "text" {

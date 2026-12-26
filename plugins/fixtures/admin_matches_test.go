@@ -125,6 +125,17 @@ func TestMatchUpdateKeepsSlugAndBumpsVersion(t *testing.T) {
 	t.Fatal("no update")
 }
 
+func TestMatchUpdateKeepsPlayed(t *testing.T) {
+	for _, want := range []string{
+		"state = CASE WHEN result_id IS NOT NULL THEN 'played' ELSE $12 END",
+		"state_reason = CASE WHEN result_id IS NOT NULL THEN NULL ELSE $13 END",
+	} {
+		if !strings.Contains(sqlMatchUpdate, want) {
+			t.Fatalf("sqlMatchUpdate lacks %q", want)
+		}
+	}
+}
+
 func TestMatchInlineBatchWritesAtMostFifteen(t *testing.T) {
 	calls := matchesHost("UTC", 15, nil)
 	if resp := saveMatch(jsonBodyReq("POST", "/admin/matches", matchBodyOK+`}`)); resp.Status != 200 {

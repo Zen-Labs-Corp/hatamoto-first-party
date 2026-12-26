@@ -65,10 +65,30 @@ func TestMatchAttributes(t *testing.T) {
 	if back["round"] != float64(3) || back["home_team"] != "home-team" {
 		t.Fatalf("update attrs %v", back)
 	}
-	for _, k := range []string{"home_score", "away_score", "score_text", "report"} {
-		if _, ok := back[k]; ok {
-			t.Fatalf("attribute %s must never be sent", k)
+	if _, ok := back["report"]; ok {
+		t.Fatal("the report link is never sent")
+	}
+	for _, k := range []string{"home_score", "away_score", "score_text"} {
+		if v, ok := back[k]; !ok || v != nil {
+			t.Fatalf("update key %s = %v (present %v), want null", k, v, ok)
 		}
+	}
+}
+
+func TestMatchAttributesScored(t *testing.T) {
+	loc := mustLoc(t, "UTC")
+	h, a := 3, 0
+	m := matchView{Kickoff: time.Date(2026, 12, 13, 14, 0, 0, 0, loc), HomeName: "Home FC", AwayName: "Away Town", State: "played", HomeScore: &h, AwayScore: &a, ScoreText: "3-0 (walkover)"}
+	got, err := matchAttributes(m, loc, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(got, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back["home_score"] != float64(3) || back["away_score"] != float64(0) || back["score_text"] != "3-0 (walkover)" {
+		t.Fatalf("scored attrs %v", back)
 	}
 }
 

@@ -14,7 +14,7 @@ func TestMigrationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"migrations/001_core.sql"}; !slices.Equal(files, want) {
+	if want := []string{"migrations/001_core.sql", "migrations/002_results.sql"}; !slices.Equal(files, want) {
 		t.Fatalf("migrations %v, want %v", files, want)
 	}
 }

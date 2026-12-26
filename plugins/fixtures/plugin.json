@@ -41,13 +41,18 @@
       "func_last_result": 1000,
       "func_upcoming": 1000,
       "func_form": 1000,
-      "func_match": 1000
+      "func_match": 1000,
+      "on_cron_mail": 10000
     }
   },
   "cron": [
     {
       "name": "maintain",
       "every": "1h"
+    },
+    {
+      "name": "mail",
+      "every": "5m"
     }
   ],
   "ui": {
@@ -208,7 +213,65 @@
     },
     {
       "method": "GET",
+      "path": "/admin/results",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/matches/{id}/result",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/matches/{id}/resend",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tables",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tables",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/deductions",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/calendar/{file}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/r/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/r/{token}",
       "public": true
     }
   ],
@@ -242,6 +305,36 @@
         "title": "Club calendar feed",
         "description": "Serve all.ics with every match of every team.",
         "default": true
+      },
+      "result_mail_morning": {
+        "type": "boolean",
+        "title": "Morning result link",
+        "description": "Send the result link at 08:00 on match day.",
+        "default": true
+      },
+      "result_mail_after_hours": {
+        "type": "integer",
+        "title": "Second link after (hours)",
+        "description": "Hours after the expected end of the match.",
+        "default": 2,
+        "minimum": 0,
+        "maximum": 48
+      },
+      "result_link_days": {
+        "type": "integer",
+        "title": "Link lasts (days)",
+        "description": "The link works until 23:59 on this day after kick-off.",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 14
+      },
+      "office_email": {
+        "type": "string",
+        "title": "Office email",
+        "description": "Gets a mail when a result comes in by link. Empty sends none.",
+        "default": "",
+        "format": "email",
+        "maxLength": 254
       }
     }
   },

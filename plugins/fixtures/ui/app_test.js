@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 
 const { startPage, isOwner, dateLabel, stateLabel, syncLabel, TABS } = require("./app.js");
 
-assert.deepEqual(TABS, ["fixtures", "competitions", "sides"]);
+assert.deepEqual(TABS, ["fixtures", "results", "competitions", "sides", "tables"]);
 
 assert.equal(dateLabel("2026-12-13T14:00:00Z", "Europe/London"), "Sun 13 Dec 14:00");
 assert.equal(dateLabel("2026-07-11T13:00:00Z", "Europe/London"), "Sat 11 Jul 14:00");

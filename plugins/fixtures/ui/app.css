@@ -29,3 +29,4 @@ textarea.fx-wide { font: 12px/1.4 ui-monospace, monospace; }
 .fx-headline { font-size: 16px; font-weight: 600; margin: 4px 0 8px; }
 .fx-errors { color: var(--color-danger, #b3261e); margin: 4px 0; padding-left: 20px; }
 progress.fx-progress { display: block; width: 100%; max-width: 480px; height: 12px; }
+.fx-results strong { min-width: 14em; }

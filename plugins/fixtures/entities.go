@@ -25,6 +25,9 @@ type matchView struct {
 	VenueText   string    `json:"venue_text"`
 	State       string    `json:"state"`
 	StateReason string    `json:"state_reason"`
+	HomeScore   *int      `json:"home_score"`
+	AwayScore   *int      `json:"away_score"`
+	ScoreText   string    `json:"score_text"`
 }
 
 func matchName(m matchView) string { return m.HomeName + " v " + m.AwayName }
@@ -59,8 +62,8 @@ func matchSlug(m matchView, loc *time.Location) string {
 	return slugPart(m.HomeName, 40) + "-v-" + slugPart(m.AwayName, 40) + "-" + m.Kickoff.In(loc).Format("2006-01-02")
 }
 
-// matchAttributes is the attributes object of an entry write. Scores, the
-// score text and the report link are never sent here. On create an empty
+// matchAttributes is the attributes object of an entry write. The report link
+// is never sent here. On create an empty
 // optional value is left out (schema formats refuse ""); on update it is sent
 // as null, which the host merge reads as "drop the key".
 func matchAttributes(m matchView, loc *time.Location, update bool) (jsontext.Value, error) {
@@ -86,6 +89,9 @@ func matchAttributes(m matchView, loc *time.Location, update bool) (jsontext.Val
 	optional("venue", m.Venue, m.Venue == "")
 	optional("venue_text", m.VenueText, m.VenueText == "")
 	optional("state_reason", m.StateReason, m.StateReason == "")
+	optional("home_score", m.HomeScore, m.HomeScore == nil)
+	optional("away_score", m.AwayScore, m.AwayScore == nil)
+	optional("score_text", m.ScoreText, m.ScoreText == "")
 	b, err := json.Marshal(attrs)
 	return jsontext.Value(b), err
 }

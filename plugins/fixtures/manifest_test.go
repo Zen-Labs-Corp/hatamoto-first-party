@@ -129,7 +129,9 @@ func TestManifestSettings(t *testing.T) {
 	}
 	var keys []string
 	for k := range man.Settings.Properties {
-		keys = append(keys, k)
+		if !p3Setting(k) {
+			keys = append(keys, k)
+		}
 	}
 	slices.Sort(keys)
 	if want := []string{"all_feed", "default_duration_minutes", "mail_from_name", "timezone"}; !slices.Equal(keys, want) {
@@ -169,6 +171,9 @@ func TestManifestRoutes(t *testing.T) {
 	var got []string
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
+		if p3Route(key) {
+			continue
+		}
 		got = append(got, key)
 		if key == p2Route {
 			if !r.Public || len(r.Roles) != 0 {
@@ -207,6 +212,7 @@ func TestManifestWasmExports(t *testing.T) {
 		"http_handle", "on_cron_maintain", "on_entity_updated", "on_entity_deleted",
 		"filter_render_page", "filter_jsonld_enrich",
 		"func_next_match", "func_last_result", "func_upcoming", "func_form", "func_match",
+		"on_cron_mail",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("exports %v, want %v", got, want)
@@ -215,11 +221,18 @@ func TestManifestWasmExports(t *testing.T) {
 
 func TestManifestCron(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
-		t.Fatalf("cron %+v, want exactly maintain every 1h", m.Cron)
+	every := map[string]string{}
+	for _, c := range m.Cron {
+		every[c.Name] = c.Every
+	}
+	if len(m.Cron) != 2 || every["maintain"] != "1h" || every["mail"] != "5m" {
+		t.Fatalf("cron %+v, want maintain every 1h and mail every 5m", m.Cron)
 	}
 	if _, ok := m.Limits.HookTimeoutsMS["on_cron_maintain"]; ok {
 		t.Fatalf("hook_timeouts_ms %v: the 7 s batch budget fits the default", m.Limits.HookTimeoutsMS)
+	}
+	if m.Limits.HookTimeoutsMS["on_cron_mail"] != 10000 {
+		t.Fatalf("hook_timeouts_ms %v, want on_cron_mail 10000", m.Limits.HookTimeoutsMS)
 	}
 }
 

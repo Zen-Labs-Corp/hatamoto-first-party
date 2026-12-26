@@ -26,7 +26,7 @@ var listPages = map[string]listPage{
 const mainBlockID = "fixtures-main"
 
 // pageFilter fills the list section on /fixtures and /results. Every other
-// path, /tables included (a later part fills it), returns at once. It never
+// path returns at once; /tables gets the standings table. It never
 // fails a render: a panic or a host error leaves the page as it was; these
 // pages are never cached, so nothing stale is kept.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
@@ -35,6 +35,9 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
+	if p.Path == "/tables" {
+		return fillBlocks(p, tablesPage, standingsContent(p.Query)), nil
+	}
 	lp, ok := listPages[p.Path]
 	if !ok {
 		return p, nil

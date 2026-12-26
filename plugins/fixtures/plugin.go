@@ -12,6 +12,7 @@ import (
 func init() {
 	guest.OnHTTP(serve)
 	guest.OnCron("maintain", maintain)
+	guest.OnCron("mail", mailCron)
 	guest.OnAction(sdk.EntityUpdated, onEntityChanged)
 	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
 }
