@@ -174,3 +174,63 @@ No `writeOnly` key. P1 ships `timezone`, `default_duration_minutes` and `mail_fr
 |---|---|---|---|
 | `mail` | 5m, hook `on_cron_mail` | P3 | sends queued result links; retries on `rate_limited`; never marks a row sent on error |
 | `maintain` | 1h, hook `on_cron_maintain` | P1, P3 | resumes generator and import batches, up to 15 entity writes per call (P1); deletes expired tokens (P3); deletes job rows 7 days after completion |
+
+## 11. Sections, partials, funcs and CSS hooks
+
+Themes style `.fx-*` only and never redefine a plugin section; they call the sections through section-dispatch. Section markup follows core's plugin template rules (no `dialog`, `svg`, `template`, scripts). Without the plugin a section prints nothing.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `fixtures_list` | section: upcoming fixtures, filtered by `page_query` | P2 | on `/fixtures` |
+| `results_list` | section: played matches with scores and `.fx-outcome` | P2 | on `/results` |
+| `standings_table` | section: the league table, deductions listed under it | P3 | on `/tables` |
+| `next_match` | section: the next fixture, func-backed | P2 | homepage only (check-kit page parity exempts the homepage); if it must sit elsewhere, P2 lists `fixtures next_match` in `scripts/kit-free-sections.txt` |
+| `plugin/fixtures/team` | partial, file `partials/team.html` | P2 | themes call `{{ template "plugin/fixtures/team" . }}` on the `team` single layout; uses the funcs below, so it is cached |
+| `next_match <team slug or ""> <field>` | func; template `plugin_fixtures_next_match`; fields `date`, `time`, `opponent`, `venue`, `home_away`, `competition`, `url` | P2 | plain text; the section and the func share a name (block type versus template function) |
+| `last_result <team slug> <n> <field>` | func; template `plugin_fixtures_last_result` | P2 | plain text; same fields plus `score` and `outcome` |
+| `upcoming <team slug> <n> <field>` | func; template `plugin_fixtures_upcoming` | P2 | plain text |
+| `form <team slug>` | func; template `plugin_fixtures_form` | P2 | text such as "W W D L W" |
+| last meeting | line on the match page | P2 | the previous match of the same two sides; map link from the venue entry `map_url`, else `venue_text` |
+| CSS hooks | `.fx`, `.fx-list`, `.fx-row`, `.fx-score`, `.fx-outcome`, `.fx-state`, `.fx-table`, `.fx-deductions`, `.fx-next`, `.fx-form` | P2, P3 | `.fx-outcome` prints the text W, D or L, never colour only |
+| state classes | `is-home`, `is-away`, `is-off`, `is-win`, `is-draw`, `is-loss` | P2, P3 | `is-off` marks postponed, cancelled and abandoned |
+
+## 12. Tables and migrations per part
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `001_core.sql` | creates the 8 tables below | P1 | written by P1 alone |
+| `002_results.sql` | creates the 3 result tables below | P3 | written by P3 alone |
+| migration rules | later parts only `ALTER` or add tables, never edit an applied file | contract | plugin role, no functions or triggers; P2 adds no table; nothing else is numbered here |
+| `fx_seasons` | table | P1 | |
+| `fx_competitions` | table | P1 | points `win` 3, `draw` 1, `loss` 0, `forfeit` 0; `bonus_enabled` false; `tie_breakers` array, default `difference`, `scored`, `head_to_head`, `wins`, editable per competition |
+| `fx_divisions` | table | P1 | |
+| `fx_sides` | table | P1 | name, `team_slug` (ours) or NULL, manager name, manager email; deleted with the side |
+| `fx_matches` | table | P1 | `entity_id`, `state`, `version` (the ICS SEQUENCE), `result_id` |
+| `fx_results` | table | P1 | history: who, when |
+| `fx_deductions` | table | P1 | |
+| `fx_jobs` | table | P1 | generator and import batches |
+| `fx_result_tokens` | table | P3 | `used_at`; token hashes |
+| `fx_mail_queue` | table | P3 | |
+| `fx_manual_rows` | table | P3 | position, team, P, W, D, L, F, A, Pts, `updated_on` |
+| reserved, not built | confirm or dispute, `match_moved` mail | contract | no column is needed in the first release |
+
+## 13. Mail templates
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `result_request_morning` | template | P3 | to the side manager, match day morning |
+| `result_request_after` | template | P3 | to the side manager, after the match |
+| `result_received` | template | P3 | to the office |
+| `match_moved` | reserved, not built | contract | full tier |
+
+## 14. Tokens
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| result link | `<match id>.<side id>.<expires unix>.<HMAC-SHA256 base64url>` | P3 | public route `GET /r/{token}` |
+| `result_key` | key in `kv` | P3 | per site, created on first use |
+| expiry | 23:59 site time on the `result_link_days` day after kick-off | P3 | default the second day |
+| one result per match | `UPDATE fx_matches SET result_id=... WHERE id=$1 AND result_id IS NULL` | P3 | the loser of a race sees the stored result |
+| storage | hashed in `fx_result_tokens` with `used_at` | P3 | expired rows deleted by `maintain` |
+| free score text | needs the sender's outcome pick | P3 | |
+| did not go ahead | a reason only | P3 | the office sets `postponed`, `cancelled` or `abandoned` |
