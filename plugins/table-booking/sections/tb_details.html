@@ -20,6 +20,7 @@
 .tb-qty{display:grid;gap:.5rem;border:0;padding:0;margin:0;min-width:0}
 .tb-qty-row{display:flex;justify-content:space-between;align-items:center;gap:1rem}
 .tb-qty-row input{width:5.5rem;padding:.5rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-lines{display:grid;gap:.25rem}
 .tb-options{display:grid;gap:.5rem;border:0;padding:0;margin:0;min-width:0}
 .tb-pay .tb-notice{margin:0}
 .tb-pay a.tb-btn{display:inline-block;text-decoration:none}
@@ -36,6 +37,7 @@ a.tb-btn,a.tb-btn:visited,a.tb-btn:hover{color:#fff;background:#2b2118;border-co
 {{with .pay}}<section class="tb-pay"><h2>{{.title}}</h2>
 {{with .message}}<p class="tb-notice" role="alert">{{.}}</p>{{end}}
 <p class="tb-pay-amount">{{.amount_text}}</p>
+{{with .lines}}<ul class="tb-lines">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{with .per_guest_text}}<p>{{.}}</p>{{end}}
 {{with .cancel_by_text}}<p>{{.}}</p>{{end}}
 {{with .open_url}}<p><a class="tb-btn" href="{{.}}" rel="noreferrer">Continue to secure payment</a></p>{{end}}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -130,15 +131,39 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 		if !ok {
 			return notice(p, s, "error", "", "")
 		}
-		if len(x.Options) > 0 {
+		switch {
+		case len(b.PartyOptions) > 0 && b.GiftCents == 0:
+			plan, _, ok := expPlanQty(x, b.PartyOptions, b.Starts(), b.Party, s)
+			if !ok {
+				return notice(p, s, "error", pathDetails+"?"+url.Values{"t": {t}, "step": {"qty"}}.Encode(), "Choose the guests again")
+			}
+			unit := map[string]int64{}
+			for _, r := range qtyRows(x) {
+				unit[r.Label] = r.Cents
+			}
+			lines := make([]string, 0, len(b.PartyOptions))
+			for _, c := range b.PartyOptions {
+				label := c.Label
+				if label == "" {
+					label = "Standard"
+				}
+				lines = append(lines, fmt.Sprintf("%d x %s, %s each", c.Qty, label, amountText(unit[c.Label], cur)))
+			}
+			pay["lines"] = lines
+			pay["amount_text"] = b.ExperienceName + ", " + amountText(plan.PayCents, cur)
+			pay["button_text"] = "Pay " + amountText(plan.PayCents, cur)
+			giftPay(pay, b, cur, plan.PayCents)
+		case len(x.Options) > 0:
 			opts := []map[string]any{{"value": "", "label": "Standard", "price_text": amountText(x.PerPerson, cur) + " per guest", "checked": b.PriceOption == ""}}
 			for _, o := range x.Options {
 				opts = append(opts, map[string]any{"value": o.Label, "label": o.Label, "price_text": amountText(o.Cents, cur) + " per guest", "checked": b.PriceOption == o.Label})
 			}
 			pay["options"] = opts
 			pay["button_text"] = "Continue to payment"
+			giftPay(pay, b, cur, b.PayCents)
+		default:
+			giftPay(pay, b, cur, b.PayCents)
 		}
-		giftPay(pay, b, cur, b.PayCents)
 	default:
 		return notice(p, s, "error", "", "")
 	}
