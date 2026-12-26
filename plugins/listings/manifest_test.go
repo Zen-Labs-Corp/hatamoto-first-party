@@ -180,7 +180,7 @@ var submitSettings = map[string]any{"submit_hold": "first", "contributor_retenti
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.17.0" {
+	if m.Name != "listings" || m.Version != "0.18.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -564,7 +564,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	}
 	// The one place the sdk range is pinned. Bump it with go.mod when the
 	// range moves; TestPrivateMailNeedsSDK036 holds the floor.
-	if m.Version != "0.17.0" || m.SDK != "^0.36" {
+	if m.Version != "0.18.0" || m.SDK != "^0.36" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
