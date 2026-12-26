@@ -291,3 +291,390 @@ Names for the three class-booking parts; this file edits nothing in `plugins/cla
 | Instructors | admin tab | CB3 | instructor entry to email; never on the public `instructor` entry |
 
 The used-by rows of class-booking's contract (neutral page type, ledger kind, time columns, `signin_mode`) are the ones this programme takes.
+
+## 17. Kit `club`, theme and site type
+
+Club and sport words are allowed in this section and in the appendices (kit labels); the plugin names above stay neutral.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| kit | `club` | club-kit | directory `kits/club`, title "Sports club", version `0.1.0`; `sdk` the lowest range that covers its plugins |
+| plugins | 8 of 8 | club-kit | `members`, `class-booking`, `fixtures`, `event-calendar`, `event-tickets`, `payment-links`, `popups`, `form-alerts` |
+| grants | `members` grant all; the others grant all except care permissions | club-kit | the owner ticks `entities.write.own` for fixtures and `access.identity` for class-booking |
+| plugin ranges | the releases that ship P3, M2 and CB3 | club-kit | the form `{name, range, grant}` |
+| theme | `kasumi`, activate | club-kit | range of the release that ships the club pieces |
+| `requires` | `content.access` | club-kit | for the gated Members' area page |
+| schemas | 6 of 16 | club-kit | `team`, `venue`, `class`, `instructor`, `class-booking-page`, `match` |
+| `match` in the kit | `.schema` = `schemas/match.json` verbatim, settings `{"url_pattern": "/matches/{slug}"}` | club-kit | check-kit step 4 compares it with the plugin file |
+| pages | 25 of 32 | club-kit | the table of section 5 |
+| menus | `header`, `footer` | club-kit | at most 24 items in all |
+| `header` menu | Teams `/teams`, Fixtures `/fixtures`, Results `/results`, Tables `/tables`, Training `/schedule`, Join `/subscribe`, Sponsors `/sponsors`, News `/news`, Sign in `/signin` | club-kit | |
+| `footer` menu | Find us `/find-us`, Events `/events`, About `/about`, Committee `/committee`, Safeguarding `/safeguarding`, Policies `/policies`, Volunteer `/volunteer`, Contact `/contact`, Privacy `/privacy` | club-kit | |
+| switches | `homepage: home` | club-kit | |
+| comments | off on every type | club-kit | |
+| check-kit `omit_paths` | `members:/enrol` | club-kit | the club has no courses; the kit lane adds one case line `club) omit_paths+=" members:/enrol"` to `scripts/check-kit.sh` (`/directory` is omitted by default) |
+| theme sections list | `kasumi <section>` lines | club-kit | in `scripts/kit-theme-sections.txt` |
+| theme | `kasumi-club` | kasumi-club | extends `kasumi`; studio pages render as before |
+| theme layouts | `single-team`, `archive-team`, `single-venue`, `archive-venue` | kasumi-club | `archive-team` is grouped by `section` |
+| theme settings | `crest`, `primary`, `secondary` (already in kasumi), `sport_name`, `status_bar` | kasumi-club | `sport_name` feeds `SportsTeam` JSON-LD (with `memberOf`); `status_bar` (default off) is the slot for popups in `base.html` |
+| theme sections | `logo_strip` (core), a results strip | kasumi-club | calls the fixtures funcs; never defines `section-<fixtures section>` or `section-members_*` |
+| site type | `site-types/club` | site-type-club | seeds the same 5 kit-owned schemas and `match` from `schemas/match.json`; `like: post` |
+
+## 18. File sets per part
+
+Shared files are written one part at a time: `plugin.json`, `go.mod`, `go.sum`, `migrations/`. `CONTRACT.md` is append only.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| P1 files | `admin_*.go`, `generate*.go`, `csv*.go`, `store*.go`, `entities*.go`, `migrations/001_core.sql`, `ui/*`, `plugin.json` | P1 | |
+| P2 files | `page_*.go`, `sections/fixtures_list.html`, `sections/results_list.html`, `sections/next_match.html`, `partials/team.html`, `ics*.go`, `jsonld*.go`, `funcs*.go` | P2 | |
+| P3 files | `standings*.go`, `sections/standings_table.html`, `results_*.go`, `token*.go`, `mail*.go`, `migrations/002_results.sql`, admin tabs Results to add and Tables | P3 | |
+| M1, M2 files | `plugins/members` only | M1, M2 | names in section 15 |
+| CB1 to CB3 files | `plugins/class-booking` only | CB1, CB2, CB3 | names in section 16 |
+
+## 19. Upfront defaults
+
+- Training URL: `/schedule` titled Training, with `/pricing` "Training prices", `/new-here` "New to training" and `/book`.
+- Versions: fixtures `0.1.0`; class-booking the next `0.1.x`; members the next release after main's; kit `0.1.0`.
+- Family price: both per-person and family tiers.
+- Attendees: names are saved in class-booking per customer.
+- Instructor notes: no medical marker for instructors.
+- Tie-breakers: `difference`, `scored`, `head_to_head`, `wins`, editable per competition.
+- Points: 3 for a win, 1 for a draw, 0 for a loss, 0 for a forfeit; bonus points off.
+- A postponed or cancelled match stays published with its state.
+- Shared `/signin` and `/account`: one kit page each carries the members and the class-booking section.
+
+## 20. Renamed
+
+| Was | Now |
+|---|---|
+| `email.send` | `mail.send` |
+| 15 `entity_fields` | 16 (all listed in section 4) |
+| `timezone` default `site.info.time_zone` | `""`: `site.info` when the host answers outside a run, else `"UTC"` |
+| `entities.slug_taken` suffix | core's suffix from `entities.create` |
+| `fixtures_team` | partial `plugin/fixtures/team` |
+| `club_feed` | `all_feed` |
+| `age_cutoff` | `age_cutoff_month` and `age_cutoff_day` |
+| Coaches tab | Instructors tab |
+| SDK `^0.32` for `shares_identity`, `access.read`, `access.identity` | a range that admits 0.34 |
+| members "next 0.1.x" | the next release after the version on main |
+| `/training` Training page | `/schedule` titled Training |
+| `/p/fixtures/calendar/<team>.ics` | `GET /calendar/{file}` |
+| Teams intro page | the `team` archive `/teams` |
+| "`match` comes with fixtures, not in the kit" | the kit carries `match` verbatim |
+| tie-breakers "head-to-head" | `head_to_head` |
+
+Added beyond the first plan: the P3 admin routes of section 8 (`GET /admin/results`, `POST /admin/matches/{id}/result`, `POST /admin/matches/{id}/resend`, `GET /admin/tables`, `POST /admin/tables`, `POST /admin/deductions`); the shared `/signin` and `/account` pages; the Instructors tab for the neutral label.
+
+## Appendix: match schema
+
+The `.schema` of the kit entry is `schemas/match.json` verbatim (kit schema parity); no second copy is kept here, so it cannot drift. Only the entry wrapper is fixed:
+
+```json
+{"slug": "match", "name": "Matches", "settings": {"url_pattern": "/matches/{slug}"}}
+```
+
+## Appendix: team schema
+
+Kit schema; club words are allowed here.
+
+```json
+{
+  "slug": "team",
+  "name": "Teams",
+  "schema": {
+    "type": "object",
+    "title": "Team",
+    "description": "A team of the club.",
+    "properties": {
+      "section": {
+        "type": "string",
+        "title": "Section",
+        "enum": [
+          "senior",
+          "junior",
+          "masters",
+          "social",
+          "other"
+        ],
+        "default": "senior"
+      },
+      "age_group": {
+        "type": "string",
+        "title": "Age group",
+        "x-hm-field": "plaintext"
+      },
+      "gender": {
+        "type": "string",
+        "title": "Gender",
+        "x-hm-field": "plaintext"
+      },
+      "level": {
+        "type": "string",
+        "title": "Level",
+        "x-hm-field": "plaintext"
+      },
+      "league_url": {
+        "type": "string",
+        "title": "League page",
+        "format": "uri"
+      },
+      "training_summary": {
+        "type": "string",
+        "title": "Training",
+        "x-hm-field": "plaintext"
+      },
+      "coach_email": {
+        "type": "string",
+        "title": "Coach email",
+        "description": "A role address; it is public.",
+        "format": "email"
+      },
+      "squad_photo": {
+        "type": "string",
+        "title": "Squad photo",
+        "x-hm-field": "image"
+      },
+      "sponsor_name": {
+        "type": "string",
+        "title": "Sponsor",
+        "x-hm-field": "plaintext"
+      },
+      "sponsor_logo": {
+        "type": "string",
+        "title": "Sponsor logo",
+        "x-hm-field": "image"
+      },
+      "sponsor_url": {
+        "type": "string",
+        "title": "Sponsor link",
+        "format": "uri"
+      }
+    },
+    "x-hm-order": [
+      "section",
+      "age_group",
+      "gender",
+      "level",
+      "league_url",
+      "training_summary",
+      "coach_email",
+      "squad_photo",
+      "sponsor_name",
+      "sponsor_logo",
+      "sponsor_url"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/teams/{slug}",
+    "archive_path": "/teams"
+  }
+}
+```
+
+## Appendix: venue schema
+
+Kit schema.
+
+```json
+{
+  "slug": "venue",
+  "name": "Venues",
+  "schema": {
+    "type": "object",
+    "title": "Venue",
+    "description": "A ground or hall where the club plays or trains.",
+    "properties": {
+      "address": {
+        "type": "string",
+        "title": "Address",
+        "x-hm-field": "plaintext"
+      },
+      "map_url": {
+        "type": "string",
+        "title": "Map link",
+        "format": "uri"
+      },
+      "parking": {
+        "type": "string",
+        "title": "Parking",
+        "x-hm-field": "plaintext"
+      },
+      "surfaces": {
+        "type": "string",
+        "title": "Surfaces",
+        "x-hm-field": "plaintext"
+      },
+      "access_notes": {
+        "type": "string",
+        "title": "Access notes",
+        "x-hm-field": "plaintext"
+      }
+    },
+    "x-hm-order": [
+      "address",
+      "map_url",
+      "parking",
+      "surfaces",
+      "access_notes"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/venues/{slug}",
+    "archive_path": "/venues"
+  }
+}
+```
+
+## Appendix: class schema (labelled Session)
+
+class-booking's appendix schema verbatim. Only `name`, the title and `settings` differ from it; properties never change, and class-booking has no `entity_schema`, so there is no parity check. CB2's age rules stay out of the schema.
+
+```json
+{
+  "slug": "class",
+  "name": "Sessions",
+  "schema": {
+    "type": "object",
+    "title": "Session",
+    "description": "A class on the timetable, linked from sessions.",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "title": "Summary",
+        "x-hm-field": "plaintext"
+      },
+      "duration_minutes": {
+        "type": "integer",
+        "title": "Length (minutes)",
+        "minimum": 5,
+        "maximum": 480,
+        "default": 50
+      },
+      "level": {
+        "type": "string",
+        "title": "Level",
+        "enum": [
+          "All levels",
+          "Beginner",
+          "Intermediate",
+          "Advanced"
+        ],
+        "default": "All levels"
+      },
+      "intensity": {
+        "type": "integer",
+        "title": "Intensity",
+        "description": "1 gentle, 2 moderate, 3 strong.",
+        "minimum": 1,
+        "maximum": 3,
+        "default": 2
+      },
+      "category": {
+        "type": "string",
+        "title": "Category",
+        "description": "Products that apply to a category match this text.",
+        "x-hm-field": "plaintext"
+      },
+      "what_to_bring": {
+        "type": "array",
+        "title": "What to bring",
+        "items": {
+          "type": "string"
+        },
+        "x-hm-field": "lines"
+      },
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 12
+      }
+    },
+    "required": [
+      "duration_minutes"
+    ],
+    "x-hm-order": [
+      "summary",
+      "duration_minutes",
+      "level",
+      "intensity",
+      "category",
+      "what_to_bring",
+      "gallery"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/training/{slug}"
+  }
+}
+```
+
+## Appendix: instructor schema (labelled Coach)
+
+class-booking's appendix schema verbatim; only `name`, the title and `settings` differ. Instructor emails are never fields of this public type.
+
+```json
+{
+  "slug": "instructor",
+  "name": "Coaches",
+  "schema": {
+    "type": "object",
+    "title": "Coach",
+    "description": "A person who teaches classes.",
+    "properties": {
+      "photo": {
+        "type": "string",
+        "title": "Photo",
+        "x-hm-field": "image"
+      },
+      "role": {
+        "type": "string",
+        "title": "Role",
+        "x-hm-field": "plaintext"
+      },
+      "short_bio": {
+        "type": "string",
+        "title": "Short bio",
+        "x-hm-field": "plaintext"
+      },
+      "specialties": {
+        "type": "array",
+        "title": "Specialties",
+        "items": {
+          "type": "string"
+        },
+        "x-hm-field": "lines"
+      },
+      "instagram": {
+        "type": "string",
+        "title": "Instagram",
+        "format": "uri",
+        "pattern": "^$|^https://(www\\.)?instagram\\.com/[A-Za-z0-9._]{1,30}/?$"
+      }
+    },
+    "x-hm-order": [
+      "photo",
+      "role",
+      "short_bio",
+      "specialties",
+      "instagram"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/coaches/{slug}",
+    "archive_path": "/coaches"
+  }
+}
+```
+
+## Appendix: class-booking-page schema
+
+As in class-booking's appendix.
+
+```json
+{"slug": "class-booking-page", "name": "Booking pages", "schema": {"type": "object", "properties": {}}, "settings": {"url_pattern": "/{path}"}}
+```
