@@ -37,6 +37,7 @@ type manifestFile struct {
 		Every string `json:"every"`
 	} `json:"cron"`
 	Limits struct {
+		MemoryPages  int            `json:"memory_pages"`
 		MaxInstances int            `json:"max_instances"`
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
 	} `json:"limits"`
@@ -549,5 +550,13 @@ func TestManifestRoomHookTimeouts(t *testing.T) {
 		if got := m.Limits.HookTimeouts[hook]; got != 5000 {
 			t.Errorf("%s timeout = %d", hook, got)
 		}
+	}
+}
+
+// A long-lived instance that served large webhook bodies and bursts of holds
+// ran out of its 16 MiB; 32 MiB leaves room.
+func TestManifestMemoryPages(t *testing.T) {
+	if m := loadManifest(t); m.Limits.MemoryPages != 512 {
+		t.Errorf("memory_pages = %d, want 512", m.Limits.MemoryPages)
 	}
 }

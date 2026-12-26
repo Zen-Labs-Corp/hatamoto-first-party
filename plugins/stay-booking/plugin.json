@@ -61,7 +61,7 @@
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
   "funcs": ["search_date", "from_price"],
   "limits": {
-    "memory_pages": 256,
+    "memory_pages": 512,
     "max_instances": 8,
     "hook_timeouts_ms": {
       "entity.created": 5000,
