@@ -34,7 +34,9 @@ const sqlPrefsAdd = `INSERT INTO member_segments (member_id, segment_id, created
 	`SELECT $1::bigint, id, $3::timestamptz FROM segments WHERE kind = 'list' AND slug IN (SELECT jsonb_array_elements_text($2::jsonb)) ON CONFLICT DO NOTHING`
 
 // sqlExportMe is the member's own data, one document. It leaves out session
-// and token hashes and the CSRF token.
+// and token hashes and the CSRF token. The private podcast feed shows when
+// the link was made, revoked and last fetched and the fetches per day, never
+// the link, its nonce or its hash.
 const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'member', (SELECT jsonb_build_object('email', email, 'name', name, 'status', status, 'source', source, 'created_at', created_at, ` +
 	`'confirmed_at', confirmed_at, 'last_active_at', last_active_at, 'fulfilment', fulfilment, 'delivery_address', delivery_address) FROM members WHERE id = $1::bigint), ` +
@@ -73,7 +75,11 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'member_since_year', member_since_year) FROM listings WHERE member_id = $1::bigint), ` +
 	`'listing_values', (SELECT coalesce(jsonb_agg(jsonb_build_object('field_key', field_key, 'value', value) ORDER BY id), '[]'::jsonb) FROM listing_values WHERE member_id = $1::bigint), ` +
 	`'listing_consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('version', version, 'given_at', given_at, 'withdrawn_at', withdrawn_at) ORDER BY id), '[]'::jsonb) ` +
-	`FROM listing_consents WHERE member_id = $1::bigint))`
+	`FROM listing_consents WHERE member_id = $1::bigint), ` +
+	`'podcast_feed', (SELECT coalesce(jsonb_agg(jsonb_build_object('created_at', t.created_at, 'revoked_at', t.revoked_at, 'last_fetch_at', t.last_fetch_at, ` +
+	`'fetch_days', (SELECT coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'fetches', d.n) ORDER BY d.day), '[]'::jsonb) ` +
+	`FROM (SELECT day, sum(n) AS n FROM podcast_fetches WHERE token_id = t.id GROUP BY day) d)) ORDER BY t.id), '[]'::jsonb) ` +
+	`FROM podcast_tokens t WHERE t.member_id = $1::bigint))`
 
 // savedItem is one saved post as the account page shows it.
 type savedItem struct {
@@ -296,6 +302,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if form.Get("directory") != "" {
 		return serveDirectory(form, sess)
+	}
+	if form.Get("rotate_feed") != "" {
+		return rotateFeed(sess)
 	}
 	if _, has := form["name"]; has {
 		return saveAccountName(form, sess)

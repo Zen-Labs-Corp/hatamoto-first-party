@@ -338,7 +338,9 @@ type feedChannel struct {
 	Title, Link, FeedURL, Description, Language, Author, OwnerName, OwnerEmail, Category, Subcategory, Image string
 	ShowType, FundingURL, FundingLabel, GUID, NewFeedURL                                                     string
 	Explicit, Locked                                                                                         bool
-	Built                                                                                                    time.Time
+	// Block asks directories not to list the feed (a private feed).
+	Block bool
+	Built time.Time
 }
 
 const feedTail = "</channel></rss>\n"
@@ -389,6 +391,9 @@ func writeHead(b *strings.Builder, c feedChannel) {
 	xmlTag(b, "itunes:explicit", strconv.FormatBool(c.Explicit))
 	if c.ShowType != "" {
 		xmlTag(b, "itunes:type", c.ShowType)
+	}
+	if c.Block {
+		xmlTag(b, "itunes:block", "yes")
 	}
 	if c.NewFeedURL != "" {
 		xmlTag(b, "itunes:new-feed-url", c.NewFeedURL)

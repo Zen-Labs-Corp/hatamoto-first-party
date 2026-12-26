@@ -20,6 +20,7 @@ type podcastModel struct {
 
 type podcastItemRow struct {
 	ID, Level, XML, Title string
+	Tiers                 string
 	GUID, Problems        string
 	Version               int64
 	Fmt                   int64
@@ -45,7 +46,7 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 	h.db[sqlPodcastShow] = func([]any) (string, int64, error) { return mustJSON(m.show), 0, nil }
 	h.db[sqlPodcastItemUpsert] = func(a []any) (string, int64, error) {
 		m.items[argStr(a, 0)] = &podcastItemRow{
-			ID: argStr(a, 0), Version: argInt(a, 1), Fmt: argInt(a, 2), Level: argStr(a, 4),
+			ID: argStr(a, 0), Version: argInt(a, 1), Fmt: argInt(a, 2), Level: argStr(a, 4), Tiers: argStr(a, 5),
 			GUID: argStr(a, 3), Problems: argStr(a, 10), Published: argStr(a, 6), Title: argStr(a, 7), XML: argStr(a, 8), Seen: argTime(a, 11), Built: argTime(a, 12),
 		}
 		return "", 1, nil

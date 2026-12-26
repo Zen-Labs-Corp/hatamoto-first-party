@@ -5,7 +5,13 @@
 - Public podcast feed at `/p/members/podcast.xml`: the published, public entries of the content type you name, rebuilt on publish, update and delete and every hour.
 - Members > Podcast for owners and editors (editors read, owners save): show settings, the feed address and a feed check for what a directory would refuse.
 - New permission `media.read`: size and type of library audio for the feed, and artwork size for the check. Existing installs re-grant it; until then the feed uses the entry's own size and type fields.
-- Migration 015 adds `podcast_show`, `podcast_items` and `podcast_feed`; nothing earlier changes.
+- A private feed for each paid or complimentary member at `/p/members/podcast/<token>.xml`: public, members, paid and the member's tier episodes, `itunes:block` on, and one "Your support has ended" item once the plan lapses. A revoked, unknown or malformed link answers 404.
+- `/account` shows the feed with links for Apple Podcasts, Overcast and Pocket Casts, a field to copy and **Make a new link**; the old link stops at once. The member's export lists the link's dates and fetch days, never the link.
+- Members > Podcast > Private feeds for owners: live links, the ones fetched by more than 6 apps in 7 days, and Revoke.
+- The Emails tab lists episodes next to posts, and the issue of an entry with audio opens with its episode line and a Listen button.
+- The hourly clean-up deletes fetch counters and revoked links after 90 days.
+- Migration 015 adds `podcast_show`, `podcast_items` and `podcast_feed`. Migration 016 adds `podcast_tokens` and `podcast_fetches`. Nothing earlier changes.
+- No new permission for the private feed.
 - The dashboard reads its post and source lists from `/admin/insights` views (internal).
 
 ## 0.2.0

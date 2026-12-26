@@ -101,3 +101,30 @@ func TestTextPart(t *testing.T) {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
 }
+
+func TestListenBlock(t *testing.T) {
+	links := &linkSet{}
+	got := listenBlock(49, 3, testOrigin+"/episodes/hello?x=1", testOrigin, links)
+	if !strings.HasPrefix(got, "<p") || !strings.Contains(got, "Episode 49 · Season 3</p>") || !strings.Contains(got, `href="hm-link:0"`) || !strings.Contains(got, "&#9654; Listen</a>") {
+		t.Errorf("same-site: %s", got)
+	}
+	if len(links.paths) != 1 || links.paths[0] != "/episodes/hello?x=1" {
+		t.Errorf("links %v", links.paths)
+	}
+
+	links = &linkSet{}
+	got = listenBlock(0, 0, "https://other.example/e/1", testOrigin, links)
+	if strings.Contains(got, "Episode") || strings.Contains(got, "Season") || !strings.Contains(got, `href="https://other.example/e/1"`) || len(links.paths) != 0 {
+		t.Errorf("off-site: %s %v", got, links.paths)
+	}
+
+	if got := listenBlock(7, 0, testOrigin+"/e", testOrigin, &linkSet{}); !strings.Contains(got, ">Episode 7</p>") || strings.Contains(got, "Season") {
+		t.Errorf("number only: %s", got)
+	}
+	if got := listenBlock(0, 2, testOrigin+"/e", testOrigin, &linkSet{}); !strings.Contains(got, ">Season 2</p>") || strings.Contains(got, "Episode") {
+		t.Errorf("season only: %s", got)
+	}
+	if got := listenBlock(0, 0, testOrigin+`/e"><b>`, testOrigin, &linkSet{}); strings.Contains(got, "<b>") {
+		t.Errorf("href not escaped: %s", got)
+	}
+}

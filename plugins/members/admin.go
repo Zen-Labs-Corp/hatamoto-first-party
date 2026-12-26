@@ -165,6 +165,8 @@ func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return adminRoute(r, servePodcastShow)
 	case "podcast_check":
 		return adminRoute(r, servePodcastCheck)
+	case "podcast_feeds":
+		return ownerRoute(r, servePodcastFeeds)
 	}
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
 		q := oneLine(first(r.Query["q"]))

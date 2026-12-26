@@ -30,6 +30,7 @@ func accountSetup(t *testing.T) (*fakeHost, *model, map[string]string) {
 	h.entities = append(h.entities,
 		map[string]any{"id": "p1", "path": "/posts/one", "name": "Post one"},
 		map[string]any{"id": "p2", "path": "/posts/two", "name": "Post two"})
+	h.db[sqlPodcastInUse] = func([]any) (string, int64, error) { return "false", 0, nil }
 	raw, _, err := createSession(1)
 	if err != nil {
 		t.Fatal(err)
@@ -505,6 +506,21 @@ func TestAccountCardQuarter(t *testing.T) {
 		c := planCardFor(planState{Tier: "box", Status: "active", Interval: interval, PeriodEnd: &end}, tr, t0, 0)
 		if c.Title != want.title || c.Price != want.price {
 			t.Errorf("%s: %q %q, want %q %q", interval, c.Title, c.Price, want.title, want.price)
+		}
+	}
+}
+
+// The export carries the private feed's dates and fetch days, never the
+// token, its nonce or its hash.
+func TestExportMePodcastFeedSQL(t *testing.T) {
+	for _, want := range []string{"'podcast_feed'", "FROM podcast_tokens t WHERE t.member_id = $1::bigint", "'fetch_days'", "'last_fetch_at', t.last_fetch_at"} {
+		if !strings.Contains(sqlExportMe, want) {
+			t.Errorf("sqlExportMe lacks %s", want)
+		}
+	}
+	for _, bad := range []string{"token_hash", "nonce"} {
+		if strings.Contains(sqlExportMe, bad) {
+			t.Errorf("sqlExportMe reads %s", bad)
 		}
 	}
 }

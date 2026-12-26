@@ -13,7 +13,7 @@ import (
 func fakePodcastSync(h *fakeHost) *podcastModel {
 	m := fakePodcastDB(h)
 	// The newsletter side of the entity handlers: no planned issue.
-	for _, q := range []string{sqlStartPlanned, sqlCancelPlannedLive, sqlCancelPlanned} {
+	for _, q := range []string{sqlStartPlanned, sqlCancelPlannedLive, sqlCancelPlanned, sqlFeedPruneFetches, sqlFeedPruneRevoked} {
 		h.db[q] = func([]any) (string, int64, error) { return "", 0, nil }
 	}
 	idsOf := func(a []any) []string {
@@ -347,4 +347,59 @@ func TestPodcastReconcileSavesCursorAfterEveryPage(t *testing.T) {
 	if m.show.ReconcileCursor != "40" {
 		t.Fatalf("cursor %q after two pages", m.show.ReconcileCursor)
 	}
+}
+
+func TestPodcastCronPrunesFeedRowsAt90Days(t *testing.T) { // ISC-10
+	h := podcastFixture(t)
+	fakePodcastSync(h)
+	clock := useClock(t, time.Date(2027, 3, 1, 13, 30, 0, 0, time.UTC))
+	var fetchArgs, tokenArgs [][]any
+	batches := []int64{pruneBatch, pruneBatch, 7}
+	h.db[sqlFeedPruneFetches] = func(a []any) (string, int64, error) {
+		fetchArgs = append(fetchArgs, a)
+		n := batches[0]
+		batches = batches[1:]
+		return "", n, nil
+	}
+	h.db[sqlFeedPruneRevoked] = func(a []any) (string, int64, error) {
+		tokenArgs = append(tokenArgs, a)
+		*clock = clock.Add(time.Millisecond)
+		return "", 3, nil
+	}
+	if err := onPodcastCron(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fetchArgs) != 3 || len(tokenArgs) != 1 {
+		t.Fatalf("%d fetch batches, %d token batches", len(fetchArgs), len(tokenArgs))
+	}
+	// 90 days before 2027-03-01 is 2026-12-01; the fetch cutoff is that UTC midnight.
+	if got := argStr(fetchArgs[0], 0); got != "2026-12-01T00:00:00Z" || argInt(fetchArgs[0], 1) != pruneBatch {
+		t.Errorf("fetch args %v", fetchArgs[0])
+	}
+	if got := argStr(tokenArgs[0], 0); got != "2026-12-01T13:30:00Z" {
+		t.Errorf("token cutoff %q", got)
+	}
+}
+
+func TestPodcastCronPruneErrorStillReconciles(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	h.db[sqlFeedPruneFetches] = func([]any) (string, int64, error) {
+		return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "boom user@example.org"}
+	}
+	if err := onPodcastCron(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	var logged bool
+	for _, l := range h.logs {
+		logged = logged || strings.HasPrefix(l, "prune: podcast fetches ")
+	}
+	if !logged {
+		t.Errorf("logs %v", h.logs)
+	}
+	if len(m.items) == 0 {
+		t.Error("the reconcile did not run")
+	}
+	assertNoSecrets(t, h.logs, "boom")
 }

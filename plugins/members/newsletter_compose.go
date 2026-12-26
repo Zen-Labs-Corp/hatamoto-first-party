@@ -59,6 +59,21 @@ func (e nlEntity) text(key string) string {
 	return s
 }
 
+// intAttr reads a whole number attribute, given as a number or as text; 0
+// when it is absent or not a whole number.
+func (e nlEntity) intAttr(key string) int {
+	var n float64
+	if json.Unmarshal(e.Attributes[key], &n) == nil {
+		return int(n)
+	}
+	var s string
+	if json.Unmarshal(e.Attributes[key], &s) == nil {
+		n, _ := strconv.Atoi(strings.TrimSpace(s))
+		return n
+	}
+	return 0
+}
+
 // accessOf reads the access attribute: absent or null is public, a string or
 // {"level", "tiers"} names the level, anything else is "unknown" (gated).
 func accessOf(raw json.RawMessage) (level string, tiers []string) {
@@ -142,6 +157,10 @@ func buildIssueBody(entityID string, s nlSettings) (issueBody, error) {
 		b.TeaserHTML = emailHTML(teaserSrc, origin, hook)
 	default:
 		b.TeaserHTML = openTag("p", nil) + html.EscapeString(teaserFallback(e.text(attrExcerpt), content)) + "</p>"
+	}
+	if e.text("audio") != "" && b.PostURL != "" {
+		lb := listenBlock(e.intAttr("episode_number"), e.intAttr("season"), b.PostURL, origin, links)
+		b.FullHTML, b.TeaserHTML = lb+b.FullHTML, lb+b.TeaserHTML
 	}
 	b.Links = links.paths
 	b.FullText, b.TeaserText = textPart(b.FullHTML), textPart(b.TeaserHTML)

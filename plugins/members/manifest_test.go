@@ -232,6 +232,8 @@ var contractRoutes = []string{
 	"GET /session",
 	// podcast feed, 0.3.0
 	"GET /podcast.xml",
+	// private feeds, 0.3.0
+	"GET /podcast/{file}",
 	"GET /admin/me", "GET /admin/members", "POST /admin/members",
 	"POST /admin/members/{id}/labels", "POST /admin/members/{id}/comp", "GET /admin/members.csv",
 	// newsletter

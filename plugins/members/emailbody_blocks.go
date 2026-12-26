@@ -82,6 +82,30 @@ func linkTag(href, inner string) string {
 
 func para(inner string) string { return openTag("p", nil) + inner + "</p>\n" }
 
+// listenBlock is the head of an episode's issue: "Episode N · Season S" when
+// either is known, then a Listen button to the entry page. The button is a
+// tracked link when the page is on the site.
+func listenBlock(number, season int, postURL, origin string, links *linkSet) string {
+	href := postURL
+	if p, ok := sameSitePath(postURL, origin); ok {
+		if i := links.add(p); i >= 0 {
+			href = linkPrefix + strconv.Itoa(i)
+		}
+	}
+	var kicker []string
+	if number > 0 {
+		kicker = append(kicker, "Episode "+strconv.Itoa(number))
+	}
+	if season > 0 {
+		kicker = append(kicker, "Season "+strconv.Itoa(season))
+	}
+	out := ""
+	if len(kicker) > 0 {
+		out = para(html.EscapeString(strings.Join(kicker, " · ")))
+	}
+	return out + para(linkTag(href, "&#9654; Listen"))
+}
+
 // blocks is the hook for emailHTML. Embeds become a linked thumbnail or a
 // plain link (no iframe, script, audio or video reaches a mail), footnote back
 // links point at the post, and same-site links are recorded in links and

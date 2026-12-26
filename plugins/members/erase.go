@@ -9,8 +9,8 @@ import (
 // Deleting the member row deletes everything keyed to it: every foreign key
 // to members is ON DELETE CASCADE (consents, sign-in tokens, sessions,
 // segments, saved posts, events, pending claims, sends, welcome, course
-// enrolments, lesson progress and certificates, directory listings with their
-// values and consents, the delivery choice and address on the member row and
+// enrolments, lesson progress and certificates, private podcast feed tokens
+// and their fetch counters, directory listings with their values and consents, the delivery choice and address on the member row and
 // the delivery items; the same two columns of a pending claim go with the
 // claim). Import staging rows hold the
 // address without a foreign key, so they go first. Course orders are tax

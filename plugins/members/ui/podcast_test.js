@@ -40,4 +40,14 @@ assert.equal(p.showPayload({ category: "", subcategory: "Food" }, cats).subcateg
 const off = p.showPayload({ explicit: "no" }, cats);
 assert.equal(off.explicit, false);
 assert.equal(off.locked, false);
+
+assert.equal(p.feedsSummary({ active: 212, shared: 0 }), "212 live links");
+assert.equal(p.feedsSummary({ active: 212, shared: 1 }), "212 live links · 1 look shared (more than 6 apps on one link)");
+assert.equal(p.feedsSummary({ active: 212, shared: 3 }), "212 live links · 3 look shared (more than 6 apps on one link)");
+assert.equal(p.feedsSummary({}), "0 live links");
+assert.equal(p.feedsSummary(undefined), "0 live links");
+assert.equal(p.appsLine(9), "9 apps this week");
+assert.equal(p.appsLine(1), "1 app this week");
+assert.equal(p.appsLine(0), "0 apps this week");
+assert.equal(p.appsLine(undefined), "0 apps this week");
 console.log("podcast_test: ok");

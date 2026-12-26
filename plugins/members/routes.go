@@ -27,6 +27,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveVerifyPost(r), nil
 	case "GET /podcast.xml", "HEAD /podcast.xml":
 		return servePodcastFeed(r), nil
+	case "GET /podcast/{file}", "HEAD /podcast/{file}":
+		return servePrivateFeed(r), nil
 	case "POST /signout":
 		return serveSignout(r), nil
 	case "POST /save":
@@ -58,6 +60,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "POST /admin/members":
 		if first(r.Query["view"]) == "podcast" {
 			return ownerRoute(r, servePodcastSave), nil
+		}
+		if first(r.Query["view"]) == "podcast_feed_revoke" {
+			return ownerRoute(r, servePodcastFeedRevoke), nil
 		}
 		if first(r.Query["view"]) == "deliveries" {
 			return serveAdminDeliveryAction(r), nil
