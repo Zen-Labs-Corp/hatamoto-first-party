@@ -70,6 +70,15 @@ kazahana faq
 kazahana team
 kazahana logo_strip
 kazahana cta
+# kazahana podcast sections (podcast kit): sections/episode_hero.html, episode_list.html, listen_links.html;
+# the advertise and be-a-guest pages also use core's default-theme contact_form through the lookup chain.
+# Props the theme must honour: episode_hero: heading, schema; episode_list: heading, schema, limit (1-24),
+# more_label; listen_links: intro, apple_url, spotify_url, youtube_url, pocketcasts_url, overcast_url,
+# feed_url, copy_label; contact_form: form_slug, heading, subheading, variant
+kazahana episode_hero
+kazahana episode_list
+kazahana listen_links
+kazahana contact_form
 # omotenashi 0.1 (the shared charity theme; parish and museum extend it): sections/story_hero.html and
 # sections/card_grid.html; the charity kit home also uses core's default-theme stats section through the lookup chain.
 # Props the theme must honour: story_hero: headline, line, image, image_alt, caption, button_label, button_url,
