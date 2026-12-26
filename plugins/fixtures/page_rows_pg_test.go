@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -121,5 +122,53 @@ func TestPGLoadMatchesPaging(t *testing.T) {
 	rows, more, err = loadMatches(f)
 	if err != nil || len(rows) != 1 || more {
 		t.Fatalf("page 2: %d rows, more %v, err %v", len(rows), more, err)
+	}
+}
+
+func TestPGFuncs(t *testing.T) {
+	p := newPGFixture(t, 4)
+	at := time.Now()
+	h := func(d int) time.Time { return at.Add(time.Duration(d) * 24 * time.Hour) }
+	m1 := p.match(0, 2, h(-21), "played") // Home v Side 03: 2-2
+	p.result(m1, 2, 2)
+	m2 := p.match(3, 0, h(-14), "played") // Side 04 v Home: 0-1
+	p.result(m2, 0, 1)
+	m3 := p.match(0, 3, h(-7), "played")
+	p.result(m3, 0, 5)
+	p.match(0, 2, h(-3), "cancelled")
+	p.match(2, 0, h(5), "scheduled")
+	p.match(0, 3, h(12), "scheduled")
+	p.match(1, 2, h(1), "scheduled")              // reserves only
+	p.match(2, 3, at.Add(time.Hour), "scheduled") // neither side is ours, and the earliest
+	if got, err := formFunc(args("first-team")); err != nil || got != "D W L" {
+		t.Fatalf("form %q, %v", got, err)
+	}
+	if got, _ := nextMatchFunc(args("", "opponent")); got != "Side 03" { // the reserves match: the neutral one is skipped
+		t.Fatalf("next of any ours: %q", got)
+	}
+	if got, _ := nextMatchFunc(args("first-team", "opponent")); got != "Side 03" {
+		t.Fatalf("next first-team: %q", got)
+	}
+	if got, _ := upcomingFunc(args("first-team", 2, "opponent")); got != "Side 04" {
+		t.Fatalf("second upcoming: %q", got)
+	}
+	if got, _ := upcomingFunc(args("first-team", 3, "opponent")); got != "" {
+		t.Fatalf("third upcoming: %q", got)
+	}
+	if got, _ := lastResultFunc(args("first-team", 1, "score")); got != "0-5" {
+		t.Fatalf("last result: %q", got)
+	}
+	if got, _ := lastResultFunc(args("first-team", 2, "outcome")); got != "W" {
+		t.Fatalf("second last outcome: %q", got)
+	}
+	// The match of day 12 was preceded by the 0-5 against the same side.
+	if got, err := matchFunc(args("m-6", "last_meeting")); err != nil || !strings.HasPrefix(got, "Side 01 0-5 Side 04 (") {
+		t.Fatalf("last meeting %q, %v", got, err)
+	}
+	if got, _ := matchFunc(args("m-4", "state")); got != "Cancelled" {
+		t.Fatalf("state %q", got)
+	}
+	if got, _ := matchFunc(args("m-5", "calendar_url")); got != "/p/fixtures/calendar/first-team.ics" {
+		t.Fatalf("calendar %q", got)
 	}
 }

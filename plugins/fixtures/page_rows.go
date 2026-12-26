@@ -23,6 +23,7 @@ const (
 	modeFixtures  = "fixtures"  // every match not played yet, off ones included
 	modeScheduled = "scheduled" // only matches that will be played
 	modeResults   = "results"   // played matches
+	modeAny       = "any"       // every state
 )
 
 var (
@@ -70,6 +71,7 @@ type matchFilter struct {
 	Offset      int
 	Slug        string
 	Pair        [2]string
+	Ours        bool // only matches with a side that has a team entry
 }
 
 // parseFilter reads the page query. A value that is not valid is ignored,
@@ -138,7 +140,7 @@ func pageWindow(f matchFilter, mode string, at time.Time, loc *time.Location) ma
 
 // matchSQL has one row source and ten arguments, in this order:
 // team, competition, season, venue, from, to, mode, desc, limit, offset;
-// then slug, name a, name b. Ours means a side with a team entry.
+// then slug, name a, name b, ours. Ours means a side with a team entry.
 const matchSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x) - 'rn' ORDER BY x.rn), '[]'::jsonb) FROM (` +
 	`SELECT row_number() OVER (ORDER BY CASE WHEN $8::boolean THEN -extract(epoch FROM m.kickoff) ELSE extract(epoch FROM m.kickoff) END, m.id) AS rn, ` +
 	`m.entity_id, m.slug, m.kickoff, m.state, m.version::bigint AS version, ` +
@@ -156,7 +158,8 @@ const matchSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x) - 'rn' ORDER BY x.rn), '
 	`OR ($4::text = 'away' AND CASE WHEN $1::text = '' THEN a.team_slug IS NOT NULL ELSE a.team_slug = $1::text END)) ` +
 	`AND ($5::timestamptz IS NULL OR m.kickoff >= $5::timestamptz) AND ($6::timestamptz IS NULL OR m.kickoff < $6::timestamptz) ` +
 	`AND (($7::text = 'results' AND m.state = 'played') OR ($7::text = 'scheduled' AND m.state = 'scheduled') ` +
-	`OR ($7::text = 'fixtures' AND m.state <> 'played')) ` +
+	`OR ($7::text = 'fixtures' AND m.state <> 'played') OR $7::text = 'any') ` +
+	`AND (NOT $14::boolean OR h.team_slug IS NOT NULL OR a.team_slug IS NOT NULL) ` +
 	`AND ($11::text = '' OR m.slug = $11::text) ` +
 	`AND ($12::text = '' OR (h.name = $12::text AND a.name = $13::text) OR (h.name = $13::text AND a.name = $12::text)) ` +
 	`ORDER BY 1 LIMIT $9::int OFFSET $10::int) x`
@@ -176,7 +179,7 @@ func loadMatches(f matchFilter) (rows []pubMatch, more bool, err error) {
 		to = timeArg(f.To)
 	}
 	err = dbJSON(matchSQL, &rows, f.Team, f.Competition, f.Season, f.Venue, from, to, f.Mode, f.Desc, limit+1, f.Offset,
-		f.Slug, f.Pair[0], f.Pair[1])
+		f.Slug, f.Pair[0], f.Pair[1], f.Ours)
 	if err != nil {
 		return nil, false, err
 	}
