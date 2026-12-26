@@ -61,6 +61,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		if first(r.Query["view"]) == "podcast" {
 			return ownerRoute(r, servePodcastSave), nil
 		}
+		if first(r.Query["view"]) == "podcast_feed_revoke" {
+			return ownerRoute(r, servePodcastFeedRevoke), nil
+		}
 		if first(r.Query["view"]) == "deliveries" {
 			return serveAdminDeliveryAction(r), nil
 		}

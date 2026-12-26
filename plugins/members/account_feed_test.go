@@ -32,7 +32,9 @@ func newFeedAccountRig(t *testing.T) *feedAccountRig {
 	h, m, cookies := accountSetup(t)
 	r := &feedAccountRig{h: h, m: m, cookies: cookies}
 	m.plans[1] = goldPlan()
-	h.db[sqlTierBySlug] = func([]any) (string, int64, error) { return mustJSON([]tier{{ID: 1, Slug: "gold", Name: "Gold"}}), 0, nil }
+	h.db[sqlTierBySlug] = func([]any) (string, int64, error) {
+		return mustJSON([]tier{{ID: 1, Slug: "gold", Name: "Gold"}}), 0, nil
+	}
 	h.db[sqlKeyInsert] = func([]any) (string, int64, error) { return "", 1, nil }
 	h.db[sqlKeySelect] = func([]any) (string, int64, error) { return `"` + hexKey() + `"`, 0, nil }
 	h.db[sqlFeedTokenLive] = func(a []any) (string, int64, error) {
