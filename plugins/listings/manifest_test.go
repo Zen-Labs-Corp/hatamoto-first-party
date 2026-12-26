@@ -207,8 +207,8 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 10 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" || m.Cron[3].Name != "catchup" || m.Cron[3].Every != "1m" || m.Cron[4].Name != "contributors" || m.Cron[4].Every != "1h" || m.Cron[5].Name != "placements" || m.Cron[5].Every != "5m" || m.Cron[6].Name != "reviews" || m.Cron[6].Every != "1h" || m.Cron[7].Name != "pending" || m.Cron[7].Every != "1m" || m.Cron[8].Name != "publish" || m.Cron[8].Every != "1m" || m.Cron[9].Name != "responses" || m.Cron[9].Every != "1h" {
 		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m, alerts every 15m, catchup every 1m, contributors every 1h placements every 5m, reviews every 1h pending every 1m, publish every 1m and responses every 1h", m.Cron)
 	}
-	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
-		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
+	if len(m.Limits.HookTimeouts) != 6 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 || m.Limits.HookTimeouts["func_payment"] != 1000 || m.Limits.HookTimeouts["func_credit_statement"] != 1000 {
+		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500, func_payment and func_credit_statement 1000", m.Limits.HookTimeouts)
 	}
 	if m.Limits.MemoryPages != 512 {
 		t.Errorf("memory_pages = %d, want 512", m.Limits.MemoryPages)
