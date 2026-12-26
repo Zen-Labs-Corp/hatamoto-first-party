@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -144,6 +145,23 @@ func tierCard(t tier) map[string]any {
 		c["trial"] = strconv.Itoa(t.TrialDays) + " days free"
 		if t.TrialDays == 1 {
 			c["trial"] = "1 day free"
+		}
+	}
+	if month, day, ok := t.renewal(); ok {
+		at := now()
+		fp := renewalAt(month, day, at)
+		end := fp.End.Format("2 January 2006")
+		if t.Annual != nil {
+			// The date the member is charged: the anchor, which in the
+			// free window comes before End.
+			charged := fp.Anchor
+			if charged.IsZero() {
+				charged = fp.End
+			}
+			c["renews"] = "Next renewal: " + charged.Format("2 January 2006")
+		}
+		if t.InstalmentsEndAtRenewal && t.Monthly != nil {
+			c["instalments"] = fmt.Sprintf("Or pay monthly: %d payments, the last before %s", instalmentCount(day, at, fp.End), end)
 		}
 	}
 	var benefits []string

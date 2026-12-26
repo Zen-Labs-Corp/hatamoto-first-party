@@ -245,11 +245,17 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 		"metadata[hm_interval]": {"year"},
 		"expand[]":              {"latest_invoice"},
 	}
-	if t.TrialDays > 0 {
+	anchored := invoiceRenewalParams(f, *t, s, at)
+	if !anchored && t.TrialDays > 0 {
 		f.Set("trial_period_days", strconv.Itoa(t.TrialDays))
 	}
 	var sub invoiceSubscription
 	key := idemKey("inv", strconv.FormatInt(memberID, 10), t.Slug, customerID)
+	if anchored {
+		// The anchor and the proration change with the clock and the
+		// settings; Stripe refuses one key with other parameters.
+		key = idemKey("inv", strconv.FormatInt(memberID, 10), t.Slug, customerID, attemptHash(f))
+	}
 	if err := stripeCall(s, "POST", "/v1/subscriptions", f, key, dl, &sub); err != nil {
 		_ = dbExec(sqlClearInvoiceDue, memberID)
 		return res, err
@@ -291,8 +297,39 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 			amount, currency, dueText = &p.Amount, strings.ToUpper(p.Currency), time.Unix(*p.DueAt, 0).UTC().Format(courseDateLayout)
 		}
 	}
-	if amount != nil {
+	// A first invoice of 0 (the free window before the renewal date) is
+	// already paid: there is nothing to pay by a date.
+	if amount != nil && *amount > 0 {
 		_ = sendInvoiceSent(memberEmail, t.Name, formatAmount(*amount, currency), dueText, hosted.URL, s)
 	}
 	return res, nil
+}
+
+// invoiceRenewalParams anchors the invoice plan of a dated tier to its
+// renewal date, with the rules of the card Checkout. An undated tier adds
+// nothing.
+func invoiceRenewalParams(f url.Values, t tier, s settings, at time.Time) (anchored bool) {
+	month, day, ok := t.renewal()
+	if !ok {
+		return false
+	}
+	fp := renewalAt(month, day, at)
+	if fp.Anchor.IsZero() {
+		return false
+	}
+	f.Set("billing_cycle_anchor", strconv.FormatInt(fp.Anchor.Unix(), 10))
+	if fp.Free || s.firstPayment() != "full" || t.AnnualPriceAmount == nil {
+		proration := "create_prorations"
+		if fp.Free {
+			proration = "none"
+		}
+		f.Set("proration_behavior", proration)
+		return true
+	}
+	f.Set("proration_behavior", "none")
+	f.Set("add_invoice_items[0][price_data][currency]", strings.ToLower(t.Currency))
+	f.Set("add_invoice_items[0][price_data][product]", t.ProductID)
+	f.Set("add_invoice_items[0][price_data][unit_amount]", strconv.FormatInt(*t.AnnualPriceAmount, 10))
+	f.Set("add_invoice_items[0][quantity]", "1")
+	return true
 }

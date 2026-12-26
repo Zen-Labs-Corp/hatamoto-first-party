@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -344,5 +345,110 @@ func TestStartInvoicePlanDraftInvoiceKeepsProvisionalDue(t *testing.T) {
 	}
 	if len(r.invoices) != 0 || len(r.setPlans) != 1 {
 		t.Errorf("invoices %d, plans %d", len(r.invoices), len(r.setPlans))
+	}
+}
+
+func TestInvoicePlanFreeFirstInvoiceSendsNoMail(t *testing.T) {
+	r := newDueRig(t)
+	inner := r.st.answer
+	r.st.answer = func(c fetched) ([2]string, bool) {
+		if c.url == stripeAPI+"/v1/subscriptions" {
+			return [2]string{"200", `{"id":"sub_inv1","status":"active","latest_invoice":` +
+				`{"id":"in_first1","status":"paid","currency":"eur","amount_due":0,"amount_paid":0,"billing_reason":"subscription_create",` +
+				`"collection_method":"send_invoice","hosted_invoice_url":"https://invoice.stripe.com/i/acct_1/test_1"}}`}, true
+		}
+		return inner(c)
+	}
+	if _, err := r.join(t, dueRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.h.mails) != 0 {
+		t.Errorf("%d mails for a 0 invoice", len(r.h.mails))
+	}
+}
+
+func TestInvoicePlanRenewalDate(t *testing.T) {
+	m, d := 9, 1
+	anchor := strconv.FormatInt(utc(2027, 9, 1, 0).Unix(), 10)
+	for _, tc := range []struct {
+		name  string
+		first string
+		want  map[string]string
+		none  []string
+	}{
+		{"prorate", "", map[string]string{"billing_cycle_anchor": anchor, "proration_behavior": "create_prorations"}, []string{"add_invoice_items[0][quantity]"}},
+		{"full", "full", map[string]string{"billing_cycle_anchor": anchor, "proration_behavior": "none", "add_invoice_items[0][price_data][currency]": "eur",
+			"add_invoice_items[0][price_data][product]": "prod_pro", "add_invoice_items[0][price_data][unit_amount]": "5000", "add_invoice_items[0][quantity]": "1"}, nil},
+	} {
+		r := newDueRig(t)
+		tr := r.tiers["pro"]
+		tr.RenewsMonth, tr.RenewsDay, tr.ProductID = &m, &d, "prod_pro"
+		r.tiers["pro"] = tr
+		if tc.first != "" {
+			r.h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `","first_payment":"` + tc.first + `"}`
+		}
+		if _, err := r.join(t, dueRequest()); err != nil {
+			t.Fatal(err)
+		}
+		var sf url.Values
+		for _, c := range r.st.calls {
+			if c.method+" "+c.url == dueSubscriptionURL {
+				sf = c.form()
+			}
+		}
+		checkKeys(t, sf, tc.want, append(tc.none, "trial_period_days")...)
+	}
+}
+
+func TestInvoicePlanKeyFollowsParams(t *testing.T) {
+	m, d := 9, 1
+	keyAt := func(at time.Time, dated bool) string {
+		r := newDueRig(t)
+		if dated {
+			tr := r.tiers["pro"]
+			tr.RenewsMonth, tr.RenewsDay = &m, &d
+			r.tiers["pro"] = tr
+		}
+		useClock(t, at)
+		if _, err := r.join(t, dueRequest()); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range r.st.calls {
+			if c.method+" "+c.url == dueSubscriptionURL {
+				return c.headers["Idempotency-Key"]
+			}
+		}
+		t.Fatal("no subscription call")
+		return ""
+	}
+	// Either side of the 14-day boundary the proration differs.
+	if a, b := keyAt(utc(2027, 8, 10, 10), true), keyAt(utc(2027, 8, 20, 10), true); a == b {
+		t.Errorf("same key %q for different parameters", a)
+	}
+	if got, want := keyAt(t0, false), idemKey("inv", "1", "pro", "cus_new1"); got != want {
+		t.Errorf("undated key %q, want %q", got, want)
+	}
+}
+
+func TestSetCancelAtRejectsBadID(t *testing.T) {
+	newStripeHookRig(t)
+	f := useStripe(t)
+	if err := setCancelAt("sub_1/../x", 1900000000); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("%d calls for a bad id", len(f.calls))
+	}
+}
+
+func TestInvoicePlanUndatedNoAnchor(t *testing.T) {
+	r := newDueRig(t)
+	if _, err := r.join(t, dueRequest()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range r.st.calls {
+		if c.method+" "+c.url == dueSubscriptionURL {
+			checkKeys(t, c.form(), map[string]string{"trial_period_days": "14"}, "billing_cycle_anchor", "proration_behavior", "add_invoice_items[0][quantity]")
+		}
 	}
 }

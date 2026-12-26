@@ -23,15 +23,20 @@ assert.deepEqual(T.parseCountries("gb, ie  fr"), ["GB", "IE", "FR"]);
 assert.deepEqual(T.parseCountries(" ; "), []);
 assert.deepEqual(T.parseCountries(undefined), []);
 
-const body = T.tierBody({
+const tierIn = {
   name: " Box ", benefits: "b", currency: "EUR", monthly: "", quarterly: " 99 ", annual: "", trial: "0", founding: false, cap: "5", order: "1",
   invoice: false, includesDelivery: true, pickupAllowed: true, countries: "gb, ie", pickupText: "desk", perksText: "perks", perksCode: " SPRING ", confirmText: "I agree",
-});
+  renewsMonth: "", renewsDay: "", instalments: false,
+};
+const body = T.tierBody(tierIn);
 assert.deepEqual(body, {
   name: "Box", benefits: "b", currency: "EUR", monthly: "", quarterly_amount: "99", annual: "", trial_days: 0, founding: false, founding_cap: 0,
   sort_order: 1, invoice_allowed: false, includes_delivery: true, pickup_allowed: true, delivery_countries: ["GB", "IE"],
   pickup_text: "desk", perks_text: "perks", perks_code: "SPRING", confirm_text: "I agree",
+  renews_month: 0, renews_day: 0, instalments_end_at_renewal: false,
 });
+const dated = T.tierBody({ ...tierIn, renewsMonth: "9", renewsDay: "1", instalments: true });
+assert.deepEqual([dated.renews_month, dated.renews_day, dated.instalments_end_at_renewal], [9, 1, true]);
 
 function walk(n, out) {
   out.push(n);

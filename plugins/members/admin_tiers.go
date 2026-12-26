@@ -58,13 +58,20 @@ type tierView struct {
 	PerksText         string   `json:"perks_text"`
 	PerksCode         string   `json:"perks_code"`
 	ConfirmText       string   `json:"confirm_text"`
+
+	RenewsMonth             int  `json:"renews_month"` // 0: no renewal date
+	RenewsDay               int  `json:"renews_day"`
+	InstalmentsEndAtRenewal bool `json:"instalments_end_at_renewal"`
 }
 
 func viewOf(t tier) tierView {
 	v := tierView{ID: t.ID, Slug: t.Slug, Name: t.Name, Benefits: t.Benefits, Currency: t.Currency, TrialDays: t.TrialDays,
 		Founding: t.Founding, SortOrder: t.SortOrder, Synced: t.Synced && t.ProductID != "", Archived: t.Archived, InvoiceAllowed: t.InvoiceAllowed,
 		IncludesDelivery: t.IncludesDelivery, PickupAllowed: t.PickupAllowed, DeliveryCountries: t.DeliveryCountries, PickupText: t.PickupText,
-		PerksText: t.PerksText, PerksCode: t.PerksCode, ConfirmText: t.ConfirmText}
+		PerksText: t.PerksText, PerksCode: t.PerksCode, ConfirmText: t.ConfirmText, InstalmentsEndAtRenewal: t.InstalmentsEndAtRenewal}
+	if m, d, ok := t.renewal(); ok {
+		v.RenewsMonth, v.RenewsDay = m, d
+	}
 	if v.DeliveryCountries == nil {
 		v.DeliveryCountries = []string{}
 	}
@@ -162,6 +169,10 @@ type tierInput struct {
 	PerksText         string   `json:"perks_text"`
 	PerksCode         string   `json:"perks_code"`
 	ConfirmText       string   `json:"confirm_text"`
+
+	RenewsMonth             int  `json:"renews_month"` // 0: no renewal date
+	RenewsDay               int  `json:"renews_day"`
+	InstalmentsEndAtRenewal bool `json:"instalments_end_at_renewal"`
 }
 
 // toTier validates the input; the string is the refusal for the owner.
@@ -217,6 +228,20 @@ func (in tierInput) toTier() (tier, string) {
 	}
 	if t.Monthly == nil && t.Quarterly == nil && t.Annual == nil {
 		return t, "Set at least one price."
+	}
+	switch {
+	case (in.RenewsMonth == 0) != (in.RenewsDay == 0):
+		return t, "Set both the day and the month, or neither."
+	case in.RenewsMonth < 0 || in.RenewsMonth > 12 || in.RenewsDay < 0 || in.RenewsDay > 28:
+		return t, "Pick a renewal day from 1 to 28."
+	case in.RenewsDay > 0 && t.TrialDays > 0:
+		return t, "A tier with a renewal date cannot have a free trial."
+	case in.InstalmentsEndAtRenewal && (in.RenewsDay == 0 || t.Monthly == nil):
+		return t, "Monthly instalments need a renewal date and a monthly price."
+	}
+	if in.RenewsDay > 0 {
+		t.RenewsMonth, t.RenewsDay = &in.RenewsMonth, &in.RenewsDay
+		t.InstalmentsEndAtRenewal = in.InstalmentsEndAtRenewal
 	}
 	codes, bad := cleanCountries(in.DeliveryCountries)
 	switch {
