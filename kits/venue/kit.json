@@ -1042,8 +1042,10 @@
           }
         },
         {
-          "type": "appointments",
-          "props": {}
+          "type": "appointments_button",
+          "props": {
+            "label": "Book a viewing"
+          }
         }
       ]
     },
@@ -1056,12 +1058,14 @@
           "type": "content",
           "props": {
             "headline": "Viewings",
-            "body": "<p>A viewing takes about an hour. We show you the spaces and talk through your day. Pick a time below.</p>"
+            "body": "<p>A viewing takes about an hour. We show you the spaces and talk through your day. <a href=\"/enquire\">Ask for a viewing</a> and we will suggest a few times.</p>"
           }
         },
         {
-          "type": "appointments",
-          "props": {}
+          "type": "appointments_button",
+          "props": {
+            "label": "Book a viewing online"
+          }
         },
         {
           "type": "content",
