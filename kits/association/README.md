@@ -5,7 +5,7 @@ each other in a member directory, book events with tickets and read a library of
 only members can open. It installs six plugins and the `kazahana` theme (1.7 or newer), adds a
 Resources content type, 15 pages (Resources is the type archive at `/resources`) and a header and
 a footer menu. It needs a Hatamoto release with `content.access`, `media.access` and
-`kit.page-doc` (SDK 0.36), and `members` 0.1.13 or newer. Plugin details:
+`kit.page-doc` (SDK 0.36), and `members` 0.2 or newer. Plugin details:
 [members](../../plugins/members/README.md),
 [event-calendar](../../plugins/event-calendar/README.md),
 [event-tickets](../../plugins/event-tickets/README.md),
@@ -17,7 +17,7 @@ a footer menu. It needs a Hatamoto release with `content.access`, `media.access`
 
 | Plugin | What it does here |
 |---|---|
-| `members` (0.1.13 or newer in the 0.1 line) | membership types and dues, sign-in, the member account, the member directory, and the access gate for entries and files |
+| `members` (0.2 or newer) | membership types and dues, sign-in, the member account, the member directory, and the access gate for entries and files |
 | `event-calendar` (0.9 line) | the events calendar |
 | `event-tickets` (0.8 line) | free and paid tickets for events, with Stripe |
 | `downloads` (0.1 line) | counted download links (`/p/downloads/f/<id>`) to files in the media library |
