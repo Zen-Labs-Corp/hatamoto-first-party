@@ -27,7 +27,7 @@ Adding a permission before the first release is free; after it the owner must ap
 | `kv` | permission | scaffold | backfill cursor (key `backfill_cursor`, used by cron `maintain` from the first phase); the map adds geocoder pacing stamp per site and office point |
 | `http.fetch` | permission | map | geocoding only, hosts in section 3 |
 | `site.scripts` | permission | map | warning permission; `assets/plugin.js` starts the map; without it the map sections render markup only |
-| `forms.read` | permission | enquiries | `form.submitted` links a submission to its entry and contact person; the plugin creates no forms |
+| `forms.read` | permission | enquiries | `form.submitted` links a submission to its entry and contact person; the plugin creates no forms, so the focus on an enquiry form confirmation is core and kit work, and the core option-list query behind `attr_values` is core work |
 | `mail.send` | permission | alerts | confirm mail and digests |
 | `client.key` | permission | alerts | warning permission; sign-up limits via `addr_key` and `net_key`, no address stored |
 | `builder.data` | permission | blocks | builder sources, section 7 |
@@ -56,7 +56,7 @@ The page sections are declared in `render_page.sections` beside `full_blocks`, s
 |---|---|---|---|
 | `render_page` | `{"full_blocks": true, "sections": ["listing_search"]}` | search | the map and alerts phases append their own type when they ship the template; a listed type the plugin does not ship is refused at load |
 | core feature | `plugin.page-sections` | search | a kit using these sections lists it in `requires` |
-| `limits.hook_timeouts_ms` | `render.page` 500, `builder.data` 500 | search | `render.page` 500 ships in search, `builder.data` 500 in blocks; search pages run facet counts on `db`; the core default is 250; only keys core accepts (a hook name, or `func_<name>` for a declared func) may be listed, and funcs keep the default 250 |
+| `limits.hook_timeouts_ms` | `render.page` 500, `builder.data` 500, `func_payment` 1000, `func_credit_statement` 1000 | search | `render.page` 500 ships in search, `builder.data` 500 in blocks; search pages run facet counts on `db`; the core default is 250; only keys core accepts (a hook name, or `func_<name>` for a declared func) may be listed, and other funcs keep the default 250 |
 | `full_blocks` | `true` | search | needed because block props are objects and lists |
 | `payment_estimate` | not listed in `render_page` | blocks | an entry section, dispatched by the theme, section 5 |
 | `page_query` | the 14 keys of section 6 | search | search declares 14 keys; alerts adds `t` |
@@ -150,7 +150,7 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
+| `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail; lands on `alerts_path?t=<word>#lst-alerts-message` |
 | `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; changes nothing: for a pending alert it mints a 30 minute view token and answers 303 to `alerts_path?t=confirm-<view>`, a page with one Confirm button whose POST `/alerts/confirm` (with `next=confirmed`) activates the alert and lands on `alerts_path?t=confirmed`; 404 for an unknown token or an alert that is not pending (so a scanner cannot renew; the renewal mail links `GET /alerts/manage/{token}`) |
 | `GET /alerts/manage/{token}` | public | alerts | `{token}` is the mail token; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the manage view masks the email |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
@@ -319,10 +319,10 @@ Appended by the facets phase; these rows add to section 5 and change none of the
 | filter `kind` | `min` | facets | the same as `range` (at least the value) |
 | filter `kind` | `max` | facets | at most the value |
 | filter `attr` | dotted path, 1 to 3 names | facets | from section props only; each name `[a-z][a-z0-9_]{0,63}` |
-| filter props `step`, `option_text`, `thousands`, `pending` | text | facets | number step, label with `{v}` and `{n}`, one separator character, empty-choice label of a disabled child |
-| option markup | `data-parent` | facets | on every option of a dependent select; the select is `disabled` while its parent is empty; no script |
+| filter props `step`, `option_text`, `thousands`, `pending` | text | facets | number step, label with `{v}` and `{n}`, one separator character, empty-choice label a theme script may show (`data-pending` on the select); the empty choice itself uses the any label |
+| option markup | `data-parent` | facets | on every option of a dependent select; the select is never disabled; a dependent value counts alone when its parent is empty; no script |
 | facet rule | body keys | facets | `body`, `content` and `excerpt` are kept in `facets` when the value is a plain string of at most 64 bytes with no `<` and no line break; `page_doc` and `page_sections` never |
-| kv keys | `index_version`, `facets_<hash>` | facets | the index version token and the cached option lists (one day) |
+| kv keys | `index_version`, `facets_<hash>` | facets | the index version token and the cached option lists (one day); the list is served after a failed count query, whatever its version, and a filtered page serves the unfiltered list |
 
 ## 18. Forms and credit additions
 
@@ -339,8 +339,9 @@ Phase `forms-credit`; these rows add to sections 5, 8, 10 and 16. The `payment_e
 | setting `credit_terms` | comma list of months, default `24,36,48,60` | forms-credit | up to 12 terms |
 | setting `credit_min_deposit_percent` | 0 to 95, default 10 | forms-credit | smallest deposit |
 | settings `credit_statement`, `credit_frn` | text up to 1000, id up to 20 | forms-credit | shown under the example |
-| func `credit_statement` | text | forms-credit | the statement and "FRN <n>", empty when unset; never an error |
+| func `credit_statement` | text | forms-credit | the statement and "FRN <n>", empty when unset; the last good text on a failed settings read; never an error |
 | func `payment` fields | `credit_*` | forms-credit | third argument a price in whole units for a page without an entry, fourth a term index for `credit_term` |
+| func `payment` field `credit_unavailable` | `1` or empty | forms-credit | `1` when `credit_apr` is set and host trouble kept the example out; the section then shows one fallback line |
 | section props | `disclosure`, `price` | forms-credit | `disclosure: "full"` or `credit_apr` set shows the full example; `price` for a page without an entry |
 | `render_page.sections` | adds `payment_estimate` | forms-credit | the template reads funcs; render.page changes nothing |
 | `GET /payment` | `disclosure=full` | forms-credit | the answer of the full form; 404 without APR or entry, 400 without a price |
