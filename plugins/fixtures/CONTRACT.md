@@ -267,11 +267,11 @@ Names for the two members parts; the parts write the code, this file edits nothi
 | export and erase | the existing `/export/me` route and the erase code | M2 | must cover `people` and sealed answers |
 | `prune` | existing cron, 1h | M2 | the retention job for `people_retention_seasons` lives here |
 | `stripe_events` | existing table | M1 | webhooks stay signed and idempotent through it |
-| `shares_identity` | manifest key, true | M2 | with `access_provider`; core lists it as SDK 0.34, so the range must admit 0.34 and not 0.31; the form follows the association contract § 20 G1 |
+| `shares_identity` | manifest key, true | M2 | with `access_provider`; core asks the provider for `access.visitor` only when its range admits `0.32.0` (and `access.gate` from `0.33.0`), so the range must admit 0.32.0 and 0.33.0 and not 0.31, for example `>=0.32.0 <0.35.0`; `page_path_fallback` stays unavailable; the form follows the association contract § 20 G1 |
 
 ## 16. class-booking additions
 
-Names for the three class-booking parts; this file edits nothing in `plugins/class-booking`. Migration numbers are the next free ones after class-booking main (006 is the last on 2026-12-27); the version is the next `0.1.x`. CB1 and CB3 need an SDK range that admits 0.34 (`access.read` and `access.identity` are listed as 0.34).
+Names for the three class-booking parts; this file edits nothing in `plugins/class-booking`. Migration numbers are the next free ones after class-booking main (006 is the last on 2026-12-27); the version is the next `0.1.x`. CB1 and CB3 are consumers: their range must not admit 0.31 (`access.read` and `access.identity` need SDK 0.32 or later in the SDK load check); the provider (members) carries the `0.32.0` rule of section 15.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -281,8 +281,8 @@ Names for the three class-booking parts; this file edits nothing in `plugins/cla
 | `who_may_book` | class rule, `everyone`, `members` or `tiers` | CB1 | |
 | `book_tiers` | class rule, tier slugs | CB1 | tiers that may book |
 | `included_tiers` | class rule, tier slugs | CB1 | tiers for which the booking is included |
-| `access.read` | permission | CB1 | SDK 0.34 |
-| `access.identity` | permission (warning) | CB1 | widened access: the owner confirms the update; SDK 0.34 |
+| `access.read` | permission | CB1 | needs SDK 0.32 or later |
+| `access.identity` | permission (warning) | CB1 | widened access: the owner confirms the update; needs SDK 0.32 or later |
 | `cb_bookings`, `cb_waitlist` | existing tables | CB2 | `cb_bookings` has `session_id`, `starts_at`, `ends_at`; attendees are deleted with their booking |
 | `retention_months` | existing setting, 24 | CB2 | |
 | `cb_attendees` | table | CB2 | booking id, first name, dob, sort |
@@ -362,7 +362,7 @@ Shared files are written one part at a time: `plugin.json`, `go.mod`, `go.sum`, 
 | `club_feed` | `all_feed` |
 | `age_cutoff` | `age_cutoff_month` and `age_cutoff_day` |
 | Coaches tab | Instructors tab |
-| SDK `^0.32` for `shares_identity`, `access.read`, `access.identity` | a range that admits 0.34 |
+| SDK `^0.32` for `shares_identity`, `access.read`, `access.identity` | a range that admits 0.32.0 and 0.33.0 and not 0.31 (members); not 0.31 (class-booking) |
 | members "next 0.1.x" | the next release after the version on main |
 | `/training` Training page | `/schedule` titled Training |
 | `/p/fixtures/calendar/<team slug>.ics` and `/p/fixtures/calendar/all.ics` | `GET /calendar/{file}` (`<slug>.ics`, `all.ics`) |
