@@ -1,0 +1,486 @@
+{
+  "source": "https://hatamoto.dev/registry.json",
+  "issued_at": "2026-12-26T21:47:27Z",
+  "packages": [
+    {
+      "kind": "kit",
+      "name": "agency",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "kit",
+      "name": "association",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "kit",
+      "name": "band",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "charity",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "kit",
+      "name": "clinic",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "conference",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "courses",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "kit",
+      "name": "dealer",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "directory",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "docs",
+      "version": "0.1.3"
+    },
+    {
+      "kind": "kit",
+      "name": "firm",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "hn",
+      "version": "1.0.2"
+    },
+    {
+      "kind": "kit",
+      "name": "hotel",
+      "version": "0.1.6"
+    },
+    {
+      "kind": "kit",
+      "name": "jobs",
+      "version": "0.1.3"
+    },
+    {
+      "kind": "kit",
+      "name": "museum",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "photo",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "publisher",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "realty",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "kit",
+      "name": "rentals",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "kit",
+      "name": "restaurant",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "retail",
+      "version": "0.4.0"
+    },
+    {
+      "kind": "kit",
+      "name": "saas",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "salon",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "studio",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "tours",
+      "version": "0.1.5"
+    },
+    {
+      "kind": "kit",
+      "name": "trades",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "venue",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "kit",
+      "name": "winery",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "ads-conversions",
+      "version": "0.2.2"
+    },
+    {
+      "kind": "plugin",
+      "name": "agenda",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "plugin",
+      "name": "alt-text",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "appointments",
+      "version": "0.2.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "auto-translate",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "bing-webmaster",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "cart",
+      "version": "0.4.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "cdn-purge",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "class-booking",
+      "version": "0.1.3"
+    },
+    {
+      "kind": "plugin",
+      "name": "client-gallery",
+      "version": "0.1.2"
+    },
+    {
+      "kind": "plugin",
+      "name": "crm-sync",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "doc-tools",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "donations",
+      "version": "0.1.4"
+    },
+    {
+      "kind": "plugin",
+      "name": "downloads",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "event-calendar",
+      "version": "0.9.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "event-tickets",
+      "version": "0.8.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "feed-reader",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "form-alerts",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "hn",
+      "version": "1.3.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "link-checker",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "listings",
+      "version": "0.18.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "members",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "meta-capi",
+      "version": "0.2.2"
+    },
+    {
+      "kind": "plugin",
+      "name": "pagespeed",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "patient-intake",
+      "version": "0.3.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "payment-links",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "polls",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "popups",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "quotes",
+      "version": "0.5.4"
+    },
+    {
+      "kind": "plugin",
+      "name": "ratings",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "reviews",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "searchconsole",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "service-booking",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "share-buttons",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "social-feeds",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "stay-booking",
+      "version": "0.3.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "stock-photos",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "plugin",
+      "name": "subscriber-sync",
+      "version": "0.2.1"
+    },
+    {
+      "kind": "plugin",
+      "name": "table-booking",
+      "version": "0.1.5"
+    },
+    {
+      "kind": "plugin",
+      "name": "uptime-monitor",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "theme",
+      "name": "hanagasumi",
+      "version": "0.4.0"
+    },
+    {
+      "kind": "theme",
+      "name": "hanshi",
+      "version": "1.2.0"
+    },
+    {
+      "kind": "theme",
+      "name": "hearth",
+      "version": "2.1.0"
+    },
+    {
+      "kind": "theme",
+      "name": "hinata",
+      "version": "0.7.0"
+    },
+    {
+      "kind": "theme",
+      "name": "hn-classic",
+      "version": "1.2.2"
+    },
+    {
+      "kind": "theme",
+      "name": "ichi-go-ichi-e",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "ikigai",
+      "version": "0.4.0"
+    },
+    {
+      "kind": "theme",
+      "name": "itadakimasu",
+      "version": "0.3.1"
+    },
+    {
+      "kind": "theme",
+      "name": "kaizen",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "kasumi",
+      "version": "0.2.1"
+    },
+    {
+      "kind": "theme",
+      "name": "kawaakari",
+      "version": "0.2.0"
+    },
+    {
+      "kind": "theme",
+      "name": "kazahana",
+      "version": "1.7.0"
+    },
+    {
+      "kind": "theme",
+      "name": "kimyou",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "kogarashi",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "koi-no-yokan",
+      "version": "0.2.3"
+    },
+    {
+      "kind": "theme",
+      "name": "komorebi",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "kyouka-suigetsu",
+      "version": "0.2.1"
+    },
+    {
+      "kind": "theme",
+      "name": "murasaki",
+      "version": "0.5.1"
+    },
+    {
+      "kind": "theme",
+      "name": "nagi",
+      "version": "1.2.0"
+    },
+    {
+      "kind": "theme",
+      "name": "omotenashi",
+      "version": "0.3.1"
+    },
+    {
+      "kind": "theme",
+      "name": "shinrin-yoku",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "sumi",
+      "version": "0.6.0"
+    },
+    {
+      "kind": "theme",
+      "name": "tsundoku",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "ukiyou",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "wa",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "wabisabi",
+      "version": "0.2.0"
+    },
+    {
+      "kind": "theme",
+      "name": "yukigeshiki",
+      "version": "0.3.0"
+    },
+    {
+      "kind": "theme",
+      "name": "yuugen",
+      "version": "0.4.2"
+    }
+  ]
+}

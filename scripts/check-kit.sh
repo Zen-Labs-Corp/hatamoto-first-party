@@ -21,6 +21,11 @@
 # scripts/kit-planned-sections.txt lists sections a plugin's CONTRACT.md declares but has not built yet:
 # the same step 5 note, but step 6 does not treat them as free; it checks them once the section file exists.
 #
+# Step 9b (ranges) fails when a plugin or theme range excludes the version the registry serves, the
+# version core's kit apply would resolve. Refresh the offline copy with
+#   curl -fsS https://hatamoto.dev/registry.json | jq '{source:"https://hatamoto.dev/registry.json", issued_at:.index.issued_at, packages:([.index.packages[]|{kind,name,version}]|sort_by(.kind,.name))}' > scripts/kit-registry-fixture.json
+# scripts/kit-range-known.txt lists "<kit> <kind> <name>" entries already out of range (fix each in its own change).
+#
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
@@ -29,6 +34,8 @@
 #                          free sections: scripts/kit-free-sections.txt)
 #      CHECK_KIT_STRICT    1 turns every pending section a kit page uses (declared, not built) into a
 #                          FAIL; scripts/build-kit.sh sets it, CI's check does not
+#      KIT_REGISTRY        registry fixture (default scripts/kit-registry-fixture.json)
+#      KIT_RANGE_KNOWN     known out-of-range list (default scripts/kit-range-known.txt)
 #      BUILTIN_PATHS       public paths core serves on a fresh site that a menu may link (default "/blog /feed.xml")
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
@@ -479,6 +486,52 @@ for p in "${plugs[@]}"; do
 done
 report grants "${probs%$'\n'}" "no care permission in a grant list; owner ticks: ${notes:-none}"
 [ -z "$notes" ] || echo "                      note: the review screen's reason text for these comes from core, not from the plugin manifest"
+
+# 9b. ranges: core's kit apply resolves each plugin and theme against the ONE version the registry
+# serves and refuses one outside the kit's range (core backend/internal/kit/plan.go). Offline:
+# the same test against scripts/kit-registry-fixture.json. sat below ports core's sdk.Satisfies
+# (backend/pkg/sdk/semver.go); the registry has no prerelease versions, so those are stripped.
+reg=${KIT_REGISTRY:-scripts/kit-registry-fixture.json}
+known_file=${KIT_RANGE_KNOWN:-scripts/kit-range-known.txt}
+if [ ! -r "$reg" ] || ! jq -e '(.packages | type) == "array"' "$reg" >/dev/null 2>&1; then
+  bad ranges "registry fixture $reg is missing or not {issued_at, packages[]}: refresh it (see the header)"
+else
+  known=$( { grep -vE '^[[:space:]]*(#|$)' "$known_file" 2>/dev/null || true; } | jq -R . | jq -s -c .)
+  repo=$(jq -n -c '[inputs | select(.name) | {(.name): .version}] | add // {}' plugins/*/plugin.json)
+  out=$(jq -r --slurpfile reg "$reg" --argjson known "$known" --argjson repo "$repo" --arg kit "$name" '
+    def parse: ltrimstr("v") | split("+")[0] | split("-")[0] | split(".") as $f
+      | {v: ([$f[] | tonumber] + [0, 0] | .[:3]), parts: ($f | length)};
+    def term:
+      if startswith("^") then (.[1:] | parse) as $p
+        | (if $p.v[0] == 0 and $p.parts >= 2
+            then (if $p.v[1] == 0 and $p.parts == 3 then [0, 0, $p.v[2] + 1] else [0, $p.v[1] + 1, 0] end)
+            else [$p.v[0] + 1, 0, 0] end) as $up
+        | [{op: ">=", v: $p.v}, {op: "<", v: $up}]
+      elif startswith("~") then (.[1:] | parse) as $p
+        | [{op: ">=", v: $p.v}, {op: "<", v: (if $p.parts == 1 then [$p.v[0] + 1, 0, 0] else [$p.v[0], $p.v[1] + 1, 0] end)}]
+      else capture("^(?<op>>=|<=|>|<|=)?(?<rest>.*)$") as $m | [{op: ($m.op // "="), v: ($m.rest | parse).v}] end;
+    def comps: split(" ") | map(select(. != "") | term) | if length == 0 then error("empty") else add end;
+    def holds($v): if .op == ">=" then $v >= .v elif .op == ">" then $v > .v elif .op == "<=" then $v <= .v elif .op == "<" then $v < .v else $v == .v end;
+    def sat($ver; $r): ($ver | parse).v as $v | $r | comps | all(holds($v));
+    def below($ver; $r): ($ver | parse).v as $v | $r | comps | any((.op == ">=" or .op == ">") and (holds($v) | not));
+    . as $k
+    | ([($k.plugins // [])[] | {kind: "plugin", name, range}] + [($k.themes // [])[] | {kind: "theme", name, range}])[]
+    | . as $e
+    | ([$reg[0].packages[] | select(.kind == $e.kind and .name == $e.name)] | first) as $r
+    | "\($kit) \($e.kind) \($e.name)" as $id
+    | if $r == null then "N \($e.kind) \($e.name): not in the registry fixture: unreleased, or refresh it"
+      else (try sat($r.version; $e.range) catch null) as $in
+      | if $in == null then "F \($e.kind) \($e.name): range \($e.range) is not a version range"
+        elif $in then (if ($known | index($id)) != null then "F \($id) is in range now: remove it from scripts/kit-range-known.txt" else empty end)
+        elif ($known | index($id)) != null then "N known: \($e.kind) \($e.name) \($r.version) outside \($e.range)"
+        elif $e.kind == "plugin" and below($r.version; $e.range) and ($repo[$e.name] != null) and sat($repo[$e.name]; $e.range)
+          then "N waits for \($e.name) \($repo[$e.name]) in the registry"
+        else "F \($e.kind) \($e.name) \($r.version) (registry fixture \($reg[0].issued_at // "undated")) is outside the range \($e.range) the kit asks for" end
+      end' "$k")
+  probs=$(sed -n 's/^F //p' <<<"$out")
+  report ranges "$probs" "every plugin and theme range accepts the registry version (fixture $(jq -r '.issued_at // "undated"' "$reg"))"
+  sed -n 's/^N /                      note: /p' <<<"$out"
+fi
 
 # 10. neutrality: the generic public bans (the private list stays in the gate)
 mail=$(printf '%s|' gmail googlemail yahoo hotmail outlook icloud 'proton(mail)?')
