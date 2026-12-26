@@ -2,7 +2,7 @@
 
 Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator.
 
-This release covers seasons, competitions, divisions, sides and fixtures: add one by one, import from CSV or generate a round robin. Results, tables, calendar feeds and result links arrive in later releases.
+This release covers seasons, competitions, divisions, sides and fixtures: add one by one, import from CSV or generate a round robin. It also publishes them: fixtures and results pages, a next-match card, team and match page blocks, calendar feeds and search data. Result entry, tables and result links arrive in later releases.
 
 ## Use
 
@@ -19,6 +19,7 @@ Open the plugin's settings tab in admin > Plugins.
 - `timezone` (default empty): an IANA name such as `Europe/London`. Empty uses the site time zone when the host provides it, else UTC.
 - `default_duration_minutes` (default 105): length of a match, for the calendar end time.
 - `mail_from_name` (default empty): the name that signs result mails, used by a later release.
+- `all_feed` (default on): serves `all.ics`, the calendar of every team. Team feeds are always served.
 
 ## Permissions
 
@@ -55,11 +56,49 @@ Pick a division and press Generate round robin. The circle method gives every si
 
 Entries are written in batches of 15 while the progress panel is open and by the hourly job, so a restart resumes where it stopped. 132 matches take about 3 minutes.
 
+## Public pages
+
+`/fixtures` and `/results` list matches as a table with column headers. They are never page-cached, so a new result shows at once. `/tables` is declared too and shows the league table once a later release ships it.
+
+- `/fixtures` shows the next 14 days; `/results` the last 14 days, newest first. 20 rows a page.
+- Filters are plain links, no script: `team` (team entry slug), `competition`, `season` (ids), `venue` (`home` or `away`) and `page`. A filter opens the whole future (fixtures) or past (results). A value that is not valid is ignored and never printed.
+- A result prints its score (`3-1`, or the text entered, such as `245/7 v 198 all out`) and, for our team, W, D or L as text, never colour alone. A match between two of our own sides or between two other sides has no W, D or L.
+- If the page has no `fixtures_list` or `results_list` block, one is added.
+
+## Sections and partials
+
+Themes style the `.fx-*` classes (`fx`, `fx-list`, `fx-row`, `fx-score`, `fx-outcome`, `fx-state`, `fx-table`, `fx-next`, `fx-form`) and the state classes `is-home`, `is-away`, `is-off`, `is-win`, `is-draw`, `is-loss`.
+
+- Sections: `fixtures_list`, `results_list` and `next_match` (the next match of a team when the block has a `team` field, else of the club).
+- Partials, for a theme's single layouts, with the entry as the current data: `{{ template "plugin/fixtures/team" . }}` on a `team` page (next 3 matches, last 5 results, form, calendar link) and `{{ template "plugin/fixtures/match" . }}` on a `match` page (state, last meeting, venue and directions, add to calendar).
+
+Both partials and the next-match section only call the template functions below, so the pages that use them stay cached and refresh when a match changes.
+
+## Template functions
+
+Plain text, empty when there is nothing to show. Fields for the first three: `date`, `time`, `opponent`, `venue`, `home_away`, `competition`, `url`; `last_result` adds `score` and `outcome`.
+
+- `plugin_fixtures_next_match "<team slug or empty>" "<field>"`
+- `plugin_fixtures_last_result "<team slug>" <n> "<field>"` (n from 1 to 10)
+- `plugin_fixtures_upcoming "<team slug>" <n> "<field>"`
+- `plugin_fixtures_form "<team slug>"`: the last five outcomes, oldest first, such as `W W D L W`.
+- `plugin_fixtures_match "<match slug>" "<field>"`: `last_meeting`, `directions_url` (the venue entry's map link), `venue`, `calendar_url`, `state`.
+
+## Calendar feeds
+
+`/p/fixtures/calendar/<team slug>.ics` is the feed of one team and `/p/fixtures/calendar/all.ics` of every team of the club. Both are public, set no cookie and are cacheable for 15 minutes. They cover 30 days back to a year ahead, at most 500 matches. A side that is not one of ours has no feed (404), and `all.ics` is 404 when `all_feed` is off.
+
+Each match is one event with the UID `<match entry id>@fixtures.hatamoto`. The entry id never changes, so a moved match updates the event in a subscribed calendar: `SEQUENCE` is the match version, which rises on every change. Times are UTC, the end is the start plus `default_duration_minutes`. A postponed match is `TENTATIVE`; a cancelled or abandoned one is `CANCELLED`.
+
+## Search data
+
+The page of a `match` entry gets a `SportsEvent` in its structured data: start and end, home and away team, the venue (with its map link when the venue entry has one) and the event status (scheduled, postponed or cancelled).
+
 ## Limits
 
 - The host allows 60 entry writes a minute; the plugin writes at most 15 per call and the progress panel polls every 20 seconds.
 - 2000 rows and 256 KiB per CSV import.
-- Lists show 50 fixtures per page.
+- Lists show 50 fixtures per page in admin and 20 on the public pages.
 
 ## Build
 
