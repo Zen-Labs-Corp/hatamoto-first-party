@@ -37,8 +37,8 @@ func TestExpireHeldWithoutHoldRowSQL(t *testing.T) {
 	}
 	assertGuardWords(t, heldBatchSQL)
 	assertGuardWords(t, pruneBatchSQL)
-	if !strings.Contains(pruneBatchSQL, "kind NOT IN ('owner_feed_broken', 'owner_feed_recovered')") {
-		t.Error("the prune step must keep queued feed emails (ref_id is a feed id)")
+	if !strings.Contains(pruneBatchSQL, "kind NOT IN ('owner_feed_broken', 'owner_feed_recovered', 'owner_channel_clash')") {
+		t.Error("the prune step must keep queued feed and clash emails (ref_id is a feed or event id)")
 	}
 }
 
