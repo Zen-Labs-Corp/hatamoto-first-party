@@ -37,10 +37,12 @@ const staleFeedsSQL = `WITH gone AS (DELETE FROM stay_meta m WHERE m.key LIKE 'f
     SELECT 1 FROM stay_ical_feeds f WHERE 'fr:' || f.id = m.key) RETURNING 1),
 c AS (SELECT id, room_type_id, url, last_ok_at FROM stay_ical_feeds f WHERE room_type_id = $1
     AND (last_ok_at IS NULL OR last_ok_at < now() - interval '5 minutes')
-    AND NOT EXISTS (SELECT 1 FROM stay_meta m WHERE m.key = 'fr:' || f.id AND m.value::timestamptz >= now() - interval '5 minutes')
+    AND NOT EXISTS (SELECT 1 FROM stay_meta m WHERE m.key = 'fr:' || f.id
+      AND CASE WHEN m.key = 'fr:' || f.id THEN m.value::timestamptz >= now() - interval '5 minutes' ELSE false END)
     ORDER BY last_ok_at NULLS FIRST, id LIMIT $2::int),
 free AS (SELECT k FROM unnest(ARRAY['fs:1', 'fs:2']) k WHERE EXISTS (SELECT 1 FROM c)
-    AND NOT EXISTS (SELECT 1 FROM stay_meta m WHERE m.key = k AND m.value::timestamptz >= now() - interval '10 seconds')
+    AND NOT EXISTS (SELECT 1 FROM stay_meta m WHERE m.key = k
+      AND CASE WHEN m.key = k THEN m.value::timestamptz >= now() - interval '10 seconds' ELSE false END)
     ORDER BY random() LIMIT 1),
 slot AS (INSERT INTO stay_meta (key, value) SELECT k, now()::text FROM free
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE stay_meta.value::timestamptz < now() - interval '10 seconds' RETURNING key, value),

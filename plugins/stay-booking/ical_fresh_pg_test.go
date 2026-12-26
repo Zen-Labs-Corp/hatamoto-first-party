@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"hatamoto.dev/sdk"
 )
 
@@ -121,5 +123,43 @@ func TestFreshReadNoStaleFeedNoSlotPG(t *testing.T) {
 	}
 	if n := count(t, p.e, `SELECT count(*) FROM stay_meta WHERE key LIKE 'fs:%' OR key LIKE 'fr:%'`); n != 0 {
 		t.Errorf("%d slot or claim rows for a hold with nothing to read", n)
+	}
+}
+
+// TestFreshReadForeignMetaRowsPG: stay_meta also holds rows that are not
+// timestamps (the hmac key, form tokens in ms, once-markers). With sequential
+// scans only, the claim must still work and never cast those values.
+func TestFreshReadForeignMetaRowsPG(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a 20270314 20270316")
+	seed(t, p.e, `UPDATE stay_ical_feeds SET last_ok_at = now() - interval '6 minutes'`)
+	seed(t, p.e, `INSERT INTO stay_meta (key, value) VALUES ('hmac', 'deadbeefcafe'), ('ft:x', '1893456000000'), ('bu:1', 'x'), ('gm:1', 'x')`)
+	ctx := context.Background()
+	var conns []*pgxpool.Conn
+	for i := 0; i < int(p.e.pool.Config().MaxConns); i++ {
+		c, err := p.e.pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Exec(ctx, `SET enable_indexscan = off; SET enable_bitmapscan = off`); err != nil {
+			t.Fatal(err)
+		}
+		conns = append(conns, c)
+	}
+	for _, c := range conns {
+		c.Release()
+	}
+	t.Cleanup(func() {
+		for range conns {
+			if c, err := p.e.pool.Acquire(ctx); err == nil {
+				_, _ = c.Exec(ctx, `RESET enable_indexscan; RESET enable_bitmapscan`)
+				c.Release()
+			}
+		}
+	})
+	fetches := fetchCounter(t)
+	freshRead(p.rt, time.UTC, "2027-01-01")
+	if *fetches != 1 || p.icalNights(t) != 2 {
+		t.Fatalf("%d fetches, %d nights with other rows in stay_meta, want 1 and 2", *fetches, p.icalNights(t))
 	}
 }
