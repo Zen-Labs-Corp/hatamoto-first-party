@@ -57,6 +57,7 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	// unknown label asks again and never reaches Stripe. A gift card applied
 	// earlier fixed the price: the posted option is ignored then.
 	var plan payPlan
+	var lines []sessionLine
 	switch {
 	case b.PayKind == "prepaid" && b.GiftCents > 0:
 		plan = payPlan{Kind: "prepaid", Option: b.PriceOption, PerGuest: b.PerGuest, PayCents: b.PayCents}
@@ -65,7 +66,12 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !ok {
 			return step("call")
 		}
-		if plan, ok = expPlan(x, v.Get("option"), b.Starts(), b.Party, s); !ok || plan.Kind != "prepaid" {
+		if len(b.PartyOptions) > 0 {
+			// The stored counts and the live entry price it; the posted option is ignored.
+			if plan, lines, ok = expPlanQty(x, b.PartyOptions, b.Starts(), b.Party, s); !ok {
+				return see303(pathDetails, url.Values{"t": {t}, "step": {"qty"}})
+			}
+		} else if plan, ok = expPlan(x, v.Get("option"), b.Starts(), b.Party, s); !ok || plan.Kind != "prepaid" {
 			return step("option")
 		}
 	}
@@ -175,6 +181,14 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 			in.Label = b.ExperienceName
 			if in.Label == "" {
 				in.Label = "Experience"
+			}
+			var sum int64
+			for _, l := range lines {
+				sum += l.Unit * int64(l.Qty)
+			}
+			// A gift card lowers the amount: then it stays one line.
+			if len(lines) > 0 && start.Cents == plan.PayCents && sum == start.Cents {
+				in.Lines = lines
 			}
 		}
 	}

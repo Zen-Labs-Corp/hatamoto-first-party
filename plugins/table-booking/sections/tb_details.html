@@ -17,13 +17,17 @@
 .tb-hint{font-size:.9em}
 .tb-pay{display:grid;gap:.75rem}
 .tb-pay-amount{font-size:1.2em;font-weight:700}
+.tb-qty{display:grid;gap:.5rem;border:0;padding:0;margin:0;min-width:0}
+.tb-qty-row{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.tb-qty-row input{width:5.5rem;padding:.5rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-lines{display:grid;gap:.25rem}
 .tb-options{display:grid;gap:.5rem;border:0;padding:0;margin:0;min-width:0}
 .tb-pay .tb-notice{margin:0}
 .tb-pay a.tb-btn{display:inline-block;text-decoration:none}
 .tb-btn{padding:.6rem 1.2rem;font:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
 button.tb-btn,.tb-time button{color:inherit}
 a.tb-btn,a.tb-btn:visited,a.tb-btn:hover{color:#fff;background:#2b2118;border-color:#2b2118}
-.tb-btn:focus-visible,.tb-form input:focus-visible,.tb-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tb-btn:focus-visible,.tb-form input:focus-visible,.tb-form input[type=number]:focus-visible,.tb-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 </style>{{end}}
 
 {{define "section-tb_details"}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-details">{{template "plugin/table_booking/details_style"}}
@@ -33,6 +37,7 @@ a.tb-btn,a.tb-btn:visited,a.tb-btn:hover{color:#fff;background:#2b2118;border-co
 {{with .pay}}<section class="tb-pay"><h2>{{.title}}</h2>
 {{with .message}}<p class="tb-notice" role="alert">{{.}}</p>{{end}}
 <p class="tb-pay-amount">{{.amount_text}}</p>
+{{with .lines}}<ul class="tb-lines">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{with .per_guest_text}}<p>{{.}}</p>{{end}}
 {{with .cancel_by_text}}<p>{{.}}</p>{{end}}
 {{with .open_url}}<p><a class="tb-btn" href="{{.}}" rel="noreferrer">Continue to secure payment</a></p>{{end}}
@@ -53,7 +58,9 @@ a.tb-btn,a.tb-btn:visited,a.tb-btn:hover{color:#fff;background:#2b2118;border-co
 <label>Occasion (optional)<select name="occasion"><option value="">None</option><option value="birthday">Birthday</option><option value="anniversary">Anniversary</option><option value="business">Business</option><option value="other">Other</option></select></label>
 <label>Anything we should know? (optional)<input type="text" name="notes" maxlength="500"></label>
 <p class="tb-hint">{{.diet_text}}</p>
+{{with .qty}}<fieldset class="tb-qty"><legend>Guests</legend>{{$max := .max}}{{range .rows}}<label class="tb-qty-row"><span>{{.label}}, {{.price_text}}</span><input type="number" name="{{.name}}" value="{{.value}}" min="0" max="{{$max}}" step="1" inputmode="numeric" required></label>{{end}}<p class="tb-hint">{{.hint}}</p></fieldset>{{end}}
 {{with .confirm_text}}<label class="tb-check"><input type="checkbox" name="confirm" value="1" required><span>{{.}}</span></label>{{end}}
+{{with .confirm_exp_text}}<label class="tb-check"><input type="checkbox" name="confirm_exp" value="1" required><span>{{.}}</span></label>{{end}}
 <label class="tb-check"><input type="checkbox" name="news" value="1"><span>Send me news (optional)</span></label>
 {{with .pay_note}}<p class="tb-hint">{{.}}</p>{{end}}
 <button class="tb-btn" type="submit">{{if .submit_text}}{{.submit_text}}{{else}}Book{{end}}</button>

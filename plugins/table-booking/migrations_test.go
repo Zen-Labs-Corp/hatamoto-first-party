@@ -488,3 +488,23 @@ func TestDeskMigrationWords(t *testing.T) {
 		t.Error("006_desk.sql names the schema or uses $$")
 	}
 }
+
+// TestPartyOptionsMigration pins the column of the guests per price option.
+func TestPartyOptionsMigration(t *testing.T) {
+	up, down := partsOf(t, "migrations/007_party_options.sql")
+	if !strings.Contains(up, "ADD COLUMN party_options ") || !strings.Contains(up, "tb_bookings_party_options_chk") {
+		t.Error("Up does not add party_options with its named check")
+	}
+	if !strings.Contains(down, "DROP COLUMN party_options;") {
+		t.Error("Down does not drop party_options")
+	}
+	for _, kept := range []string{"tb_gift_", "tb_payments", "price_option"} {
+		if strings.Contains(up, kept) || strings.Contains(down, kept) {
+			t.Errorf("007 touches %s", kept)
+		}
+	}
+	raw := readFile(t, "migrations/007_party_options.sql")
+	if strings.Contains(raw, "$$") || strings.Contains(raw, "plugin_table_booking") {
+		t.Error("007_party_options.sql names the schema or uses $$")
+	}
+}

@@ -46,8 +46,11 @@ func giftTryAllowed(bookingID int64) (bool, error) {
 // of the chosen price); $4, $5 and $6 are the prepaid plan (option label, per
 // guest, total), stored with the gift so the price is fixed with it; they are
 // ignored for a deposit. A money card pays LEAST(balance, $3); an experience
-// card of the booking's own experience pays LEAST($3, card party x the lesser of the per guest price and the price
-// the card was sold at, so a dearer option is paid for by the guest)
+// card of the booking's own experience pays LEAST($3, the card's guests, dearest
+// first, each at the lesser of their price and the price the card was sold at,
+// so a dearer option is paid for by the guest; $7 is the guests' prices as a
+// json array, null = $5 for each of them; $8, the counts the plan was priced from, must equal the booking's stored
+// counts, or no card is taken; null = not priced from counts)
 // and is used up. While a Checkout session of the booking is open no card is
 // taken, or the guest would pay that session as well. The booking is locked first, so a second apply finds the
 // card already set and does nothing; the old card row is locked next, so the
@@ -56,9 +59,12 @@ const applyGiftSQL = `WITH b AS (SELECT b.id, b.currency, x.code AS exp_code,
      CASE b.pay_kind WHEN 'prepaid' THEN $5::bigint ELSE b.per_guest_cents END AS per_guest
    FROM tb_bookings b JOIN tb_holds h ON h.id = b.hold_id AND h.expires_at > now() LEFT JOIN tb_experiences x ON x.id = b.experience_id
    WHERE b.id = $1::bigint AND b.status = 'held' AND b.details_saved_at IS NOT NULL AND b.pay_kind IN ('deposit', 'prepaid') AND b.gift_card_id IS NULL
+     AND ($8::jsonb IS NULL OR b.party_options = $8::jsonb)
    FOR UPDATE OF b),
  o AS (SELECT c.id, c.kind, c.balance_cents,
-     CASE WHEN c.kind = 'money' THEN LEAST(c.balance_cents, $3::bigint) ELSE LEAST($3::bigint, c.party * LEAST(b.per_guest, c.amount_cents / c.party)) END AS took
+     CASE WHEN c.kind = 'money' THEN LEAST(c.balance_cents, $3::bigint) ELSE LEAST($3::bigint, CASE WHEN $7::jsonb IS NULL THEN c.party * LEAST(b.per_guest, c.amount_cents / c.party)
+       ELSE (SELECT COALESCE(sum(LEAST(u.v, c.amount_cents / c.party)), 0) FROM (SELECT g::bigint AS v FROM jsonb_array_elements_text($7::jsonb) g
+         ORDER BY 1 DESC LIMIT c.party) u) END) END AS took
    FROM tb_gift_cards c, b
    WHERE NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = b.id AND p.status = 'pending' AND p.session_expires_at > now())
      AND c.code_hash = $2::text AND c.state = 'active' AND c.valid_until > now() AND upper(c.currency) = upper(b.currency) AND $3::bigint > 0
@@ -95,7 +101,7 @@ type giftApplied struct {
 // the prepaid one (zero for a deposit).
 func applyGift(bookingID int64, codeHash string, due int64, plan payPlan) (giftApplied, error) {
 	var out giftApplied
-	err := dbJSON(applyGiftSQL, &out, bookingID, codeHash, due, plan.Option, plan.PerGuest, plan.PayCents)
+	err := dbJSON(applyGiftSQL, &out, bookingID, codeHash, due, plan.Option, plan.PerGuest, plan.PayCents, plan.unitsJSON(), plan.countsJSON())
 	return out, err
 }
 

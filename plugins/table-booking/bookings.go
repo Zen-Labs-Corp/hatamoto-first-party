@@ -49,6 +49,10 @@ type bookingView struct {
 	ExperienceCode string `json:"experience_code"` // "" when the experience row is gone
 	PriceOption    string `json:"price_option"`
 	DetailsSaved   bool   `json:"details_saved"`
+	// The guests per price of the experience; empty when none were chosen.
+	PartyOptions []optCount `json:"party_options"`
+	// The experience entry's tick line, read live by the details step.
+	ExpConfirmText string `json:"-"`
 	// The gift card that paid part of the deposit or prepaid price, if any.
 	GiftCents  int64  `json:"gift_cents"`
 	GiftCardID *int64 `json:"gift_card_id"`
@@ -57,6 +61,10 @@ type bookingView struct {
 // Pays reports whether the booking owes a payment (deposit, guarantee or
 // prepaid); an empty kind is none.
 func (b bookingView) Pays() bool { return b.PayKind != "" && b.PayKind != "none" }
+
+// ticked reports whether the guest had a line to tick (service or experience);
+// the form required each one.
+func (b bookingView) ticked() bool { return b.ConfirmText != "" || b.ExpConfirmText != "" }
 
 func (b bookingView) Starts() time.Time { return time.Unix(b.StartsUnix, 0).UTC() }
 func (b bookingView) Ends() time.Time   { return time.Unix(b.EndsUnix, 0).UTC() }
@@ -73,6 +81,7 @@ const bookingByTokenSQL = `SELECT COALESCE((SELECT to_jsonb(r) FROM (
     b.pay_kind, b.pay_cents, b.noshow_fee_cents, b.per_guest_cents, b.currency,
     COALESCE(extract(epoch FROM b.cancel_by)::bigint, 0) AS cancel_by, b.experience_id, b.experience_name,
     COALESCE((SELECT x.code FROM tb_experiences x WHERE x.id = b.experience_id), '') AS experience_code, b.price_option,
+    b.party_options,
     b.details_saved_at IS NOT NULL AS details_saved, b.gift_cents, b.gift_card_id
   FROM tb_bookings b LEFT JOIN tb_services s ON s.id = b.service_id LEFT JOIN tb_holds h ON h.id = b.hold_id
   WHERE ($2::text = 'manage' AND b.manage_hash = $1) OR ($2::text = 'ics' AND b.ics_hash = $1) LIMIT 1) r), 'null'::jsonb)`
@@ -285,7 +294,7 @@ func confirmRow(b *bookingView, g guestIn, tok, diet any, noteKept bool) (string
 		Outcome string `json:"outcome"`
 	}
 	err = dbJSON(confirmSQL, &out, b.ID, g.Name, g.Email, g.Phone, g.News, consentText, g.Occasion, diet,
-		b.ConfirmText != "", tok, refPrefix(s.Venue), s.ReminderHours, s.Contact != "")
+		b.ticked(), tok, refPrefix(s.Venue), s.ReminderHours, s.Contact != "")
 	if isLostRace(err) {
 		return "lapsed", nil
 	}
@@ -309,11 +318,16 @@ func confirmRow(b *bookingView, g guestIn, tok, diet any, noteKept bool) (string
 }
 
 // saveDetailsSQL ($1 booking, $2 name, $3 email, $4 phone, $5 occasion, $6 news,
-// $7 tick, $8 sealed secret, $9 sealed note) stores the guest's details on a
+// $7 tick, $8 sealed secret, $9 sealed note, $10 guests per price as a json array,
+// null = keep) stores the guest's details on a
 // held booking that owes a payment, without confirming it. The booking is
 // confirmed later, by the payment event, from these stored fields.
 const saveDetailsSQL = `WITH u AS (UPDATE tb_bookings SET name = $2::text, email = lower($3::text), phone = NULLIF($4::text, ''), occasion = $5::text,
     news_wanted = $6::bool, confirm_ticked = $7::bool, token_sealed = $8::text, diet_sealed = $9::text,
+    party_options = CASE WHEN $10::jsonb IS NULL OR gift_card_id IS NOT NULL
+        OR EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = tb_bookings.id AND p.status = 'pending' AND p.session_expires_at > now())
+        OR pay_started_at > now() - interval '3 minutes'
+      THEN party_options ELSE $10::jsonb END,
     details_saved_at = now(), updated_at = now()
   WHERE id = $1::bigint AND status = 'held' AND pay_kind <> 'none' RETURNING id)
 SELECT jsonb_build_object('saved', EXISTS (SELECT 1 FROM u))`
@@ -321,10 +335,22 @@ SELECT jsonb_build_object('saved', EXISTS (SELECT 1 FROM u))`
 // saveDetails stores the details of a held, payable booking; false when the
 // booking is not held any more or owes no payment.
 func saveDetails(id int64, g guestIn, ticked bool, tok, diet any) (bool, error) {
+	return saveDetailsQty(id, g, ticked, tok, diet, nil)
+}
+
+// saveDetailsQty is saveDetails that also stores the guests per price. nil
+// counts keep the stored ones; stored counts also stay while a gift card is
+// applied, a Checkout session is open or a payment started in the last minutes
+// (its session is being made).
+func saveDetailsQty(id int64, g guestIn, ticked bool, tok, diet any, counts []optCount) (bool, error) {
+	var stored any
+	if counts != nil {
+		stored = jsonText(counts)
+	}
 	var out struct {
 		Saved bool `json:"saved"`
 	}
-	err := dbJSON(saveDetailsSQL, &out, id, g.Name, g.Email, g.Phone, g.Occasion, g.News, ticked, tok, diet)
+	err := dbJSON(saveDetailsSQL, &out, id, g.Name, g.Email, g.Phone, g.Occasion, g.News, ticked, tok, diet, stored)
 	return out.Saved, err
 }
 
