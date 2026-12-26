@@ -120,6 +120,20 @@ func TestDateCheckExclusiveFollowsCovers(t *testing.T) {
 	}
 }
 
+func TestPriceGridEmpty(t *testing.T) {
+	s := publicSettings()
+	if g := buildPriceGrid(s, publicRes(), priceBook{Groups: defaultDayGroups()}, 2030); !g.Empty {
+		t.Errorf("unpriced grid not empty: %+v", g)
+	}
+	if g := buildPriceGrid(s, publicRes(), fixtureBook(), 2030); g.Empty {
+		t.Errorf("priced grid is empty: %+v", g)
+	}
+	s.Dates.ShowPrices = false
+	if g := buildPriceGrid(s, publicRes(), fixtureBook(), 2030); g.Empty || !g.Hidden {
+		t.Errorf("hidden grid = %+v", g)
+	}
+}
+
 func TestCalendarMonth(t *testing.T) {
 	setSiteNow(t, "2030-03-10")
 	s := publicSettings()

@@ -242,6 +242,7 @@ func calendarMonth(s settings, r resource, b priceBook, rows []dateRow, month st
 type priceGrid struct {
 	Year      int                `json:"year"`
 	Hidden    bool               `json:"hidden"`
+	Empty     bool               `json:"empty"` // nothing is priced: the page says so
 	Groups    []string           `json:"groups"`
 	Resources []priceGridRes     `json:"resources"`
 	Specials  []priceGridSpecial `json:"specials"`
@@ -266,8 +267,8 @@ type priceGridSpecial struct {
 	Text     string `json:"text"`
 }
 
-// buildPriceGrid builds the grid of the given resources for a year from the
-// book (loaded for that year). Every price is read from the same table
+// buildPriceGrid builds the grid of the given resources from the book (loaded
+// for the days the grid covers; year is the current one). Every price is read from the same table
 // priceFor reads.
 func buildPriceGrid(s settings, rs []resource, b priceBook, year int) priceGrid {
 	g := priceGrid{Year: year, Groups: []string{}, Resources: []priceGridRes{}, Specials: []priceGridSpecial{}}
@@ -319,6 +320,12 @@ func buildPriceGrid(s settings, rs []resource, b priceBook, year int) priceGrid 
 			text = "Priced as " + labels[sp.DayGroup]
 		}
 		g.Specials = append(g.Specials, priceGridSpecial{Date: sp.Date, Resource: who, Label: sp.Label, Text: text})
+	}
+	g.Empty = len(g.Specials) == 0
+	for _, r := range g.Resources {
+		if len(r.Seasons) > 0 {
+			g.Empty = false
+		}
 	}
 	return g
 }

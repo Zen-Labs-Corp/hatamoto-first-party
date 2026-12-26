@@ -224,10 +224,10 @@ func calendarContent(s settings, rs []resource, q datesQuery, zone string) map[s
 }
 
 func priceGridContent(s settings, rs []resource, zone string) map[string]any {
-	year := siteDay(zone).Year()
-	b, err := loadPriceBook(s, strconv.Itoa(year)+"-01-01", strconv.Itoa(year)+"-12-31")
+	today := siteDay(zone)
+	b, err := loadPriceBook(s, today.Format(dateLayout), today.AddDate(0, 12, -1).Format(dateLayout))
 	if err != nil {
 		return map[string]any{"unavailable": true}
 	}
-	return asMap(buildPriceGrid(s, rs, b, year))
+	return asMap(buildPriceGrid(s, rs, b, today.Year()))
 }

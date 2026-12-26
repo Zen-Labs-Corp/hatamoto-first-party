@@ -86,6 +86,9 @@ func TestSectionsStateAsText(t *testing.T) {
 	if got := renderSection(t, priceGridSection, map[string]any{"hidden": true}); strings.Contains(got, "<section") {
 		t.Errorf("hidden grid renders: %q", got)
 	}
+	if got := renderSection(t, priceGridSection, map[string]any{"empty": true, "groups": []any{}, "resources": []any{}}); !strings.Contains(got, "Prices are not published yet. Ask us for a quote.") {
+		t.Errorf("empty grid lacks the message: %q", got)
+	}
 }
 
 // ISC-10 and ISC-9: the sections built from a database with a named hold show
