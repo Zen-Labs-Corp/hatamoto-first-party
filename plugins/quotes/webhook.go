@@ -220,7 +220,6 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logf("warn", "quotes: lost date not marked on the payment")
 		}
 		notifyLostDate(s, obj.ID)
-		notifyPaid(s, obj.ID)
 	}
 	return webhookReply(http.StatusOK, outcome)
 }

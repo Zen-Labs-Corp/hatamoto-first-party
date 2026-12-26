@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -392,6 +393,17 @@ func TestDeclineAndAsk(t *testing.T) {
 	}
 
 	e.mails = nil
+	askCounts := `{"quote":1,"all":1}`
+	base := e.answer
+	e.answer = func(c call) (string, error) {
+		if c.sql == askMailDueSQL {
+			if askCounts == "fail" {
+				return "", errors.New("db down")
+			}
+			return askCounts, nil
+		}
+		return base(c)
+	}
 	loc = e.location(e.post("/q/ask", e.form(url.Values{"text": {" Can you start in March? "}})))
 	if loc != "/quote?s=asked&t="+e.token {
 		t.Errorf("ask location = %q", loc)
@@ -403,6 +415,15 @@ func TestDeclineAndAsk(t *testing.T) {
 	if len(e.mails) != 1 || !strings.Contains(e.mails[0]["text"].(string), "Can you start in March?") {
 		t.Errorf("ask mail = %v", e.mails)
 	}
+	for name, counts := range map[string]string{"second on the quote": `{"quote":2,"all":2}`, "site limit": `{"quote":1,"all":21}`, "read error": "fail"} {
+		askCounts = counts
+		e.mails, e.calls = nil, nil
+		loc := e.location(e.post("/q/ask", e.form(url.Values{"text": {"again"}})))
+		if loc != "/quote?s=asked&t="+e.token || len(e.mails) != 0 || len(e.writes()) != 1 || e.writes()[0].sql != askSQL {
+			t.Errorf("%s: location %q, %d mails, writes %v", name, loc, len(e.mails), e.writes())
+		}
+	}
+	askCounts = `{"quote":1,"all":1}`
 	for name, text := range map[string]string{"empty": "  ", "long": strings.Repeat("x", 2001)} {
 		e.calls = nil
 		if loc := e.location(e.post("/q/ask", e.form(url.Values{"text": {text}}))); loc != "/quote?s=ask&t="+e.token || len(e.writes()) != 0 {
