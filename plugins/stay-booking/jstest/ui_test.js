@@ -147,8 +147,34 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   // guest text stays text: no element is made from it
   assert.ok(textOf(panel).includes("<img src=x>"));
   assert.equal(find(panel, (n) => n.tag === "img").length, 0);
-  // empty nights are clickable
-  assert.ok(find(panel, (n) => n.className === "empty").every((n) => typeof n.handlers.click === "function"));
+  // empty nights hold one named, clickable button; the cell itself has no handler
+  const empties = find(panel, (n) => n.className === "empty");
+  assert.ok(empties.length > 0);
+  for (const td of empties) {
+    assert.equal(td.handlers.click, undefined);
+    assert.equal(td.children.length, 1);
+    const b = td.children[0];
+    assert.equal(b.tag, "button");
+    assert.equal(b.className, "night");
+    assert.match(b.getAttribute("aria-label"), /^104 Courtyard, /);
+    assert.equal(typeof b.handlers.click, "function");
+  }
+  // booking and block bars are buttons; the channel bar is plain text
+  for (const cls of ["bar-direct", "bar-block"]) {
+    const bar = find(panel, (n) => n.className.includes(cls) && !n.className.includes("held"))[0];
+    const open = find(bar, (n) => n.tag === "button" && n.className === "bar-open");
+    assert.equal(open.length, 1, cls);
+    assert.equal(typeof open[0].handlers.click, "function");
+    assert.ok(open[0].getAttribute("aria-label"));
+  }
+  assert.equal(find(ical[0], (n) => n.tag === "button").length, 0);
+  const region = find(panel, (n) => n.className === "cal-scroll")[0];
+  assert.equal(region.tabIndex, 0);
+  assert.equal(region.getAttribute("role"), "region");
+  assert.equal(region.getAttribute("aria-label"), "Calendar");
+  // clicking a night button fills the chooser row
+  await empties[0].children[0].handlers.click();
+  assert.equal(find(panel, (n) => n.tag === "button" && n.textContent === "+ Phone booking").length, 1);
   assert.equal(ctx.api.sourceLabel("manual"), "Phone");
   assert.equal(ctx.api.sourceLabel("direct"), "Direct");
 

@@ -19,7 +19,8 @@ const STRINGS = {
   fixIt: "Fix it -> Bookings", markArrived: "Mark arrived", markDeparted: "Mark departed", atOta: "at OTA",
   earlier: "< Earlier", later: "Later >", moreRooms: "More rooms", firstRooms: "First rooms",
   legend: "Blue direct | Purple channel (iCal) | Hatched blocked | ! clash with a channel booking | faded: held while the guest pays",
-  clickNight: "Click an empty night to book it by phone or block it.",
+  clickNight: "Click or press Enter on an empty night to book it by phone or block it. Esc closes a form.",
+  calendarRegion: "Calendar", openBooking: "Open booking", openBlockBar: "Blocked",
   removeBlock: "Remove block", removeBlockArmed: "Confirm remove", blockHint: "Click Confirm remove to open these nights again.",
   balanceDue: "Balance due", anyBalance: "Any balance",
   statusFilter: "Status", sourceFilter: "Source", balanceFilter: "Balance", searchBookings: "Search bookings",
@@ -391,7 +392,8 @@ async function openCalendar() {
   if (state.cal.after) nav.append(button(STRINGS.firstRooms, () => { state.cal.after = 0; openCalendar(); }));
   if (data.next_unit) nav.append(button(STRINGS.moreRooms, () => { state.cal.after = data.next_unit; openCalendar(); }));
   const chooser = el("div", { className: "row" });
-  const scroll = el("div", { className: "cal-scroll" }, calendarGrid(data, chooser));
+  const scroll = named(el("div", { className: "cal-scroll", tabIndex: 0 }, calendarGrid(data, chooser)), STRINGS.calendarRegion);
+  scroll.setAttribute("role", "region");
   const banner = [];
   if (data.balance_due) {
     const sum = data.balance_due;
@@ -430,9 +432,9 @@ function calendarRow(u, data, chooser) {
     const d = addDays(data.from, i);
     const bar = bars.find((b) => b.first <= d && d < b.end);
     if (!bar) {
-      const td = el("td", { className: "empty", title: niceDay(d) });
-      td.addEventListener("click", () => nightChooser(chooser, u, d));
-      tr.append(td);
+      const night = button("", () => nightChooser(chooser, u, d, night), { className: "night" });
+      night.setAttribute("aria-label", `${u.label} ${u.room_type}, ${niceDay(d)}`);
+      tr.append(el("td", { className: "empty", title: niceDay(d) }, night));
       i++;
       continue;
     }
@@ -445,14 +447,20 @@ function calendarRow(u, data, chooser) {
 
 function barCell(bar, span, u, chooser) {
   const className = `bar bar-${bar.source}${bar.held ? " held" : ""}`;
-  const td = el("td", { className, colSpan: span, textContent: bar.label });
+  const td = el("td", { className, colSpan: span });
+  const act = bar.booking_id ? () => openDetail(bar.booking_id) : bar.block_id ? () => blockChooser(chooser, bar) : null;
+  if (act) {
+    const b = button(bar.label, act, { className: "bar-open" });
+    b.setAttribute("aria-label", `${bar.booking_id ? STRINGS.openBooking : STRINGS.openBlockBar}: ${bar.label}, ${shortDay(bar.first)} - ${shortDay(addDays(bar.end, -1))}`);
+    td.append(b);
+  } else {
+    td.textContent = bar.label;
+  }
   if (bar.clash) td.append(el("span", { className: "clash", textContent: "!" }));
-  if (bar.booking_id) td.addEventListener("click", () => openDetail(bar.booking_id));
-  if (bar.block_id) td.addEventListener("click", () => blockChooser(chooser, bar));
   return td;
 }
 
-function nightChooser(chooser, u, night) {
+function nightChooser(chooser, u, night, from) {
   chooser.replaceChildren(
     el("span", { textContent: `${u.label} ${u.room_type}, ${niceDay(night)}:` }),
     button(STRINGS.phoneBooking, () => openPhone({ unitID: u.id, checkIn: night })),
