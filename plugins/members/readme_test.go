@@ -85,7 +85,7 @@ func TestReadmeNeutral(t *testing.T) {
 
 func TestReadmeDataKept(t *testing.T) {
 	section := readmeSection(t, "Data kept")
-	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data", "36 months", "13 months", "7 days", "never stored", "Delivery details", "signed webhook", "24 months after its date"} {
+	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data", "36 months", "13 months", "7 days", "never stored", "Delivery details", "signed webhook", "24 months after its date", "`podcast_tokens`", "`podcast_fetches`", "no full User-Agent"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}
@@ -113,7 +113,7 @@ func TestReadmePodcast(t *testing.T) {
 		}
 	}
 	feed := readmeSection(t, "Podcast feed")
-	for _, want := range []string{"/p/members/podcast.xml", "4,000 characters", "If-None-Match", "No directory links"} {
+	for _, want := range []string{"/p/members/podcast.xml", "4,000 characters", "If-None-Match", "No directory links", "Your support has ended", "more than 6", "Make a new link"} {
 		if !strings.Contains(feed, want) {
 			t.Errorf("README Podcast feed does not say %q", want)
 		}
@@ -141,7 +141,7 @@ func TestReadmeNewsletter(t *testing.T) {
 	for _, want := range []string{
 		"/p/members/hooks/postmark/<secret>", "openssl rand -hex 32", "/p/members/hooks/mailgun", "/p/members/hooks/ses",
 		"SPF", "DKIM", "DMARC", "`track_opens`", "1,560 messages an hour", "Postmark", "Amazon SES", "Mailgun", "Site mail",
-		"RFC 8058", "postal address", "13 months", "30 days", "keyed hash",
+		"RFC 8058", "Listen", "postal address", "13 months", "30 days", "keyed hash",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Newsletter does not mention %q", want)
