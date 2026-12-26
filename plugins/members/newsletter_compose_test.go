@@ -253,3 +253,32 @@ func TestIssueBodyPostmarkSingleMessageCap(t *testing.T) {
 		t.Errorf("a normal post is planned: %v", err)
 	}
 }
+
+// An entry with audio opens with its episode line and a Listen button in both
+// bodies; one without audio is mailed as before.
+func TestIssueBodyListenBlock(t *testing.T) {
+	attrs := map[string]any{attrBody: "<p>Show notes.</p>", "audio": "https://example.org/a.mp3", "episode_number": 49, "season": "3"}
+	composeHost(t, composeEntity("published", attrs))
+	b, err := buildIssueBody("e1", composeSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"full": b.FullHTML, "teaser": b.TeaserHTML} {
+		if !strings.Contains(body, "Episode 49 · Season 3") || !strings.Contains(body, `href="hm-link:0"`) || !strings.Contains(body, "Listen</a>") || strings.Index(body, "Listen") > strings.Index(body, "Show notes.") {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+	if len(b.Links) != 1 || b.Links[0] != "/p/post" || !strings.Contains(b.FullText, "Listen") {
+		t.Errorf("links %v text %q", b.Links, b.FullText)
+	}
+
+	delete(attrs, "audio")
+	composeHost(t, composeEntity("published", attrs))
+	plain, err := buildIssueBody("e1", composeSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain.FullHTML, "Listen") || strings.Contains(plain.FullHTML, "Episode") || len(plain.Links) != 0 || plain.FullHTML != "<p"+strings.SplitN(plain.FullHTML, "<p", 2)[1] {
+		t.Errorf("no audio: %s %v", plain.FullHTML, plain.Links)
+	}
+}

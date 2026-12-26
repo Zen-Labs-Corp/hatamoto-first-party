@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -47,6 +48,7 @@ func adminFixture(t *testing.T) (*nlHost, *imodel) {
 		sqlRule{"FROM segments g WHERE g.kind IN", okCell(`[{"kind":"list","slug":"weekly","name":"Weekly","count":7},{"kind":"label","slug":"vip","name":"VIP","count":2}]`)},
 		sqlRule{"FROM email_segments ORDER BY name", okCell(`[{"id":1,"name":"Readers","filter":{"kind":"source","value":"/posts/a"}}]`)},
 		sqlRule{"INSERT INTO email_segments", okCell("")},
+		sqlRule{"FROM podcast_show", func([]any) (string, int64, error) { return "", 0, errors.New("no show") }},
 		sqlRule{"WHERE id = $1::bigint AND state = 'planned'", func([]any) (string, int64, error) { return "", 0, nil }},
 		sqlRule{"UPDATE issues SET state = CASE", func([]any) (string, int64, error) { return "", 0, nil }},
 		sqlRule{"WHERE id = $1::bigint AND state = 'cancelled' AND finished_at", func([]any) (string, int64, error) { return "", 0, nil }}, // stop recheck: no sends
@@ -298,13 +300,51 @@ func TestRecentPostsAsksForPosts(t *testing.T) {
 	recentPosts()
 	var statuses []string
 	for _, c := range *calls {
-		if c["schema_slug"] != "post" {
+		if c["schema_slug"] != "post" && c["schema_slug"] != "episode" {
 			t.Errorf("entities.list without the post schema: %v", c)
 		}
 		statuses = append(statuses, c["status"].(string))
 	}
 	if strings.Join(statuses, ",") != "scheduled,published" {
 		t.Errorf("statuses %v, want scheduled,published", statuses)
+	}
+}
+
+// The panel lists the show's episodes next to posts; a show that cannot be
+// read leaves the posts alone.
+func TestRecentPostsListsEpisodes(t *testing.T) {
+	adminFixture(t)
+	base := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			var a struct {
+				Schema string `json:"schema_slug"`
+				Status string `json:"status"`
+			}
+			b, _ := json.Marshal(args)
+			_ = json.Unmarshal(b, &a)
+			items := []any{}
+			if a.Status == "published" {
+				items = append(items, map[string]any{"id": a.Schema + "1", "name": "A " + a.Schema, "status": "published"})
+			}
+			return jsonInto(mustJSON(map[string]any{"items": items, "next_cursor": nil}), out)
+		}
+		return base(fn, args, out)
+	}
+	titles := func() string {
+		var got []string
+		for _, p := range recentPosts() {
+			got = append(got, p.Title)
+		}
+		return strings.Join(got, ",")
+	}
+	interceptDB(t, sqlRule{"FROM podcast_show", okCell(`{"content_type":"episode"}`)})
+	if got := titles(); got != "A post,A episode" {
+		t.Errorf("with a show: %q", got)
+	}
+	interceptDB(t, sqlRule{"FROM podcast_show", func([]any) (string, int64, error) { return "", 0, errors.New("down") }})
+	if got := titles(); got != "A post" {
+		t.Errorf("show unreadable: %q", got)
 	}
 }
 
