@@ -3,7 +3,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 
-const { batchMinutes, progressText, fixtureLine, previewSummary } = require("./fixtures.js");
+const { whileBusy, batchMinutes, progressText, fixtureLine, previewSummary } = require("./fixtures.js");
 
 assert.equal(batchMinutes(132), 3);
 assert.equal(batchMinutes(45), 1);
@@ -27,4 +27,21 @@ assert.equal(sum.rounds, 3);
 assert.equal(sum.matches, 110);
 assert.equal(sum.text, "110 matches. Each becomes a match page, created in batches over about 3 minutes.");
 assert.equal(previewSummary({ matches: 132, rounds: [] }).byes, 0);
-console.log("ok");
+
+// A second click while the request runs must not send a second request.
+(async () => {
+  let calls = 0, release;
+  const btn = { disabled: false };
+  const click = whileBusy(btn, () => { calls++; return new Promise((r) => { release = r; }); });
+  const first = click();
+  assert.equal(btn.disabled, true);
+  await click();
+  assert.equal(calls, 1);
+  release();
+  await first;
+  assert.equal(btn.disabled, false);
+  await (async () => { const p = click(); release(); await p; })();
+  assert.equal(calls, 2);
+  console.log("ok");
+})();
+

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func importHost() *[]hostCall {
 			return cell(importLookupReply)
 		case strings.HasPrefix(sql, "WITH ins AS (INSERT INTO fx_sides"):
 			return cell(`{"created":2}`)
-		case strings.HasPrefix(sql, "WITH j AS (INSERT INTO fx_jobs"):
+		case strings.HasPrefix(sql, "WITH x AS (SELECT DISTINCT ON"):
 			return cell(`{"job_id":8,"created":3}`)
 		case strings.HasPrefix(sql, "WITH c AS"):
 			return cell(`[]`)
@@ -68,7 +69,7 @@ func TestImportCommitWritesOnlyValidFixtures(t *testing.T) {
 	inserts := 0
 	for _, c := range *calls {
 		sql, _ := c.args["sql"].(string)
-		if !strings.HasPrefix(sql, "WITH j AS (INSERT INTO fx_jobs") {
+		if !strings.HasPrefix(sql, "WITH x AS (SELECT DISTINCT ON") {
 			continue
 		}
 		inserts++
@@ -77,8 +78,8 @@ func TestImportCommitWritesOnlyValidFixtures(t *testing.T) {
 		if err := json.Unmarshal([]byte(args[1].(string)), &records); err != nil {
 			t.Fatal(err)
 		}
-		if len(records) != 3 || args[2].(float64) != 3 || args[3] != "u1" {
-			t.Fatalf("%d records, total %v, user %v", len(records), args[2], args[3])
+		if len(records) != 3 || args[2] != "u1" {
+			t.Fatalf("%d records, user %v", len(records), args[2])
 		}
 		if records[0]["venue_id"] != "v1" || records[0]["competition_id"].(float64) != 20 ||
 			records[0]["kickoff"] != "2026-08-15T12:00:00Z" || records[0]["slug"] != "red-v-blue-2026-08-15" {
@@ -173,5 +174,48 @@ func TestImportHeaderErrorIsBadRequest(t *testing.T) {
 	resp, _ := serve(importReq("sides", "name,colour\nA,red\n"))
 	if resp.Status != http.StatusBadRequest || !strings.Contains(resp.Body, "Unknown column: colour.") {
 		t.Fatalf("%d %s", resp.Status, resp.Body)
+	}
+}
+
+// Committing the same file twice must not write its fixtures twice: the
+// statement skips rows already in the season and repeats inside the file.
+func TestImportCommitSkipsKnownFixtures(t *testing.T) {
+	for _, want := range []string{"SELECT DISTINCT ON (r.home, r.away, r.kickoff)", "WHERE NOT EXISTS (SELECT 1 FROM fx_matches m WHERE m.season_id"} {
+		if !strings.Contains(sqlImportFixtures, want) {
+			t.Fatalf("import statement lacks %q", want)
+		}
+	}
+	calls := fakeHost(func(fn, sql string, out any) error {
+		switch {
+		case fn == sdk.FnSettingsGet:
+			return json.Unmarshal([]byte(`{"timezone":"Europe/Paris"}`), out)
+		case fn == sdk.FnEntitiesList:
+			return json.Unmarshal([]byte(`{"items":[],"next_cursor":null}`), out)
+		case strings.HasPrefix(sql, "SELECT jsonb_build_object('found'"):
+			return queryCells(importLookupReply)(fn, sql, out)
+		case strings.HasPrefix(sql, "WITH x AS (SELECT DISTINCT ON"):
+			return queryCells(`{"job_id":null,"created":0}`)(fn, sql, out)
+		}
+		return nil
+	})
+	resp, _ := serve(importReq("fixtures", fixturesFile))
+	if resp.Status != 200 || !strings.Contains(resp.Body, `"created":0`) || !strings.Contains(resp.Body, `"skipped":3`) ||
+		!strings.Contains(resp.Body, `"job_id":null`) {
+		t.Fatalf("%d %s", resp.Status, resp.Body)
+	}
+	for _, c := range *calls {
+		if strings.HasPrefix(c.fn, "entities.") && c.fn != sdk.FnEntitiesList {
+			t.Fatalf("entity write %s for a repeat commit", c.fn)
+		}
+	}
+}
+
+func TestMigrationKeepsFixturesUnique(t *testing.T) {
+	b, err := os.ReadFile("migrations/001_core.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "CREATE UNIQUE INDEX fx_matches_fixture ON fx_matches (season_id, home_side_id, away_side_id, kickoff)") {
+		t.Fatal("fx_matches needs its unique fixture index")
 	}
 }

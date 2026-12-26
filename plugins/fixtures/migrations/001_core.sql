@@ -78,6 +78,8 @@ CREATE TABLE fx_matches (
   updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX fx_matches_pending ON fx_matches (id) WHERE sync IN ('create','update','delete');
 CREATE INDEX fx_matches_season_kickoff ON fx_matches (season_id, kickoff);
+-- A repeated import or generate request must not write the same fixture twice.
+CREATE UNIQUE INDEX fx_matches_fixture ON fx_matches (season_id, home_side_id, away_side_id, kickoff);
 CREATE INDEX fx_matches_job ON fx_matches (job_id) WHERE job_id IS NOT NULL;
 CREATE TABLE fx_results (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

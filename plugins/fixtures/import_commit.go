@@ -15,14 +15,19 @@ const sqlImportSides = `WITH ins AS (INSERT INTO fx_sides (season_id, division_i
 	`manager_name text, manager_email text) ON CONFLICT (season_id, name) DO NOTHING RETURNING id) ` +
 	`SELECT jsonb_build_object('created', (SELECT count(*) FROM ins))`
 
-const sqlImportFixtures = `WITH j AS (INSERT INTO fx_jobs (kind, season_id, total, created_by) ` +
-	`VALUES ('import', $1::bigint, $3::int, $4::text) RETURNING id), ` +
+// sqlImportFixtures skips fixtures already in the season (same sides and
+// kickoff) and repeats inside the file, so a second commit writes nothing.
+const sqlImportFixtures = `WITH x AS (SELECT DISTINCT ON (r.home, r.away, r.kickoff) r.* ` +
+	`FROM jsonb_to_recordset($2::jsonb) AS r(competition_id bigint, division_id bigint, round int, home bigint, ` +
+	`away bigint, kickoff timestamptz, venue_id text, venue_slug text, venue_text text, slug text) ` +
+	`WHERE NOT EXISTS (SELECT 1 FROM fx_matches m WHERE m.season_id = $1::bigint AND m.home_side_id = r.home ` +
+	`AND m.away_side_id = r.away AND m.kickoff = r.kickoff) ORDER BY r.home, r.away, r.kickoff), ` +
+	`j AS (INSERT INTO fx_jobs (kind, season_id, total, created_by) ` +
+	`SELECT 'import', $1::bigint, (SELECT count(*) FROM x)::int, $3::text WHERE EXISTS (SELECT 1 FROM x) RETURNING id), ` +
 	`ins AS (INSERT INTO fx_matches (season_id, competition_id, division_id, round, home_side_id, away_side_id, ` +
 	`kickoff, venue_entity_id, venue_slug, venue_text, state, slug, sync, job_id) ` +
 	`SELECT $1::bigint, x.competition_id, x.division_id, x.round, x.home, x.away, x.kickoff, x.venue_id, x.venue_slug, ` +
-	`x.venue_text, 'scheduled', x.slug, 'create', j.id ` +
-	`FROM j, jsonb_to_recordset($2::jsonb) AS x(competition_id bigint, division_id bigint, round int, home bigint, ` +
-	`away bigint, kickoff timestamptz, venue_id text, venue_slug text, venue_text text, slug text) RETURNING id) ` +
+	`x.venue_text, 'scheduled', x.slug, 'create', j.id FROM j, x RETURNING id) ` +
 	`SELECT jsonb_build_object('job_id', (SELECT id FROM j), 'created', (SELECT count(*) FROM ins))`
 
 // serveCommit checks the file again and writes the valid rows; the rest come
@@ -99,20 +104,22 @@ func commitFixtures(b importBody, rows []rowCheck, loc *time.Location, userID st
 		records = append(records, record{positiveOrNil(f.CompetitionID), positiveOrNil(f.DivisionID), positiveOrNil(int64(f.Round)),
 			f.HomeID, f.AwayID, timeArg(f.Kickoff), nilIfEmpty(f.VenueEntityID), nilIfEmpty(f.VenueSlug), nilIfEmpty(f.VenueText), slug})
 	}
-	out := map[string]any{"job_id": nil, "created": 0, "errors": errorRows(rows)}
+	out := map[string]any{"job_id": nil, "created": 0, "skipped": 0, "errors": errorRows(rows)}
 	if len(records) == 0 {
 		return jsonReply(http.StatusOK, out)
 	}
 	body, _ := json.Marshal(records)
 	var res struct {
-		JobID   int64 `json:"job_id"`
-		Created int   `json:"created"`
+		JobID   *int64 `json:"job_id"`
+		Created int    `json:"created"`
 	}
-	if err := dbJSON(sqlImportFixtures, &res, b.SeasonID, string(body), len(records), userID); err != nil {
+	if err := dbJSON(sqlImportFixtures, &res, b.SeasonID, string(body), userID); err != nil {
 		logWarn("fixtures: fixture import failed: " + hostCode(err))
 		return unavailable()
 	}
-	runInlineSync(loc)
-	out["job_id"], out["created"] = res.JobID, res.Created
+	if res.JobID != nil {
+		runInlineSync(loc)
+	}
+	out["job_id"], out["created"], out["skipped"] = res.JobID, res.Created, len(records)-res.Created
 	return jsonReply(http.StatusOK, out)
 }

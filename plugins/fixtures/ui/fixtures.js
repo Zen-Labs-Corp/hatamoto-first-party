@@ -19,6 +19,19 @@ function progressText(job) {
 // fixtureLine is "Home v Away".
 function fixtureLine(row) { return `${row.home.name} v ${row.away.name}`; }
 
+// whileBusy wraps a click handler: a click while the previous one is still
+// running is ignored, and the button stays disabled until it settles.
+function whileBusy(btn, fn) {
+  let busy = false;
+  return async (...args) => {
+    if (busy) return undefined;
+    busy = true;
+    const was = btn.disabled;
+    btn.disabled = true;
+    try { return await fn(...args); } finally { busy = false; btn.disabled = was; }
+  };
+}
+
 // previewSummary counts the rounds, matches and byes of a generate preview.
 function previewSummary(preview) {
   const rounds = preview.rounds || [];
@@ -209,10 +222,11 @@ function mountFixtures(panel, fx) {
       format: format.single.checked ? "single" : "double", first_date: first.value, time: time.value,
       every_days: Number(every.value) || 0, venue_id: venue.value,
     });
-    const create = button("Create", async () => {
+    const create = button("Create", null, { className: "fx-primary", disabled: true });
+    create.addEventListener("click", whileBusy(create, async () => {
       const res = await run(() => api("POST", "/admin/generate", request()));
       if (res) watchJob(slot, res.job_id, res.matches);
-    }, { className: "fx-primary", disabled: true });
+    }));
     const preview = button("Preview fixtures", async () => {
       const res = await run(() => api("POST", "/admin/generate/preview", request()));
       if (!res) return;
@@ -251,14 +265,15 @@ function mountFixtures(panel, fx) {
     });
     const out = el("div");
     const request = () => ({ kind: kind.value, season_id: state.season, competition_id: Number(comp.value), csv: text.value });
-    const commit = button("Import valid rows", async () => {
+    const commit = button("Import valid rows", null, { className: "fx-primary", disabled: true });
+    commit.addEventListener("click", whileBusy(commit, async () => {
       const res = await run(() => api("POST", "/admin/import/commit", request()));
       if (!res) return;
       showErrors(out, res.errors);
       say(`${res.created} imported, ${res.skipped || 0} skipped.`);
       if (kind.value === "fixtures" && res.job_id) watchJob(slot, res.job_id, res.created);
       else await load();
-    }, { className: "fx-primary", disabled: true });
+    }));
     const check = button("Check", async () => {
       const res = await run(() => api("POST", "/admin/import/dry-run", request()));
       if (!res) return;
@@ -285,5 +300,5 @@ function mountFixtures(panel, fx) {
 if (typeof globalThis !== "undefined") globalThis.FX_TABS = Object.assign(globalThis.FX_TABS || {}, { fixtures: mountFixtures });
 
 if (typeof module !== "undefined") {
-  module.exports = { batchMinutes, progressText, fixtureLine, previewSummary };
+  module.exports = { whileBusy, batchMinutes, progressText, fixtureLine, previewSummary };
 }
