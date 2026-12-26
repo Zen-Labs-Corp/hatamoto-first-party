@@ -79,7 +79,7 @@ func TestBuildExpCardsOnlyBookable(t *testing.T) {
 	}
 	opt := func(l, p string) []any { return []any{map[string]any{"label": l, "price": p}} }
 	for name, a := range map[string]map[string]any{
-		"options only":  {"code": "x", "price_options": opt("A", "38")},
+		"no price":      {"code": "x"},
 		"bad price":     with("price_per_person", "38.5"),
 		"blank label":   with("price_options", opt(" ", "38")),
 		"long label":    with("price_options", opt(string(make([]byte, 61)), "38")),
@@ -101,5 +101,19 @@ func TestExpCardNameFallback(t *testing.T) {
 	}
 	if v, _ := expCardFrom(entry{Name: " ", Slug: "the-dinner", Attributes: a}, "EUR"); v.Name != "the-dinner" {
 		t.Errorf("name = %q, want slug", v.Name)
+	}
+}
+
+func TestBuildExpCardsOptionsOnly(t *testing.T) {
+	opts := []any{map[string]any{"label": "Adult", "price": "25.00"}, map[string]any{"label": "Child", "price": "10.00"}}
+	es := []entry{
+		{Slug: "guided-walk", Name: "Guided walk", Status: "published", Attributes: map[string]any{"code": "guided-walk", "price_options": opts}},
+		{Slug: "bad-base", Name: "Bad", Status: "published", Attributes: map[string]any{"code": "bad-base", "price_per_person": "x", "price_options": opts}},
+		{Slug: "bad-opt", Name: "Bad", Status: "published", Attributes: map[string]any{"code": "bad-opt", "price_options": []any{map[string]any{"label": "", "price": "5"}}}},
+		{Slug: "none", Name: "None", Status: "published", Attributes: map[string]any{"code": "none"}},
+	}
+	got := buildExpCards(es, "EUR")
+	if len(got) != 1 || got[0].Code != "guided-walk" || got[0].Price != "€10" {
+		t.Fatalf("cards = %+v, want only guided-walk from €10", got)
 	}
 }

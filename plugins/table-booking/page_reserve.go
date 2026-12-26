@@ -55,17 +55,34 @@ func pageReserve(p sdk.PageContext, s engineSettings) sdk.PageContext {
 	if f.Party == 0 {
 		f.Party = 2
 	}
+	var pick []map[string]any
+	tables := true
+	if p.Query["exp"] == "" {
+		pick, tables = expPicker(f)
+	}
+	noTables := len(pick) > 0 && !tables
+	expMode := p.Query["exp"] != "" || noTables
 	if f.Party > s.PartyMax {
 		q := url.Values{"date": {f.Date.String()}, "party": {strconv.Itoa(f.Party)}}
+		if expMode {
+			return notice(p, s, "large_group", pathEnquire+"?"+q.Encode(), "Ask about a larger group")
+		}
 		return notice(p, s, "large", pathEnquire+"?"+q.Encode(), "Ask about private dining")
+	}
+	key, err := hmacKey()
+	if err != nil {
+		return p
+	}
+	if noTables {
+		return placeBlock(p, "tb_slots", map[string]any{
+			"venue": flowName(s, true), "date": f.Date.String(), "party": f.Party, "party_max": s.PartyMax, "area": f.Area,
+			"ft": formToken(key), "message": stepText(p.Query["step"]),
+			"experiences": pick, "pick_heading": "Choose an experience", "no_tables": true,
+		})
 	}
 	v, err := loadDay(f.Date, s, 0)
 	if err != nil {
 		logStep("page", err)
-		return p
-	}
-	key, err := hmacKey()
-	if err != nil {
 		return p
 	}
 	areas := []map[string]any{{"code": "", "label": "Any", "checked": true}}
@@ -84,10 +101,10 @@ func pageReserve(p sdk.PageContext, s engineSettings) sdk.PageContext {
 	if code := p.Query["exp"]; code != "" {
 		var ok bool
 		if !experienceCodeRe.MatchString(code) {
-			return notice(p, s, "exp_gone", pathReserve, "Book a table")
+			return notice(p, s, "exp_gone", pathReserve, "Back to booking")
 		}
 		if x, ok = loadExperience(code, s); !ok {
-			return notice(p, s, "exp_gone", pathReserve, "Book a table")
+			return notice(p, s, "exp_gone", pathReserve, "Back to booking")
 		}
 		if sv := experienceTimes(x, v, f, s); len(sv) > 0 {
 			services = append(services, sv...)
@@ -115,7 +132,12 @@ func pageReserve(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		"enquire_text": fmt.Sprintf("%d or more?", s.PartyMax+1),
 		"enquire_href": pathEnquire + "?" + url.Values{"date": {f.Date.String()}, "party": {strconv.Itoa(s.PartyMax + 1)}}.Encode(),
 	}
+	if len(pick) > 0 {
+		c["experiences"], c["pick_heading"] = pick, "Choose an experience"
+	}
 	if x != nil {
+		c["venue"] = flowName(s, true)
+		c["empty_text"] = "No times are free for that date and party. Please try another day."
 		c["exp"], c["exp_name"], c["exp_facts"] = x.Code, x.Name, expFacts(x, s)
 		delete(c, "areas")
 		delete(c, "enquire_href")
@@ -160,7 +182,73 @@ func expFacts(x *expView, s engineSettings) string {
 	if x.Minutes%60 == 0 {
 		length = fmt.Sprintf("%d h", x.Minutes/60)
 	}
-	return fmt.Sprintf("%s per guest, %d to %d guests, %s", amountText(x.PerPerson, s.Currency), x.GuestsMin, min(x.GuestsMax, s.PartyMax), length)
+	price := amountText(x.PerPerson, s.Currency) + " per guest"
+	if len(x.Options) > 0 {
+		low := x.PerPerson
+		if !x.HasBase {
+			low = x.Options[0].Cents
+		}
+		for _, o := range x.Options {
+			low = min(low, o.Cents)
+		}
+		price = "From " + amountText(low, s.Currency) + " per guest"
+	}
+	return fmt.Sprintf("%s, %d to %d guests, %s", price, x.GuestsMin, min(x.GuestsMax, s.PartyMax), length)
+}
+
+// expPickSQL reads the online experience codes in name order and whether some
+// service has no online experience (so it takes plain table bookings).
+const expPickSQL = `SELECT jsonb_build_object(
+ 'codes', COALESCE((SELECT jsonb_agg(code ORDER BY name, id) FROM tb_experiences WHERE online), '[]'::jsonb),
+ 'tables', EXISTS (SELECT 1 FROM tb_services s WHERE NOT EXISTS (SELECT 1 FROM tb_experiences e WHERE e.service_id = s.id AND e.online)))`
+
+// expPicker lists the online, sellable experiences for /reserve and reports
+// whether some service takes plain table bookings. On any error it returns nil,
+// true: the table page as before.
+func expPicker(f flowParams) (list []map[string]any, tables bool) {
+	var r struct {
+		Codes  []string `json:"codes"`
+		Tables bool     `json:"tables"`
+	}
+	if err := dbJSON(expPickSQL, &r); err != nil {
+		logStep("page experiences", err)
+		return nil, true
+	}
+	if len(r.Codes) == 0 {
+		return nil, r.Tables
+	}
+	cards, err := listExpCards()
+	if err != nil {
+		logStep("page experiences", err)
+		return nil, true
+	}
+	online := map[string]bool{}
+	for _, c := range r.Codes {
+		online[c] = true
+	}
+	for _, c := range cards {
+		if !online[c.Code] {
+			continue
+		}
+		q := url.Values{"exp": {c.Code}, "date": {f.Date.String()}, "party": {strconv.Itoa(f.Party)}}
+		list = append(list, map[string]any{"code": c.Code, "name": c.Name, "summary": c.Summary,
+			"facts": pickFacts(c), "href": pathReserve + "?" + q.Encode()})
+	}
+	return list, r.Tables
+}
+
+// pickFacts is the line under an experience in the picker: price, guests, length.
+func pickFacts(c expCardView) string {
+	var parts []string
+	if c.Price != "" {
+		parts = append(parts, "From "+c.Price+" per guest")
+	}
+	for _, v := range []string{c.Guests, c.Duration} {
+		if v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // experienceTimes lists the start times of an experience on the searched day,
@@ -235,8 +323,8 @@ func pageDetails(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		return pagePay(p, s, b, t)
 	}
 	c := map[string]any{
-		"venue": venueName(s), "t": t, "when_label": whenLabel(b.Starts(), s.Loc),
-		"party_label": fmt.Sprintf("Table for %d%s", b.Party, areaSuffix(b)),
+		"venue": flowName(s, b.ExperienceCode != ""), "t": t, "when_label": whenLabel(b.Starts(), s.Loc),
+		"party_label": partyLabel(b),
 		"until_label": "until " + b.Ends().In(s.Loc).Format("15:04"),
 		"diet_text":   fmt.Sprintf("We keep dietary notes only for this booking and delete them %d days after your visit.", s.DietDays),
 		"message":     stepText(p.Query["step"]),

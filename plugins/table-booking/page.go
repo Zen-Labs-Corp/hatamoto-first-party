@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"hatamoto.dev/sdk"
@@ -80,15 +81,16 @@ func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageC
 
 // noticeText is the fixed English title and text of each notice kind.
 var noticeText = map[string][2]string{
-	"not_found":  {"Booking not found", "We could not find that booking. Please use the link in your confirmation email."},
-	"hold_ended": {"Your table is no longer held", "The time ran out and the table was released. Please choose a time again."},
-	"confirmed":  {"Your booking is confirmed", "Thank you. Your booking is confirmed."},
-	"cancelled":  {"This booking was cancelled", "This booking is cancelled. You are welcome to book again."},
-	"held":       {"Almost done", "Please give your details to finish the booking."},
-	"large":      {"Larger parties", "For larger parties please ask about private dining and we will arrange it with you."},
-	"too_late":   {"This booking can no longer be changed online", "It is too close to the booking time. Please contact us."},
-	"error":      {"Something went wrong", "Please try again in a moment."},
-	"exp_gone":   {"Not available", "This experience cannot be booked online right now. Please contact us."},
+	"not_found":   {"Booking not found", "We could not find that booking. Please use the link in your confirmation email."},
+	"hold_ended":  {"Your table is no longer held", "The time ran out and the table was released. Please choose a time again."},
+	"confirmed":   {"Your booking is confirmed", "Thank you. Your booking is confirmed."},
+	"cancelled":   {"This booking was cancelled", "This booking is cancelled. You are welcome to book again."},
+	"held":        {"Almost done", "Please give your details to finish the booking."},
+	"large_group": {"Larger groups", "For larger groups please ask us and we will arrange it with you."},
+	"large":       {"Larger parties", "For larger parties please ask about private dining and we will arrange it with you."},
+	"too_late":    {"This booking can no longer be changed online", "It is too close to the booking time. Please contact us."},
+	"error":       {"Something went wrong", "Please try again in a moment."},
+	"exp_gone":    {"Not available", "This experience cannot be booked online right now. Please contact us."},
 	// paid_pending: the payment is in, the confirmation follows.
 	"paid_pending": {"Payment received", "Payment received, we are confirming your table. Refresh this page in a moment."},
 }
@@ -126,4 +128,24 @@ func venueName(s engineSettings) string {
 		return s.Venue
 	}
 	return "Book a table"
+}
+
+// flowName is the header of a flow section: the venue, else a fallback for
+// tables or experiences.
+func flowName(s engineSettings, exp bool) string {
+	if s.Venue != "" {
+		return s.Venue
+	}
+	if exp {
+		return "Book online"
+	}
+	return "Book a table"
+}
+
+// partyLabel is "Table for 4, inside" for a table and "4 guests" for an experience.
+func partyLabel(b *bookingView) string {
+	if b.ExperienceCode != "" {
+		return fmt.Sprintf("%d guests", b.Party)
+	}
+	return fmt.Sprintf("Table for %d%s", b.Party, areaSuffix(b))
 }

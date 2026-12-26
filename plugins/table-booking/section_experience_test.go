@@ -72,8 +72,8 @@ func TestSectionExperienceCardsEmpty(t *testing.T) {
 }
 
 func TestSectionExperienceCardsSkipsUnbookable(t *testing.T) {
-	expCardHost(t, `{"items":[{"slug":"x","name":"X","status":"published","attributes":{"code":"x","price_options":[{"label":"A","price":"38"}]}}],"next_cursor":null}`)
+	expCardHost(t, `{"items":[{"slug":"x","name":"X","status":"published","attributes":{"code":"x","price_per_person":"abc","price_options":[{"label":"A","price":"38"}]}}],"next_cursor":null}`)
 	if out := strings.TrimSpace(renderSection(t, "experience_cards", nil)); out != "" {
-		t.Errorf("options-only entry printed %q", out)
+		t.Errorf("entry with an invalid base price printed %q", out)
 	}
 }

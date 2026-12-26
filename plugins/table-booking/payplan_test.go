@@ -209,6 +209,31 @@ func TestLoadExperienceNeedsPublishedEntry(t *testing.T) {
 	}
 }
 
+func TestLoadExperienceOptionsOnly(t *testing.T) {
+	s := planSettings(t)
+	entry := func(attrs string) string {
+		return `{"items":[{"slug":"w","name":"W","status":"published","attributes":{"code":"tasting",` + attrs + `}}],"next_cursor":null}`
+	}
+	opts := `"price_options":[{"label":"Adult","price":"25.00"},{"label":"Child","price":"10.00"}]`
+	expHost(t, expRow, entry(opts))
+	x, ok := loadExperience("tasting", s)
+	if !ok || x.PerPerson != 2500 || x.HasBase || len(x.Options) != 2 {
+		t.Fatalf("experience %+v ok %v", x, ok)
+	}
+	rows := qtyRows(x)
+	if len(rows) != 2 || rows[0].Key == "qty_s" || rows[1].Key == "qty_s" {
+		t.Errorf("rows = %+v, want one per option and no standard row", rows)
+	}
+	expHost(t, expRow, entry(`"price_per_person":"x",`+opts))
+	if _, ok := loadExperience("tasting", s); ok {
+		t.Error("a present but invalid base price must refuse")
+	}
+	expHost(t, expRow, entry(`"price_options":[]`))
+	if _, ok := loadExperience("tasting", s); ok {
+		t.Error("no price at all must refuse")
+	}
+}
+
 func TestPlanSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, rulesSQL)
 	assertGuardWords(t, experienceSQL)
@@ -222,5 +247,16 @@ func TestLoadRulesDecodes(t *testing.T) {
 	rs, err := loadRules()
 	if err != nil || len(rs) != 1 || rs[0].Kind != "guarantee" || rs[0].FirstDay.key() != 20270101 || rs[0].LastDay != nil || *rs[0].CancelHours != 12 {
 		t.Fatalf("rules %+v err %v", rs, err)
+	}
+}
+
+func TestExpPricesOptionsOnlySkipsFreeBase(t *testing.T) {
+	a := map[string]any{"price_options": []any{
+		map[string]any{"label": "Child", "price": "0"},
+		map[string]any{"label": "Adult", "price": "25"},
+	}}
+	base, hasBase, opts, ok := expPrices(a, "EUR")
+	if !ok || hasBase || len(opts) != 2 || base != 2500 {
+		t.Fatalf("base=%d hasBase=%v opts=%d ok=%v, want 2500 false 2 true", base, hasBase, len(opts), ok)
 	}
 }

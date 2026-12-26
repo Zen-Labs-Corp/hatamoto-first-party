@@ -109,6 +109,9 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 	}
 	by := cancelByText(b, s.Loc)
 	pay := map[string]any{"kind": b.PayKind, "note": "Your card is entered on Stripe's page, not on this site.", "title": "Secure your table"}
+	if b.PayKind == "prepaid" {
+		pay["title"] = "Secure your booking"
+	}
 	if by != "" {
 		pay["cancel_by_text"] = "Free to cancel until " + by + "."
 	}
@@ -154,7 +157,10 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 			pay["button_text"] = "Pay " + amountText(plan.PayCents, cur)
 			giftPay(pay, b, cur, plan.PayCents)
 		case len(x.Options) > 0:
-			opts := []map[string]any{{"value": "", "label": "Standard", "price_text": amountText(x.PerPerson, cur) + " per guest", "checked": b.PriceOption == ""}}
+			var opts []map[string]any
+			if x.HasBase {
+				opts = append(opts, map[string]any{"value": "", "label": "Standard", "price_text": amountText(x.PerPerson, cur) + " per guest", "checked": b.PriceOption == ""})
+			}
 			for _, o := range x.Options {
 				opts = append(opts, map[string]any{"value": o.Label, "label": o.Label, "price_text": amountText(o.Cents, cur) + " per guest", "checked": b.PriceOption == o.Label})
 			}
@@ -174,8 +180,8 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 	}
 	pay["message"] = stepText(p.Query["step"])
 	c := map[string]any{
-		"venue": venueName(s), "t": t, "when_label": whenLabel(b.Starts(), s.Loc),
-		"party_label": fmt.Sprintf("Table for %d%s", b.Party, areaSuffix(b)),
+		"venue": flowName(s, b.ExperienceCode != ""), "t": t, "when_label": whenLabel(b.Starts(), s.Loc),
+		"party_label": partyLabel(b),
 		"until_label": "until " + b.Ends().In(s.Loc).Format("15:04"),
 		"pay":         pay,
 	}
