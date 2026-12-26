@@ -32,6 +32,7 @@ func TestMentionsImageMarkup(t *testing.T) {
 		`<img src="data:image/png;base64,AAAA">`:    true,
 		`see data:text/html,hi`:                     true,
 		`<p>&lt;img src=x onerror=alert(2)&gt;</p>`: true,
+
 		`<p>Hello <a href="https://example.com/a">a</a></p><h2>Title</h2>`: false,
 		`<p>Images are great! Use the metadata: field.</p>`:                false,
 		`<div style="color:red">x</div>`:                                   false,
