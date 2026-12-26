@@ -571,6 +571,11 @@
     },
     {
       "method": "GET",
+      "path": "/podcast/{file}",
+      "public": true
+    },
+    {
+      "method": "GET",
       "path": "/admin/me",
       "roles": [
         "owner",

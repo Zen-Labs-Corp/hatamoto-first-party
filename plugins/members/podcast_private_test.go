@@ -63,6 +63,12 @@ func fakePrivateDB(h *fakeHost, m *podcastModel) {
 func privateFixture(t *testing.T) (*fakeHost, *podcastModel) {
 	t.Helper()
 	h := podcastFixture(t)
+	return h, seedPrivate(t, h)
+}
+
+// seedPrivate puts the private fixture's episodes into the store of h.
+func seedPrivate(t *testing.T, h *fakeHost) *podcastModel {
+	t.Helper()
 	m := fakePodcastDB(h)
 	fakePrivateDB(h, m)
 	audio := func(id string) map[string]any {
@@ -78,7 +84,7 @@ func privateFixture(t *testing.T) (*fakeHost, *podcastModel) {
 			t.Fatal(err)
 		}
 	}
-	return h, m
+	return m
 }
 
 func TestAssemblePrivateHoldsPaidAndTierEpisodes(t *testing.T) {
