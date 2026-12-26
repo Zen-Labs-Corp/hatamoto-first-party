@@ -194,7 +194,17 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	if want := []string{"http_handle"}; !slices.Equal(got, want) {
+	if want := []string{"http_handle", "on_cron_maintain", "on_entity_updated", "on_entity_deleted"}; !slices.Equal(got, want) {
 		t.Fatalf("exports %v, want %v", got, want)
+	}
+}
+
+func TestManifestCron(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
+		t.Fatalf("cron %+v, want exactly maintain every 1h", m.Cron)
+	}
+	if len(m.Limits.HookTimeoutsMS) != 0 {
+		t.Fatalf("hook_timeouts_ms %v: the 7 s batch budget fits the default", m.Limits.HookTimeoutsMS)
 	}
 }

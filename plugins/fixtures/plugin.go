@@ -4,8 +4,14 @@
 // live in exports_wasip1.go.
 package main
 
-import "hatamoto.dev/sdk/guest"
+import (
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
 
 func init() {
 	guest.OnHTTP(serve)
+	guest.OnCron("maintain", maintain)
+	guest.OnAction(sdk.EntityUpdated, onEntityChanged)
+	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
 }

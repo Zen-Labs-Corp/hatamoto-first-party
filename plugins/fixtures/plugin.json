@@ -35,6 +35,12 @@
     "memory_pages": 256,
     "max_instances": 4
   },
+  "cron": [
+    {
+      "name": "maintain",
+      "every": "1h"
+    }
+  ],
   "ui": {
     "title": "Fixtures",
     "roles": [
