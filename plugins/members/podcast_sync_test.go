@@ -249,3 +249,36 @@ func TestPodcastFailOpen(t *testing.T) {
 	}
 	assertNoSecrets(t, h.logs, "boom")
 }
+
+// The newsletter work of a hook runs before the podcast rebuild, so a slow
+// rebuild that exhausts the hook's budget cannot cost a planned issue.
+func TestPodcastWorkRunsAfterNewsletterWork(t *testing.T) {
+	h := podcastFixture(t)
+	fakePodcastSync(h)
+	useClock(t, syncStart)
+	h.db[sqlStartPlanned] = func([]any) (string, int64, error) { return "", 0, nil }
+	h.db[sqlCancelPlannedLive] = func([]any) (string, int64, error) { return "", 0, nil }
+	h.db[sqlCancelPlanned] = func([]any) (string, int64, error) { return "", 0, nil }
+	run := map[string]func(){
+		"published": func() { _ = handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"}) },
+		"updated":   func() { _ = handleEntityUpdated(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "draft"}) },
+		"deleted":   func() { _ = handleEntityDeleted(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode"}) },
+	}
+	newsletter := map[string]string{"published": sqlStartPlanned, "updated": sqlCancelPlannedLive, "deleted": sqlCancelPlanned}
+	for name, fn := range run {
+		h.calls = nil
+		fn()
+		news, pod := -1, -1
+		for i, c := range h.calls {
+			if c.sql == newsletter[name] {
+				news = i
+			}
+			if pod < 0 && (c.fn == sdk.FnEntitiesGet || c.sql == sqlPodcastItemDelete) {
+				pod = i
+			}
+		}
+		if news < 0 || pod < 0 || news > pod {
+			t.Errorf("%s: newsletter call at %d, podcast work at %d", name, news, pod)
+		}
+	}
+}
