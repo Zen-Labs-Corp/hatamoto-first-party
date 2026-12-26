@@ -33,6 +33,7 @@ var stepMessage = map[string]string{
 	"giftlimit":      "Too many gift card codes tried. Please try again later.",
 	"giftopen":       "A payment is already open for this booking. Finish it or wait for it to expire before using a gift card.",
 	"giftnotdeposit": "A gift card pays a deposit or a prepaid experience.",
+	"qty":            "Please split the party so the numbers add up to the number of guests.",
 	"nochange":       "Experiences cannot be changed online. Cancel and book again, or call us.",
 }
 
@@ -246,7 +247,43 @@ func pageDetails(p sdk.PageContext, s engineSettings) sdk.PageContext {
 	if b.ConfirmText != "" {
 		c["confirm_text"] = b.ConfirmText
 	}
+	if b.ExperienceCode != "" {
+		x, ok := loadExperience(b.ExperienceCode, s)
+		if !ok {
+			return notice(p, s, "error", "", "")
+		}
+		if x.ConfirmText != "" {
+			c["confirm_exp_text"] = x.ConfirmText
+		}
+		if b.PayKind == "prepaid" && len(x.Options) > 0 {
+			c["qty"] = qtyBlock(x, b, s)
+		}
+	}
 	return placeBlock(p, "tb_details", c)
+}
+
+// qtyBlock is the content of the guests-per-price rows: the whole party on the
+// default row, none on the others.
+func qtyBlock(x *expView, b *bookingView, s engineSettings) map[string]any {
+	cur := b.Currency
+	if cur == "" {
+		cur = s.Currency
+	}
+	rows := qtyRows(x)
+	def := qtyDefault(rows, x)
+	list := make([]map[string]any, 0, len(rows))
+	for i, r := range rows {
+		label := r.Label
+		if label == "" {
+			label = "Standard"
+		}
+		val := 0
+		if i == def {
+			val = b.Party
+		}
+		list = append(list, map[string]any{"name": r.Key, "label": label, "price_text": amountText(r.Cents, cur) + " each", "value": val})
+	}
+	return map[string]any{"rows": list, "max": b.Party, "hint": fmt.Sprintf("%d guests in all. You see the total before you pay.", b.Party)}
 }
 
 // pageConfirmed is /reserve/confirmed: the booking, its calendar link and its
