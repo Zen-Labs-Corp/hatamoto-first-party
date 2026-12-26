@@ -56,6 +56,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "GET /admin/members":
 		return serveAdminMembers(r), nil
 	case "POST /admin/members":
+		if first(r.Query["view"]) == "podcast" {
+			return ownerRoute(r, servePodcastSave), nil
+		}
 		if first(r.Query["view"]) == "deliveries" {
 			return serveAdminDeliveryAction(r), nil
 		}
