@@ -9,6 +9,9 @@
 <button type="submit">Email me a link</button>
 </form>
 <p>The link works once and for {{$c.minutes}} minutes.</p>
+</section>{{else if eq $c.screen "signin_site"}}<section class="cb cb-sheet cb-signin" aria-label="Sign in">
+<h2>Sign in</h2>
+<p><a href="{{$c.href}}">{{$c.link}}</a></p>
 </section>{{else}}<section class="cb cb-account" aria-label="My account">
 <h2>My account {{with $c.name}}<span>{{.}}</span>{{end}}</h2>
 {{with $c.membership}}<p>{{.}}</p>{{end}}
@@ -31,8 +34,8 @@
 <label><input type="checkbox" name="confirm" value="delete" required> Yes, delete my account and my details</label>
 <button type="submit">Delete my account</button>
 </form>
-<form method="post" action="/p/class-booking/signout">
+{{if not $c.site}}<form method="post" action="/p/class-booking/signout">
 <input type="hidden" name="csrf" value="{{$c.csrf}}">
 <button type="submit">Sign out</button>
-</form>
+</form>{{end}}
 </section>{{end}}{{end}}{{end}}

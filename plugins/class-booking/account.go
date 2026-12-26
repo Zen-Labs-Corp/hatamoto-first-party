@@ -33,13 +33,17 @@ const dataSQL = `SELECT jsonb_build_object(
 // serveAccountData answers GET /account/data: the signed-in customer's data as
 // a JSON download.
 func serveAccountData(r sdk.HTTPRequest) sdk.HTTPResponse {
-	sess, cookies, err := currentSession(r.Cookies[sessionCookieName])
+	s, refuse := publicSettings("data")
+	if refuse != nil {
+		return *refuse
+	}
+	sess, cookies, err := currentCustomer(r.Cookies[sessionCookieName], lazyVisitor(), s)
 	if err != nil {
 		logStep("data session", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
 	if sess == nil {
-		return see303("/signin", url.Values{"next": {"/account"}})
+		return signinRedirect(s, "/account")
 	}
 	var doc map[string]any
 	if err := dbJSON(dataSQL, &doc, sess.CustomerID); err != nil {

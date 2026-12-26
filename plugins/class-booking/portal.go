@@ -76,13 +76,17 @@ func leaveReply(status int, d leaveData) sdk.HTTPResponse {
 // state). The link is shown only after its host is checked; Stripe's error
 // text is never shown.
 func servePortal(r sdk.HTTPRequest) sdk.HTTPResponse {
-	sess, cookies, err := currentSession(r.Cookies[sessionCookieName])
+	s, refuse := publicSettings("portal")
+	if refuse != nil {
+		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", "/account")
+	}
+	sess, cookies, err := currentCustomer(r.Cookies[sessionCookieName], lazyVisitor(), s)
 	if err != nil {
 		logStep("portal session", err)
 		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", "/account")
 	}
 	if sess == nil {
-		return see303("/signin", url.Values{"next": {"/account"}})
+		return signinRedirect(s, "/account")
 	}
 	res := portalPage(sess)
 	res.SetCookies = cookies

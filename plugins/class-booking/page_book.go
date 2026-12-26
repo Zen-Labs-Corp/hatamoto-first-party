@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ import (
 // class_book: screen "none" | "closed" | "signin" | "terms" | "confirm" |
 //   "pay" | "booked" | "waitlist" | "cancel". Always: class, when, meta.
 //   closed: text, href, link. signin: ft, next, minutes, rule.
+//   signin_site (site sign-in mode): href, link; a link, no form.
 //   terms: csrf, session, label, terms_path, back ("waitlist" or "").
 //   confirm: csrf, session, expect, source_line, rule. pay: text.
 //   booked: greeting, line, credits, ics_url, first_class, reminder.
@@ -29,7 +31,8 @@ import (
 //   text (why it is closed), button, position, cutoff_line, pay_line.
 //   cancel: csrf, session, late ("1" or "0"), rule.
 //
-// class_account: screen "signin" (as class_signin "form") | "account"; name,
+// class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
+//   link) | "account"; site (true in site sign-in mode: no sign-out); name,
 //   membership, classes_left, credits, upcoming [{when, class, room,
 //   cancel_href, note}], past [{when, class, status}], waitlist [{when, class,
 //   position, href}], csrf, data_href.
@@ -57,7 +60,10 @@ func bookPageFilter(p sdk.PageContext) sdk.PageContext {
 		logStep("page settings", err)
 		return p
 	}
-	sess, cookies, err := currentSession(p.Cookies[sessionCookieName])
+	if s.siteSignin() && p.Path == pathSignin {
+		return p // the site's sign-in page is the provider's
+	}
+	sess, cookies, err := currentCustomer(p.Cookies[sessionCookieName], lazyVisitor(), s)
 	if err != nil {
 		logStep("page session", err)
 		return p
@@ -124,6 +130,16 @@ func signinFields(next string, s settings, key []byte) map[string]any {
 	return map[string]any{
 		"screen": "form", "ft": formToken(key), "next": cleanNext(next), "minutes": strconv.Itoa(s.SigninLinkMinutes),
 	}
+}
+
+// siteSigninHref is the link to the site's own sign-in page that returns to
+// back (a path cleanNext accepts).
+func siteSigninHref(back string) string {
+	href := pathSignin
+	if to := cleanNext(back); to != "" {
+		href += "?from=" + url.QueryEscape(to)
+	}
+	return href
 }
 
 func signinContent(q map[string]string, sess *customerSession, s settings, key []byte) map[string]any {
@@ -331,6 +347,9 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 		next := bookPath(id, "")
 		if step == "waitlist" || full {
 			next = bookPath(id, "waitlist")
+		}
+		if s.siteSignin() {
+			return set("signin_site", "href", siteSigninHref(next), "link", "Sign in to book")
 		}
 		f := signinFields(next, s, key)
 		return set("signin", "ft", f["ft"], "next", f["next"], "minutes", f["minutes"], "rule", cancelRuleLine(s, start, at))
@@ -549,6 +568,9 @@ func money(cents int, currency string) string {
 // sign-in form.
 func accountContent(sess *customerSession, s settings, key []byte) (map[string]any, error) {
 	if sess == nil {
+		if s.siteSignin() {
+			return map[string]any{"screen": "signin_site", "href": siteSigninHref("/account"), "link": "Sign in to see your bookings"}, nil
+		}
 		f := signinFields("/account", s, key)
 		f["screen"] = "signin"
 		return f, nil
@@ -558,6 +580,9 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 		return nil, err
 	}
 	c := map[string]any{"screen": "account", "name": sess.Name, "csrf": sess.CSRF, "data_href": accountDataHref}
+	if s.siteSignin() {
+		c["site"] = true // the site's sign-in owns signing out
+	}
 	if m := v.Membership; m != nil {
 		line := "Membership " + m.Name
 		if m.Renews != nil {
