@@ -63,6 +63,18 @@ func TestInstalments(t *testing.T) {
 			t.Error("event recorded")
 		}
 	})
+	for _, status := range []string{"400", "403", "404"} {
+		t.Run("a permanent "+status+" is recorded and answers 200", func(t *testing.T) {
+			r, f := setup(t)
+			f.answers[cancelURL] = [2]string{status, `{"error":{"message":"no"}}`}
+			if got, out := postHook(t, signedHook(instalmentBody(withEnd))); got != 200 {
+				t.Fatalf("status %d %s", got, out)
+			}
+			if !r.seen["evt_s1"] {
+				t.Error("event not recorded")
+			}
+		})
+	}
 	t.Run("no metadata, no call", func(t *testing.T) {
 		_, f := setup(t)
 		if status, _ := postHook(t, signedHook(instalmentBody(""))); status != 200 {

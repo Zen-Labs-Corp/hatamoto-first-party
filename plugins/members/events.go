@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -324,7 +325,11 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 			return err
 		}
 		if p.CancelAt > now().Unix() && p.SubscriptionID != "" {
-			if err := setCancelAt(p.SubscriptionID, p.CancelAt); err != nil {
+			// Only a transient failure is retried. A refusal (the plan is
+			// already canceled, a key without write access) never succeeds.
+			if err := setCancelAt(p.SubscriptionID, p.CancelAt); errors.Is(err, errProviderRefused) {
+				logWarn("members: cancel_at refused for " + p.SubscriptionID)
+			} else if err != nil {
 				return err
 			}
 		}
