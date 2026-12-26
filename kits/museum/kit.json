@@ -1,12 +1,13 @@
 {
   "name": "museum",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Museum and gallery",
   "description": "Small museum or gallery: exhibitions, timed-entry tickets, collection pages, yearly membership, donations with Gift Aid and a shop",
   "requires": [
-    "kit.forms"
+    "kit.forms",
+    "kit.page-doc"
   ],
   "plugins": [
     {
@@ -1120,15 +1121,7 @@
       "slug": "tickets",
       "name": "Tickets",
       "schema": "admission",
-      "blocks": [
-        {
-          "type": "content",
-          "props": {
-            "headline": "Book your visit",
-            "body": "<p>Choose a day and time to book. Times, places and prices are set by the museum. Replace this text with your own.</p>"
-          }
-        }
-      ]
+      "page_doc": {"v": 2, "nodes": [{"id": "c1", "t": "container", "p": {"tag": "section", "v1": true}, "c": [{"id": "s1", "t": "component", "p": {"type": "content", "content": {"headline": "Book your visit", "body": "<p>Choose a day and time to book. Times, places and prices are set by the museum. Replace this text with your own.</p>"}}}]}, {"id": "bk", "t": "event-tickets_book-time", "p": {"heading": "Book a time"}, "c": [{"id": "lp", "t": "loop", "p": {"from": "source", "source": "ext.event-tickets.next", "limit": 48}, "c": [{"id": "st", "t": "event-tickets_slot-time", "b": {"entry_id": "loop.item.attributes.entry_id", "date": "loop.item.attributes.date", "time": "loop.item.attributes.time", "left": "loop.item.attributes.left", "full": "loop.item.attributes.full", "title": "loop.item.title"}}, {"id": "le", "t": "loopempty"}]}]}]}
     },
     {
       "slug": "whats-on",
@@ -1474,7 +1467,7 @@
       ]
     },
     {
-      "slug": "terms",
+      "slug": "terms-of-sale",
       "name": "Terms",
       "schema": "page",
       "blocks": [
@@ -1593,7 +1586,7 @@
         },
         {
           "label": "Terms",
-          "url": "/terms"
+          "url": "/terms-of-sale"
         },
         {
           "label": "Privacy",
