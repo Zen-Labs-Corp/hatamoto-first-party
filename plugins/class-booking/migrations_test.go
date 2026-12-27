@@ -86,8 +86,8 @@ func readMigration(t *testing.T) string {
 
 func TestMigrationsFiles(t *testing.T) {
 	files, err := filepath.Glob("migrations/*")
-	if err != nil || !slices.Equal(files, []string{"migrations/001_core.sql", "migrations/002_schedule.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_desk.sql", "migrations/006_desk_product.sql", "migrations/007_site_signin.sql", "migrations/008_attendees.sql", "migrations/009_register.sql", "migrations/010_days.sql"}) {
-		t.Fatalf("migrations/ holds %v, want 001_core.sql, 002_schedule.sql, 003_book.sql, 004_pay.sql, 005_desk.sql, 006_desk_product.sql 007_site_signin.sql, 008_attendees.sql, 009_register.sql and 010_days.sql", files)
+	if err != nil || !slices.Equal(files, []string{"migrations/001_core.sql", "migrations/002_schedule.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_desk.sql", "migrations/006_desk_product.sql", "migrations/007_site_signin.sql", "migrations/008_attendees.sql", "migrations/009_register.sql", "migrations/010_days.sql", "migrations/011_hourly.sql"}) {
+		t.Fatalf("migrations/ holds %v, want 001_core.sql, 002_schedule.sql, 003_book.sql, 004_pay.sql, 005_desk.sql, 006_desk_product.sql 007_site_signin.sql, 008_attendees.sql, 009_register.sql 010_days.sql and 011_hourly.sql", files)
 	}
 	text := strings.ToLower(readFile(t, "migrations/002_schedule.sql"))
 	if strings.Contains(text, "-- +goose down") || strings.Contains(text, "create table") {
