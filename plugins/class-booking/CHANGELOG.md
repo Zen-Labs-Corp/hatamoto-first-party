@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.6
+
+- Instructors tab (owner and editor): the email each instructor's register link goes to. It is kept only in the plugin and never shown on the site.
+- Register link: before each class its instructor gets an email with a link to the register. The register page lists the booked people as first name and last initial, records In, Late or No, adds walk-ins, works on a phone without JavaScript and stops working at the end of the class's day. Sites need a page at `/register` (the club kit has one); without it no register mail is sent.
+- New mail kind `register_link`, editable on the Emails tab.
+- The Front desk roster shows each person's register mark and the walk-ins from the register. Desk check-in is unchanged.
+- New setting `register_link_hours_before` (default 2, 1 to 24): how many hours before a class its instructor gets the register link by email.
+- Privacy: register marks are deleted with the booking and when a customer is anonymised; walk-in names are deleted `retention_months` after the class; an instructor's email is deleted with the instructor entry.
+- Migration 009 adds `cb_instructor_emails`, `cb_register`, the register mail marker on sessions and the `register_link` mail kind. Nothing earlier changes.
+
 ## 0.1.5
 
 - A booking can hold several named people, each taking a place, at most `max_attendees` per booking (new setting, default 4; set 1 to keep one place per booking with no "Who is coming?" block). All places are taken at once or none. Nothing ticked books one place for the customer, as before.

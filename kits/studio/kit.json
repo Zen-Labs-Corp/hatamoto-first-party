@@ -1,6 +1,6 @@
 {
   "name": "studio",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Fitness studio",
@@ -355,6 +355,17 @@
       "blocks": [
         {
           "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "register",
+      "name": "Register",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_register",
           "props": {}
         }
       ]

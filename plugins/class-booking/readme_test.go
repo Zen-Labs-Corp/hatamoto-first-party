@@ -115,7 +115,7 @@ func TestReadmeDataKept(t *testing.T) {
 		}
 	}
 	// One line per table that can hold personal data, each with a reason.
-	for _, field := range []string{"Customers", "Attendees", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log", "Customer export"} {
+	for _, field := range []string{"Customers", "Attendees", "Register", "Instructor emails", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log", "Customer export"} {
 		if !strings.Contains(section, "- **"+field+"**:") {
 			t.Errorf("README Data kept has no line for %s", field)
 		}
@@ -143,6 +143,16 @@ func TestReadmeDesk(t *testing.T) {
 	for _, want := range []string{"Front desk", "Customers", "Check in", "No-show", "Walk-in", "Paid at desk", "Export CSV", "Cancel session", "Cover instructor", "owner (not an editor) can choose **Add anyway**"} {
 		if !strings.Contains(use, want) {
 			t.Errorf("README Use does not say %q", want)
+		}
+	}
+}
+
+// TestReadmeRegisterLink: the register link is explained with its limits.
+func TestReadmeRegisterLink(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"/register", "register_link_hours_before", "first name and last initial", "without JavaScript", "end of the class's day"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not say %q", want)
 		}
 	}
 }

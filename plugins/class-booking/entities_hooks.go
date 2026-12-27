@@ -52,7 +52,7 @@ func onEntryUpdated(ev sdk.EntityEvent) error {
 }
 
 // onEntryDeleted flags the rules and future sessions that use a deleted class
-// or instructor.
+// or instructor, and drops the register email of a deleted instructor.
 func onEntryDeleted(ev sdk.EntityEvent) error {
 	c, ok := entryColumns[ev.SchemaSlug]
 	if !ok || ev.ID == "" {
@@ -60,6 +60,11 @@ func onEntryDeleted(ev sdk.EntityEvent) error {
 	}
 	if err := dbExec(markMissingSQL(c), ev.ID); err != nil {
 		logStep("entry missing", err)
+	}
+	if ev.SchemaSlug == instructorSchema {
+		if err := dbExec(instructorEmailDeleteSQL, ev.ID); err != nil {
+			logStep("instructor email", err)
+		}
 	}
 	return nil
 }

@@ -142,3 +142,23 @@ func TestPGRetentionBatches(t *testing.T) {
 		t.Errorf("%d left after one run, want 100", n)
 	}
 }
+
+// TestPGRetentionPurgesWalkins: a walk-in name of a session older than the
+// retention months goes, a recent one and the marks of bookings stay.
+func TestPGRetentionPurgesWalkins(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Studio A', 10)`)
+	old := seedSession(t, e, "c1", 5, time.Now().AddDate(0, -30, 0))
+	recent := seedSession(t, e, "c2", 5, time.Now().Add(-7*24*time.Hour))
+	seed(t, e, `INSERT INTO cb_register (session_id, walkin_name, mark) VALUES ($1, 'Old W.', 'present'), ($2, 'New W.', 'late')`, old, recent)
+	if err := retention(defaultSettings(), neverOver); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_register WHERE walkin_name = 'Old W.'`); n != 0 {
+		t.Error("an old walk-in name stayed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_register WHERE walkin_name = 'New W.'`); n != 1 {
+		t.Error("a recent walk-in name was deleted")
+	}
+}

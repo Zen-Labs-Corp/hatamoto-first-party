@@ -125,3 +125,37 @@ func TestPGAnonymiseDropsAttendees(t *testing.T) {
 		t.Errorf("another customer has %d saved attendees, want 1", n)
 	}
 }
+
+// TestPGAnonymiseDropsRegisterMarks: the register marks of the customer's
+// bookings go, attendee-level and booking-level; another customer's stay.
+func TestPGAnonymiseDropsRegisterMarks(t *testing.T) {
+	e := openPG(t)
+	cust, _ := anonFixture(t, e)
+	other := addCustomer(t, e, true)
+	past := seedSession(t, e, "c1", 5, time.Now().Add(-48*time.Hour))
+	for _, c := range []int64{cust, other} {
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source, attendee_count)
+			SELECT id, $2, starts_at, ends_at, 'attended', 'desk', 1 FROM cb_sessions WHERE id = $1`, past, c)
+		b := count(t, e, `SELECT max(id) FROM cb_bookings`)
+		seed(t, e, `INSERT INTO cb_register (session_id, booking_id, mark) VALUES ($1, $2, 'present')`, past, b)
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source, attendee_count)
+			SELECT id, $2, starts_at, ends_at, 'attended', 'desk', 1 FROM cb_sessions WHERE id = $1`, past, c)
+		b = count(t, e, `SELECT max(id) FROM cb_bookings`)
+		seed(t, e, `INSERT INTO cb_attendees (booking_id, position, first_name, dob) VALUES ($1, 1, 'Ana', '2010-01-01')`, b)
+		seed(t, e, `INSERT INTO cb_register (session_id, booking_id, attendee_id, mark) SELECT $1, $2, id, 'late' FROM cb_attendees WHERE booking_id = $2`, past, b)
+	}
+	seed(t, e, `INSERT INTO cb_register (session_id, walkin_name, mark) VALUES ($1, 'Sam K.', 'present')`, past)
+	if _, err := anonymiseCustomer(cust, "owner", "7"); err != nil {
+		t.Fatal(err)
+	}
+	const mine = `SELECT count(*) FROM cb_register r JOIN cb_bookings b ON b.id = r.booking_id WHERE b.customer_id = $1`
+	if n := count(t, e, mine, cust); n != 0 {
+		t.Errorf("%d register rows left", n)
+	}
+	if n := count(t, e, mine, other); n != 2 {
+		t.Errorf("another customer has %d register rows, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_register WHERE walkin_name IS NOT NULL`); n != 1 {
+		t.Error("a walk-in was removed by a customer's anonymisation")
+	}
+}

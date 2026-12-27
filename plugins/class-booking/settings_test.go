@@ -95,10 +95,10 @@ func TestSettingsBookDefaults(t *testing.T) {
 func TestSettingsBookClamp(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{"cancel_window_hours":999,"late_cancel_rule":"sometimes","waitlist_cutoff_minutes":-5,
-		"waitlist_max":101,"max_attendees":11,"signin_link_minutes":1,"signin_links_per_hour":0,"terms_path":"//evil.example","terms_version":0}`
+		"waitlist_max":101,"max_attendees":11,"register_link_hours_before":25,"signin_link_minutes":1,"signin_links_per_hour":0,"terms_path":"//evil.example","terms_version":0}`
 	s, _ := loadSettings()
 	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
-		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 ||
+		s.WaitlistMax != 10 || s.RegisterLinkHoursBefore != 2 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 ||
 		s.TermsPath != "/waiver" || s.TermsVersion != 1 || s.HoldMinutes != 30 {
 		t.Errorf("clamped = %+v", s)
 	}
@@ -130,7 +130,7 @@ func TestSettingsPayAtDeskFalse(t *testing.T) {
 func TestSettingsBoundsMatchSchema(t *testing.T) {
 	h := newFakeHost(t)
 	m := loadManifest(t)
-	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max", "max_attendees",
+	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max", "max_attendees", "register_link_hours_before",
 		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months"} {
 		p, ok := m.Settings.Properties[key]
 		if !ok || p.Minimum == nil || p.Maximum == nil {
@@ -142,7 +142,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 			s, _ := loadSettings()
 			return map[string]int{
 				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
-				"waitlist_max": s.WaitlistMax, "max_attendees": s.MaxAttendees, "signin_link_minutes": s.SigninLinkMinutes,
+				"waitlist_max": s.WaitlistMax, "max_attendees": s.MaxAttendees, "register_link_hours_before": s.RegisterLinkHoursBefore, "signin_link_minutes": s.SigninLinkMinutes,
 				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
 				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths,
 			}[key]

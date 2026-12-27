@@ -1,0 +1,19 @@
+{{define "section-class_register"}}{{$c := .Content}}{{if $c.screen}}<section class="cb cb-sheet cb-register" aria-label="Register">
+{{if eq $c.screen "invalid"}}<h2>Register</h2>
+<p>This register link has expired or is not valid. Ask the studio for a new one.</p>
+{{else}}<h2>Register</h2>
+<p class="cb-register-head">{{$c.class}} · {{$c.when}} · {{$c.booked}} booked{{with $c.instructor}} · {{.}}{{end}}</p>
+{{if $c.saved}}<p class="cb-notice" role="status">Register saved.</p>{{end}}
+<form method="post" action="{{$c.action}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{range $c.rows}}<fieldset class="cb-register-row"><legend>{{.label}}</legend>
+<label>{{if eq .mark "in"}}<input type="radio" name="m_{{.key}}" value="in" checked>{{else}}<input type="radio" name="m_{{.key}}" value="in">{{end}} In</label>
+<label>{{if eq .mark "late"}}<input type="radio" name="m_{{.key}}" value="late" checked>{{else}}<input type="radio" name="m_{{.key}}" value="late">{{end}} Late</label>
+<label>{{if eq .mark "no"}}<input type="radio" name="m_{{.key}}" value="no" checked>{{else}}<input type="radio" name="m_{{.key}}" value="no">{{end}} No</label>
+</fieldset>
+{{end}}{{if $c.walkins_left}}<p><label>Walk-in <input type="text" name="walkin" maxlength="60" placeholder="First name, last initial" autocomplete="off"></label>
+<button type="submit" name="do" value="add">Add</button></p>
+{{end}}<button type="submit" name="do" value="save">Save register</button>
+</form>
+<p><small>Opened from the emailed link. Works for this class only, until the end of its day. No admin login.</small></p>
+{{end}}</section>{{end}}{{end}}

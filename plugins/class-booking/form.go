@@ -94,6 +94,15 @@ func siteOrigin() string {
 	return originOf(e.URL)
 }
 
+// registerPageExists reports that the site has a page at /register, which the
+// register link needs.
+func registerPageExists() bool {
+	var e struct {
+		URL string `json:"url"`
+	}
+	return callHost(sdk.FnEntitiesGet, map[string]any{"path": pathRegister}, &e) == nil && e.URL != ""
+}
+
 // originOf is scheme and host of an http(s) URL, "" for anything else.
 func originOf(raw string) string {
 	u, err := url.Parse(raw)

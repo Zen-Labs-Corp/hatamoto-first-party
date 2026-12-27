@@ -90,6 +90,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/sessions/{id}/cancel", "owner,editor"},
 	{"GET", "/admin/emails", "owner"},
 	{"POST", "/admin/emails", "owner"},
+	{"GET", "/admin/instructors", "owner,editor"},
+	{"POST", "/admin/instructors", "owner,editor"},
 	{"GET", "/admin/products", "owner"},
 	{"POST", "/admin/products", "owner"},
 	{"POST", "/admin/products/{id}/archive", "owner"},
@@ -129,10 +131,12 @@ var publicRouteRows = []struct{ method, path string }{
 	{"POST", "/checkout"},
 	{"POST", "/stripe/webhook"},
 	{"GET", "/portal"},
+	{"GET", "/register/{token}"},
+	{"POST", "/register/{token}"},
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
-const manifestVersion = "0.1.5"
+const manifestVersion = "0.1.6"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -201,13 +205,13 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestSettings pins the 21 contract keys (CONTRACT.md section 9).
+// TestManifestSettings pins the 22 contract keys (CONTRACT.md section 9).
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	want := map[string]any{
 		"studio_name": "", "currency": "EUR", "timezone": "UTC", "booking_opens_days": 14.0,
 		"cancel_window_hours": 12.0, "late_cancel_rule": "forfeit", "waitlist_cutoff_minutes": 120.0,
-		"waitlist_max": 10.0, "max_attendees": 4.0, "hold_minutes": 30.0, "signin_link_minutes": 30.0, "pay_at_desk": true,
+		"waitlist_max": 10.0, "max_attendees": 4.0, "register_link_hours_before": 2.0, "hold_minutes": 30.0, "signin_link_minutes": 30.0, "pay_at_desk": true,
 		"terms_path": "/waiver", "terms_version": 1.0, "retention_months": 24.0, "signin_mode": "own",
 		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
@@ -240,6 +244,7 @@ func TestManifestSettings(t *testing.T) {
 		t.Errorf("signin_mode enum = %v", enum)
 	}
 	bounds("hold_minutes", 30, 120)
+	bounds("register_link_hours_before", 1, 24)
 	bounds("signin_links_per_hour", 1, 10)
 	if p := m.Settings.Properties["timezone"]; p.MaxLength == nil || *p.MaxLength != 64 {
 		t.Errorf("timezone maxLength = %v, want 64", p.MaxLength)
@@ -303,7 +308,7 @@ func TestManifestWasmExports(t *testing.T) {
 func TestManifestSchedule(t *testing.T) {
 	m := loadManifest(t)
 	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
-	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/new-here", "/pricing", "/schedule", "/signin"}) {
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
 	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {

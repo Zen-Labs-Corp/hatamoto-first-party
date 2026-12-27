@@ -37,11 +37,22 @@ const queueRemindersSQL = `WITH due AS (UPDATE cb_bookings b SET reminder_queued
    RETURNING b.id)
  INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'reminder', id FROM due ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING`
 
+// queueRegisterSQL marks the sessions whose register link is due and queues one
+// mail each: once per session and instructor, the marker holds the instructor
+// mailed, so a cover gets a new mail. Only scheduled sessions that have not
+// ended and whose instructor has an email. $1 now (the Go clock), $2 hours before.
+const queueRegisterSQL = `WITH due AS (UPDATE cb_sessions s SET register_mailed_to = s.instructor_id, register_mailed_at = $1::timestamptz
+   WHERE s.id IN (SELECT x.id FROM cb_sessions x JOIN cb_instructor_emails e ON e.instructor_id = x.instructor_id
+     WHERE x.status = 'scheduled' AND x.register_mailed_to IS DISTINCT FROM x.instructor_id
+       AND x.starts_at - make_interval(hours => $2::int) <= $1::timestamptz AND x.ends_at > $1::timestamptz ORDER BY x.id LIMIT 200)
+   RETURNING s.id)
+ INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'register_link', id FROM due ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING`
+
 // claimSQL leases the next due mail of the kinds this cron sends: it is not
 // offered again for two minutes, so a crash or a stopped run loses nothing.
 // Other lanes' kinds stay in the queue.
 const claimSQL = `WITH c AS (SELECT id FROM cb_mail_queue WHERE next_at <= now()
-   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
+   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed', 'register_link') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
  u AS (UPDATE cb_mail_queue q SET next_at = now() + interval '2 minutes' FROM c WHERE q.id = c.id RETURNING q.id, q.kind, q.ref_id, q.attempts)
 SELECT (SELECT jsonb_build_object('id', id, 'kind', kind, 'ref_id', ref_id, 'attempts', attempts) FROM u)`
 
@@ -92,7 +103,13 @@ const mailFactsSQL = `SELECT COALESCE(
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', '', 'instructor', '', 'room', '', 'booking_id', 0, 'source', '', 'position', 0,
     'credits', 0, 'allowance', NULL::jsonb, 'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = m.product_id))
   FROM cb_memberships m JOIN cb_customers c ON c.id = m.customer_id
-  WHERE $1::text = 'membership_failed' AND m.id = $2::bigint AND m.status = 'past_due' AND c.anonymised_at IS NULL))`
+  WHERE $1::text = 'membership_failed' AND m.id = $2::bigint AND m.status = 'past_due' AND c.anonymised_at IS NULL),
+ (SELECT jsonb_build_object('to', e.email, 'name', s.instructor_name, 'class', s.class_name, 'instructor', '', 'room', r.name,
+    'starts_at', s.starts_at, 'booking_id', 0, 'source', '', 'position', 0, 'credits', 0, 'allowance', NULL::jsonb,
+    'session_id', s.id, 'instructor_id', s.instructor_id,
+    'booked', (SELECT COALESCE(sum(b.attendee_count), 0) FROM cb_bookings b WHERE b.session_id = s.id AND b.status IN ('booked', 'attended', 'no_show')))
+  FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id JOIN cb_instructor_emails e ON e.instructor_id = s.instructor_id
+  WHERE $1::text = 'register_link' AND s.id = $2::bigint AND s.status = 'scheduled' AND s.ends_at > now() AND s.register_mailed_to = s.instructor_id))`
 
 const (
 	deleteMailSQL  = `DELETE FROM cb_mail_queue WHERE id = $1::bigint`
@@ -129,6 +146,10 @@ type mailRow struct {
 	AmountCents int64      `json:"amount_cents"`
 	Currency    string     `json:"currency"`
 	PaidAt      time.Time  `json:"paid_at"`
+	// SessionID, InstructorID and Booked are the register_link facts.
+	SessionID    int64  `json:"session_id"`
+	InstructorID string `json:"instructor_id"`
+	Booked       int    `json:"booked"`
 }
 
 // factsError is a failure to read what a mail says, as opposed to a failure of
@@ -165,6 +186,11 @@ func mailCron(budget time.Duration) {
 	if origin == "" {
 		logStep("mail site url", errNoOrigin) // the rows stay for the next run
 		return
+	}
+	if registerPageExists() { // the link needs the site's /register page
+		if err := dbExec(queueRegisterSQL, now().UTC().Format(time.RFC3339Nano), s.RegisterLinkHoursBefore); err != nil {
+			logStep("mail register", err)
+		}
 	}
 	tpl := loadTemplates()
 	for range mailBatch {
@@ -259,6 +285,8 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 		}
 	case "purchase_receipt":
 		f.Lines = append(f.Lines, receiptLines(row, s)...)
+	case "register_link":
+		f.Lines = append(f.Lines, "Booked: "+strconv.Itoa(row.Booked))
 	}
 	if row.Source == "credit" || row.Credits > 0 {
 		f.Lines = append(f.Lines, "Credits left: "+strconv.Itoa(row.Credits))
@@ -277,7 +305,16 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	if m.Kind == "membership_failed" {
 		f.Links = append(f.Links, [2]string{"Manage membership", origin + "/p/class-booking/portal"})
 	}
-	f.Links = append(f.Links, [2]string{"My account", origin + "/account"})
+	if m.Kind == "register_link" {
+		key, err := signingKey()
+		if err != nil {
+			return false, factsError{err}
+		}
+		tok := signRegister(key, row.SessionID, registerExpiry(row.StartsAt, s.Loc), row.InstructorID)
+		f.Links = append(f.Links, [2]string{"Open the register", origin + "/p/class-booking/register/" + tok})
+	} else {
+		f.Links = append(f.Links, [2]string{"My account", origin + "/account"})
+	}
 	subject, text := composeMail(m.Kind, f, tpl[m.Kind])
 	if m.Kind == "reminder" && sameLocalDay(row.StartsAt, now(), s.Loc) {
 		if rest, ok := strings.CutPrefix(subject, "Tomorrow: "); ok {

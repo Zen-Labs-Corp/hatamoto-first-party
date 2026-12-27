@@ -35,6 +35,8 @@ type bookHost struct {
 	// visits counts the calls.
 	visitor func() (string, error)
 	visits  atomic.Int64
+	// registerPage makes entities.get answer for the /register page.
+	registerPage bool
 }
 
 // sent returns a copy of the mails sent so far.
@@ -87,6 +89,9 @@ func withBookHost(t *testing.T) *bookHost {
 		case sdk.FnEntitiesGet:
 			if a["path"] == "/book" {
 				return jsonInto(`{"url":"`+testOrigin+`/book"}`, out)
+			}
+			if a["path"] == "/register" && h.registerPage {
+				return jsonInto(`{"url":"`+testOrigin+`/register"}`, out)
 			}
 			if id, _ := a["id"].(string); id != "" {
 				if cat, ok := h.categories[id]; ok {

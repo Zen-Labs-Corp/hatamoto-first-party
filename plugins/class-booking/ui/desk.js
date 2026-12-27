@@ -6,7 +6,7 @@
 
 const DESK_STRINGS = {
   title: "Front desk", today: "today", noSessions: "No classes this day.", cancelledTag: "cancelled",
-  waitlist: "waitlist", none: "no instructor yet", backToDay: "< Back to the day", pays: "Pays with", firstClass: "1st class", attendees: "Attendees",
+  waitlist: "waitlist", none: "no instructor yet", backToDay: "< Back to the day", pays: "Pays with", firstClass: "1st class", attendees: "Attendees", register: "Register", present: "In", late: "Late", absent: "No", walkins: "Walk-ins from the register",
   checkIn: "Check in", checkedIn: "Checked in", noShow: "No-show", noShowTag: "No-show", noShowWait: "Available once the class has started", checkInWait: "Available on the day of the class",
   paidAtDesk: "Paid at desk", paidArmed: "Confirm paid", paidHint: "Click Confirm paid to record the payment at the desk.",
   cash: "Cash", card: "Card",
@@ -81,6 +81,9 @@ async function openRoster(id) {
   const table = out.rows.length
     ? el("table", { className: "cb-roster" }, el("thead", {}, head), body)
     : p(DESK_STRINGS.empty, "cb-muted");
+  const walkins = (out.walkins || []).length
+    ? p(DESK_STRINGS.walkins + ": " + out.walkins.map((w) => `${w.name} (${registerMarkText(w.mark)})`).join(", "), "cb-muted")
+    : null;
   const formBox = el("div");
   const actions = el("div", { className: "cb-row" },
     button(DESK_STRINGS.walkin, () => formBox.replaceChildren(walkinForm(id, formBox, out.desk_products || [], out.desk_default || 0)), { className: "cb-primary", disabled: s.status !== "scheduled" }),
@@ -92,7 +95,7 @@ async function openRoster(id) {
     }))] : []),
     button(DESK_STRINGS.cover, () => run(() => openSession(id)), { disabled: s.status !== "scheduled" }));
   box.replaceChildren(button(DESK_STRINGS.backToDay, () => run(() => openDesk(s.date))),
-    el("h2", { textContent: `${niceDay(s.date)} ${sessionLine(s)}` }), table, actions, formBox);
+    el("h2", { textContent: `${niceDay(s.date)} ${sessionLine(s)}` }), table, ...(walkins ? [walkins] : []), actions, formBox);
 }
 
 // afterAction reloads the roster and says what happened.
@@ -101,9 +104,18 @@ async function afterAction(id, msg) {
   say(msg);
 }
 
+// registerMarkText is the word of a register mark.
+function registerMarkText(mark) {
+  return DESK_STRINGS[mark] || mark;
+}
+
 function rosterRow(sessionId, r, started, s, isToday) {
   const who = el("td", {}, el("div", { textContent: r.name || "-" }), el("small", { className: "cb-muted", textContent: r.email }));
   if (r.attendees) who.append(el("div", {}, el("small", { textContent: DESK_STRINGS.attendees + ": " + r.attendees })));
+  if (r.register && r.register.length) {
+    const marks = r.register.map((m) => (m.name ? m.name + " " : "") + registerMarkText(m.mark)).join(", ");
+    who.append(el("div", {}, el("small", { textContent: DESK_STRINGS.register + ": " + marks })));
+  }
   if (r.first_class) who.append(" ", el("span", { className: "cb-tag", textContent: DESK_STRINGS.firstClass }));
   const acts = el("td", { className: "cb-actions" });
   const post = (path, body, msg) => deskRun(async () => {

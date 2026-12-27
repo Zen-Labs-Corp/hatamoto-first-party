@@ -32,6 +32,21 @@ func TestPGCustomerDelete(t *testing.T) {
 	}
 }
 
+// TestPGCustomerDeleteRemovesRegisterMarks: the owner's delete takes the
+// customer's register rows with it.
+func TestPGCustomerDeleteRemovesRegisterMarks(t *testing.T) {
+	e := openPG(t)
+	cust, _ := anonFixture(t, e)
+	seed(t, e, `INSERT INTO cb_register (session_id, booking_id, mark)
+		SELECT session_id, id, 'present' FROM cb_bookings WHERE customer_id = $1`, cust)
+	if code, body := deleteCustomer(t, cust); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_register r JOIN cb_bookings b ON b.id = r.booking_id WHERE b.customer_id = $1`, cust); n != 0 {
+		t.Errorf("%d register rows left", n)
+	}
+}
+
 func TestPGCustomerDeleteTwice(t *testing.T) {
 	e := openPG(t)
 	cust, _ := anonFixture(t, e)

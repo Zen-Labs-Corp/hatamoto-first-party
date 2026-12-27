@@ -26,11 +26,15 @@ const deskPriceSQL = `SELECT jsonb_build_object('cents', p.price_cents, 'currenc
 const rosterSQL = `SELECT jsonb_build_object(
  'session', (` + sessionDetailSQL + `),
  'desk_price', (` + deskPriceSQL + `),
+ 'walkins', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', w.walkin_name, 'mark', w.mark) ORDER BY lower(w.walkin_name))
+   FROM cb_register w WHERE w.session_id = $1::bigint AND w.walkin_name IS NOT NULL), '[]'::jsonb),
  'rows', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY lower(x.name), x.booking_id) FROM (
    SELECT b.id AS booking_id, b.status, b.source, b.first_class, b.attendee_count, c.id AS customer_id,
      CASE WHEN c.anonymised_at IS NULL THEN COALESCE((SELECT string_agg(a.first_name || CASE WHEN ini.i <> '' THEN ' ' || ini.i || '.' ELSE '' END, ', ' ORDER BY a.position)
        FROM cb_attendees a, LATERAL (SELECT CASE WHEN trim(c.name) ~ '\s' THEN upper(left(regexp_replace(trim(c.name), '^.*\s', ''), 1)) ELSE '' END AS i) ini
        WHERE a.booking_id = b.id), '') ELSE '' END AS attendees,
+     COALESCE((SELECT jsonb_agg(jsonb_build_object('name', COALESCE(ra.first_name, ''), 'mark', g.mark) ORDER BY ra.position NULLS FIRST)
+       FROM cb_register g LEFT JOIN cb_attendees ra ON ra.id = g.attendee_id WHERE g.booking_id = b.id), '[]'::jsonb) AS register,
      CASE WHEN c.anonymised_at IS NULL THEN c.name ELSE '' END AS name,
      CASE WHEN c.anonymised_at IS NULL THEN c.email ELSE '' END AS email,
      COALESCE(pr.name, '') AS product_name, COALESCE(pr.kind, '') AS product_kind,
@@ -52,6 +56,13 @@ type deskMoney struct {
 	Currency string `json:"currency"`
 }
 
+// registerMark is one mark of the instructor's register: an attendee's first
+// name (empty for a booking without attendee rows) or a walk-in's name.
+type registerMark struct {
+	Name string `json:"name"`
+	Mark string `json:"mark"`
+}
+
 // rosterRow is one booking of a class as the desk sees it.
 type rosterRow struct {
 	BookingID  int64  `json:"booking_id"`
@@ -62,16 +73,18 @@ type rosterRow struct {
 	// names with the customer's last initial, for the register only.
 	AttendeeCount int    `json:"attendee_count"`
 	Attendees     string `json:"attendees"`
-	CustomerID    int64  `json:"customer_id"`
-	Name          string `json:"name"`
-	Email         string `json:"email"`
-	ProductName   string `json:"product_name"`
-	ProductKind   string `json:"product_kind"`
-	LotLeft       int64  `json:"lot_left"`
-	LotCredits    int64  `json:"lot_credits"`
-	Unlimited     bool   `json:"unlimited"`
-	PaidMethod    string `json:"paid_method"`
-	PaysWith      string `json:"pays_with"`
+	// Register is the marks the instructor made from the register link.
+	Register    []registerMark `json:"register"`
+	CustomerID  int64          `json:"customer_id"`
+	Name        string         `json:"name"`
+	Email       string         `json:"email"`
+	ProductName string         `json:"product_name"`
+	ProductKind string         `json:"product_kind"`
+	LotLeft     int64          `json:"lot_left"`
+	LotCredits  int64          `json:"lot_credits"`
+	Unlimited   bool           `json:"unlimited"`
+	PaidMethod  string         `json:"paid_method"`
+	PaysWith    string         `json:"pays_with"`
 	// DeskCents and DeskCurrency are the price of the product a desk booking names.
 	DeskCents    *int64 `json:"desk_cents"`
 	DeskCurrency string `json:"desk_currency"`
@@ -128,6 +141,7 @@ func serveRoster(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Session   *sessionDetail `json:"session"`
 		DeskPrice *deskMoney     `json:"desk_price"`
 		Rows      []rosterRow    `json:"rows"`
+		Walkins   []registerMark `json:"walkins"`
 	}
 	if err := dbJSON(rosterSQL, &doc, id); err != nil {
 		logStep("roster", err)
@@ -141,7 +155,13 @@ func serveRoster(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if doc.Rows == nil {
 		doc.Rows = []rosterRow{}
 	}
+	if doc.Walkins == nil {
+		doc.Walkins = []registerMark{}
+	}
 	for i := range doc.Rows {
+		if doc.Rows[i].Register == nil {
+			doc.Rows[i].Register = []registerMark{}
+		}
 		doc.Rows[i].PaysWith = paysWithText(doc.Rows[i], doc.DeskPrice)
 	}
 	choices, def := []deskChoice{}, int64(0)
@@ -155,7 +175,7 @@ func serveRoster(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 	}
 	return jsonReply(http.StatusOK, map[string]any{
-		"ok": true, "session": doc.Session, "desk_price": doc.DeskPrice, "rows": doc.Rows,
+		"ok": true, "session": doc.Session, "desk_price": doc.DeskPrice, "rows": doc.Rows, "walkins": doc.Walkins,
 		"desk_products": choices, "desk_default": def,
 		"label_customer": s.LabelCustomer, "timezone": s.Loc.String(),
 		"today": now().In(s.Loc).Format(dayLayout),

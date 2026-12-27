@@ -41,7 +41,7 @@ const STRINGS = {
   emailKinds: {
     signin_link: "Sign-in link", booked: "Booked", cancelled: "Cancelled", late_cancel: "Late cancel",
     waitlist_joined: "Joined the waitlist", waitlist_promoted: "Spot opened (waitlist)", reminder: "Reminder",
-    session_cancelled: "Class cancelled by the studio", purchase_receipt: "Receipt", membership_failed: "Membership payment failed",
+    session_cancelled: "Class cancelled by the studio", purchase_receipt: "Receipt", membership_failed: "Membership payment failed", register_link: "Register link (to the instructor)",
   },
   products: "Products", noProducts: "No products yet.", addProduct: "+ Product", editProduct: "Edit product",
   kind: "Kind", price: "Price", classes: "Classes", valid: "Valid", appliesTo: "Applies to", stripeCol: "Stripe",
@@ -158,8 +158,8 @@ function intOrNull(text) {
 
 // ---- Tabs
 
-const PANELS = ["desk", "customers", "timetable", "rooms", "emails", "products", "stripe", "session"];
-const TABS = ["desk", "customers", "timetable", "rooms", "emails", "products", "stripe"];
+const PANELS = ["desk", "customers", "timetable", "rooms", "instructors", "emails", "products", "stripe", "session"];
+const TABS = ["desk", "customers", "timetable", "rooms", "instructors", "emails", "products", "stripe"];
 
 function show(panel) {
   for (const name of PANELS) $(`#panel-${name}`).hidden = name !== panel;
@@ -170,7 +170,7 @@ async function showTab(tab) {
   state.tab = tab;
   say("");
   show(tab);
-  await run({ desk: () => openDesk(), customers: () => openCustomers(), rooms: openRooms, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
+  await run({ desk: () => openDesk(), customers: () => openCustomers(), rooms: openRooms, instructors: openInstructors, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
 }
 
 // ---- Timetable
@@ -639,6 +639,7 @@ async function openStripe() {
 
 $("#tab-timetable").addEventListener("click", () => showTab("timetable"));
 $("#tab-rooms").addEventListener("click", () => showTab("rooms"));
+$("#tab-instructors").addEventListener("click", () => showTab("instructors"));
 $("#tab-emails").addEventListener("click", () => showTab("emails"));
 $("#tab-products").addEventListener("click", () => showTab("products"));
 $("#tab-stripe").addEventListener("click", () => showTab("stripe"));
