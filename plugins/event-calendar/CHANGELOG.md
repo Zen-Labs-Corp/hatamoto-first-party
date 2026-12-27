@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0
+
+A "this week" list of one category: the `week_times` section and the `plugin/event_calendar/week_times` partial.
+
+- New section `week_times` with props `heading` (default "This week", empty for none), `category` (slug or name, default `services`, empty for all), `days` (7, 14 or 28; default 7), `venue`, `link_url` and `link_label`. It lists each date in the window, grouped by day, with up to two tag badges, the venue when the dates span more than one venue, "New time" on a date moved from its usual time, and "Cancelled" or "Postponed" for such events. Skipped dates are left out. Plain HTML, classes `hm-ec-week`, `hm-ec-week__day`, `__row`, `__time`, `__title`, `__badge`, `__venue`, `__changed`, `__status` and `__more`.
+- New partial `plugin/event_calendar/week_times` (7 days, category `services`, no heading) and template func `plugin_event_calendar_week_times`.
+- At most 60 rows; a cut list links to `link_url` when set. A 28-day list with no link is never cut.
+- Upgrading: no data change, no migration, no new permission and no new setting.
+
 ## 0.9.1
 
 Cancelled events no longer offer tickets or calendar links, and the iCal feed is faster and can be revalidated.
