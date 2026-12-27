@@ -40,6 +40,13 @@ ichi-go-ichi-e category_tiles
 kasumi intro_offer
 kasumi class_cards
 kasumi team_cards
+# kasumi (club kit, kits/club): core's default-theme cta, entry_list and logo_strip, reached through the
+# lookup chain (kasumi 0.2 has no own copies). Props: cta: headline, subheadline, buttonText, buttonUrl;
+# entry_list: heading, schema, order, limit, display, showImage, showExcerpt, emptyText, moreLabel, moreUrl;
+# logo_strip: heading, variant, logos ({name, image, url})
+kasumi cta
+kasumi entry_list
+kasumi logo_strip
 # hinata 0.1 (the shared listings theme): the realty kit uses core's default-theme hero, cta and entry_list
 # sections, which every theme reaches through the lookup chain (murasaki overrides hero and features with the same props). Props: hero: headline, subheadline,
 # primaryCta, ctaUrl, secondaryCta, secondaryCtaUrl; cta: headline, subheadline, buttonText, buttonUrl;

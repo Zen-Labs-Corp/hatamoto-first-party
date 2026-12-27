@@ -1,0 +1,1008 @@
+{
+  "name": "club",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Sports club",
+  "description": "An amateur sports club or league: teams, fixtures, results and tables, membership with season fees and households, training sessions with booking, events and sponsors.",
+  "requires": [
+    "content.access"
+  ],
+  "plugins": [
+    {
+      "name": "members",
+      "range": ">=0.4.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "class-booking",
+      "range": ">=0.1.6 <0.2.0",
+      "grant": "all"
+    },
+    {
+      "name": "fixtures",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "payment-links",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kasumi",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "team",
+      "name": "Teams",
+      "schema": {
+        "type": "object",
+        "title": "Team",
+        "description": "A team of the club.",
+        "properties": {
+          "section": {
+            "type": "string",
+            "title": "Section",
+            "enum": [
+              "senior",
+              "junior",
+              "masters",
+              "social",
+              "other"
+            ],
+            "default": "senior"
+          },
+          "age_group": {
+            "type": "string",
+            "title": "Age group",
+            "x-hm-field": "plaintext"
+          },
+          "gender": {
+            "type": "string",
+            "title": "Gender",
+            "x-hm-field": "plaintext"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "x-hm-field": "plaintext"
+          },
+          "league_url": {
+            "type": "string",
+            "title": "League page",
+            "format": "uri"
+          },
+          "training_summary": {
+            "type": "string",
+            "title": "Training",
+            "x-hm-field": "plaintext"
+          },
+          "coach_email": {
+            "type": "string",
+            "title": "Coach email",
+            "description": "A role address; it is public.",
+            "format": "email"
+          },
+          "squad_photo": {
+            "type": "string",
+            "title": "Squad photo",
+            "x-hm-field": "image"
+          },
+          "sponsor_name": {
+            "type": "string",
+            "title": "Sponsor",
+            "x-hm-field": "plaintext"
+          },
+          "sponsor_logo": {
+            "type": "string",
+            "title": "Sponsor logo",
+            "x-hm-field": "image"
+          },
+          "sponsor_url": {
+            "type": "string",
+            "title": "Sponsor link",
+            "format": "uri"
+          }
+        },
+        "x-hm-order": [
+          "section",
+          "age_group",
+          "gender",
+          "level",
+          "league_url",
+          "training_summary",
+          "coach_email",
+          "squad_photo",
+          "sponsor_name",
+          "sponsor_logo",
+          "sponsor_url"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/teams/{slug}",
+        "archive_path": "/teams"
+      }
+    },
+    {
+      "slug": "venue",
+      "name": "Venues",
+      "schema": {
+        "type": "object",
+        "title": "Venue",
+        "description": "A ground or hall where the club plays or trains.",
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "x-hm-field": "plaintext"
+          },
+          "map_url": {
+            "type": "string",
+            "title": "Map link",
+            "format": "uri"
+          },
+          "parking": {
+            "type": "string",
+            "title": "Parking",
+            "x-hm-field": "plaintext"
+          },
+          "surfaces": {
+            "type": "string",
+            "title": "Surfaces",
+            "x-hm-field": "plaintext"
+          },
+          "access_notes": {
+            "type": "string",
+            "title": "Access notes",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "address",
+          "map_url",
+          "parking",
+          "surfaces",
+          "access_notes"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/venues/{slug}",
+        "archive_path": "/venues"
+      }
+    },
+    {
+      "slug": "class",
+      "name": "Sessions",
+      "schema": {
+        "type": "object",
+        "title": "Session",
+        "description": "A class on the timetable, linked from sessions.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Length (minutes)",
+            "minimum": 5,
+            "maximum": 480,
+            "default": 50
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "enum": [
+              "All levels",
+              "Beginner",
+              "Intermediate",
+              "Advanced"
+            ],
+            "default": "All levels"
+          },
+          "intensity": {
+            "type": "integer",
+            "title": "Intensity",
+            "description": "1 gentle, 2 moderate, 3 strong.",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 2
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Products that apply to a category match this text.",
+            "x-hm-field": "plaintext"
+          },
+          "what_to_bring": {
+            "type": "array",
+            "title": "What to bring",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "duration_minutes"
+        ],
+        "x-hm-order": [
+          "summary",
+          "duration_minutes",
+          "level",
+          "intensity",
+          "category",
+          "what_to_bring",
+          "gallery"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/training/{slug}"
+      }
+    },
+    {
+      "slug": "instructor",
+      "name": "Coaches",
+      "schema": {
+        "type": "object",
+        "title": "Coach",
+        "description": "A person who teaches classes.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "x-hm-field": "plaintext"
+          },
+          "short_bio": {
+            "type": "string",
+            "title": "Short bio",
+            "x-hm-field": "plaintext"
+          },
+          "specialties": {
+            "type": "array",
+            "title": "Specialties",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "instagram": {
+            "type": "string",
+            "title": "Instagram",
+            "format": "uri",
+            "pattern": "^$|^https://(www\\.)?instagram\\.com/[A-Za-z0-9._]{1,30}/?$"
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "short_bio",
+          "specialties",
+          "instagram"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/coaches/{slug}",
+        "archive_path": "/coaches"
+      }
+    },
+    {
+      "slug": "class-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    },
+    {
+      "slug": "match",
+      "name": "Matches",
+      "schema": {
+        "type": "object",
+        "title": "Match",
+        "description": "One fixture between two sides, with its state and score.",
+        "properties": {
+          "kickoff": {
+            "type": "string",
+            "title": "Start",
+            "description": "Date and start time, site time zone.",
+            "format": "date-time"
+          },
+          "competition": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Competition"
+          },
+          "division": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Division"
+          },
+          "round": {
+            "type": "integer",
+            "title": "Round",
+            "minimum": 1
+          },
+          "home_name": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Home side"
+          },
+          "away_name": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Away side"
+          },
+          "home_team": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Home team entry",
+            "description": "Slug of our team entry; empty for an opponent."
+          },
+          "away_team": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Away team entry",
+            "description": "Slug of our team entry; empty for an opponent."
+          },
+          "venue": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Venue entry",
+            "description": "Slug of a venue entry."
+          },
+          "venue_text": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Venue (text)"
+          },
+          "match_state": {
+            "type": "string",
+            "title": "State",
+            "enum": [
+              "scheduled",
+              "played",
+              "postponed",
+              "cancelled",
+              "abandoned"
+            ],
+            "default": "scheduled"
+          },
+          "state_reason": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Reason"
+          },
+          "home_score": {
+            "type": "integer",
+            "title": "Home score",
+            "minimum": 0
+          },
+          "away_score": {
+            "type": "integer",
+            "title": "Away score",
+            "minimum": 0
+          },
+          "score_text": {
+            "type": "string",
+            "x-hm-field": "plaintext",
+            "title": "Score as text",
+            "description": "For scores that are not two numbers."
+          },
+          "report": {
+            "type": "string",
+            "title": "Report",
+            "description": "Link to a post about the match.",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "kickoff",
+          "home_name",
+          "away_name"
+        ],
+        "x-hm-order": [
+          "kickoff",
+          "competition",
+          "division",
+          "round",
+          "home_name",
+          "away_name",
+          "home_team",
+          "away_team",
+          "venue",
+          "venue_text",
+          "match_state",
+          "state_reason",
+          "home_score",
+          "away_score",
+          "score_text",
+          "report"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/matches/{slug}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "intro_offer",
+          "props": {
+            "eyebrow": "[Your club]",
+            "heading": "[One line on who you are]",
+            "text": "[Two sentences on who can join and what the season looks like. Replace this text.]",
+            "ctaLabel": "Join the club",
+            "ctaUrl": "/subscribe",
+            "secondaryLabel": "Training",
+            "secondaryUrl": "/schedule"
+          }
+        },
+        {
+          "type": "next_match",
+          "props": {}
+        },
+        {
+          "type": "class_today",
+          "props": {}
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "News",
+            "schema": "post",
+            "order": "newest",
+            "limit": 3,
+            "display": "cards",
+            "showExcerpt": true,
+            "moreLabel": "All news",
+            "moreUrl": "/news",
+            "emptyText": "No news yet."
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Join us",
+            "subheadline": "[One sentence on what membership costs and gives.]",
+            "buttonText": "See membership",
+            "buttonUrl": "/subscribe"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "Our sponsors",
+            "logos": []
+          }
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "subscribe",
+      "name": "Join",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who can join, what a season costs and what members get. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "members_signin",
+          "props": {}
+        },
+        {
+          "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Thank new members and say what happens next. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "members_account",
+          "props": {}
+        },
+        {
+          "type": "class_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "fixtures",
+      "name": "Fixtures",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say where the fixtures come from and how late changes are posted. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "fixtures_list",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "results",
+      "name": "Results",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say how results are posted after a match. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "results_list",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "tables",
+      "name": "Tables",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say which competitions the tables cover. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "standings_table",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "schedule",
+      "name": "Training",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[See what is on this week and book a place. Replace this text with your own.]</p>"
+          }
+        },
+        {
+          "type": "class_schedule",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Training prices",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Explain your drop-in sessions, packs and what members pay. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "new-here",
+      "name": "New to training",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Tell newcomers what to expect, what to bring and how a first session works. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say how booking works and how to cancel. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "class_book",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "register",
+      "name": "Register",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_register",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "find-us",
+      "name": "Find us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say where the club plays and trains, with the address, parking and how to get there. Each ground also has its own page under Venues, at /venues.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sponsors",
+      "name": "Sponsors",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Thank the businesses that back the club. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "Our sponsors",
+            "logos": []
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sponsor-us",
+      "name": "Sponsor us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Describe your sponsorship packages and what each one gives. Replace this text. Add a payment link button for each package below.]</p>"
+          }
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "[Package name]",
+            "url": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Add the event calendar here: open this page in the editor and add the event calendar widget. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "news",
+      "name": "News",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No news yet."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who the club is, when it was founded and what it stands for. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "committee",
+      "name": "Committee",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[List the committee roles and how to reach each one. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "safeguarding",
+      "name": "Safeguarding",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[State your safeguarding policy and who the welfare officer is. Have a lawyer check this before you publish.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[List your club policies, such as conduct, photography and refunds. Have a lawyer check this before you publish.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "volunteer",
+      "name": "Volunteer",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say which roles need help and how to offer. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "members-area",
+      "name": "Members' area",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Put members-only news, documents and links here. Set this page's access level to members.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Give a contact address and phone number, and say how fast you reply. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Explain what the club keeps about members, why, and for how long. Have a lawyer check this before you publish.]</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Teams",
+          "url": "/teams"
+        },
+        {
+          "label": "Fixtures",
+          "url": "/fixtures"
+        },
+        {
+          "label": "Results",
+          "url": "/results"
+        },
+        {
+          "label": "Tables",
+          "url": "/tables"
+        },
+        {
+          "label": "Training",
+          "url": "/schedule"
+        },
+        {
+          "label": "Join",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Sponsors",
+          "url": "/sponsors"
+        },
+        {
+          "label": "News",
+          "url": "/news"
+        },
+        {
+          "label": "Sign in",
+          "url": "/signin"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Find us",
+          "url": "/find-us"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Committee",
+          "url": "/committee"
+        },
+        {
+          "label": "Safeguarding",
+          "url": "/safeguarding"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Volunteer",
+          "url": "/volunteer"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Members' area",
+          "url": "/members-area"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}

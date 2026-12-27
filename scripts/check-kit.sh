@@ -379,6 +379,8 @@ case $name in
   courses) omit_paths+=" members:/subscribe" ;;
   # band: no courses, so no enrol page (members /enrol is the course enrol page)
   band) omit_paths+=" members:/enrol" ;;
+  # club: no courses, so no enrol page (members /enrol is the course enrol page)
+  club) omit_paths+=" members:/enrol" ;;
   # hotel: no house guide page
   hotel) omit_paths+=" stay-booking:/my-stay" ;;
   # museum: no courses, so no enrol page; cart /collections (collection pages) is not used: the museum's
