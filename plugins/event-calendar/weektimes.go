@@ -34,11 +34,11 @@ func optString(args []json.RawMessage, i int, def string) string {
 	if i >= len(args) {
 		return def
 	}
-	var s string
-	if json.Unmarshal(args[i], &s) != nil {
+	var s *string
+	if json.Unmarshal(args[i], &s) != nil || s == nil {
 		return def
 	}
-	return strings.TrimSpace(s)
+	return strings.TrimSpace(*s)
 }
 
 // weekDays reads 7, 14 or 28 from a number or a string; anything else is 7.
