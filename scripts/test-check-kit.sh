@@ -13,6 +13,7 @@
 # Association cases: only /enrol may lack a members page.
 # Venue cases: only quotes /coverage may lack a page; /dates is required; a render_page section may sit on any page.
 # Winery cases: CONTRACT.md is allowed only in kits/winery; its own type addresses and the omitted /enrol and /collections pages are winery-only.
+# Cowork cases: CONTRACT.md is allowed only in kits/winery and kits/cowork.
 # Podcast cases: members /enrol may lack a page only in kits/podcast; the listed members /podcast.xml route is a menu target; check-contract.sh is allowed in kits/podcast.
 # Club cases: members /enrol may lack a page only in kits/club.
 # Parish cases: members /enrol may lack a page only in kits/parish.
@@ -209,6 +210,16 @@ wineryout() { # <label> <regex>: the winery fixture's check output must match
 }
 wineryfix; touch "$r/kits/winery/CONTRACT.md"; wineryout "winery CONTRACT.md is allowed" '^ok    files'
 wineryfix; touch "$r/kits/winery/contract.json"; wineryout "winery other file is refused" 'FAIL  files'
+
+# kits/cowork: CONTRACT.md is allowed, any other extra file is refused
+coworkfix() { fixture; mv "$r/kits/hn" "$r/kits/cowork"; jq '.name = "cowork"' "$r/kits/cowork/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/cowork/kit.json"; }
+coworkout() { # <label> <regex>: the cowork fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/cowork 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+coworkfix; touch "$r/kits/cowork/CONTRACT.md"; coworkout "cowork CONTRACT.md is allowed" '^ok    files'
+coworkfix; touch "$r/kits/cowork/contract.json"; coworkout "cowork other file is refused" 'FAIL  files'
 expschema() { mkdir -p "$r/plugins/hn/kit-schemas" && cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/experience.json"; echo '{"url_pattern":"/experiences/{slug}"}' >"$r/plugins/hn/kit-schemas/experience.settings.json"; }
 texp='.schemas += [{"slug":"experience","name":"Tastings","schema":$s[0],"settings":{"url_pattern":"/tastings/{slug}"}}]'
 fixture; expschema; kmutate "$texp"; expect_fail "winery type address in another kit" 'kit schema experience url_pattern is "/tastings/{slug}", want "/experiences/{slug}"'

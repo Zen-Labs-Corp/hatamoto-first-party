@@ -50,6 +50,10 @@ kasumi logo_strip
 # kasumi 0.2.2 (club kit home): sections/results_strip.html, the last played matches from the fixtures plugin.
 # Props: heading, limit, more_label, more_url
 kasumi results_strip
+# kasumi 0.2.4 (cowork kit home and locations): sections/space_cards.html (props: eyebrow, heading, intro,
+# linkLabel, linkUrl, limit 1-12) and location_card.html (props: eyebrow, heading, intro, name, linkLabel, linkUrl)
+kasumi space_cards
+kasumi location_card
 # hinata 0.1 (the shared listings theme): the realty kit uses core's default-theme hero, cta and entry_list
 # sections, which every theme reaches through the lookup chain (murasaki overrides hero and features with the same props). Props: hero: headline, subheadline,
 # primaryCta, ctaUrl, secondaryCta, secondaryCtaUrl; cta: headline, subheadline, buttonText, buttonUrl;
