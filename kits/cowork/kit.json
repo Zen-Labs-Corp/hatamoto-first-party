@@ -544,7 +544,7 @@
           "type": "content",
           "props": {
             "headline": "House rules",
-            "body": "<p>[Noise, guests, shared kitchen, cleaning, security. These rules are also the terms customers accept when they book.] Replace this text.</p><p>Owner note: set Class booking > Terms page to /house-rules, and have a lawyer check this page and your membership terms.</p>"
+            "body": "<p>[Noise, guests, shared kitchen, cleaning, security. These rules are also the terms customers accept when they book.] Replace this text.</p><p>[Owner note: set Class booking > Terms page path to /house-rules, and have a lawyer check this page and your membership terms.]</p>"
           }
         }
       ]
