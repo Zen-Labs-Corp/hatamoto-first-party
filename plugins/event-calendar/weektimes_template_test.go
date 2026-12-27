@@ -19,8 +19,10 @@ var weekClasses = []string{
 	"hm-ec-week__badge", "hm-ec-week__venue", "hm-ec-week__changed", "hm-ec-week__status", "hm-ec-week__more",
 }
 
-// weekTemplate parses a file with stand-ins for core's fromJSON (empty or bad
-// JSON gives nil) and for the func, which answers with fixture.
+// weekTemplate parses a file with only what a plugin template has: the
+// builtins and the plugin's own func (core adds nothing else, so fromJSON is
+// unknown here as it is in core). The func answers from fixture through the
+// real weekPart; an empty or bad fixture is no list.
 func weekTemplate(t *testing.T, file, name string, fixture *string) *template.Template {
 	t.Helper()
 	b, err := os.ReadFile(file)
@@ -28,14 +30,18 @@ func weekTemplate(t *testing.T, file, name string, fixture *string) *template.Te
 		t.Fatal(err)
 	}
 	funcs := template.FuncMap{
-		"fromJSON": func(s string) any {
-			var v any
-			if json.Unmarshal([]byte(s), &v) != nil {
-				return nil
+		"plugin_event_calendar_week_times": func(args ...any) string {
+			var out weekOut
+			if json.Unmarshal([]byte(*fixture), &out) != nil || len(out.Days) == 0 {
+				return ""
 			}
-			return v
+			rest := make([]json.RawMessage, 0, len(args))
+			for _, a := range args[6:] {
+				raw, _ := json.Marshal(a)
+				rest = append(rest, raw)
+			}
+			return weekPart(out, rest)
 		},
-		"plugin_event_calendar_week_times": func(...any) string { return *fixture },
 	}
 	tpl, err := template.New(name).Funcs(funcs).Parse(string(b))
 	if err != nil {
@@ -78,7 +84,7 @@ func TestWeekTemplateRules(t *testing.T) {
 		if m := regexp.MustCompile(`<[^>{]*\{\{-?\s*(if|with|range|else|end)\b`).FindString(src); m != "" {
 			t.Errorf("%s: control action inside a tag: %q", file, m)
 		}
-		opens := strings.Count(src, "{{if ") + strings.Count(src, "{{with ") + strings.Count(src, "{{- with ") + strings.Count(src, "{{range ") + strings.Count(src, "{{- range ")
+		opens := strings.Count(src, "{{if ") + strings.Count(src, "{{- if ") + strings.Count(src, "{{with ") + strings.Count(src, "{{- with ") + strings.Count(src, "{{range ") + strings.Count(src, "{{- range ")
 		ends := strings.Count(src, "{{end}}") + strings.Count(src, "{{- end}}") + strings.Count(src, "{{- end -}}")
 		if strings.HasPrefix(src, "{{define") {
 			ends-- // closes the define

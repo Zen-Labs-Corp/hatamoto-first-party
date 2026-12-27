@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -145,34 +146,138 @@ type weekOut struct {
 }
 
 // weekTimesFunc is the template func `week_times heading category days venue
-// link_url link_label`: the occurrences of the next 7, 14 or 28 days of one
-// category as JSON for the week_times templates (decoded with fromJSON). It
-// reads the index once. Bad input falls back to the defaults and no rows give
-// an empty string; only a database failure is an error, so that the host does
-// not cache the page.
+// link_url link_label [part day row item]`. Without a part it gives the
+// occurrences of the next 7, 14 or 28 days of one category as JSON, for a
+// theme to decode with fromJSON. With a part it gives one plain text value of
+// that list (see weekPart), because a plugin template has no fromJSON. It
+// reads the index once per list. Bad input falls back to the defaults and no
+// rows give an empty string; only a database failure is an error, so that the
+// host does not cache the page.
 func weekTimesFunc(args []json.RawMessage) (string, error) {
-	a := parseWeekArgs(args)
-	s := loadSettings()
-	loc := s.location()
-	at := now()
-	from := civilOf(at, loc).at(0, 0, 0, loc)
-	to := civilOf(at, loc).addDays(a.Days).at(0, 0, 0, loc)
-	rows, err := queryRange(rangeQuery{From: from, To: to, Category: a.Category, Venue: a.Venue, StartsAfter: true, Limit: maxIndexRows})
-	if errors.Is(err, errIndexNotReady) {
-		return "", nil
-	}
-	if err != nil {
+	n := min(len(args), 6)
+	out, ok, err := weekList(args[:n], len(args) > 6)
+	if err != nil || !ok {
 		return "", err
 	}
-	out, ok := buildWeek(rows, a, s, loc, at)
-	if !ok {
-		return "", nil
+	if len(args) > 6 {
+		return weekPart(out, args[6:]), nil
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		return "", nil
 	}
 	return string(b), nil
+}
+
+// weekMemo holds the last list a part was read from: a template asks for
+// every field of every row in turn and each call has the same six arguments.
+var weekMemo struct {
+	key string
+	at  int64
+	out weekOut
+	ok  bool
+}
+
+// weekList builds the list for the six list arguments. Parts of one render
+// share a result for ten seconds (memo); the JSON form always reads the index.
+func weekList(args []json.RawMessage, memo bool) (weekOut, bool, error) {
+	key := fmt.Sprint(args)
+	at := now()
+	if memo && weekMemo.key == key && weekMemo.at == at.Unix()/10 {
+		return weekMemo.out, weekMemo.ok, nil
+	}
+	a := parseWeekArgs(args)
+	s := loadSettings()
+	loc := s.location()
+	from := civilOf(at, loc).at(0, 0, 0, loc)
+	to := civilOf(at, loc).addDays(a.Days).at(0, 0, 0, loc)
+	rows, err := queryRange(rangeQuery{From: from, To: to, Category: a.Category, Venue: a.Venue, StartsAfter: true, Limit: maxIndexRows})
+	if errors.Is(err, errIndexNotReady) {
+		return weekOut{}, false, nil
+	}
+	if err != nil {
+		return weekOut{}, false, err
+	}
+	out, ok := buildWeek(rows, a, s, loc, at)
+	if memo {
+		weekMemo.key, weekMemo.at, weekMemo.out, weekMemo.ok = key, at.Unix()/10, out, ok
+	}
+	return out, ok, nil
+}
+
+// weekPart reads one value of a list: rest is part, then the 0-based day, row
+// and item numbers it needs. Counts come as that many "x" characters so that a
+// template can loop with `range $i := len (...)`. A part or number that does
+// not exist gives "".
+//
+//	days                     number of days
+//	heading, more_url, more_label
+//	rows day                 number of rows of the day
+//	label day                the day's heading
+//	badge day row item       one of the (at most weekBadges) badges, 0-based
+//	time, title, url, venue, status, changed day row   ("changed" is "x" or "")
+func weekPart(out weekOut, rest []json.RawMessage) string {
+	var part string
+	if json.Unmarshal(rest[0], &part) != nil {
+		return ""
+	}
+	num := func(i int) int {
+		var n int
+		if i >= len(rest) || json.Unmarshal(rest[i], &n) != nil {
+			return -1
+		}
+		return n
+	}
+	count := func(n int) string { return strings.Repeat("x", n) }
+	switch part {
+	case "days":
+		return count(len(out.Days))
+	case "heading":
+		return out.Heading
+	case "more_url", "more_label":
+		if out.More == nil {
+			return ""
+		}
+		if part == "more_url" {
+			return out.More.URL
+		}
+		return out.More.Label
+	}
+	d := num(1)
+	if d < 0 || d >= len(out.Days) {
+		return ""
+	}
+	day := out.Days[d]
+	switch part {
+	case "label":
+		return day.Label
+	case "rows":
+		return count(len(day.Rows))
+	}
+	r := num(2)
+	if r < 0 || r >= len(day.Rows) {
+		return ""
+	}
+	row := day.Rows[r]
+	switch part {
+	case "time":
+		return row.Time
+	case "title":
+		return row.Title
+	case "url":
+		return row.URL
+	case "venue":
+		return row.Venue
+	case "status":
+		return row.Status
+	case "changed":
+		return count(map[bool]int{true: 1}[row.Changed])
+	case "badge":
+		if i := num(3); i >= 0 && i < len(row.Badges) {
+			return row.Badges[i]
+		}
+	}
+	return ""
 }
 
 const (

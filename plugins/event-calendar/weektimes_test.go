@@ -24,6 +24,7 @@ type weekHost struct {
 func installWeek(t *testing.T, at time.Time, rows string) *weekHost {
 	t.Helper()
 	h := &weekHost{calls: map[string]int{}}
+	weekMemo.key = ""
 	oldHost, oldNow := callHost, now
 	t.Cleanup(func() { callHost, now = oldHost, oldNow })
 	now = func() time.Time { return at }
@@ -429,5 +430,32 @@ func TestWeekTimesLinkURLRejectsBackslash(t *testing.T) {
 		if o := weekDecode(t, weekCall(t, string(args))); (o.More != nil) != c.more {
 			t.Errorf("%q: more %+v", c.url, o.More)
 		}
+	}
+}
+
+// A plugin template has no fromJSON, so it reads the list one value at a time.
+func TestWeekTimesParts(t *testing.T) {
+	h := installWeek(t, weekNow, weekFixture(t))
+	list := `"This week","services",7,"","","All times"`
+	for _, c := range []struct{ rest, want string }{
+		{`"days"`, "xxxx"}, {`"heading"`, "This week"}, {`"more_url"`, ""},
+		{`"label",2`, "Sun 28 Mar"}, {`"rows",2`, "xx"}, {`"rows",9`, ""},
+		{`"time",2,0`, "9:00"}, {`"title",2,1`, "Late session"}, {`"url",2,1`, "/events/late"},
+		{`"changed",0,0`, "x"}, {`"changed",2,0`, ""},
+		{`"badge",2,0,1`, "EN"}, {`"badge",2,0,2`, ""}, {`"nope"`, ""}, {`"title",2,-1`, ""},
+	} {
+		if got := weekCall(t, "["+list+","+c.rest+"]"); got != c.want {
+			t.Errorf("%s = %q, want %q", c.rest, got, c.want)
+		}
+	}
+	if n := h.calls["db.query"]; n != 1 {
+		t.Errorf("the index was read %d times for one list, want 1", n)
+	}
+	if got := weekCall(t, `["","services",7,"","","","days"]`); got != "xxxx" {
+		t.Errorf("another list = %q", got)
+	}
+	installWeek(t, weekNow, "null")
+	if got := weekCall(t, `["","services",7,"","","","days"]`); got != "" {
+		t.Errorf("no index = %q", got)
 	}
 }

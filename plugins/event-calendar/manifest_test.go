@@ -152,6 +152,15 @@ func TestManifest(t *testing.T) {
 	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen", "week_times"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
+	exports, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range m.Funcs {
+		if !strings.Contains(string(exports), "//go:wasmexport func_"+f+"\n") {
+			t.Errorf("func %q has no wasmexport, so the host would not register it", f)
+		}
+	}
 	var sources []string
 	wantParams := "category:text venue:text city:text free:bool"
 	for _, s := range m.BuilderSources {

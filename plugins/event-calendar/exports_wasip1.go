@@ -59,3 +59,6 @@ func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}
+
+//go:wasmexport func_week_times
+func funcWeekTimes() int32 { return guest.Run(guest.FuncExport("week_times")) }
