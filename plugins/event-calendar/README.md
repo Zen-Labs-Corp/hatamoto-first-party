@@ -85,7 +85,7 @@ The `week_times` section lists the next 7, 14 or 28 days of one category as plai
 
 - Times are read in the event's own time zone, else the site zone: `9:00` and `17:30`, or `9:00 am` when the date format is US. Day names are English and follow the **Date format** setting. The list starts today; times earlier today are left out, and **Week starts on** has no effect.
 - A skipped date is absent. A date moved from the event's usual day or clock time shows "New time". A cancelled event keeps its row marked "Cancelled", a postponed one is marked "Postponed". The first two tags of an event print as badges, and the venue prints on every row only when the listed dates span more than one venue.
-- At most 60 rows are listed, so a longer list ends with the `link_url` link; a 28-day list with no link is not cut. The list reads the index once and an event save clears the page cache, so it updates without any action.
+- A list is never cut in the middle of a day. At most 60 rows are listed, so a longer list drops its trailing days and ends with the `link_url` link when one is set; a 28-day list with no link skips the 60-row cap, but it reads at most 500 dates and its output is limited to 64 KiB, so a very long one also drops trailing days. The list reads the index once and an event save clears the page cache, so it updates without any action.
 
 ### Repeating events page
 
@@ -231,7 +231,7 @@ From the repository root: `scripts/build-plugin.sh plugins/event-calendar`.
 - At most 48 items per builder source; at most 500 events per call of the JSON route, which looks at most 400 days ahead in one call.
 - Core gives the page builder 500 ms in total for external data. The plugin stops looking up venues, organizers and series after 300 ms; the card then shows what the event itself holds.
 - A repeating event keeps its dates from 90 days ago to 18 months ahead, at most 800 per event; older dates drop out of the lists when the event is next saved or checked. The feed holds at most 500 entries, so a daily event can fill it; the dates are read from the index but the details of each event are read once per event. Until the first complete check, a repeating event shows only its first date. The Repeating events page reads up to 50 events and the details of up to 30 of them, and shows 10 dates each.
-- The `week_times` list shows at most 60 rows and reads at most 500 dates.
+- The `week_times` list shows at most 60 rows (not applied to a 28-day list with no link) and reads at most 500 dates. A list is cut only between days; very long lists drop their trailing days.
 - No ticketing or payments: only a ticket link. The map is off by default.
 - The calendar feeds are cached for 15 minutes.
 - The feed holds upcoming events only; past events are available one by one.
