@@ -267,7 +267,7 @@ So E1 and E2 run side by side. Shared files take append-only hunks.
 | studio and club ranges | `^0.1` keeps resolving | release | no minor bump |
 | kit range | `class-booking` `^0.1` (owner decision; the kit does not refuse an older release) | kit | the README tells the owner to update `class-booking` to `0.1.11` or later first; `cowork-release` re-checks against the registry |
 | theme range | `kasumi` `>=0.2.0 <1.0.0` (owner decision); `0.2.4` or later is needed for the space and location sections | kit | a range is checked against the single listed version; the README tells the owner to update first |
-| other plugins | `appointments` `^0.1`, `event-calendar` `^0.8`, `event-tickets` `^0.6`, `reviews` `^0.1`, `form-alerts` `^0.1`, `subscriber-sync` `^0.1` | kit | `grant: "all"` for every plugin; care permissions stay the owner's tick: `site.scripts` (`appointments`), `builder.island` and `http.fetch.any` (`event-calendar`), `builder.island` (`event-tickets`) |
+| other plugins | `appointments` `^0.2`, `event-calendar` `^0.9`, `event-tickets` `^0.8`, `reviews` `^0.1`, `form-alerts` `^0.1`, `subscriber-sync` `^0.2` | kit | `grant: "all"` for every plugin; care permissions stay the owner's tick: `site.scripts` (`appointments`), `builder.island` and `http.fetch.any` (`event-calendar`), `builder.island` and `client.key` (`event-tickets`), `events.personal` (`subscriber-sync`) |
 | tag | `class-booking/v<version>` | release | created by `class-booking-release` |
 
 ## 17. Theme section names
