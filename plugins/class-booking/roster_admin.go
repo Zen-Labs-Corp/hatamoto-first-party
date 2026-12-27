@@ -27,7 +27,10 @@ const rosterSQL = `SELECT jsonb_build_object(
  'session', (` + sessionDetailSQL + `),
  'desk_price', (` + deskPriceSQL + `),
  'rows', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY lower(x.name), x.booking_id) FROM (
-   SELECT b.id AS booking_id, b.status, b.source, b.first_class, c.id AS customer_id,
+   SELECT b.id AS booking_id, b.status, b.source, b.first_class, b.attendee_count, c.id AS customer_id,
+     CASE WHEN c.anonymised_at IS NULL THEN COALESCE((SELECT string_agg(a.first_name || CASE WHEN ini.i <> '' THEN ' ' || ini.i || '.' ELSE '' END, ', ' ORDER BY a.position)
+       FROM cb_attendees a, LATERAL (SELECT CASE WHEN trim(c.name) ~ '\s' THEN upper(left(regexp_replace(trim(c.name), '^.*\s', ''), 1)) ELSE '' END AS i) ini
+       WHERE a.booking_id = b.id), '') ELSE '' END AS attendees,
      CASE WHEN c.anonymised_at IS NULL THEN c.name ELSE '' END AS name,
      CASE WHEN c.anonymised_at IS NULL THEN c.email ELSE '' END AS email,
      COALESCE(pr.name, '') AS product_name, COALESCE(pr.kind, '') AS product_kind,
@@ -51,20 +54,24 @@ type deskMoney struct {
 
 // rosterRow is one booking of a class as the desk sees it.
 type rosterRow struct {
-	BookingID   int64  `json:"booking_id"`
-	Status      string `json:"status"`
-	Source      string `json:"source"`
-	FirstClass  bool   `json:"first_class"`
-	CustomerID  int64  `json:"customer_id"`
-	Name        string `json:"name"`
-	Email       string `json:"email"`
-	ProductName string `json:"product_name"`
-	ProductKind string `json:"product_kind"`
-	LotLeft     int64  `json:"lot_left"`
-	LotCredits  int64  `json:"lot_credits"`
-	Unlimited   bool   `json:"unlimited"`
-	PaidMethod  string `json:"paid_method"`
-	PaysWith    string `json:"pays_with"`
+	BookingID  int64  `json:"booking_id"`
+	Status     string `json:"status"`
+	Source     string `json:"source"`
+	FirstClass bool   `json:"first_class"`
+	// AttendeeCount is the places the booking holds; Attendees their first
+	// names with the customer's last initial, for the register only.
+	AttendeeCount int    `json:"attendee_count"`
+	Attendees     string `json:"attendees"`
+	CustomerID    int64  `json:"customer_id"`
+	Name          string `json:"name"`
+	Email         string `json:"email"`
+	ProductName   string `json:"product_name"`
+	ProductKind   string `json:"product_kind"`
+	LotLeft       int64  `json:"lot_left"`
+	LotCredits    int64  `json:"lot_credits"`
+	Unlimited     bool   `json:"unlimited"`
+	PaidMethod    string `json:"paid_method"`
+	PaysWith      string `json:"pays_with"`
 	// DeskCents and DeskCurrency are the price of the product a desk booking names.
 	DeskCents    *int64 `json:"desk_cents"`
 	DeskCurrency string `json:"desk_currency"`
@@ -89,11 +96,20 @@ func paysWithText(r rosterRow, desk *deskMoney) string {
 	case r.PaidMethod != "":
 		return "Paid at desk (" + r.PaidMethod + ")"
 	case r.DeskCents != nil:
-		return "Pay at desk " + shortMoney(*r.DeskCents, r.DeskCurrency)
+		return "Pay at desk " + deskTimes(r.AttendeeCount, shortMoney(*r.DeskCents, r.DeskCurrency))
 	case desk != nil:
-		return "Pay at desk " + shortMoney(desk.Cents, desk.Currency)
+		return "Pay at desk " + deskTimes(r.AttendeeCount, shortMoney(desk.Cents, desk.Currency))
 	}
 	return "Pay at desk"
+}
+
+// deskTimes is the price a desk booking of n people owes: "2 x EUR 22" for
+// two, the plain price for one.
+func deskTimes(n int, price string) string {
+	if n > 1 {
+		return fmt.Sprintf("%d x %s", n, price)
+	}
+	return price
 }
 
 // serveRoster is GET /admin/sessions/{id}/roster: the class and who is on it,

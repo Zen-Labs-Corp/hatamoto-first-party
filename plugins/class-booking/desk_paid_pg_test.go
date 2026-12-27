@@ -218,3 +218,32 @@ func TestPGDeskPaidNamedDropIn(t *testing.T) {
 		t.Error("the purchase is not the named drop-in at 25.00")
 	}
 }
+
+// TestPGDeskPaidParty: a desk booking for two owes twice the price and gets two
+// credits and a -2 booking row.
+func TestPGDeskPaidParty(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES ('Drop-in', 'drop-in', 2200, 'EUR', 'all')`)
+	session := bookFixture(t, e, 5)
+	cust := addCustomer(t, e, true)
+	a := args(session, cust)
+	a.Attendees = []attendee{{"Ana", "2010-01-01"}, {"Bo", "2011-02-02"}}
+	res := mustBook(t, a)
+	if res.Reason != "booked" || res.Source != "desk" {
+		t.Fatalf("%+v", res)
+	}
+	if code, body := paid(t, res.BookingID, "cash"); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases p JOIN cb_bookings b ON b.purchase_id = p.id WHERE b.id = $1 AND p.amount_cents = 4400 AND p.credits = 2`, res.BookingID); n != 1 {
+		t.Error("the purchase is not twice the drop-in")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_credits k JOIN cb_bookings b ON b.purchase_id = k.purchase_id
+		WHERE b.id = $1 AND ((k.delta = 2 AND k.reason = 'purchase') OR (k.delta = -2 AND k.reason = 'booking' AND k.booking_id = b.id))`, res.BookingID); n != 2 {
+		t.Errorf("%d ledger rows, want +2 and -2", n)
+	}
+	if n := balance(t, e, cust); n != 0 {
+		t.Errorf("balance %d, want 0", n)
+	}
+}

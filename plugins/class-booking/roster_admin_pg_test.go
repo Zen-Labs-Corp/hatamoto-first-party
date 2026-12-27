@@ -171,3 +171,38 @@ func TestPGRosterListsDeskProducts(t *testing.T) {
 		t.Errorf("desk_default %v, want the intro %d", body["desk_default"], want)
 	}
 }
+
+// TestPGRosterAttendees: the register shows each attendee's first name and the
+// customer's last initial, and nothing for an anonymised customer.
+func TestPGRosterAttendees(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	e.settings = `{"currency":"EUR"}`
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES ('Drop-in', 'drop-in', 1200, 'EUR', 'all')`)
+	session := bookFixture(t, e, 10)
+	party := func(name string, att ...attendee) int64 {
+		c := addCustomer(t, e, true)
+		seed(t, e, `UPDATE cb_customers SET name = $2 WHERE id = $1`, c, name)
+		a := args(session, c)
+		a.Attendees = att
+		res := mustBook(t, a)
+		if res.Reason != "booked" {
+			t.Fatalf("%+v", res)
+		}
+		return res.BookingID
+	}
+	pat := party("Pat Lee", attendee{"Ana", "2010-01-01"}, attendee{"Bo", "2011-02-02"})
+	one := party("Single")
+	single := party("Cy Dee", attendee{"Eli", "2012-03-03"})
+	hidden := party("Gus Fox", attendee{"Hal", "2013-04-04"})
+	seed(t, e, `UPDATE cb_customers SET anonymised_at = now() WHERE id = (SELECT customer_id FROM cb_bookings WHERE id = $1)`, hidden)
+	_, rows := rosterOf(t, session)
+	for id, want := range map[int64]string{pat: "Ana L., Bo L.", one: "", single: "Eli D.", hidden: ""} {
+		if got := rows[id]["attendees"]; got != want {
+			t.Errorf("booking %d attendees %q, want %q", id, got, want)
+		}
+	}
+	if rows[pat]["attendee_count"] != 2.0 || rows[pat]["pays_with"] != "Pay at desk 2 x EUR 12" {
+		t.Errorf("party row %v", rows[pat])
+	}
+}
