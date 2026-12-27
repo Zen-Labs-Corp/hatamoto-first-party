@@ -12,7 +12,7 @@
 {{range $c.pay.intervals}}{{if .first}}<label><input type="radio" name="interval" value="{{.value}}" checked> {{.label}}</label>{{else}}<label><input type="radio" name="interval" value="{{.value}}"> {{.label}}</label>{{end}}
 {{end}}<p><button type="submit">Pay</button></p></form>
 {{end}}{{if $c.can_add}}<h3>Add a person</h3>
-<form class="hm-person-form" method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="person" value="add"><input type="hidden" name="household" value="{{$c.tier}}">
+<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="person" value="add"><input type="hidden" name="household" value="{{$c.tier}}">
 <label><span>Name</span> <input type="text" name="name" maxlength="80" required></label>
 <label><span>Date of birth</span> <input type="date" name="dob"></label>
 {{if $c.no_payer}}<label><input type="checkbox" name="payer" value="1"> This is me, the person who pays</label>
