@@ -6,7 +6,7 @@ import (
 )
 
 func TestSpacesSQL(t *testing.T) {
-	for _, want := range []string{"'booked'", "'attended'", "'no_show'", "status = 'held'", "hold_expires_at > now()"} {
+	for _, want := range []string{"'booked'", "'attended'", "'no_show'", "status = 'held'", "hold_expires_at > now()", "sum(b.attendee_count)"} {
 		if !strings.Contains(takenExpr, want) {
 			t.Errorf("takenExpr lacks %s", want)
 		}
@@ -15,6 +15,9 @@ func TestSpacesSQL(t *testing.T) {
 		if strings.Contains(takenExpr, bad) {
 			t.Errorf("takenExpr counts %s", bad)
 		}
+	}
+	if strings.Contains(takenExpr, "count(*)") {
+		t.Error("takenExpr counts bookings, not attendees")
 	}
 	if !strings.Contains(spacesLeftExpr, "GREATEST(") {
 		t.Error("spacesLeftExpr can go below zero")
