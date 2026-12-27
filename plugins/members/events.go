@@ -324,6 +324,11 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 		if err != nil {
 			return err
 		}
+		if trusted {
+			if err := reconcileQuantity(id); err != nil {
+				return err
+			}
+		}
 		if p.CancelAt > now().Unix() && p.SubscriptionID != "" {
 			// Only a transient failure is retried. A refusal (the plan is
 			// already canceled, a key without write access) never succeeds.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -145,4 +146,27 @@ func TestQuantityNoStripeCallWhenNotNeeded(t *testing.T) {
 
 func TestQuantitySQLGuardWords(t *testing.T) {
 	assertGuardWords(t, sqlSubscriptionOf)
+}
+
+// People added between Checkout creation and payment are billed once the
+// webhook makes the plan live.
+func TestQuantityReconciledWhenCheckoutCompletes(t *testing.T) {
+	r := newQuantityRig(t, "kids", "1") // Checkout was created for one person
+	_, _ = addPerson(1, "A", nil, ptr64(8), false)
+	_, _ = addPerson(1, "B", nil, ptr64(8), false)
+	_, _ = addPerson(1, "C", nil, ptr64(8), false)
+	seen := map[string]bool{}
+	r.h.db[sqlEventSeen] = func(a []any) (string, int64, error) { return strconv.FormatBool(seen[argStr(a, 0)]), 0, nil }
+	r.h.db[sqlRecordEvent] = func(a []any) (string, int64, error) { seen[argStr(a, 0)] = true; return "", 1, nil }
+	r.h.db[sqlSetCheckoutPlan] = func([]any) (string, int64, error) { return "", 1, nil }
+	body := `{"id":"evt_q1","type":"checkout.session.completed","created":1,"data":{"object":{"id":"cs_q1","mode":"subscription",` +
+		`"customer":"cus_x","subscription":"sub_live1","payment_status":"paid","client_reference_id":"1",` +
+		`"customer_details":{"email":"ada@example.com"},"metadata":{"hm_tier":"kids","hm_interval":"month"}}}}`
+	if status, out := postHook(t, signedHook(body)); status != 200 {
+		t.Fatalf("%d %s", status, out)
+	}
+	posts := r.posts()
+	if len(posts) != 1 || posts[0].form().Get("items[0][quantity]") != "3" {
+		t.Fatalf("updates = %+v", posts)
+	}
 }

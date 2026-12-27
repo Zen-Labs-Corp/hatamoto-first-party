@@ -19,6 +19,21 @@ var errLastPerson = errors.New("a per-person plan keeps at least one person")
 // Argument: 1 member.
 const sqlSubscriptionOf = `SELECT coalesce((SELECT jsonb_build_object('id', coalesce(stripe_subscription_id, '')) FROM members WHERE id = $1::bigint), '{}'::jsonb)`
 
+// reconcileQuantity moves a household plan that has just become live to the
+// people now on the membership: Checkout billed the count of the moment it was
+// created, and people may have been added or removed since.
+func reconcileQuantity(memberID int64) error {
+	s, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	people, err := peopleOf(memberID)
+	if err != nil || len(people) == 0 {
+		return err
+	}
+	return syncQuantity(memberID, s, len(people), 0)
+}
+
 // syncQuantity sets the Stripe quantity of the member's live per-person
 // subscription to n people. Nothing happens for a plan that is not live, a
 // family or single tier, or a plan without a subscription of its own. Adding
