@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+README: set `PUBLIC_BASE_URL` for the page cache, the access log keeps IP address and user agent, the email
+log keeps no form body, no category named Events, clear the podcast funding link. The six forms now allow 10
+submissions per hour per visitor. The home Plan your visit band has an address and a parking note to replace.
+Event-calendar range is `^0.9.3`. No other change.
+
 ## 0.1.0
 
 First release: donations, event-calendar, event-tickets, members, subscriber-sync, popups and
