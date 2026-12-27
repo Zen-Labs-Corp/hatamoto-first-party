@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "sdk": ">=0.32.0 <0.34.0",
   "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
@@ -13,7 +13,8 @@
     "http.fetch",
     "builder.data",
     "log",
-    "media.read"
+    "media.read",
+    "data.seal"
   ],
   "limits": {
     "memory_pages": 512,
@@ -24,6 +25,7 @@
       "http_handle": 10000,
       "on_cron_prune": 10000,
       "access.check": 1000,
+      "access.visitor": 1000,
       "jsonld.enrich": 2000,
       "sitemap.urls": 2000,
       "entity.published": 10000,
@@ -85,6 +87,84 @@
         "default": 10,
         "minimum": 1,
         "maximum": 12
+      },
+      "age_cutoff_month": {
+        "type": "integer",
+        "title": "Age cut-off month",
+        "description": "A person's age is counted on the latest cut-off date, so it stays the same all season. The month of that date.",
+        "default": 9,
+        "minimum": 1,
+        "maximum": 12
+      },
+      "age_cutoff_day": {
+        "type": "integer",
+        "title": "Age cut-off day",
+        "description": "The day of the month of the cut-off date. A day past the end of the month counts as its last day.",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 31
+      },
+      "age_groups": {
+        "type": "array",
+        "title": "Age groups",
+        "description": "Named bands of age on the cut-off date. A person is in the first group that holds their age.",
+        "maxItems": 24,
+        "default": [
+          {"name": "U7", "min_age": 0, "max_age": 6},
+          {"name": "U8", "min_age": 7, "max_age": 7},
+          {"name": "U9", "min_age": 8, "max_age": 8},
+          {"name": "U10", "min_age": 9, "max_age": 9},
+          {"name": "U11", "min_age": 10, "max_age": 10},
+          {"name": "U12", "min_age": 11, "max_age": 11},
+          {"name": "U13", "min_age": 12, "max_age": 12},
+          {"name": "U14", "min_age": 13, "max_age": 13},
+          {"name": "U15", "min_age": 14, "max_age": 14},
+          {"name": "U16", "min_age": 15, "max_age": 15},
+          {"name": "U17", "min_age": 16, "max_age": 16},
+          {"name": "U18", "min_age": 17, "max_age": 17},
+          {"name": "Senior", "min_age": 18, "max_age": 34},
+          {"name": "Masters", "min_age": 35, "max_age": 120}
+        ],
+        "items": {
+          "type": "object",
+          "required": ["name", "min_age", "max_age"],
+          "properties": {
+            "name": {"type": "string", "title": "Name", "minLength": 1, "maxLength": 40},
+            "min_age": {"type": "integer", "title": "From age", "minimum": 0, "maximum": 120},
+            "max_age": {"type": "integer", "title": "To age", "minimum": 0, "maximum": 120}
+          }
+        }
+      },
+      "sensitive_roles": {
+        "type": "array",
+        "title": "Who may open sensitive details",
+        "description": "Medical notes, emergency contacts and sensitive answers are sealed. Only these roles can open them, and every opening is logged. The owner can always open them.",
+        "default": ["owner"],
+        "uniqueItems": true,
+        "items": {"type": "string", "enum": ["owner", "editor"]}
+      },
+      "people_retention_seasons": {
+        "type": "integer",
+        "title": "Keep people for (seasons)",
+        "description": "People on a membership are deleted this many seasons (years) after the membership ended.",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 7
+      },
+      "conduct_version": {
+        "type": "integer",
+        "title": "Code of conduct version",
+        "description": "0 asks for no acceptance. Raise the number when the text changes: everyone is asked to accept again.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 999
+      },
+      "conduct_url": {
+        "type": "string",
+        "title": "Code of conduct link",
+        "description": "An https address or a path on this site, shown next to the acceptance box.",
+        "default": "",
+        "maxLength": 500
       },
       "welcome_text": {
         "type": "string",
@@ -398,6 +478,25 @@
               "title": "Filter",
               "description": "Offer this field as a search filter (public fields only, the first two).",
               "default": false
+            },
+            "scope": {
+              "type": "string",
+              "title": "Asked",
+              "description": "Empty: a listing detail. Once per membership, or for each person on it: a registration question that is never shown in the listing.",
+              "enum": ["", "payer", "each_person"],
+              "default": ""
+            },
+            "office_only": {
+              "type": "boolean",
+              "title": "Office only",
+              "description": "A registration question the office fills in; members are not asked.",
+              "default": false
+            },
+            "sensitive": {
+              "type": "boolean",
+              "title": "Sensitive",
+              "description": "A registration question whose answer is sealed and opened only by the roles allowed to open sensitive details.",
+              "default": false
             }
           }
         }
@@ -412,6 +511,7 @@
     }
   },
   "access_provider": true,
+  "shares_identity": true,
   "builder_sources": [
     {
       "name": "access_options",

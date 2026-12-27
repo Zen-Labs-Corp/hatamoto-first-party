@@ -273,3 +273,55 @@ func TestEraseCascadesDirectory(t *testing.T) {
 		}
 	}
 }
+
+// The people tables go with the payer (every member foreign key cascades, the
+// answers and consents cascade from the person) and the audit log keeps no link.
+func TestEraseCascadesPeople(t *testing.T) {
+	raw, err := os.ReadFile("migrations/018_people.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
+	for table, link := range map[string]string{
+		"people":          "member_id bigint NOT NULL REFERENCES members(id) ON DELETE CASCADE",
+		"person_answers":  "member_id bigint NOT NULL REFERENCES members(id) ON DELETE CASCADE",
+		"consents_people": "person_id bigint NOT NULL REFERENCES people(id) ON DELETE CASCADE",
+	} {
+		_, rest, ok := strings.Cut(up, "CREATE TABLE "+table+" (")
+		if !ok {
+			t.Fatalf("no table %s", table)
+		}
+		def, _, _ := strings.Cut(rest, ");")
+		if !strings.Contains(def, link) {
+			t.Errorf("%s does not cascade", table)
+		}
+	}
+	_, rest, _ := strings.Cut(up, "CREATE TABLE seal_opens (")
+	def, _, _ := strings.Cut(rest, ");")
+	if strings.Contains(def, "REFERENCES") {
+		t.Error("seal_opens must outlive the member: no foreign key")
+	}
+}
+
+func TestEraseRemovesPeopleKeepsAuditLog(t *testing.T) {
+	rig := newEraseRig(t)
+	rig.m.plans[1] = planState{Tier: "pro", Status: "canceled"}
+	id, err := addPerson(1, "Sam", nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = saveAnswer(1, &id, "school", "North", "")
+	_ = saveAnswer(1, nil, "doctor", "North", "")
+	_ = saveConsent(1, id, "photo", true, 0)
+	keep, _ := addPerson(2, "Rae", nil, nil, false)
+	rig.m.sealOpens = []sealOpenRow{{UserID: "u-owner", PersonID: id, Field: "medical", Action: "open", At: t0}}
+	if code := rig.erase(t, "1", asOwner, eraseOK); code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	if len(rig.m.people) != 1 || rig.m.people[0].ID != keep || len(rig.m.answers) != 0 || len(rig.m.peopleConsents) != 0 {
+		t.Errorf("people %d answers %d consents %d", len(rig.m.people), len(rig.m.answers), len(rig.m.peopleConsents))
+	}
+	if len(rig.m.sealOpens) != 1 {
+		t.Errorf("the audit log lost its rows: %+v", rig.m.sealOpens)
+	}
+}

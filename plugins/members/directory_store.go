@@ -160,7 +160,7 @@ func loadDirectoryPage(q dirQuery, d dirFields, s settings) (dirPage, error) {
 		pattern = "%" + likeEscape(t) + "%"
 	}
 	var public []string
-	for _, f := range d.All {
+	for _, f := range d.listing() {
 		if f.Visibility == "public" && f.Kind != "email" && f.Kind != "phone" {
 			public = append(public, f.Key)
 		}

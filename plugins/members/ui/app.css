@@ -36,3 +36,4 @@ svg.bars .bar-paid { fill: var(--color-sumi, #1a1a1a); }
 th.num { text-align: right; }
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 label.copy-wrap { display: block; max-width: 640px; }
+.chip.active { font-weight: 600; text-decoration: underline; }

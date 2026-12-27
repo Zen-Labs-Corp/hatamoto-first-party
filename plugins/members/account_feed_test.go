@@ -88,7 +88,7 @@ func feedContent(t *testing.T, r *feedAccountRig) map[string]any {
 	if !ok {
 		t.Fatal("no session")
 	}
-	return accountContent(sess)
+	return accountContent(sess, nil)
 }
 
 func TestAccountFeedBlockRenders(t *testing.T) { // ISC-13, A7

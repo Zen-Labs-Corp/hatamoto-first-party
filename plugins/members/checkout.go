@@ -162,6 +162,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	// else gives an address on the form.
 	var email, customerID string
 	var memberID int64
+	qty := 1
 	sess, err := sessionStatus(r.Cookies[sessionCookie])
 	if err != nil {
 		return tryLater()
@@ -179,6 +180,19 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return leaveReply(http.StatusConflict, leaveData{Title: "You already have a plan",
 				Line: "Change or cancel your plan in Manage billing.", Href: portalPath, Label: "Manage billing"})
 		}
+		// The people on the membership set the quantity, never the form.
+		if t.household() {
+			n, msg, err := householdCount(*t, memberID, s, now())
+			if err != nil {
+				return tryLater()
+			}
+			if msg != "" {
+				return unavailable(msg)
+			}
+			qty = n
+		}
+	} else if t.household() {
+		return unavailable("Sign in to add the people on this membership.")
 	} else if email, ok = normEmail(form.Get("email")); !ok {
 		return unavailable("Enter a valid email address to continue.")
 	}
@@ -186,7 +200,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	f := url.Values{
 		"mode":                                 {"subscription"},
 		"line_items[0][price]":                 {priceID},
-		"line_items[0][quantity]":              {"1"},
+		"line_items[0][quantity]":              {strconv.Itoa(qty)},
 		"allow_promotion_codes":                {"true"},
 		"metadata[hm_tier]":                    {t.Slug},
 		"metadata[hm_interval]":                {interval},
@@ -212,7 +226,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
 		}
 	}
-	if !renewalParams(f, *t, interval, s, now()) && t.TrialDays > 0 {
+	if !renewalParams(f, *t, interval, s, now(), qty) && t.TrialDays > 0 {
 		f.Set("subscription_data[trial_period_days]", strconv.Itoa(t.TrialDays))
 	}
 
@@ -246,8 +260,9 @@ func liveSubscription(p planState, at time.Time, graceDays int) bool {
 // renewalParams adds the renewal date params of a dated tier to a Checkout
 // form; an undated tier adds nothing. It reports whether the subscription is
 // anchored (no trial then). Every value comes from the stored tier, the
-// settings and the clock, never from the request.
-func renewalParams(f url.Values, t tier, interval string, s settings, at time.Time) (anchored bool) {
+// settings and the clock, never from the request. qty is the number of
+// people a per-person tier bills (1 otherwise).
+func renewalParams(f url.Values, t tier, interval string, s settings, at time.Time, qty int) (anchored bool) {
 	month, day, ok := t.renewal()
 	if !ok {
 		return false
@@ -271,7 +286,7 @@ func renewalParams(f url.Values, t tier, interval string, s settings, at time.Ti
 		f.Set("line_items[1][price_data][currency]", strings.ToLower(t.Currency))
 		f.Set("line_items[1][price_data][product]", t.ProductID)
 		f.Set("line_items[1][price_data][unit_amount]", strconv.FormatInt(*t.AnnualPriceAmount, 10))
-		f.Set("line_items[1][quantity]", "1")
+		f.Set("line_items[1][quantity]", strconv.Itoa(qty))
 		return true
 	case interval == "month" && t.InstalmentsEndAtRenewal:
 		if a := monthlyAnchor(day, at); !a.IsZero() {

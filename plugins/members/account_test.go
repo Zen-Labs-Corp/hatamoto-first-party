@@ -40,7 +40,7 @@ func accountSetup(t *testing.T) (*fakeHost, *model, map[string]string) {
 
 func renderTemplate(t *testing.T, file, name string, data any) string {
 	t.Helper()
-	tpl, err := template.ParseFiles(file, "partials/directory_form.html")
+	tpl, err := template.ParseFiles(append([]string{file}, partialFiles(t)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- People on a membership: one payer holds a membership for several people who have no sign-in of their own. Each person has a name, a date of birth, an age group, tier eligibility, registration answers and consents. `/account` shows **Who is on it?** for a household tier, and `/subscribe` links a household tier to it (`/account?join=<tier>`).
+- Tier pricing per person or per family: a tier can charge a price for each person (Checkout quantity is the people on the membership, kept in step with the live subscription when someone is added or removed) or one price for the household with a limit on adults. A tier can limit the age of each person.
+- Age is counted on a cut-off date and grouped into named age groups; both are settings. New settings: age cut-off, age groups, who may open sensitive details, how long people are kept, and a code of conduct version and link.
+- Registration questions in **Directory fields** can be asked once per membership or for each person, filled in by the office only, or sensitive. They never appear in a listing.
+- Built-in details: date of birth, emergency contact, medical notes, photo, parental and code-of-conduct consents. Medical notes, the emergency contact and sensitive answers are sealed with `data.seal` and opened only by the roles you allow; every opening is logged.
+- Members > People for owners and editors: a list with age group, tier, payer, payment and what is missing, filters with counts, a people CSV, and a printable trip sheet. Sealed details in the trip sheet and the CSV are for the roles you allow, and each is logged.
+- People are deleted a number of seasons after the membership ends (`people_retention_seasons`); the log of openings after 24 months. A member's data export includes their own people, with sealed details opened for them. Deleting a member removes their people.
+- `access.visitor` with `shares_identity`: other plugins that read the visitor get the signed-in payer's level, tiers, a subject (`m<number>`) and verified address. Never a person on the membership.
+- Migration 018 adds people, person_answers, consents_people, seal_opens and four tier columns. Nothing earlier changes.
+- New permission `data.seal`: existing installs re-grant it (sealed details stay unavailable until then).
+
 ## 0.3.1
 
 - A tier can have a renewal date (a day from 1 to 28 and a month). New yearly subscriptions are anchored to it at 00:00 UTC; joining within 14 days before it is free until the date, and joining on it starts the normal yearly cycle.

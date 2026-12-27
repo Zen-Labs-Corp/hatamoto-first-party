@@ -34,9 +34,18 @@ assert.deepEqual(body, {
   sort_order: 1, invoice_allowed: false, includes_delivery: true, pickup_allowed: true, delivery_countries: ["GB", "IE"],
   pickup_text: "desk", perks_text: "perks", perks_code: "SPRING", confirm_text: "I agree",
   renews_month: 0, renews_day: 0, instalments_end_at_renewal: false,
+  pricing: "single", max_adults: null, min_age: null, max_age: null,
 });
 const dated = T.tierBody({ ...tierIn, renewsMonth: "9", renewsDay: "1", instalments: true });
 assert.deepEqual([dated.renews_month, dated.renews_day, dated.instalments_end_at_renewal], [9, 1, true]);
+
+const family = T.tierBody({ ...tierIn, pricing: "family", maxAdults: " 2 ", minAge: "0", maxAge: "17" });
+assert.deepEqual([family.pricing, family.max_adults, family.min_age, family.max_age], ["family", 2, 0, 17]);
+assert.equal(T.optInt(""), null);
+assert.equal(T.optInt("x"), null);
+assert.equal(T.optInt("1.5"), null);
+assert.equal(T.optInt(undefined), null);
+assert.equal(T.optInt("0"), 0);
 
 function walk(n, out) {
   out.push(n);

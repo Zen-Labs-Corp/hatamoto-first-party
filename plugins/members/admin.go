@@ -115,11 +115,16 @@ func adminBody(r sdk.HTTPRequest, v any) *sdk.HTTPResponse {
 
 func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
-		tabs := []string{"members", "directory", "deliveries", "emails", "podcast"}
+		tabs := []string{"members", "people", "directory", "deliveries", "emails", "podcast"}
 		if allow(r.User, ownerOnly) {
-			tabs = []string{"dashboard", "members", "directory", "deliveries", "emails", "podcast", "tiers", "renewals", "import"}
+			tabs = []string{"dashboard", "members", "people", "directory", "deliveries", "emails", "podcast", "tiers", "renewals", "import"}
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs})
+		// sensitive tells the People tab whether to offer the sealed details; the server decides again on every call.
+		sensitive := false
+		if s, err := loadSettings(); err == nil {
+			sensitive = mayOpenSensitive(r.User, s)
+		}
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs, "sensitive": sensitive})
 	})
 }
 
@@ -161,6 +166,10 @@ func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return serveAdminDirectory(r)
 	case "directory_fields":
 		return serveAdminDirectoryFields(r)
+	case "people":
+		return adminRoute(r, servePeopleList)
+	case "trip_sheet":
+		return adminRoute(r, serveTripSheet)
 	case "podcast":
 		return adminRoute(r, servePodcastShow)
 	case "podcast_check":

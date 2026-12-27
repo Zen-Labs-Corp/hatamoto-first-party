@@ -67,6 +67,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		if first(r.Query["view"]) == "deliveries" {
 			return serveAdminDeliveryAction(r), nil
 		}
+		if v := first(r.Query["view"]); v == "person_open" || v == "person_answers" {
+			return adminRoute(r, servePersonAdminAction), nil
+		}
 		if directoryActionRequested(r) {
 			return serveAdminDirectoryAction(r), nil
 		}

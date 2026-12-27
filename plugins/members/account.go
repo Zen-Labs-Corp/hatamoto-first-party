@@ -76,6 +76,13 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'listing_values', (SELECT coalesce(jsonb_agg(jsonb_build_object('field_key', field_key, 'value', value) ORDER BY id), '[]'::jsonb) FROM listing_values WHERE member_id = $1::bigint), ` +
 	`'listing_consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('version', version, 'given_at', given_at, 'withdrawn_at', withdrawn_at) ORDER BY id), '[]'::jsonb) ` +
 	`FROM listing_consents WHERE member_id = $1::bigint), ` +
+	`'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'date_of_birth', to_char(p.dob, 'YYYY-MM-DD'), 'is_payer', p.is_payer, ` +
+	`'tier', (SELECT t.slug FROM tiers t WHERE t.id = p.tier_id), 'created_at', p.created_at, 'has_emergency_contact', p.emergency_sealed IS NOT NULL, ` +
+	`'has_medical_notes', p.medical_sealed IS NOT NULL) ORDER BY p.id), '[]'::jsonb) FROM people p WHERE p.member_id = $1::bigint), ` +
+	`'person_answers', (SELECT coalesce(jsonb_agg(CASE WHEN a.sealed IS NULL THEN jsonb_build_object('person_id', a.person_id, 'field_key', a.field_key, 'value', a.value) ` +
+	`ELSE jsonb_build_object('person_id', a.person_id, 'field_key', a.field_key, 'sealed', true) END ORDER BY a.id), '[]'::jsonb) FROM person_answers a WHERE a.member_id = $1::bigint), ` +
+	`'consents_people', (SELECT coalesce(jsonb_agg(jsonb_build_object('person_id', c.person_id, 'kind', c.kind, 'granted', c.granted, 'version', c.version, 'given_at', c.given_at) ` +
+	`ORDER BY c.person_id, c.kind), '[]'::jsonb) FROM consents_people c JOIN people p ON p.id = c.person_id WHERE p.member_id = $1::bigint), ` +
 	`'podcast_feed', (SELECT coalesce(jsonb_agg(jsonb_build_object('created_at', t.created_at, 'revoked_at', t.revoked_at, 'last_fetch_at', t.last_fetch_at, ` +
 	`'fetch_days', (SELECT coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'fetches', d.n) ORDER BY d.day), '[]'::jsonb) ` +
 	`FROM (SELECT day, sum(n) AS n FROM podcast_fetches WHERE token_id = t.id GROUP BY day) d)) ORDER BY t.id), '[]'::jsonb) ` +
@@ -93,7 +100,7 @@ const maxSavedDek = 200 // runes of the excerpt shown under a saved title
 
 // accountContent is the account section: the plan, email lists, saved posts
 // and the forms' CSRF token.
-func accountContent(sess *session) map[string]any {
+func accountContent(sess *session, q map[string]string) map[string]any {
 	if sess == nil || sess.Status != "active" {
 		return map[string]any{"state": "signed_out"}
 	}
@@ -120,6 +127,11 @@ func accountContent(sess *session) map[string]any {
 	}
 	if s, err := loadSettings(); err == nil && s.DirectoryEnabled {
 		c["listing"] = listingContent(directoryViewer(sess, s), s)
+	}
+	if s, err := loadSettings(); err == nil {
+		if people := peopleContent(sess, s, q["join"]); people != nil {
+			c["people"] = people
+		}
 	}
 	items, err := savedItems(sess.MemberID)
 	if err != nil {
@@ -300,6 +312,9 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if res != nil {
 		return *res
 	}
+	if form.Get("person") != "" {
+		return servePersonForm(form, sess)
+	}
 	if form.Get("directory") != "" {
 		return serveDirectory(form, sess)
 	}
@@ -357,6 +372,7 @@ func serveExportMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("export: read " + hostCode(err))
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
+	doc = openOwnSealed(sess.MemberID, doc)
 	logEvent(sess.MemberID, "export", "")
 	return sdk.HTTPResponse{Status: http.StatusOK, Body: string(doc), Headers: map[string]string{
 		"Content-Type":        "application/json; charset=utf-8",

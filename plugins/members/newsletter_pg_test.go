@@ -168,6 +168,8 @@ func (e *pgEnv) host(fn string, args, out any) error {
 		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
 		return nil
+	case sdk.FnDataSeal, sdk.FnDataOpen:
+		return fakeSeal(fn, args, out, false)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
 	case sdk.FnEntitiesGet:

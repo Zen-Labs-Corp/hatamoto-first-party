@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"net/url"
@@ -62,13 +63,19 @@ type tierView struct {
 	RenewsMonth             int  `json:"renews_month"` // 0: no renewal date
 	RenewsDay               int  `json:"renews_day"`
 	InstalmentsEndAtRenewal bool `json:"instalments_end_at_renewal"`
+
+	Pricing   string `json:"pricing"` // single (default), person or family
+	MaxAdults *int   `json:"max_adults"`
+	MinAge    *int   `json:"min_age"`
+	MaxAge    *int   `json:"max_age"`
 }
 
 func viewOf(t tier) tierView {
 	v := tierView{ID: t.ID, Slug: t.Slug, Name: t.Name, Benefits: t.Benefits, Currency: t.Currency, TrialDays: t.TrialDays,
 		Founding: t.Founding, SortOrder: t.SortOrder, Synced: t.Synced && t.ProductID != "", Archived: t.Archived, InvoiceAllowed: t.InvoiceAllowed,
 		IncludesDelivery: t.IncludesDelivery, PickupAllowed: t.PickupAllowed, DeliveryCountries: t.DeliveryCountries, PickupText: t.PickupText,
-		PerksText: t.PerksText, PerksCode: t.PerksCode, ConfirmText: t.ConfirmText, InstalmentsEndAtRenewal: t.InstalmentsEndAtRenewal}
+		PerksText: t.PerksText, PerksCode: t.PerksCode, ConfirmText: t.ConfirmText, InstalmentsEndAtRenewal: t.InstalmentsEndAtRenewal,
+		Pricing: cmp.Or(t.Pricing, pricingSingle), MaxAdults: t.MaxAdults, MinAge: t.MinAge, MaxAge: t.MaxAge}
 	if m, d, ok := t.renewal(); ok {
 		v.RenewsMonth, v.RenewsDay = m, d
 	}
@@ -173,6 +180,11 @@ type tierInput struct {
 	RenewsMonth             int  `json:"renews_month"` // 0: no renewal date
 	RenewsDay               int  `json:"renews_day"`
 	InstalmentsEndAtRenewal bool `json:"instalments_end_at_renewal"`
+
+	Pricing   string `json:"pricing"` // single (default), person or family
+	MaxAdults *int   `json:"max_adults"`
+	MinAge    *int   `json:"min_age"`
+	MaxAge    *int   `json:"max_age"`
 }
 
 // toTier validates the input; the string is the refusal for the owner.
@@ -243,6 +255,9 @@ func (in tierInput) toTier() (tier, string) {
 		t.RenewsMonth, t.RenewsDay = &in.RenewsMonth, &in.RenewsDay
 		t.InstalmentsEndAtRenewal = in.InstalmentsEndAtRenewal
 	}
+	if refusal := in.householdInto(&t); refusal != "" {
+		return t, refusal
+	}
 	codes, bad := cleanCountries(in.DeliveryCountries)
 	switch {
 	case bad:
@@ -259,6 +274,26 @@ func (in tierInput) toTier() (tier, string) {
 		return t, "Invoices need an annual price."
 	}
 	return t, ""
+}
+
+// householdInto validates the price shape and age limits and sets them on t.
+func (in tierInput) householdInto(t *tier) string {
+	t.Pricing = cmp.Or(in.Pricing, pricingSingle)
+	inRange := func(n *int, lo, hi int) bool { return n == nil || (*n >= lo && *n <= hi) }
+	switch {
+	case t.Pricing != pricingSingle && t.Pricing != pricingPerson && t.Pricing != pricingFamily:
+		return "Pick one person, per person or one family."
+	case in.MaxAdults != nil && t.Pricing != pricingFamily:
+		return "Adults at most applies to a family price."
+	case !inRange(in.MaxAdults, 1, 20):
+		return "Adults at most is from 1 to 20."
+	case !inRange(in.MinAge, 0, 120) || !inRange(in.MaxAge, 0, 120):
+		return "Ages are from 0 to 120."
+	case in.MinAge != nil && in.MaxAge != nil && *in.MinAge > *in.MaxAge:
+		return "Age from cannot be above age to."
+	}
+	t.MaxAdults, t.MinAge, t.MaxAge = in.MaxAdults, in.MinAge, in.MaxAge
+	return ""
 }
 
 // cleanCountries upper-cases and de-duplicates country codes. bad is true for

@@ -29,7 +29,7 @@ func readmeSection(t *testing.T, name string) string {
 }
 
 func TestReadmeSections(t *testing.T) {
-	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Podcast feed", "Import members", "Dashboard", "Members CSV", "Limits", "Security notes", "Build", "License"} {
+	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Podcast feed", "Import members", "Dashboard", "Members CSV", "People CSV", "People on a membership", "Limits", "Security notes", "Build", "License"} {
 		readmeSection(t, h)
 	}
 	use := readmeSection(t, "Use")
@@ -198,4 +198,32 @@ func TestReadmeMembersOnlyFiles(t *testing.T) {
 		}
 	}
 	t.Error("README lacks the Requires Hatamoto v1.5.4 line")
+}
+
+// TestReadmePeople: the README names the sealed data, the log, the retention
+// and the columns of the people CSV.
+func TestReadmePeople(t *testing.T) {
+	kept := readmeSection(t, "Data kept")
+	for _, want := range []string{"`people`", "`person_answers`", "`consents_people`", "`seal_opens`", "sealed", "24 months", "Keep people for (seasons)"} {
+		if !strings.Contains(kept, want) {
+			t.Errorf("README Data kept does not say %q", want)
+		}
+	}
+	for _, want := range []string{"people on their membership", "log of openings is kept"} {
+		if !strings.Contains(kept, want) {
+			t.Errorf("README Data kept (export and erasure) does not say %q", want)
+		}
+	}
+	section := readmeSection(t, "People on a membership")
+	for _, want := range []string{"`sensitive_roles`", "`conduct_version`", "`people_retention_seasons`", "`access.visitor`", "`data.seal`", "No person's name is shown on any public page"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README People does not say %q", want)
+		}
+	}
+	csv := readmeSection(t, "People CSV")
+	for _, want := range append(append([]string{}, peopleCSVHead...), "emergency_name", "emergency_phone", "medical_notes") {
+		if !strings.Contains(csv, "`"+want+"`") {
+			t.Errorf("README People CSV does not list %s", want)
+		}
+	}
 }
