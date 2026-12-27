@@ -30,6 +30,10 @@ type productView struct {
 	Terms           string  `json:"terms"`
 	Validity        string  `json:"validity"` // in words, "" without one
 	Stripe          string  `json:"stripe"`   // synced | pending | off
+	// Membership plans (E3); the product list is owner only.
+	Includes   []planGrant    `json:"includes"`
+	Discounts  []planDiscount `json:"discounts"`
+	MemberInfo string         `json:"member_info"`
 }
 
 func viewOf(p product, ready bool) productView {
@@ -45,6 +49,7 @@ func viewOf(p product, ready bool) productView {
 		Validity: validity, ID: p.ID, Name: p.Name, Kind: p.Kind, Credits: p.Credits, ValidityDays: p.ValidityDays,
 		AllowanceCount: p.AllowanceCount, AllowancePeriod: p.AllowancePeriod, PriceCents: p.PriceCents,
 		Currency: p.Currency, AppliesTo: p.AppliesTo, Active: p.Active, Terms: planTerms(p), Stripe: state,
+		Includes: p.Includes, Discounts: p.Discounts, MemberInfo: p.MemberInfo,
 	}
 }
 
@@ -123,6 +128,11 @@ func serveProductSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		if got == 0 {
 			return failReply(http.StatusNotFound, "no such product")
+		}
+	}
+	if in.Kind == "membership" {
+		if err := savePlan(id, &in); err != nil {
+			return writeError(err)
 		}
 	}
 	c, _ := loadStripeConfig()

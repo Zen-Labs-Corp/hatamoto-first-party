@@ -22,6 +22,11 @@ type product struct {
 	StripePriceID   *string `json:"stripe_price_id"`
 	StripePriceKey  string  `json:"stripe_price_key"`
 	Active          bool    `json:"active"`
+	// Membership plans (E3). MemberInfo is for My account only: no public
+	// page reads it.
+	Includes   []planGrant    `json:"includes"`
+	Discounts  []planDiscount `json:"discounts"`
+	MemberInfo string         `json:"member_info"`
 }
 
 // kindOrder is the order products are listed in.
@@ -46,6 +51,10 @@ type productInput struct {
 	PriceCents      int64   `json:"price_cents"`
 	AppliesTo       string  `json:"applies_to"`
 	Active          *bool   `json:"active"`
+	// Membership plans only (E3).
+	Includes   []planGrant    `json:"includes"`
+	Discounts  []planDiscount `json:"discounts"`
+	MemberInfo string         `json:"member_info"`
 }
 
 func intIn(v *int, lo, hi int) bool { return v != nil && *v >= lo && *v <= hi }
@@ -121,7 +130,7 @@ func (in *productInput) validate(currency string) string {
 	default:
 		return "applies to all classes, one category or desk days"
 	}
-	return ""
+	return in.validPlan()
 }
 
 // priceMode is how Stripe bills the product: monthly for a membership.
@@ -203,10 +212,17 @@ func planTerms(p product) string {
 		}
 		t += ", first visit only"
 	case "membership":
-		if p.AllowanceCount != nil && p.AllowancePeriod != nil {
+		switch {
+		case p.AllowanceCount != nil && p.AllowancePeriod != nil:
 			t = fmt.Sprintf("%d a %s", *p.AllowanceCount, *p.AllowancePeriod)
-		} else {
+		case len(p.Includes) == 0:
 			t = "unlimited classes"
+		}
+		if lines := planLines(p); len(lines) > 0 {
+			if t != "" {
+				t += " · "
+			}
+			t += strings.Join(lines, " · ")
 		}
 	}
 	if c, ok := strings.CutPrefix(p.AppliesTo, "category:"); ok {
@@ -258,7 +274,12 @@ func introUsed(customerID int64) (bool, error) {
 const productJSON = `jsonb_build_object('id', p.id, 'name', p.name, 'kind', p.kind, 'credits', p.credits,
    'validity_days', p.validity_days, 'allowance_count', p.allowance_count, 'allowance_period', p.allowance_period,
    'price_cents', p.price_cents, 'currency', p.currency, 'applies_to', p.applies_to, 'stripe_product_id', p.stripe_product_id,
-   'stripe_price_id', p.stripe_price_id, 'stripe_price_key', p.stripe_price_key, 'active', p.active)`
+   'stripe_price_id', p.stripe_price_id, 'stripe_price_key', p.stripe_price_key, 'active', p.active,
+   'includes', COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', g.kind, 'quantity', g.quantity, 'rollover_cap', g.rollover_cap) ORDER BY g.kind)
+                         FROM cb_plan_grants g WHERE g.product_id = p.id), '[]'::jsonb),
+   'discounts', COALESCE((SELECT jsonb_agg(jsonb_build_object('applies_to', d.applies_to, 'percent', d.percent) ORDER BY d.applies_to)
+                          FROM cb_discounts d WHERE d.product_id = p.id), '[]'::jsonb),
+   'member_info', p.member_info)`
 
 // productsSQL lists every product, in listing order, as one jsonb array. The
 // admin list and the pages share it; pages keep the active ones.

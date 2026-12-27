@@ -41,6 +41,24 @@ func TestProductValidate(t *testing.T) {
 		{"zero price", productInput{Name: "D", Kind: "drop-in", PriceCents: 0, AppliesTo: "all"}, "EUR", "price"},
 		{"huge price", productInput{Name: "D", Kind: "drop-in", PriceCents: 100000000, AppliesTo: "all"}, "EUR", "price"},
 		{"KWD thousandths", productInput{Name: "D", Kind: "drop-in", PriceCents: 1235, AppliesTo: "all"}, "KWD", "thousandths"},
+		{"plan", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", MemberInfo: "Door code\nWifi",
+			Includes:  []planGrant{{Kind: "day", Quantity: ip(6)}, {Kind: "hour", Quantity: ip(4), RolloverCap: ip(2)}},
+			Discounts: []planDiscount{{AppliesTo: "room", Percent: 30}, {AppliesTo: "day", Percent: 100}}}, "EUR", ""},
+		{"plan unlimited", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "day"}}}, "EUR", ""},
+		{"plan unknown kind", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "session", Quantity: ip(1)}}}, "EUR", "desk days or room hours"},
+		{"plan kind twice", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "day", Quantity: ip(1)}, {Kind: "day", Quantity: ip(2)}}}, "EUR", "once each"},
+		{"plan zero", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "day", Quantity: ip(0)}}}, "EUR", "1 to 10000"},
+		{"plan too many", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "hour", Quantity: ip(10001)}}}, "EUR", "1 to 10000"},
+		{"plan bad cap", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "hour", Quantity: ip(4), RolloverCap: ip(-1)}}}, "EUR", "carry over"},
+		{"plan unlimited with cap", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "hour", RolloverCap: ip(1)}}}, "EUR", "carry over"},
+		{"discount 0", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Discounts: []planDiscount{{AppliesTo: "room", Percent: 0}}}, "EUR", "1 to 100"},
+		{"discount 101", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Discounts: []planDiscount{{AppliesTo: "day", Percent: 101}}}, "EUR", "1 to 100"},
+		{"discount twice", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Discounts: []planDiscount{{AppliesTo: "day", Percent: 5}, {AppliesTo: "day", Percent: 6}}}, "EUR", "once"},
+		{"discount for classes", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", Discounts: []planDiscount{{AppliesTo: "class", Percent: 5}}}, "EUR", "rooms or day passes"},
+		{"info too long", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", MemberInfo: strings.Repeat("a", 2001)}, "EUR", "2000"},
+		{"info control", productInput{Name: "M", Kind: "membership", PriceCents: 100, AppliesTo: "all", MemberInfo: "a\x00b"}, "EUR", "plain text"},
+		{"pack with includes", productInput{Name: "P", Kind: "pack", Credits: ip(5), ValidityDays: ip(9), PriceCents: 100, AppliesTo: "all", Includes: []planGrant{{Kind: "day", Quantity: ip(1)}}}, "EUR", "only a membership"},
+		{"drop-in with info", productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "all", MemberInfo: "x"}, "EUR", "only a membership"},
 		{"KWD ok", productInput{Name: "D", Kind: "drop-in", PriceCents: 1230, AppliesTo: "all"}, "KWD", ""},
 	}
 	for _, c := range cases {
@@ -53,6 +71,21 @@ func TestProductValidate(t *testing.T) {
 	in := productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "all"}
 	if in.validate("EUR") != "" || in.Credits == nil || *in.Credits != 1 {
 		t.Errorf("a drop-in without credits must get 1: %+v", in.Credits)
+	}
+}
+
+// A plan never changes the Stripe Price key.
+func TestPriceKeyIgnoresPlan(t *testing.T) {
+	a := product{PriceCents: 19000, Currency: "EUR", Kind: "membership"}
+	b := a
+	b.Includes = []planGrant{{Kind: "day", Quantity: ip(6)}}
+	b.Discounts = []planDiscount{{AppliesTo: "room", Percent: 30}}
+	b.MemberInfo = "x"
+	if priceKey(a) != priceKey(b) {
+		t.Error("priceKey reads the plan")
+	}
+	if strings.Contains(priceKeySQL, "member_info") || strings.Contains(priceKeySQL, "cb_plan_grants") {
+		t.Error("priceKeySQL reads the plan")
 	}
 }
 

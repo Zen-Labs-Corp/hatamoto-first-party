@@ -168,8 +168,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/customers` | owner+editor | desk | |
 | `GET /admin/customers/{id}` | owner+editor | desk | |
 | `POST /admin/sessions/{id}/cancel` | owner+editor | pay | marks the session cancelled, cancels every booking and mails `session_cancelled`; a booking that was paid (card, or a spent drop-in, intro or pack credit) gets one session credit back, linked to the original purchase and keeping its `applies_to` (a full Stripe refund of that purchase voids it); an unpaid pay-at-desk booking gets none; a membership booking gets no credit and no longer counts against a limited allowance; owns this because it needs bookings (book), credits and mail (pay) |
-| `GET /admin/products` | owner | pay | |
-| `POST /admin/products` | owner | pay | |
+| `GET /admin/products` | owner | pay | each product also carries `includes`, `discounts` and `member_info` (E3) |
+| `POST /admin/products` | owner | pay | a membership also takes "Includes each period" (`includes`: `kind` `day` or `hour`, `quantity` or null = unlimited, `rollover_cap` or null = expire at renewal), "Unused credits" (the `rollover_cap`), "Member discount" (`discounts`: `applies_to` `room` or `day`, `percent` 1 to 100) and "Member info" (`member_info`, up to 2000, never public) (E3); none of it changes the Stripe Price |
 | `POST /admin/products/{id}/archive` | owner | pay | |
 | `GET /admin/stripe` | owner | pay | keys set, last webhook seen |
 | `GET /admin/emails` | owner | book | |

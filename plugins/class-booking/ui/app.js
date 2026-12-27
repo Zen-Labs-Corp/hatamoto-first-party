@@ -49,6 +49,10 @@ const STRINGS = {
   allClasses: "All classes", deskDays: "Desk days", oneCategory: "One category", category: "Category", categoryHint: "the class category, as on the class entry",
   credits: "Classes in it", validityDays: "Valid for (days)", allowanceCount: "Classes per period", allowancePeriod: "Period",
   periods: { week: "week", month: "month" }, unlimited: "Unlimited", perPeriod: "a",
+  includes: "Includes each period", includeDays: "Desk days", includeHours: "Room hours", includeNone: "none", includeUnlimited: "Unlimited",
+  unusedCredits: "Unused credits", unusedExpire: "Expire at renewal", unusedCarry: "Carry over up to", unusedAmount: "(days or hours)",
+  memberDiscount: "Member discount", discountRooms: "Rooms (%)", discountDays: "Day passes (%)", memberInfo: "Member info",
+  memberInfoHint: "Shown only to customers with an active plan, on My account.",
   syncStates: { synced: "Synced", pending: "Pending", off: "Off" },
   archive: "Archive", archiveArmed: "Confirm archive", archiveHint: "Click Confirm archive: the product is no longer sold. Past purchases keep it.",
   productSaved: "Product saved.", productPending: "Saved. Stripe is not up to date yet; it is retried every hour.", productArchived: "Product archived.",
@@ -600,6 +604,44 @@ function productForm(pr, currency, formBox) {
     category: el("input", { type: "text", maxLength: 80, value: category, placeholder: STRINGS.categoryHint }),
   };
   if (pr) f.kind.disabled = true;
+  // Membership plans: what each paid period includes, member discounts and info (owner only, like the whole form).
+  const has = (list, key, k) => (pr && pr[list] || []).find((x) => x[key] === k);
+  const grantRow = (k) => {
+    const g = has("includes", "kind", k);
+    const qty = el("input", { type: "number", min: 1, max: 10000, value: g && g.quantity !== null ? g.quantity : "", placeholder: STRINGS.includeNone });
+    const unl = el("input", { type: "checkbox", checked: Boolean(g && g.quantity === null) });
+    unl.addEventListener("change", () => { qty.disabled = unl.checked; });
+    qty.disabled = unl.checked;
+    return { qty, unl, kind: k };
+  };
+  const plan = {
+    day: grantRow("day"), hour: grantRow("hour"),
+    carry: el("input", { type: "number", min: 0, max: 10000, value: "" }),
+    keep: select([["expire", STRINGS.unusedExpire], ["carry", STRINGS.unusedCarry]], "expire"),
+    room: el("input", { type: "number", min: 1, max: 100, value: (has("discounts", "applies_to", "room") || {}).percent || "" }),
+    daypass: el("input", { type: "number", min: 1, max: 100, value: (has("discounts", "applies_to", "day") || {}).percent || "" }),
+    info: el("textarea", { rows: 4, maxLength: 2000, value: pr && pr.member_info ? pr.member_info : "", title: STRINGS.memberInfoHint }),
+  };
+  const cap = ((pr && pr.includes) || []).map((g) => g.rollover_cap).find((c) => c !== null && c !== undefined);
+  if (cap !== undefined) { plan.keep.value = "carry"; plan.carry.value = cap; }
+  const planBox = el("div", {},
+    labelled(STRINGS.includes, el("span", {},
+      labelled(STRINGS.includeDays, plan.day.qty), labelled(STRINGS.includeUnlimited, plan.day.unl),
+      labelled(STRINGS.includeHours, plan.hour.qty), labelled(STRINGS.includeUnlimited, plan.hour.unl))),
+    labelled(STRINGS.unusedCredits, el("span", {}, plan.keep, plan.carry)),
+    labelled(STRINGS.memberDiscount, el("span", {}, labelled(STRINGS.discountRooms, plan.room), labelled(STRINGS.discountDays, plan.daypass))),
+    labelled(STRINGS.memberInfo, plan.info));
+  const syncPlan = () => { planBox.hidden = f.kind.value !== "membership"; plan.carry.hidden = plan.keep.value !== "carry"; };
+  f.kind.addEventListener("change", syncPlan);
+  plan.keep.addEventListener("change", syncPlan);
+  const planBody = () => {
+    const carry = plan.keep.value === "carry" ? intOrNull(plan.carry.value) ?? 0 : null;
+    const includes = [plan.day, plan.hour].map((g) => ({ kind: g.kind, quantity: g.unl.checked ? null : intOrNull(g.qty.value), unlimited: g.unl.checked }))
+      .filter((g) => g.unlimited || g.quantity !== null)
+      .map((g) => ({ kind: g.kind, quantity: g.quantity, rollover_cap: g.quantity === null ? null : carry }));
+    const discounts = [["room", plan.room], ["day", plan.daypass]].filter(([, i]) => intOrNull(i.value) !== null).map(([a, i]) => ({ applies_to: a, percent: Number(i.value) }));
+    return { includes, discounts, member_info: plan.info.value.trim() };
+  };
   // Desk days are sold as a drop-in or a pack only.
   const syncScope = () => {
     const ok = f.kind.value === "drop-in" || f.kind.value === "pack";
@@ -608,6 +650,7 @@ function productForm(pr, currency, formBox) {
   };
   f.kind.addEventListener("change", syncScope);
   syncScope();
+  syncPlan();
   const submit = button(STRINGS.save, () => run(async () => {
     const cents = toMinor(f.price.value, cur);
     if (cents === null) { say(STRINGS.priceBad, true); return; }
@@ -620,6 +663,7 @@ function productForm(pr, currency, formBox) {
       allowance_period: kind === "membership" && intOrNull(f.count.value) !== null ? f.period.value : null,
       applies_to: f.scope.value === "category" ? `category:${f.category.value.trim()}` : f.scope.value === "day" ? "kind:day" : "all",
       active: pr ? pr.active : true,
+      ...(kind === "membership" ? planBody() : {}),
     });
     formBox.replaceChildren();
     await openProducts();
@@ -629,6 +673,7 @@ function productForm(pr, currency, formBox) {
     labelled(STRINGS.name, f.name), labelled(STRINGS.kind, f.kind), labelled(`${STRINGS.price} (${cur})`, f.price),
     labelled(STRINGS.credits, f.credits), labelled(STRINGS.validityDays, f.validity),
     labelled(STRINGS.allowanceCount, f.count), labelled(STRINGS.allowancePeriod, f.period),
+    planBox,
     labelled(STRINGS.appliesTo, f.scope), labelled(STRINGS.category, f.category),
     submit, button(STRINGS.cancel, () => formBox.replaceChildren())));
 }
