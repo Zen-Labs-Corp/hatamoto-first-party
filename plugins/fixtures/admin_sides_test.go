@@ -94,7 +94,8 @@ func TestSideClearsManagerOnUpdate(t *testing.T) {
 	if resp.Status != 200 {
 		t.Fatalf("%d", resp.Status)
 	}
-	last := (*calls)[len(*calls)-1]
+	db := dbCalls(*calls)
+	last := db[len(db)-1]
 	args := last.args["args"].([]any)
 	if args[9] != nil || args[10] != nil || args[0] != float64(4) {
 		t.Fatalf("args %v", args)

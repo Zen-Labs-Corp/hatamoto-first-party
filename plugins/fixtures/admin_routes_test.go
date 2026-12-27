@@ -17,10 +17,14 @@ func adminReq(method, pattern, role string) sdk.HTTPRequest {
 	return r
 }
 
-// noHostCalls fails the test on any host call.
+// noHostCalls fails the test on any host call, except the tables cache bump
+// that serve adds after a write that went through.
 func noHostCalls(t *testing.T) {
 	t.Helper()
-	callHost = func(fn string, _, _ any) error {
+	callHost = func(fn string, args, _ any) error {
+		if m, ok := args.(map[string]any); ok && fn == sdk.FnDBExec && m["sql"] == sqlCacheBump {
+			return nil
+		}
 		t.Fatalf("unexpected host call %q", fn)
 		return nil
 	}

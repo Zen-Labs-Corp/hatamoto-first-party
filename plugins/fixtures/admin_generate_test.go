@@ -93,7 +93,7 @@ func TestGeneratePreviewWritesNothing(t *testing.T) {
 		t.Fatalf("preview %d sides, %d matches, %d rounds", got.Sides, got.Matches, len(got.Rounds))
 	}
 	for _, c := range *calls {
-		if c.fn == sdk.FnDBExec || c.fn == sdk.FnEntitiesCreate || c.fn == sdk.FnEntitiesGet ||
+		if (c.fn == sdk.FnDBExec && c.args["sql"] != sqlCacheBump) || c.fn == sdk.FnEntitiesCreate || c.fn == sdk.FnEntitiesGet ||
 			strings.HasPrefix(fmt.Sprint(c.args["sql"]), "WITH") {
 			t.Fatalf("preview called %s %v", c.fn, c.args["sql"])
 		}

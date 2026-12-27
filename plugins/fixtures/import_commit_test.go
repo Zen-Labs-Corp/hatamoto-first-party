@@ -139,7 +139,7 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 	}
 	for _, c := range *calls {
 		sql, _ := c.args["sql"].(string)
-		if c.fn == sdk.FnDBExec || strings.HasPrefix(sql, "WITH") ||
+		if (c.fn == sdk.FnDBExec && sql != sqlCacheBump) || strings.HasPrefix(sql, "WITH") ||
 			c.fn == sdk.FnEntitiesCreate || c.fn == sdk.FnEntitiesUpdate || c.fn == sdk.FnEntitiesDelete {
 			t.Fatalf("dry run called %s %s", c.fn, sql)
 		}
