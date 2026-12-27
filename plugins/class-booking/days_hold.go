@@ -145,27 +145,21 @@ func dayProduct() (int64, error) {
 	return *id, nil
 }
 
-// Limits of the anonymous hold. An address is not proven, so the holds of a
-// guest are counted on their own (never against the sign-in mail budget), cover
-// few dates, and only so many unpaid guest days may be held at once.
+// guestFormsPerEmail and guestFormsPerHour bound the anonymous form on its own,
+// apart from the sign-in mail budget: per address and for the whole site in one
+// hour.
 var (
-	guestMaxDates      = 3
-	guestHoldsPerEmail = 3
-	guestHoldsPerHour  = 30
-	guestHeldCap       = 20
+	guestFormsPerEmail = 3
+	guestFormsPerHour  = 30
 )
 
-// guestHoldKey is the counter of the guest holds of the whole site.
-const guestHoldKey = "guest-holds"
+// guestFormKey is the counter of the anonymous form posts of the whole site.
+const guestFormKey = "guest-form"
 
-// guestHeldSQL counts the live held days of customers who never signed in.
-const guestHeldSQL = `SELECT to_jsonb(count(*)) FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id
-  WHERE b.status = 'held' AND b.hold_expires_at > now() AND c.signed_in_at IS NULL`
-
-// guestHoldAllowed counts one guest hold attempt for the address and for the
-// site in the current hour, and reports whether both are within their caps. It
-// fails closed. The sign-in counters are not touched.
-func guestHoldAllowed(email string) bool {
+// guestFormAllowed counts one post of the anonymous form for the address and
+// for the site in the current hour, and reports whether both are within their
+// caps. It fails closed.
+func guestFormAllowed(email string) bool {
 	key, err := signingKey()
 	if err != nil {
 		logStep("days guest key", err)
@@ -173,28 +167,19 @@ func guestHoldAllowed(email string) bool {
 	}
 	w := rateWindow()
 	n, err := counterBump("h"+addressKey(key, email, w), w)
-	if err != nil || n > guestHoldsPerEmail {
+	if err != nil || n > guestFormsPerEmail {
 		if err != nil {
 			logStep("days guest counter", err)
 		}
 		return false
 	}
-	all, err := counterBump(guestHoldKey, w)
+	all, err := counterBump(guestFormKey, w)
 	if err != nil {
 		logStep("days guest counter", err)
 		return false
 	}
-	return all <= guestHoldsPerHour
+	return all <= guestFormsPerHour
 }
-
-// guestCustomerSQL keeps the customer of an address (a new address gets an
-// unverified row, a known one is left as it is) without a sign-in token. $1
-// email, $2 the email key. It answers the id and whether the customer has
-// signed in before.
-const guestCustomerSQL = `WITH c AS (INSERT INTO cb_customers (email, email_key) VALUES ($1::text, $2::text)
-   ON CONFLICT ON CONSTRAINT cb_customers_email_key DO UPDATE SET email = EXCLUDED.email, email_key = COALESCE(cb_customers.email_key, EXCLUDED.email_key)
-   RETURNING id, signed_in_at)
-SELECT jsonb_build_object('id', (SELECT id FROM c), 'verified', (SELECT signed_in_at IS NOT NULL FROM c))`
 
 // parseDates reads the dates of a form: repeated values or comma lists, each a
 // real YYYY-MM-DD, distinct, in order. ok is false for a bad date or more than
@@ -275,11 +260,7 @@ func serveDaysHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case s.siteSignin():
 		return privateNoStore(signinRedirect(s, back))
 	default:
-		id, res := guestCustomer(v, dates, s)
-		if res != nil {
-			return *res
-		}
-		customer = id
+		return guestSignin(v, dates, s)
 	}
 	hold, err := holdDays(customer, dates, s)
 	if err != nil {
@@ -303,59 +284,35 @@ func serveDaysHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return seeDayPass(dates, hold.Reason, cookies...)
 }
 
-// guestCustomer is the customer of a visitor without a session in own mode:
-// found or made from the address of the form, unverified. An address that
-// signed in before gets a sign-in link instead of a hold (a guest never holds
-// for a verified customer). A non-nil response is the answer to give.
-func guestCustomer(v url.Values, dates []string, s settings) (int64, *sdk.HTTPResponse) {
-	reply := func(e string) (int64, *sdk.HTTPResponse) {
-		res := seeDayPass(dates, e)
-		return 0, &res
-	}
+// guestSignin answers a visitor without a session in own mode. An address is
+// not proven, so nothing is held for it: whoever the address belongs to (a new
+// one, one that signed in before, one with days booked) gets the same answer,
+// "check your email", and a sign-in link that returns to the strip, where the
+// hold is made signed in. The form has its own caps, and a link counts against
+// the sign-in budget of its address only when it is sent.
+func guestSignin(v url.Values, dates []string, s settings) sdk.HTTPResponse {
 	if v.Get("website") != "" {
-		return reply("")
+		return seeDayPass(dates, "")
 	}
 	key, err := signingKey()
 	if err != nil {
 		logStep("days key", err)
-		return reply("busy")
+		return seeDayPass(dates, "busy")
 	}
 	if !tokenFresh(key, v.Get("ft"), signinMinAge) {
-		return reply("again")
+		return seeDayPass(dates, "again")
 	}
 	email, ok := normEmail(v.Get("email"))
 	if !ok {
-		return reply("email")
+		return seeDayPass(dates, "email")
 	}
-	if !guestHoldAllowed(email) {
-		return reply("busy")
+	if !guestFormAllowed(email) {
+		return seeDayPass(dates, "busy")
 	}
-	if len(dates) > guestMaxDates {
-		return reply("dates")
+	if !signinPaused() && signinAllowed(email, s.SigninLinksPerHour) {
+		sendSigninLink(email, dayPassPath(dates), s)
 	}
-	var held int
-	if err := dbJSON(guestHeldSQL, &held); err != nil || held >= guestHeldCap {
-		if err != nil {
-			logStep("days guest held", err)
-		}
-		return reply("busy")
-	}
-	var c struct {
-		ID       int64 `json:"id"`
-		Verified bool  `json:"verified"`
-	}
-	if err := dbJSON(guestCustomerSQL, &c, email, emailKey(key, email)); err != nil || c.ID == 0 {
-		logStep("days customer", err)
-		return reply("busy")
-	}
-	if c.Verified {
-		if !signinPaused() && signinAllowed(email, s.SigninLinksPerHour) {
-			sendSigninLink(email, dayPassPath(dates), s)
-		}
-		res := privateNoStore(see303("/signin", url.Values{"step": {"sent"}}))
-		return 0, &res
-	}
-	return c.ID, nil
+	return privateNoStore(see303("/signin", url.Values{"step": {"sent"}}))
 }
 
 // dayPassPath is the strip with the picked dates, as a sign-in may return to it.

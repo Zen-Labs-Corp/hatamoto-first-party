@@ -155,20 +155,17 @@ func TestDaysHoldRoute(t *testing.T) {
 		t.Fatalf("honeypot: %v, %d bookings", err, bookingCount(t, e))
 	}
 
-	// A guest with a fresh token holds all dates and goes to the details step.
+	// A guest with a fresh token is sent to check their email; nothing is held.
 	guest.Set("ft", tok)
 	res, err = serve(publicReq("POST", "/days/hold", nil, guest, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loc := res.Headers["Location"]; res.Status != http.StatusSeeOther || !strings.HasPrefix(loc, "/book?hold=") || !strings.Contains(loc, "step=details") {
+	if loc := res.Headers["Location"]; res.Status != http.StatusSeeOther || loc != "/signin?step=sent" {
 		t.Fatalf("guest hold: %d %q", res.Status, loc)
 	}
-	if got := bookingCount(t, e); got != 2 {
-		t.Errorf("%d bookings, want 2", got)
-	}
-	if v := count(t, e, `SELECT count(*) FROM cb_customers WHERE email = 'guest@example.test' AND signed_in_at IS NULL`); v != 1 {
-		t.Error("guest customer is not an unverified row")
+	if got := bookingCount(t, e); got != 0 {
+		t.Errorf("%d bookings for an unproven address, want 0", got)
 	}
 	// Fifteen dates are refused before any database work.
 	var many []string
@@ -205,39 +202,60 @@ func guestHoldForm(t *testing.T, email string, dates []string) sdk.HTTPResponse 
 	return res
 }
 
-func TestGuestHoldLimits(t *testing.T) {
+// A visitor without a session gets the same answer whoever the address is, and
+// nothing is held for them.
+func TestGuestFormAnswersAlike(t *testing.T) {
 	e := openPG(t)
-	withBookHost(t)
-	d := seedDeskDays(t, e, 4, 8)
-	// More dates than an unproven address may hold.
-	if res := guestHoldForm(t, "a@example.test", d.dates); !strings.Contains(res.Headers["Location"], "e=dates") || bookingCount(t, e) != 0 {
-		t.Errorf("4 dates: %q, %d bookings", res.Headers["Location"], bookingCount(t, e))
+	bh := withBookHost(t)
+	d := seedDeskDays(t, e, 2, 4)
+	known := addCustomer(t, e, true)
+	seed(t, e, `UPDATE cb_customers SET signed_in_at = now(), email = 'member@example.test' WHERE id = $1`, known)
+	booked := addCustomer(t, e, true)
+	seed(t, e, `UPDATE cb_customers SET email = 'booked@example.test' WHERE id = $1`, booked)
+	if h := mustHold(t, booked, d.dates[:1]); h.Reason != "ok" {
+		t.Fatalf("%+v", h)
 	}
-	// Holds never use the sign-in mail budget.
-	if res := guestHoldForm(t, "b@example.test", d.dates[:1]); !strings.Contains(res.Headers["Location"], "step=details") {
-		t.Fatalf("hold: %q", res.Headers["Location"])
+	before := bookingCount(t, e)
+	var answers []string
+	for _, email := range []string{
+		"member@example.test", "booked@example.test", "new@example.test",
+	} {
+		res := guestHoldForm(t, email, d.dates[:1])
+		answers = append(answers, fmt.Sprintf("%d %s %s", res.Status, res.Headers["Location"], res.Headers["Cache-Control"]))
 	}
-	if n := count(t, e, `SELECT count(*) FROM cb_rate_counters WHERE key = $1`, overallKey); n != 0 {
-		t.Error("a guest hold used the sign-in mail budget")
+	if answers[0] != answers[1] || answers[1] != answers[2] || !strings.Contains(answers[0], "/signin?step=sent") {
+		t.Errorf("answers differ: %q", answers)
 	}
-	// One address, then the whole site, then the unpaid days held at once.
-	for i := range guestHoldsPerEmail + 1 {
-		res := guestHoldForm(t, "c@example.test", d.dates[1:2])
-		if busy := strings.Contains(res.Headers["Location"], "e=busy"); busy != (i >= guestHoldsPerEmail) {
-			t.Errorf("attempt %d for one address: %q", i, res.Headers["Location"])
+	if got := bookingCount(t, e); got != before {
+		t.Errorf("%d bookings, want %d", got, before)
+	}
+	if n := len(bh.sent()); n != 3 {
+		t.Errorf("%d sign-in mails, want 3", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE signed_in_at IS NOT NULL AND id <> $1`, known); n != 0 {
+		t.Error("the form signed somebody in")
+	}
+}
+
+// The form has its own caps, per address and for the site, and a post that is
+// over them sends no mail.
+func TestGuestFormCaps(t *testing.T) {
+	e := openPG(t)
+	bh := withBookHost(t)
+	d := seedDeskDays(t, e, 1, 4)
+	for i := range guestFormsPerEmail + 1 {
+		res := guestHoldForm(t, "c@example.test", d.dates)
+		if busy := strings.Contains(res.Headers["Location"], "e=busy"); busy != (i >= guestFormsPerEmail) {
+			t.Errorf("post %d for one address: %q", i, res.Headers["Location"])
 		}
 	}
-	old := guestHoldsPerHour
-	guestHoldsPerHour = 5
-	t.Cleanup(func() { guestHoldsPerHour = old })
-	if res := guestHoldForm(t, "d@example.test", d.dates[2:3]); !strings.Contains(res.Headers["Location"], "e=busy") {
-		t.Errorf("site cap: %q", res.Headers["Location"])
+	if n := len(bh.sent()); n != guestFormsPerEmail {
+		t.Errorf("%d mails, want %d", n, guestFormsPerEmail)
 	}
-	guestHoldsPerHour = old
-	oldHeld := guestHeldCap
-	guestHeldCap = 1
-	t.Cleanup(func() { guestHeldCap = oldHeld })
-	if res := guestHoldForm(t, "f@example.test", d.dates[3:4]); !strings.Contains(res.Headers["Location"], "e=busy") {
-		t.Errorf("held cap: %q", res.Headers["Location"])
+	old := guestFormsPerHour
+	guestFormsPerHour = 3
+	t.Cleanup(func() { guestFormsPerHour = old })
+	if res := guestHoldForm(t, "d@example.test", d.dates); !strings.Contains(res.Headers["Location"], "e=busy") {
+		t.Errorf("site cap: %q", res.Headers["Location"])
 	}
 }
