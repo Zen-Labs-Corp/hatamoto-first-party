@@ -96,13 +96,13 @@ func podcastShowReply(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("podcast: show " + hostCode(err))
 		return unavailable()
 	}
-	feedURL := ""
+	feedURL, missing := "", true
 	if origin, err := siteBase(); err == nil {
-		feedURL = podcastFeedURL(origin)
+		feedURL, missing = podcastFeedURL(origin), false
 	}
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "show": show, "feed_url": feedURL, "podcast_guid": show.PodcastGUID,
-		"editable": allow(r.User, ownerOnly), "categories": podcastCategories(),
+		"editable": allow(r.User, ownerOnly), "categories": podcastCategories(), "site_address_missing": missing,
 	})
 }
 

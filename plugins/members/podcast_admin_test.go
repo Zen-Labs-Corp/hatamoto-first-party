@@ -97,3 +97,16 @@ func TestPodcastShowNewTypeStartsOver(t *testing.T) {
 		t.Fatalf("save: %d type %q items %d", code, m.show.ContentType, len(m.items))
 	}
 }
+
+func TestPodcastShowReportsMissingSiteAddress(t *testing.T) {
+	h, _ := podcastAdminHost(t)
+	_, body := adminGet(t, "/admin/members", asOwner, podcastView)
+	if body["site_address_missing"] != false || body["feed_url"] == "" {
+		t.Fatalf("with an address: %v", body)
+	}
+	withoutAddress(h)
+	_, body = adminGet(t, "/admin/members", asOwner, podcastView)
+	if body["site_address_missing"] != true || body["feed_url"] != "" {
+		t.Fatalf("without an address: %v", body)
+	}
+}
