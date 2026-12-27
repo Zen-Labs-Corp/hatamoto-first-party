@@ -239,7 +239,7 @@ Events are unchanged: class-booking already handles `checkout.session.expired`, 
 |---|---|---|---|
 | `office-enquiry` | form in `kit.json` `forms[]` | kit | `requires: ["kit.forms"]`; the full entry is in the office-enquiry appendix |
 | fields | `name`, `email`, `company`, `team_size`, `move_in_month`, `budget`, `message`, `consent` | kit | `budget` is an optional select; `consent` is required and links `/privacy` |
-| settings | `no_ip` true, `retention_days` 365, `success_redirect_url` `/private-offices?sent=1` | kit | enquiries email the site's admin address (core); `form-alerts` can also push them to chat |
+| settings | `no_ip` true, `retention_days` 365 (no redirect: core returns to the same page with the success message) | kit | enquiries email the site's admin address (core); `form-alerts` can also push them to chat |
 | used on | `/private-offices`, `/contact` | kit | |
 | second apply | prints `already applied: nothing to change` | kit | the kit adds only; a second `kit apply` changes nothing |
 | `kit.forms` | core capability | kit | needs the fleet core release (`ext-core-release`) |
@@ -411,7 +411,6 @@ So E1 and E2 run side by side. Shared files take append-only hunks.
   "settings": {
     "submit_button_text": "Send enquiry",
     "success_message": "Thank you. We will reply as soon as we can.",
-    "success_redirect_url": "/private-offices?sent=1",
     "store_submissions": true,
     "notify_subject": "New office enquiry from {{name}}",
     "notify_reply_to": "email",

@@ -761,7 +761,6 @@
       "settings": {
         "submit_button_text": "Send enquiry",
         "success_message": "Thank you. We will reply as soon as we can.",
-        "success_redirect_url": "/private-offices?sent=1",
         "store_submissions": true,
         "notify_subject": "New office enquiry from {{name}}",
         "notify_reply_to": "email",
