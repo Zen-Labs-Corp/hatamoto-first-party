@@ -117,6 +117,7 @@ func serveTermsAccept(r sdk.HTTPRequest) sdk.HTTPResponse {
 var bookStep = map[string]string{
 	"booked": "booked", "already": "booked", "full": "waitlist", "terms": "terms",
 	"no_payment": "pay", "changed": "confirm", "busy": "confirm",
+	"places": "places", "age": "age",
 	"closed": "", "members_only": "", // the page says why
 }
 
@@ -145,6 +146,18 @@ func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id
 		logStep("book settings", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
+	var saved []savedAttendee
+	if err := dbJSON(savedAttendeesSQL, &saved, sess.CustomerID); err != nil {
+		logStep("book attendees", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	att, why, ok := parseAttendees(v, saved, st.MaxAttendees, now().In(st.Loc))
+	if !ok {
+		return plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
+	}
+	if why != "" {
+		return seeBook(id, why, cookies)
+	}
 	var classID *string
 	if err := dbJSON(sessionClassSQL, &classID, id); err != nil {
 		logStep("book class", err)
@@ -157,7 +170,7 @@ func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id
 	// A desk booking needs a product that fits it: the server decides, not the form.
 	allowDesk, deskID := st.PayAtDesk, int64(0)
 	if allowDesk && (expect == "desk" || expect == "") {
-		owing, err := deskOwing(sess.CustomerID, v.Get("product"), category)
+		owing, err := deskOwing(sess.CustomerID, v.Get("product"), category, len(att) > 1)
 		if err != nil {
 			logStep("book products", err)
 			if expect == "desk" {
@@ -174,7 +187,7 @@ func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id
 	res, err := bookSeat(bookArgs{
 		Session: id, Customer: sess.CustomerID, Category: category, DeskProduct: deskID,
 		AllowDesk: allowDesk, TermsVersion: st.TermsVersion, OpensBefore: opensBefore(st, now()),
-		TZ: st.Loc.String(), Expect: expect, Level: sess.Level, Tiers: sess.Tiers,
+		TZ: st.Loc.String(), Expect: expect, Level: sess.Level, Tiers: sess.Tiers, Attendees: att,
 	})
 	if err != nil {
 		logStep("book", err)
@@ -186,14 +199,18 @@ func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id
 			return see303("/book", q, cookies...)
 		}
 	}
+	if res.Reason == "no_payment" && len(att) > 1 {
+		return seeBook(id, "credits", cookies) // a party pays with credits or at the desk, never an intro
+	}
 	return seeBook(id, bookStep[res.Reason], cookies) // closed: no step
 }
 
 // deskOwing is the product a desk booking owes (see deskProduct): the product
 // of the form when it fits, else the cheapest drop-in, else an intro the
 // customer may have; nil when nothing fits. An error means the products or the
-// intro check could not be read.
-func deskOwing(customer int64, raw, category string) (*product, error) {
+// intro check could not be read. A party (more than one attendee) owes a
+// drop-in only: an intro is for one person.
+func deskOwing(customer int64, raw, category string, party bool) (*product, error) {
 	products, err := loadProducts()
 	if err != nil {
 		return nil, err
@@ -203,5 +220,5 @@ func deskOwing(customer int64, raw, category string) (*product, error) {
 		return nil, err
 	}
 	named, _ := parseSessionID(raw)
-	return deskProduct(products, named, category, used), nil
+	return deskProduct(products, named, category, used || party), nil
 }

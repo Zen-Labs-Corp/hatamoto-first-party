@@ -403,14 +403,14 @@ func TestDeskAgreesWithPageForAnUnsellableIntro(t *testing.T) {
 	if c := pr.screen(t, nil); c["screen"] != "pay" || c["expect"] != nil {
 		t.Errorf("page offers the desk: %v", c)
 	}
-	if owing, err := deskOwing(1, "", ""); err != nil || owing != nil {
+	if owing, err := deskOwing(1, "", "", false); err != nil || owing != nil {
 		t.Errorf("server owing %v, %v", owing, err)
 	}
 	pr.introUsed = false
 	if c := pr.screen(t, nil); c["expect"] != "desk" {
 		t.Errorf("page, intro unused: %v", c)
 	}
-	if owing, err := deskOwing(1, "", ""); err != nil || owing == nil || owing.ID != 3 {
+	if owing, err := deskOwing(1, "", "", false); err != nil || owing == nil || owing.ID != 3 {
 		t.Errorf("server owing, intro unused: %v, %v", owing, err)
 	}
 }
@@ -426,7 +426,7 @@ func TestBookSourceProductsErrorOnlyBlocksDesk(t *testing.T) {
 		}
 		return inner(c)
 	}
-	if _, err := deskOwing(1, "", ""); err == nil {
+	if _, err := deskOwing(1, "", "", false); err == nil {
 		t.Fatal("no error from deskOwing")
 	}
 	sess := &customerSession{CustomerID: 1}

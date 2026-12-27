@@ -50,7 +50,7 @@ const (
 )
 
 // bookSteps are the values of the step query key a /book screen reads.
-var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true}
+var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "credits": true, "attendees": true}
 
 // bookPageFilter fills the section of /signin, /book or /account. It fails
 // open: a settings, session or database error leaves the page as it was.

@@ -276,3 +276,69 @@ func TestPayAtDeskNeedsASession(t *testing.T) {
 		t.Error("booked without a session")
 	}
 }
+
+// bookArgsOf is the arguments of the last booking statement the rig saw.
+func (r *bookRig) bookArgsOf() []any {
+	var args []any
+	for _, c := range r.calls {
+		if strings.Contains(c.sql, "claim_seq") {
+			args = c.args
+		}
+	}
+	return args
+}
+
+func TestBookWithoutAttendeesSendsAnEmptyList(t *testing.T) {
+	r := newBookRig(t)
+	r.post("/book", url.Values{"session": {"7"}, "expect": {"credit"}})
+	args := r.bookArgsOf()
+	list, ok := args[18].([]attendee)
+	if len(args) != 19 || !ok || len(list) != 0 || list == nil {
+		t.Errorf("attendees argument = %#v", args)
+	}
+}
+
+func TestBookRefusesTamperedAttendees(t *testing.T) {
+	for name, form := range map[string]url.Values{
+		"bad date":         {"new_name": {"Ann"}, "new_dob": {"2015-13-40"}},
+		"unknown saved id": {"attendee": {"99"}},
+	} {
+		r := newBookRig(t)
+		form.Set("session", "7")
+		if res := r.post("/book", form); res.Status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", name, res.Status)
+		}
+		if r.writes("claim_seq") != 0 {
+			t.Errorf("%s: reached the booking statement", name)
+		}
+	}
+}
+
+func TestBookTooManyAttendeesSendsToTheStep(t *testing.T) {
+	r := newBookRig(t) // max_attendees defaults to 4
+	form := url.Values{"session": {"7"}}
+	for _, n := range []string{"A", "B", "C", "D", "E"} {
+		form.Add("new_name", n)
+		form.Add("new_dob", "2010-01-01")
+	}
+	res := r.post("/book", form)
+	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/book?session=7&step=attendees" {
+		t.Errorf("%d %q", res.Status, res.Headers["Location"])
+	}
+	if r.writes("claim_seq") != 0 {
+		t.Error("reached the booking statement")
+	}
+}
+
+func TestBookPartyWithoutPaymentGoesToCredits(t *testing.T) {
+	r := newBookRig(t)
+	r.reason = "no_payment"
+	res := r.post("/book", url.Values{"session": {"7"}, "new_name": {"A", "B"}, "new_dob": {"2010-01-01", "2011-01-01"}})
+	if res.Headers["Location"] != "/book?session=7&step=credits" {
+		t.Errorf("%q", res.Headers["Location"])
+	}
+	r.reason = "places"
+	if res := r.post("/book", url.Values{"session": {"7"}}); res.Headers["Location"] != "/book?session=7&step=places" {
+		t.Errorf("places: %q", res.Headers["Location"])
+	}
+}
