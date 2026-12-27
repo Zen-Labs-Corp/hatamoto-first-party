@@ -147,7 +147,7 @@ func TestStandingsContentPages(t *testing.T) {
 		}
 		var data []hostCall
 		for _, c := range *calls {
-			if c.fn == sdk.FnDBQuery {
+			if c.fn == sdk.FnDBQuery && strings.HasPrefix(c.args["sql"].(string), "WITH l AS") {
 				data = append(data, c)
 			}
 		}

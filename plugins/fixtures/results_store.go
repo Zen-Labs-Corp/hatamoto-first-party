@@ -149,7 +149,8 @@ const sqlLinkResult = `WITH m AS (UPDATE fx_matches SET result_id = nextval('fx_
 	`'link', $2::bigint, 'link' FROM m RETURNING id), ` +
 	`t AS (UPDATE fx_result_tokens SET used_at = now() FROM m WHERE token_hash = $8::text), ` +
 	`q AS (INSERT INTO fx_mail_queue (match_id, side_id, kind, due_at) SELECT m.id, $2::bigint, 'received', now() FROM m ` +
-	`ON CONFLICT DO NOTHING) ` +
+	`ON CONFLICT DO NOTHING), ` +
+	`g AS (UPDATE fx_cache_gen SET gen = gen + 1 WHERE EXISTS (SELECT 1 FROM m)) ` +
 	`SELECT jsonb_build_object('stored', EXISTS (SELECT 1 FROM r))`
 
 // storeLinkResult writes the result of a verified link. stored is false when

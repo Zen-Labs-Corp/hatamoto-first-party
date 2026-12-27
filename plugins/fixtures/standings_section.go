@@ -25,12 +25,16 @@ func standingsContent(query map[string]string) map[string]any {
 	if p := positiveInt(query["page"]); p > 1 && p <= maxTablesPage {
 		page = int(p)
 	}
+	loc, tz := siteLocation(loadSettings())
+	key := tablesKey(season, competition, page, tz)
+	if content, ok := cachedContent(key); ok {
+		return content
+	}
 	data, err := loadTablesData(season, competition, page)
 	if err != nil {
 		logWarn("fixtures: tables load failed: " + hostCode(err))
 		return map[string]any{"empty": "Tables are not available right now."}
 	}
-	loc, _ := siteLocation(loadSettings())
 	tables := make([]map[string]any, 0, len(data.Divisions))
 	for _, d := range data.Divisions {
 		t := buildDivisionTable(d.ID, d.divisionData, loc)
@@ -54,6 +58,9 @@ func standingsContent(query map[string]string) map[string]any {
 	}
 	if page*maxSectionDivisions < data.Total {
 		content["more"] = map[string]any{"href": tablesHref(season, competition, page+1), "label": "More divisions"}
+	}
+	if len(tables) > 0 {
+		storeContent(key, data.Gen, content)
 	}
 	return content
 }
