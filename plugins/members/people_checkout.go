@@ -20,7 +20,6 @@ func householdCount(t tier, memberID int64, s settings, at time.Time) (n int, ms
 	}
 	month, day := s.ageCutoff()
 	cutoff := seasonCutoff(month, day, at)
-	adults := 0
 	for _, p := range people {
 		var dob *time.Time
 		if p.DOB != nil {
@@ -31,19 +30,31 @@ func householdCount(t tier, memberID int64, s settings, at time.Time) (n int, ms
 		if ok, _ := eligible(t, dob, cutoff); !ok {
 			return 0, p.Name + " cannot join this plan.", nil
 		}
-		if dob != nil {
-			if adult(*dob, at) {
-				adults++
-			} else if c, ok := p.Consents["parental"]; !ok || !c.Granted {
+		if dob != nil && !adult(*dob, at) {
+			if c, ok := p.Consents["parental"]; !ok || !c.Granted {
 				return 0, p.Name + " needs a parent or guardian's consent.", nil
 			}
 		}
 	}
-	if t.Pricing == pricingFamily && t.MaxAdults != nil && adults > *t.MaxAdults {
+	if adults := countAdults(people, at); t.Pricing == pricingFamily && t.MaxAdults != nil && adults > *t.MaxAdults {
 		return 0, fmt.Sprintf("This plan allows at most %d adults.", *t.MaxAdults), nil
 	}
 	if t.Pricing == pricingPerson {
 		return len(people), "", nil
 	}
 	return 1, "", nil
+}
+
+// countAdults counts the adults among people. A person without a date of
+// birth counts as an adult, so a blank field cannot dodge a family cap.
+func countAdults(people []person, at time.Time) int {
+	n := 0
+	for _, p := range people {
+		if p.DOB == nil {
+			n++
+		} else if d, err := time.Parse("2006-01-02", *p.DOB); err != nil || adult(d, at) {
+			n++
+		}
+	}
+	return n
 }

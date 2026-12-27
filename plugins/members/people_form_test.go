@@ -26,6 +26,7 @@ func personSetup(t *testing.T) (*fakeHost, *model, map[string]string, string) {
 	tiers := map[string]tier{
 		"family": {ID: 7, Slug: "family", Name: "Family", Pricing: pricingFamily},
 		"kids":   {ID: 8, Slug: "kids", Name: "Kids", Pricing: pricingPerson, MaxAge: i64Int(17)},
+		"cap":    {ID: 10, Slug: "cap", Name: "Capped", Pricing: pricingFamily, MaxAdults: i64Int(2)},
 		"solo":   {ID: 9, Slug: "solo", Name: "Solo"},
 	}
 	h.db[sqlTierBySlug] = func(a []any) (string, int64, error) {

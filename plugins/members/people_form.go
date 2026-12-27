@@ -195,6 +195,11 @@ func servePersonForm(form url.Values, sess *session) sdk.HTTPResponse {
 	d := normaliseFields(s.DirectoryFields)
 	var existing *person
 	var t *tier
+	live, err := liveHouseholdTier(sess.MemberID, s)
+	if err != nil {
+		logWarn("person: plan " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
 	if action == "edit" {
 		id := formID(form.Get("id"))
 		if i := slices.IndexFunc(people, func(p person) bool { return p.ID == id }); i >= 0 {
@@ -208,6 +213,11 @@ func servePersonForm(form url.Values, sess *session) sdk.HTTPResponse {
 				return plain(http.StatusServiceUnavailable, "try again later")
 			}
 		}
+		if live != nil {
+			t = live
+		}
+	} else if live != nil {
+		t = live // the plan's own tier, whatever the form says
 	} else if slug != "" {
 		if t, err = tierBySlug(slug); err != nil {
 			logWarn("person: tier " + hostCode(err))
@@ -227,6 +237,12 @@ func servePersonForm(form url.Values, sess *session) sdk.HTTPResponse {
 	}
 	in, code := parsePersonInput(form, s, d, t, payerName)
 	if code != "" {
+		return personBack(slug, code)
+	}
+	if live != nil && existing != nil && !sameDOB(existing.DOB, in.dob) {
+		return personBack(slug, "dob") // a paid plan's birth dates do not change
+	}
+	if code := householdFit(t, people, existing, in, s); code != "" {
 		return personBack(slug, code)
 	}
 	var tierID *int64
@@ -261,6 +277,48 @@ func servePersonForm(form url.Values, sess *session) sdk.HTTPResponse {
 	}
 	logEvent(sess.MemberID, "prefs", "person_added")
 	return see(peopleBack)
+}
+
+func sameDOB(a, b *string) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// liveHouseholdTier is the household tier of the member's live plan, nil when
+// there is none.
+func liveHouseholdTier(memberID int64, s settings) (*tier, error) {
+	plan, err := planOf(memberID)
+	if err != nil || plan.Tier == "" || !liveSubscription(plan, now(), s.graceDays()) {
+		return nil, err
+	}
+	t, err := tierBySlug(plan.Tier)
+	if err != nil || t == nil || !t.household() {
+		return nil, err
+	}
+	return t, nil
+}
+
+// householdFit runs the checkout checks on an added or edited person: the age
+// limits of tier t and, on a family tier, the adult cap over everybody. code
+// names the first problem, "" when the person fits.
+func householdFit(t *tier, people []person, existing *person, in personInput, s settings) string {
+	if t == nil || !t.household() {
+		return ""
+	}
+	month, day := s.ageCutoff()
+	if ok, _ := eligible(*t, in.dobAt, seasonCutoff(month, day, now())); !ok {
+		return "age"
+	}
+	if t.Pricing == pricingFamily && t.MaxAdults != nil {
+		others := slices.DeleteFunc(slices.Clone(people), func(p person) bool { return existing != nil && p.ID == existing.ID })
+		n := countAdults(others, now())
+		if in.dobAt == nil || adult(*in.dobAt, now()) {
+			n++
+		}
+		if n > *t.MaxAdults {
+			return "adults"
+		}
+	}
+	return ""
 }
 
 // formID reads a positive id, 0 when it is not one.
