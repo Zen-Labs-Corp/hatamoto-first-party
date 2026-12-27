@@ -464,6 +464,26 @@ What lane `association-kit` built where the kit forced a shape other than the on
 | kit pages vs `/enrol` (§ 18) | no `/enrol` page; `scripts/check-kit.sh` omits `members:/enrol` for association | the kit has no courses |
 | theme settings | none; the README tells the owner to pick the institutional preset | the preset exists from kazahana 1.7 only; `members_links` would duplicate Sign in |
 
+### members-household (M2) as built
+
+Names added by 0.4.0 (people on a membership). Appended; no section above is renamed or renumbered.
+
+| Kind | Names |
+|---|---|
+| Migration | `018_people.sql`: tables `people`, `person_answers`, `consents_people`, `seal_opens`; tier columns `pricing` (`single`, `person`, `family`), `max_adults`, `min_age`, `max_age` |
+| Permission | `data.seal` (a new permission: existing installs re-grant it) |
+| Settings | `age_cutoff_month`, `age_cutoff_day`, `age_groups`, `sensitive_roles`, `people_retention_seasons`; `conduct_version` (0 asks for nothing) and `conduct_url`, which CONTRACT § 15 does not list and this part adds |
+| `directory_fields` flags | `scope` (`""`, `payer`, `each_person`), `office_only`, `sensitive` |
+| Admin `GET /admin/members` | `view=people` (list, counts), `view=trip_sheet` (print page, `group=` or `tier=`) |
+| Admin `POST /admin/members` | `view=person_open` `{id, field}`, `view=person_answers` `{id, key, value}` |
+| CSV | `GET /admin/members.csv?view=people` |
+| `/admin/me` | `tabs` gains `people`; `sensitive` says whether the role may open sealed details |
+| `POST /prefs` marker | `person=add|edit|remove|answers` |
+| `page_query` | no key added (the 16 keys are full); the household step is `/account?join=<tier slug>` |
+| Hooks | `filter_access_visitor` (`access.visitor`, timeout 1000 ms), manifest `shares_identity: true`; subject `m<member id>`, verified sign-in address, never a person |
+| Routes | none added (64 of 64) |
+| Cron | `prune` gains `people` and `seal opens` steps |
+
 ## 21. Name index
 
 Names the six lane briefs cite that no section above needs. They are listed so one search finds each of them. Line numbers are approximate and drift.
