@@ -14,3 +14,4 @@ studio plugin appointments
 restaurant theme itadakimasu
 saas theme kyouka-suigetsu
 tours plugin event-tickets
+winery plugin members
