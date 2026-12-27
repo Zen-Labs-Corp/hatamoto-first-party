@@ -38,6 +38,9 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if p.Path == "/tables" {
 		return fillBlocks(p, tablesPage, standingsContent(p.Query)), nil
 	}
+	if p.Path == pathResults && p.Query["t"] != "" {
+		return resultPageFilter(p), nil
+	}
 	lp, ok := listPages[p.Path]
 	if !ok {
 		return p, nil

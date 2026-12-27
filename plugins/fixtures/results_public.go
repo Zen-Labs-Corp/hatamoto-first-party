@@ -35,31 +35,47 @@ type linkCtx struct {
 	loc   *time.Location
 }
 
-// verifyLink runs the whole chain: signature and expiry, then the token row.
-// A non-nil response is the refusal; nothing has been written.
-func verifyLink(r sdk.HTTPRequest) (*linkCtx, *sdk.HTTPResponse) {
-	refuse := func(res sdk.HTTPResponse) (*linkCtx, *sdk.HTTPResponse) { return nil, &res }
-	tok := r.PathValues["token"]
+const unavailableMsg = "This page is not available right now. Try again later."
+
+// verifyToken runs the whole chain: signature and expiry, then the token row.
+// A non-empty refusal is the message to show and nothing has been written;
+// unavailable tells a host failure from a refused link.
+func verifyToken(tok string) (c *linkCtx, refusal string, unavailable bool) {
 	key, err := resultKey()
 	if err != nil {
 		logWarn("fixtures: result key failed: " + hostCode(err))
-		return refuse(messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later."))
+		return nil, unavailableMsg, true
 	}
 	claim, ok := parseResultToken(key, tok, time.Now())
 	if !ok {
-		return refuse(messagePage(http.StatusForbidden, linkRefused))
+		return nil, linkRefused, false
 	}
 	hash := tokenHash(tok)
 	lm, found, err := loadLinkMatch(hash, claim)
 	if err != nil {
 		logWarn("fixtures: result link lookup failed: " + hostCode(err))
-		return refuse(messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later."))
+		return nil, unavailableMsg, true
 	}
 	if !found {
-		return refuse(messagePage(http.StatusForbidden, linkRefused))
+		return nil, linkRefused, false
 	}
 	loc, _ := siteLocation(loadSettings())
-	return &linkCtx{tok: tok, key: key, claim: claim, hash: hash, lm: lm, loc: loc}, nil
+	return &linkCtx{tok: tok, key: key, claim: claim, hash: hash, lm: lm, loc: loc}, "", false
+}
+
+// verifyLink verifies the token of a plugin route. A non-nil response is the
+// refusal.
+func verifyLink(r sdk.HTTPRequest) (*linkCtx, *sdk.HTTPResponse) {
+	c, msg, unavailable := verifyToken(r.PathValues["token"])
+	if c != nil {
+		return c, nil
+	}
+	status := http.StatusForbidden
+	if unavailable {
+		status = http.StatusServiceUnavailable
+	}
+	res := messagePage(status, msg)
+	return nil, &res
 }
 
 // sides names the sender's side and its opponent.

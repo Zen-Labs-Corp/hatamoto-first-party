@@ -251,7 +251,7 @@ func TestManifestPublicPages(t *testing.T) {
 	if want := []string{"/fixtures", "/results", "/tables"}; !slices.Equal(man.PagePaths, want) {
 		t.Fatalf("page_paths %v, want %v (never \"/\": home and team pages stay cached)", man.PagePaths, want)
 	}
-	if want := []string{"team", "competition", "season", "venue", "page"}; !slices.Equal(man.PageQuery, want) {
+	if want := []string{"team", "competition", "season", "venue", "page", "t", "step"}; !slices.Equal(man.PageQuery, want) {
 		t.Fatalf("page_query %v, want %v", man.PageQuery, want)
 	}
 }

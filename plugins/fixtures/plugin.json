@@ -348,7 +348,9 @@
     "competition",
     "season",
     "venue",
-    "page"
+    "page",
+    "t",
+    "step"
   ],
   "funcs": [
     "next_match",
