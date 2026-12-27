@@ -25,10 +25,18 @@ const retentionPick = `SELECT c.id FROM cb_customers c
 
 var retentionSQL = anonymiseSQL(retentionPick)
 
+// purgeWalkinsSQL deletes the walk-in names the register took in sessions that
+// started before the retention cut. $1 cut.
+const purgeWalkinsSQL = `DELETE FROM cb_register WHERE walkin_name IS NOT NULL
+ AND session_id IN (SELECT id FROM cb_sessions WHERE starts_at < $1::timestamptz)`
+
 // retention anonymises the customers past the retention months, in batches,
 // and stops when the budget is used. Credits, purchases and memberships stay.
 func retention(s settings, over func() bool) error {
 	cut := now().UTC().AddDate(0, -s.RetentionMonths, 0)
+	if err := dbExec(purgeWalkinsSQL, cut.Format(time.RFC3339)); err != nil {
+		return err
+	}
 	for range retainBatches {
 		if over() {
 			return nil
