@@ -1,7 +1,7 @@
 {
   "kit": 1,
   "name": "parish",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "Place of worship",
   "description": "Service times, sermons and a podcast, events, groups and giving for a church, mosque, synagogue or temple.",
   "sdk": "^0.36",
@@ -18,7 +18,7 @@
     },
     {
       "name": "event-calendar",
-      "range": "^0.9.2",
+      "range": "^0.9.3",
       "grant": "all"
     },
     {
@@ -408,7 +408,8 @@
         "confirmation_subject": "We look forward to seeing you",
         "confirmation_message": "Thank you for telling us you are coming. The address, parking and service times are on our Visit page.",
         "retention_days": 90,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -464,7 +465,8 @@
         "confirmation_subject": "We have your request",
         "confirmation_message": "Thank you for asking to join. The office will pass your request to the group leader, who will reply to you.",
         "retention_days": 180,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -556,7 +558,8 @@
         "confirmation_subject": "We have your enquiry",
         "confirmation_message": "Thank you for getting in touch. The office will reply within a few days.",
         "retention_days": 365,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -597,7 +600,8 @@
         "store_submissions": false,
         "store_off": true,
         "no_ip": true,
-        "retention_days": 30
+        "retention_days": 30,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -639,7 +643,8 @@
         "success_message": "Thank you. We will reply soon.",
         "store_submissions": true,
         "retention_days": 365,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     },
     {
@@ -675,7 +680,8 @@
         "store_submissions": true,
         "store_off": false,
         "retention_days": 90,
-        "no_ip": true
+        "no_ip": true,
+        "rate_limit_per_hour": 10
       }
     }
   ],
@@ -710,6 +716,8 @@
           "type": "visit_cta",
           "props": {
             "heading": "Plan your visit",
+            "address": "1 Church Lane, Your Town AB1 2CD",
+            "note": "Free parking behind the hall. Step-free entrance on the north side.",
             "button_label": "Plan a visit",
             "button_url": "/visit"
           }

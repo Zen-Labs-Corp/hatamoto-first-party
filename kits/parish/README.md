@@ -21,7 +21,7 @@ Plugin details: [donations](../../plugins/donations/README.md),
 - The event list comes from `event-calendar`, at `/events` (a page of this kit). Events are the plugin's
   own type: the kit adds no event content type.
 - Six forms: Visit, Join a group, Enquiry, Prayer request, Contact and Newsletter. No form stores an IP
-  address (see Data kept).
+  address in its stored answers (see Data kept).
 - 28 pages: Home (the front page), Visit, Times, Events, Live, Prayer, Ways to give, Contact, Newsletter,
   Privacy, Safeguarding, Accessibility, About, People, Beliefs, Life events, Baptism, Weddings, Funerals,
   Confirmation, Membership, Give, Thank you and Manage your giving (the last three are filled by
@@ -69,27 +69,33 @@ On the command line this is
 
 ## After applying
 
-1. In `members` settings, turn "Member sign-in and accounts" off. This site uses `members` only for the
+1. Set `PUBLIC_BASE_URL` (your site's public address, for example `https://example.org`) in the compose
+   file or the environment. Without it the page cache stays off and busy pages such as Times and Events
+   render slowly; the stored site address is not used for this.
+2. In `members` settings, turn "Member sign-in and accounts" off. This site uses `members` only for the
    sermon podcast feed; with sign-in off the Subscribe, Sign in, Welcome and Account pages redirect to the
    home page.
-2. In `members`, open the Podcast tab. Set `content_type` to `sermon` and `author_field` to `speaker`, add
-   the artwork, the category and the owner email, then submit the feed to the podcast directories.
-3. In the Donations settings, add your Stripe secret or restricted key (test keys first) and, in Stripe,
+3. In `members`, open the Podcast tab. Set `content_type` to `sermon` and `author_field` to `speaker`, add
+   the artwork, the category and the owner email, then submit the feed to the podcast directories. Clear
+   the funding link, or point it to `/give`: it defaults to `/subscribe`, which redirects to the home page
+   while sign-in is off.
+4. In the Donations settings, add your Stripe secret or restricted key (test keys first) and, in Stripe,
    the webhook `https://<your site>/p/donations/stripe/webhook` with its signing secret (`whsec_`). Set
    `frequencies` with weekly on, so a weekly offering is possible.
-4. Create your funds in the Donations settings. A fund is linked as `/donate?for=fund:<fund-slug>`.
-5. In the UK, turn Gift Aid on and check the declaration wording against HMRC guidance.
-6. Add each service as a weekly event in `event-calendar`, in the category `services`, tagged with its
-   language. The Times page reads them.
-7. Set the theme's header button label to "Give".
-8. Set the form notification address. Kit forms send to the site's admin email.
-9. Choose the mail service under Settings > Email, and set the email log's body retention short: prayer
-   requests are sent by email.
-10. Set the business type (Place of worship, Church, Mosque and so on) and the address in the site settings.
-11. On the Live page, set the Watch live block's video address (`video_url`) to your stream.
-12. Set the `subscriber-sync` provider for the Newsletter form.
-13. Write the Privacy, Safeguarding and Accessibility texts and replace the placeholder text.
-14. Add your first sermon, group and notice in the editor (Content).
+5. Create your funds in the Donations settings. A fund is linked as `/donate?for=fund:<fund-slug>`.
+6. In the UK, turn Gift Aid on and check the declaration wording against HMRC guidance.
+7. Add each service as a weekly event in `event-calendar`, in the category `services`, tagged with its
+   language. The Times page reads them. Do not create a category named Events: categories are addressed as
+   `/{slug}`, so it would take over the `/events` page.
+8. Set the theme's header button label to "Give".
+9. Set the form notification address. Kit forms send to the site's admin email.
+10. Choose the mail service under Settings > Email. Prayer requests are sent by email; the email log
+   keeps no body for form mails.
+11. Set the business type (Place of worship, Church, Mosque and so on) and the address in the site settings.
+12. On the Live page, set the Watch live block's video address (`video_url`) to your stream.
+13. Set the `subscriber-sync` provider for the Newsletter form.
+14. Write the Privacy, Safeguarding and Accessibility texts and replace the placeholder text.
+15. Add your first sermon, group and notice in the editor (Content).
 
 If your site already has a page at `/about`, rename or move it before applying, so the kit's About page
 can be created.
@@ -98,12 +104,14 @@ can be created.
 
 Faith and belief data is special category data. The forms ask for no more than they need.
 
-- No form stores an IP address.
+- No form stores an IP address in its stored answers. The web server access log still keeps the IP address
+  and user agent of every request, including form posts; set the log's retention (or address truncation, if
+  your Hatamoto offers it) to match your privacy text.
 - Retention of stored answers: Visit 90 days, Join a group 180 days, Enquiry 365 days, Contact 365 days,
   Newsletter 90 days. Consent is the basis for Visit, Join a group, Enquiry and Contact.
 - Prayer requests are emailed to the office and are not kept in the site's form records. If mail cannot be
-  sent, the request is held for at most 30 days. The email log keeps the body for its own retention, so
-  keep that short.
+  sent, the request is held for at most 30 days. The email log records that the message was sent but not its
+  body (form mails never keep one).
 - Groups show an area, never a home address.
 - With sign-in off, the `members` podcast feed sets no cookie.
 - `donations` anonymises gifts after 7 years by default (you can choose 1 to 10 years) and keeps Gift Aid
