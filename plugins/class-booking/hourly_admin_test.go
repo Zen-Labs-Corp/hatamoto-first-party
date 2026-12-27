@@ -96,13 +96,13 @@ func TestRoomHoursSaveUnknownRoom(t *testing.T) {
 	}
 }
 
-func TestRoomHoursGet(t *testing.T) {
+func TestRoomHoursInRoomsGet(t *testing.T) {
 	h := newFakeHost(t)
-	h.answer = func(call) (string, error) { return `[{"room_id":1,"hour_price":2000}]`, nil }
-	code, body := adminGet(t, "/admin/rooms/hours", nil, asEditor, nil)
+	h.answer = func(call) (string, error) { return `[{"id":1,"hours":{"hour_price":2000}}]`, nil }
+	code, body := adminGet(t, "/admin/rooms", nil, asEditor, nil)
 	if rooms, _ := body["rooms"].([]any); code != http.StatusOK || len(rooms) != 1 {
 		t.Errorf("get: %d %v", code, body)
 	}
-	assertGuardWords(t, roomHoursListSQL)
+	assertGuardWords(t, roomsSQL)
 	assertGuardWords(t, roomHoursSaveSQL)
 }

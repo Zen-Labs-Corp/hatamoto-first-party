@@ -9,31 +9,7 @@ import (
 )
 
 func init() {
-	adminRoute("GET /admin/rooms/hours", serveRoomHoursGet)
 	adminRoute("POST /admin/rooms/{id}/hours", serveRoomHoursSave)
-}
-
-// roomHoursListSQL answers every room with its hourly rules; a room without a
-// row gets the column defaults. Staff of both roles read the prices.
-const roomHoursListSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('room_id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active,
-  'enabled', COALESCE(h.enabled, false), 'open_hours', COALESCE(h.open_hours, '[]'::jsonb), 'step_minutes', h.step_minutes,
-  'min_minutes', COALESCE(h.min_minutes, 30), 'max_minutes', COALESCE(h.max_minutes, 480), 'buffer_minutes', COALESCE(h.buffer_minutes, 0),
-  'lead_minutes', COALESCE(h.lead_minutes, 60), 'horizon_days', COALESCE(h.horizon_days, 60), 'hour_price', COALESCE(h.hour_price, 0),
-  'half_day_price', h.half_day_price, 'day_price', h.day_price, 'cancel_window_hours', h.cancel_window_hours, 'entry_id', h.entry_id)
-  ORDER BY r.name, r.id), '[]'::jsonb)
-FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r LEFT JOIN cb_room_hours h ON h.room_id = r.id`
-
-// serveRoomHoursGet is GET /admin/rooms/hours.
-func serveRoomHoursGet(sdk.HTTPRequest) sdk.HTTPResponse {
-	var rooms []map[string]any
-	if err := dbJSON(roomHoursListSQL, &rooms); err != nil {
-		logStep("room hours", err)
-		return unavailable()
-	}
-	if rooms == nil {
-		rooms = []map[string]any{}
-	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rooms": rooms})
 }
 
 // roomHoursIn is the body of POST /admin/rooms/{id}/hours. A price left out

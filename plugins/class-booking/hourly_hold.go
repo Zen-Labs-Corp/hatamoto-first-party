@@ -77,7 +77,7 @@ func roomHoldReason(err error) string {
 }
 
 // holdRoom checks the request against the room's rules, prices it from them
-// and holds the slot, repeating the statement while it loses a race; after
+// and holds the slot (staff modes skip the lead time), repeating the statement while it loses a race; after
 // bookTries tries the answer is "busy". The price is always computed here from
 // the stored rules, never taken from a caller.
 func holdRoom(customer, room int64, start time.Time, length time.Duration, mode string, s settings) (roomHold, error) {
@@ -89,7 +89,11 @@ func holdRoom(customer, room int64, start time.Time, length time.Duration, mode 
 		if h == nil {
 			return roomHold{Reason: "closed"}, nil
 		}
-		if err := slots.Check(start, s.Loc, h.rules(s), nil, length, now()); err != nil {
+		rules := h.rules(s)
+		if mode != holdOnline {
+			rules.Lead = 0 // staff may book inside the lead time, never in the past
+		}
+		if err := slots.Check(start, s.Loc, rules, nil, length, now()); err != nil {
 			return roomHold{Reason: roomHoldReason(err)}, nil
 		}
 		price := slots.Price(length, h.HourPrice, h.HalfDayPrice, h.DayPrice)

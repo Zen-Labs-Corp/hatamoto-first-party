@@ -14,8 +14,16 @@ func init() {
 	adminRoute("POST /admin/rooms/{id}/delete", serveRoomDelete)
 }
 
-const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active, 'arrival_text', r.arrival_text) ORDER BY r.name, r.id), '[]'::jsonb)
-FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r`
+// roomsSQL lists the rooms with their hourly rules (the defaults of a room
+// that has none) so the Rooms tab reads both in one call. Prices are read by
+// staff of both roles; only the owner may write them.
+const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active, 'arrival_text', r.arrival_text,
+  'hours', jsonb_build_object('enabled', COALESCE(h.enabled, false), 'open_hours', COALESCE(h.open_hours, '[]'::jsonb), 'step_minutes', h.step_minutes,
+    'min_minutes', COALESCE(h.min_minutes, 30), 'max_minutes', COALESCE(h.max_minutes, 480), 'buffer_minutes', COALESCE(h.buffer_minutes, 0),
+    'lead_minutes', COALESCE(h.lead_minutes, 60), 'horizon_days', COALESCE(h.horizon_days, 60), 'hour_price', COALESCE(h.hour_price, 0),
+    'half_day_price', h.half_day_price, 'day_price', h.day_price, 'cancel_window_hours', h.cancel_window_hours, 'entry_id', h.entry_id)
+  ) ORDER BY r.name, r.id), '[]'::jsonb)
+FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r LEFT JOIN cb_room_hours h ON h.room_id = r.id`
 
 // serveRoomsGet is GET /admin/rooms.
 func serveRoomsGet(sdk.HTTPRequest) sdk.HTTPResponse {

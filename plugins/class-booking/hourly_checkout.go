@@ -167,9 +167,20 @@ func roomCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if origin == "" {
 		return release()
 	}
-	if err := dbExec(extendHoldSQL, pid, s.HoldMinutes); err != nil {
-		logStep("roomcheckout extend", err)
+	if _, err := roomStripeSession(cfg, pid, hold, tok, origin, s, dl); err != nil {
+		logStep("roomcheckout stripe", err)
 		return release()
+	}
+	return back("details", "")
+}
+
+// roomStripeSession extends the hold, opens one Stripe Checkout with one line
+// for the held room booking of purchase pid and stores its link; it answers the
+// link. tok is the signed hold token the return pages carry. An error means no
+// link exists and the caller releases the hold.
+func roomStripeSession(cfg stripeConfig, pid int64, hold *roomHeld, tok, origin string, s settings, dl deadline) (string, error) {
+	if err := dbExec(extendHoldSQL, pid, s.HoldMinutes); err != nil {
+		return "", err
 	}
 	spid := strconv.FormatInt(pid, 10)
 	expires := now().Add(checkoutLife)
@@ -201,18 +212,16 @@ func roomCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		URL string `json:"url"`
 	}
 	if err := stripeCall(cfg, "POST", "/v1/checkout/sessions", form, idemKey("cbrh", spid, attemptHash(form)), dl, &out); err != nil {
-		logStep("roomcheckout stripe", err)
-		return release()
+		return "", err
 	}
 	if !stripeIDRe.MatchString(out.ID) || !checkoutURLOK(out.URL) {
-		logStep("roomcheckout stripe", errProviderBadAnswer)
-		return release()
+		return "", errProviderBadAnswer
 	}
 	if err := dbExec(storeCheckoutSQL, pid, out.ID, out.URL, expires.UTC().Format(time.RFC3339)); err != nil {
 		// Nobody saw the link, so nobody pays this session; the hold lapses by itself.
 		logStep("roomcheckout store", err)
 	}
-	return back("details", "")
+	return out.URL, nil
 }
 
 // roomPayOtherwise leaves a room hold to the desk (use=desk, when the site

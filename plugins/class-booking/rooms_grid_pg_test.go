@@ -151,9 +151,9 @@ func TestRoomHoursSaveRoundTrip(t *testing.T) {
 	if code, _ := adminPost(t, "/admin/rooms/{id}/hours", map[string]string{"id": "9999"}, asOwner, body); code != http.StatusNotFound {
 		t.Errorf("unknown room: %d, want 404", code)
 	}
-	code, out := adminGet(t, "/admin/rooms/hours", nil, asEditor, nil)
+	code, out := adminGet(t, "/admin/rooms", nil, asEditor, nil)
 	rooms, _ := out["rooms"].([]any)
-	if code != http.StatusOK || len(rooms) != 2 {
+	if code != http.StatusOK || len(rooms) != 2 || !strings.Contains(fmt.Sprint(rooms), "hour_price:3000") || !strings.Contains(fmt.Sprint(rooms), "entry_id:sp1") {
 		t.Errorf("get: %d %v", code, out)
 	}
 }

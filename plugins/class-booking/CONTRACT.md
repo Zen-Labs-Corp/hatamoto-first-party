@@ -135,14 +135,17 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 |---|---|---|---|
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/timetable` | owner+editor | scaffold | |
-| `GET /admin/rooms` | owner+editor | scaffold | |
+| `GET /admin/rooms` | owner+editor | scaffold | each room carries `hours`, its hourly rules (the defaults when it has none), prices included; the route table is at the host's limit of 64 routes, so the rules are read here |
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
-| `GET /admin/rooms/hours` | owner+editor | hourly | every room with its hourly rules (defaults when it has none), prices included |
 | `POST /admin/rooms/{id}/hours` | owner+editor | hourly | upserts the rules of one room: `enabled`, `open_hours` (at most 21 `{day 0-6, opens, closes}`), `step_minutes`, `min_minutes`, `max_minutes`, `buffer_minutes`, `lead_minutes`, `horizon_days`, `hour_price`, `half_day_price`, `day_price`, `cancel_window_hours`, `entry_id` (a `space` entry, linked to one room only: 409 otherwise); only the owner may change a price (403 for an editor); every save moves the room's `hold_seq` |
 | `GET /admin/rooms/grid` | owner+editor | hourly | `?day=YYYY-MM-DD` (today by default): `{from, to, day, prev, next, today, timezone, rooms}`, every active room with hourly rules and its live bookings (customer name, how it is paid, no address) and owner blocks of that local day; `from` and `to` are the settings `rooms_grid_from` and `rooms_grid_to` |
 | `POST /admin/rooms/{id}/blocks` | owner+editor | hourly | `{starts_at, ends_at, note}` (RFC 3339, note up to 200 characters): closes the room for the span; 409 when a live booking is in it, blocks may overlap blocks |
 | `POST /admin/room-blocks/{id}/delete` | owner+editor | hourly | removes one block |
+| `POST /admin/rooms/{id}/book` | owner+editor | hourly | `{customer_id, day, time, length, pay}`: staff book a room for an existing customer; inside the lead time is fine, the past and closed hours are not; `pay` is `desk` (booked at once, source desk, answer `booking_id`) or `link` (held, answer `checkout_url` of a Stripe Checkout to send); the price is the room's, never sent; 409 when taken |
+| `POST /admin/room-bookings/{id}/move` | owner+editor | hourly | `{room_id, day, time, length, reprice}`: moves a booked room booking (room and length left out keep the current ones); the price stays unless the owner sends `reprice` (403 for an editor); a paid booking keeps its length and price (409) |
+| `POST /admin/room-bookings/{id}/cancel` | owner+editor | hourly | `{refund}`: cancels by the room's cancel window; a card payment cancelled in time is refunded; a late cancel is refunded only when the owner sends `refund` (403 for an editor); writes an audit row |
+| `POST /admin/room-bookings/{id}/paid` | owner+editor | hourly | `{method: cash|card}`: records payment at the desk of a room booking that has none (one paid purchase of the booking's price, an audit row) |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
 | `POST /admin/rules` body | owner+editor | days | accepts `kind` (`class`, the default, or `day`; a rule never changes kind), `title` (a `day` rule: 1 to 80 characters, with no `class_id` or `instructor_id`) and `cancel_hours` (0 to 168); a `day` rule may run up to 1440 minutes |
 | `POST /admin/rooms` body | owner+editor | days | accepts `arrival_text` (at most 1000 characters; absent keeps it, empty clears it); a save of the text moves no session |
