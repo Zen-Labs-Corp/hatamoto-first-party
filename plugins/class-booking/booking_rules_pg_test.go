@@ -311,3 +311,78 @@ func TestAgeRule(t *testing.T) {
 		}
 	}
 }
+
+var twoAttendees = []attendee{{FirstName: "A", DOB: "2015-01-01"}, {FirstName: "B", DOB: "2016-01-01"}}
+
+// TestBookingRulesIncludedParty: an included booking holds one person; a party
+// is refused and writes nothing, while the same party on credits is unchanged.
+func TestBookingRulesIncludedParty(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 3, "", "all")
+	setRule(t, e, "open", "everyone", "{}", "{gold}")
+
+	a := args(s, c)
+	a.Level, a.Tiers, a.Expect, a.Attendees = "members", []string{"gold"}, "included", twoAttendees
+	if res := mustBook(t, a); res.Reason != "included_party" {
+		t.Fatalf("party with the tier: %+v", res)
+	}
+	for _, table := range []string{"cb_bookings", "cb_attendees", "cb_saved_attendees"} {
+		if n := count(t, e, `SELECT count(*) FROM `+table); n != 0 {
+			t.Errorf("%s has %d rows after a refusal", table, n)
+		}
+	}
+	if got := balance(t, e, c); got != 3 {
+		t.Errorf("credits left %d, want 3", got)
+	}
+
+	a.Attendees = twoAttendees[:1]
+	if res := mustBook(t, a); res.Reason != "booked" || res.Source != "included" {
+		t.Fatalf("one person with the tier: %+v", res)
+	}
+	if got := balance(t, e, c); got != 3 {
+		t.Errorf("credits left %d, want 3: an included booking spends none", got)
+	}
+	clearBookings(t, e)
+
+	// without the tier the party is an ordinary credit booking
+	b := args(s, c)
+	b.Level, b.Tiers, b.Attendees = "members", []string{"basic"}, twoAttendees
+	if res := mustBook(t, b); res.Reason != "booked" || res.Source != "credit" {
+		t.Fatalf("party without the tier: %+v", res)
+	}
+	if got := balance(t, e, c); got != 1 {
+		t.Errorf("credits left %d, want 1", got)
+	}
+}
+
+// TestBookingRulesIncludedPartyWaitlist: a party cannot join an included
+// waitlist, and an older included entry for several people stays listed.
+func TestBookingRulesIncludedPartyWaitlist(t *testing.T) {
+	e := openPG(t)
+	s := fullSession(t, e)
+	c := addCustomer(t, e, true)
+	setRule(t, e, "open", "everyone", "{}", "{gold}")
+
+	st := defaultSettings()
+	if got, err := joinWaitlist(s, c, st, "members", []string{"gold"}, twoAttendees); err != nil || got != "included_party" {
+		t.Fatalf("join a party with the tier: %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_waitlist`); n != 0 {
+		t.Fatalf("%d waitlist rows after a refusal", n)
+	}
+
+	seed(t, e, `INSERT INTO cb_waitlist (session_id, customer_id, included, attendee_count, attendees) VALUES ($1, $2, true, 2, '[{"first_name":"A","dob":"2015-01-01"},{"first_name":"B","dob":"2016-01-01"}]')`, s, c)
+	seed(t, e, `UPDATE cb_sessions SET capacity = 5 WHERE id = $1`, s)
+	seed(t, e, `UPDATE cb_bookings SET status = 'cancelled' WHERE session_id = $1`, s)
+	if n := promoteSession(s, st, 3); n != 0 {
+		t.Errorf("promoted %d, want 0", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_waitlist WHERE session_id = $1 AND customer_id = $2`, s, c); n != 1 {
+		t.Errorf("the entry is not listed any more")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1`, c); n != 0 {
+		t.Errorf("%d bookings, want none", n)
+	}
+}
