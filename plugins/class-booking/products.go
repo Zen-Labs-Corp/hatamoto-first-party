@@ -108,6 +108,10 @@ func (in *productInput) validate(currency string) string {
 	}
 	switch {
 	case in.AppliesTo == "all":
+	case in.AppliesTo == appliesDay:
+		if in.Kind != "drop-in" && in.Kind != "pack" {
+			return "a day pass is a drop-in or a pack"
+		}
 	case strings.HasPrefix(in.AppliesTo, "room:"):
 		return "rooms are not supported yet"
 	case strings.HasPrefix(in.AppliesTo, "category:"):
@@ -115,7 +119,7 @@ func (in *productInput) validate(currency string) string {
 			return "name a class category of up to 80 characters"
 		}
 	default:
-		return "applies to all classes or one category"
+		return "applies to all classes, one category or desk days"
 	}
 	return ""
 }

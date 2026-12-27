@@ -35,7 +35,7 @@ var deskKeyRe = regexp.MustCompile(`^[A-Za-z0-9-]{16,64}$`)
 // $1 product, $2 customer, $3 method, $4 desk key, $5 actor role, $6 actor id.
 const deskSaleSQL = `WITH c AS (SELECT id FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  pr AS (SELECT id, kind, price_cents, currency, credits, validity_days, applies_to FROM cb_products
-   WHERE id = $1::bigint AND active AND kind IN ('pack', 'intro') AND applies_to NOT LIKE 'room:%'),
+   WHERE id = $1::bigint AND active AND kind IN ('pack', 'intro') AND applies_to NOT LIKE 'room:%' AND applies_to <> 'kind:day'),
  old AS (SELECT id FROM cb_purchases WHERE desk_key = $4::text),
  intro AS (SELECT ` + introUsedSQL + ` AS used,
    (EXISTS (SELECT 1 FROM cb_bookings pb JOIN cb_sessions ps ON ps.id = pb.session_id WHERE pb.customer_id = $2::bigint

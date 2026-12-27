@@ -26,6 +26,19 @@ const (
 	payHoldingMsg   = "We're holding your spot. It is released if payment does not start."
 )
 
+// appliesDay is the applies_to of a product for desk days: a day pass is a
+// drop-in with it, "10 days" a pack. It never pays a class.
+const appliesDay = "kind:day"
+
+// appliesToSession reports that a product may be used for a session of the
+// kind ("day" or "class") and, for a class, its category ("" = unknown).
+func appliesToSession(p product, sessionKind, category string) bool {
+	if sessionKind == "day" {
+		return p.AppliesTo == appliesDay
+	}
+	return appliesToClass(p, category)
+}
+
 // appliesToClass reports that a product may be used for a class of the
 // category ("" = unknown).
 func appliesToClass(p product, category string) bool {
@@ -108,7 +121,7 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 	}
 	var offered []product
 	for _, p := range products {
-		if p.sellable() && appliesToClass(p, category) && !(p.Kind == "intro" && used) {
+		if p.sellable() && appliesToSession(p, v.Kind, category) && !(p.Kind == "intro" && used) {
 			offered = append(offered, p)
 		}
 	}
@@ -225,7 +238,7 @@ func payLabel(p product) string {
 func lowestDropIn(ps []product) *product {
 	var low *product
 	for i, p := range ps {
-		if p.Kind == "drop-in" && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && (low == nil || p.PriceCents < low.PriceCents) {
+		if p.Kind == "drop-in" && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && p.AppliesTo != appliesDay && (low == nil || p.PriceCents < low.PriceCents) {
 			low = &ps[i]
 		}
 	}
@@ -271,7 +284,7 @@ func owingLine(c map[string]any, raw string, n int) map[string]any {
 	id, _ := parseSessionID(raw)
 	owing := lowestDropIn(products)
 	for i, p := range products {
-		if p.ID == id && p.Active && (p.Kind == "drop-in" || p.Kind == "intro") && !strings.HasPrefix(p.AppliesTo, "room:") {
+		if p.ID == id && p.Active && (p.Kind == "drop-in" || p.Kind == "intro") && !strings.HasPrefix(p.AppliesTo, "room:") && p.AppliesTo != appliesDay {
 			owing = &products[i]
 		}
 	}

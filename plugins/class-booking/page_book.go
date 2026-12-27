@@ -167,7 +167,7 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 // age range as min_age and max_age, the customer's saved attendees as saved,
 // the session's local date as session_day (the day ages are counted on) and
 // the first names of the customer's own booking as booking_attendees.
-var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
+var bookViewSQL = `WITH s AS (SELECT s.id, s.kind, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
    ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.id = $1::bigint),
  ` + ruleCTE("$1::bigint") + `,
  mem AS (` + usableMembershipSQL("1") + `),
@@ -182,7 +182,7 @@ var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructo
        AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS classes_left
    FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id WHERE m.id = (SELECT membership_id FROM bk))
 SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
- 'class_id', (SELECT class_id FROM s), 'class_name', (SELECT class_name FROM s), 'instructor_name', (SELECT instructor_name FROM s),
+ 'kind', (SELECT kind FROM s), 'class_id', (SELECT class_id FROM s), 'class_name', (SELECT class_name FROM s), 'instructor_name', (SELECT instructor_name FROM s),
  'room_name', (SELECT room_name FROM s), 'starts_at', (SELECT starts_at FROM s), 'ends_at', (SELECT ends_at FROM s),
  'status', (SELECT status FROM s), 'capacity', (SELECT capacity FROM s), 'spaces_left', (SELECT spaces_left FROM s),
  'opens_ok', (SELECT starts_at FROM s) < $6::timestamptz,
@@ -209,6 +209,8 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
 
 // bookView is what bookViewSQL answers.
 type bookView struct {
+	// Kind is the session's kind: class or day.
+	Kind           string    `json:"kind"`
 	ClassID        *string   `json:"class_id"`
 	ClassName      string    `json:"class_name"`
 	InstructorName string    `json:"instructor_name"`

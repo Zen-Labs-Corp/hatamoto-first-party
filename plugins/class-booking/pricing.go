@@ -156,7 +156,7 @@ func fromPriceFunc(args []jsontext.Value) (out string, err error) {
 	}
 	var low *product
 	for i, p := range ps {
-		if p.Kind == "drop-in" && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && (low == nil || p.PriceCents < low.PriceCents) {
+		if p.Kind == "drop-in" && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && p.AppliesTo != appliesDay && (low == nil || p.PriceCents < low.PriceCents) {
 			low = &ps[i]
 		}
 	}

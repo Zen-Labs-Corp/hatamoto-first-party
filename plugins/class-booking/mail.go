@@ -80,7 +80,7 @@ const mailFactsSQL = `SELECT COALESCE(
     'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `,
     'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'),
     'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents, 'currency', p.currency)
-       FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%')
+       FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%' AND p.applies_to <> 'kind:day')
        ORDER BY (p.id IS NOT DISTINCT FROM b.desk_product_id) DESC, p.price_cents, p.id LIMIT 1) END)
   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
   WHERE $1::text <> 'waitlist_joined' AND b.id = $2::bigint AND c.anonymised_at IS NULL
