@@ -328,6 +328,7 @@ type model struct {
 	answers        []*answerRow
 	peopleConsents map[[2]string]*personConsentRow // (person id, kind)
 	nextPerN       int64
+	tierSlugs      map[int64]string // tier id -> slug, for the People list
 }
 
 // personRow, answerRow and personConsentRow are the people tables; the sealed
@@ -1092,6 +1093,59 @@ func (h *fakeHost) usePeopleModel(m *model) {
 			}
 			sort.Strings(p.Sealed)
 			out = append(out, p)
+		}
+		return mustJSON(out), 0, nil
+	}
+	// The People list: each person with the payer's plan, the paid flag from
+	// holdsPaid (the SQL twin is currentPlan) and presence flags, never sealed text.
+	adminRows := func(at time.Time, grace int) []adminPersonRow {
+		var out []adminPersonRow
+		for _, r := range m.people {
+			row := adminPersonRow{ID: r.ID, MemberID: r.MemberID, Name: r.Name, DOB: r.DOB,
+				HasEmergency: r.EmergencySealed != "", HasMedical: r.MedicalSealed != ""}
+			if r.TierID != nil {
+				row.TierSlug = m.tierSlugs[*r.TierID]
+				row.TierName = m.tiers[row.TierSlug]
+			}
+			for _, mb := range m.members {
+				if mb.ID == r.MemberID {
+					row.PayerName = mb.Name
+				}
+			}
+			plan := m.plans[r.MemberID]
+			row.Paid, _ = holdsPaid(plan, at, grace)
+			row.InvoiceDueAt, row.PeriodEnd = plan.InvoiceDueAt, plan.PeriodEnd
+			if c := m.peopleConsents[[2]string{fmt.Sprint(r.ID), "photo"}]; c != nil {
+				row.Photo = c.Granted
+			}
+			if c := m.peopleConsents[[2]string{fmt.Sprint(r.ID), "conduct"}]; c != nil && c.Granted {
+				row.ConductOK = c.Version
+			}
+			out = append(out, row)
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+		return out
+	}
+	h.db[sqlAdminPeople] = func(a []any) (string, int64, error) {
+		needle := strings.ToLower(strings.ReplaceAll(strings.Trim(argStr(a, 2), "%"), `\`, ""))
+		out := []adminPersonRow{}
+		for _, row := range adminRows(argTime(a, 0), int(argInt(a, 1))) {
+			switch {
+			case needle != "" && !strings.Contains(strings.ToLower(row.Name+" "+row.PayerName), needle):
+			case argStr(a, 3) != "" && row.TierSlug != argStr(a, 3):
+			case argBool(a, 4) && row.Paid:
+			case argBool(a, 5) && row.Photo:
+			case len(out) >= int(argInt(a, 6)):
+			default:
+				out = append(out, row)
+			}
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlAdminPeopleCounts] = func(a []any) (string, int64, error) {
+		out := []peopleCountRow{}
+		for _, row := range adminRows(argTime(a, 0), int(argInt(a, 1))) {
+			out = append(out, peopleCountRow{DOB: row.DOB, Paid: row.Paid, Photo: row.Photo})
 		}
 		return mustJSON(out), 0, nil
 	}

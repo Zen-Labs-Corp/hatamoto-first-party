@@ -161,6 +161,8 @@ func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return serveAdminDirectory(r)
 	case "directory_fields":
 		return serveAdminDirectoryFields(r)
+	case "people":
+		return adminRoute(r, servePeopleList)
 	case "podcast":
 		return adminRoute(r, servePodcastShow)
 	case "podcast_check":
