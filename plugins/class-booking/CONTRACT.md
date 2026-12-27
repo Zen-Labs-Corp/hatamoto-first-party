@@ -124,6 +124,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
 | `POST /admin/rules/{id}/delete` | owner+editor | scaffold | |
+| `GET /admin/class-rules` | owner+editor | site sign-in | per session type: the stored booking rules and the class entries |
+| `POST /admin/class-rules` | owner+editor | site sign-in | upserts one rule (booking, who may book, tiers, included tiers); a rule equal to the default is deleted |
 | `POST /admin/sessions` | owner+editor | scaffold | one-off session |
 | `GET /admin/sessions/{id}` | owner+editor | scaffold | |
 | `POST /admin/sessions/{id}` | owner+editor | scaffold | change time or room |
