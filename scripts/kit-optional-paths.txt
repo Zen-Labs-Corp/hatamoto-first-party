@@ -1,0 +1,10 @@
+# kit-optional-paths.txt - plugin page paths a kit may leave out, read by scripts/check-kit.sh step 6.
+# One '<plugin> <path>' per line, '#' comments. A listed path needs no kit page; a kit that carries
+# the page still needs the plugin's section there, and a plugin section on a path outside the
+# plugin's page_paths still fails.
+# class-booking: only /pricing, /book, /signin and /account are pages every kit carries
+class-booking /schedule
+class-booking /new-here
+class-booking /register
+class-booking /day-pass
+class-booking /meeting-rooms

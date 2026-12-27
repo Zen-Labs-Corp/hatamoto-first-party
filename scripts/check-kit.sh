@@ -31,7 +31,8 @@
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
 #                          (block types of the kit's themes: scripts/kit-theme-sections.txt;
 #                          plugins that own a props.anchor block: scripts/kit-anchor-plugins.txt;
-#                          free sections: scripts/kit-free-sections.txt)
+#                          free sections: scripts/kit-free-sections.txt;
+#                          plugin page paths a kit may leave out: scripts/kit-optional-paths.txt)
 #      CHECK_KIT_STRICT    1 turns every pending section a kit page uses (declared, not built) into a
 #                          FAIL; scripts/build-kit.sh sets it, CI's check does not
 #      KIT_REGISTRY        registry fixture (default scripts/kit-registry-fixture.json)
@@ -368,7 +369,8 @@ probs=$(jq -r '
        else empty end)' "$k")
 report "block props" "$probs" "every contact_info address is an object; no empty link_list or press block"
 
-# 6. page parity: one kit page per plugin page path (bar a per-kit omission), and no stray plugin page
+# 6. page parity: one kit page per plugin page path (bar a per-kit omission or a path in
+# scripts/kit-optional-paths.txt), and no stray plugin page
 # courses: no plans page by owner decision; members serves nothing at /subscribe without a page
 # members /directory is the member directory: only a kit built for an association carries that page
 # quotes /dates is the date check and calendar: only a kit built for dated resources carries that page
@@ -393,6 +395,8 @@ case $name in
   # winery: no courses, so no enrol page; browsing is /shop plus category archives, so no collections page
   winery) omit_paths+=" members:/enrol cart:/collections" ;;
 esac
+# paths any kit may leave out: "<plugin> <path>" lines of scripts/kit-optional-paths.txt
+while read -r p q; do omit_paths+=" $p:$q"; done < <({ [ ! -f scripts/kit-optional-paths.txt ] || awk '!/^#/ && NF == 2 {print $1, $2}' scripts/kit-optional-paths.txt; })
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)

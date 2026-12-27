@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-check-kit.sh - prove scripts/check-kit.sh refuses broken kits: copies
-# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt and scripts/kit-public-routes.txt into a
+# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt and scripts/kit-public-routes.txt and scripts/kit-optional-paths.txt into a
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Dealer, directory and jobs cases: the contract files pass only in a kit of that name.
@@ -9,6 +9,7 @@
 # Band cases: contract/<slug>.json equals the kit schema entry; CONTRACT.md and contract/*.json are allowed only in kits/band.
 # Conference cases: contract/<slug>.json equals the kit schema entry; contract/*.json is allowed only in kits/conference, and check-contract.sh there too; CONTRACT.md never.
 # Courses cases: the members course contract entries must match, and only /subscribe may lack a page.
+# Optional path cases: a path listed in scripts/kit-optional-paths.txt for the plugin may lack a page; nothing else may.
 # Association cases: only /enrol may lack a members page.
 # Venue cases: only quotes /coverage may lack a page; /dates is required; a render_page section may sit on any page.
 # Winery cases: CONTRACT.md is allowed only in kits/winery; its own type addresses and the omitted /enrol and /collections pages are winery-only.
@@ -30,7 +31,7 @@ r=$tmp/r
 fixture() { # a fresh throwaway repo at $r
   rm -rf "$r"
   mkdir -p "$r/scripts" "$r/plugins/hn" "$r/kits"
-  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt scripts/kit-planned-sections.txt scripts/kit-public-routes.txt "$r/scripts/"
+  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt scripts/kit-planned-sections.txt scripts/kit-public-routes.txt scripts/kit-optional-paths.txt "$r/scripts/"
   cp .hatamoto-core "$r/"
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
@@ -341,6 +342,19 @@ fixture; echo "hn hn_userbar" >>"$r/scripts/kit-free-sections.txt"; mutate "$fre
 fixture; echo "hn hn_item" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; expect_fail "free list names another section" 'FAIL  page parity'
 fixture; echo "other hn_userbar" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; expect_fail "free list names the section under another plugin" 'FAIL  page parity'
 fixture; echo "hn hn_feed" >>"$r/scripts/kit-free-sections.txt"; expect_fail "free section no longer satisfies a page path" 'FAIL  page parity'
+
+# optional page paths (scripts/kit-optional-paths.txt)
+fixture; echo "hn /reply" >>"$r/scripts/kit-optional-paths.txt"; mutate 'del(.pages[] | select(.slug == "reply"))'; passes "listed optional path may lack a page"
+fixture; echo "hn /reply" >>"$r/scripts/kit-optional-paths.txt"; mutate 'del(.pages[] | select(.slug == "submit"))'; expect_fail "unlisted path still needs a page" 'page path /submit has no kit page'
+fixture; echo "hn /reply" >>"$r/scripts/kit-optional-paths.txt"; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'; expect_fail "optional list does not excuse a stray plugin page" 'carries a hn section'
+fixture; echo "other /reply" >>"$r/scripts/kit-optional-paths.txt"; mutate 'del(.pages[] | select(.slug == "reply"))'; expect_fail "optional path under another plugin" 'page path /reply has no kit page'
+# the shipped list: class-booking (stub manifest, anchor plugin) with /book but no /day-pass page
+cbfix() { fixture; mkdir -p "$r/plugins/class-booking"; echo '{"name":"class-booking","page_paths":["/","/book","/day-pass"]}' >"$r/plugins/class-booking/plugin.json"
+  mutate '.plugins += [{"name":"class-booking","range":"^0.1","grant":"all"}] | .pages += [{"slug":"book","name":"Book","schema":"page","blocks":[{"type":"content","props":{"anchor":"class-booking"}}]}]'; }
+ppout() { local out; out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true); if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi; }
+cbfix; ppout "class-booking /day-pass may lack a page" '^ok    page parity'
+cbfix; mutate 'del(.pages[] | select(.slug == "book"))'; ppout "class-booking /book still needs a page" 'class-booking: page path /book has no kit page'
+cbfix; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"content","props":{"anchor":"class-booking"}}]}]'; ppout "class-booking section on an unlisted path still fails" 'kit page extra \(/extra\) carries a class-booking section'
 
 # a declared free section of a kit plugin passes step 5 before the plugin ships it
 soon='.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_soon","props":{}}]}]'
