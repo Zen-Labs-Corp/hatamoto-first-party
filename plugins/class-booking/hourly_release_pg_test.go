@@ -22,8 +22,8 @@ func TestHoldReleaseFreesSlot(t *testing.T) {
 	if n := count(t, r.e, `SELECT count(*) FROM cb_purchases WHERE status = 'expired' AND checkout_url IS NULL`); n != 1 {
 		t.Error("the purchase did not expire")
 	}
-	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1 AND status = 'cancelled' AND hold_expires_at IS NULL`, r.cust.id); n != 1 {
-		t.Error("the held booking was not cancelled")
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1 AND status = 'cancelled' AND hold_expires_at IS NOT NULL`, r.cust.id); n != 1 {
+		t.Error("the held booking was not cancelled with its hold time kept")
 	}
 	ended := false
 	for _, c := range r.st.calls {

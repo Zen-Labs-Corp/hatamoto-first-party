@@ -10,13 +10,15 @@ import (
 func init() { publicRoute("POST /holds/release", serveHoldRelease) }
 
 // holdReleaseSQL lets go of a hold: the pending purchase $1 of customer $2
-// expires, its link is forgotten and its held bookings are cancelled (without a
-// hold time, so a late payment never rebooks them). A purchase that is paid, or
+// expires, its link is forgotten and its held bookings are cancelled, keeping
+// the hold time like the tick does: the Checkout may still be paid (the expire
+// call is best effort), and the late payment then books the place again if it
+// is free, else refunds it. A purchase that is paid, or
 // already released, is not touched, so a replay is a no-op. owned says the
 // purchase is the customer's at all; stripe_checkout is the session to end.
 const holdReleaseSQL = `WITH own AS (SELECT id, stripe_checkout_id FROM cb_purchases WHERE id = $1::bigint AND customer_id = $2::bigint),
  p AS (UPDATE cb_purchases SET status = 'expired', checkout_url = NULL WHERE id = (SELECT id FROM own) AND status = 'pending' RETURNING id),
- b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now(), hold_expires_at = NULL
+ b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
         WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id)
 SELECT jsonb_build_object('owned', EXISTS (SELECT 1 FROM own), 'released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b),
   'stripe_checkout', CASE WHEN EXISTS (SELECT 1 FROM p) THEN (SELECT stripe_checkout_id FROM own) END)`

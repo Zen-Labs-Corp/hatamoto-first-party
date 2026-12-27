@@ -188,3 +188,46 @@ func TestRoomLapsedCheckoutsListed(t *testing.T) {
 		t.Errorf("lapsed room purchase not listed: %v", ids)
 	}
 }
+
+// A Checkout paid after "Let go of this room" is not kept without a booking:
+// the place is booked again, or refunded when it was taken meanwhile.
+func TestRoomGrantAfterRelease(t *testing.T) {
+	g := newRoomGrantRig(t)
+	var out struct{}
+	if err := dbJSON(holdReleaseSQL, &out, g.held.PurchaseID, g.cust); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.pay(t, "evt_rr0"); got != `{"status":"granted"}` {
+		t.Fatalf("%s", got)
+	}
+	if n := count(t, g.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'booked' AND source = 'card'`, g.held.BookingID); n != 1 {
+		t.Error("the paid release was not booked again")
+	}
+	// Taken meanwhile: refunded in full.
+	g = newRoomGrantRig(t)
+	if err := dbJSON(holdReleaseSQL, &out, g.held.PurchaseID, g.cust); err != nil {
+		t.Fatal(err)
+	}
+	if res := g.hold(t, addCustomer(t, g.e, true), g.at(10, 0), 60); res.Reason != "ok" {
+		t.Fatalf("slot after release: %q", res.Reason)
+	}
+	g.pay(t, "evt_rr1")
+	if n := count(t, g.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'cancelled' AND refund_state IN ('due', 'done') AND refund_cents = 5000`, g.held.BookingID); n != 1 {
+		t.Error("the paid release was neither booked nor refunded")
+	}
+}
+
+// A Checkout paid after "Pay at the desk" turns the desk booking into the card one.
+func TestRoomGrantAfterDeskSwitch(t *testing.T) {
+	g := newRoomGrantRig(t)
+	var res struct {
+		Reason string `json:"reason"`
+	}
+	if err := dbJSON(roomDeskSQL, &res, g.held.PurchaseID, g.cust, true, 1); err != nil || res.Reason != "ok" {
+		t.Fatalf("desk switch: %v %q", err, res.Reason)
+	}
+	g.pay(t, "evt_rd0")
+	if n := count(t, g.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'booked' AND source = 'card' AND purchase_id = $2`, g.held.BookingID, g.held.PurchaseID); n != 1 {
+		t.Error("the charge has no card booking")
+	}
+}

@@ -13,6 +13,9 @@ package main
 // Card bookings spend the credits of this purchase ("-1 booking", same lot).
 // A day purchase (several held days) queues ONE booked mail, for its first
 // booking: the mail lists every date.
+// d: a room hold left to the desk whose Checkout was paid after all: that
+// booking is the card one now (the Checkout expire call is best effort), so the
+// charge always has a booking.
 // known says the purchase was paid before this statement (a replay), so a
 // caller can tell a replay from a purchase that is not stored yet.
 // lapsed_booking names a booking the tick released before the payment
@@ -41,6 +44,8 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
           source = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
           membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
         FROM p WHERE y.purchase_id = p.id AND y.status = 'held' AND y.starts_at > now() RETURNING y.id, y.source, y.session_id),
+ d AS (UPDATE cb_bookings y SET purchase_id = p.id, source = 'card', updated_at = now()
+        FROM p WHERE y.hold_id = p.id AND y.room_id IS NOT NULL AND y.status = 'booked' AND y.source = 'desk' AND y.purchase_id IS NULL RETURNING y.id),
  kb AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
          SELECT (SELECT customer_id FROM p), -1, 'booking', (SELECT id FROM p), b.id, (SELECT expires_at FROM k)
            FROM b WHERE b.source = 'card' AND EXISTS (SELECT 1 FROM k) RETURNING id),
