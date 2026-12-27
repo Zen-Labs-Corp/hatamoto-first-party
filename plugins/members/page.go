@@ -35,13 +35,20 @@ const (
 // host call: the hook runs on every public page view of the site. It never
 // fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
+	if p.Path == pathEnrol {
+		return enrolFilter(p)
+	}
 	if strings.HasPrefix(p.Path, coursePrefix) {
 		return coursePageFilter(p)
 	}
 	if p.Path == pathDirectory {
 		return directoryPage(p)
 	}
-	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount && p.Path != pathEnrol {
+	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount {
+		return p, nil
+	}
+	// Feed-only mode: leave the page alone, before any session or cookie work.
+	if s, err := loadSettings(); err == nil && !s.signInEnabled() {
 		return p, nil
 	}
 	out = p
@@ -104,8 +111,6 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		out = placeBlock(p, pricingType, c)
 	case pathAccount:
 		out = placeBlock(p, accountType, accountContent(sess, p.Query))
-	case pathEnrol:
-		out = enrolPage(p, sess)
 	}
 	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
 	return out, nil
@@ -295,4 +300,26 @@ func backTitle(path string) string {
 		return "where you were"
 	}
 	return oneLine(e.Name)
+}
+
+// enrolFilter fills the enrolment page. In feed-only mode it leaves the page
+// alone before any session lookup.
+func enrolFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
+	out = p
+	defer func() {
+		if recover() != nil {
+			out, err = p, nil
+		}
+	}()
+	cfg, err := loadSettings()
+	if err != nil || !cfg.signInEnabled() {
+		return p, nil
+	}
+	sess, cookies, ok := currentSession(p.Cookies[sessionCookie])
+	if !ok {
+		return p, nil
+	}
+	out = enrolPage(p, sess, cfg)
+	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
+	return out, nil
 }
