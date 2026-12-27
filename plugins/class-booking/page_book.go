@@ -166,13 +166,13 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
    ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.id = $1::bigint),
  ` + ruleCTE("$1::bigint") + `,
- mem AS (` + usableMembershipSQL + `),
- lot AS (` + usableLotSQL + `),
+ mem AS (` + usableMembershipSQL("1") + `),
+ lot AS (` + usableLotSQL("1") + `),
  bk AS (SELECT id, status, source, first_class, purchase_id, membership_id FROM cb_bookings
    WHERE session_id = $1::bigint AND customer_id = $2::bigint AND status IN ('held', 'booked') LIMIT 1),
  wl AS (SELECT (SELECT count(*) FROM cb_waitlist x WHERE x.session_id = w.session_id AND (x.created_at, x.id) < (w.created_at, w.id)) + 1 AS pos
    FROM cb_waitlist w WHERE w.session_id = $1::bigint AND w.customer_id = $2::bigint),
- mb AS (SELECT p.allowance_count IS NULL AS unlimited, p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+ mb AS (SELECT p.allowance_count IS NULL AS unlimited, p.allowance_count - (SELECT COALESCE(sum(u.attendee_count), 0) FROM cb_bookings u WHERE u.membership_id = m.id
        AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
        AND u.starts_at >= (date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) AT TIME ZONE $7::text)
        AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS classes_left
@@ -531,7 +531,7 @@ const accountViewSQL = `SELECT jsonb_build_object(
      'status', m.status, 'cancel_at_period_end', m.cancel_at_period_end,
      'portal', EXISTS (SELECT 1 FROM cb_customers pc WHERE pc.id = m.customer_id AND pc.stripe_customer_id IS NOT NULL AND pc.stripe_customer_mode = (SELECT mode FROM cb_stripe_state)),
      'unlimited', p.allowance_count IS NULL, 'period', p.allowance_period,
-     'classes_left', p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+     'classes_left', p.allowance_count - (SELECT COALESCE(sum(u.attendee_count), 0) FROM cb_bookings u WHERE u.membership_id = m.id
        AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
        AND u.starts_at >= (date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) AT TIME ZONE $2::text)
        AND u.starts_at < ((date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $2::text)))

@@ -10,33 +10,39 @@ import (
 // usableMembershipSQL selects the usable membership of the customer, best
 // first: active, period not over, applying to the class category, and either
 // unlimited or below its allowance in the local week or month of the session.
-// A limited membership counts the bookings that held, took or forfeited a
-// place. It reads the CTE s and the arguments $2 customer, $3 category and $7
+// A limited membership counts the attendees of the bookings that held, took or
+// forfeited a place, and the party of n (an SQL expression) must fit what is
+// left. It reads the CTE s and the arguments $2 customer, $3 category and $7
 // time zone.
-const usableMembershipSQL = `SELECT mm.id, mm.unlimited, mm.allowance_count, mm.used FROM (
+func usableMembershipSQL(n string) string {
+	return `SELECT mm.id, mm.unlimited, mm.allowance_count, mm.used FROM (
   SELECT m.id, p.allowance_count IS NULL AS unlimited, p.allowance_count,
-    (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+    (SELECT COALESCE(sum(u.attendee_count), 0) FROM cb_bookings u WHERE u.membership_id = m.id
        AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
        AND u.starts_at >= (date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) AT TIME ZONE $7::text)
        AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS used
   FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
   WHERE m.customer_id = $2::bigint AND m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now())
     AND (p.applies_to = 'all' OR ($3::text <> '' AND p.applies_to = 'category:' || $3::text))) mm
- WHERE mm.unlimited OR mm.used < mm.allowance_count ORDER BY mm.unlimited DESC, mm.id LIMIT 1`
+ WHERE mm.unlimited OR mm.used + ` + n + ` <= mm.allowance_count ORDER BY mm.unlimited DESC, mm.id LIMIT 1`
+}
 
 // usableLotSQL selects the credit lot of the customer that expires first. A
 // lot is the credits of one purchase (no purchase: credits given by hand,
 // valid for every class); it is usable when something is left, it does not
-// expire before the session starts, and its product applies to the class. It
-// reads the CTE s and the arguments $2 customer and $3 category.
-const usableLotSQL = `SELECT k.purchase_id, min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at, sum(k.delta) AS lot_left
+// expire before the session starts, and its product applies to the class. One
+// lot must cover all n credits (an SQL expression); a party never spans lots.
+// It reads the CTE s and the arguments $2 customer and $3 category.
+func usableLotSQL(n string) string {
+	return `SELECT k.purchase_id, min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at, sum(k.delta) AS lot_left
   FROM cb_credits k LEFT JOIN cb_purchases pu ON pu.id = k.purchase_id LEFT JOIN cb_products pr ON pr.id = pu.product_id
  WHERE k.customer_id = $2::bigint AND k.kind = 'session'
    AND (pu.status IS DISTINCT FROM 'refunded')
    AND (k.purchase_id IS NULL OR pr.applies_to = 'all' OR ($3::text <> '' AND pr.applies_to = 'category:' || $3::text))
  GROUP BY k.purchase_id
-HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > (SELECT starts_at FROM s))
+HAVING sum(k.delta) >= ` + n + ` AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > (SELECT starts_at FROM s))
  ORDER BY 2 NULLS LAST, 1 NULLS LAST LIMIT 1`
+}
 
 // bookSQL gives one place of a session to a customer, or says why not. Args:
 // $1 session, $2 customer, $3 class category, $4 allow desk, $5 terms version,
@@ -46,7 +52,19 @@ HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NUL
 // none named): the product a public desk booking owes, kept for the roster and
 // Paid at desk, $16 the visitor's level and $17 the visitor's tiers (a JSON
 // array), both read by the server from the access provider, and $18 a
-// waitlist entry that was included when it joined (promotion has no visitor).
+// waitlist entry that was included when it joined (promotion has no visitor),
+// and $19 the attendees, a JSON array of {first_name, dob} built by
+// parseAttendees ('[]' = one place for the customer themself). A promotion
+// ($8 > 0) reads the attendees of its waitlist entry instead, never $19.
+//
+// A booking takes n places, n = the number of attendees (at least 1), all or
+// none: every insert (the booking, its attendees, the saved attendees, the
+// credit row) hangs off b, which only exists when the claim_seq guard passed
+// for n places. The class's age range (min_age, max_age of its rule) is checked
+// on the session's local date: a class with an age range needs named attendees
+// who all fit it, else "age". Not enough places for n is "places" ("full" is
+// none left). One credit lot must hold n credits, a membership n classes of its
+// allowance; else the next source applies.
 //
 // The class's booking rule (cb_class_rules) applies to every booking except a
 // desk walk-in ($11): "none" is closed, a who rule the visitor fails is
@@ -76,8 +94,10 @@ HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NUL
 var bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
  c AS (SELECT id, spend_seq FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  ` + ruleCTE("$1::bigint") + `,
- mem AS (` + usableMembershipSQL + `),
- lot AS (` + usableLotSQL + `),
+ att AS (SELECT CASE WHEN $8::bigint > 0 THEN COALESCE((SELECT w.attendees FROM cb_waitlist w WHERE w.id = $8::bigint AND w.customer_id = $2::bigint), '[]'::jsonb) ELSE $19::jsonb END AS a),
+ n AS (SELECT GREATEST(jsonb_array_length(a), 1) AS n FROM att),
+ mem AS (` + usableMembershipSQL("(SELECT n FROM n)") + `),
+ lot AS (` + usableLotSQL("(SELECT n FROM n)") + `),
  pick AS (SELECT CASE WHEN NOT $11::boolean AND ($18::boolean OR ` + ruleIncluded(tiersArray("$17")) + `) THEN 'included' WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END AS source),
  why AS (SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled'
@@ -90,23 +110,32 @@ var bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.cla
       AND (a.status IN ('held', 'booked') OR ($11::boolean AND a.status IN ('attended', 'no_show')))) THEN 'already'
     WHEN NOT $11::boolean AND $8::bigint = 0 AND ` + ruleMembersOnly("$16::text", tiersArray("$17")) + ` THEN 'members_only'
     WHEN NOT $11::boolean AND NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
+    WHEN NOT $11::boolean AND ` + ruleAgeRefused("(SELECT a FROM att)", "((SELECT starts_at FROM s) AT TIME ZONE $7::text)::date") + ` THEN 'age'
     WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < 1 THEN 'full'
+    WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < (SELECT n FROM n) THEN 'places'
     WHEN (SELECT source FROM pick) IS NULL THEN 'no_payment'
     WHEN $10::text <> '' AND (SELECT source FROM pick) <> $10::text THEN 'changed'
     ELSE 'ok' END AS reason),
  ls AS (UPDATE cb_sessions x SET claim_seq = x.claim_seq + 1 FROM s WHERE x.id = s.id AND x.claim_seq = s.claim_seq
-    AND (($11::boolean AND $12::boolean) OR x.capacity > s.capacity - s.spaces_left) AND (SELECT reason FROM why) = 'ok' RETURNING x.id),
+    AND (($11::boolean AND $12::boolean) OR x.capacity >= s.capacity - s.spaces_left + (SELECT n FROM n)) AND (SELECT reason FROM why) = 'ok' RETURNING x.id),
  lc AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1, last_seen_at = now() FROM c WHERE y.id = c.id AND y.spend_seq = c.spend_seq AND EXISTS (SELECT 1 FROM ls) RETURNING y.id),
- b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, membership_id, desk_product_id)
+ b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, membership_id, desk_product_id, attendee_count)
     SELECT s.id, $2::bigint, s.starts_at, s.ends_at,
       NOT EXISTS (SELECT 1 FROM cb_bookings o WHERE o.customer_id = $2::bigint AND o.status IN ('booked', 'attended', 'no_show')),
       'booked', pick.source,
       CASE WHEN pick.source = 'credit' THEN (SELECT purchase_id FROM lot) END,
       CASE WHEN pick.source = 'membership' THEN (SELECT id FROM mem) END,
-      CASE WHEN pick.source = 'desk' AND $15::bigint > 0 THEN $15::bigint END
-    FROM s, pick WHERE EXISTS (SELECT 1 FROM lc) RETURNING id, source, purchase_id, first_class),
+      CASE WHEN pick.source = 'desk' AND $15::bigint > 0 THEN $15::bigint END,
+      (SELECT n FROM n)
+    FROM s, pick WHERE EXISTS (SELECT 1 FROM lc) RETURNING id, source, purchase_id, first_class, attendee_count),
+ ab AS (INSERT INTO cb_attendees (booking_id, position, first_name, dob)
+    SELECT b.id, e.ord, e.v->>'first_name', (e.v->>'dob')::date FROM b, att, jsonb_array_elements(att.a) WITH ORDINALITY e(v, ord) RETURNING id),
+ sv AS (INSERT INTO cb_saved_attendees (customer_id, first_name, dob)
+    SELECT $2::bigint, e->>'first_name', (e->>'dob')::date FROM b, att, jsonb_array_elements(att.a) e
+    WHERE (SELECT count(*) FROM cb_saved_attendees z WHERE z.customer_id = $2::bigint) < 20
+    ON CONFLICT (customer_id, lower(first_name), dob) DO UPDATE SET last_used_at = now() RETURNING id),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-    SELECT $2::bigint, -1, 'booking', b.purchase_id, b.id, (SELECT expires_at FROM lot) FROM b WHERE b.source = 'credit' RETURNING id),
+    SELECT $2::bigint, -b.attendee_count, 'booking', b.purchase_id, b.id, (SELECT expires_at FROM lot) FROM b WHERE b.source = 'credit' RETURNING id),
  w AS (DELETE FROM cb_waitlist WHERE id = $8::bigint AND EXISTS (SELECT 1 FROM b) RETURNING id),
  au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
     SELECT $13::text, $14::text, 'walkin', 'booking', b.id, CASE WHEN (SELECT spaces_left FROM s) < 1 THEN 'over_capacity' ELSE '' END
@@ -139,11 +168,15 @@ type bookArgs struct {
 	Level    string
 	Tiers    []string
 	Included bool
+	// Attendees are the named people of the booking, from parseAttendees
+	// (never straight from a form); none = one place for the customer. A
+	// promotion ignores it: the waitlist entry holds its own.
+	Attendees []attendee
 }
 
 // bookResult is what bookSQL answers. Reason is one of booked, closed,
-// already, members_only, terms, full, no_payment, changed, or (from bookSeat)
-// busy.
+// already, members_only, terms, age, full, places, no_payment, changed, or
+// (from bookSeat) busy.
 type bookResult struct {
 	Reason     string `json:"reason"`
 	BookingID  int64  `json:"booking_id"`
@@ -163,7 +196,7 @@ func bookSeat(a bookArgs) (bookResult, error) {
 		var res bookResult
 		err := dbJSON(bookSQL, &res, a.Session, a.Customer, a.Category, a.AllowDesk, a.TermsVersion,
 			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect,
-			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID, a.DeskProduct, level, tiers, a.Included)
+			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID, a.DeskProduct, level, tiers, a.Included, attendeesArg(a.Attendees))
 		if err != nil {
 			// A booking of the same customer on the same session that
 			// committed in between.
@@ -177,6 +210,14 @@ func bookSeat(a bookArgs) (bookResult, error) {
 		}
 	}
 	return bookResult{Reason: "busy"}, nil
+}
+
+// attendeesArg is the attendee list as bookSQL's $19: never null.
+func attendeesArg(list []attendee) []attendee {
+	if list == nil {
+		return []attendee{}
+	}
+	return list
 }
 
 // opensBefore is the first moment a session cannot be booked yet: local

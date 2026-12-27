@@ -22,8 +22,8 @@ func init() {
 var joinSQL = `WITH s AS (SELECT s.id, s.starts_at, s.status, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
  ` + ruleCTE("$1::bigint") + `,
  inc AS (SELECT ` + ruleIncluded(tiersArray("$9")) + ` IS TRUE AS included),
- mem AS (` + usableMembershipSQL + `),
- lot AS (` + usableLotSQL + `),
+ mem AS (` + usableMembershipSQL("1") + `),
+ lot AS (` + usableLotSQL("1") + `),
  why AS (SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled' OR (SELECT starts_at FROM s) <= now()
       OR ($6::int > 0 AND (SELECT starts_at FROM s) - make_interval(mins => $6::int) <= now()) OR ` + ruleNone + ` THEN 'closed'

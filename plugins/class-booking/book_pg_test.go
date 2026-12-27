@@ -427,3 +427,162 @@ func TestPGBookStoresTheDeskProduct(t *testing.T) {
 		t.Error("a credit booking stored a desk product")
 	}
 }
+
+// attendeesN is k named attendees with distinct names and one date of birth.
+func attendeesN(k int) []attendee {
+	out := make([]attendee, k)
+	for i := range out {
+		out[i] = attendee{FirstName: fmt.Sprintf("A%d", i+1), DOB: "2015-01-01"}
+	}
+	return out
+}
+
+func TestPGBookAttendees(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 4, "", "all")
+	a := args(s, c)
+	a.Attendees = attendeesN(3)
+	res := mustBook(t, a)
+	if res.Reason != "booked" || res.Source != "credit" {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, e, `SELECT attendee_count FROM cb_bookings WHERE id = $1`, res.BookingID); n != 3 {
+		t.Errorf("attendee_count %d, want 3", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_attendees WHERE booking_id = $1 AND first_name = 'A' || position`, res.BookingID); n != 3 {
+		t.Errorf("%d attendee rows with positions 1..3, want 3", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, c); n != 3 {
+		t.Errorf("%d saved attendees, want 3", n)
+	}
+	if n := count(t, e, `SELECT delta FROM cb_credits WHERE booking_id = $1 AND reason = 'booking'`, res.BookingID); n != -3 {
+		t.Errorf("credit row %d, want -3", n)
+	}
+	if n := balance(t, e, c); n != 1 {
+		t.Errorf("balance %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT `+takenExpr+` FROM cb_sessions s WHERE s.id = $1`, s); n != 3 {
+		t.Errorf("taken %d, want 3", n)
+	}
+	// The same attendees on the next booking update the saved ones, not repeat them.
+	s2 := seedSession(t, e, "c1", 5, time.Now().Add(72*time.Hour).Truncate(time.Minute))
+	b := args(s2, c)
+	b.Attendees = attendeesN(1)
+	if res := mustBook(t, b); res.Reason != "booked" {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, c); n != 3 {
+		t.Errorf("%d saved attendees after a repeat, want 3", n)
+	}
+}
+
+func TestPGBookPlacesAndFull(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 3)
+	seedBooking(t, e, s, "booked", "")
+	c := addCustomer(t, e, true)
+	a := args(s, c)
+	a.Attendees = attendeesN(3)
+	if res := mustBook(t, a); res.Reason != "places" {
+		t.Errorf("3 attendees on 2 left: %+v, want places", res)
+	}
+	for _, q := range []string{`SELECT count(*) FROM cb_bookings WHERE customer_id = ` + fmt.Sprint(c), `SELECT count(*) FROM cb_attendees`, `SELECT count(*) FROM cb_saved_attendees`} {
+		if n := count(t, e, q); n != 0 {
+			t.Errorf("%s = %d after a refusal, want 0", q, n)
+		}
+	}
+	a.Attendees = attendeesN(2)
+	if res := mustBook(t, a); res.Reason != "booked" {
+		t.Errorf("2 attendees on 2 left: %+v", res)
+	}
+	d := addCustomer(t, e, true)
+	if res := mustBook(t, args(s, d)); res.Reason != "full" {
+		t.Errorf("none left: %+v, want full", res)
+	}
+}
+
+func TestPGBookAttendeesPayment(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 10)
+	// A lot with 2 credits cannot take 3 attendees; no desk: no_payment.
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 2, "", "all")
+	a := args(s, c)
+	a.AllowDesk = false
+	a.Attendees = attendeesN(3)
+	if res := mustBook(t, a); res.Reason != "no_payment" {
+		t.Errorf("2 credits for 3: %+v, want no_payment", res)
+	}
+	a.AllowDesk = true
+	if res := mustBook(t, a); res.Reason != "booked" || res.Source != "desk" {
+		t.Errorf("2 credits for 3 with the desk: %+v, want a desk booking", res)
+	}
+	if n := balance(t, e, c); n != 2 {
+		t.Errorf("balance %d, want 2 (a desk booking spends nothing)", n)
+	}
+	// A lot of 3 does; two lots of 2 do not span.
+	d := addCustomer(t, e, true)
+	seedCredits(t, e, d, 2, "", "all")
+	seedCredits(t, e, d, 2, "", "all")
+	b := args(s, d)
+	b.AllowDesk = false
+	b.Attendees = attendeesN(3)
+	if res := mustBook(t, b); res.Reason != "no_payment" {
+		t.Errorf("two lots of 2 for 3: %+v, want no_payment", res)
+	}
+	// Membership: allowance 4 with 2 used, a party of 3 moves on to credits.
+	m := addCustomer(t, e, true)
+	seedMembership(t, e, m, 4, "month", "all")
+	seedCredits(t, e, m, 5, "", "all")
+	s2 := seedSession(t, e, "c1", 10, time.Now().Add(72*time.Hour).Truncate(time.Minute))
+	one := args(s2, m)
+	one.Attendees = attendeesN(2)
+	if res := mustBook(t, one); res.Source != "membership" {
+		t.Fatalf("2 of 4: %+v", res)
+	}
+	s3 := seedSession(t, e, "c1", 10, time.Now().Add(73*time.Hour).Truncate(time.Minute))
+	three := args(s3, m)
+	three.Attendees = attendeesN(3)
+	if res := mustBook(t, three); res.Reason != "booked" || res.Source != "credit" {
+		t.Errorf("3 with 2 of 4 used: %+v, want credit", res)
+	}
+	s4 := seedSession(t, e, "c1", 10, time.Now().Add(74*time.Hour).Truncate(time.Minute))
+	two := args(s4, m)
+	two.Attendees = attendeesN(2)
+	if res := mustBook(t, two); res.Source != "membership" {
+		t.Errorf("2 with 2 of 4 used: %+v, want membership", res)
+	}
+}
+
+func TestPGBookDeskWalkInIgnoresAttendees(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 1)
+	c := addCustomer(t, e, false)
+	a := args(s, c)
+	a.Desk, a.ActorRole, a.ActorID = true, "editor", "u1"
+	res := mustBook(t, a)
+	if res.Reason != "booked" || count(t, e, `SELECT attendee_count FROM cb_bookings WHERE id = $1`, res.BookingID) != 1 {
+		t.Errorf("walk-in: %+v", res)
+	}
+}
+
+func TestPGBookAgeRule(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	seed(t, e, `INSERT INTO cb_class_rules (class_id, min_age, max_age) VALUES ('c1', 5, 12)`)
+	c := addCustomer(t, e, true)
+	a := args(s, c)
+	if res := mustBook(t, a); res.Reason != "age" {
+		t.Errorf("no attendee on an age rule: %+v, want age", res)
+	}
+	a.Attendees = []attendee{{"Old", "1990-01-01"}}
+	if res := mustBook(t, a); res.Reason != "age" {
+		t.Errorf("adult: %+v, want age", res)
+	}
+	a.Attendees = []attendee{{"Fit", time.Now().AddDate(-8, 0, 0).Format(dateLayout)}}
+	if res := mustBook(t, a); res.Reason != "booked" {
+		t.Errorf("eight years old: %+v, want booked", res)
+	}
+}
