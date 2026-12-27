@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -218,5 +219,42 @@ func TestRoomCheckoutDesk(t *testing.T) {
 	}
 	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1 AND status = 'held'`, r.cust.id); n != 1 {
 		t.Error("the hold did not stay")
+	}
+}
+
+// One live room hold per customer, and a cap on unpaid desk bookings.
+func TestRoomHoldOnePerCustomer(t *testing.T) {
+	r := newRoomCheckoutRig(t)
+	if tok, loc := r.hold(r.cust, nil); tok == "" {
+		t.Fatalf("first hold refused: %q", loc)
+	}
+	tok, loc := r.hold(r.cust, url.Values{"time": {"14:00"}})
+	if tok != "" || loc != "/account" {
+		t.Errorf("second live hold: token %q, location %q", tok, loc)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1 AND room_id IS NOT NULL`, r.cust.id); n != 1 {
+		t.Errorf("%d room bookings, want 1", n)
+	}
+	// Another customer is not held up by it.
+	other := signedIn(t, r.e, addCustomer(t, r.e, true))
+	if tok, _ := r.hold(other, url.Values{"time": {"14:00"}}); tok == "" {
+		t.Error("another customer was refused")
+	}
+}
+
+func TestRoomDeskBookingCap(t *testing.T) {
+	r := newRoomCheckoutRig(t)
+	for i := range 6 {
+		tok, loc := r.hold(r.cust, url.Values{"time": {fmt.Sprintf("%02d:00", 8+2*i)}})
+		if tok == "" {
+			t.Fatalf("hold %d refused: %q", i, loc)
+		}
+		_, loc = r.checkout(r.cust, tok, url.Values{"use": {"desk"}})
+		if limited := strings.Contains(loc, "e=limit"); limited != (i == 5) {
+			t.Fatalf("desk %d: %q", i, loc)
+		}
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1 AND source = 'desk' AND status = 'booked'`, r.cust.id); n != 5 {
+		t.Errorf("%d desk bookings, want 5", n)
 	}
 }

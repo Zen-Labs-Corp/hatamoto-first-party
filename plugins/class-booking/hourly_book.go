@@ -35,6 +35,7 @@ var roomNotices = map[string]string{
 	"again":  "Please try again.",
 	"email":  "Please check your email address.",
 	"terms":  "Please accept the house rules to continue.",
+	"limit":  "You already have several room bookings to pay at the desk. Please pay online or contact us.",
 	"pay":    "Payment is not available right now. Please try again.",
 }
 

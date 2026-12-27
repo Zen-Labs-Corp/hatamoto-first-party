@@ -23,7 +23,7 @@ const roomOverlapSQL = `SELECT count(*) FROM cb_bookings a JOIN cb_bookings b ON
 func TestRoomRaceOverlapping(t *testing.T) {
 	r := newRoomRig(t) // installs callHost before any goroutine starts
 	const n = 50
-	custs := make([]int64, n)
+	custs := make([]int64, n*roomRaceRounds) // a customer holds one room at a time
 	for i := range custs {
 		custs[i] = addCustomer(t, r.e, true)
 	}
@@ -39,7 +39,7 @@ func TestRoomRaceOverlapping(t *testing.T) {
 		startTogether(n, func(i int) {
 			a := asks[i%len(asks)]
 			start := day.Add(time.Duration(a.h*60+a.m) * time.Minute)
-			res, err := holdRoom(custs[i], r.room, start, time.Duration(a.mins)*time.Minute, holdOnline, r.s)
+			res, err := holdRoom(custs[round*n+i], r.room, start, time.Duration(a.mins)*time.Minute, holdOnline, r.s)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

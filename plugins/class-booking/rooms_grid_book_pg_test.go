@@ -103,7 +103,7 @@ func TestRoomBookingMove(t *testing.T) {
 	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND starts_at = $2::timestamptz AND price_cents = 5000`, r.booking, r.at(16, 0).Format(time.RFC3339)); n != 1 {
 		t.Error("booking is not at 16:00 with its price")
 	}
-	if res := r.roomRig.hold(t, other, r.at(10, 0), 120); res.Reason != "ok" {
+	if res := r.roomRig.hold(t, addCustomer(t, r.e, true), r.at(10, 0), 120); res.Reason != "ok" {
 		t.Errorf("the old slot is not free: %q", res.Reason)
 	}
 	if n := count(t, r.e, `SELECT count(*) FROM cb_audit WHERE action = 'room_move' AND ref_id = $1`, r.booking); n != 1 {

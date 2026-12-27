@@ -26,7 +26,9 @@ const (
 // customer, $3 starts_at, $4 ends_at, $5 price in cents, $6 currency, $7 hold
 // minutes, $8 the room's hold_seq as Go read it, $9 mode.
 //
-// why decides closed (no enabled room or a customer that is gone), taken (a
+// why decides closed (no enabled room or a customer that is gone), already (an
+// online hold when the customer has another live room hold: one at a time, as
+// the desk day does), taken (a
 // live booking with the room buffer after it, an owner block or a scheduled
 // class session overlaps) or ok. lk bumps hold_seq guarded by the value read:
 // a concurrent hold that committed first changed the row, the guard no longer
@@ -36,6 +38,8 @@ const hourlyHoldSQL = `WITH h AS (SELECT h.* FROM cb_room_hours h JOIN cb_rooms 
  c AS (SELECT id FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  why AS (SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM h) OR NOT EXISTS (SELECT 1 FROM c) THEN 'closed'
+    WHEN $9::text = 'online' AND EXISTS (SELECT 1 FROM cb_bookings a WHERE a.customer_id = $2::bigint AND a.room_id IS NOT NULL
+          AND a.status = 'held' AND a.hold_expires_at > now()) THEN 'already'
     WHEN EXISTS (SELECT 1 FROM cb_bookings b, h WHERE b.room_id = $1::bigint
           AND (b.status IN ('booked', 'attended', 'no_show') OR (b.status = 'held' AND b.hold_expires_at > now()))
           AND $3::timestamptz < b.ends_at + make_interval(mins => h.buffer_minutes)
@@ -56,8 +60,8 @@ const hourlyHoldSQL = `WITH h AS (SELECT h.* FROM cb_room_hours h JOIN cb_rooms 
 SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM b) THEN 'ok' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END,
   'purchase_id', (SELECT id FROM p), 'booking_id', (SELECT id FROM b))`
 
-// roomHold is what hourlyHoldSQL answers; Reason is ok, closed, taken, or (from
-// holdRoom) busy.
+// roomHold is what hourlyHoldSQL answers; Reason is ok, closed, already, taken,
+// or (from holdRoom) busy.
 type roomHold struct {
 	Reason     string `json:"reason"`
 	PurchaseID int64  `json:"purchase_id"`
@@ -208,6 +212,9 @@ func serveRoomHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		logStep("room hold", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if hold.Reason == "already" {
+		return privateNoStore(see303("/account", nil, cookies...))
 	}
 	if hold.Reason != "ok" {
 		return seeRoomSummary(q, hold.Reason, cookies...)

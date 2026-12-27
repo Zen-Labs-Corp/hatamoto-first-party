@@ -50,7 +50,12 @@ SELECT (SELECT jsonb_build_object('customer_id', c.id, 'email', c.email,
 // grant of the same hold updates that row, so one of the two waits for the
 // other and then finds the purchase no longer pending.
 //
-// Reasons: ok, closed, terms, no_payment.
+// A customer may have at most roomDeskCap upcoming booked room bookings left
+// to the desk and not yet paid; one more is refused with limit.
+//
+// Reasons: ok, closed, terms, no_payment, limit.
+const roomDeskCap = "5"
+
 const roomDeskSQL = `WITH pl AS MATERIALIZED (SELECT id FROM cb_purchases WHERE id = $1::bigint AND customer_id = $2::bigint AND status = 'pending' AND product_id IS NULL FOR UPDATE),
  bk AS (SELECT b.id FROM cb_bookings b WHERE b.purchase_id = $1::bigint AND b.customer_id = $2::bigint AND b.room_id IS NOT NULL
          AND b.status = 'held' AND b.hold_expires_at > now() AND EXISTS (SELECT 1 FROM pl)),
@@ -58,6 +63,8 @@ const roomDeskSQL = `WITH pl AS MATERIALIZED (SELECT id FROM cb_purchases WHERE 
     WHEN NOT EXISTS (SELECT 1 FROM pl) OR NOT EXISTS (SELECT 1 FROM bk) THEN 'closed'
     WHEN NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $4::int) THEN 'terms'
     WHEN NOT $3::boolean THEN 'no_payment'
+    WHEN (SELECT count(*) FROM cb_bookings d WHERE d.customer_id = $2::bigint AND d.room_id IS NOT NULL AND d.status = 'booked'
+           AND d.source = 'desk' AND d.purchase_id IS NULL AND d.starts_at > now()) >= ` + roomDeskCap + ` THEN 'limit'
     ELSE 'ok' END AS reason),
  up AS (UPDATE cb_bookings b SET status = 'booked', source = 'desk', purchase_id = NULL, hold_expires_at = NULL, updated_at = now()
          FROM bk WHERE b.id = bk.id AND b.status = 'held' AND (SELECT reason FROM why) = 'ok' RETURNING b.id),
@@ -252,6 +259,8 @@ func roomPayOtherwise(use string, pid int64, hold *roomHeld, s settings, back fu
 		return back("details", "terms")
 	case "closed":
 		return back("details", "again")
+	case "limit":
+		return back("details", "limit")
 	}
 	return back("details", "pay")
 }
