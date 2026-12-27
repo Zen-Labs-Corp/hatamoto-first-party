@@ -88,6 +88,9 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if peekRoomHold(r) {
+		return serveRoomCheckout(r)
+	}
 	if peekHold(r) {
 		return serveDayCheckout(r)
 	}
