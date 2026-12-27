@@ -30,6 +30,15 @@ func ruleIncluded(tiers string) string {
 	return `((SELECT included_tiers FROM cr) && ` + tiers + `)`
 }
 
+// ruleAgeRefused is true when the class has an age range and the attendees
+// (att, a jsonb array of {first_name, dob}) do not all fit it on day (an SQL
+// date: the session's local date), or name nobody: an age rule needs names.
+func ruleAgeRefused(att, day string) string {
+	return `(((SELECT min_age FROM cr) IS NOT NULL OR (SELECT max_age FROM cr) IS NOT NULL) AND (jsonb_array_length(` + att + `) = 0
+  OR EXISTS (SELECT 1 FROM jsonb_array_elements(` + att + `) e WHERE extract(year FROM age(` + day + `, (e->>'dob')::date))
+     NOT BETWEEN COALESCE((SELECT min_age FROM cr), 0) AND COALESCE((SELECT max_age FROM cr), 1000))))`
+}
+
 // visitorArgs are the two server-read values of a booking statement. A nil
 // list is sent as an empty array and no level is public.
 func visitorArgs(level string, tiers []string) (string, []string) {

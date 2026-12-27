@@ -18,6 +18,8 @@ func init() {
 const (
 	maxClassTiers   = 32
 	maxClassIDBytes = 64
+	maxRuleAge      = 120
+	ageMessage      = "an age is a whole number from 0 to 120, the lowest first"
 )
 
 // classRule is one session type's rule.
@@ -27,9 +29,11 @@ type classRule struct {
 	Who           string   `json:"who"`     // everyone | members | tiers
 	Tiers         []string `json:"tiers"`
 	IncludedTiers []string `json:"included_tiers"`
+	MinAge        *int     `json:"min_age"` // whole years on the session day; nil = no bound
+	MaxAge        *int     `json:"max_age"`
 }
 
-const classRulesSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('class_id', class_id, 'booking', booking, 'who', who, 'tiers', to_jsonb(tiers), 'included_tiers', to_jsonb(included_tiers)) ORDER BY class_id), '[]'::jsonb)
+const classRulesSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('class_id', class_id, 'booking', booking, 'who', who, 'tiers', to_jsonb(tiers), 'included_tiers', to_jsonb(included_tiers), 'min_age', min_age, 'max_age', max_age) ORDER BY class_id), '[]'::jsonb)
 FROM (SELECT * FROM cb_class_rules ORDER BY class_id LIMIT 500) r`
 
 // serveClassRules is GET /admin/class-rules: the stored rules and the class
@@ -79,6 +83,14 @@ func (c *classRule) clean() string {
 	if c.Who != "tiers" {
 		c.Tiers = []string{}
 	}
+	for _, a := range []*int{c.MinAge, c.MaxAge} {
+		if a != nil && (*a < 0 || *a > maxRuleAge) {
+			return ageMessage
+		}
+	}
+	if c.MinAge != nil && c.MaxAge != nil && *c.MinAge > *c.MaxAge {
+		return ageMessage
+	}
 	return ""
 }
 
@@ -100,12 +112,12 @@ func cleanTiers(in []string) ([]string, bool) {
 
 // isDefault reports a rule that says what no row says.
 func (c classRule) isDefault() bool {
-	return c.Booking == "open" && c.Who == "everyone" && len(c.IncludedTiers) == 0
+	return c.Booking == "open" && c.Who == "everyone" && len(c.IncludedTiers) == 0 && c.MinAge == nil && c.MaxAge == nil
 }
 
-const classRuleSaveSQL = `INSERT INTO cb_class_rules (class_id, booking, who, tiers, included_tiers, updated_at)
-VALUES ($1, $2, $3, ARRAY(SELECT jsonb_array_elements_text($4::jsonb)), ARRAY(SELECT jsonb_array_elements_text($5::jsonb)), now())
-ON CONFLICT (class_id) DO UPDATE SET booking = $2, who = $3, tiers = EXCLUDED.tiers, included_tiers = EXCLUDED.included_tiers, updated_at = now()`
+const classRuleSaveSQL = `INSERT INTO cb_class_rules (class_id, booking, who, tiers, included_tiers, min_age, max_age, updated_at)
+VALUES ($1, $2, $3, ARRAY(SELECT jsonb_array_elements_text($4::jsonb)), ARRAY(SELECT jsonb_array_elements_text($5::jsonb)), $6::smallint, $7::smallint, now())
+ON CONFLICT (class_id) DO UPDATE SET booking = $2, who = $3, tiers = EXCLUDED.tiers, included_tiers = EXCLUDED.included_tiers, min_age = $6::smallint, max_age = $7::smallint, updated_at = now()`
 
 // The tier lists travel as JSON arrays, which the host sends as JSON text.
 
@@ -123,7 +135,7 @@ func serveClassRuleSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if in.isDefault() {
 		err = dbExec(`DELETE FROM cb_class_rules WHERE class_id = $1`, in.ClassID)
 	} else {
-		err = dbExec(classRuleSaveSQL, in.ClassID, in.Booking, in.Who, in.Tiers, in.IncludedTiers)
+		err = dbExec(classRuleSaveSQL, in.ClassID, in.Booking, in.Who, in.Tiers, in.IncludedTiers, in.MinAge, in.MaxAge)
 	}
 	if err != nil {
 		return writeError(err)
