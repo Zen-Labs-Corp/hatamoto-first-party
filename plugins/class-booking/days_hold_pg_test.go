@@ -30,7 +30,7 @@ func seedDeskDays(t *testing.T, e *pgEnvT, n, desks int) deskDays {
 		day := time.Now().UTC().AddDate(0, 0, i)
 		date := day.Format(dayLayout)
 		seed(t, e, `INSERT INTO cb_sessions (kind, occurs_on, class_id, class_name, room_id, starts_at, ends_at, capacity, status)
-			VALUES ('day', $1::date, NULL, 'Desk day', $2, $1::date + time '08:00', $1::date + time '19:00', $3, 'scheduled')`, date, d.room, desks)
+			VALUES ('day', $1::date, NULL, 'Desk day', $2, ($1::date + time '08:00') AT TIME ZONE 'UTC', ($1::date + time '19:00') AT TIME ZONE 'UTC', $3, 'scheduled')`, date, d.room, desks)
 		d.dates = append(d.dates, date)
 		d.sessions = append(d.sessions, count(t, e, `SELECT max(id) FROM cb_sessions`))
 	}
