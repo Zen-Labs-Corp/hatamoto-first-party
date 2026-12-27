@@ -18,7 +18,8 @@ const (
 	scheduleSlug  = "schedule"
 )
 
-// enrichEvents adds Event nodes under subjectOf of the document of the
+// enrichEvents is the one jsonld.enrich filter. Space and location entries go
+// to enrichRoomEntry (jsonld_rooms.go). Otherwise it adds Event nodes under subjectOf of the document of the
 // schedule page (every listed session of the default week) and of a class
 // entry (name, start and place of the next seven days: the page is cached, so
 // nothing that changes with a booking). The document is copied, never
@@ -32,6 +33,9 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 			out, err = d, nil
 		}
 	}()
+	if d.Entity.SchemaSlug == spaceSchema || d.Entity.SchemaSlug == locationSchema {
+		return enrichRoomEntry(d)
+	}
 	isSchedule := d.Entity.SchemaSlug == schedulePage && d.Entity.Slug == scheduleSlug || plainSchedulePage(d)
 	isClass := d.Entity.SchemaSlug == classSchema && entryIDRe.MatchString(d.Entity.ID)
 	if !isSchedule && !isClass {

@@ -100,3 +100,28 @@ func TestRoomsPageEmptyAndFailOpen(t *testing.T) {
 		t.Errorf("page changed on a database error: %+v", out.Blocks)
 	}
 }
+
+// The room link query behind the space entry's structured data: an active
+// room whose hours name the entry.
+func TestRoomLinkedSQL(t *testing.T) {
+	r := newRoomRig(t)
+	linked := func(id string) bool {
+		t.Helper()
+		var ok bool
+		if err := dbJSON(roomLinkedSQL, &ok, id); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if linked("space-canal") {
+		t.Error("linked before the entry is named")
+	}
+	seed(t, r.e, `UPDATE cb_room_hours SET entry_id = 'space-canal' WHERE room_id = $1`, r.room)
+	if !linked("space-canal") || linked("space-other") {
+		t.Error("the entry is not linked, or another one is")
+	}
+	seed(t, r.e, `UPDATE cb_rooms SET active = false WHERE id = $1`, r.room)
+	if linked("space-canal") {
+		t.Error("an inactive room is linked")
+	}
+}
