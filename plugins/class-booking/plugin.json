@@ -1,6 +1,6 @@
 {
   "name": "class-booking",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "sdk": "^0.32",
   "description": "Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.",
   "permissions": ["db", "settings", "entities.read", "mail.send", "log", "http.fetch", "access.read", "access.identity"],
@@ -92,6 +92,7 @@
       "waitlist_cutoff_minutes": { "type": "integer", "title": "Waitlist cutoff (minutes)", "description": "The waitlist stops promoting this long before a class.", "default": 120, "minimum": 0, "maximum": 1440 },
       "waitlist_max": { "type": "integer", "title": "Waitlist size", "description": "Most people on one class waitlist. 0 turns the waitlist off.", "default": 10, "minimum": 0, "maximum": 100 },
       "max_attendees": { "type": "integer", "title": "Attendees per booking", "description": "Most people one booking can hold, each taking a place. 1 keeps one place per booking.", "default": 4, "minimum": 1, "maximum": 10 },
+      "register_link_hours_before": { "type": "integer", "title": "Register link (hours before)", "description": "How many hours before a class its instructor gets the register link by email. Only instructors with an email on the Instructors tab get one.", "default": 2, "minimum": 1, "maximum": 24 },
       "hold_minutes": { "type": "integer", "title": "Space hold (minutes)", "description": "How long a space is held while a customer pays.", "default": 30, "minimum": 30, "maximum": 120 },
       "signin_link_minutes": { "type": "integer", "title": "Sign-in link lifetime (minutes)", "description": "How long an emailed sign-in link works.", "default": 30, "minimum": 5, "maximum": 1440 },
       "pay_at_desk": { "type": "boolean", "title": "Allow pay at the desk", "description": "Customers may book now and pay in person.", "default": true },

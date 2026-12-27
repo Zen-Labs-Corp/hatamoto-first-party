@@ -75,6 +75,7 @@ Booking and payment use these.
 - `waitlist_cutoff_minutes`: the waitlist stops promoting this long before a class (default 120).
 - `waitlist_max`: most people on one waitlist (default 10).
 - `max_attendees`: most attendees one booking holds, 1 to 10 (default 4); 1 keeps one place per booking.
+- `register_link_hours_before`: hours before a class its instructor gets the register link by email, 1 to 24 (default 2).
 - `hold_minutes`: how long a space is held while a customer pays, 30 to 120 (default 30).
 - `signin_link_minutes`: life of an emailed sign-in link (default 30).
 - `pay_at_desk`: allow booking now and paying in person (default on).

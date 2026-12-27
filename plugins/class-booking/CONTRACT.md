@@ -169,6 +169,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `waitlist_cutoff_minutes` | 120 | scaffold | |
 | `waitlist_max` | 10 | scaffold | |
 | `max_attendees` | 4 | attendees | integer 1..10; most attendees one booking holds; 1 = one place per booking, no attendee picker |
+| `register_link_hours_before` | 2 | register | integer 1..24; hours before a class its instructor gets the register link by email |
 | `hold_minutes` | 30 | scaffold | minimum 30 (Stripe's minimum session life), maximum 120; `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes; the Checkout link itself lasts 31 minutes |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |

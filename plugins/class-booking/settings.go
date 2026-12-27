@@ -26,15 +26,17 @@ type settings struct {
 	WaitlistMax           int    `json:"waitlist_max"`
 	// MaxAttendees is the most attendees one booking holds; 1 = one place per
 	// booking, no attendee picker.
-	MaxAttendees       int    `json:"max_attendees"`
-	SigninLinkMinutes  int    `json:"signin_link_minutes"`
-	SigninLinksPerHour int    `json:"signin_links_per_hour"`
-	PayAtDesk          bool   `json:"pay_at_desk"`
-	TermsPath          string `json:"terms_path"`
-	TermsVersion       int    `json:"terms_version"`
-	HoldMinutes        int    `json:"hold_minutes"`
-	RetentionMonths    int    `json:"retention_months"`
-	SigninMode         string `json:"signin_mode"` // "own" or "site"
+	MaxAttendees int `json:"max_attendees"`
+	// RegisterLinkHoursBefore is how long before a session its instructor gets the register link.
+	RegisterLinkHoursBefore int    `json:"register_link_hours_before"`
+	SigninLinkMinutes       int    `json:"signin_link_minutes"`
+	SigninLinksPerHour      int    `json:"signin_links_per_hour"`
+	PayAtDesk               bool   `json:"pay_at_desk"`
+	TermsPath               string `json:"terms_path"`
+	TermsVersion            int    `json:"terms_version"`
+	HoldMinutes             int    `json:"hold_minutes"`
+	RetentionMonths         int    `json:"retention_months"`
+	SigninMode              string `json:"signin_mode"` // "own" or "site"
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -43,7 +45,7 @@ type settings struct {
 func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
-		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10, MaxAttendees: 4,
+		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10, MaxAttendees: 4, RegisterLinkHoursBefore: 2,
 		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, RetentionMonths: 24, SigninMode: "own",
 	}
 }
@@ -92,6 +94,7 @@ func loadSettings() (settings, error) {
 	s.WaitlistCutoffMinutes = clampInt(s.WaitlistCutoffMinutes, 0, 1440, d.WaitlistCutoffMinutes)
 	s.WaitlistMax = clampInt(s.WaitlistMax, 0, 100, d.WaitlistMax)
 	s.MaxAttendees = clampInt(s.MaxAttendees, 1, 10, d.MaxAttendees)
+	s.RegisterLinkHoursBefore = clampInt(s.RegisterLinkHoursBefore, 1, 24, d.RegisterLinkHoursBefore)
 	s.SigninLinkMinutes = clampInt(s.SigninLinkMinutes, 5, 1440, d.SigninLinkMinutes)
 	s.SigninLinksPerHour = clampInt(s.SigninLinksPerHour, 1, 10, d.SigninLinksPerHour)
 	s.TermsVersion = clampInt(s.TermsVersion, 1, 1000, d.TermsVersion)

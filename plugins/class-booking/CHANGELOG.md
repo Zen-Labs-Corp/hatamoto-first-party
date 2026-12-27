@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- New setting `register_link_hours_before` (default 2, 1 to 24): how many hours before a class its instructor gets the register link by email.
+
 ## 0.1.5
 
 - A booking can hold several named people, each taking a place, at most `max_attendees` per booking (new setting, default 4; set 1 to keep one place per booking with no "Who is coming?" block). All places are taken at once or none. Nothing ticked books one place for the customer, as before.
