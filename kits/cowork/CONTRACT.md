@@ -24,6 +24,7 @@ The base is `plugins/class-booking/CONTRACT.md` (class-booking `0.1.8` on main w
 | D9 flag 2: ledger kind and `applies_to` | taken | scaffold | `cb_credits.kind` exists (CHECK `('session')`) and E3 widens it to `day` and `hour`; `cb_products.applies_to` exists with `room:<id>` reserved and E1 adds `kind:day` |
 | D9 flag 3: bookings time columns | taken | scaffold | `cb_bookings.starts_at` and `ends_at` exist (NOT NULL); E2 uses them, adds `room_id` and makes `session_id` nullable for hourly bookings |
 | D9 flag 4: wording and sign-in mode | taken | book | "customer" and `label_customer`, `signin_mode` (`own`, `site`); `site` is built from `0.1.4`; the coworking kit uses `own` |
+| D9 day credits | C1 fallback taken | E1 | E1 sells desk days as `applies_to` `kind:day` on a drop-in or a pack; credits stay `session`, and the `day` and `hour` credit kinds remain E3's |
 | source of the flags | `plugins/class-booking/CONTRACT.md` section 18 | contract | "All four are taken"; nothing is added to a part because a flag was missing |
 | `cb_bookings.purchase_id` | exists | scaffold | E1 does not add it |
 | parts and references | `class-booking-book`, `class-booking-pay`, `new-class-booking-scaffold`, `studio-contract`, `studio-kit`, `site-type-studio`, `club`, `club-kit`, `kasumi-club`, `new-kasumi`, `kasumi-release`, `ext-class-booking-release`, `ext-kasumi-release`, `ext-core-release` | contract | the studio and club parts these rows build on; named so a part can find them |
@@ -98,6 +99,7 @@ class-booking reads 11 keys today (its section 6). Five are added: 16, the limit
 | `start` | `HH:MM` | E2 | slot start, site time zone |
 | `length` | minutes | E2 | `/meeting-rooms?date=2026-12-09&length=120` lists free starts for that length |
 | reused | `day`, `step`, `next`, `product` | contract | unchanged meaning; `step` gains values in section 6 |
+| `hold` | signed hold token | E1 | `/book?step=details` and `step=booked` of a desk-day hold; with `e` (why the last step went back) and `full` (a ticked day was full) the plugin declares 15 keys in all, so `hold` is the one key E1 adds beyond `dates` that this contract had not listed |
 
 ## 5. Sections, partials, funcs, CSS hooks
 
@@ -135,6 +137,7 @@ Manifest paths, served at `/p/class-booking<path>`; `public: true`, form token a
 | `GET /ics/{token}` | public | book | now accepts room and day bookings: room name and the linked location address, never arrival info |
 | `POST /cancel` | public | book | now accepts room and day bookings; days follow the day rule window, rooms `room_cancel_window_hours` |
 | guest booking | `step=details` takes the email | contract | no sign-in first (upfront Q3); the customer row is created at payment from Stripe's email and a sign-in link is mailed |
+| the day strip | `POST /days/hold` | E1 | the `/day-pass` strip is a POST form with an **Update** button: the host passes only the first value of a repeated query key, so the ticked dates travel as a comma list in `dates`; a guest gives an email on the strip |
 
 ## 7. Admin tabs
 
@@ -172,6 +175,7 @@ Migration numbers are relative: `00N` is the next free number on class-booking m
 | `00N_days.sql` | E1 | E1 days | adds `cb_rules.kind` (`class` or `day`, default `class`), `cb_rules.title`, `cb_sessions.kind` (same values); `class_id` of `cb_rules` and `cb_sessions` becomes nullable for `day`; adds `cb_rooms.arrival_text`; `cb_products.applies_to` gains `kind:day`. `cb_bookings.purchase_id` already exists |
 | `00N+1_hourly.sql` | E2 | E2 hourly | adds `cb_room_hours`, `cb_room_blocks`, `cb_bookings.room_id`, makes `cb_bookings.session_id` nullable for hourly, and an index for overlap checks |
 | `00N+2_allowances.sql` | E3 | E3 allowances | adds `cb_plan_grants`, `cb_grant_runs`, `cb_discounts`, `cb_products.member_info`, `cb_bookings.allowance_used` and `cb_bookings.card_amount`; widens the `cb_credits.kind` CHECK to `session`, `day`, `hour` |
+| `010_days.sql` | E1 | E1 days | N = 010 was taken by E1. Besides the columns above it adds `cb_rules.cancel_hours`, `cb_bookings.refund_state` and `cb_bookings.refund_cents` (the per-rule cancel window and the card refund of a day) |
 | `cb_room_hours` | table | E2 | 1:1 with a room: open hours by weekday as JSON, `step_minutes`, `min_minutes`, `max_minutes`, `buffer_minutes`, `lead_minutes`, `horizon_days`, `hour_price`, `half_day_price`, `day_price`, `cancel_window_hours`, `entry_id` (the `space` entry) |
 | `cb_room_blocks` | table | E2 | owner block time with a note; deleted 30 days after it ends |
 | `cb_plan_grants` | table | E3 | per product: `kind` (`day`, `hour`), quantity or unlimited, `rollover_cap` |

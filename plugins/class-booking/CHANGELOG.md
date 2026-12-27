@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.9
+
+- Desk days: a day rule (Timetable tab, **+ Desk days**) opens a room's desks by weekday, hours and number of desks. The new `/day-pass` page shows a strip of the coming days, `day_strip_days` of them, with the desks left; a visitor ticks 1 to 14 dates and holds them together, then pays once in one Checkout. A guest gives an email on the strip and needs no sign-in first.
+- Day products: a drop-in or a pack with `applies_to` `kind:day` (Products tab, **Desk days**) pays for desk days only; credits stay session credits and a day pack's credits are spent on dates only. `day_pass_price` is a new template function for the price of one day.
+- Cancel window per rule: each day rule has its own free-cancel window (`cancel_hours`, 14 by default). A day paid by card and cancelled in time is refunded to the card for its own share of the purchase, with the state kept on the booking so the hourly upkeep retries a refund Stripe did not take. A studio or desk cancel of a card-paid day returns a day credit instead.
+- Late payment: a payment that arrives after its hold lapsed, or for a date that was taken meanwhile, is refunded to the card for that date's share and the customer gets the new email `booking_failed_refunded` (editable on the Emails tab).
+- Arrival info: each room has an arrival text (Rooms tab), and the `arrival_default` setting fills in for a room without one. Only the buyer sees it: on the booked screen, in My account and in the booked email. It is never on a public page, in the calendar file or in the data export.
+- The booked email for desk days lists the dates; the account page shows an arrival card for upcoming days.
+- Migration `010_days.sql`. New settings `day_strip_days`, `arrival_default`. No new permission.
+
 ## 0.1.8
 
 - An included booking holds one person. A booking for several people on a class included for the visitor's tier is refused with a note; the waitlist does the same, and an existing included waitlist entry for several people stays listed but is not booked. (The site's access provider reports tiers, not the people a plan covers.)

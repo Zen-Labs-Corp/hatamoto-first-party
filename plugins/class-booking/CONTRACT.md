@@ -135,6 +135,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
+| `POST /admin/rules` body | owner+editor | days | accepts `kind` (`class`, the default, or `day`; a rule never changes kind), `title` (a `day` rule: 1 to 80 characters, with no `class_id` or `instructor_id`) and `cancel_hours` (0 to 168); a `day` rule may run up to 1440 minutes |
+| `POST /admin/rooms` body | owner+editor | days | accepts `arrival_text` (at most 1000 characters; absent keeps it, empty clears it); a save of the text moves no session |
 | `POST /admin/rules/{id}/delete` | owner+editor | scaffold | |
 | `GET /admin/class-rules` | owner+editor | site sign-in | per session type: the stored booking rules and the class entries |
 | `POST /admin/class-rules` | owner+editor | site sign-in | upserts one rule (booking, who may book, tiers, included tiers); a rule equal to the default is deleted |
@@ -253,6 +255,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `007_site_signin.sql` | adds `cb_class_rules`, `cb_customers.access_subject`, `cb_waitlist.included` and the `included` booking source | site sign-in | `cb_class_rules` is one row per class entry id (`booking` open or none, `who` everyone, members or tiers, `tiers`, `included_tiers`; no row means open, everyone, nothing included); `access_subject` is the access provider's per-plugin id (unique when set, cleared on anonymise); `cb_waitlist.included` keeps whether the entry joined with an included tier so a promotion needs no visitor; `cb_bookings.source` accepts `included`, which spends no credit or membership class |
 | `008_attendees.sql` | adds `cb_attendees`, `cb_saved_attendees`, `cb_bookings.attendee_count`, `cb_waitlist.attendee_count`, `cb_waitlist.attendees` and `cb_class_rules.min_age`/`max_age` | attendees | `cb_attendees` is one row per named person of a booking (`position` 1..10, `first_name`, `dob`), deleted with the booking and on anonymise; `cb_saved_attendees` is the customer's list for the next booking (at most 20, unique by lower-case name and date of birth); `attendee_count` is the places a booking or waitlist entry holds (1..10, default 1); `cb_waitlist.attendees` is the party a promotion books; `min_age` and `max_age` are the class's age range in whole years on the class date (both nullable) |
 | `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
+| `010_days.sql` | adds `cb_rules.kind` (`class` or `day`), `cb_rules.title`, `cb_rules.cancel_hours` (0 to 168, default 14), `cb_sessions.kind`, `cb_rooms.arrival_text` (at most 1000), `cb_bookings.refund_state` (`due`, `done`), `cb_bookings.refund_cents`, the `kind:day` value of `cb_products.applies_to`, the nullable `class_id` of `cb_rules` and `cb_sessions` for `day` rows, a rule length up to 1440 minutes for `day`, and the `booking_failed_refunded` mail kind (queue and template checks widened) | days | desk days: day rules and sessions, the buyer-only arrival text, the per-booking card refund state; append-only once released |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -293,6 +296,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `cb_purchase` | metadata key | pay | |
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
+| `cb_hold` | metadata key | days | the purchase id of a desk-day hold, set on the Checkout session and its payment intent; the completion is matched to the held bookings by it, with `cb_site` as for `cb_purchase` |
 
 ## 16. Mail templates
 
@@ -309,6 +313,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `purchase_receipt` | template | pay | |
 | `membership_failed` | template | pay | |
 | `register_link` | template | register | to the instructor's email, once per session and instructor, `register_link_hours_before` before the start, only while the site has a `/register` page; the link is `/p/class-booking/register/<token>` |
+| `booking_failed_refunded` | template | days | to the customer when a paid desk day could not be given (the hold lapsed or the date was taken) and its share was refunded to the card; one mail per booking |
 
 ## 17. Kit `studio`
 

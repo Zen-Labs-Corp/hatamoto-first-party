@@ -1,6 +1,6 @@
 {
   "name": "class-booking",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "sdk": "^0.32",
   "description": "Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.",
   "permissions": ["db", "settings", "entities.read", "mail.send", "log", "http.fetch", "access.read", "access.identity"],
