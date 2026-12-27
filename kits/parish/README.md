@@ -32,7 +32,7 @@ Plugin details: [donations](../../plugins/donations/README.md),
   events, Notices, Prayer, About, Contact, Newsletter, Safeguarding, Privacy, Accessibility. A location
   that already holds a menu is kept: add the items by hand.
 - Home is the front page and comments are off.
-- The seven plugins and the `omotenashi` theme (0.3.2 or later), from the registry.
+- The seven plugins and the `omotenashi` theme (0.3.2 or a later 0.3 release), from the registry.
 
 Not included: sample sermons, groups, notices or events, photos, plugin settings and legal text. A kit
 cannot set plugin settings, so the steps below are yours. Add your own content in the editor.
@@ -41,7 +41,7 @@ cannot set plugin settings, so the steps below are yours. Add your own content i
 
 - Use Home as the homepage.
 - Make `omotenashi` the active theme (a fresh site does this by itself).
-- Four plugins declare permissions the review screen marks "Handle with care". Each is your own tick (see
+- Three plugins declare permissions the review screen marks "Handle with care". Each is your own tick (see
   Permissions).
 - Comments stay off: the kit does not use them.
 
@@ -50,10 +50,11 @@ cannot set plugin settings, so the steps below are yours. Add your own content i
 `grant: "all"` covers all seven plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick:
 
-- `builder.island` and `http.fetch.any` (`event-calendar`): the event list and calendar on the page, and
-  calendar feeds fetched from other addresses. Without them the Events and Times pages show no calendar.
-- `builder.island` and `client.key` (`event-tickets`): the ticket form on an event page and the key that
-  holds a visitor's basket in their browser. Without them events cannot sell tickets.
+- `builder.island` and `http.fetch.any` (`event-calendar`): the interactive calendar widgets and the map, and
+  Import now from any host. The kit's Times and Events lists work without either.
+- `builder.island` and `client.key` (`event-tickets`): `builder.island` runs the booking form and seat picker on
+  an event page, so sales need it. `client.key` caps unpaid holds per visitor and network, storing only
+  keyed hashes; without it site-wide caps apply and tickets still sell.
 - `site.scripts` (`popups`): shows the notice bar and pop-ups. Without the tick there are none and
   nothing else breaks.
 
@@ -76,7 +77,7 @@ On the command line this is
 3. In the Donations settings, add your Stripe secret or restricted key (test keys first) and, in Stripe,
    the webhook `https://<your site>/p/donations/stripe/webhook` with its signing secret (`whsec_`). Set
    `frequencies` with weekly on, so a weekly offering is possible.
-4. Create your funds in the Donations settings. A fund is linked as `/donate?for=<fund-slug>`.
+4. Create your funds in the Donations settings. A fund is linked as `/donate?for=fund:<fund-slug>`.
 5. In the UK, turn Gift Aid on and check the declaration wording against HMRC guidance.
 6. Add each service as a weekly event in `event-calendar`, in the category `services`, tagged with its
    language. The Times page reads them.
@@ -85,7 +86,7 @@ On the command line this is
 9. Choose the mail service under Settings > Email, and set the email log's body retention short: prayer
    requests are sent by email.
 10. Set the business type (Place of worship, Church, Mosque and so on) and the address in the site settings.
-11. On the Live page, add an embed for your livestream.
+11. On the Live page, set the Watch live block's video address (`video_url`) to your stream.
 12. Set the `subscriber-sync` provider for the Newsletter form.
 13. Write the Privacy, Safeguarding and Accessibility texts and replace the placeholder text.
 14. Add your first sermon, group and notice in the editor (Content).
@@ -106,7 +107,7 @@ Faith and belief data is special category data. The forms ask for no more than t
 - Groups show an area, never a home address.
 - With sign-in off, the `members` podcast feed sets no cookie.
 - `donations` anonymises gifts after 7 years by default (you can choose 1 to 10 years) and keeps Gift Aid
-  declarations while they are in force plus 6 years. `event-tickets`, `subscriber-sync`, `popups` and
+  declarations while they are in force plus 6 years. `event-tickets`, `event-calendar`, `members`, `subscriber-sync`, `popups` and
   `share-buttons` keep what their own READMEs list. If a number here differs from a plugin README, the
   plugin README wins.
 
