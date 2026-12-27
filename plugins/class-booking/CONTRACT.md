@@ -339,12 +339,14 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 - Waitlist (book lane default): customers with a usable credit or membership may join.
 - Attendees: saved per customer, first name and date of birth; at most `max_attendees` per booking; a waitlist promotion books the first entry that fits whole and skips bigger ones.
 - Unlimited (book lane default): late cancel and no-show on an unlimited membership are noted only.
+- Register link (club kit): the kit adds a `/register` page with the `class_register` section; without that page no register mail is sent.
 
 ## 20. Renamed
 
 | Was | Now |
 |---|---|
 | `studio-page` | `class-booking-page` |
+| admin tab "Coaches" (kit word) | the tab is named "Instructors"; kits may label it Coaches |
 | `schemas/class.json`, `schemas/instructor.json` | the appendices of this file; no `schemas/` dir, no `entity_schema` |
 | ExerciseGym JSON-LD | core business type HealthClub (Settings > Business); no theme business node |
 | "short TTL" | `page_paths` (rendered per visit) |

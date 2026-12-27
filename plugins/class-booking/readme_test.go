@@ -146,3 +146,13 @@ func TestReadmeDesk(t *testing.T) {
 		}
 	}
 }
+
+// TestReadmeRegisterLink: the register link is explained with its limits.
+func TestReadmeRegisterLink(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"/register", "register_link_hours_before", "first name and last initial", "without JavaScript", "end of the class's day"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not say %q", want)
+		}
+	}
+}
