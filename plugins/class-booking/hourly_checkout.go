@@ -27,17 +27,22 @@ func peekRoomHold(r sdk.HTTPRequest) bool {
 	return err == nil && v.Get("room_hold") != ""
 }
 
-// roomHoldLoadSQL is the pending room hold $1 as the Checkout needs it, null
+// roomHoldLoadSQL is the pending room hold $1 as the Checkout needs it (amount
+// is the card part, member_rate whether the plan priced it), null
 // unless the purchase is pending, has no product and its one booking is a held
 // room booking whose hold has not lapsed. $2 terms version.
 const roomHoldLoadSQL = `WITH p AS (SELECT pu.id, pu.customer_id, pu.amount_cents, pu.currency, pu.checkout_url, pu.checkout_expires_at
      FROM cb_purchases pu WHERE pu.id = $1::bigint AND pu.status = 'pending' AND pu.product_id IS NULL),
- bk AS (SELECT b.id, b.room_id, b.starts_at, b.ends_at FROM cb_bookings b
+ bk AS (SELECT b.id, b.room_id, b.starts_at, b.ends_at, b.allowance_used FROM cb_bookings b
          WHERE b.purchase_id = $1::bigint AND b.room_id IS NOT NULL AND b.status = 'held' AND b.hold_expires_at > now()),
  tot AS (SELECT count(*) AS n FROM cb_bookings WHERE purchase_id = $1::bigint)
 SELECT (SELECT jsonb_build_object('customer_id', c.id, 'email', c.email,
     'stripe_customer', CASE WHEN c.stripe_customer_mode = (SELECT mode FROM cb_stripe_state) THEN c.stripe_customer_id END,
-    'amount_cents', p.amount_cents, 'currency', p.currency, 'room', rm.name, 'starts_at', bk.starts_at, 'ends_at', bk.ends_at,
+    'amount_cents', p.amount_cents, 'currency', p.currency, 'room', rm.name,
+    'starts_at', bk.starts_at, 'ends_at', bk.ends_at,
+    'member_rate', bk.allowance_used > 0 OR EXISTS (SELECT 1 FROM cb_memberships ms JOIN cb_discounts d ON d.product_id = ms.product_id AND d.applies_to = 'room'
+        WHERE ms.customer_id = c.id AND ms.status = 'active' AND (ms.current_period_end IS NULL OR ms.current_period_end > now())),
+    'minutes', extract(epoch FROM bk.ends_at - bk.starts_at) / 60,
     'checkout_url', CASE WHEN p.checkout_expires_at > now() THEN p.checkout_url END,
     'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = c.id AND t.version = $2::int))
   FROM p JOIN cb_customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL JOIN bk ON true JOIN cb_rooms rm ON rm.id = bk.room_id
@@ -84,6 +89,8 @@ type roomHeld struct {
 	EndsAt         time.Time `json:"ends_at"`
 	CheckoutURL    string    `json:"checkout_url"`
 	TermsOK        bool      `json:"terms_ok"`
+	MemberRate     bool      `json:"member_rate"`
+	Minutes        int       `json:"minutes"`
 }
 
 // serveRoomCheckout answers POST /checkout for a room hold: terms, then one
@@ -147,6 +154,9 @@ func roomCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else if !hold.TermsOK {
 		return back("details", "terms")
 	}
+	if hold.AmountCents == 0 {
+		return confirmCovered(pid, hold.CustomerID, s, back, "roomcheckout")
+	}
 	if use := v.Get("use"); use != "" {
 		return roomPayOtherwise(use, pid, hold, s, back)
 	}
@@ -166,7 +176,7 @@ func roomCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	dl := newDeadline(checkoutBudget)
 	origin := siteOrigin()
 	release := func() sdk.HTTPResponse {
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, pid); err != nil {
+		if err := releasePurchase(pid); err != nil {
 			logStep("roomcheckout release", err)
 		}
 		return see303("/meeting-rooms", url.Values{"e": {"busy"}}, cookies...)
@@ -201,7 +211,7 @@ func roomStripeSession(cfg stripeConfig, pid int64, hold *roomHeld, tok, origin 
 	local := hold.StartsAt.In(s.Loc)
 	form.Set("line_items[0][price_data][currency]", strings.ToLower(hold.Currency))
 	form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(hold.AmountCents, 10))
-	form.Set("line_items[0][price_data][product_data][name]", hold.Room+", "+local.Format("Mon 2 Jan 15:04")+" to "+hold.EndsAt.In(s.Loc).Format("15:04"))
+	form.Set("line_items[0][price_data][product_data][name]", roomLineName(hold, local, s.Loc))
 	form.Set("line_items[0][quantity]", "1")
 	meta := map[string]string{"cb_purchase": spid, "cb_hold": spid, "cb_customer": strconv.FormatInt(hold.CustomerID, 10), "cb_site": markerOf(origin)}
 	for k, val := range meta {
@@ -214,6 +224,7 @@ func roomStripeSession(cfg stripeConfig, pid int64, hold *roomHeld, tok, origin 
 		form.Set("customer_creation", "always")
 		form.Set("customer_email", hold.Email)
 	}
+	checkoutOptions(form, s, hold.StripeCustomer != "")
 	var out struct {
 		ID  string `json:"id"`
 		URL string `json:"url"`

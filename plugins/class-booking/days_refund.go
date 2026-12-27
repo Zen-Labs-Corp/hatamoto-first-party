@@ -8,7 +8,7 @@ import (
 
 // A desk day that cannot be given (taken while the payment was on its way) or
 // a card-paid day cancelled in time is refunded to the card for its own share
-// of the purchase: amount_cents / credits, never more. The state lives on the
+// of the purchase: the charged amount (amount_cents when unknown) / credits, never more. The state lives on the
 // booking (refund_state due, then done) so the cron can retry a due refund and
 // nothing is refunded twice: the update is guarded by the state and the Stripe
 // call carries an idempotency key of the booking.

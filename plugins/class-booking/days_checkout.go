@@ -28,18 +28,21 @@ func peekHold(r sdk.HTTPRequest) bool {
 
 // holdLoadSQL is the pending hold $1 as the Checkout needs it, null unless the
 // purchase is pending and every booking of it is a held day whose hold has not
-// lapsed. A paid-or-expired purchase is not a hold any more.
-const holdLoadSQL = `WITH p AS (SELECT pu.id, pu.customer_id, pu.product_id, pu.currency, pu.checkout_url, pu.checkout_expires_at
+// lapsed. A paid-or-expired purchase is not a hold any more. dates are the
+// days paid by card, each at unit_cents (its card_amount); covered counts the
+// days the plan pays; amount_cents is what the purchase asks of the card.
+const holdLoadSQL = `WITH p AS (SELECT pu.id, pu.customer_id, pu.product_id, pu.amount_cents, pu.currency, pu.checkout_url, pu.checkout_expires_at
      FROM cb_purchases pu WHERE pu.id = $1::bigint AND pu.status = 'pending'),
- bk AS (SELECT b.id, b.starts_at FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
+ bk AS (SELECT b.id, b.starts_at, b.card_amount, b.source = 'card' AND b.allowance_used = 0 AS card FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
          WHERE b.purchase_id = $1::bigint AND b.status = 'held' AND b.hold_expires_at > now() AND s.kind = 'day'),
  tot AS (SELECT count(*) AS n FROM cb_bookings WHERE purchase_id = $1::bigint)
 SELECT (SELECT jsonb_build_object('customer_id', c.id, 'signed_in', c.signed_in_at IS NOT NULL, 'email', c.email,
     'stripe_customer', CASE WHEN c.stripe_customer_mode = (SELECT mode FROM cb_stripe_state) THEN c.stripe_customer_id END,
-    'product', pr.name, 'unit_cents', pr.price_cents, 'currency', p.currency,
+    'product', pr.name, 'amount_cents', p.amount_cents, 'currency', p.currency,
+    'unit_cents', COALESCE((SELECT max(bk.card_amount) FROM bk WHERE bk.card), pr.price_cents), 'covered', (SELECT count(*) FROM bk WHERE NOT bk.card),
     'checkout_url', CASE WHEN p.checkout_expires_at > now() THEN p.checkout_url END,
     'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = c.id AND t.version = $2::int),
-    'dates', (SELECT jsonb_agg(bk.starts_at ORDER BY bk.starts_at) FROM bk))
+    'dates', (SELECT jsonb_agg(bk.starts_at ORDER BY bk.starts_at) FROM bk WHERE bk.card))
   FROM p JOIN cb_customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL JOIN cb_products pr ON pr.id = p.product_id
  WHERE (SELECT count(*) FROM bk) > 0 AND (SELECT count(*) FROM bk) = (SELECT n FROM tot))`
 
@@ -57,6 +60,8 @@ type heldHold struct {
 	StripeCustomer string      `json:"stripe_customer"`
 	Product        string      `json:"product"`
 	UnitCents      int64       `json:"unit_cents"`
+	AmountCents    int64       `json:"amount_cents"`
+	Covered        int         `json:"covered"`
 	Currency       string      `json:"currency"`
 	CheckoutURL    string      `json:"checkout_url"`
 	TermsOK        bool        `json:"terms_ok"`
@@ -136,6 +141,12 @@ func dayCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else if !hold.TermsOK {
 		return back("details", "terms")
 	}
+	if hold.AmountCents == 0 {
+		if sess == nil { // a free booking needs a verified customer too
+			return plain(http.StatusForbidden, "Forbidden")
+		}
+		return confirmCovered(pid, hold.CustomerID, s, back, "daycheckout")
+	}
 	if use := v.Get("use"); use != "" {
 		if sess == nil { // credits and the desk need a verified customer
 			return plain(http.StatusForbidden, "Forbidden")
@@ -158,7 +169,7 @@ func dayCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	dl := newDeadline(checkoutBudget)
 	origin := siteOrigin()
 	release := func() sdk.HTTPResponse {
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, pid); err != nil {
+		if err := releasePurchase(pid); err != nil {
 			logStep("daycheckout release", err)
 		}
 		q := url.Values{"e": {"busy"}}
@@ -201,6 +212,7 @@ func dayCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		form.Set("customer_creation", "always")
 		form.Set("customer_email", hold.Email)
 	}
+	checkoutOptions(form, s, hold.StripeCustomer != "")
 	var out struct {
 		ID  string `json:"id"`
 		URL string `json:"url"`

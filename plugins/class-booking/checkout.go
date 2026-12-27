@@ -154,7 +154,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logStep("checkout expire", err)
 			return back()
 		}
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, open.PurchaseID); err != nil {
+		if err := releasePurchase(open.PurchaseID); err != nil {
 			logStep("checkout release", err)
 		}
 		return back()
@@ -215,7 +215,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 
 	release := func() sdk.HTTPResponse {
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, st.PurchaseID); err != nil {
+		if err := releasePurchase(st.PurchaseID); err != nil {
 			logStep("checkout release", err)
 		}
 		return back()
@@ -257,6 +257,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else {
 		form.Set("customer_email", st.Email)
 	}
+	checkoutOptions(form, s, st.StripeCustomer != "")
 	var out struct {
 		ID  string `json:"id"`
 		URL string `json:"url"`

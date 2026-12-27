@@ -120,3 +120,40 @@ func TestPGAccountViewPay(t *testing.T) {
 		t.Errorf("receipts %+v", v.Receipts)
 	}
 }
+
+// A plan with grants prints what is left; a studio membership without grants
+// prints as it did, with its one manage link.
+func TestAccountBalanceLines(t *testing.T) {
+	plan := func(allowance, info string) string {
+		return `{"membership":{"name":"Flex","renews":"2027-01-02T00:00:00Z","price_cents":12000,"currency":"EUR","unlimited":true,"period":"month","classes_left":null,
+ "status":"active","cancel_at_period_end":false,"portal":true,"active":true,"allowance":` + allowance + `,"member_info":` + info + `},"credits":0,"upcoming":[],"past":[],"waitlist":[],"receipts":[]}`
+	}
+	r := newPortalRig(t, true, true)
+	r.account = plan(`[{"kind":"day","unlimited":false,"units_left":4,"units_of":6,"expires_at":"2027-01-02T00:00:00Z"},{"kind":"hour","unlimited":false,"units_left":60,"units_of":240,"expires_at":"2027-01-02T00:00:00Z"}]`, `"Door code 1234"`)
+	c, _ := r.render(t, "/account", nil)
+	out := renderSection(t, "class_account", c)
+	for _, want := range []string{`class="cb-allowance"`, "Room hours left in December", "1 of 4", "Desk days left", "4 of 6", "Door code 1234", "Change or cancel", "Receipts and invoices"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Index(out, "Room hours left") > strings.Index(out, "Desk days left") {
+		t.Error("room hours come after desk days")
+	}
+	if strings.Contains(out, "Manage membership") {
+		t.Error("the plan block and the old link both offer the portal")
+	}
+	r = newPortalRig(t, true, true)
+	r.account = plan(`[{"kind":"day","unlimited":true,"units_left":0,"units_of":0,"expires_at":null}]`, `null`)
+	c, _ = r.render(t, "/account", nil)
+	if out := renderSection(t, "class_account", c); !strings.Contains(out, "Unlimited desk days") {
+		t.Errorf("no unlimited line in\n%s", out)
+	}
+	r = newPortalRig(t, true, true)
+	r.account = plan(`[]`, `null`)
+	c, _ = r.render(t, "/account", nil)
+	out = renderSection(t, "class_account", c)
+	if strings.Contains(out, "cb-allowance") || !strings.Contains(out, `<a href="/p/class-booking/portal">Manage membership</a>`) {
+		t.Errorf("a membership without grants changed:\n%s", out)
+	}
+}

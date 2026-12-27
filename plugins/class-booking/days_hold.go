@@ -25,22 +25,31 @@ var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // daysHoldSQL holds a set of desk days for a customer in ONE statement, all or
 // none. $1 customer, $2 dates (a JSON array of 'YYYY-MM-DD'), $3 room, $4
-// product, $5 hold minutes, $6 the first moment a day cannot be held yet.
+// product, $5 hold minutes, $6 the first moment a day cannot be held yet, $7
+// the currency step (moneyStep).
 //
 // It follows bookSQL's capacity rule: the N session rows are locked in id order
 // (two holds that overlap lock them in the same order, so they cannot
 // deadlock), each claim_seq is bumped guarded by the value read, and the
 // purchase and its N held bookings exist only when every guard passed
 // (count(ls) = count(want)). A stale guard writes nothing and answers "retry".
-// The hold is capacity only: nothing is paid or spent here.
+//
+// A customer with a spendable plan (allowanceCTEs) has the first `use` dates,
+// by date, covered by it: those bookings are source membership with
+// allowance_used 1 and card_amount 0, and a -1 day row on the plan's lot each,
+// written here under the guarded spend_seq bump of the statement that read the
+// balance. The other dates are card days at the member price. The purchase is
+// the card part: member price times the card days. Nothing is paid by card for
+// a covered day.
 //
 // Reasons: ok, retry, dates (not 1 to 14 distinct dates), product, closed (a
 // date has no open day in the room), already, full.
-const daysHoldSQL = `WITH want AS (SELECT DISTINCT d::date AS d FROM jsonb_array_elements_text($2::jsonb) d),
+var daysHoldSQL = `WITH want AS (SELECT DISTINCT d::date AS d FROM jsonb_array_elements_text($2::jsonb) d),
  pr AS (SELECT id, COALESCE(credits, 1) AS credits, validity_days, price_cents, currency FROM cb_products
          WHERE id = $4::bigint AND active AND kind = 'drop-in' AND applies_to = 'kind:day'),
  c AS (SELECT id FROM cb_customers WHERE id = $1::bigint AND anonymised_at IS NULL),
- s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left
+ s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left,
+         row_number() OVER (ORDER BY s.starts_at, s.id) AS n
          FROM cb_sessions s JOIN want ON s.occurs_on = want.d
         WHERE s.kind = 'day' AND s.room_id = $3::bigint AND s.status = 'scheduled' AND s.starts_at > now() AND s.starts_at < $6::timestamptz),
  why AS (SELECT CASE
@@ -51,16 +60,30 @@ const daysHoldSQL = `WITH want AS (SELECT DISTINCT d::date AS d FROM jsonb_array
     WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id IN (SELECT id FROM s) AND a.customer_id = $1::bigint AND a.status IN ('held', 'booked')) THEN 'already'
     WHEN EXISTS (SELECT 1 FROM s WHERE spaces_left < 1) THEN 'full'
     ELSE 'ok' END AS reason),
+` + allowanceCTEs("day", "day", "$1::bigint", "greatest((SELECT count(*) FROM want), 1)", "COALESCE((SELECT price_cents FROM pr), 0)", "$7", "'online'") + `,
  lk AS MATERIALIZED (SELECT x.id FROM cb_sessions x WHERE x.id IN (SELECT id FROM s) AND (SELECT reason FROM why) = 'ok' ORDER BY x.id FOR UPDATE),
  ls AS (UPDATE cb_sessions x SET claim_seq = x.claim_seq + 1 FROM s
          WHERE x.id = s.id AND x.id IN (SELECT id FROM lk) AND x.claim_seq = s.claim_seq AND x.capacity > s.capacity - s.spaces_left RETURNING x.id),
+ held AS (SELECT (SELECT count(*) FROM ls) = (SELECT count(*) FROM want) AND (SELECT count(*) FROM want) > 0 AS all_ok),
+ lc AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1 FROM c2 WHERE y.id = c2.id AND y.spend_seq = c2.spend_seq
+         AND (SELECT use FROM sp) > 0 AND NOT (SELECT unlimited FROM sp) AND (SELECT all_ok FROM held) RETURNING y.id),
+ ok AS (SELECT 1 WHERE (SELECT all_ok FROM held) AND ((SELECT use FROM sp) = 0 OR (SELECT unlimited FROM sp) OR EXISTS (SELECT 1 FROM lc))),
  p AS (INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, credits, validity_days)
-        SELECT $1::bigint, pr.id, pr.price_cents * (SELECT count(*) FROM s), pr.currency, 'stripe', 'pending', pr.credits * (SELECT count(*) FROM s), pr.validity_days
-          FROM pr WHERE (SELECT count(*) FROM ls) = (SELECT count(*) FROM want) AND (SELECT count(*) FROM want) > 0 RETURNING id),
- b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, hold_id, hold_expires_at)
-        SELECT s.id, $1::bigint, s.starts_at, s.ends_at, false, 'held', 'card', p.id, p.id, now() + make_interval(mins => $5::int + 5) FROM s, p RETURNING id)
+        SELECT $1::bigint, pr.id, (SELECT member_price FROM sp) * ((SELECT count(*) FROM s) - (SELECT use FROM sp)), pr.currency, 'stripe', 'pending',
+               NULLIF(pr.credits * ((SELECT count(*) FROM s) - (SELECT use FROM sp)), 0), pr.validity_days
+          FROM pr WHERE EXISTS (SELECT 1 FROM ok) RETURNING id),
+ b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, hold_id, hold_expires_at, price_cents, allowance_used, card_amount)
+        SELECT s.id, $1::bigint, s.starts_at, s.ends_at, false, 'held', CASE WHEN s.n <= (SELECT use FROM sp) THEN 'membership' ELSE 'card' END, p.id, p.id,
+               now() + make_interval(mins => $5::int + 5),
+               CASE WHEN s.n <= (SELECT use FROM sp) THEN 0 ELSE (SELECT member_price FROM sp) END,
+               CASE WHEN s.n <= (SELECT use FROM sp) THEN 1 ELSE 0 END,
+               CASE WHEN s.n <= (SELECT use FROM sp) THEN 0 ELSE (SELECT member_price FROM sp) END
+          FROM s, p RETURNING id, session_id, allowance_used),
+ kx AS (INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, booking_id, expires_at)
+         SELECT $1::bigint, 'day', -1, 'booking', lot.purchase_id, b.id, lot.expires_at FROM b, lot
+          WHERE b.allowance_used > 0 AND NOT (SELECT unlimited FROM sp) RETURNING id)
 SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM p) THEN 'ok' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END,
-  'purchase_id', (SELECT id FROM p), 'full', COALESCE((SELECT jsonb_agg(s.starts_at ORDER BY s.starts_at) FROM s WHERE s.spaces_left < 1), '[]'::jsonb))`
+  'purchase_id', (SELECT id FROM p), 'use', (SELECT use FROM sp), 'full', COALESCE((SELECT jsonb_agg(s.starts_at ORDER BY s.starts_at) FROM s WHERE s.spaces_left < 1), '[]'::jsonb))`
 
 // activeDayBookingSQL is whether customer $1 holds or has booked one of the
 // dates $2 in room $3: the state cb_bookings_active_key guards.
@@ -72,6 +95,7 @@ const activeDayBookingSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM cb_bookings b
 type dayHold struct {
 	Reason     string      `json:"reason"`
 	PurchaseID int64       `json:"purchase_id"`
+	Use        int         `json:"use"`
 	Full       []time.Time `json:"full"`
 }
 
@@ -99,7 +123,7 @@ func holdDays(customer int64, dates []string, s settings) (dayHold, error) {
 	horizon := dayHorizon(s, now()).UTC().Format(time.RFC3339)
 	for range bookTries {
 		var res dayHold
-		err := dbJSON(daysHoldSQL, &res, customer, dates, room, product, s.HoldMinutes, horizon)
+		err := dbJSON(daysHoldSQL, &res, customer, dates, room, product, s.HoldMinutes, horizon, moneyStep(s.Currency))
 		if err != nil {
 			if strings.Contains(strings.ToLower(err.Error()), "deadlock") {
 				continue

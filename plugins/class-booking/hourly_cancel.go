@@ -19,9 +19,10 @@ import (
 // booking, $2 customer, $3 the setting's window in hours, $4 the customer
 // accepted a late cancel. Answers found (the booking is theirs and can still be
 // cancelled), done, late_now (the window is over now) and refund_booking (the
-// booking id when a card refund is due).
+// booking id when a card refund is due) and cancelled (the booking id when it
+// was cancelled in time: its plan units go back).
 const roomCancelSQL = `WITH b AS (SELECT bk.id, (bk.starts_at - make_interval(hours => COALESCE(h.cancel_window_hours, $3::int)) <= now()) AS late,
-     (pu.method = 'stripe' AND pu.status = 'paid' AND pu.amount_cents > 0) AS card, pu.amount_cents
+     (pu.method = 'stripe' AND pu.status = 'paid' AND COALESCE(pu.charged_cents, pu.amount_cents) > 0) AS card, COALESCE(pu.charged_cents, pu.amount_cents) AS amount_cents
    FROM cb_bookings bk LEFT JOIN cb_room_hours h ON h.room_id = bk.room_id LEFT JOIN cb_purchases pu ON pu.id = bk.purchase_id
    WHERE bk.id = $1::bigint AND bk.customer_id = $2::bigint AND bk.room_id IS NOT NULL AND bk.status = 'booked' AND bk.starts_at > now()),
  u AS (UPDATE cb_bookings x SET status = CASE WHEN b.late THEN 'late_cancelled' ELSE 'cancelled' END, cancelled_at = now(), updated_at = now(),
@@ -30,7 +31,8 @@ const roomCancelSQL = `WITH b AS (SELECT bk.id, (bk.starts_at - make_interval(ho
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT CASE WHEN u.status = 'late_cancelled' THEN 'late_cancel' ELSE 'cancelled' END, u.id FROM u
    ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'done', EXISTS (SELECT 1 FROM u), 'late_now', COALESCE((SELECT late FROM b), false),
-  'refund_booking', (SELECT id FROM u WHERE refund_state = 'due'))`
+  'refund_booking', (SELECT id FROM u WHERE refund_state = 'due'),
+  'cancelled', COALESCE((SELECT jsonb_agg(id) FROM u WHERE status = 'cancelled'), '[]'::jsonb))`
 
 // peekRoomBooking says the post is a room booking's cancel (it names room_booking
 // and no session), only to pick the handler before the form rules are applied.
@@ -60,15 +62,17 @@ func serveRoomCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
 	var out struct {
-		Found         bool   `json:"found"`
-		Done          bool   `json:"done"`
-		LateNow       bool   `json:"late_now"`
-		RefundBooking *int64 `json:"refund_booking"`
+		Found         bool    `json:"found"`
+		Done          bool    `json:"done"`
+		LateNow       bool    `json:"late_now"`
+		RefundBooking *int64  `json:"refund_booking"`
+		Cancelled     []int64 `json:"cancelled"`
 	}
 	if err := dbJSON(roomCancelSQL, &out, id, sess.CustomerID, st.RoomCancelWindowHours, v.Get("late") == "1"); err != nil {
 		logStep("room cancel", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
+	returnAllowances(out.Cancelled)
 	if out.Done && out.RefundBooking != nil {
 		refundAfterCancel(*out.RefundBooking)
 	}

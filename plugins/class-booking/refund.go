@@ -5,7 +5,7 @@ import "errors"
 var errUnmatched = errors.New("no purchase matches the charge")
 
 // refundSQL marks the paid purchase of a fully refunded charge refunded and
-// voids what is left of its credits with one new ledger row (never an update).
+// voids what is left of its credits with one new ledger row per kind (never an update).
 // $1 payment intent, $2 purchase id from the charge metadata, already checked
 // to be this install's (0 = none). The id is used only for a purchase that has
 // no payment intent stored, so a purchase with an intent is refunded by that
@@ -14,9 +14,9 @@ var errUnmatched = errors.New("no purchase matches the charge")
 const refundSQL = `WITH p AS (UPDATE cb_purchases x SET status = 'refunded'
        WHERE x.status = 'paid' AND (x.stripe_payment_intent_id = NULLIF($1::text, '') OR ($2::bigint > 0 AND x.id = $2::bigint AND x.method = 'stripe' AND COALESCE(x.stripe_payment_intent_id, '') = ''))
        RETURNING x.id, x.customer_id),
- r AS (SELECT p.id, p.customer_id, COALESCE(sum(k.delta), 0) AS remaining FROM p LEFT JOIN cb_credits k ON k.purchase_id = p.id GROUP BY p.id, p.customer_id),
- k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id)
-        SELECT customer_id, -remaining, 'refund', id FROM r WHERE remaining > 0 AND customer_id IS NOT NULL RETURNING delta)
+ r AS (SELECT p.id, p.customer_id, k.kind, COALESCE(sum(k.delta), 0) AS remaining FROM p JOIN cb_credits k ON k.purchase_id = p.id GROUP BY p.id, p.customer_id, k.kind),
+ k AS (INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id)
+        SELECT customer_id, kind, -remaining, 'refund', id FROM r WHERE remaining > 0 AND customer_id IS NOT NULL RETURNING delta)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM p), 'voided', COALESCE((SELECT -sum(delta) FROM k), 0))`
 
 // refundMetaPurchase is the metadata purchase id a refund may fall back on:

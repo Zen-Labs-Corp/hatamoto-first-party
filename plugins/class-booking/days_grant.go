@@ -17,10 +17,10 @@ const lapsedDayBookingsSQL = `SELECT COALESCE(jsonb_agg(b.id ORDER BY b.id), '[]
 // purchase is due back to the card, one credit of the lot is voided (a "-1
 // refund" row), the hold time is cleared so it is settled once, and the buyer
 // is mailed. $1 booking. true when it settled the booking.
-const lateRefundSQL = `WITH bk AS (SELECT b.id, b.customer_id, b.purchase_id, p.amount_cents / NULLIF(p.credits, 0) AS share
+const lateRefundSQL = `WITH bk AS (SELECT b.id, b.customer_id, b.purchase_id, COALESCE(p.charged_cents, p.amount_cents) / NULLIF(p.credits, 0) AS share
     FROM cb_bookings b JOIN cb_purchases p ON p.id = b.purchase_id
    WHERE b.id = $1::bigint AND b.status = 'cancelled' AND b.source = 'card' AND b.hold_expires_at IS NOT NULL AND b.refund_state IS NULL AND p.status = 'paid'),
- u AS (UPDATE cb_bookings y SET hold_expires_at = NULL, refund_state = 'due', refund_cents = COALESCE(bk.share, 0), updated_at = now()
+ u AS (UPDATE cb_bookings y SET hold_expires_at = NULL, refund_state = CASE WHEN COALESCE(bk.share, 0) > 0 THEN 'due' ELSE 'done' END, refund_cents = COALESCE(bk.share, 0), updated_at = now()
         FROM bk WHERE y.id = bk.id RETURNING y.id, y.customer_id, y.purchase_id),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id) SELECT customer_id, -1, 'refund', purchase_id FROM u RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'booking_failed_refunded', id FROM u

@@ -51,7 +51,8 @@ const subscriptionSQL = `WITH m AS (SELECT id FROM cb_memberships WHERE stripe_s
        WHERE x.id = (SELECT id FROM m) AND (x.stripe_event_at IS NULL OR x.stripe_event_at <= to_timestamp($5::bigint)) RETURNING x.id)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM m), 'applied', EXISTS (SELECT 1 FROM u))`
 
-// applyInvoicePaid renews the membership of a paid invoice. The outcome is
+// applyInvoicePaid renews the membership of a paid invoice and grants the
+// plan's units for the period once per invoice (grantPlan). The outcome is
 // "renewed", "known" (a replay) or "ignored" (not ours); an invoice of ours
 // whose membership is not stored yet is errRetry.
 func applyInvoicePaid(in invoiceInfo, created int64) (string, error) {
@@ -70,7 +71,11 @@ func applyInvoicePaid(in invoiceInfo, created int64) (string, error) {
 		return "", errRetry
 	case !out.Found:
 		return "ignored", nil
-	case out.Inserted:
+	}
+	if err := grantPlan(in); err != nil {
+		return "", err
+	}
+	if out.Inserted {
 		return "renewed", nil
 	}
 	return "known", nil

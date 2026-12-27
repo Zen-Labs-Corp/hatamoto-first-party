@@ -91,6 +91,27 @@ func TestPGAccountDataOwnRowsOnly(t *testing.T) {
 	}
 }
 
+func TestPGAccountDataCreditsHaveKind(t *testing.T) {
+	f := newAccountFixture(t)
+	planLot(t, f.e, f.id, "hour", 240, time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339))
+	var doc struct {
+		Credits []struct {
+			Kind  string `json:"kind"`
+			Delta int    `json:"delta"`
+		} `json:"credits"`
+	}
+	if err := json.Unmarshal([]byte(getData(t, f.c.cookie).Body), &doc); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, c := range doc.Credits {
+		kinds[c.Kind] += c.Delta
+	}
+	if kinds["hour"] != 240 || kinds["session"] == 0 {
+		t.Errorf("credits by kind: %v", kinds)
+	}
+}
+
 func TestPGAccountDataNeedsSession(t *testing.T) {
 	newAccountFixture(t)
 	for _, cookie := range []string{"", "nope", strings.Repeat("x", 43)} {

@@ -97,8 +97,21 @@ const storeCheckoutSQL = `UPDATE cb_purchases SET stripe_checkout_id = $2::text,
 
 // releasePurchaseSQL gives a pending purchase ($1) up: it expires, its link
 // is forgotten and its held booking is cancelled (without a hold time, so a
-// late payment never rebooks it).
+// late payment never rebooks it). ids are the cancelled bookings that spent
+// plan units.
 const releasePurchaseSQL = `WITH p AS (UPDATE cb_purchases SET status = 'expired', checkout_url = NULL WHERE id = $1::bigint AND status = 'pending' RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now(), hold_expires_at = NULL
-        WHERE purchase_id = $1::bigint AND status = 'held' AND EXISTS (SELECT 1 FROM p) RETURNING id)
-SELECT jsonb_build_object('released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b))`
+        WHERE purchase_id = $1::bigint AND status = 'held' AND EXISTS (SELECT 1 FROM p) RETURNING id, allowance_used)
+SELECT jsonb_build_object('released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b),
+  'ids', COALESCE((SELECT jsonb_agg(id) FROM b WHERE allowance_used > 0), '[]'::jsonb))`
+
+// releasePurchase runs releasePurchaseSQL for purchase id and gives the plan
+// units of the bookings it cancelled back (allowance_return.go).
+func releasePurchase(id int64) error {
+	var out struct {
+		IDs []int64 `json:"ids"`
+	}
+	err := dbJSON(releasePurchaseSQL, &out, id)
+	returnAllowances(out.IDs)
+	return err
+}

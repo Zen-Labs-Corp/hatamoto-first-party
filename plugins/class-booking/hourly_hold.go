@@ -24,7 +24,15 @@ const (
 
 // hourlyHoldSQL holds one slot of an hourly room in ONE statement. $1 room, $2
 // customer, $3 starts_at, $4 ends_at, $5 price in cents, $6 currency, $7 hold
-// minutes, $8 the room's hold_seq as Go read it, $9 mode.
+// minutes, $8 the room's hold_seq as Go read it, $9 mode, $10 the currency step
+// (moneyStep).
+//
+// An online hold of a customer with a spendable plan takes room hours from
+// the plan's lot that expires first (allowanceCTEs): the spend row, the
+// booking's allowance_used and the guarded spend_seq bump are written in this
+// statement, in which the balance was read, so parallel holds never spend the
+// same hours. The purchase and the booking carry only the card part. Desk and
+// link holds spend nothing.
 //
 // why decides closed (no enabled room or a customer that is gone), already (an
 // online hold when the customer has another live room hold: one at a time, as
@@ -34,7 +42,7 @@ const (
 // a concurrent hold that committed first changed the row, the guard no longer
 // matches, nothing is written and the answer is "retry" on a fresh snapshot.
 // The purchase and the held booking exist only when lk returned its row.
-const hourlyHoldSQL = `WITH h AS (SELECT h.* FROM cb_room_hours h JOIN cb_rooms r ON r.id = h.room_id WHERE h.room_id = $1::bigint AND h.enabled AND r.active),
+var hourlyHoldSQL = `WITH h AS (SELECT h.* FROM cb_room_hours h JOIN cb_rooms r ON r.id = h.room_id WHERE h.room_id = $1::bigint AND h.enabled AND r.active),
  c AS (SELECT id FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  why AS (SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM h) OR NOT EXISTS (SELECT 1 FROM c) THEN 'closed'
@@ -48,24 +56,36 @@ const hourlyHoldSQL = `WITH h AS (SELECT h.* FROM cb_room_hours h JOIN cb_rooms 
       OR EXISTS (SELECT 1 FROM cb_sessions se WHERE se.room_id = $1::bigint AND se.status = 'scheduled' AND $3::timestamptz < se.ends_at AND $4::timestamptz > se.starts_at)
       THEN 'taken'
     ELSE 'ok' END AS reason),
+` + allowanceCTEs("hour", "room", "$2::bigint", "(extract(epoch FROM $4::timestamptz - $3::timestamptz) / 60)", "$5::integer", "$10", "$9") + `,
  lk AS (UPDATE cb_room_hours SET hold_seq = hold_seq + 1 WHERE room_id = $1::bigint AND hold_seq = $8::bigint AND (SELECT reason FROM why) = 'ok' RETURNING room_id),
+ ls AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1 FROM c2 WHERE y.id = c2.id AND y.spend_seq = c2.spend_seq
+         AND (SELECT use FROM sp) > 0 AND NOT (SELECT unlimited FROM sp) AND EXISTS (SELECT 1 FROM lk) RETURNING y.id),
+ ok AS (SELECT 1 WHERE EXISTS (SELECT 1 FROM lk) AND ((SELECT use FROM sp) = 0 OR (SELECT unlimited FROM sp) OR EXISTS (SELECT 1 FROM ls))),
  p AS (INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status)
-        SELECT $2::bigint, NULL, $5::integer, $6::text, 'stripe', 'pending' WHERE EXISTS (SELECT 1 FROM lk) AND $9::text <> 'desk' RETURNING id),
- b AS (INSERT INTO cb_bookings (session_id, room_id, customer_id, starts_at, ends_at, status, source, purchase_id, hold_id, hold_expires_at, price_cents)
+        SELECT $2::bigint, NULL, (SELECT card FROM sp), $6::text, 'stripe', 'pending' WHERE EXISTS (SELECT 1 FROM ok) AND $9::text <> 'desk' RETURNING id),
+ b AS (INSERT INTO cb_bookings (session_id, room_id, customer_id, starts_at, ends_at, status, source, purchase_id, hold_id, hold_expires_at, price_cents, allowance_used, card_amount)
         SELECT NULL, $1::bigint, $2::bigint, $3::timestamptz, $4::timestamptz,
-               CASE $9::text WHEN 'desk' THEN 'booked' ELSE 'held' END, CASE $9::text WHEN 'desk' THEN 'desk' ELSE 'card' END,
+               CASE $9::text WHEN 'desk' THEN 'booked' ELSE 'held' END,
+               CASE WHEN $9::text = 'desk' THEN 'desk' WHEN (SELECT use FROM sp) > 0 AND (SELECT card FROM sp) = 0 THEN 'membership' ELSE 'card' END,
                (SELECT id FROM p), (SELECT id FROM p),
-               CASE $9::text WHEN 'desk' THEN NULL ELSE now() + make_interval(mins => $7::int + 5) END, $5::integer
-         WHERE EXISTS (SELECT 1 FROM lk) RETURNING id)
+               CASE $9::text WHEN 'desk' THEN NULL ELSE now() + make_interval(mins => $7::int + 5) END,
+               (SELECT card FROM sp), (SELECT use FROM sp), (SELECT card FROM sp)
+         WHERE EXISTS (SELECT 1 FROM ok) RETURNING id),
+ kx AS (INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, booking_id, expires_at)
+         SELECT $2::bigint, 'hour', -(SELECT use FROM sp), 'booking', lot.purchase_id, b.id, lot.expires_at FROM b, lot
+          WHERE EXISTS (SELECT 1 FROM ls) RETURNING id)
 SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM b) THEN 'ok' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END,
-  'purchase_id', (SELECT id FROM p), 'booking_id', (SELECT id FROM b))`
+  'purchase_id', (SELECT id FROM p), 'booking_id', (SELECT id FROM b), 'use', (SELECT use FROM sp), 'card', (SELECT card FROM sp))`
 
 // roomHold is what hourlyHoldSQL answers; Reason is ok, closed, already, taken,
-// or (from holdRoom) busy.
+// or (from holdRoom) busy. Use is the minutes taken from the plan and Card
+// what is left to pay, in minor units.
 type roomHold struct {
 	Reason     string `json:"reason"`
 	PurchaseID int64  `json:"purchase_id"`
 	BookingID  int64  `json:"booking_id"`
+	Use        int    `json:"use"`
+	Card       int    `json:"card"`
 }
 
 // roomHoldReason is the form message key of a refused slot check: a start that
@@ -103,7 +123,7 @@ func holdRoom(customer, room int64, start time.Time, length time.Duration, mode 
 		price := slots.Price(length, h.HourPrice, h.HalfDayPrice, h.DayPrice)
 		var res roomHold
 		err = dbJSON(hourlyHoldSQL, &res, room, customer, start.UTC().Format(time.RFC3339), start.Add(length).UTC().Format(time.RFC3339),
-			price, s.Currency, s.HoldMinutes, h.HoldSeq, mode)
+			price, s.Currency, s.HoldMinutes, h.HoldSeq, mode, moneyStep(s.Currency))
 		if err != nil {
 			return roomHold{}, err
 		}

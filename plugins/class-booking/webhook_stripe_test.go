@@ -231,7 +231,7 @@ func TestWebhookUnpaidWaits(t *testing.T) {
 	if strings.Join(rig.writes, ",") != "record:evt_u1" {
 		t.Errorf("writes %v: an unpaid session must not grant", rig.writes)
 	}
-	for _, ps := range []string{"no_payment_required", "bogus"} {
+	for _, ps := range []string{"bogus"} {
 		rig.writes = nil
 		b := eventBody("evt_u2"+ps[:2], "checkout.session.completed", strings.Replace(completedObj, `"paid"`, `"`+ps+`"`, 1))
 		postHook(t, signedHookReq(b))

@@ -112,6 +112,7 @@ type checkoutSession struct {
 	PaymentIntent     string `json:"payment_intent"`
 	Subscription      string `json:"subscription"`
 	Invoice           string `json:"invoice"`
+	AmountTotal       *int64 `json:"amount_total"`
 	Metadata          cbMeta `json:"metadata"`
 }
 
@@ -131,6 +132,7 @@ type invoiceInfo struct {
 	Customer     string
 	Currency     string
 	AmountPaid   int64
+	PeriodStart  int64 // the earliest start of the lines' periods, 0 = unknown
 	PeriodEnd    int64 // the latest end of the lines' periods
 	Meta         cbMeta
 }
@@ -158,7 +160,8 @@ func decodeInvoice(raw json.RawMessage) (invoiceInfo, error) {
 		Lines struct {
 			Data []struct {
 				Period struct {
-					End int64 `json:"end"`
+					Start int64 `json:"start"`
+					End   int64 `json:"end"`
 				} `json:"period"`
 			} `json:"data"`
 		} `json:"lines"`
@@ -180,6 +183,9 @@ func decodeInvoice(raw json.RawMessage) (invoiceInfo, error) {
 	}
 	for _, l := range o.Lines.Data {
 		in.PeriodEnd = max(in.PeriodEnd, l.Period.End)
+		if l.Period.Start > 0 && (in.PeriodStart == 0 || l.Period.Start < in.PeriodStart) {
+			in.PeriodStart = l.Period.Start
+		}
 	}
 	if !idsOK(in.ID, in.Subscription, in.Customer) {
 		return invoiceInfo{}, errBadEvent

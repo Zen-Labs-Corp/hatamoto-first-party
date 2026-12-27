@@ -78,10 +78,8 @@ func TestDayCheckoutOneLinePerDate(t *testing.T) {
 		f.Get("payment_intent_data[metadata][cb_hold]") != pid || f.Get("metadata[cb_booking]") != "" || f.Get("client_reference_id") != pid {
 		t.Errorf("form %v", f)
 	}
-	for _, banned := range []string{"allow_promotion_codes", "tax_id_collection[enabled]", "billing_address_collection"} {
-		if f.Has(banned) {
-			t.Errorf("form sets %s", banned)
-		}
+	if f.Get("allow_promotion_codes") != "true" || f.Get("tax_id_collection[enabled]") != "true" || f.Get("billing_address_collection") != "required" {
+		t.Errorf("default Checkout options missing: %v", f)
 	}
 	if !strings.Contains(f.Get("success_url"), "step=booked") || !strings.Contains(f.Get("cancel_url"), "step=details") {
 		t.Errorf("urls %q %q", f.Get("success_url"), f.Get("cancel_url"))

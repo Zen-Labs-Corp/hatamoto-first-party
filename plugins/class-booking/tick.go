@@ -19,8 +19,9 @@ func init() {
 	})
 }
 
-// releaseHoldsSQL frees the places of holds that ran out. The credit side of a
-// hold belongs to the lane that makes holds.
+// releaseHoldsSQL frees the places of holds that ran out. The plan units a
+// hold spent come back in the sweep that follows (returnAllowance(0)); the
+// credit side of a card hold belongs to the lane that makes holds.
 const releaseHoldsSQL = `UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
  WHERE id IN (SELECT id FROM cb_bookings WHERE status = 'held' AND hold_expires_at <= now() ORDER BY id LIMIT 500)`
 
@@ -68,6 +69,9 @@ func tick(budget time.Duration) {
 	}
 	if err := dbExec(releaseHoldsSQL); err != nil {
 		logStep("tick holds", err)
+	}
+	if !over() {
+		returnAllowance(0) // plan units of every cancelled hold or booking not given back yet
 	}
 	if !over() {
 		if err := promoteDue(over); err != nil {

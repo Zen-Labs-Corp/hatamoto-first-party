@@ -10,7 +10,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.10` | contract | the plugin's own semver |
+| version | `0.1.11` | contract | the plugin's own semver |
 | `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |
@@ -168,8 +168,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/customers` | owner+editor | desk | |
 | `GET /admin/customers/{id}` | owner+editor | desk | |
 | `POST /admin/sessions/{id}/cancel` | owner+editor | pay | marks the session cancelled, cancels every booking and mails `session_cancelled`; a booking that was paid (card, or a spent drop-in, intro or pack credit) gets one session credit back, linked to the original purchase and keeping its `applies_to` (a full Stripe refund of that purchase voids it); an unpaid pay-at-desk booking gets none; a membership booking gets no credit and no longer counts against a limited allowance; owns this because it needs bookings (book), credits and mail (pay) |
-| `GET /admin/products` | owner | pay | |
-| `POST /admin/products` | owner | pay | |
+| `GET /admin/products` | owner | pay | each product also carries `includes`, `discounts` and `member_info` (E3) |
+| `POST /admin/products` | owner | pay | a membership also takes "Includes each period" (`includes`: `kind` `day` or `hour`, `quantity` or null = unlimited, `rollover_cap` or null = expire at renewal), "Unused credits" (the `rollover_cap`), "Member discount" (`discounts`: `applies_to` `room` or `day`, `percent` 1 to 100) and "Member info" (`member_info`, up to 2000, never public) (E3); none of it changes the Stripe Price |
 | `POST /admin/products/{id}/archive` | owner | pay | |
 | `GET /admin/stripe` | owner | pay | keys set, last webhook seen |
 | `GET /admin/emails` | owner | book | |
@@ -202,6 +202,9 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `room_step_minutes_default` | 30 | E2 | 15, 30 or 60; start step of an hourly room without its own |
 | `rooms_grid_from` | `"08:00"` | E2 | `HH:MM`; first hour of the Rooms today grid |
 | `rooms_grid_to` | `"20:00"` | E2 | `HH:MM`, after `rooms_grid_from`; last hour of the grid |
+| `member_event_code` | `""` | E3 | text <= 64; shown only on My account to a customer with an active plan; never public |
+| `checkout_business_fields` | true | E3 | adds the billing address, company name and VAT id to Checkout |
+| `checkout_promo_codes` | true | E3 | Checkout accepts promotion codes made in Stripe |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |
@@ -224,7 +227,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
+| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds and also gives plan units back for cancelled holds (500 a run), promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
 | `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; the `register_link` mail to an instructor `register_link_hours_before` before a class (while the site has a `/register` page); sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
 | `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay); owner room blocks 30 days after they end (E2) |
 
@@ -248,10 +251,10 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 |---|---|---|---|
 | `class_schedule` | section: the timetable; on `/schedule` it has no heading (the page titles it), set the block `variant` to `titled` to show it | schedule | |
 | `class_today` | section: today's sessions | schedule | |
-| `class_pricing` | section: products with price, length, renewal and cancel terms | pay | |
+| `class_pricing` | section: products with price, length, renewal and cancel terms; a plan lists its included days and hours and its member discount | pay, E3 | |
 | `class_signin` | section: email sign-in form | book | |
 | `class_book` | section: the booking flow | book | |
-| `class_account` | section: my bookings and credits | book | |
+| `class_account` | section: my bookings and credits; for a plan, the days and hours left, the renewal date, member info and the members' event code (the last two only while the plan is active, never in the export) | book, E3 | |
 | `class_register` | section: the instructor register (In, Late, No per person, walk-ins) on `/register`; CSS hook `.cb-register` | register | needs a valid register link token in `t`; otherwise it says the link is not valid and shows no names |
 | `class_upcoming` | section: next sessions of `Content.class` (entry id) as text | schedule | cached, no counts |
 | `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
@@ -263,7 +266,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `day_pass_price` | func; template `plugin_class_booking_day_pass_price`, no argument | E1 | plain text such as "EUR 25 a day or 10 days for EUR 210", "" without a day pass on sale; cached with the page, so never a count of desks, arrival text or anything of the visitor |
 | `room_from_price` | func; template `plugin_class_booking_room_from_price <space entry id>` | E2 | plain text such as "from EUR 25 an hour", "" when no enabled hourly room is linked to the entry; cached with the page, so a price only, never availability |
 | `room_booking` | section: "from EUR 25 an hour" and a link to the hourly rooms page for the space entry in `Content.space` (a section, not a partial); prints nothing without a linked room | E2 | CSS hook `.cb-room-book` |
-| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival`, `.cb-rooms`, `.cb-room-row`, `.cb-slot`, `.cb-room-book` | schedule, book, pay, attendees, E1 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival`, `.cb-rooms`, `.cb-room-row`, `.cb-slot`, `.cb-room-book`, `.cb-allowance` | schedule, book, pay, attendees, E1, E3 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
 | state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled`, `is-free`, `is-shut`, `is-past`, `is-picked` | schedule, book, E1 | the last four mark a date of the desk-day strip: free, shut, past, ticked |
 
 ## 14. Tables and migrations per phase
@@ -278,6 +281,13 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
 | `010_days.sql` | adds `cb_rules.kind` (`class` or `day`), `cb_rules.title`, `cb_rules.cancel_hours` (0 to 168, default 14), `cb_sessions.kind`, `cb_rooms.arrival_text` (at most 1000), `cb_bookings.refund_state` (`due`, `done`), `cb_bookings.refund_cents`, the `kind:day` value of `cb_products.applies_to`, the nullable `class_id` of `cb_rules` and `cb_sessions` for `day` rows, a rule length up to 1440 minutes for `day`, and the `booking_failed_refunded` mail kind (queue and template checks widened) | days | desk days: day rules and sessions, the buyer-only arrival text, the per-booking card refund state; append-only once released |
 | `011_hourly.sql` | adds `cb_room_hours`, `cb_room_blocks`, `cb_bookings.room_id`, `cb_bookings.price_cents`, makes `cb_bookings.session_id` and `cb_purchases.product_id` nullable and adds the check that a booking has a session or a room | hourly | hourly rooms: per-room rules and prices, owner blocks, room bookings without a session, purchases without a product; append-only once released |
+| `012_allowances.sql` | adds `cb_plan_grants`, `cb_grant_runs`, `cb_discounts`, `cb_products.member_info`, `cb_bookings.allowance_used`, `cb_bookings.card_amount`, `cb_purchases.charged_cents`, widens the `cb_credits` kind check to `session`, `day`, `hour` and adds three indexes on `cb_credits` | allowances | what a plan includes each period, once-per-invoice grants, member discounts, member info; one plan spend and one plan give-back per booking (unique indexes); append-only once released |
+| `cb_plan_grants` | table | allowances | per membership product and kind (`day`, `hour`): quantity (NULL = unlimited) and rollover cap (NULL = expire at renewal); created by migration 012 |
+| `cb_grant_runs` | table | allowances | one row per paid invoice that granted, unique by invoice id; created by migration 012 |
+| `cb_discounts` | table | allowances | per membership product and `room` or `day`: percent off 1 to 100; created by migration 012 |
+| `cb_products.member_info` | column | allowances | text <= 2000, shown only on My account to an active plan; migration 012 |
+| `cb_purchases.charged_cents` | column | allowances | amount_total of the paid Checkout, after any promotion code, NULL for older purchases (refunds then use `amount_cents`); migration 012 |
+| `cb_bookings.allowance_used`, `cb_bookings.card_amount` | columns | allowances | plan units spent on the booking and what the card or desk still owes; migration 012 |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -286,7 +296,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_customers` | table | scaffold | first used by book |
 | `cb_products` | table | scaffold | column `applies_to`: `all`, `category:<class category>` or `room:<room id>` (rooms reserved, not built); kinds `drop-in`, `pack`, `intro`, `membership`; membership allowance `unlimited` or N per `week` or `month`; first used by pay |
 | `cb_purchases` | table | scaffold | first used by pay |
-| `cb_credits` | table | scaffold | append-only ledger; column `kind`, only value `session` in mvp; first used by pay |
+| `cb_credits` | table | scaffold | append-only ledger; column `kind`: `session`, `day`, `hour` (E3); first used by pay |
 | `cb_memberships` | table | scaffold | first used by pay |
 | `cb_signin_tokens` | table | scaffold | hashed; deleted after use or expiry; first used by book |
 | `cb_auth_sessions` | table | scaffold | deleted 30 days after last use; first used by book |
@@ -313,8 +323,8 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `checkout.session.completed` | grants credits or starts the membership once, only when `payment_status` is `paid` | pay | `unpaid` (delayed method) waits for the async events |
 | `checkout.session.async_payment_succeeded` | same grant as a paid completion | pay | |
 | `checkout.session.async_payment_failed` | releases the held space, grants nothing | pay | |
-| `checkout.session.expired` | releases the held space | pay | |
-| `invoice.paid` | renews the membership period | pay | period from the invoice's period, never incremented; keyed by invoice id, so the first invoice and `checkout.session.completed` never grant twice |
+| `checkout.session.expired` | releases the held space and returns plan units spent on that hold (E3) | pay | |
+| `invoice.paid` | renews the membership period and grants the plan's day and hour units once per invoice (`cb_grant_runs`), E3 | pay | period from the invoice's period, never incremented; keyed by invoice id, so the first invoice and `checkout.session.completed` never grant twice |
 | `invoice.payment_failed` | marks the membership past due | pay | sends `membership_failed` |
 | `customer.subscription.updated` | syncs the membership state | pay | |
 | `customer.subscription.deleted` | ends the membership | pay | |
@@ -323,6 +333,10 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
 | `cb_hold` | metadata key | days | the purchase id of a desk-day hold, set on the Checkout session and its payment intent; the completion is matched to the held bookings by it, with `cb_site` as for `cb_purchase` |
+| `tax_id_collection[enabled]` | Checkout parameter | E3 | `true` on every Checkout while `checkout_business_fields` is on |
+| `billing_address_collection` | Checkout parameter | E3 | `required` while `checkout_business_fields` is on |
+| `customer_update[name]`, `customer_update[address]` | Checkout parameters | E3 | `auto`, sent only when the Checkout names an existing Stripe customer, while `checkout_business_fields` is on |
+| `allow_promotion_codes` | Checkout parameter | E3 | `true` while `checkout_promo_codes` is on |
 | `cb_hold` (room) | metadata key | hourly | the purchase id of a room hold, same keys (`cb_purchase`, `cb_customer`, `cb_site`); the completion books the held room booking, a late one books again if the slot is free, else it is refunded |
 
 ## 16. Mail templates
@@ -382,6 +396,9 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 - Waitlist (book lane default): customers with a usable credit or membership may join.
 - Attendees: saved per customer, first name and date of birth; at most `max_attendees` per booking; a waitlist promotion books the first entry that fits whole and skips bigger ones.
 - Unlimited (book lane default): late cancel and no-show on an unlimited membership are noted only.
+- Carry over (E3): plan units expire at the renewal date; an optional cap per plan kind lets that many unused units move to the next period.
+- Member price (E3): a percentage per plan, for rooms and day passes, taken off the public price before the plan's units are spent.
+- Room refund (E3): a room booking cancelled in time refunds the card part to the card and returns the plan hours; units come back while the period lasts.
 - Register link (club kit): the kit adds a `/register` page with the `class_register` section; without that page no register mail is sent.
 
 ## 20. Renamed
@@ -408,6 +425,10 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | refund route, prices route | none; refunds in Stripe, prices inside `/admin/products` |
 | scaffold sends `session_cancelled` | pay owns `POST /admin/sessions/{id}/cancel` |
 | tables created by their own lane | all 16 in `001_core.sql` by the scaffold |
+| `00N+2_allowances.sql` | `012_allowances.sql` |
+| hour units in hours | stored in minutes (`cb_credits.kind` `hour`); shown as hours |
+
+The email `allowance_renewed` is reserved and not shipped in 0.1.11.
 
 Added beyond the briefs: routes `POST /verify`, `POST /admin/customers/{id}/purchases`, `POST /admin/bookings/{id}/cancel`, `POST /admin/customers/{id}/delete`; setting `signin_links_per_hour`; `sdk` `^0.30` for parity with stay-booking (0.27 would cover the surface).
 

@@ -331,7 +331,11 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	case "register_link":
 		f.Lines = append(f.Lines, "Booked: "+strconv.Itoa(row.Booked))
 	case "booking_failed_refunded":
-		f.Lines = append(f.Lines, "Refunded: "+formatMoney(row.RefundCents, row.RefundCurrency))
+		if row.RefundCents > 0 {
+			f.Lines = append(f.Lines, "Refunded: "+formatMoney(row.RefundCents, row.RefundCurrency))
+		} else {
+			f.Lines = append(f.Lines, "Nothing was charged for this booking.")
+		}
 	}
 	if m.Kind == "booked" && (row.Day || row.RoomBooking) {
 		for _, d := range row.Dates {

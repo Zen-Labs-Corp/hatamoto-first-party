@@ -153,6 +153,8 @@
 <ul>{{range $c.dates}}<li>{{.label}}</li>
 {{end}}</ul>
 {{with $c.summary}}<p class="cb-summary">{{.}}</p>
+{{end}}{{with $c.allowance}}<div class="cb-allowance">{{range .}}<p>{{if .value}}<span>{{.label}}</span> <strong>{{.value}}</strong>{{else}}{{.label}}{{end}}</p>
+{{end}}</div>
 {{end}}{{if $c.can_hold}}<form method="post" action="/p/class-booking/days/hold">
 <input type="hidden" name="ft" value="{{$c.ft}}">
 <input type="hidden" name="dates" value="{{$c.dates_value}}">
@@ -169,7 +171,9 @@
 <ul>{{range $c.dates}}<li>{{.label}} <small>{{.hours}}</small></li>
 {{end}}</ul>
 <p class="cb-summary">{{$c.summary}}</p>
-<p>{{$c.cancel_line}}</p>
+{{with $c.allowance}}<div class="cb-allowance">{{range .}}<p>{{if .value}}<span>{{.label}}</span> <strong>{{.value}}</strong>{{else}}{{.label}}{{end}}</p>
+{{end}}</div>
+{{end}}<p>{{$c.cancel_line}}</p>
 <p>{{$c.held_line}}</p>
 {{with $c.notice}}<p class="cb-notice">{{.}}</p>
 {{end}}{{if $c.open_url}}<p><a href="{{$c.open_url}}">Continue to payment</a></p>
@@ -200,9 +204,11 @@
 <h2>{{$c.room}}</h2> <a href="{{$c.back_href}}">Close</a>
 <p><strong>{{$c.date}}</strong> <small>{{$c.hours}}</small></p>
 {{with $c.facts}}<p>{{.}}</p>
-{{end}}{{with $c.price_line}}<p>{{.}}</p>
+{{end}}{{if $c.allowance}}{{with $c.allowance}}<div class="cb-allowance">{{range .}}<p>{{if .value}}<span>{{.label}}</span> <strong>{{.value}}</strong>{{else}}{{.label}}{{end}}</p>
+{{end}}</div>
+{{end}}{{else}}{{with $c.price_line}}<p>{{.}}</p>
 {{end}}<p class="cb-summary">{{$c.total_label}} <strong>{{$c.total}}</strong></p>
-<p>{{$c.hold_line}}</p>
+{{end}}<p>{{$c.hold_line}}</p>
 <p>{{$c.cancel_line}}</p>
 {{with $c.notice}}<p class="cb-notice">{{.}}</p>
 {{end}}<form method="post" action="/p/class-booking/rooms/hold">
@@ -215,14 +221,16 @@
 {{end}}{{if $c.guest}}<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
 <p class="cb-hp" hidden><label>Leave this empty <input type="text" name="cb-hp" autocomplete="off"></label></p>
 <p>We send a sign-in link and your booking.</p>
-{{end}}<button type="submit">Continue</button>
+{{end}}<button type="submit">{{with $c.continue_label}}{{.}}{{else}}Continue{{end}}</button>
 </form>
 <p><a href="{{$c.back_href}}">Pick another time</a></p>
 </section>{{else if eq $c.screen "room_details"}}<section class="cb cb-sheet" aria-label="Your room">
 <h2>{{$c.room}}</h2>
 <p><strong>{{$c.date}}</strong> <small>{{$c.hours}}</small></p>
-<p class="cb-summary">{{$c.total}}</p>
-<p>{{$c.cancel_line}}</p>
+{{if $c.allowance}}{{with $c.allowance}}<div class="cb-allowance">{{range .}}<p>{{if .value}}<span>{{.label}}</span> <strong>{{.value}}</strong>{{else}}{{.label}}{{end}}</p>
+{{end}}</div>
+{{end}}{{else}}<p class="cb-summary">{{$c.total}}</p>
+{{end}}<p>{{$c.cancel_line}}</p>
 <p>{{$c.held_line}}</p>
 {{with $c.notice}}<p class="cb-notice">{{.}}</p>
 {{end}}{{if $c.open_url}}<p><a href="{{$c.open_url}}">Continue to payment</a></p>

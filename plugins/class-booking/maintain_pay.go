@@ -9,13 +9,13 @@ import "time"
 const pruneWebhookSQL = `DELETE FROM cb_webhook_events WHERE id IN
  (SELECT id FROM cb_webhook_events WHERE received_at < now() - interval '90 days' ORDER BY received_at LIMIT 1000)`
 
-// expireCreditsSQL writes one 'expiry' row for each lot (purchase) whose
+// expireCreditsSQL writes one 'expiry' row for each lot (purchase) and kind whose
 // earliest credit has expired and that still has something left. The ledger
 // is only appended to: after the row the lot sums to 0, and a credit that
 // comes back to an expired lot is expired again by the next run.
-const expireCreditsSQL = `INSERT INTO cb_credits (customer_id, delta, reason, purchase_id)
- SELECT customer_id, -sum(delta), 'expiry', purchase_id FROM cb_credits
-  WHERE purchase_id IS NOT NULL AND kind = 'session' GROUP BY customer_id, purchase_id
+const expireCreditsSQL = `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id)
+ SELECT customer_id, kind, -sum(delta), 'expiry', purchase_id FROM cb_credits
+  WHERE purchase_id IS NOT NULL GROUP BY customer_id, purchase_id, kind
  HAVING sum(delta) > 0 AND min(expires_at) FILTER (WHERE delta > 0) <= now() LIMIT 500`
 
 // staleProductsSQL lists up to five active products whose Stripe Price is

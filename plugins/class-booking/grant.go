@@ -5,12 +5,16 @@ package main
 // retry after a crash changes nothing. Args: $1 purchase id (the metadata of
 // the session), $2 Checkout session id (must be the one stored), $3 payment
 // intent (” none), $4 Stripe customer (” none), $5 subscription id (” none),
-// $6 invoice id (” none).
+// $6 invoice id (” none), $7 what Stripe charged (amount_total, after any
+// promotion code; null when the event does not say). Refunds are computed from
+// it, never from the list price.
 //
 // A membership's row is made from the purchase as read (pre), so the purchase
 // is updated once, with its membership. A held booking of the purchase becomes
 // booked, even when its hold ran out but the tick has not released it yet.
-// Card bookings spend the credits of this purchase ("-1 booking", same lot).
+// Card bookings spend the credits of this purchase ("-1 booking", same lot);
+// a booking the plan covers (allowance_used > 0) keeps source membership and
+// spends none.
 // A day purchase (several held days) queues ONE booked mail, for its first
 // booking: the mail lists every date.
 // d: a room hold left to the desk whose Checkout was paid after all: that
@@ -29,7 +33,7 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
         ON CONFLICT ON CONSTRAINT cb_memberships_subscription_key DO NOTHING RETURNING id),
  mid AS (SELECT COALESCE((SELECT id FROM m), (SELECT id FROM cb_memberships WHERE stripe_subscription_id = NULLIF($5::text, ''))) AS id),
  p AS (UPDATE cb_purchases x SET status = 'paid', paid_at = now(), checkout_url = NULL,
-         stripe_payment_intent_id = NULLIF($3::text, ''), stripe_invoice_id = NULLIF($6::text, ''),
+         stripe_payment_intent_id = NULLIF($3::text, ''), stripe_invoice_id = NULLIF($6::text, ''), charged_cents = $7::integer,
          membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
        WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status IN ('pending', 'expired')
        RETURNING x.id, x.customer_id, x.credits, x.validity_days, x.paid_at),
@@ -41,7 +45,8 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
         SELECT p.customer_id, p.credits, 'purchase', p.id, p.paid_at + make_interval(days => p.validity_days)
           FROM p WHERE (SELECT kind FROM kind) <> 'membership' AND p.credits IS NOT NULL RETURNING id, expires_at),
  b AS (UPDATE cb_bookings y SET status = 'booked', hold_expires_at = NULL, updated_at = now(),
-          source = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
+          source = CASE WHEN y.source = 'membership' AND y.allowance_used > 0 THEN 'membership'
+                        WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
           membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
         FROM p WHERE y.purchase_id = p.id AND y.status = 'held' AND y.starts_at > now() RETURNING y.id, y.source, y.session_id),
  d AS (UPDATE cb_bookings y SET purchase_id = p.id, source = 'card', updated_at = now()
@@ -66,12 +71,14 @@ SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS 
 // ($2, with the session $1 stored on it) expires and its held booking is
 // cancelled, keeping the hold time like the tick does, so a payment that
 // still arrives (a slow bank debit) can book the place again if it is free.
-// A purchase that is paid is not touched.
+// A purchase that is paid is not touched. ids are the cancelled bookings that
+// spent plan units (allowanceReturnSQL gives those back).
 const releaseSQL = `WITH p AS (UPDATE cb_purchases SET status = 'expired', checkout_url = NULL
         WHERE id = $2::bigint AND stripe_checkout_id = $1::text AND status = 'pending' RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
-        WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id)
-SELECT jsonb_build_object('released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b))`
+        WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id, allowance_used)
+SELECT jsonb_build_object('released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b),
+  'ids', COALESCE((SELECT jsonb_agg(id) FROM b WHERE allowance_used > 0), '[]'::jsonb))`
 
 // rebookSQL books the place again for a card booking the tick released before
 // the payment arrived ($1 booking). It is the same rule as a booking: the
@@ -115,6 +122,7 @@ type grantIn struct {
 	PurchaseID                                       int64
 	SessionID, PaymentIntent, Customer, Subscription string
 	Invoice                                          string
+	Charged                                          *int64 // amount_total of the session, nil when unknown
 }
 
 // grantOut is what grantPurchase did. Rebook is the answer of rebookSeat, ""
@@ -135,7 +143,7 @@ type grantOut struct {
 // no-op that still finishes a rebook a crash left undone.
 func grantPurchase(in grantIn) (grantOut, error) {
 	var out grantOut
-	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice); err != nil {
+	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice, in.Charged); err != nil {
 		return out, err
 	}
 	if out.LapsedBooking > 0 && out.LapsedRoom {
@@ -167,9 +175,11 @@ func grantPurchase(in grantIn) (grantOut, error) {
 // unpaid. It reports whether anything was released.
 func releaseCheckout(sessionID string, purchaseID int64) (bool, error) {
 	var out struct {
-		Released bool `json:"released"`
+		Released bool    `json:"released"`
+		IDs      []int64 `json:"ids"`
 	}
 	err := dbJSON(releaseSQL, &out, sessionID, purchaseID)
+	returnAllowances(out.IDs)
 	return out.Released, err
 }
 

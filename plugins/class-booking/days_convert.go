@@ -18,6 +18,10 @@ import (
 // before its date, or fewer credits than dates, is no_payment and nothing
 // changes. The booked mail is queued once, for the first booking.
 //
+// Only the days paid by card (source card, allowance_used 0) are paid with
+// credits or left to the desk; a day the plan covers is booked with them and
+// keeps its source and its plan spend.
+//
 // The hold purchase is locked first (pl): a Stripe grant of the same hold
 // updates that row, so one of the two waits for the other and then finds the
 // purchase no longer pending. Both updates re-check what they changed: a
@@ -26,7 +30,9 @@ import (
 // Reasons: ok, retry, closed, terms, no_payment.
 const daysConvertSQL = `WITH pu AS (SELECT id, product_id FROM cb_purchases WHERE id = $1::bigint AND customer_id = $2::bigint AND status = 'pending'),
  c AS (SELECT id, spend_seq FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
- bk AS (SELECT b.id, b.starts_at, row_number() OVER (ORDER BY b.starts_at, b.id) AS rn FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
+ bk AS (SELECT b.id, b.starts_at, b.source = 'card' AND b.allowance_used = 0 AS card,
+           row_number() OVER (PARTITION BY (b.source = 'card' AND b.allowance_used = 0) ORDER BY b.starts_at, b.id) AS rn
+         FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
          WHERE b.purchase_id = $1::bigint AND b.customer_id = $2::bigint AND b.status = 'held' AND b.hold_expires_at > now() AND s.kind = 'day'
            AND EXISTS (SELECT 1 FROM pu)),
  pl AS MATERIALIZED (SELECT id FROM cb_purchases WHERE id = $1::bigint AND status = 'pending' FOR UPDATE),
@@ -37,24 +43,25 @@ const daysConvertSQL = `WITH pu AS (SELECT id, product_id FROM cb_purchases WHER
     GROUP BY k.purchase_id HAVING sum(k.delta) > 0),
  units AS (SELECT l.purchase_id, l.expires_at, row_number() OVER (ORDER BY l.expires_at NULLS LAST, l.purchase_id, g) AS un
      FROM lots l CROSS JOIN LATERAL generate_series(1, l.left_n) g),
- tgt AS (SELECT bk.id, bk.starts_at, u.purchase_id AS lot, u.expires_at FROM bk LEFT JOIN units u ON u.un = bk.rn),
+ tgt AS (SELECT bk.id, bk.starts_at, bk.card, u.purchase_id AS lot, u.expires_at FROM bk LEFT JOIN units u ON bk.card AND u.un = bk.rn),
  why AS (SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM pu) OR NOT EXISTS (SELECT 1 FROM c) OR NOT EXISTS (SELECT 1 FROM bk) OR (SELECT count(*) FROM bk) <> (SELECT n FROM tot) THEN 'closed'
     WHEN NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
     WHEN $3::text = 'desk' AND NOT $4::boolean THEN 'no_payment'
-    WHEN $3::text = 'credit' AND EXISTS (SELECT 1 FROM tgt WHERE lot IS NULL OR (expires_at IS NOT NULL AND expires_at <= starts_at)) THEN 'no_payment'
+    WHEN $3::text = 'credit' AND EXISTS (SELECT 1 FROM tgt WHERE card AND (lot IS NULL OR (expires_at IS NOT NULL AND expires_at <= starts_at))) THEN 'no_payment'
     WHEN $3::text NOT IN ('credit', 'desk') THEN 'no_payment'
     ELSE 'ok' END AS reason),
  lc AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1, last_seen_at = now() FROM c
          WHERE y.id = c.id AND y.spend_seq = c.spend_seq AND $3::text = 'credit' AND (SELECT reason FROM why) = 'ok' AND EXISTS (SELECT 1 FROM pl) RETURNING y.id),
  go AS (SELECT 1 WHERE (SELECT reason FROM why) = 'ok' AND EXISTS (SELECT 1 FROM pl) AND ($3::text = 'desk' OR EXISTS (SELECT 1 FROM lc))),
- up AS (UPDATE cb_bookings b SET status = 'booked', source = CASE WHEN $3::text = 'credit' THEN 'credit' ELSE 'desk' END,
-          purchase_id = CASE WHEN $3::text = 'credit' THEN tgt.lot END,
-          desk_product_id = CASE WHEN $3::text = 'desk' THEN (SELECT product_id FROM pu) END,
+ up AS (UPDATE cb_bookings b SET status = 'booked',
+          source = CASE WHEN NOT tgt.card THEN b.source WHEN $3::text = 'credit' THEN 'credit' ELSE 'desk' END,
+          purchase_id = CASE WHEN tgt.card AND $3::text = 'credit' THEN tgt.lot END,
+          desk_product_id = CASE WHEN tgt.card AND $3::text = 'desk' THEN (SELECT product_id FROM pu) END,
           hold_expires_at = NULL, updated_at = now()
-         FROM tgt WHERE b.id = tgt.id AND b.status = 'held' AND b.purchase_id = $1::bigint AND EXISTS (SELECT 1 FROM go) RETURNING b.id, b.purchase_id, tgt.expires_at),
+         FROM tgt WHERE b.id = tgt.id AND b.status = 'held' AND b.purchase_id = $1::bigint AND EXISTS (SELECT 1 FROM go) RETURNING b.id, b.purchase_id, tgt.expires_at, tgt.card),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-         SELECT $2::bigint, -1, 'booking', up.purchase_id, up.id, up.expires_at FROM up WHERE $3::text = 'credit' RETURNING id),
+         SELECT $2::bigint, -1, 'booking', up.purchase_id, up.id, up.expires_at FROM up WHERE up.card AND $3::text = 'credit' RETURNING id),
  pe AS (UPDATE cb_purchases SET status = 'expired', checkout_url = NULL WHERE id = $1::bigint AND status = 'pending' AND EXISTS (SELECT 1 FROM up) RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'booked', min(up.id) FROM up HAVING count(*) > 0
          ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)

@@ -306,3 +306,40 @@ func TestPricingThanksAfterStripeSuccess(t *testing.T) {
 		}
 	}
 }
+
+func TestPricingPlanTermsAndNoMemberInfo(t *testing.T) {
+	pr := newPricingRig(t, false, true)
+	plan := pr.products[3]
+	plan.AllowanceCount, plan.AllowancePeriod = nil, nil
+	plan.Includes = []planGrant{{Kind: "day", Quantity: ip(6)}, {Kind: "hour", Quantity: ip(4)}}
+	plan.Discounts = []planDiscount{{AppliesTo: "room", Percent: 30}}
+	plan.MemberInfo = "Door code 1234"
+	unlimited := pr.products[4]
+	unlimited.Includes = []planGrant{{Kind: "day"}, {Kind: "hour"}}
+	unlimited.Discounts = []planDiscount{{AppliesTo: "day", Percent: 20}}
+	limited := pr.products[3]
+	limited.ID, limited.Name = 6, "Sample Limited"
+	limited.Includes = []planGrant{{Kind: "hour", Quantity: ip(1)}}
+	pr.products[3], pr.products[4] = plan, unlimited
+	pr.products = append(pr.products, limited)
+	c := pr.page(t, "/pricing", nil)
+	items := itemsOf(c)
+	got := map[string]string{}
+	for _, it := range items {
+		got[it["name"].(string)] = it["terms"].(string)
+	}
+	for name, want := range map[string]string{
+		"Sample Plan":      "6 desk days a month · 4 room hours a month · 30% off rooms",
+		"Sample Unlimited": "every day · unlimited room hours · 20% off day passes",
+		"Sample Limited":   "8 a month · 1 room hour a month",
+		"Sample Pack":      "5 classes, valid 3 months",
+	} {
+		if got[name] != want {
+			t.Errorf("%s terms = %q, want %q", name, got[name], want)
+		}
+	}
+	b, _ := json.Marshal(c)
+	if strings.Contains(string(b), "Door code") || strings.Contains(string(b), "member_info") {
+		t.Errorf("pricing content carries member info: %s", b)
+	}
+}

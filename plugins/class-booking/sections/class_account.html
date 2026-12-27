@@ -16,7 +16,15 @@
 <h2>My account {{with $c.name}}<span>{{.}}</span>{{end}}</h2>
 {{with $c.membership}}<p>{{.}}</p>{{end}}
 {{with $c.membership_status}}<p>{{.}}</p>{{end}}
-{{with $c.manage_href}}<p><a href="{{.}}">Manage membership</a></p>{{end}}
+{{if not $c.plan}}{{with $c.manage_href}}<p><a href="{{.}}">Manage membership</a></p>{{end}}{{end}}
+{{with $c.plan}}<div class="cb-allowance">
+{{range .lines}}<p><span>{{.label}}</span>{{with .value}} <strong>{{.}}</strong>{{end}}</p>
+{{end}}{{with .info}}<h3>Member info</h3>
+{{range .}}<p>{{.}}</p>
+{{end}}{{end}}{{with .event_code}}<p><span>Members' event code</span> <strong>{{.}}</strong></p>
+{{end}}{{if .portal}}<p><a href="/p/class-booking/portal">Change or cancel</a> <a href="/p/class-booking/portal">Receipts and invoices</a></p>
+{{end}}</div>
+{{end}}
 {{with $c.classes_left}}<p>{{.}}</p>{{end}}
 {{with $c.credits}}<p>{{.}}</p>{{end}}
 <h3>Upcoming</h3>

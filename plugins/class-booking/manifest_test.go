@@ -147,7 +147,7 @@ var publicRouteRows = []struct{ method, path string }{
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
-const manifestVersion = "0.1.10"
+const manifestVersion = "0.1.11"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -227,6 +227,7 @@ func TestManifestSettings(t *testing.T) {
 		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
 		"day_strip_days": 14.0, "arrival_default": "",
 		"room_cancel_window_hours": 24.0, "room_step_minutes_default": 30.0, "rooms_grid_from": "08:00", "rooms_grid_to": "20:00",
+		"member_event_code": "", "checkout_business_fields": true, "checkout_promo_codes": true,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 	}
 	for k, def := range want {
