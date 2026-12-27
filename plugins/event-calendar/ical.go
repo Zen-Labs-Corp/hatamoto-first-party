@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	icsProdID    = "-//Hatamoto//event-calendar 0.9.2//EN"
+	icsProdID    = "-//Hatamoto//event-calendar 0.9.3//EN"
 	icsUIDDomain = "event-calendar.hatamoto"
 	icsMaxOctets = 75
 	icsDateTime  = "20060102T150405Z"

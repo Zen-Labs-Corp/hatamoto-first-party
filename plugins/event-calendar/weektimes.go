@@ -215,6 +215,7 @@ func weekList(args []json.RawMessage) (weekOut, bool, error) {
 //	rows day                 number of rows of the day
 //	label day                the day's heading
 //	badge day row item       one of the (at most weekBadges) badges, 0-based
+//	extras day row           "x" when the row has any of the four below
 //	time, title, url, venue, status, changed day row   ("changed" is "x" or "")
 func weekPart(out weekOut, rest []json.RawMessage) string {
 	var part string
@@ -272,6 +273,11 @@ func weekPart(out weekOut, rest []json.RawMessage) string {
 		return row.Status
 	case "changed":
 		return count(map[bool]int{true: 1}[row.Changed])
+	case "extras":
+		// "x" when the row has a badge, venue, status or changed mark, so a
+		// template makes those calls only for such rows (each call costs a
+		// host round trip).
+		return count(map[bool]int{true: 1}[len(row.Badges) > 0 || row.Venue != "" || row.Status != "" || row.Changed])
 	case "badge":
 		if i := num(3); i >= 0 && i < len(row.Badges) {
 			return row.Badges[i]

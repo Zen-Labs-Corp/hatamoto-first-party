@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.3
+
+Faster `week_times` render.
+
+- The section and partial make one host call instead of six for a row that has no badge, venue, status or "New time" mark, and read a row's link once. A 28-day list needs about half the calls. New part `extras` of `plugin_event_calendar_week_times` (`"x"` when a row has any of those marks). The printed HTML is unchanged.
+- Upgrading: no data change, no migration, no new permission and no new setting.
+
 ## 0.9.2
 
 A "this week" list of one category: the `week_times` section and the `plugin/event_calendar/week_times` partial.
