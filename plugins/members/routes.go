@@ -122,15 +122,16 @@ var signInRoutes = map[string]bool{
 	"GET /podcast/{file}": true, "HEAD /podcast/{file}": true,
 }
 
-// signInGate answers a gated route: 503 when the settings cannot be read, 404
-// while sign-in is off. Settings are read only for gated routes.
+// signInGate answers a gated route with 404 while sign-in is off. It fails
+// open: when the settings cannot be read the route goes on as it always did.
+// Settings are read only for gated routes.
 func signInGate(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if !signInRoutes[r.Method+" "+r.Pattern] {
 		return sdk.HTTPResponse{}, false
 	}
 	s, err := loadSettings()
 	if err != nil {
-		return unavailable(), true
+		return sdk.HTTPResponse{}, false
 	}
 	if !s.signInEnabled() {
 		return plain(http.StatusNotFound, "not found"), true

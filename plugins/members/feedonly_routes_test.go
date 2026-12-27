@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -40,12 +41,17 @@ func TestFeedOnlyGateOpenWhenOn(t *testing.T) {
 	}
 }
 
-func TestFeedOnlyGateSettingsErrorIs503(t *testing.T) {
+// A settings read error on a gated route fails open: no 503 from the gate.
+func TestFeedOnlyGateSettingsErrorFailsOpen(t *testing.T) {
 	h := newFakeHost(t)
 	h.hostErr[sdk.FnSettingsGet] = errors.New("down")
-	res, err := serve(gatedRequest("POST /signin"))
-	if err != nil || res.Status != http.StatusServiceUnavailable {
-		t.Fatalf("status %d err %v", res.Status, err)
+	for key := range signInRoutes {
+		if res, gated := signInGate(gatedRequest(key)); gated {
+			t.Errorf("%s gated on a settings error: status %d", key, res.Status)
+		}
+	}
+	if res := post("/signin", url.Values{"email": {"bob@example.com"}}, nil); res.Body == unavailable().Body {
+		t.Fatalf("POST /signin answered the gate's 503: %q", res.Body)
 	}
 }
 

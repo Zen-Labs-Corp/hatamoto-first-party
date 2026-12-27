@@ -696,8 +696,7 @@ func TestSentRecordIsBounded(t *testing.T) {
 	}
 	// Settings that do not load.
 	h.hostErr[sdk.FnSettingsGet] = &sdk.HostError{Code: sdk.ErrUnavailable}
-	// Called directly: serve answers 503 first when the settings do not load.
-	cookieOnly(serveSignin(formReq("/signin", url.Values{"email": {"bob@example.com"}}, nil)), "settings failure")
+	cookieOnly(post("/signin", url.Values{"email": {"bob@example.com"}}, nil), "settings failure")
 	delete(h.hostErr, sdk.FnSettingsGet)
 	// Over the site-wide budget.
 	for sentBudgetAllow() {
