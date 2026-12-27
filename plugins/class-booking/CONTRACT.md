@@ -106,6 +106,7 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | `POST /signout` | public | book | |
 | `POST /terms/accept` | public | book | stores `terms_version` and the time |
 | `POST /book` | public | book | |
+| `POST /days/hold` | public | E1 | 1..14 dates, all or none; 303 to `/book?step=details` |
 | `POST /cancel` | public | book | applies `cancel_window_hours` and `late_cancel_rule` |
 | `POST /waitlist/join` | public | book | |
 | `POST /waitlist/leave` | public | book | |

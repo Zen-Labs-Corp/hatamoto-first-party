@@ -121,6 +121,7 @@ var publicRouteRows = []struct{ method, path string }{
 	{"POST", "/signout"},
 	{"POST", "/terms/accept"},
 	{"POST", "/book"},
+	{"POST", "/days/hold"},
 	{"POST", "/cancel"},
 	{"POST", "/waitlist/join"},
 	{"POST", "/waitlist/leave"},
