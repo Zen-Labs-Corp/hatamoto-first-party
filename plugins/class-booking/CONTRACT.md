@@ -206,7 +206,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes` |
+| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
 | `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; the `register_link` mail to an instructor `register_link_hours_before` before a class (while the site has a `/register` page); sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
 | `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay) |
 
