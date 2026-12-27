@@ -125,7 +125,8 @@ SELECT jsonb_build_object('id', (SELECT id FROM r))`, &out, in.Name, in.Capacity
 // delete (the room exists) from an unknown id.
 const roomDeleteSQL = `WITH d AS (DELETE FROM cb_rooms WHERE id = $1
    AND NOT EXISTS (SELECT 1 FROM cb_rules WHERE room_id = $1)
-   AND NOT EXISTS (SELECT 1 FROM cb_sessions WHERE room_id = $1) RETURNING 1)
+   AND NOT EXISTS (SELECT 1 FROM cb_sessions WHERE room_id = $1)
+   AND NOT EXISTS (SELECT 1 FROM cb_bookings WHERE room_id = $1) RETURNING 1)
 SELECT jsonb_build_object('deleted', EXISTS (SELECT 1 FROM d), 'exists', EXISTS (SELECT 1 FROM cb_rooms WHERE id = $1))`
 
 // serveRoomDelete is POST /admin/rooms/{id}/delete: 409 while a rule or a

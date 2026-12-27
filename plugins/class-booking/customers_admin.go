@@ -161,10 +161,10 @@ const customerSQL = `SELECT (SELECT jsonb_build_object(
     WHERE k.customer_id = c.id AND k.kind = 'session' GROUP BY k.purchase_id
     HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > now())
     ORDER BY 5 NULLS LAST, 1 NULLS LAST LIMIT 50) x), '[]'::jsonb),
- 'bookings', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT b.id, s.class_name, b.starts_at, b.status, b.source
-    FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id WHERE b.customer_id = c.id ORDER BY b.starts_at DESC, b.id DESC LIMIT 20) x), '[]'::jsonb),
- 'purchases', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC, x.id DESC) FROM (SELECT u.id, p.name AS product, u.amount_cents, u.currency, u.method, u.status, u.paid_at, u.created_at
-    FROM cb_purchases u JOIN cb_products p ON p.id = u.product_id WHERE u.customer_id = c.id ORDER BY u.created_at DESC, u.id DESC LIMIT 20) x), '[]'::jsonb),
+ 'bookings', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT b.id, COALESCE(s.class_name, r.name) AS class_name, b.starts_at, b.status, b.source
+    FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id LEFT JOIN cb_rooms r ON r.id = b.room_id WHERE b.customer_id = c.id ORDER BY b.starts_at DESC, b.id DESC LIMIT 20) x), '[]'::jsonb),
+ 'purchases', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC, x.id DESC) FROM (SELECT u.id, COALESCE(p.name, 'Room booking') AS product, u.amount_cents, u.currency, u.method, u.status, u.paid_at, u.created_at
+    FROM cb_purchases u LEFT JOIN cb_products p ON p.id = u.product_id WHERE u.customer_id = c.id ORDER BY u.created_at DESC, u.id DESC LIMIT 20) x), '[]'::jsonb),
  'sellable', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.kind, x.price_cents, x.id) FROM (SELECT p.id, p.name, p.kind, p.price_cents, p.currency, p.credits
     FROM cb_products p WHERE p.active AND p.kind IN ('pack', 'intro') AND p.applies_to NOT LIKE 'room:%' ORDER BY p.kind, p.price_cents, p.id LIMIT 50) x), '[]'::jsonb))
  FROM cb_customers c WHERE c.id = $1::bigint AND c.anonymised_at IS NULL)`

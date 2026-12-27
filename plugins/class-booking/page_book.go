@@ -703,8 +703,8 @@ const accountViewSQL = `SELECT jsonb_build_object(
    FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
    WHERE m.customer_id = $1::bigint AND (m.status = 'past_due' OR (m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()))) ORDER BY m.id DESC LIMIT 1),
  'credits', COALESCE((SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $1::bigint AND k.kind = 'session' AND (k.expires_at IS NULL OR k.expires_at > now())), 0),
- 'receipts', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC, x.id DESC) FROM (SELECT pu.id, pu.paid_at, pr.name, pu.amount_cents, pu.currency
-     FROM cb_purchases pu JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.customer_id = $1::bigint AND pu.status = 'paid' AND pu.paid_at IS NOT NULL
+ 'receipts', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC, x.id DESC) FROM (SELECT pu.id, pu.paid_at, COALESCE(pr.name, 'Room booking') AS name, pu.amount_cents, pu.currency
+     FROM cb_purchases pu LEFT JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.customer_id = $1::bigint AND pu.status = 'paid' AND pu.paid_at IS NOT NULL
      ORDER BY pu.paid_at DESC, pu.id DESC LIMIT 20) x), '[]'::jsonb),
  'saved_attendees', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.last_used_at DESC, x.id) FROM (SELECT z.id, z.first_name, z.last_used_at,
        date_part('year', age((now() AT TIME ZONE $2::text)::date, z.dob))::int AS age

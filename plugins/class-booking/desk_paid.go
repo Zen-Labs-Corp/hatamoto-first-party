@@ -24,7 +24,7 @@ func init() { adminRoute("POST /admin/bookings/{id}/paid", serveDeskPaid) }
 // not found, as in the customer detail. The source stays 'desk'.
 // $1 booking, $2 method (cash or card), $3 actor role, $4 actor id.
 const deskPaidSQL = `WITH bk AS (SELECT b.id, b.customer_id, b.desk_product_id, b.attendee_count AS n FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id AND c.anonymised_at IS NULL
-   WHERE b.id = $1::bigint AND b.source = 'desk' AND b.purchase_id IS NULL AND b.status IN ('booked', 'attended') FOR UPDATE OF b),
+   WHERE b.id = $1::bigint AND b.room_id IS NULL AND b.source = 'desk' AND b.purchase_id IS NULL AND b.status IN ('booked', 'attended') FOR UPDATE OF b),
  pr AS (SELECT id, price_cents, currency, validity_days, COALESCE(credits, 1) AS credits FROM cb_products
    WHERE id = (SELECT desk_product_id FROM bk) OR (kind = 'drop-in' AND active AND applies_to NOT LIKE 'room:%' AND applies_to <> 'kind:day')
    ORDER BY (id IS NOT DISTINCT FROM (SELECT desk_product_id FROM bk)) DESC, price_cents, id LIMIT 1),
@@ -40,7 +40,7 @@ const deskPaidSQL = `WITH bk AS (SELECT b.id, b.customer_id, b.desk_product_id, 
  au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
    SELECT $3::text, $4::text, 'desk_paid', 'booking', $1::bigint, $2::text || ' ' || x.amount_cents || ' ' || x.currency FROM x RETURNING id)
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM u), 'found', EXISTS (SELECT 1 FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id
-    WHERE b.id = $1::bigint AND c.anonymised_at IS NULL),
+    WHERE b.id = $1::bigint AND b.room_id IS NULL AND c.anonymised_at IS NULL),
   'no_product', NOT EXISTS (SELECT 1 FROM pr),
   'status', COALESCE((SELECT status FROM cb_bookings WHERE id = $1::bigint), ''),
   'paid', COALESCE((SELECT purchase_id IS NOT NULL FROM cb_bookings WHERE id = $1::bigint), false),
