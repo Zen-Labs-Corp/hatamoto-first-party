@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -527,5 +528,26 @@ func TestBookedScreenNamesTheAttendees(t *testing.T) {
 	r.view["booking_attendees"], r.view["booking_attendee_count"] = []string{}, 1
 	if c, _ := r.render(t, "/book", map[string]string{"session": "9"}); c["who"] != nil {
 		t.Errorf("a single booking names nobody: %v", c["who"])
+	}
+}
+
+func TestPickerMaxIncluded(t *testing.T) {
+	s := settings{MaxAttendees: 4}
+	if got := pickerMax(&bookView{Source: "included"}, s); strconv.Itoa(got) != includedMaxPlaces {
+		t.Errorf("included picker max = %d, want %s", got, includedMaxPlaces)
+	}
+	for _, src := range []string{"credit", "membership", "desk", ""} {
+		if got := pickerMax(&bookView{Source: src}, s); got != 4 {
+			t.Errorf("%q picker max = %d, want 4", src, got)
+		}
+	}
+}
+
+func TestStepNoticeIncludedParty(t *testing.T) {
+	if stepNotice("included_party", settings{}) == "" {
+		t.Error("included_party has no notice")
+	}
+	if !bookSteps["included_party"] || bookStep["included_party"] == "" {
+		t.Error("included_party is not a booking step")
 	}
 }
