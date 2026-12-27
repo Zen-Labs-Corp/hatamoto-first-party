@@ -42,6 +42,9 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 		logWarn("gate: settings " + hostCode(e))
 		return v, nil
 	}
+	if !cfg.signInEnabled() {
+		return v, nil // the checkout and signup routes answer 404: offer nothing
+	}
 	if cv, ok := courseGate(v, cfg); ok {
 		return cv, nil
 	}
