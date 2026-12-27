@@ -1095,6 +1095,9 @@ func (h *fakeHost) usePeopleModel(m *model) {
 		}
 		return mustJSON(out), 0, nil
 	}
+	h.db[sqlSubscriptionOf] = func(a []any) (string, int64, error) {
+		return mustJSON(map[string]string{"id": m.subs[argInt(a, 0)]}), 0, nil
+	}
 	h.db[sqlPayerAnswers] = func(a []any) (string, int64, error) {
 		doc := struct {
 			Answers map[string]string `json:"answers"`

@@ -28,9 +28,6 @@ const (
 	maxDOBYears     = 120
 )
 
-// afterPeopleChange runs once the people of a membership changed.
-func afterPeopleChange(memberID int64) {}
-
 // personBack answers a 303 to the people block, with an error code.
 func personBack(slug, code string) sdk.HTTPResponse {
 	q := url.Values{}
@@ -193,7 +190,7 @@ func servePersonForm(form url.Values, sess *session) sdk.HTTPResponse {
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
 	if action == "remove" {
-		return removePersonForm(form, sess, people)
+		return removePersonForm(form, sess, s, people, slug)
 	}
 	d := normaliseFields(s.DirectoryFields)
 	var existing *person
@@ -254,8 +251,15 @@ func servePersonForm(form url.Values, sess *session) sdk.HTTPResponse {
 		}
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
+	// A live per-person plan is billed for one more; a Stripe failure undoes the add.
+	if err := syncQuantity(sess.MemberID, s, len(people)+1, id); err != nil {
+		logWarn("person: quantity " + hostCode(err))
+		if err := removePerson(sess.MemberID, id); err != nil {
+			logWarn("person: rollback " + hostCode(err))
+		}
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
 	logEvent(sess.MemberID, "prefs", "person_added")
-	afterPeopleChange(sess.MemberID)
 	return see(peopleBack)
 }
 
@@ -287,20 +291,27 @@ func editPerson(sess *session, s settings, p *person, in personInput) sdk.HTTPRe
 	return see(peopleBack)
 }
 
-func removePersonForm(form url.Values, sess *session, people []person) sdk.HTTPResponse {
+func removePersonForm(form url.Values, sess *session, s settings, people []person, slug string) sdk.HTTPResponse {
 	id := formID(form.Get("id"))
 	if !slices.ContainsFunc(people, func(p person) bool { return p.ID == id }) {
 		return plain(http.StatusNotFound, "not found")
+	}
+	// A live per-person plan is billed for one less first; then the person goes.
+	switch err := syncQuantity(sess.MemberID, s, len(people)-1, id); {
+	case errors.Is(err, errLastPerson):
+		return personBack(slug, "last")
+	case err != nil:
+		logWarn("person: quantity " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
 	}
 	if err := removePerson(sess.MemberID, id); err != nil {
 		if errors.Is(err, errNoPerson) {
 			return plain(http.StatusNotFound, "not found")
 		}
-		logWarn("person: remove " + hostCode(err))
+		logWarn("person: quantity " + hostCode(err))
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
 	logEvent(sess.MemberID, "prefs", "person_removed")
-	afterPeopleChange(sess.MemberID)
 	return see(peopleBack)
 }
 
