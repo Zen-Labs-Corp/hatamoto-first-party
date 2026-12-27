@@ -61,7 +61,7 @@ builtin=${BUILTIN_SECTIONS:-content}
 builtin_paths=${BUILTIN_PATHS:-/blog /feed.xml}
 title_layouts=${TITLE_LAYOUTS-kasumi:class-booking-page}
 core_attrs='["seo","no_index","meta_title","meta_title_exact","meta_description","canonical_url","schema_type","custom_jsonld","jsonld_webpage","jsonld_breadcrumb","hide_from_sitemap","breadcrumb_title","primary_term","og_image","og_title","og_description"]'
-care=${CARE_PERMISSIONS:-site.scripts builder.island http.fetch.any entities.filter client.key entities.write.own comments.moderate}
+care=${CARE_PERMISSIONS:-site.scripts builder.island http.fetch.any entities.filter client.key entities.write.own comments.moderate access.identity}
 
 fails=0
 ok()  { printf 'ok    %-14s %s\n' "$1" "$2"; }
