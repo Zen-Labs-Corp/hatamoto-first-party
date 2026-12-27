@@ -176,7 +176,7 @@ func roomCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	dl := newDeadline(checkoutBudget)
 	origin := siteOrigin()
 	release := func() sdk.HTTPResponse {
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, pid); err != nil {
+		if err := releasePurchase(pid); err != nil {
 			logStep("roomcheckout release", err)
 		}
 		return see303("/meeting-rooms", url.Values{"e": {"busy"}}, cookies...)

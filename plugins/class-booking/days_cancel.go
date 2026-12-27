@@ -38,6 +38,8 @@ func windowFor(sessionID int64, s settings) (settings, bool, error) {
 // and the caller refunds it. Its '-1 booking' row stays, so the credit of that
 // date is spent and cannot be used again. A late cancel with the forfeit rule
 // refunds nothing. Packs and credit bookings return their credit as before.
+// cancelled lists the bookings cancelled in time: the caller gives their plan
+// units back (allowanceReturnSQL), a late cancel gets none.
 const dayCancelSQL = `WITH b AS (SELECT bk.id, bk.starts_at, (bk.starts_at - make_interval(hours => $4::int) <= now()) AS late,
      (bk.source = 'card' AND pu.method = 'stripe' AND pu.status = 'paid' AND pr.kind = 'drop-in' AND pr.applies_to = 'kind:day'
        AND COALESCE(pu.credits, 0) > 0 AND pu.amount_cents / pu.credits > 0) AS card_day,
@@ -58,7 +60,8 @@ const dayCancelSQL = `WITH b AS (SELECT bk.id, bk.starts_at, (bk.starts_at - mak
  au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
    SELECT $6::text, $7::text, 'booking_cancel', 'booking', u.id, CASE WHEN $8::boolean THEN 'waived' ELSE '' END FROM u WHERE $6::text <> '' RETURNING id)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'done', EXISTS (SELECT 1 FROM u), 'late_now', COALESCE((SELECT late FROM b), false),
-  'credit_back', EXISTS (SELECT 1 FROM k), 'refund_booking', (SELECT id FROM u WHERE refund_state = 'due'))`
+  'credit_back', EXISTS (SELECT 1 FROM k), 'refund_booking', (SELECT id FROM u WHERE refund_state = 'due'),
+  'cancelled', COALESCE((SELECT jsonb_agg(id) FROM u WHERE status = 'cancelled'), '[]'::jsonb))`
 
 // refundShareSQL is what a card-paid day booking $1 gets back if it is
 // cancelled in time: the share of its date and the currency. Null for a

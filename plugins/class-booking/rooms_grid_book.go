@@ -109,7 +109,7 @@ func serveRoomPhoneBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 // releases the hold at once.
 func roomPayLink(cfg stripeConfig, hold roomHold, s settings) sdk.HTTPResponse {
 	release := func() sdk.HTTPResponse {
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, hold.PurchaseID); err != nil {
+		if err := releasePurchase(hold.PurchaseID); err != nil {
 			logStep("room link release", err)
 		}
 		return unavailable()
@@ -265,7 +265,8 @@ func serveRoomBookingMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 // caller is the owner, $5 actor role, $6 actor id. In time, a card payment is
 // due back in full; late, nothing is refunded unless the owner asks for it
 // (refund), and a late cancel without a refund is a late cancel. A late refund
-// asked by an editor changes nothing ("forbidden").
+// asked by an editor changes nothing ("forbidden"). cancelled lists the booking
+// when it was cancelled in time (its plan units go back).
 const roomStaffCancelSQL = `WITH b AS (SELECT bk.id, (bk.starts_at - make_interval(hours => COALESCE(h.cancel_window_hours, $2::int)) <= now()) AS late,
      (pu.method = 'stripe' AND pu.status = 'paid' AND pu.amount_cents > 0) AS card, pu.amount_cents
    FROM cb_bookings bk LEFT JOIN cb_room_hours h ON h.room_id = bk.room_id LEFT JOIN cb_purchases pu ON pu.id = bk.purchase_id
@@ -279,7 +280,8 @@ const roomStaffCancelSQL = `WITH b AS (SELECT bk.id, (bk.starts_at - make_interv
  au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
    SELECT $5::text, $6::text, 'room_cancel', 'booking', u.id, u.status FROM u RETURNING id)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM cb_bookings WHERE id = $1::bigint AND room_id IS NOT NULL), 'forbidden', EXISTS (SELECT 1 FROM b) AND NOT EXISTS (SELECT 1 FROM ok),
-  'done', EXISTS (SELECT 1 FROM u), 'refund_booking', (SELECT id FROM u WHERE refund_state = 'due'))`
+  'done', EXISTS (SELECT 1 FROM u), 'refund_booking', (SELECT id FROM u WHERE refund_state = 'due'),
+  'cancelled', COALESCE((SELECT jsonb_agg(id) FROM u WHERE status = 'cancelled'), '[]'::jsonb))`
 
 // serveRoomBookingCancel is POST /admin/room-bookings/{id}/cancel {refund}: the
 // booking is cancelled by the room's cancel policy; a card payment cancelled in
@@ -299,10 +301,11 @@ func serveRoomBookingCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	role, user := actor(r)
 	var out struct {
-		Found         bool   `json:"found"`
-		Forbidden     bool   `json:"forbidden"`
-		Done          bool   `json:"done"`
-		RefundBooking *int64 `json:"refund_booking"`
+		Found         bool    `json:"found"`
+		Forbidden     bool    `json:"forbidden"`
+		Done          bool    `json:"done"`
+		RefundBooking *int64  `json:"refund_booking"`
+		Cancelled     []int64 `json:"cancelled"`
 	}
 	if err := dbJSON(roomStaffCancelSQL, &out, id, s.RoomCancelWindowHours, in.Refund, owner(r), role, user); err != nil {
 		logStep("room staff cancel", err)
@@ -316,6 +319,7 @@ func serveRoomBookingCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case !out.Done:
 		return failReply(http.StatusConflict, "This booking is already cancelled.")
 	}
+	returnAllowances(out.Cancelled)
 	if out.RefundBooking != nil {
 		refundAfterCancel(*out.RefundBooking)
 	}

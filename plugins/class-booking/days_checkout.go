@@ -169,7 +169,7 @@ func dayCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	dl := newDeadline(checkoutBudget)
 	origin := siteOrigin()
 	release := func() sdk.HTTPResponse {
-		if err := dbJSON(releasePurchaseSQL, &struct{}{}, pid); err != nil {
+		if err := releasePurchase(pid); err != nil {
 			logStep("daycheckout release", err)
 		}
 		q := url.Values{"e": {"busy"}}

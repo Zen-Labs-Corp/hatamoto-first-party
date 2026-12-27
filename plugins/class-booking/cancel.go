@@ -110,10 +110,11 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		sql = dayCancelSQL
 	}
 	var out struct {
-		Found         bool   `json:"found"`
-		Done          bool   `json:"done"`
-		LateNow       bool   `json:"late_now"`
-		RefundBooking *int64 `json:"refund_booking"`
+		Found         bool    `json:"found"`
+		Done          bool    `json:"done"`
+		LateNow       bool    `json:"late_now"`
+		RefundBooking *int64  `json:"refund_booking"`
+		Cancelled     []int64 `json:"cancelled"`
 	}
 	if err := dbJSON(sql, &out, id, sess.CustomerID, late, st.CancelWindowHours, st.LateCancelRule, "", "", false); err != nil {
 		logStep("cancel", err)
@@ -125,6 +126,7 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case out.LateNow != late:
 		return seeBook(id, "cancel", cookies)
 	case out.Done:
+		returnAllowances(out.Cancelled)
 		if out.RefundBooking != nil {
 			refundAfterCancel(*out.RefundBooking)
 		}

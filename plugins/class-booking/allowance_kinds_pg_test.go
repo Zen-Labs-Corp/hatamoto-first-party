@@ -72,8 +72,8 @@ func TestPGRefundVoidsEachKind(t *testing.T) {
 	}
 }
 
-// A day booking that spent plan days gets no session credit back from the
-// class and day cancel paths.
+// A day booking that spent plan days gets no session credit for it from the
+// class and day cancel paths: the day goes back to the plan lot as a day row.
 func TestPGDayCancelIgnoresPlanSpend(t *testing.T) {
 	r := newDayCancelRig(t, "")
 	r.payByPack(t)
@@ -85,15 +85,15 @@ func TestPGDayCancelIgnoresPlanSpend(t *testing.T) {
 	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND reason = 'cancel' AND kind = 'session' AND delta = 1`, b); n != 1 {
 		t.Error("the session day credit did not come back as one")
 	}
-	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND reason = 'cancel' AND kind <> 'session'`, b); n != 0 {
-		t.Error("a plan spend came back as a give-back")
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND reason = 'cancel' AND kind = 'day' AND delta = 1 AND purchase_id = $2`, b, lot); n != 1 {
+		t.Error("the plan day did not go back to its lot as one day row")
 	}
-	if got := kindSum(t, r.e, lot, "day"); got != 5 {
-		t.Errorf("plan lot = %d, want 5 (Task 7 gives it back)", got)
+	if got := kindSum(t, r.e, lot, "day"); got != 6 {
+		t.Errorf("plan lot = %d, want 6", got)
 	}
 }
 
-func TestPGDayCancelPlanOnlyGivesNothingBack(t *testing.T) {
+func TestPGDayCancelPlanOnlyGivesTheDayBack(t *testing.T) {
 	r := newDayCancelRig(t, "")
 	r.startsIn(t, "48 hours")
 	if res, err := convertHold(r.pid, r.id, "desk", pgSettings()); err != nil || res.Reason != "ok" {
@@ -106,8 +106,11 @@ func TestPGDayCancelPlanOnlyGivesNothingBack(t *testing.T) {
 	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'cancelled'`, b); n != 1 {
 		t.Fatal("booking not cancelled")
 	}
-	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND reason = 'cancel'`, b); n != 0 {
-		t.Errorf("%d give-back rows for a plan spend, want 0", n)
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND reason = 'cancel' AND kind = 'day' AND delta = 1 AND purchase_id = $2`, b, lot); n != 1 {
+		t.Error("the plan day did not go back")
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND reason = 'cancel' AND kind = 'session'`, b); n != 0 {
+		t.Errorf("%d session give-back rows for a plan spend, want 0", n)
 	}
 }
 

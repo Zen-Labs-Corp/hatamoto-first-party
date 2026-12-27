@@ -15,12 +15,14 @@ func init() { publicRoute("POST /holds/release", serveHoldRelease) }
 // call is best effort), and the late payment then books the place again if it
 // is free, else refunds it. A purchase that is paid, or
 // already released, is not touched, so a replay is a no-op. owned says the
-// purchase is the customer's at all; stripe_checkout is the session to end.
+// purchase is the customer's at all; stripe_checkout is the session to end;
+// ids are the cancelled bookings that spent plan units.
 const holdReleaseSQL = `WITH own AS (SELECT id, stripe_checkout_id FROM cb_purchases WHERE id = $1::bigint AND customer_id = $2::bigint),
  p AS (UPDATE cb_purchases SET status = 'expired', checkout_url = NULL WHERE id = (SELECT id FROM own) AND status = 'pending' RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
-        WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id)
+        WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id, allowance_used)
 SELECT jsonb_build_object('owned', EXISTS (SELECT 1 FROM own), 'released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b),
+  'ids', COALESCE((SELECT jsonb_agg(id) FROM b WHERE allowance_used > 0), '[]'::jsonb),
   'stripe_checkout', CASE WHEN EXISTS (SELECT 1 FROM p) THEN (SELECT stripe_checkout_id FROM own) END)`
 
 // serveHoldRelease is POST /holds/release: "Let go of this room" (or of the
@@ -70,6 +72,7 @@ func holdRelease(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Owned    bool    `json:"owned"`
 		Released bool    `json:"released"`
 		Checkout *string `json:"stripe_checkout"`
+		IDs      []int64 `json:"ids"`
 	}
 	if err := dbJSON(holdReleaseSQL, &out, pid, sess.CustomerID); err != nil {
 		logStep("release", err)
@@ -78,6 +81,7 @@ func holdRelease(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !out.Owned {
 		return plain(http.StatusForbidden, "Forbidden")
 	}
+	returnAllowances(out.IDs)
 	if out.Released && out.Checkout != nil {
 		expireHoldCheckout(*out.Checkout) // best effort: an open session would only lapse by itself
 	}

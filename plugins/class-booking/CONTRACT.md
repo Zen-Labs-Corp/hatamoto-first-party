@@ -227,7 +227,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
+| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds and also gives plan units back for cancelled holds (500 a run), promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
 | `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; the `register_link` mail to an instructor `register_link_hours_before` before a class (while the site has a `/register` page); sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
 | `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay); owner room blocks 30 days after they end (E2) |
 
@@ -322,7 +322,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `checkout.session.completed` | grants credits or starts the membership once, only when `payment_status` is `paid` | pay | `unpaid` (delayed method) waits for the async events |
 | `checkout.session.async_payment_succeeded` | same grant as a paid completion | pay | |
 | `checkout.session.async_payment_failed` | releases the held space, grants nothing | pay | |
-| `checkout.session.expired` | releases the held space | pay | |
+| `checkout.session.expired` | releases the held space and returns plan units spent on that hold (E3) | pay | |
 | `invoice.paid` | renews the membership period and grants the plan's day and hour units once per invoice (`cb_grant_runs`), E3 | pay | period from the invoice's period, never incremented; keyed by invoice id, so the first invoice and `checkout.session.completed` never grant twice |
 | `invoice.payment_failed` | marks the membership past due | pay | sends `membership_failed` |
 | `customer.subscription.updated` | syncs the membership state | pay | |

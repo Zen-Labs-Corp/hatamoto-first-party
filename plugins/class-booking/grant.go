@@ -69,12 +69,14 @@ SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS 
 // ($2, with the session $1 stored on it) expires and its held booking is
 // cancelled, keeping the hold time like the tick does, so a payment that
 // still arrives (a slow bank debit) can book the place again if it is free.
-// A purchase that is paid is not touched.
+// A purchase that is paid is not touched. ids are the cancelled bookings that
+// spent plan units (allowanceReturnSQL gives those back).
 const releaseSQL = `WITH p AS (UPDATE cb_purchases SET status = 'expired', checkout_url = NULL
         WHERE id = $2::bigint AND stripe_checkout_id = $1::text AND status = 'pending' RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
-        WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id)
-SELECT jsonb_build_object('released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b))`
+        WHERE purchase_id = (SELECT id FROM p) AND status = 'held' RETURNING id, allowance_used)
+SELECT jsonb_build_object('released', EXISTS (SELECT 1 FROM p), 'bookings', (SELECT count(*) FROM b),
+  'ids', COALESCE((SELECT jsonb_agg(id) FROM b WHERE allowance_used > 0), '[]'::jsonb))`
 
 // rebookSQL books the place again for a card booking the tick released before
 // the payment arrived ($1 booking). It is the same rule as a booking: the
@@ -170,9 +172,11 @@ func grantPurchase(in grantIn) (grantOut, error) {
 // unpaid. It reports whether anything was released.
 func releaseCheckout(sessionID string, purchaseID int64) (bool, error) {
 	var out struct {
-		Released bool `json:"released"`
+		Released bool    `json:"released"`
+		IDs      []int64 `json:"ids"`
 	}
 	err := dbJSON(releaseSQL, &out, sessionID, purchaseID)
+	returnAllowances(out.IDs)
 	return out.Released, err
 }
 
