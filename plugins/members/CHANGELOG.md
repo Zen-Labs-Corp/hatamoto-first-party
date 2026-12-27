@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Podcast feeds: an entry published without the editor (command line, seed content, an import) now reaches the public and private feeds at the next feed request, without a re-save. A feed request checks the newest entries at most once every 10 seconds; an import starts a full walk of the show's type.
+- No migration. No new permission.
+
 ## 0.4.0
 
 - People on a membership: one payer holds a membership for several people who have no sign-in of their own. Each person has a name, a date of birth, an age group, tier eligibility, registration answers and consents. `/account` shows **Who is on it?** for a household tier, and `/subscribe` links a household tier to it (`/account?join=<tier>`).
