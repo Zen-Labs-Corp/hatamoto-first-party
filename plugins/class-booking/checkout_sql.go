@@ -24,7 +24,7 @@ const startCheckoutSQL = `WITH pr AS (SELECT id, kind, credits, validity_days, p
               FROM cb_products pr WHERE pr.id = $1::bigint AND pr.active AND pr.applies_to NOT LIKE 'room:%'),
  c AS (SELECT id, email, CASE WHEN stripe_customer_mode = (SELECT mode FROM cb_stripe_state) THEN stripe_customer_id END AS stripe_customer_id, signed_in_at FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  intro AS (SELECT ` + introUsedSQL + ` AS used),
- s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $3::bigint),
+ s AS (SELECT s.id, s.kind, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $3::bigint),
  open AS (SELECT p.id, p.checkout_url FROM cb_purchases p JOIN cb_bookings b ON b.purchase_id = p.id
            WHERE $3::bigint > 0 AND b.session_id = $3::bigint AND b.customer_id = $2::bigint AND b.status = 'held'
              AND p.status = 'pending' AND p.checkout_url IS NOT NULL AND p.checkout_expires_at > now() LIMIT 1),
@@ -32,7 +32,8 @@ const startCheckoutSQL = `WITH pr AS (SELECT id, kind, credits, validity_days, p
     WHEN NOT EXISTS (SELECT 1 FROM pr) THEN 'product'
     WHEN NOT EXISTS (SELECT 1 FROM c) THEN 'closed'
     WHEN (SELECT stripe_price_id FROM pr) IS NULL OR (SELECT stripe_price_key FROM pr) <> (SELECT ` + priceKeySQL + ` FROM pr) THEN 'product'
-    WHEN $3::bigint > 0 AND (SELECT applies_to FROM pr) <> 'all' AND ($7::text = '' OR (SELECT applies_to FROM pr) <> 'category:' || $7::text) THEN 'product'
+    WHEN $3::bigint > 0 AND (CASE WHEN (SELECT kind FROM s) = 'day' THEN (SELECT applies_to FROM pr) <> 'kind:day'
+      ELSE (SELECT applies_to FROM pr) <> 'all' AND ($7::text = '' OR (SELECT applies_to FROM pr) <> 'category:' || $7::text) END) THEN 'product'
     WHEN EXISTS (SELECT 1 FROM open) THEN 'open'
     WHEN (SELECT kind FROM pr) = 'intro' AND ((SELECT signed_in_at FROM c) IS NULL OR (SELECT used FROM intro)) THEN 'intro'
     WHEN $3::bigint > 0 AND (NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled' OR (SELECT starts_at FROM s) <= now()
