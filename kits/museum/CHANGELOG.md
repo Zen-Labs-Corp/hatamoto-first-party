@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Now installs `members` `^0.4`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.2
 
 Needs `event-tickets` 0.8.1 and the `omotenashi` theme 0.3.1, which fix repeat free bookings, the cap on free

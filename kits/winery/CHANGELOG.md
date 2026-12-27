@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Now installs `members` `^0.4`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.2
 
 The kit now accepts `members` 0.3.x as well as 0.2.x (`>=0.2.0 <0.4.0`), so it applies against the

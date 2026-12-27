@@ -1,17 +1,4 @@
-# Kit entries whose range the live registry version is already outside, found when the
-# ranges step of check-kit.sh was added. Each is a kit to fix in its own change; fixing one
-# means removing its line here (the step fails on a line whose range accepts the registry
-# version). Format: <kit> <kind> <name>
-association plugin members
-band plugin members
-courses plugin members
-museum plugin members
-publisher plugin members
-retail plugin members
-photo plugin appointments
-realty plugin appointments
-studio plugin appointments
-restaurant theme itadakimasu
-saas theme kyouka-suigetsu
-tours plugin event-tickets
-winery plugin members
+# Kit entries whose range the live registry version is already outside. Each is a kit to fix
+# in its own change; fixing one means removing its line here (the step fails on a line whose
+# range accepts the registry version). Format: <kit> <kind> <name>
+# Empty now: every listed kit takes the registry version of its plugins and themes.

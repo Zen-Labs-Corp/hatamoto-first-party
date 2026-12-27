@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+Now installs `members` `^0.4`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.4
 
 Adds the Enrol page (`/enrol`), which the members plugin fills for course sign-ups. It stays empty

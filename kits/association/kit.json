@@ -1,6 +1,6 @@
 {
   "name": "association",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Association",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "members",
-      "range": "^0.2",
+      "range": "^0.4",
       "grant": "all"
     },
     {

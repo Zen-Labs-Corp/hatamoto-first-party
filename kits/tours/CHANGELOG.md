@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+Now installs `event-tickets` `^0.8`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.5
 
 The kit now installs event-tickets 0.7.4 or later, which limits the open unpaid holds even when `client.key` is not
