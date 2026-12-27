@@ -115,6 +115,7 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | `POST /book` | public | book | |
 | `POST /days/hold` | public | E1 | 1..14 dates, all or none; 303 to `/book?step=details` |
 | `POST /rooms/hold` | public | E2 | holds one slot of an hourly room (room, day, time, length; the price is the room's, never the form's); 303 to `/book?step=details`, or back to `/book?step=room` with `e=taken`, `closed`, `busy`, `email` or `again`; a visitor without a session gets a sign-in link back to the summary and no hold |
+| `POST /holds/release` | public | E2 | "Let go of this room": the signed-in owner of a room hold (or a desk-day hold) gives it up; the pending purchase expires and its held bookings are cancelled; a paid hold and a replay change nothing; 303 to `/meeting-rooms` (or `/day-pass`); 403 for another customer |
 | `POST /cancel` | public | book | applies `cancel_window_hours` and `late_cancel_rule` |
 | `POST /waitlist/join` | public | book | |
 | `POST /waitlist/leave` | public | book | |

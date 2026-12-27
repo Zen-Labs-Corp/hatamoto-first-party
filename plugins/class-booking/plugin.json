@@ -51,6 +51,7 @@
     { "method": "POST", "path": "/book", "public": true },
     { "method": "POST", "path": "/days/hold", "public": true },
     { "method": "POST", "path": "/rooms/hold", "public": true },
+    { "method": "POST", "path": "/holds/release", "public": true },
     { "method": "POST", "path": "/cancel", "public": true },
     { "method": "POST", "path": "/waitlist/join", "public": true },
     { "method": "POST", "path": "/waitlist/leave", "public": true },
