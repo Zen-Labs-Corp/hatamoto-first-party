@@ -1,8 +1,12 @@
 package main
 
 import (
+	"net/http"
+	"net/url"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // setRule stores the rule of class c1.
@@ -213,5 +217,97 @@ func TestPGBookViewShowsTheRule(t *testing.T) {
 	setRule(t, e, "none", "everyone", "{}", "{}")
 	if v := view("", nil); v.Booking != "none" || v.MembersOnly {
 		t.Errorf("none: %+v", v)
+	}
+}
+
+// TestAgeRule: a class with an age range books only attendees inside it, on the
+// session's local date, in the statement, in the waitlist and on the route.
+func TestAgeRule(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	const zone = "Europe/Berlin"
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 23:30 UTC: already the next day in the studio's zone.
+	start := time.Now().Add(48 * time.Hour).UTC().Truncate(24 * time.Hour).Add(23*time.Hour + 30*time.Minute)
+	s := seedSession(t, e, "c1", 5, start)
+	seed(t, e, `INSERT INTO cb_class_rules (class_id, min_age, max_age) VALUES ('c1', 10, 12)`)
+	day := start.In(loc)
+	dobAged := func(years int) string {
+		return time.Date(day.Year()-years, day.Month(), day.Day(), 0, 0, 0, 0, time.UTC).Format(dateLayout)
+	}
+	book := func(c int64, att ...attendee) bookResult {
+		a := args(s, c)
+		a.TZ, a.Attendees = zone, att
+		return mustBook(t, a)
+	}
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 10, "", "all")
+	bookings := func() int64 { return count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1`, s) }
+
+	if res := book(c, attendee{"Nine", dobAged(9)}); res.Reason != "age" || bookings() != 0 {
+		t.Errorf("aged 9: %+v, %d bookings", res, bookings())
+	}
+	if res := book(c, attendee{"Thirteen", dobAged(13)}); res.Reason != "age" || bookings() != 0 {
+		t.Errorf("aged 13: %+v", res)
+	}
+	if res := book(c); res.Reason != "age" || bookings() != 0 {
+		t.Errorf("no attendee on an age-ruled class: %+v", res)
+	}
+	if res := book(c, attendee{"Ten", dobAged(10)}, attendee{"Nine", dobAged(9)}); res.Reason != "age" {
+		t.Errorf("one of two outside: %+v", res)
+	}
+	if res := book(c, attendee{"Ten", dobAged(10)}); res.Reason != "booked" {
+		t.Errorf("turns 10 on the local session day: %+v", res)
+	}
+	walkin := args(s, addCustomer(t, e, true))
+	walkin.Desk, walkin.ActorRole, walkin.ActorID, walkin.TZ = true, "editor", "u1", zone
+	if res := mustBook(t, walkin); res.Reason != "booked" {
+		t.Errorf("walk-in ignores the age range: %+v", res)
+	}
+
+	// The waitlist applies the same range.
+	full := seedSession(t, e, "c1", 1, start.Add(24*time.Hour))
+	seedBooking(t, e, full, "booked", "")
+	w := addCustomer(t, e, true)
+	seedCredits(t, e, w, 1, "", "all")
+	st := defaultSettings()
+	st.Loc = loc
+	if got, err := joinWaitlist(full, w, st, "", nil, []attendee{{"Nine", dobAged(9)}}); err != nil || got != "age" {
+		t.Errorf("waitlist aged 9: %q %v", got, err)
+	}
+	if got, err := joinWaitlist(full, w, st, "", nil, []attendee{{"Ten", dobAged(10)}}); err != nil || got != "joined" {
+		t.Errorf("waitlist aged 10: %q %v", got, err)
+	}
+
+	// The route refuses a malformed or future date and sends an out-of-range one to the age step.
+	r := addCustomer(t, e, true)
+	seedCredits(t, e, r, 3, "", "all")
+	cust := signedIn(t, e, r)
+	post := func(dob string) sdk.HTTPResponse {
+		return cust.post("/book", url.Values{"session": {itoa(int(s))}, "expect": {"credit"}, "new_name": {"Pat"}, "new_dob": {dob}})
+	}
+	for _, dob := range []string{"2016-02-30", time.Now().AddDate(0, 0, 2).Format(dateLayout)} {
+		if res := post(dob); res.Status != http.StatusBadRequest {
+			t.Errorf("dob %s: %d, want 400", dob, res.Status)
+		}
+	}
+	if res := post(time.Now().AddDate(-30, 0, 0).Format(dateLayout)); res.Status != http.StatusSeeOther || res.Headers["Location"] != "/book?session="+itoa(int(s))+"&step=age" {
+		t.Errorf("out of range: %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1 AND customer_id = $2`, s, r); n != 0 {
+		t.Errorf("a refused post booked %d times", n)
+	}
+
+	// The page's age label is the SQL's age, 29 February included.
+	for _, c := range [][2]string{{"2016-02-29", "2027-02-28"}, {"2016-02-29", "2027-03-01"}, {"2016-02-29", "2028-02-28"}, {"2016-02-29", "2028-02-29"}, {"2015-06-15", "2026-06-14"}, {"2015-06-15", "2026-06-15"}} {
+		dob, _ := time.Parse(dateLayout, c[0])
+		d, _ := time.Parse(dateLayout, c[1])
+		if sql := count(t, e, `SELECT extract(year FROM age($1::date, $2::date))::bigint`, c[1], c[0]); int64(ageOn(dob, d)) != sql {
+			t.Errorf("age of %s on %s: page %d, SQL %d", c[0], c[1], ageOn(dob, d), sql)
+		}
 	}
 }
