@@ -17,9 +17,13 @@ feed for supporters. It installs three plugins and the `kazahana` theme, adds tw
 - Content type **Guests** (`guest`), addressed as `/guests/<slug>`, archive `/guests`: role and links;
   the name is the title, the photo is the featured image and the bio is the body.
 - Content type **Episodes** (`episode`), addressed as `/episodes/<slug>`, archive `/episodes`: audio,
-  duration, episode number, season, type (full, trailer, bonus), explicit, guests, transcript, and a
-  Feed group with the episode ID from an old host (`guid`), audio size (`audio_bytes`) and audio type
-  (`audio_type`). The show notes are the body, the episode art is the featured image.
+  duration, episode number, season, type (full, trailer, bonus), explicit, guests (pick them by ID
+  until the editor offers a picker), transcript, and a Feed group with the episode ID from an old host
+  (`guid`), audio size (`audio_bytes`) and audio type (`audio_type`). Episodes open in the post editor:
+  the show notes are the body, the episode art is the featured image, and who can listen is set in the
+  editor's **Who can read this** card (Public, Members, Paid subscribers or a plan). With the post
+  editor, the episode's own fields (audio, duration, guests, transcript, feed fields) are under
+  **More actions > Details**, and an episode needs audio set there before publishing.
 - 12 pages: Home, Listen, Support (`/subscribe`), Sign in, Welcome, Account, About, Advertise,
   Be a guest, Contact, Privacy and Terms.
 - Two forms: Be a guest and Sponsor enquiry.
@@ -55,7 +59,8 @@ feed for supporters. It installs three plugins and the `kazahana` theme, adds tw
 4. Check **Be a guest** and **Sponsor enquiry** in Forms: who is notified and how long submissions
    are kept.
 5. Write the Privacy and Terms pages before you publish.
-6. Paste your app links into the Listen page once the show is listed in each app.
+6. Paste your app links into the Listen page once the show is listed in each app. The feed address
+   is `/p/members/podcast.xml` on your site.
 7. Publish one episode, run the check on the Podcast tab, then submit `/p/members/podcast.xml` to
    Apple Podcasts, Spotify and the other directories.
 8. Set up `payment-links` for the tips: a restricted key with read access to Events and Checkout
@@ -71,13 +76,13 @@ feed for supporters. It installs three plugins and the `kazahana` theme, adds tw
 
 Bring a show from another host in Settings > Import > Import from another platform, kind feed. Choose the
 `episode` type and map the feed fields: `guid`, the enclosure
-(`audio`, `audio_bytes`, `audio_type`), duration, season, episode, episode type and explicit.
+(`audio`, `audio_bytes`, `audio_type`), duration, season, episode, episode type, explicit and the feed description (show notes) to `content`.
 The `hatamoto import feed` command imports into posts only, so use the wizard for episodes.
 Keeping the audio at its old address is the default; copying it into the library obeys the audio
 limit below.
 
 At the old host, set `itunes:new-feed-url` to the new feed address and redirect the old feed
-address to it with a 301. Keep `podcast:locked` on in the show settings so the move stays yours.
+address to it with a 301. Keep `podcast:locked` on in the show settings so no other host can claim the show.
 
 ## Uploads
 
@@ -106,6 +111,11 @@ site that applied the publisher kit keeps its own `episode` type (5 fields, at `
 works with it. To get the new fields, add them by hand in the type editor (`guid`, `audio_bytes`,
 `audio_type`, `episode_type`, `explicit`, `guests`) and add the `guest` type. Menus the site already holds are kept, so add Guests, Listen and the podcast
 feed link to them by hand; the publisher's episode archive stays at `/podcast`.
+
+On a site that already had pages, the kit adds Listen, Support, Episodes and the other new pages without menu links and leaves your Home page as it is. Add the links in Settings > Menus and choose the homepage in Settings > General when you want them.
+
+A site that applied the kit's 0.1.0 keeps its `episode` type: in the type editor add a text field `content` (title Show notes) and set **Editor** to Post editor to get show notes, the featured image and the access card. Add the field before you import, so the
+feed description lands in it. Episodes saved under 0.1.0 have no show notes, and adding the field does not backfill them: enter the notes by hand or import again. Pages you already have keep their text on a 0.1.0 site, including old bracketed placeholders such as `[Host name]`; replace them by hand.
 
 ## Apply
 

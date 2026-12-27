@@ -1,6 +1,6 @@
 {
   "name": "podcast",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Podcast",
@@ -75,6 +75,11 @@
         "description": "A podcast episode with an audio file, show notes, guests and a transcript. The notes are the body and the episode art is the featured image.",
         "x-schema-org-type": "PodcastEpisode",
         "properties": {
+          "content": {
+            "type": "string",
+            "title": "Show notes",
+            "description": "The show notes: what the episode covers, links and credits. They show on the episode page and in podcast apps."
+          },
           "audio": {
             "type": "string",
             "format": "uri",
@@ -116,7 +121,7 @@
           "guests": {
             "type": "array",
             "title": "Guests",
-            "description": "Who appears in this episode. Each guest gets a page.",
+            "description": "The guests in this episode. Paste each guest's ID, separated by commas: open the guest under Guests and copy the long code from the address bar.",
             "maxItems": 12,
             "items": {
               "type": "string"
@@ -153,6 +158,7 @@
           }
         },
         "x-hm-order": [
+          "content",
           "audio",
           "duration",
           "episode_number",
@@ -169,6 +175,7 @@
       "settings": {
         "url_pattern": "/episodes/{slug}",
         "archive_path": "/episodes",
+        "editor": "post",
         "comments": {
           "order": "newest"
         }
@@ -201,14 +208,17 @@
           "type": "cta",
           "props": {
             "headline": "Support the show",
-            "subheadline": "[One sentence on what supporters get.]",
+            "subheadline": "Supporters get a private feed with every episode kept for them.",
             "buttonText": "Become a supporter",
             "buttonUrl": "/subscribe"
           }
         },
         {
           "type": "members_signup",
-          "props": {}
+          "props": {
+            "heading": "Get new episodes by email",
+            "text": "One email when a new episode is out."
+          }
         }
       ],
       "homepage": true
@@ -227,7 +237,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Where to find the show. Paste each app link below once the show is listed.]</p>"
+            "body": "<p>Pick your podcast app below.</p>"
           }
         },
         {
@@ -365,19 +375,19 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Tell listeners what the show is about, who it is for and how often it comes out.]</p>"
+            "body": "<p>Each episode has show notes, the guests and a transcript, and you can listen on the page or in a podcast app.</p>"
           }
         },
         {
           "type": "team",
           "props": {
-            "heading": "[Who makes the show]",
+            "heading": "Who makes the show",
             "variant": "cards",
             "members": [
               {
-                "name": "[Host name]",
+                "name": "The host",
                 "title": "Host",
-                "bio": "[One line.]"
+                "bio": "Hosts the show."
               }
             ]
           }
@@ -398,7 +408,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Describe your audience, how many listen, and the sponsorship slots you offer.] Tell us about your product below and we will reply with rates.</p>"
+            "body": "<p>Sponsor an episode. Tell us about your product below and we will reply with rates and open dates.</p>"
           }
         },
         {
@@ -425,7 +435,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Say who you are looking for and what makes a good guest.] Pitch yourself and an episode idea below.</p>"
+            "body": "<p>We look for guests with a story to tell and the experience behind it. Pitch yourself and an episode idea below.</p>"
           }
         },
         {

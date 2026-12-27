@@ -12,7 +12,7 @@
 # Association cases: only /enrol may lack a members page.
 # Venue cases: only quotes /coverage may lack a page; /dates is required; a render_page section may sit on any page.
 # Winery cases: CONTRACT.md is allowed only in kits/winery; its own type addresses and the omitted /enrol and /collections pages are winery-only.
-# Podcast cases: members /enrol may lack a page only in kits/podcast; the listed members /podcast.xml route is a menu target.
+# Podcast cases: members /enrol may lack a page only in kits/podcast; the listed members /podcast.xml route is a menu target; check-contract.sh is allowed in kits/podcast.
 # Band block cases: link_list and press_* blocks must not ship empty (step 5c).
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -226,6 +226,7 @@ podout() { # <label> <regex>: the podcast fixture's check output must match
   if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
 }
 podfix; podout "podcast kit needs no /enrol page" '^ok    page parity'
+podfix; touch "$r/kits/podcast/check-contract.sh"; podout "podcast check-contract.sh is allowed" '^ok    files'
 podfix; jq '.menus[0].items[0].url = "/p/members/podcast.xml"' "$r/kits/podcast/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/podcast/kit.json"
 podout "the members podcast feed is a menu target" '^ok    menu targets'
 fixture; mkdir -p "$r/plugins/members"; echo '{"name":"members","routes":[{"method":"GET","path":"/podcast.xml","public":true},{"method":"GET","path":"/podcast/{file}","public":true}]}' >"$r/plugins/members/plugin.json"
