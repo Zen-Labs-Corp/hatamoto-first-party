@@ -17,10 +17,10 @@ const timetableSQL = `SELECT jsonb_build_object(
     FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r), '[]'::jsonb),
  'rules', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'class_id', r.class_id, 'class_name', r.class_name, 'instructor_id', r.instructor_id,
       'instructor_name', r.instructor_name, 'room_id', r.room_id, 'weekday', r.weekday, 'start_local', r.start_local,
-      'duration_minutes', r.duration_minutes, 'capacity', r.capacity, 'valid_from', r.valid_from::text, 'valid_until', r.valid_until::text,
+      'duration_minutes', r.duration_minutes, 'capacity', r.capacity, 'kind', r.kind, 'title', r.title, 'cancel_hours', r.cancel_hours, 'valid_from', r.valid_from::text, 'valid_until', r.valid_until::text,
       'class_missing', r.class_missing, 'instructor_missing', r.instructor_missing) ORDER BY r.weekday, r.start_local, r.id)
     FROM (SELECT * FROM cb_rules WHERE active ORDER BY weekday, start_local, id LIMIT 500) r), '[]'::jsonb),
- 'sessions', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'rule_id', s.rule_id, 'class_id', s.class_id, 'class_name', s.class_name,
+ 'sessions', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'rule_id', s.rule_id, 'kind', s.kind, 'class_id', s.class_id, 'class_name', s.class_name,
       'instructor_id', s.instructor_id, 'instructor_name', s.instructor_name, 'room_id', s.room_id, 'starts_at', s.starts_at, 'ends_at', s.ends_at,
       'capacity', s.capacity, 'status', s.status, 'detached', s.detached, 'rule_changed', s.rule_changed,
       'class_missing', s.class_missing, 'instructor_missing', s.instructor_missing, 'booked', s.booked) ORDER BY s.starts_at, s.id)
@@ -38,6 +38,7 @@ const timetableSQL = `SELECT jsonb_build_object(
 type timetableSession struct {
 	ID                int64     `json:"id"`
 	RuleID            *int64    `json:"rule_id"`
+	Kind              string    `json:"kind"`
 	ClassID           string    `json:"class_id"`
 	ClassName         string    `json:"class_name"`
 	InstructorID      *string   `json:"instructor_id"`

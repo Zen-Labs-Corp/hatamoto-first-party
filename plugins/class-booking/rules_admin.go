@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"time"
@@ -33,6 +34,12 @@ type ruleRow struct {
 	ValidFrom       string `json:"valid_from"`
 	ValidUntil      string `json:"valid_until"`
 	Active          *bool  `json:"active"` // absent = true
+	// Kind is "class" (absent) or "day"; a rule never changes kind. A day rule
+	// has a Title instead of a class, runs up to 1440 minutes and cancels
+	// until CancelHours before it starts (absent = 14).
+	Kind        string `json:"kind"`
+	Title       string `json:"title"`
+	CancelHours *int   `json:"cancel_hours"`
 }
 
 // A rule save is one statement. It writes the rule, deletes the future
@@ -58,20 +65,26 @@ SELECT jsonb_build_object('id', (SELECT id FROM r),
 const ruleDiffers = `(s.starts_at AT TIME ZONE $14::text)::time <> r.start_local::time
    OR extract(isodow FROM s.starts_at AT TIME ZONE $14::text)::int <> r.weekday
    OR s.ends_at - s.starts_at <> make_interval(mins => r.duration_minutes)
-   OR s.room_id <> r.room_id OR s.class_id <> r.class_id OR s.instructor_id IS DISTINCT FROM r.instructor_id`
+   OR s.room_id <> r.room_id OR s.class_id IS DISTINCT FROM r.class_id OR s.instructor_id IS DISTINCT FROM r.instructor_id`
 
 var (
-	ruleUpdateSQL = ruleStatement(`r AS (UPDATE cb_rules SET class_id = $2, class_name = $3, instructor_id = NULLIF($4, ''), instructor_name = $5, room_id = $6,
+	ruleUpdateSQL = ruleStatement(`r AS (UPDATE cb_rules SET class_id = NULLIF($2, ''), class_name = $3, instructor_id = NULLIF($4, ''), instructor_name = $5, room_id = $6,
    weekday = $7, start_local = $8, duration_minutes = $9, capacity = $10, valid_from = $11::date, valid_until = NULLIF($12, '')::date,
-   active = $13, class_missing = false, instructor_missing = false, updated_at = now() WHERE id = $1
+   active = $13, title = $17, cancel_hours = $18, class_missing = false, instructor_missing = false, updated_at = now() WHERE id = $1 AND kind = $19::text
    RETURNING id, class_id, instructor_id, room_id, weekday, start_local, duration_minutes)`, ruleDiffers, "$15", "$16", "rule_saved")
-	ruleInsertSQL = `WITH r AS (INSERT INTO cb_rules (class_id, class_name, instructor_id, instructor_name, room_id, weekday, start_local, duration_minutes, capacity, valid_from, valid_until, active)
-   VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10::date, NULLIF($11, '')::date, $12) RETURNING id),
- a AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id) SELECT $13, $14, 'rule_saved', 'rule', id FROM r)
+	ruleInsertSQL = `WITH r AS (INSERT INTO cb_rules (class_id, class_name, instructor_id, instructor_name, room_id, weekday, start_local, duration_minutes, capacity, valid_from, valid_until, active, kind, title, cancel_hours)
+   VALUES (NULLIF($1, ''), $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10::date, NULLIF($11, '')::date, $12, $13::text, $14, $15) RETURNING id),
+ a AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id) SELECT $16, $17, 'rule_saved', 'rule', id FROM r)
 SELECT jsonb_build_object('id', (SELECT id FROM r), 'kept', '[]'::jsonb)`
 	// A deactivated rule drives nothing: every booked session it leaves is marked.
 	ruleDeactivateSQL = ruleStatement(`r AS (UPDATE cb_rules SET active = false, updated_at = now() WHERE id = $1 RETURNING id)`, `true`, "$2", "$3", "rule_deactivated")
 )
+
+// ruleKindSQL reads the stored kind of a rule ($1); no row gives null.
+const ruleKindSQL = `SELECT jsonb_build_object('kind', (SELECT kind FROM cb_rules WHERE id = $1::bigint))`
+
+// defaultCancelHours is the cancel window of a rule that sets none.
+const defaultCancelHours = 14
 
 func capText(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
@@ -95,10 +108,24 @@ func serveRuleSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if in.ValidFrom == "" {
 		in.ValidFrom = now().In(s.Loc).Format(dayLayout)
 	}
+	if in.Kind == "" {
+		in.Kind = "class"
+	}
+	day := in.Kind == "day"
+	maxMinutes := 480
+	if day {
+		maxMinutes = 1440
+	}
 	from, okFrom := validDay(in.ValidFrom)
 	until, okUntil := validDay(in.ValidUntil)
 	switch {
-	case !validText(in.ClassID, 64) || (in.InstructorID != "" && !validText(in.InstructorID, 64)):
+	case in.Kind != "class" && in.Kind != "day":
+		return failReply(http.StatusBadRequest, "choose class or day")
+	case day && (in.ClassID != "" || in.InstructorID != "" || !validText(in.Title, 80)):
+		return failReply(http.StatusBadRequest, "a desk day needs a title of up to 80 characters")
+	case day && (in.CancelHours != nil && (*in.CancelHours < 0 || *in.CancelHours > 168)):
+		return failReply(http.StatusBadRequest, "the cancel window is 0 to 168 hours")
+	case !day && (!validText(in.ClassID, 64) || (in.InstructorID != "" && !validText(in.InstructorID, 64))):
 		return failReply(http.StatusBadRequest, "pick a class")
 	case in.RoomID < 1 || in.RoomID > maxID:
 		return failReply(http.StatusBadRequest, "pick a room")
@@ -106,23 +133,28 @@ func serveRuleSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, "pick a weekday")
 	case !startRe.MatchString(in.StartLocal):
 		return failReply(http.StatusBadRequest, "the start time is HH:MM")
-	case in.DurationMinutes < 5 || in.DurationMinutes > 480:
-		return failReply(http.StatusBadRequest, "the length is 5 to 480 minutes")
+	case in.DurationMinutes < 5 || in.DurationMinutes > maxMinutes:
+		return failReply(http.StatusBadRequest, fmt.Sprintf("the length is 5 to %d minutes", maxMinutes))
 	case in.Capacity != nil && (*in.Capacity < 1 || *in.Capacity > 500):
 		return failReply(http.StatusBadRequest, "capacity is 1 to 500")
 	case !okFrom || (in.ValidUntil != "" && (!okUntil || until.Before(from))):
 		return failReply(http.StatusBadRequest, "check the dates")
 	}
-	class, found, err := resolveEntry(classSchema, in.ClassID)
-	if err != nil {
-		logStep("rule class", err)
-		return unavailable()
+	var class, instructor entry
+	var found bool
+	if day {
+		class.Name = in.Title
+	} else {
+		class, found, err = resolveEntry(classSchema, in.ClassID)
+		if err != nil {
+			logStep("rule class", err)
+			return unavailable()
+		}
+		if !found {
+			return failReply(http.StatusBadRequest, "unknown class")
+		}
 	}
-	if !found {
-		return failReply(http.StatusBadRequest, "unknown class")
-	}
-	var instructor entry
-	if in.InstructorID != "" {
+	if !day && in.InstructorID != "" {
 		instructor, found, err = resolveEntry(instructorSchema, in.InstructorID)
 		if err != nil {
 			logStep("rule instructor", err)
@@ -139,14 +171,33 @@ func serveRuleSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	shared := []any{in.ClassID, capText(class.Name, 200), in.InstructorID, capText(instructor.Name, 200), in.RoomID, in.Weekday,
 		in.StartLocal, in.DurationMinutes, capacity, in.ValidFrom, in.ValidUntil, active}
+	title, cancelHours := "", defaultCancelHours
+	if day {
+		title = in.Title
+		if in.CancelHours != nil {
+			cancelHours = *in.CancelHours
+		}
+	}
 	var sql string
 	var args []any
 	if in.ID > 0 {
-		sql, args = ruleUpdateSQL, append(append([]any{in.ID}, shared...), s.Loc.String(), r.User.Role, r.User.ID)
+		sql, args = ruleUpdateSQL, append(append([]any{in.ID}, shared...), s.Loc.String(), r.User.Role, r.User.ID, title, cancelHours, in.Kind)
 	} else {
-		sql, args = ruleInsertSQL, append(shared, r.User.Role, r.User.ID)
+		sql, args = ruleInsertSQL, append(shared, in.Kind, title, cancelHours, r.User.Role, r.User.ID)
 	}
-	return runRuleStatement(sql, args, active, s.Loc)
+	res := runRuleStatement(sql, args, active, s.Loc)
+	if in.ID > 0 && res.Status == http.StatusNotFound && ruleExistsWithOtherKind(in.ID, in.Kind) {
+		return failReply(http.StatusConflict, "a rule cannot change kind")
+	}
+	return res
+}
+
+// ruleExistsWithOtherKind tells a refused kind change from a missing rule.
+func ruleExistsWithOtherKind(id int64, kind string) bool {
+	var stored struct {
+		Kind *string `json:"kind"`
+	}
+	return dbJSON(ruleKindSQL, &stored, id) == nil && stored.Kind != nil && *stored.Kind != kind
 }
 
 // serveRuleDelete is POST /admin/rules/{id}/delete: the rule is deactivated,
