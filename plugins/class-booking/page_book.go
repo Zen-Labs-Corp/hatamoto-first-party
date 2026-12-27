@@ -34,7 +34,8 @@ import (
 //
 // class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
 //   link) | "account"; site (true in site sign-in mode: no sign-out); name,
-//   membership, classes_left, credits, upcoming [{when, class, room,
+//   membership, classes_left, credits, arrival [{room, lines}] (desk days only),
+//   upcoming [{when, class, room,
 //   cancel_href, note, attendees}], saved [{csrf, id, label}] (only when the
 //   customer saved people), past [{when, class, status}], waitlist [{when, class,
 //   position, href}], csrf, data_href.
@@ -684,7 +685,7 @@ const accountViewSQL = `SELECT jsonb_build_object(
  'saved_attendees', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.last_used_at DESC, x.id) FROM (SELECT z.id, z.first_name, z.last_used_at,
        date_part('year', age((now() AT TIME ZONE $2::text)::date, z.dob))::int AS age
      FROM cb_saved_attendees z WHERE z.customer_id = $1::bigint ORDER BY z.last_used_at DESC, z.id LIMIT 20) x), '[]'::jsonb),
- 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status, b.attendee_count,
+ 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.kind, s.class_name, r.name AS room_name, b.starts_at, s.ends_at, b.status, b.attendee_count,
        (SELECT string_agg(a.first_name, ', ' ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = b.id) AS attendees
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
      WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked', 'attended', 'late_cancelled') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
@@ -719,9 +720,11 @@ type accountView struct {
 	} `json:"receipts"`
 	Upcoming []struct {
 		SessionID int64     `json:"session_id"`
+		Kind      string    `json:"kind"`
 		ClassName string    `json:"class_name"`
 		RoomName  string    `json:"room_name"`
 		StartsAt  time.Time `json:"starts_at"`
+		EndsAt    time.Time `json:"ends_at"`
 		Status    string    `json:"status"`
 		Count     int       `json:"attendee_count"`
 		Attendees string    `json:"attendees"`
@@ -811,6 +814,9 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 	upcoming := []map[string]any{}
 	for _, u := range v.Upcoming {
 		row := map[string]any{"when": u.StartsAt.In(s.Loc).Format("Mon 15:04"), "class": u.ClassName, "room": u.RoomName, "cancel_href": "", "note": ""}
+		if u.Kind == "day" {
+			row["when"] = u.StartsAt.In(s.Loc).Format("Mon 2 Jan") + ", " + u.StartsAt.In(s.Loc).Format("15:04") + " to " + u.EndsAt.In(s.Loc).Format("15:04")
+		}
 		switch u.Status {
 		case "booked":
 			row["cancel_href"] = bookPath(u.SessionID, "cancel")
@@ -836,6 +842,13 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 			"position": "You're " + ordinal(w.Pos) + " on the waitlist", "href": bookPath(w.SessionID, "waitlist")})
 	}
 	c["upcoming"], c["past"], c["waitlist"] = upcoming, past, waiting
+	arrival, err := accountArrival(sess.CustomerID, s)
+	if err != nil {
+		return nil, err
+	}
+	if len(arrival) > 0 {
+		c["arrival"] = arrival
+	}
 	receipts := []map[string]any{}
 	for _, p := range v.Receipts {
 		receipts = append(receipts, map[string]any{"when": p.PaidAt.In(s.Loc).Format("2 Jan 2006"), "product": p.Name, "amount": formatMoney(p.AmountCents, p.Currency)})

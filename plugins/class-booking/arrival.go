@@ -21,3 +21,22 @@ func arrivalText(room string, s settings) string {
 const arrivalForCustomerSQL = `SELECT COALESCE(jsonb_agg(DISTINCT jsonb_build_object('room_id', r.id, 'room', r.name, 'text', COALESCE(r.arrival_text, ''))), '[]'::jsonb)
   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
  WHERE b.customer_id = $1::bigint AND b.status = 'booked' AND s.kind = 'day' AND s.ends_at > now()`
+
+// accountArrival is the arrival card of /account: one entry per room with an
+// upcoming or running desk day of the customer and some text to show.
+func accountArrival(customer int64, s settings) ([]map[string]any, error) {
+	var rooms []struct {
+		Room string `json:"room"`
+		Text string `json:"text"`
+	}
+	if err := dbJSON(arrivalForCustomerSQL, &rooms, customer); err != nil {
+		return nil, err
+	}
+	var out []map[string]any
+	for _, r := range rooms {
+		if lines := arrivalLines(arrivalText(r.Text, s)); len(lines) > 0 {
+			out = append(out, map[string]any{"room": r.Room, "lines": lines})
+		}
+	}
+	return out, nil
+}
