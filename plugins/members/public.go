@@ -90,6 +90,11 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refused != nil {
 		return *refused
 	}
+	if _, err := siteBase(); err != nil {
+		logWarn("signin: site address unknown")
+		return noticePage(http.StatusServiceUnavailable, "Sign-in is not ready",
+			"This site cannot send sign-in links yet. Please try again later.", "")
+	}
 	email, ok := normEmail(form.Get("email"))
 	if !ok {
 		return see("/signin?e=email")
@@ -182,6 +187,11 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	form, refused := readForm(r)
 	if refused != nil {
 		return *refused
+	}
+	if _, err := siteBase(); err != nil {
+		logWarn("signin: site address unknown")
+		return noticePage(http.StatusServiceUnavailable, "Sign-in is not ready",
+			"This site cannot send sign-in links yet. Please try again later.", "")
 	}
 	join := form.Get("join") == "1"
 	from := pathOrEmpty(form.Get("from"))
