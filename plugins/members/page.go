@@ -168,10 +168,6 @@ func resendHref(base string, c map[string]any) string {
 	return base + sep + "from=" + url.QueryEscape(from)
 }
 
-// signinContent is the state of the sign-in section. A token in the query only
-// switches the page to the Continue form: it is not looked up, consumed or
-// logged here, and a value that is not token-shaped is never echoed. The sent
-// states show the address the link went to, read back through the nonce cookie.
 // isHouseholdJoin reports whether from is the account page's household join
 // path, /account?join=<slug>.
 func isHouseholdJoin(from any) bool {
@@ -208,6 +204,10 @@ func householdJoinTier(from string) bool {
 	return false
 }
 
+// signinContent is the state of the sign-in section. A token in the query only
+// switches the page to the Continue form: it is not looked up, consumed or
+// logged here, and a value that is not token-shaped is never echoed. The sent
+// states show the address the link went to, read back through the nonce cookie.
 func signinContent(q map[string]string, sess *session, sentNonce string) map[string]any {
 	c := map[string]any{"state": "form"}
 	if from := pathOrEmpty(q["from"]); from != "" {
