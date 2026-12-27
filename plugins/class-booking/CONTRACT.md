@@ -58,7 +58,7 @@ Kit-owned: the kit (and the studio site type) creates them from the three append
 
 ## 5. Page paths and kit pages
 
-The manifest `page_paths` are these 7 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
+The manifest `page_paths` are these 8 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -69,6 +69,7 @@ The manifest `page_paths` are these 7 of the 17 kit pages. Plugin pages use the 
 | `/book` | kit page `book` (`class-booking-page`) | book | every step on one path; `step` picks the screen |
 | `/signin` | kit page `signin` (`class-booking-page`) | book | |
 | `/account` | kit page `account` (`class-booking-page`) | book | |
+| `/register` | kit page from club-kit with the `class_register` section, private no-store | register | the instructor register; reached from `GET /register/{token}`, which redirects to `/register?t=<token>` |
 | `/waiver` | kit page `waiver` | studio-kit | plain page, not in `page_paths`; the owner writes the terms; default of setting `terms_path` |
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
@@ -83,8 +84,8 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `class` | class entry id | schedule | `/schedule` filter |
 | `instructor` | instructor entry id | schedule | `/schedule` filter |
 | `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
-| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
-| `t` | one-time token | book | `/signin`: the link token for the Continue form |
+| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid`; `/register`: `saved` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
+| `t` | one-time token | book, register | `/signin`: the link token for the Continue form; `/register`: the register link token |
 | `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
@@ -203,7 +204,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `render.page` | the 7 page paths of section 5 | schedule, book, pay | fail open; the lane that adds the manifest entry also sets `limits.hook_timeouts_ms` for `render.page` (default 250 ms is short for db reads) |
+| `render.page` | the 8 page paths of section 5 | schedule, book, pay | fail open; the lane that adds the manifest entry also sets `limits.hook_timeouts_ms` for `render.page` (default 250 ms is short for db reads) |
 | `jsonld.enrich` | `Event` nodes nested in the one entity node (`doc` is never a `@graph`) | schedule | on `/schedule`: `eventStatus` `EventScheduled` or `EventCancelled`, `offers.availability` `InStock` or `SoldOut`; on class entries (page-cached, not purged by plugin writes) only stable fields: `name`, `startDate`, `location`; `location` = studio name + room name; no business node (core prints HealthClub from Settings > Business) |
 | `entity.updated` | schemas `class`, `instructor` | scaffold | refreshes cached names; fail open |
 | `entity.deleted` | schemas `class`, `instructor` | scaffold | flags the rules that use it, never deletes bookings; fail open |
@@ -221,6 +222,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `class_signin` | section: email sign-in form | book | |
 | `class_book` | section: the booking flow | book | |
 | `class_account` | section: my bookings and credits | book | |
+| `class_register` | section: the instructor register (In, Late, No per person, walk-ins) on `/register`; CSS hook `.cb-register` | register | needs a valid register link token in `t`; otherwise it says the link is not valid and shows no names |
 | `class_upcoming` | section: next sessions of `Content.class` (entry id) as text | schedule | cached, no counts |
 | `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
 | `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
