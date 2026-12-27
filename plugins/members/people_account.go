@@ -90,7 +90,11 @@ func peopleContent(sess *session, s settings, household string) map[string]any {
 	if paid, tiers := holdsPaid(plan, at, s.graceDays()); paid && contains(tiers, t.Slug) {
 		c["covered"] = "Covered by your " + t.Name + " membership"
 		if plan.PeriodEnd != nil {
-			c["covered"] = "You're members until " + plan.PeriodEnd.Format("2 January 2006") + ", covered by your " + t.Name + " membership"
+			c["covered"] = "You're members for " + seasonLabel(cutoff) + ", until " + plan.PeriodEnd.Format("2 January 2006") + ", covered by your " + t.Name + " membership"
+		}
+		if len(people) > 0 {
+			c["members"] = rows
+			c["covered_by"] = "covered by " + payerPossessive(people) + " " + t.Name + " membership"
 		}
 	} else if len(people) > 0 {
 		if len(problems) > 0 {
@@ -127,6 +131,21 @@ func householdTier(sess *session, household string) (*tier, planState) {
 		return nil, plan
 	}
 	return t, plan
+}
+
+// seasonLabel names the season that starts at cutoff: "2026/27".
+func seasonLabel(cutoff time.Time) string {
+	return fmt.Sprintf("%d/%02d", cutoff.Year(), (cutoff.Year()+1)%100)
+}
+
+// payerPossessive is "<payer>'s", "your" when no person is marked as the payer.
+func payerPossessive(people []person) string {
+	for _, p := range people {
+		if p.IsPayer {
+			return p.Name + "'s"
+		}
+	}
+	return "your"
 }
 
 func hasPayer(people []person) bool {

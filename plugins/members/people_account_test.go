@@ -119,8 +119,24 @@ func TestAccountPeopleCoveredWhenPlanIsCurrent(t *testing.T) {
 	_, _ = addPerson(1, "Ada", nil, ptr64(7), true)
 	c := peopleBlock(t, cookies, "")
 	covered, _ := c["covered"].(string)
-	if !strings.Contains(covered, "You're members until") || !strings.Contains(covered, "Family") || c["pay"] != nil {
+	if !strings.Contains(covered, "You're members for") || !strings.Contains(covered, "Family") || c["pay"] != nil {
 		t.Errorf("block = %v", c)
+	}
+}
+
+func TestAccountShowsMembersLineWhenCovered(t *testing.T) {
+	h, m, cookies, _ := personSetup(t)
+	h.settings = `{"age_groups":[{"name":"U11","min_age":0,"max_age":17}],"directory_fields":[]}`
+	end := t0.Add(200 * 24 * time.Hour)
+	m.plans[1] = planState{Tier: "family", Status: "active", PeriodEnd: &end}
+	_, _ = addPerson(1, "Ada", ptrStr("2016-02-03"), ptr64(7), false)
+	_, _ = addPerson(1, "Sam", ptrStr("1985-02-03"), ptr64(7), true)
+	out, _ := pageFilter(pageAt("/account", nil, cookies))
+	html := renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
+	for _, want := range []string{"You&#39;re members for ", "Ada · U11", "(covered by Sam&#39;s Family membership)"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q: %s", want, html)
+		}
 	}
 }
 
