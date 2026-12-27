@@ -19,6 +19,8 @@ ALTER TABLE cb_products DROP CONSTRAINT IF EXISTS cb_products_applies_to_chk;
 ALTER TABLE cb_products ADD CONSTRAINT cb_products_applies_to_chk CHECK (applies_to = 'all' OR applies_to ~ '^category:.{1,80}$' OR applies_to ~ '^room:[0-9]{1,19}$' OR applies_to = 'kind:day');
 ALTER TABLE cb_bookings ADD COLUMN IF NOT EXISTS refund_state text NULL CONSTRAINT cb_bookings_refund_state_chk CHECK (refund_state IS NULL OR refund_state IN ('due', 'done'));
 ALTER TABLE cb_bookings ADD COLUMN IF NOT EXISTS refund_cents integer NULL CONSTRAINT cb_bookings_refund_cents_chk CHECK (refund_cents IS NULL OR refund_cents >= 0);
+ALTER TABLE cb_bookings ADD COLUMN IF NOT EXISTS hold_id bigint NULL REFERENCES cb_purchases (id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS cb_bookings_hold_idx ON cb_bookings (hold_id) WHERE hold_id IS NOT NULL;
 ALTER TABLE cb_mail_queue DROP CONSTRAINT IF EXISTS cb_mail_queue_kind_chk;
 ALTER TABLE cb_mail_queue ADD CONSTRAINT cb_mail_queue_kind_chk CHECK (kind IN ('signin_link', 'booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed', 'register_link', 'booking_failed_refunded'));
 ALTER TABLE cb_mail_templates DROP CONSTRAINT IF EXISTS cb_mail_templates_kind_chk;

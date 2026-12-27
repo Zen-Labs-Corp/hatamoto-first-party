@@ -15,8 +15,8 @@ func paidDayPurchase(t *testing.T, e *pgEnvT, d deskDays, cust int64, n int, arr
 		VALUES ($1, $2, $3, 'EUR', 'stripe', 'paid', now(), $4)`, cust, d.product, 2500*n, n)
 	purchase = count(t, e, `SELECT max(id) FROM cb_purchases`)
 	for i := range n {
-		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source, purchase_id, reminder_queued_at)
-			SELECT id, $2, starts_at, ends_at, 'booked', 'card', $3, now() FROM cb_sessions WHERE id = $1`, d.sessions[i], cust, purchase)
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source, purchase_id, hold_id, reminder_queued_at)
+			SELECT id, $2, starts_at, ends_at, 'booked', 'card', $3, $3, now() FROM cb_sessions WHERE id = $1`, d.sessions[i], cust, purchase)
 		bookings = append(bookings, count(t, e, `SELECT max(id) FROM cb_bookings`))
 	}
 	return purchase, bookings
@@ -111,5 +111,30 @@ func TestArrivalText(t *testing.T) {
 	s.ArrivalDefault = ""
 	if got := arrivalText("", s); got != "" {
 		t.Errorf("none: %q", got)
+	}
+}
+
+func TestDayBookedMailAfterDeskConversion(t *testing.T) {
+	e := openPG(t)
+	bh := withBookHost(t)
+	d := seedDeskDays(t, e, 3, 4)
+	c := addCustomer(t, e, true)
+	hold := mustHold(t, c, d.dates)
+	if res := convertTo(t, hold.PurchaseID, c, "desk", true); res.Reason != "ok" {
+		t.Fatalf("%+v", res)
+	}
+	mailCron(time.Minute)
+	sent := bh.sent()
+	if len(sent) != 1 {
+		t.Fatalf("%d mails, want one", len(sent))
+	}
+	for i := range d.dates {
+		day, _ := time.Parse(dayLayout, d.dates[i])
+		if want := "Day: " + day.Format("Mon 2 Jan"); !strings.Contains(sent[0].Text, want) {
+			t.Errorf("mail lacks %q:\n%s", want, sent[0].Text)
+		}
+	}
+	if !strings.Contains(sent[0].Text, "You pay EUR 75 at the desk.") {
+		t.Errorf("mail does not owe all three days:\n%s", sent[0].Text)
 	}
 }

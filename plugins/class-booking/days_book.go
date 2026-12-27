@@ -38,14 +38,8 @@ var holdNotices = map[string]string{
 // updated_at). Null when there is no such purchase of a day product.
 const holdViewSQL = `WITH p AS (SELECT pu.id, pu.customer_id, pu.status, pu.currency, pu.product_id, pu.created_at, pu.checkout_url, pu.checkout_expires_at
      FROM cb_purchases pu JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.id = $1::bigint AND pr.applies_to = 'kind:day'),
- own AS (SELECT b.id, b.status, b.starts_at, b.ends_at, b.hold_expires_at, s.room_id FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
-          WHERE b.purchase_id = $1::bigint AND s.kind = 'day'),
- conv AS (SELECT b.id, b.status, b.starts_at, b.ends_at, b.hold_expires_at, s.room_id FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id, p
-           WHERE p.status = 'expired' AND b.customer_id = p.customer_id AND b.source = 'credit' AND b.status = 'booked' AND s.kind = 'day'
-             AND b.updated_at >= p.created_at
-             AND b.updated_at = (SELECT max(b2.updated_at) FROM cb_bookings b2 JOIN cb_sessions s2 ON s2.id = b2.session_id
-                                  WHERE b2.customer_id = p.customer_id AND b2.source = 'credit' AND b2.status = 'booked' AND s2.kind = 'day' AND b2.updated_at >= p.created_at)),
- bk AS (SELECT * FROM own UNION SELECT * FROM conv)
+ bk AS (SELECT b.id, b.status, b.starts_at, b.ends_at, b.hold_expires_at, s.room_id FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
+          WHERE b.hold_id = $1::bigint AND s.kind = 'day')
 SELECT (SELECT jsonb_build_object('customer_id', c.id, 'signed_in', c.signed_in_at IS NOT NULL, 'status', p.status,
     'product', pr.name, 'unit_cents', pr.price_cents, 'currency', p.currency,
     'checkout_url', CASE WHEN p.checkout_expires_at > now() THEN p.checkout_url END,

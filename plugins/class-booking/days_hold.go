@@ -57,8 +57,8 @@ const daysHoldSQL = `WITH want AS (SELECT DISTINCT d::date AS d FROM jsonb_array
  p AS (INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, credits, validity_days)
         SELECT $1::bigint, pr.id, pr.price_cents * (SELECT count(*) FROM s), pr.currency, 'stripe', 'pending', pr.credits * (SELECT count(*) FROM s), pr.validity_days
           FROM pr WHERE (SELECT count(*) FROM ls) = (SELECT count(*) FROM want) AND (SELECT count(*) FROM want) > 0 RETURNING id),
- b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, hold_expires_at)
-        SELECT s.id, $1::bigint, s.starts_at, s.ends_at, false, 'held', 'card', p.id, now() + make_interval(mins => $5::int + 5) FROM s, p RETURNING id)
+ b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, hold_id, hold_expires_at)
+        SELECT s.id, $1::bigint, s.starts_at, s.ends_at, false, 'held', 'card', p.id, p.id, now() + make_interval(mins => $5::int + 5) FROM s, p RETURNING id)
 SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM p) THEN 'ok' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END,
   'purchase_id', (SELECT id FROM p), 'full', COALESCE((SELECT jsonb_agg(s.starts_at ORDER BY s.starts_at) FROM s WHERE s.spaces_left < 1), '[]'::jsonb))`
 

@@ -166,3 +166,24 @@ func TestDaysBookStepDays(t *testing.T) {
 	c, _ = daysBookContent(map[string]string{"step": "days"}, nil, pgSettings(), r.key)
 	has(t, "no dates", renderBook(t, c), []string{"Pick your days first."}, "<form")
 }
+
+func TestDaysBookBookedAfterDesk(t *testing.T) {
+	r := newDaysBookRig(t, true)
+	seed(t, r.e, `INSERT INTO cb_terms_acceptances (customer_id, version) VALUES ($1, 1)`, r.cust)
+	if res := convertTo(t, r.pid, r.cust, "desk", true); res.Reason != "ok" {
+		t.Fatalf("%+v", res)
+	}
+	out := renderBook(t, r.content(t, "booked", ownerSess(r)))
+	has(t, "desk", out, []string{"You're booked", "Door code 4711"}, "This hold has ended.")
+}
+
+func TestDaysBookBookedIgnoresOtherBookings(t *testing.T) {
+	r := newDaysBookRig(t, true)
+	seed(t, r.e, `UPDATE cb_purchases SET status = 'expired' WHERE id = $1`, r.pid)
+	seed(t, r.e, `UPDATE cb_bookings SET status = 'cancelled', hold_expires_at = NULL WHERE hold_id = $1`, r.pid)
+	// a later credit-paid day of the same customer must not show under the old hold
+	seed(t, r.e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source)
+		SELECT id, $2, starts_at, ends_at, 'booked', 'credit' FROM cb_sessions WHERE id = $1`, r.d.sessions[0], r.cust)
+	out := renderBook(t, r.content(t, "booked", ownerSess(r)))
+	has(t, "old hold", out, []string{"This hold has ended."}, "You're booked", "/p/class-booking/ics/")
+}

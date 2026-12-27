@@ -81,10 +81,10 @@ const mailFactsSQL = `SELECT COALESCE(
     'day', s.kind = 'day', 'refund_cents', COALESCE(b.refund_cents, 0),
     'refund_currency', (SELECT pu.currency FROM cb_purchases pu WHERE pu.id = b.purchase_id),
     'dates', CASE WHEN s.kind = 'day' AND $1::text = 'booked' THEN (SELECT jsonb_agg(x.starts_at ORDER BY x.starts_at) FROM cb_bookings x
-       WHERE x.purchase_id = b.purchase_id AND x.customer_id = b.customer_id AND x.status = 'booked') END,
+       WHERE x.hold_id = b.hold_id AND x.customer_id = b.customer_id AND x.status = 'booked') END,
     'arrival', CASE WHEN s.kind = 'day' AND $1::text = 'booked' THEN COALESCE(r.arrival_text, '') END,
     'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'),
-    'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents, 'currency', p.currency)
+    'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents * GREATEST(1, (SELECT count(*) FROM cb_bookings x WHERE x.hold_id = b.hold_id AND x.status = 'booked')), 'currency', p.currency)
        FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%' AND p.applies_to <> 'kind:day')
        ORDER BY (p.id IS NOT DISTINCT FROM b.desk_product_id) DESC, p.price_cents, p.id LIMIT 1) END)
   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
