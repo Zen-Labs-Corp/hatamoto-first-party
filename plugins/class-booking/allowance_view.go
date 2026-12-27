@@ -156,3 +156,63 @@ func withAllowance(c map[string]any, lines []map[string]string) {
 		c["allowance"] = lines
 	}
 }
+
+// accountAllowance is one kind of a plan's grants as /account reads it: what
+// is left of the live lot and what it started with (minutes for hours), or
+// the grant's size when no lot is live.
+type accountAllowance struct {
+	Kind      string     `json:"kind"`
+	Unlimited bool       `json:"unlimited"`
+	Left      int        `json:"units_left"`
+	Of        int        `json:"units_of"`
+	Expires   *time.Time `json:"expires_at"`
+}
+
+// planCard is the plan block of /account: the units left, the owner's member
+// info and the members' event code (both only while the plan is active), and
+// the two billing links when the portal is on. nil when there is nothing to
+// say, which leaves the page as it was for a studio membership.
+func planCard(allow []accountAllowance, renews *time.Time, active bool, info *string, portal bool, s settings) map[string]any {
+	var lines []map[string]string
+	for _, kind := range []string{"hour", "day"} {
+		for _, a := range allow {
+			if a.Kind != kind {
+				continue
+			}
+			label, value := "Desk days left", strconv.Itoa(a.Left)+" of "+strconv.Itoa(a.Of)
+			if kind == "hour" {
+				label, value = "Room hours left", hoursNumber(a.Left)+" of "+hoursNumber(a.Of)
+				end := a.Expires
+				if end == nil {
+					end = renews
+				}
+				if end != nil {
+					label += " in " + periodMonth(*end, s.Loc)
+				}
+			}
+			if a.Unlimited {
+				label, value = "Unlimited "+planNoun(kind), ""
+			}
+			lines = append(lines, map[string]string{"label": label, "value": value})
+		}
+	}
+	card := map[string]any{}
+	if len(lines) > 0 {
+		card["lines"] = lines
+	}
+	if active {
+		if info != nil {
+			if text := arrivalLines(*info); len(text) > 0 {
+				card["info"] = text
+			}
+		}
+		if s.MemberEventCode != "" {
+			card["event_code"] = s.MemberEventCode
+		}
+	}
+	if len(card) == 0 {
+		return nil
+	}
+	card["portal"] = portal
+	return card
+}

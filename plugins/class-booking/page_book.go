@@ -699,7 +699,20 @@ const accountViewSQL = `SELECT jsonb_build_object(
      'classes_left', p.allowance_count - (SELECT COALESCE(sum(u.attendee_count), 0) FROM cb_bookings u WHERE u.membership_id = m.id
        AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
        AND u.starts_at >= (date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) AT TIME ZONE $2::text)
-       AND u.starts_at < ((date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $2::text)))
+       AND u.starts_at < ((date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $2::text)),
+     'allowance', COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', g.kind, 'unlimited', g.quantity IS NULL,
+         'units_left', COALESCE(l.units_left, 0),
+         'units_of', COALESCE(l.units_of, CASE WHEN g.kind = 'hour' THEN g.quantity * 60 ELSE g.quantity END, 0),
+         'expires_at', l.expires_at) ORDER BY g.kind)
+       FROM cb_plan_grants g LEFT JOIN LATERAL (SELECT sum(k.delta) AS units_left, sum(k.delta) FILTER (WHERE k.delta > 0) AS units_of,
+           min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at
+         FROM cb_credits k JOIN cb_purchases lp ON lp.id = k.purchase_id
+        WHERE k.customer_id = m.customer_id AND k.kind = g.kind AND lp.membership_id = m.id
+        GROUP BY k.purchase_id HAVING sum(k.delta) > 0 AND min(k.expires_at) FILTER (WHERE k.delta > 0) > now()
+        ORDER BY min(k.expires_at) FILTER (WHERE k.delta > 0), k.purchase_id LIMIT 1) l ON true
+       WHERE g.product_id = m.product_id), '[]'::jsonb),
+     'active', m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()),
+     'member_info', CASE WHEN m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()) THEN p.member_info END)
    FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
    WHERE m.customer_id = $1::bigint AND (m.status = 'past_due' OR (m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()))) ORDER BY m.id DESC LIMIT 1),
  'credits', COALESCE((SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $1::bigint AND k.kind = 'session' AND (k.expires_at IS NULL OR k.expires_at > now())), 0),
@@ -725,16 +738,22 @@ const accountViewSQL = `SELECT jsonb_build_object(
 
 type accountView struct {
 	Membership *struct {
-		Name        string     `json:"name"`
-		Renews      *time.Time `json:"renews"`
-		PriceCents  int        `json:"price_cents"`
-		Currency    string     `json:"currency"`
-		Unlimited   bool       `json:"unlimited"`
-		Period      string     `json:"period"`
-		ClassesLeft *int       `json:"classes_left"`
-		Status      string     `json:"status"`
-		CancelAtEnd bool       `json:"cancel_at_period_end"`
-		Portal      bool       `json:"portal"`
+		Name        string             `json:"name"`
+		Renews      *time.Time         `json:"renews"`
+		PriceCents  int                `json:"price_cents"`
+		Currency    string             `json:"currency"`
+		Unlimited   bool               `json:"unlimited"`
+		Period      string             `json:"period"`
+		ClassesLeft *int               `json:"classes_left"`
+		Status      string             `json:"status"`
+		CancelAtEnd bool               `json:"cancel_at_period_end"`
+		Portal      bool               `json:"portal"`
+		Allowance   []accountAllowance `json:"allowance"`
+		// Active is a plan that is active with its period not over: the only
+		// one that is shown member info and the event code.
+		Active bool `json:"active"`
+		// MemberInfo is the plan's owner text, null unless the plan is active.
+		MemberInfo *string `json:"member_info"`
 	} `json:"membership"`
 	Credits  int `json:"credits"`
 	Receipts []struct {
@@ -840,6 +859,9 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 			c["classes_left"] = "Unlimited classes"
 		case m.ClassesLeft != nil:
 			c["classes_left"] = "Classes left this " + m.Period + " " + strconv.Itoa(max(*m.ClassesLeft, 0))
+		}
+		if plan := planCard(m.Allowance, m.Renews, m.Active, m.MemberInfo, c["manage_href"] != nil, s); plan != nil {
+			c["plan"] = plan
 		}
 	}
 	if v.Credits > 0 {
