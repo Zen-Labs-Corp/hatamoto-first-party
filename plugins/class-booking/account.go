@@ -21,7 +21,7 @@ const dataSQL = `SELECT jsonb_build_object(
  'bookings', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT COALESCE(s.class_name, r.name) AS class_name, b.starts_at, b.ends_at, b.status, b.source, b.first_class, b.attendee_count,
      COALESCE((SELECT jsonb_agg(jsonb_build_object('first_name', a.first_name, 'dob', a.dob) ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = b.id), '[]'::jsonb) AS attendees
    FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id LEFT JOIN cb_rooms r ON r.id = b.room_id WHERE b.customer_id = $1::bigint ORDER BY b.starts_at DESC LIMIT 1000) x), '[]'::jsonb),
- 'credits', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (SELECT delta, reason, expires_at, created_at
+ 'credits', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (SELECT kind, delta, reason, expires_at, created_at
    FROM cb_credits WHERE customer_id = $1::bigint ORDER BY created_at DESC, id DESC LIMIT 1000) x), '[]'::jsonb),
  'purchases', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (SELECT COALESCE(p.name, 'Room booking') AS product, u.amount_cents, u.currency, u.method, u.status, u.paid_at, u.created_at
    FROM cb_purchases u LEFT JOIN cb_products p ON p.id = u.product_id WHERE u.customer_id = $1::bigint ORDER BY u.created_at DESC, u.id DESC LIMIT 1000) x), '[]'::jsonb),
