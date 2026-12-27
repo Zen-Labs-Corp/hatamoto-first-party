@@ -97,12 +97,22 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
 	late := strings.TrimSpace(v.Get("late")) == "1"
-	var out struct {
-		Found   bool `json:"found"`
-		Done    bool `json:"done"`
-		LateNow bool `json:"late_now"`
+	st, day, err := windowFor(id, st)
+	if err != nil {
+		logStep("cancel window", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
 	}
-	if err := dbJSON(cancelSQL, &out, id, sess.CustomerID, late, st.CancelWindowHours, st.LateCancelRule, "", "", false); err != nil {
+	sql := cancelSQL
+	if day {
+		sql = dayCancelSQL
+	}
+	var out struct {
+		Found         bool   `json:"found"`
+		Done          bool   `json:"done"`
+		LateNow       bool   `json:"late_now"`
+		RefundBooking *int64 `json:"refund_booking"`
+	}
+	if err := dbJSON(sql, &out, id, sess.CustomerID, late, st.CancelWindowHours, st.LateCancelRule, "", "", false); err != nil {
 		logStep("cancel", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
@@ -112,6 +122,9 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case out.LateNow != late:
 		return seeBook(id, "cancel", cookies)
 	case out.Done:
+		if out.RefundBooking != nil {
+			refundAfterCancel(*out.RefundBooking)
+		}
 		promoteAfterCancel(id, st)
 	}
 	return see303("/account", nil, cookies...)

@@ -73,8 +73,8 @@ FROM (SELECT * FROM cb_rules WHERE active AND ($1::bigint = 0 OR id = $1::bigint
 // session is keyed on (rule, local day), so a moved session is never
 // regenerated in its old slot. Past starts are never generated.
 const insertOccurrencesSQL = `WITH o AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(rule_id bigint, occurs_on date, starts_at timestamptz, ends_at timestamptz)),
- ins AS (INSERT INTO cb_sessions (rule_id, occurs_on, class_id, class_name, instructor_id, instructor_name, room_id, starts_at, ends_at, capacity, class_missing, instructor_missing)
-   SELECT o.rule_id, o.occurs_on, r.class_id, r.class_name, r.instructor_id, r.instructor_name, r.room_id, o.starts_at, o.ends_at,
+ ins AS (INSERT INTO cb_sessions (rule_id, occurs_on, kind, class_id, class_name, instructor_id, instructor_name, room_id, starts_at, ends_at, capacity, class_missing, instructor_missing)
+   SELECT o.rule_id, o.occurs_on, r.kind, r.class_id, r.class_name, r.instructor_id, r.instructor_name, r.room_id, o.starts_at, o.ends_at,
      COALESCE(r.capacity, rm.capacity), r.class_missing, r.instructor_missing
    FROM o JOIN cb_rules r ON r.id = o.rule_id AND r.active JOIN cb_rooms rm ON rm.id = r.room_id
    WHERE o.starts_at > now()

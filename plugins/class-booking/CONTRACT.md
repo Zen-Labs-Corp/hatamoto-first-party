@@ -58,7 +58,7 @@ Kit-owned: the kit (and the studio site type) creates them from the three append
 
 ## 5. Page paths and kit pages
 
-The manifest `page_paths` are these 8 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
+The manifest `page_paths` are these 9 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -69,12 +69,13 @@ The manifest `page_paths` are these 8 of the 17 kit pages. Plugin pages use the 
 | `/book` | kit page `book` (`class-booking-page`) | book | every step on one path; `step` picks the screen |
 | `/signin` | kit page `signin` (`class-booking-page`) | book | |
 | `/account` | kit page `account` (`class-booking-page`) | book | |
+| `/day-pass` | kit page `day-pass` (`class-booking-page`) | E1 | the `day_picker` section: a strip of desk days, ticked dates in `dates`; private no-store, never prints arrival text |
 | `/register` | kit page from club-kit with the `class_register` section, private no-store | register | the instructor register; reached from `GET /register/{token}`, which redirects to `/register?t=<token>` |
 | `/waiver` | kit page `waiver` | studio-kit | plain page, not in `page_paths`; the owner writes the terms; default of setting `terms_path` |
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
 
-## 6. `page_query` (11 keys)
+## 6. `page_query` (15 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -84,11 +85,15 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `class` | class entry id | schedule | `/schedule` filter |
 | `instructor` | instructor entry id | schedule | `/schedule` filter |
 | `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
-| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid`; `/register`: `saved` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
+| `step` | `/book`: `days`, `details`, `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid`; `/register`: `saved` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
 | `t` | one-time token | book, register | `/signin`: the link token for the Continue form; `/register`: the register link token |
 | `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
+| `dates` | comma list of `YYYY-MM-DD`, 1 to 14, at most 256 bytes | E1 | `/day-pass`: the ticked days (the host passes only the first value of a repeated key, so the strip posts and redirects with a comma list) |
+| `hold` | signed hold token | E1 | `/book?step=details` and `step=booked` for a desk-day hold; a guest reaches both only through it |
+| `e` | message key | E1 | `/day-pass` and `/book` for a hold: why the last step went back (`dates`, `closed`, `busy`, `again`, `email`, `terms`, `pay`) |
+| `full` | `1` | E1 | `/day-pass`: a ticked day was full when the hold was made |
 
 ## 7. Public routes
 
@@ -106,6 +111,7 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | `POST /signout` | public | book | |
 | `POST /terms/accept` | public | book | stores `terms_version` and the time |
 | `POST /book` | public | book | |
+| `POST /days/hold` | public | E1 | 1..14 dates, all or none; 303 to `/book?step=details` |
 | `POST /cancel` | public | book | applies `cancel_window_hours` and `late_cancel_rule` |
 | `POST /waitlist/join` | public | book | |
 | `POST /waitlist/leave` | public | book | |
@@ -129,6 +135,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
+| `POST /admin/rules` body | owner+editor | days | accepts `kind` (`class`, the default, or `day`; a rule never changes kind), `title` (a `day` rule: 1 to 80 characters, with no `class_id` or `instructor_id`) and `cancel_hours` (0 to 168); a `day` rule may run up to 1440 minutes |
+| `POST /admin/rooms` body | owner+editor | days | accepts `arrival_text` (at most 1000 characters; absent keeps it, empty clears it); a save of the text moves no session |
 | `POST /admin/rules/{id}/delete` | owner+editor | scaffold | |
 | `GET /admin/class-rules` | owner+editor | site sign-in | per session type: the stored booking rules and the class entries |
 | `POST /admin/class-rules` | owner+editor | site sign-in | upserts one rule (booking, who may book, tiers, included tiers); a rule equal to the default is deleted |
@@ -176,6 +184,8 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `max_attendees` | 4 | attendees | integer 1..10; most attendees one booking holds; 1 = one place per booking, no attendee picker |
 | `register_link_hours_before` | 2 | register | integer 1..24; hours before a class its instructor gets the register link by email |
 | `hold_minutes` | 30 | scaffold | minimum 30 (Stripe's minimum session life), maximum 120; `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes; the Checkout link itself lasts 31 minutes |
+| `day_strip_days` | 14 | E1 | integer 1..60 |
+| `arrival_default` | "" | E1 | text <= 1000; used when a room has none; never public |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |
@@ -198,7 +208,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes` |
+| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
 | `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; the `register_link` mail to an instructor `register_link_hours_before` before a class (while the site has a `/register` page); sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
 | `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay) |
 
@@ -229,9 +239,11 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
 | `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
 | `teaches` | func; template `plugin_class_booking_teaches <instructor id>` | schedule | themes use `class_teaches` |
+| `day_picker` | section: the desk-day strip on `/day-pass`; no script, native checkboxes and two buttons | E1 | CSS hooks `.cb-days` (the form), `.cb-dayx` (one date, a label around its checkbox), `.cb-summary` (count and total); state classes say the same in words |
 | `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active drop-in price as text |
-| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice` | schedule, book, pay, attendees | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
-| state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled` | schedule, book | |
+| `day_pass_price` | func; template `plugin_class_booking_day_pass_price`, no argument | E1 | plain text such as "EUR 25 a day or 10 days for EUR 210", "" without a day pass on sale; cached with the page, so never a count of desks, arrival text or anything of the visitor |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival` | schedule, book, pay, attendees, E1 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
+| state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled`, `is-free`, `is-shut`, `is-past`, `is-picked` | schedule, book, E1 | the last four mark a date of the desk-day strip: free, shut, past, ticked |
 
 ## 14. Tables and migrations per phase
 
@@ -243,6 +255,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `007_site_signin.sql` | adds `cb_class_rules`, `cb_customers.access_subject`, `cb_waitlist.included` and the `included` booking source | site sign-in | `cb_class_rules` is one row per class entry id (`booking` open or none, `who` everyone, members or tiers, `tiers`, `included_tiers`; no row means open, everyone, nothing included); `access_subject` is the access provider's per-plugin id (unique when set, cleared on anonymise); `cb_waitlist.included` keeps whether the entry joined with an included tier so a promotion needs no visitor; `cb_bookings.source` accepts `included`, which spends no credit or membership class |
 | `008_attendees.sql` | adds `cb_attendees`, `cb_saved_attendees`, `cb_bookings.attendee_count`, `cb_waitlist.attendee_count`, `cb_waitlist.attendees` and `cb_class_rules.min_age`/`max_age` | attendees | `cb_attendees` is one row per named person of a booking (`position` 1..10, `first_name`, `dob`), deleted with the booking and on anonymise; `cb_saved_attendees` is the customer's list for the next booking (at most 20, unique by lower-case name and date of birth); `attendee_count` is the places a booking or waitlist entry holds (1..10, default 1); `cb_waitlist.attendees` is the party a promotion books; `min_age` and `max_age` are the class's age range in whole years on the class date (both nullable) |
 | `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
+| `010_days.sql` | adds `cb_rules.kind` (`class` or `day`), `cb_rules.title`, `cb_rules.cancel_hours` (0 to 168, default 14), `cb_sessions.kind`, `cb_rooms.arrival_text` (at most 1000), `cb_bookings.refund_state` (`due`, `done`), `cb_bookings.refund_cents`, the `kind:day` value of `cb_products.applies_to`, the nullable `class_id` of `cb_rules` and `cb_sessions` for `day` rows, a rule length up to 1440 minutes for `day`, and the `booking_failed_refunded` mail kind (queue and template checks widened) | days | desk days: day rules and sessions, the buyer-only arrival text, the per-booking card refund state; append-only once released |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -283,6 +296,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `cb_purchase` | metadata key | pay | |
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
+| `cb_hold` | metadata key | days | the purchase id of a desk-day hold, set on the Checkout session and its payment intent; the completion is matched to the held bookings by it, with `cb_site` as for `cb_purchase` |
 
 ## 16. Mail templates
 
@@ -299,6 +313,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `purchase_receipt` | template | pay | |
 | `membership_failed` | template | pay | |
 | `register_link` | template | register | to the instructor's email, once per session and instructor, `register_link_hours_before` before the start, only while the site has a `/register` page; the link is `/p/class-booking/register/<token>` |
+| `booking_failed_refunded` | template | days | to the customer when a paid desk day could not be given (the hold lapsed or the date was taken) and its share was refunded to the card; one mail per booking |
 
 ## 17. Kit `studio`
 

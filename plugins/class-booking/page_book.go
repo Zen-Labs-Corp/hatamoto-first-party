@@ -30,10 +30,12 @@ import (
 //   waitlist: state "join" | "listed" | "closed", csrf, session, booked_line,
 //   text (why it is closed), button, position, cutoff_line, pay_line.
 //   cancel: csrf, session, late ("1" or "0"), rule.
+//   days, details, days_booked: desk days, see days_book.go.
 //
 // class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
 //   link) | "account"; site (true in site sign-in mode: no sign-out); name,
-//   membership, classes_left, credits, upcoming [{when, class, room,
+//   membership, classes_left, credits, arrival [{room, lines}] (desk days only),
+//   upcoming [{when, class, room,
 //   cancel_href, note, attendees}], saved [{csrf, id, label}] (only when the
 //   customer saved people), past [{when, class, status}], waitlist [{when, class,
 //   position, href}], csrf, data_href.
@@ -51,7 +53,7 @@ const (
 )
 
 // bookSteps are the values of the step query key a /book screen reads.
-var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "included_party": true, "credits": true, "attendees": true, "card": true}
+var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "included_party": true, "credits": true, "attendees": true, "card": true, "days": true, "details": true}
 
 // bookPageFilter fills the section of /signin, /book or /account. It fails
 // open: a settings, session or database error leaves the page as it was.
@@ -167,7 +169,7 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 // age range as min_age and max_age, the customer's saved attendees as saved,
 // the session's local date as session_day (the day ages are counted on) and
 // the first names of the customer's own booking as booking_attendees.
-var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
+var bookViewSQL = `WITH s AS (SELECT s.id, s.kind, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
    ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.id = $1::bigint),
  ` + ruleCTE("$1::bigint") + `,
  mem AS (` + usableMembershipSQL("1") + `),
@@ -182,7 +184,7 @@ var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructo
        AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS classes_left
    FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id WHERE m.id = (SELECT membership_id FROM bk))
 SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
- 'class_id', (SELECT class_id FROM s), 'class_name', (SELECT class_name FROM s), 'instructor_name', (SELECT instructor_name FROM s),
+ 'kind', (SELECT kind FROM s), 'class_id', (SELECT class_id FROM s), 'class_name', (SELECT class_name FROM s), 'instructor_name', (SELECT instructor_name FROM s),
  'room_name', (SELECT room_name FROM s), 'starts_at', (SELECT starts_at FROM s), 'ends_at', (SELECT ends_at FROM s),
  'status', (SELECT status FROM s), 'capacity', (SELECT capacity FROM s), 'spaces_left', (SELECT spaces_left FROM s),
  'opens_ok', (SELECT starts_at FROM s) < $6::timestamptz,
@@ -209,6 +211,8 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
 
 // bookView is what bookViewSQL answers.
 type bookView struct {
+	// Kind is the session's kind: class or day.
+	Kind           string    `json:"kind"`
 	ClassID        *string   `json:"class_id"`
 	ClassName      string    `json:"class_name"`
 	InstructorName string    `json:"instructor_name"`
@@ -254,6 +258,10 @@ type bookView struct {
 	MemLeft       *int   `json:"mem_left"`
 	LotLeft       *int   `json:"lot_left"`
 	NeedsCategory bool   `json:"needs_category"`
+
+	// RefundLine is what a card-paid desk day gets back when cancelled in
+	// time; set by bookContent, not read from the database.
+	RefundLine string `json:"-"`
 }
 
 // loadBookView reads the view. The class category matters only to a customer
@@ -326,6 +334,9 @@ func cancelRuleLine(s settings, start, at time.Time) string {
 // bookContent builds the section of /book: it reads the session and the
 // customer's state, then picks the screen.
 func bookContent(q map[string]string, sess *customerSession, s settings, key []byte) (map[string]any, error) {
+	if q["hold"] != "" || q["step"] == "days" {
+		return daysBookContent(q, sess, s, key)
+	}
 	id, ok := parseSessionID(q["session"])
 	if !ok || strconv.FormatInt(id, 10) != q["session"] {
 		return map[string]any{"screen": "none", "text": "Pick a class on the schedule to book a spot.", "href": "/schedule", "link": "See the schedule"}, nil
@@ -339,6 +350,18 @@ func bookContent(q map[string]string, sess *customerSession, s settings, key []b
 	v, err := loadBookView(id, customer, s, level, tiers)
 	if err != nil {
 		return nil, err
+	}
+	if v != nil && v.Kind == "day" {
+		// A desk day cancels by its rule's window, and a card-paid one in time
+		// goes back to the card (days_cancel.go).
+		if s, _, err = windowFor(id, s); err != nil {
+			return nil, err
+		}
+		if v.BookingSource == "card" && v.BookingID != 0 {
+			if v.RefundLine, err = cardRefundLine(v.BookingID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return payStep(bookScreen(v, id, q["step"], sess, s, key, now()), v, id, q, sess, s), nil
 }
@@ -399,8 +422,12 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 			if late {
 				lateVal = "1"
 			}
+			rule := cancelText(late, v.BookingSource, v.BookingUnlimited, s, start)
+			if v.RefundLine != "" && (!late || s.LateCancelRule == "free") {
+				rule += " " + v.RefundLine
+			}
 			return set("cancel", "csrf", csrf, "session", sid, "late", lateVal,
-				"rule", cancelText(late, v.BookingSource, v.BookingUnlimited, s, start),
+				"rule", rule,
 				"line", start.Format("Mon 15:04")+" "+v.ClassName)
 		}
 		return set("booked", bookedFields(v, sess, s, key, start, at)...)
@@ -678,7 +705,7 @@ const accountViewSQL = `SELECT jsonb_build_object(
  'saved_attendees', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.last_used_at DESC, x.id) FROM (SELECT z.id, z.first_name, z.last_used_at,
        date_part('year', age((now() AT TIME ZONE $2::text)::date, z.dob))::int AS age
      FROM cb_saved_attendees z WHERE z.customer_id = $1::bigint ORDER BY z.last_used_at DESC, z.id LIMIT 20) x), '[]'::jsonb),
- 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status, b.attendee_count,
+ 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.kind, s.class_name, r.name AS room_name, b.starts_at, s.ends_at, b.status, b.attendee_count,
        (SELECT string_agg(a.first_name, ', ' ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = b.id) AS attendees
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
      WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked', 'attended', 'late_cancelled') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
@@ -713,9 +740,11 @@ type accountView struct {
 	} `json:"receipts"`
 	Upcoming []struct {
 		SessionID int64     `json:"session_id"`
+		Kind      string    `json:"kind"`
 		ClassName string    `json:"class_name"`
 		RoomName  string    `json:"room_name"`
 		StartsAt  time.Time `json:"starts_at"`
+		EndsAt    time.Time `json:"ends_at"`
 		Status    string    `json:"status"`
 		Count     int       `json:"attendee_count"`
 		Attendees string    `json:"attendees"`
@@ -805,6 +834,9 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 	upcoming := []map[string]any{}
 	for _, u := range v.Upcoming {
 		row := map[string]any{"when": u.StartsAt.In(s.Loc).Format("Mon 15:04"), "class": u.ClassName, "room": u.RoomName, "cancel_href": "", "note": ""}
+		if u.Kind == "day" {
+			row["when"] = u.StartsAt.In(s.Loc).Format("Mon 2 Jan") + ", " + u.StartsAt.In(s.Loc).Format("15:04") + " to " + u.EndsAt.In(s.Loc).Format("15:04")
+		}
 		switch u.Status {
 		case "booked":
 			row["cancel_href"] = bookPath(u.SessionID, "cancel")
@@ -830,6 +862,13 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 			"position": "You're " + ordinal(w.Pos) + " on the waitlist", "href": bookPath(w.SessionID, "waitlist")})
 	}
 	c["upcoming"], c["past"], c["waitlist"] = upcoming, past, waiting
+	arrival, err := accountArrival(sess.CustomerID, s)
+	if err != nil {
+		return nil, err
+	}
+	if len(arrival) > 0 {
+		c["arrival"] = arrival
+	}
 	receipts := []map[string]any{}
 	for _, p := range v.Receipts {
 		receipts = append(receipts, map[string]any{"when": p.PaidAt.In(s.Loc).Format("2 Jan 2006"), "product": p.Name, "amount": formatMoney(p.AmountCents, p.Currency)})

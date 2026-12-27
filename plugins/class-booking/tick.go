@@ -74,6 +74,9 @@ func tick(budget time.Duration) {
 			logStep("tick promote", err)
 		}
 	}
+	if !over() {
+		dayTick(over, newDeadline(deadline.Sub(now())))
+	}
 	for _, h := range housekeeping {
 		if over() {
 			return

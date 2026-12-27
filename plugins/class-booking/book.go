@@ -23,7 +23,8 @@ func usableMembershipSQL(n string) string {
        AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS used
   FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
   WHERE m.customer_id = $2::bigint AND m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now())
-    AND (p.applies_to = 'all' OR ($3::text <> '' AND p.applies_to = 'category:' || $3::text))) mm
+    AND CASE WHEN (SELECT kind FROM s) = 'day' THEN p.applies_to = 'kind:day'
+      ELSE p.applies_to = 'all' OR ($3::text <> '' AND p.applies_to = 'category:' || $3::text) END) mm
  WHERE mm.unlimited OR mm.used + ` + n + ` <= mm.allowance_count ORDER BY mm.unlimited DESC, mm.id LIMIT 1`
 }
 
@@ -32,13 +33,16 @@ func usableMembershipSQL(n string) string {
 // valid for every class); it is usable when something is left, it does not
 // expire before the session starts, and its product applies to the class. One
 // lot must cover all n credits (an SQL expression); a party never spans lots.
-// It reads the CTE s and the arguments $2 customer and $3 category.
+// A day session (kind 'day') takes only the lots and memberships of a kind:day
+// product, and a class never takes those; a hand-given lot is class-only.
+// It reads the CTE s (with its kind) and the arguments $2 customer and $3 category.
 func usableLotSQL(n string) string {
 	return `SELECT k.purchase_id, min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at, sum(k.delta) AS lot_left
   FROM cb_credits k LEFT JOIN cb_purchases pu ON pu.id = k.purchase_id LEFT JOIN cb_products pr ON pr.id = pu.product_id
  WHERE k.customer_id = $2::bigint AND k.kind = 'session'
    AND (pu.status IS DISTINCT FROM 'refunded')
-   AND (k.purchase_id IS NULL OR pr.applies_to = 'all' OR ($3::text <> '' AND pr.applies_to = 'category:' || $3::text))
+   AND CASE WHEN (SELECT kind FROM s) = 'day' THEN k.purchase_id IS NOT NULL AND pr.applies_to = 'kind:day'
+     ELSE k.purchase_id IS NULL OR pr.applies_to = 'all' OR ($3::text <> '' AND pr.applies_to = 'category:' || $3::text) END
  GROUP BY k.purchase_id
 HAVING sum(k.delta) >= ` + n + ` AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > (SELECT starts_at FROM s))
  ORDER BY 2 NULLS LAST, 1 NULLS LAST LIMIT 1`
@@ -92,7 +96,7 @@ HAVING sum(k.delta) >= ` + n + ` AND (min(k.expires_at) FILTER (WHERE k.delta > 
 // Postgres re-checks the guard on the new row version, the stale value fails,
 // the statement inserts nothing and the caller retries with a fresh snapshot.
 // A count in a CTE alone is not safe: it reads the snapshot.
-var bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
+var bookSQL = `WITH s AS (SELECT s.id, s.kind, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
  c AS (SELECT id, spend_seq FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  ` + ruleCTE("$1::bigint") + `,
  att AS (SELECT CASE WHEN $8::bigint > 0 THEN COALESCE((SELECT w.attendees FROM cb_waitlist w WHERE w.id = $8::bigint AND w.customer_id = $2::bigint), '[]'::jsonb) ELSE $19::jsonb END AS a),

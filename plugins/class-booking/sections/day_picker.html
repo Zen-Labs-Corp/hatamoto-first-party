@@ -1,0 +1,23 @@
+{{define "section-day_picker"}}{{$c := .Content}}{{if $c.days}}<section class="cb cb-daypass" aria-label="Desk days">
+<h2>{{$c.title}}</h2>
+<p>{{$c.room}}{{with $c.hours}} <small>{{.}}</small>{{end}}</p>
+{{with $c.price_line}}<p>{{.}}</p>
+{{end}}{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}<form class="cb-days" method="post" action="/p/class-booking/days/hold">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">
+{{end}}<fieldset><legend>Pick your days</legend>
+<ul>{{range $c.days}}<li>{{if .checked}}<label class="cb-dayx {{.cls}}"><input type="checkbox" name="dates" value="{{.iso}}" checked> {{.label}} <span>{{.text}}</span></label>{{else if .disabled}}<label class="cb-dayx {{.cls}}"><input type="checkbox" name="dates" value="{{.iso}}" disabled> {{.label}} <span>{{.text}}</span></label>{{else}}<label class="cb-dayx {{.cls}}"><input type="checkbox" name="dates" value="{{.iso}}"> {{.label}} <span>{{.text}}</span></label>{{end}}{{with .waitlist_href}} <a href="{{.}}">Tell me if a desk frees up</a>{{end}}</li>
+{{end}}</ul>
+</fieldset>
+{{with $c.summary}}<p class="cb-summary">{{.}}</p>
+{{end}}<p>{{$c.cancel_line}}</p>
+{{if $c.guest}}<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email"></label>
+<p class="cb-hp" hidden><label>Leave this empty <input type="text" name="website" autocomplete="off"></label></p>
+{{end}}<button type="submit" name="action" value="update">Update total</button>
+{{if $c.can_hold}}<button type="submit" name="action" value="hold">Continue</button>
+{{else}}<p>{{$c.off_sale}}</p>
+{{end}}</form>
+</section>{{else if $c.empty}}<section class="cb cb-daypass" aria-label="Desk days">
+<p>{{$c.empty}}</p>
+</section>{{end}}{{end}}

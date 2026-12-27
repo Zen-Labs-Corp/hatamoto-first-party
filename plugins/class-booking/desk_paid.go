@@ -26,7 +26,7 @@ func init() { adminRoute("POST /admin/bookings/{id}/paid", serveDeskPaid) }
 const deskPaidSQL = `WITH bk AS (SELECT b.id, b.customer_id, b.desk_product_id, b.attendee_count AS n FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id AND c.anonymised_at IS NULL
    WHERE b.id = $1::bigint AND b.source = 'desk' AND b.purchase_id IS NULL AND b.status IN ('booked', 'attended') FOR UPDATE OF b),
  pr AS (SELECT id, price_cents, currency, validity_days, COALESCE(credits, 1) AS credits FROM cb_products
-   WHERE id = (SELECT desk_product_id FROM bk) OR (kind = 'drop-in' AND active AND applies_to NOT LIKE 'room:%')
+   WHERE id = (SELECT desk_product_id FROM bk) OR (kind = 'drop-in' AND active AND applies_to NOT LIKE 'room:%' AND applies_to <> 'kind:day')
    ORDER BY (id IS NOT DISTINCT FROM (SELECT desk_product_id FROM bk)) DESC, price_cents, id LIMIT 1),
  p AS (INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, paid_at, credits, validity_days)
    SELECT bk.customer_id, pr.id, pr.price_cents * bk.n, pr.currency, $2::text, 'paid', now(), pr.credits * bk.n, pr.validity_days FROM bk, pr

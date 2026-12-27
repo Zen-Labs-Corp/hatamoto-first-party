@@ -1,6 +1,6 @@
 {
   "name": "class-booking",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "sdk": "^0.32",
   "description": "Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.",
   "permissions": ["db", "settings", "entities.read", "mail.send", "log", "http.fetch", "access.read", "access.identity"],
@@ -49,6 +49,7 @@
     { "method": "POST", "path": "/signout", "public": true },
     { "method": "POST", "path": "/terms/accept", "public": true },
     { "method": "POST", "path": "/book", "public": true },
+    { "method": "POST", "path": "/days/hold", "public": true },
     { "method": "POST", "path": "/cancel", "public": true },
     { "method": "POST", "path": "/waitlist/join", "public": true },
     { "method": "POST", "path": "/waitlist/leave", "public": true },
@@ -63,9 +64,9 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true }
   ],
   "cookies": ["s"],
-  "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here", "/register"],
-  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product", "owing"],
-  "funcs": ["next_sessions", "teaches", "from_price"],
+  "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here", "/register", "/day-pass"],
+  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product", "owing", "dates", "hold", "e", "full"],
+  "funcs": ["next_sessions", "teaches", "from_price", "day_pass_price"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -80,7 +81,8 @@
       "jsonld.enrich": 1000,
       "func_next_sessions": 1000,
       "func_teaches": 1000,
-      "func_from_price": 1000
+      "func_from_price": 1000,
+      "func_day_pass_price": 1000
     }
   },
   "cron": [{ "name": "maintain", "every": "1h" }, { "name": "tick", "every": "1m" }, { "name": "mail", "every": "5m" }],
@@ -98,6 +100,8 @@
       "max_attendees": { "type": "integer", "title": "Attendees per booking", "description": "Most people one booking can hold, each taking a place. 1 keeps one place per booking.", "default": 4, "minimum": 1, "maximum": 10 },
       "register_link_hours_before": { "type": "integer", "title": "Register link (hours before)", "description": "How many hours before a class its instructor gets the register link by email. Only instructors with an email on the Instructors tab get one.", "default": 2, "minimum": 1, "maximum": 24 },
       "hold_minutes": { "type": "integer", "title": "Space hold (minutes)", "description": "How long a space is held while a customer pays.", "default": 30, "minimum": 30, "maximum": 120 },
+      "day_strip_days": { "type": "integer", "title": "Day strip (days)", "description": "How many days the desk-day strip shows.", "default": 14, "minimum": 1, "maximum": 60 },
+      "arrival_default": { "type": "string", "title": "Arrival info (default)", "description": "Shown to buyers of a desk day when the room has no arrival info of its own. Never shown on public pages.", "default": "", "maxLength": 1000 },
       "signin_link_minutes": { "type": "integer", "title": "Sign-in link lifetime (minutes)", "description": "How long an emailed sign-in link works.", "default": 30, "minimum": 5, "maximum": 1440 },
       "pay_at_desk": { "type": "boolean", "title": "Allow pay at the desk", "description": "Customers may book now and pay in person.", "default": true },
       "terms_path": { "type": "string", "title": "Terms page path", "description": "Local path of the page with your terms or waiver.", "default": "/waiver", "maxLength": 200 },

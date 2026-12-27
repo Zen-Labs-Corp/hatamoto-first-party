@@ -35,8 +35,13 @@ type settings struct {
 	TermsPath               string `json:"terms_path"`
 	TermsVersion            int    `json:"terms_version"`
 	HoldMinutes             int    `json:"hold_minutes"`
-	RetentionMonths         int    `json:"retention_months"`
-	SigninMode              string `json:"signin_mode"` // "own" or "site"
+	// DayStripDays is how many days the desk-day strip shows.
+	DayStripDays int `json:"day_strip_days"`
+	// ArrivalDefault is the arrival info of a desk-day buyer when the room has
+	// none; it is never rendered on a public page.
+	ArrivalDefault  string `json:"arrival_default"`
+	RetentionMonths int    `json:"retention_months"`
+	SigninMode      string `json:"signin_mode"` // "own" or "site"
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -46,7 +51,7 @@ func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
 		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10, MaxAttendees: 4, RegisterLinkHoursBefore: 2,
-		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, RetentionMonths: 24, SigninMode: "own",
+		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, DayStripDays: 14, RetentionMonths: 24, SigninMode: "own",
 	}
 }
 
@@ -100,6 +105,8 @@ func loadSettings() (settings, error) {
 	s.TermsVersion = clampInt(s.TermsVersion, 1, 1000, d.TermsVersion)
 	s.HoldMinutes = clampInt(s.HoldMinutes, 30, 120, d.HoldMinutes)
 	s.RetentionMonths = clampInt(s.RetentionMonths, 6, 120, d.RetentionMonths)
+	s.DayStripDays = clampInt(s.DayStripDays, 1, 60, d.DayStripDays)
+	s.ArrivalDefault = capText(plainText(s.ArrivalDefault, true), 1000)
 	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
 		s.LateCancelRule = d.LateCancelRule
 	}

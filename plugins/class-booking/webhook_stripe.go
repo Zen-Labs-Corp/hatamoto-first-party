@@ -177,6 +177,7 @@ func paidCheckout(cs checkoutSession) (string, error) {
 	case err != nil:
 		return "", err
 	case out.Granted:
+		guestSigninLink(pid)
 		return "granted", nil
 	case out.Known || out.LapsedBooking > 0:
 		return "known", nil

@@ -17,7 +17,7 @@ func init() { adminRoute("GET /admin/sessions/{id}/roster", serveRoster) }
 // is the price of a desk booking that names no product; one that names a
 // product owes that product's price (desk_cents on its row).
 const deskPriceSQL = `SELECT jsonb_build_object('cents', p.price_cents, 'currency', p.currency)
-   FROM cb_products p WHERE p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%' ORDER BY p.price_cents, p.id LIMIT 1`
+   FROM cb_products p WHERE p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%' AND p.applies_to <> 'kind:day' ORDER BY p.price_cents, p.id LIMIT 1`
 
 // rosterSQL is one session, what a desk booking owes and who is on it, in one
 // jsonb cell. $1 session. A lot is the credits of the purchase a booking

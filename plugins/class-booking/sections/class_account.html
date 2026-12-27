@@ -22,6 +22,10 @@
 <h3>Upcoming</h3>
 {{if $c.upcoming}}<ul>{{range $c.upcoming}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.room}}</small>{{with .attendees}} <small>{{.}}</small>{{end}}{{with .note}} <small>{{.}}</small>{{end}}{{with .cancel_href}} <a href="{{.}}">Cancel</a>{{end}}</li>{{end}}</ul>
 {{else}}<p>No upcoming classes. <a href="/schedule">See the schedule</a></p>
+{{end}}{{if $c.arrival}}<div class="cb-arrival"><h3>Arrival info</h3>
+{{range $c.arrival}}<h4>{{.room}}</h4>
+{{range .lines}}<p>{{.}}</p>
+{{end}}{{end}}</div>
 {{end}}{{if $c.saved}}<h3>Saved people</h3>
 <ul>{{range $c.saved}}<li>{{.label}} <form method="post" action="/p/class-booking/account/attendees/delete"><input type="hidden" name="csrf" value="{{.csrf}}"><input type="hidden" name="id" value="{{.id}}"><button type="submit">Delete</button></form></li>{{end}}</ul>
 {{end}}{{if $c.waitlist}}<h3>Waitlist</h3>

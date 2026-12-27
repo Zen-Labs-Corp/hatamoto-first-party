@@ -17,7 +17,7 @@ const todaySQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.starts_at, x.
    ` + takenExpr + ` AS booked,
    (SELECT count(*) FROM cb_waitlist w WHERE w.session_id = s.id) AS waitlist
  FROM cb_sessions s JOIN cb_rooms rm ON rm.id = s.room_id
- WHERE s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz
+ WHERE s.kind = 'class' AND s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz
  ORDER BY s.starts_at, s.id LIMIT 100) x`
 
 // serveToday is GET /admin/today?day=YYYY-MM-DD: the classes of one local day

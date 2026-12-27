@@ -46,7 +46,7 @@ const STRINGS = {
   products: "Products", noProducts: "No products yet.", addProduct: "+ Product", editProduct: "Edit product",
   kind: "Kind", price: "Price", classes: "Classes", valid: "Valid", appliesTo: "Applies to", stripeCol: "Stripe",
   kinds: { "drop-in": "Drop-in", pack: "Pack", intro: "Intro offer", membership: "Membership" },
-  allClasses: "All classes", oneCategory: "One category", category: "Category", categoryHint: "the class category, as on the class entry",
+  allClasses: "All classes", deskDays: "Desk days", oneCategory: "One category", category: "Category", categoryHint: "the class category, as on the class entry",
   credits: "Classes in it", validityDays: "Valid for (days)", allowanceCount: "Classes per period", allowancePeriod: "Period",
   periods: { week: "week", month: "month" }, unlimited: "Unlimited", perPeriod: "a",
   syncStates: { synced: "Synced", pending: "Pending", off: "Off" },
@@ -208,6 +208,11 @@ function renderTimetable(box, extra) {
     button(STRINGS.addOneOff, () => formBox.replaceChildren(oneOffForm(formBox))));
   box.replaceChildren(nav, zone, attentionList(tt.attention), actions, formBox, ...(extra ? [extra] : []),
     weekGrid(tt), el("h2", { textContent: STRINGS.rules }), rulesTable(tt, formBox));
+  if (typeof renderDeskDays === "function") {
+    const days = el("div", { className: "cb-box" });
+    renderDeskDays(days, tt);
+    box.append(days);
+  }
   if (typeof openClassRules === "function") box.append(openClassRules());
   if (tt.pickers_unavailable) box.prepend(p(STRINGS.pickersDown, "cb-notice cb-error"));
 }
@@ -260,8 +265,9 @@ function slot(s) {
 }
 
 function rulesTable(tt, formBox) {
-  if (!tt.rules.length) return p(STRINGS.noRules, "cb-muted");
-  const rows = tt.rules.map((r) => el("tr", {},
+  const classRules = tt.rules.filter((r) => r.kind !== "day");
+  if (!classRules.length) return p(STRINGS.noRules, "cb-muted");
+  const rows = classRules.map((r) => el("tr", {},
     el("td", { textContent: DAYS[r.weekday - 1] }),
     el("td", { textContent: r.start_local }),
     el("td", { textContent: r.class_name + (r.class_missing ? ` (${STRINGS.classGone})` : "") }),
@@ -442,7 +448,8 @@ async function openRooms() {
 
 function renderRooms(box, rooms) {
   const formBox = el("div");
-  const rows = rooms.map((r) => el("tr", {},
+  const rows = rooms.flatMap((r) => {
+    const tr = el("tr", {},
     el("td", { textContent: r.name }), el("td", { textContent: String(r.capacity) }), el("td", { textContent: r.active ? "Yes" : "No" }),
     el("td", { className: "cb-actions" },
       button(STRINGS.edit, () => formBox.replaceChildren(roomForm(r, formBox))),
@@ -451,7 +458,9 @@ function renderRooms(box, rooms) {
         say(STRINGS.roomDeleted);
         await openRooms();
         state.tt = null;
-      })))));
+      }))));
+    return typeof renderArrival === "function" ? [tr, renderArrival(tr, r)] : [tr];
+  });
   const table = rooms.length
     ? el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: STRINGS.name }), el("th", { textContent: STRINGS.capacity }), el("th", { textContent: STRINGS.active }), el("th"))), el("tbody", {}, ...rows))
     : p(STRINGS.noRoomsYet, "cb-muted");
@@ -533,7 +542,7 @@ function fromMinor(cents, currency) {
   return `${s.slice(0, -exp)}.${s.slice(-exp)}`;
 }
 
-function appliesText(a) { return a === "all" ? STRINGS.allClasses : a.replace(/^category:/, ""); }
+function appliesText(a) { return a === "all" ? STRINGS.allClasses : a === "kind:day" ? STRINGS.deskDays : a.replace(/^category:/, ""); }
 
 function classesText(pr) {
   if (pr.kind === "membership") return pr.allowance_count === null ? STRINGS.unlimited : `${pr.allowance_count} ${STRINGS.perPeriod} ${pr.allowance_period}`;
@@ -576,7 +585,8 @@ function renderProducts(box, out) {
 // as a decimal and sent in minor units.
 function productForm(pr, currency, formBox) {
   const cur = pr ? pr.currency : currency;
-  const category = pr && pr.applies_to !== "all" ? pr.applies_to.replace(/^category:/, "") : "";
+  const isDay = pr && pr.applies_to === "kind:day";
+  const category = pr && pr.applies_to !== "all" && !isDay ? pr.applies_to.replace(/^category:/, "") : "";
   const f = {
     name: el("input", { type: "text", maxLength: 120, value: pr ? pr.name : "" }),
     kind: select(Object.entries(STRINGS.kinds), pr ? pr.kind : "pack"),
@@ -585,10 +595,18 @@ function productForm(pr, currency, formBox) {
     validity: el("input", { type: "number", min: 1, max: 3650, value: pr && pr.validity_days !== null ? pr.validity_days : "" }),
     count: el("input", { type: "number", min: 1, max: 1000, value: pr && pr.allowance_count !== null ? pr.allowance_count : "", placeholder: STRINGS.unlimited }),
     period: select(Object.entries(STRINGS.periods), pr && pr.allowance_period ? pr.allowance_period : "month"),
-    scope: select([["all", STRINGS.allClasses], ["category", STRINGS.oneCategory]], category ? "category" : "all"),
+    scope: select([["all", STRINGS.allClasses], ["category", STRINGS.oneCategory], ["day", STRINGS.deskDays]], isDay ? "day" : category ? "category" : "all"),
     category: el("input", { type: "text", maxLength: 80, value: category, placeholder: STRINGS.categoryHint }),
   };
   if (pr) f.kind.disabled = true;
+  // Desk days are sold as a drop-in or a pack only.
+  const syncScope = () => {
+    const ok = f.kind.value === "drop-in" || f.kind.value === "pack";
+    f.scope.querySelector('option[value="day"]').disabled = !ok;
+    if (!ok && f.scope.value === "day") f.scope.value = "all";
+  };
+  f.kind.addEventListener("change", syncScope);
+  syncScope();
   const submit = button(STRINGS.save, () => run(async () => {
     const cents = toMinor(f.price.value, cur);
     if (cents === null) { say(STRINGS.priceBad, true); return; }
@@ -599,7 +617,7 @@ function productForm(pr, currency, formBox) {
       validity_days: kind === "membership" ? null : intOrNull(f.validity.value),
       allowance_count: kind === "membership" ? intOrNull(f.count.value) : null,
       allowance_period: kind === "membership" && intOrNull(f.count.value) !== null ? f.period.value : null,
-      applies_to: f.scope.value === "category" ? `category:${f.category.value.trim()}` : "all",
+      applies_to: f.scope.value === "category" ? `category:${f.category.value.trim()}` : f.scope.value === "day" ? "kind:day" : "all",
       active: pr ? pr.active : true,
     });
     formBox.replaceChildren();

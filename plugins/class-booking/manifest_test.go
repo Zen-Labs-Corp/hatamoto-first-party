@@ -121,6 +121,7 @@ var publicRouteRows = []struct{ method, path string }{
 	{"POST", "/signout"},
 	{"POST", "/terms/accept"},
 	{"POST", "/book"},
+	{"POST", "/days/hold"},
 	{"POST", "/cancel"},
 	{"POST", "/waitlist/join"},
 	{"POST", "/waitlist/leave"},
@@ -136,7 +137,7 @@ var publicRouteRows = []struct{ method, path string }{
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
-const manifestVersion = "0.1.8"
+const manifestVersion = "0.1.9"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -205,7 +206,7 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestSettings pins the 22 contract keys (CONTRACT.md section 9).
+// TestManifestSettings pins the 24 contract keys (CONTRACT.md section 9).
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	want := map[string]any{
@@ -214,6 +215,7 @@ func TestManifestSettings(t *testing.T) {
 		"waitlist_max": 10.0, "max_attendees": 4.0, "register_link_hours_before": 2.0, "hold_minutes": 30.0, "signin_link_minutes": 30.0, "pay_at_desk": true,
 		"terms_path": "/waiver", "terms_version": 1.0, "retention_months": 24.0, "signin_mode": "own",
 		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
+		"day_strip_days": 14.0, "arrival_default": "",
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 	}
 	for k, def := range want {
@@ -299,8 +301,8 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, guest.FuncExport(f))
 		}
 	}
-	if len(got) != 11 {
-		t.Errorf("%d exports, want 11 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price)", len(got))
+	if len(got) != 12 {
+		t.Errorf("%d exports, want 12 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price, day_pass_price)", len(got))
 	}
 }
 
@@ -308,16 +310,16 @@ func TestManifestWasmExports(t *testing.T) {
 func TestManifestSchedule(t *testing.T) {
 	m := loadManifest(t)
 	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
-	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/day-pass", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
-	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "full", "hold", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
-	if got := sorted(m.Funcs); !slices.Equal(got, []string{"from_price", "next_sessions", "teaches"}) {
+	if got := sorted(m.Funcs); !slices.Equal(got, []string{"day_pass_price", "from_price", "next_sessions", "teaches"}) {
 		t.Errorf("funcs = %v", got)
 	}
-	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000} {
+	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000, "func_day_pass_price": 1000} {
 		if got := m.Limits.HookTimeouts[hook]; got != ms {
 			t.Errorf("hook timeout %s = %d, want %d", hook, got, ms)
 		}

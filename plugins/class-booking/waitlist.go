@@ -27,7 +27,7 @@ func init() {
 // includedMaxPlaces people, else 'included_party'.
 var joinSQL = `WITH att AS (SELECT $10::jsonb AS a),
  n AS (SELECT GREATEST(jsonb_array_length(a), 1) AS n FROM att),
- s AS (SELECT s.id, s.starts_at, s.status, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
+ s AS (SELECT s.id, s.kind, s.starts_at, s.status, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
  ` + ruleCTE("$1::bigint") + `,
  inc AS (SELECT ` + ruleIncluded(tiersArray("$9")) + ` IS TRUE AS included),
  mem AS (` + usableMembershipSQL("(SELECT n FROM n)") + `),

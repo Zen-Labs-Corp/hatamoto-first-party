@@ -14,7 +14,7 @@ func init() {
 	adminRoute("POST /admin/rooms/{id}/delete", serveRoomDelete)
 }
 
-const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active) ORDER BY r.name, r.id), '[]'::jsonb)
+const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active, 'arrival_text', r.arrival_text) ORDER BY r.name, r.id), '[]'::jsonb)
 FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r`
 
 // serveRoomsGet is GET /admin/rooms.
@@ -35,7 +35,18 @@ type roomRow struct {
 	Name     string `json:"name"`
 	Capacity int    `json:"capacity"`
 	Active   *bool  `json:"active"` // absent = true
+	// ArrivalText is what a desk-day buyer is told on arrival; nil keeps the
+	// stored text, "" clears it. It is written apart from the room (see
+	// roomArrivalSQL) and only ever shown to the buyer.
+	ArrivalText *string `json:"arrival_text"`
 }
+
+// maxArrivalRunes is the longest arrival text.
+const maxArrivalRunes = 1000
+
+// roomArrivalSQL sets the arrival text of a room. It never touches the
+// sessions, so a text edit moves no claim_seq.
+const roomArrivalSQL = `UPDATE cb_rooms SET arrival_text = NULLIF($2::text, ''), updated_at = now() WHERE id = $1::bigint`
 
 // validText reports a trimmed-length-1..max string with no control characters.
 func validText(s string, max int) bool {
@@ -76,6 +87,16 @@ func serveRoomSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, "capacity is 1 to 500")
 	}
 	active := in.Active == nil || *in.Active
+	arrival := ""
+	if in.ArrivalText != nil {
+		if !utf8.ValidString(*in.ArrivalText) {
+			return badRequest()
+		}
+		arrival = plainText(*in.ArrivalText, true)
+		if utf8.RuneCountInString(arrival) > maxArrivalRunes {
+			return failReply(http.StatusBadRequest, "the arrival info is up to 1000 characters")
+		}
+	}
 	var out struct {
 		ID *int64 `json:"id"`
 	}
@@ -91,6 +112,11 @@ SELECT jsonb_build_object('id', (SELECT id FROM r))`, &out, in.Name, in.Capacity
 	}
 	if out.ID == nil {
 		return failReply(http.StatusNotFound, "not found")
+	}
+	if in.ArrivalText != nil {
+		if err := dbExec(roomArrivalSQL, *out.ID, arrival); err != nil {
+			return writeError(err)
+		}
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *out.ID})
 }

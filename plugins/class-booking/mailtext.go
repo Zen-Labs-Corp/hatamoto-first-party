@@ -17,30 +17,36 @@ import (
 const maxSubject = 200
 
 // mailKinds are the kinds of cb_mail_templates.
-var mailKinds = []string{"signin_link", "booked", "cancelled", "late_cancel", "waitlist_joined", "waitlist_promoted", "reminder", "session_cancelled", "purchase_receipt", "membership_failed", "register_link"}
+var mailKinds = []string{"signin_link", "booked", "cancelled", "late_cancel", "waitlist_joined", "waitlist_promoted", "reminder", "session_cancelled", "purchase_receipt", "membership_failed", "register_link", "booking_failed_refunded"}
 
 // mailTemplate is the editable part of a mail.
 type mailTemplate struct{ Subject, Intro string }
 
 var mailDefaults = map[string]mailTemplate{
-	"signin_link":       {"Your sign-in link", "Use this link to sign in. It works once and for {minutes} minutes. If you did not ask for it, ignore this email."},
-	"booked":            {"You're booked: {class}, {when}", "See you there."},
-	"cancelled":         {"Cancelled: {class}, {when}", "Your booking is cancelled."},
-	"late_cancel":       {"Late cancel: {class}, {when}", "Your booking is cancelled. It was less than the cancel window before class, so it counts as a late cancel."},
-	"waitlist_joined":   {"On the waitlist: {class}, {when}", "You're on the waitlist. If a spot opens we book you in and email you."},
-	"waitlist_promoted": {"A spot opened: you're in. {class}, {when}", "A spot opened and we booked you in."},
-	"reminder":          {"Tomorrow: {class}, {when}", "A reminder of your class."},
-	"session_cancelled": {"Cancelled: {class}, {when}", "We're sorry: this class had to be cancelled."},
-	"purchase_receipt":  {"Receipt: {product}", "Thank you for your purchase."},
-	"membership_failed": {"Payment failed: {product}", "Your membership payment did not go through. Update your card to keep booking."},
-	"register_link":     {"Register: {class}, {when}", "Here is the register for your class. Open the link on your phone to mark who is in, late or not there, and add walk-ins. It works for this class only, until the end of its day."},
+	"signin_link":             {"Your sign-in link", "Use this link to sign in. It works once and for {minutes} minutes. If you did not ask for it, ignore this email."},
+	"booked":                  {"You're booked: {class}, {when}", "See you there."},
+	"cancelled":               {"Cancelled: {class}, {when}", "Your booking is cancelled."},
+	"late_cancel":             {"Late cancel: {class}, {when}", "Your booking is cancelled. It was less than the cancel window before class, so it counts as a late cancel."},
+	"waitlist_joined":         {"On the waitlist: {class}, {when}", "You're on the waitlist. If a spot opens we book you in and email you."},
+	"waitlist_promoted":       {"A spot opened: you're in. {class}, {when}", "A spot opened and we booked you in."},
+	"reminder":                {"Tomorrow: {class}, {when}", "A reminder of your class."},
+	"session_cancelled":       {"Cancelled: {class}, {when}", "We're sorry: this class had to be cancelled."},
+	"purchase_receipt":        {"Receipt: {product}", "Thank you for your purchase."},
+	"membership_failed":       {"Payment failed: {product}", "Your membership payment did not go through. Update your card to keep booking."},
+	"register_link":           {"Register: {class}, {when}", "Here is the register for your class. Open the link on your phone to mark who is in, late or not there, and add walk-ins. It works for this class only, until the end of its day."},
+	"booking_failed_refunded": {"Refunded: {class}, {when}", "Your payment arrived after the desk for {when} was taken, so we refunded it to your card."},
 }
 
 // mailFacts is what a mail says. Links are label and absolute URL.
 type mailFacts struct {
 	Name, Class, When, Room, Instructor, Studio, Sign, Minutes, Product string
 	Lines                                                               []string
-	Links                                                               [][2]string
+	// Dates are the days of a desk-day purchase, one fact line each; Arrival
+	// is its arrival info, a block of its own. Only the booked mail of a day
+	// sets them.
+	Dates   []string
+	Arrival string
+	Links   [][2]string
 }
 
 const templatesSQL = `SELECT COALESCE(jsonb_object_agg(kind, jsonb_build_object('subject', subject, 'intro', intro)), '{}'::jsonb) FROM cb_mail_templates`
@@ -127,8 +133,16 @@ func composeMail(kind string, f mailFacts, t mailTemplate) (subject, text string
 			facts = append(facts, l)
 		}
 	}
+	for _, d := range f.Dates {
+		if d = val(d); d != "" {
+			facts = append(facts, "Day: "+d)
+		}
+	}
 	if len(facts) > 0 {
 		b.WriteString("\n" + strings.Join(facts, "\n") + "\n")
+	}
+	if arrival := plainText(f.Arrival, true); arrival != "" {
+		b.WriteString("\nArrival\n" + arrival + "\n")
 	}
 	if len(f.Links) > 0 {
 		b.WriteString("\n")

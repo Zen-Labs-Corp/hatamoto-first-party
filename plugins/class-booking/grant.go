@@ -11,6 +11,8 @@ package main
 // is updated once, with its membership. A held booking of the purchase becomes
 // booked, even when its hold ran out but the tick has not released it yet.
 // Card bookings spend the credits of this purchase ("-1 booking", same lot).
+// A day purchase (several held days) queues ONE booked mail, for its first
+// booking: the mail lists every date.
 // known says the purchase was paid before this statement (a replay), so a
 // caller can tell a replay from a purchase that is not stored yet.
 // lapsed_booking names a booking the tick released before the payment
@@ -38,17 +40,20 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
  b AS (UPDATE cb_bookings y SET status = 'booked', hold_expires_at = NULL, updated_at = now(),
           source = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
           membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
-        FROM p WHERE y.purchase_id = p.id AND y.status = 'held' AND y.starts_at > now() RETURNING y.id, y.source),
+        FROM p WHERE y.purchase_id = p.id AND y.status = 'held' AND y.starts_at > now() RETURNING y.id, y.source, y.session_id),
  kb AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
          SELECT (SELECT customer_id FROM p), -1, 'booking', (SELECT id FROM p), b.id, (SELECT expires_at FROM k)
            FROM b WHERE b.source = 'card' AND EXISTS (SELECT 1 FROM k) RETURNING id),
- q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'purchase_receipt', id FROM p UNION ALL SELECT 'booked', id FROM b
+ q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'purchase_receipt', id FROM p UNION ALL SELECT 'booked', b.id FROM b
+          WHERE b.id = (SELECT min(b2.id) FROM b b2) OR NOT EXISTS (SELECT 1 FROM cb_sessions z WHERE z.id = b.session_id AND z.kind = 'day')
         ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS (SELECT 1 FROM b),
   'known', EXISTS (SELECT 1 FROM cb_purchases x WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status = 'paid'),
   'lapsed_booking', (SELECT y.id FROM cb_bookings y JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
                        WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card'
-                       AND y.hold_expires_at IS NOT NULL LIMIT 1))`
+                       AND y.hold_expires_at IS NOT NULL LIMIT 1),
+  'lapsed_day', EXISTS (SELECT 1 FROM cb_bookings y JOIN cb_sessions z ON z.id = y.session_id JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
+                       WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card' AND y.hold_expires_at IS NOT NULL AND z.kind = 'day'))`
 
 // releaseSQL gives a Checkout that ended unpaid up: its pending purchase
 // ($2, with the session $1 stored on it) expires and its held booking is
@@ -94,6 +99,7 @@ const rebookSQL = `WITH bk AS (SELECT b.id, b.session_id, b.customer_id, b.purch
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
         SELECT u.customer_id, -1, 'booking', u.purchase_id, u.id, (SELECT expires_at FROM lot) FROM u WHERE u.source = 'card' RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'booked', u.id FROM u
+        WHERE NOT EXISTS (SELECT 1 FROM cb_sessions z JOIN cb_bookings w ON w.session_id = z.id WHERE w.id = u.id AND z.kind = 'day')
         ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM u) THEN 'booked' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END)`
 
@@ -111,6 +117,7 @@ type grantOut struct {
 	Booked        bool   `json:"booked"`
 	Known         bool   `json:"known"`
 	LapsedBooking int64  `json:"lapsed_booking"`
+	LapsedDay     bool   `json:"lapsed_day"`
 	Rebook        string `json:"-"`
 }
 
@@ -123,7 +130,14 @@ func grantPurchase(in grantIn) (grantOut, error) {
 	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice); err != nil {
 		return out, err
 	}
-	if out.LapsedBooking > 0 {
+	if out.LapsedBooking > 0 && out.LapsedDay {
+		booked, err := rebookDayPurchase(in.PurchaseID, out.Booked)
+		if err != nil {
+			return out, err
+		}
+		out.Rebook = "day"
+		out.Booked = out.Booked || booked
+	} else if out.LapsedBooking > 0 {
 		res, err := rebookSeat(out.LapsedBooking)
 		if err != nil {
 			return out, err

@@ -52,7 +52,7 @@ const queueRegisterSQL = `WITH due AS (UPDATE cb_sessions s SET register_mailed_
 // offered again for two minutes, so a crash or a stopped run loses nothing.
 // Other lanes' kinds stay in the queue.
 const claimSQL = `WITH c AS (SELECT id FROM cb_mail_queue WHERE next_at <= now()
-   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed', 'register_link') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
+   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed', 'register_link', 'booking_failed_refunded') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
  u AS (UPDATE cb_mail_queue q SET next_at = now() + interval '2 minutes' FROM c WHERE q.id = c.id RETURNING q.id, q.kind, q.ref_id, q.attempts)
 SELECT (SELECT jsonb_build_object('id', id, 'kind', kind, 'ref_id', ref_id, 'attempts', attempts) FROM u)`
 
@@ -78,15 +78,21 @@ const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count 
 const mailFactsSQL = `SELECT COALESCE(
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
     'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `,
+    'day', s.kind = 'day', 'refund_cents', COALESCE(b.refund_cents, 0),
+    'refund_currency', (SELECT pu.currency FROM cb_purchases pu WHERE pu.id = b.purchase_id),
+    'dates', CASE WHEN s.kind = 'day' AND $1::text = 'booked' THEN (SELECT jsonb_agg(x.starts_at ORDER BY x.starts_at) FROM cb_bookings x
+       WHERE x.hold_id = b.hold_id AND x.customer_id = b.customer_id AND x.status = 'booked') END,
+    'arrival', CASE WHEN s.kind = 'day' AND $1::text = 'booked' THEN COALESCE(r.arrival_text, '') END,
     'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'),
-    'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents, 'currency', p.currency)
-       FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%')
+    'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents * GREATEST(1, (SELECT count(*) FROM cb_bookings x WHERE x.hold_id = b.hold_id AND x.status = 'booked')), 'currency', p.currency)
+       FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%' AND p.applies_to <> 'kind:day')
        ORDER BY (p.id IS NOT DISTINCT FROM b.desk_product_id) DESC, p.price_cents, p.id LIMIT 1) END)
   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
   WHERE $1::text <> 'waitlist_joined' AND b.id = $2::bigint AND c.anonymised_at IS NULL
     AND (($1::text IN ('booked', 'waitlist_promoted', 'reminder') AND b.status = 'booked' AND s.starts_at > now())
       OR ($1::text = 'cancelled' AND b.status = 'cancelled') OR ($1::text = 'late_cancel' AND b.status = 'late_cancelled')
-      OR ($1::text = 'session_cancelled' AND b.status = 'cancelled_by_studio'))),
+      OR ($1::text = 'session_cancelled' AND b.status = 'cancelled_by_studio')
+      OR ($1::text = 'booking_failed_refunded' AND b.status = 'cancelled' AND b.refund_state IS NOT NULL))),
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
     'starts_at', s.starts_at, 'booking_id', 0, 'source', '', 'credits', ` + creditsLeftExpr + `, 'allowance', NULL::jsonb,
     'position', (SELECT count(*) FROM cb_waitlist p WHERE p.session_id = w.session_id AND (p.created_at, p.id) <= (w.created_at, w.id)))
@@ -140,12 +146,21 @@ type mailRow struct {
 		Left   int    `json:"left"`
 		Period string `json:"period"`
 	} `json:"allowance"`
-	CreditBack  bool       `json:"credit_back"`
-	Owing       *deskMoney `json:"owing"`
-	Product     *product   `json:"product"`
-	AmountCents int64      `json:"amount_cents"`
-	Currency    string     `json:"currency"`
-	PaidAt      time.Time  `json:"paid_at"`
+	CreditBack bool       `json:"credit_back"`
+	Owing      *deskMoney `json:"owing"`
+	Product    *product   `json:"product"`
+	// Day is a desk-day booking; Dates are all the booked dates of its
+	// purchase and Arrival the room's own arrival text ("" = use the default),
+	// both only for the booked mail. RefundCents and RefundCurrency are what a
+	// booking_failed_refunded mail says.
+	Day            bool        `json:"day"`
+	Dates          []time.Time `json:"dates"`
+	Arrival        string      `json:"arrival"`
+	RefundCents    int64       `json:"refund_cents"`
+	RefundCurrency string      `json:"refund_currency"`
+	AmountCents    int64       `json:"amount_cents"`
+	Currency       string      `json:"currency"`
+	PaidAt         time.Time   `json:"paid_at"`
 	// SessionID, InstructorID and Booked are the register_link facts.
 	SessionID    int64  `json:"session_id"`
 	InstructorID string `json:"instructor_id"`
@@ -268,7 +283,7 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	}
 	switch m.Kind {
 	case "booked", "waitlist_promoted", "reminder":
-		if dl := cancelDeadline(row.StartsAt, s); s.LateCancelRule != "free" && dl.After(now()) {
+		if dl := cancelDeadline(row.StartsAt, s); !row.Day && s.LateCancelRule != "free" && dl.After(now()) {
 			f.Lines = append(f.Lines, "Cancel free until: "+dl.In(s.Loc).Format("Mon 2 Jan, 15:04"))
 		}
 		if row.Owing != nil {
@@ -287,8 +302,16 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 		f.Lines = append(f.Lines, receiptLines(row, s)...)
 	case "register_link":
 		f.Lines = append(f.Lines, "Booked: "+strconv.Itoa(row.Booked))
+	case "booking_failed_refunded":
+		f.Lines = append(f.Lines, "Refunded: "+formatMoney(row.RefundCents, row.RefundCurrency))
 	}
-	if row.Source == "credit" || row.Credits > 0 {
+	if m.Kind == "booked" && row.Day {
+		for _, d := range row.Dates {
+			f.Dates = append(f.Dates, d.In(s.Loc).Format("Mon 2 Jan"))
+		}
+		f.Arrival = arrivalText(row.Arrival, s)
+	}
+	if m.Kind != "booking_failed_refunded" && (row.Source == "credit" || row.Credits > 0) {
 		f.Lines = append(f.Lines, "Credits left: "+strconv.Itoa(row.Credits))
 	}
 	if row.Allowance != nil {
