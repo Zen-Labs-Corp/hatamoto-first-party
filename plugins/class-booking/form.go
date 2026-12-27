@@ -112,7 +112,7 @@ func originOf(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-var nextRe = regexp.MustCompile(`^(/account|/day-pass(\?dates=[0-9,-]{10,160})?|/pricing(\?product=[0-9]{1,19})?|/book\?session=[0-9]{1,19}(&step=(terms|confirm|waitlist|cancel)|&step=pay(&product=[0-9]{1,19})?)?)$`)
+var nextRe = regexp.MustCompile(`^(/account|/day-pass(\?dates=[0-9,-]{10,160})?|/pricing(\?product=[0-9]{1,19})?|/book\?step=room&room=[A-Za-z0-9_-]{1,64}&day=\d{4}-\d{2}-\d{2}&time=\d{2}:\d{2}&length=\d{1,4}|/book\?session=[0-9]{1,19}(&step=(terms|confirm|waitlist|cancel)|&step=pay(&product=[0-9]{1,19})?)?)$`)
 
 // cleanNext returns s when it is a place a sign-in may send the visitor back
 // to, else "".

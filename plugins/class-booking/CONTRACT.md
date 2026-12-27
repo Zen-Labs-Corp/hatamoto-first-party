@@ -113,6 +113,7 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | `POST /terms/accept` | public | book | stores `terms_version` and the time |
 | `POST /book` | public | book | |
 | `POST /days/hold` | public | E1 | 1..14 dates, all or none; 303 to `/book?step=details` |
+| `POST /rooms/hold` | public | E2 | holds one slot of an hourly room (room, day, time, length; the price is the room's, never the form's); 303 to `/book?step=details`, or back to `/book?step=room` with `e=taken`, `closed`, `busy`, `email` or `again`; a visitor without a session gets a sign-in link back to the summary and no hold |
 | `POST /cancel` | public | book | applies `cancel_window_hours` and `late_cancel_rule` |
 | `POST /waitlist/join` | public | book | |
 | `POST /waitlist/leave` | public | book | |
