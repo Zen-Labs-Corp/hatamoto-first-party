@@ -18,8 +18,9 @@ type divisionTable struct {
 	Updated       string // YYYY-MM-DD of the manual table; "" for a computed one
 }
 
-// sqlDivisionData reads everything one table needs in one statement.
-const sqlDivisionData = `SELECT jsonb_build_object('title', c.name || ' ' || d.name, 'competition_id', c.id, ` +
+// divisionObjectSQL is the jsonb document of one division, over the aliases d (fx_divisions) and
+// c (fx_competitions): everything one table needs.
+const divisionObjectSQL = `jsonb_build_object('title', c.name || ' ' || d.name, 'competition_id', c.id, ` +
 	`'rules', jsonb_build_object('win', c.points_win, 'draw', c.points_draw, 'loss', c.points_loss, ` +
 	`'forfeit', c.points_forfeit, 'bonus', c.bonus_enabled, 'tie_breakers', to_jsonb(c.tie_breakers)), ` +
 	`'sides', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) ORDER BY s.id), '[]'::jsonb) ` +
@@ -35,8 +36,27 @@ const sqlDivisionData = `SELECT jsonb_build_object('title', c.name || ' ' || d.n
 	`'manual', (SELECT coalesce(jsonb_agg(jsonb_build_object('position', f.position, 'team', f.team, 'played', f.played, ` +
 	`'won', f.won, 'drawn', f.drawn, 'lost', f.lost, 'goals_for', f.goals_for, 'goals_against', f.goals_against, ` +
 	`'points', f.points) ORDER BY f.position), '[]'::jsonb) FROM fx_manual_rows f WHERE f.division_id = d.id), ` +
-	`'updated_on', (SELECT to_char(max(f.updated_on), 'YYYY-MM-DD') FROM fx_manual_rows f WHERE f.division_id = d.id)) ` +
-	`FROM fx_divisions d JOIN fx_competitions c ON c.id = d.competition_id WHERE d.id = $1::bigint`
+	`'updated_on', (SELECT to_char(max(f.updated_on), 'YYYY-MM-DD') FROM fx_manual_rows f WHERE f.division_id = d.id))`
+
+// sqlDivisionData reads one table in one statement.
+const sqlDivisionData = `SELECT ` + divisionObjectSQL + ` FROM fx_divisions d JOIN fx_competitions c ON c.id = d.competition_id WHERE d.id = $1::bigint`
+
+// divisionsInSeason is the WHERE of the divisions of a season (of one competition when $2 is set).
+// Season 0 means the season that contains today, else the one that started last.
+const divisionsInSeason = `c.season_id = coalesce($1::bigint, ` +
+	`(SELECT id FROM fx_seasons WHERE starts_on <= current_date AND (ends_on IS NULL OR ends_on >= current_date) ORDER BY starts_on DESC, id DESC LIMIT 1), ` +
+	`(SELECT id FROM fx_seasons ORDER BY starts_on DESC NULLS LAST, id DESC LIMIT 1)) ` +
+	`AND ($2::bigint IS NULL OR c.id = $2::bigint)`
+
+// sqlTablesData reads one snapshot for the tables page: the cache generation, the number of divisions
+// and one page of them with their data. $1 season|null, $2 competition|null, $3 offset, $4 limit.
+const sqlTablesData = `WITH l AS (SELECT d.id FROM fx_divisions d JOIN fx_competitions c ON c.id = d.competition_id ` +
+	`WHERE ` + divisionsInSeason + `), ` +
+	`p AS (SELECT d.id, row_number() OVER (ORDER BY c.id, d.sort, d.id) AS ord FROM fx_divisions d ` +
+	`JOIN fx_competitions c ON c.id = d.competition_id WHERE ` + divisionsInSeason + ` ORDER BY ord OFFSET $3::bigint LIMIT $4::bigint) ` +
+	`SELECT jsonb_build_object('gen', (SELECT gen FROM fx_cache_gen), 'total', (SELECT count(*) FROM l), ` +
+	`'divisions', coalesce((SELECT jsonb_agg(` + divisionObjectSQL + ` || jsonb_build_object('id', d.id) ORDER BY p.ord) ` +
+	`FROM p JOIN fx_divisions d ON d.id = p.id JOIN fx_competitions c ON c.id = d.competition_id), '[]'::jsonb))`
 
 type divisionData struct {
 	Title         string `json:"title"`
@@ -88,6 +108,11 @@ func loadDivisionData(divisionID int64, loc *time.Location) (divisionTable, erro
 	if err := dbJSON(sqlDivisionData, &d, divisionID); err != nil {
 		return divisionTable{}, err
 	}
+	return buildDivisionTable(divisionID, d, loc), nil
+}
+
+// buildDivisionTable turns what the database sent into the table to print.
+func buildDivisionTable(divisionID int64, d divisionData, loc *time.Location) divisionTable {
 	t := divisionTable{DivisionID: divisionID, CompetitionID: d.CompetitionID, Sides: d.Sides, Title: d.Title, Rules: pointsRules{
 		Win: d.Rules.Win, Draw: d.Rules.Draw, Loss: d.Rules.Loss, Forfeit: d.Rules.Forfeit,
 		Bonus: d.Rules.Bonus, TieBreakers: d.Rules.TieBreakers}}
@@ -100,7 +125,7 @@ func loadDivisionData(divisionID int64, loc *time.Location) (divisionTable, erro
 			t.Rows = append(t.Rows, standRow{Pos: m.Position, Team: m.Team, P: m.Played, W: m.Won, D: m.Drawn, L: m.Lost,
 				F: m.GoalsFor, A: m.GoalsAgainst, GD: m.GoalsFor - m.GoalsAgainst, Pts: m.Points})
 		}
-		return t, nil
+		return t
 	}
 	res := make([]standResult, 0, len(d.Results))
 	for _, r := range d.Results {
@@ -114,7 +139,7 @@ func loadDivisionData(divisionID int64, loc *time.Location) (divisionTable, erro
 	}
 	t.Rows = computeTable(t.Rules, d.Sides, res, ded)
 	t.Deductions = deductionLines(d.Sides, ded)
-	return t, nil
+	return t
 }
 
 // gdLabel prints a goal difference: +14, 0, -3.
@@ -140,16 +165,11 @@ type divisionRef struct {
 	Title string `json:"title"`
 }
 
-// sqlListDivisions lists the divisions of a season, of one competition when
-// $2 is set. Season 0 means the season that contains today, else the one that
-// started last.
+// sqlListDivisions lists the divisions of a season, of one competition when $2 is set.
 const sqlListDivisions = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'title', c.name || ' ' || d.name) ` +
 	`ORDER BY c.id, d.sort, d.id), '[]'::jsonb) ` +
 	`FROM fx_divisions d JOIN fx_competitions c ON c.id = d.competition_id ` +
-	`WHERE c.season_id = coalesce($1::bigint, ` +
-	`(SELECT id FROM fx_seasons WHERE starts_on <= current_date AND (ends_on IS NULL OR ends_on >= current_date) ORDER BY starts_on DESC, id DESC LIMIT 1), ` +
-	`(SELECT id FROM fx_seasons ORDER BY starts_on DESC NULLS LAST, id DESC LIMIT 1)) ` +
-	`AND ($2::bigint IS NULL OR c.id = $2::bigint)`
+	`WHERE ` + divisionsInSeason
 
 // listDivisions returns the divisions to print, in competition and sort order.
 func listDivisions(seasonID, competitionID int64) ([]divisionRef, error) {
@@ -158,4 +178,22 @@ func listDivisions(seasonID, competitionID int64) ([]divisionRef, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// tablesData is one snapshot of the tables page.
+type tablesData struct {
+	Gen       int64 `json:"gen"`
+	Total     int   `json:"total"`
+	Divisions []struct {
+		ID int64 `json:"id"`
+		divisionData
+	} `json:"divisions"`
+}
+
+// loadTablesData reads the divisions of page (1-based) in one statement.
+func loadTablesData(seasonID, competitionID int64, page int) (tablesData, error) {
+	var out tablesData
+	err := dbJSON(sqlTablesData, &out, positiveOrNil(seasonID), positiveOrNil(competitionID),
+		(page-1)*maxSectionDivisions, maxSectionDivisions)
+	return out, err
 }
