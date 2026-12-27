@@ -12,7 +12,7 @@ The owner column names the part that ships each item: `contract`, `P1` (manifest
 | DB schema | `plugin_fixtures` | P1 | one schema per plugin |
 | version | `0.1.0` | contract | the plugin's own semver |
 | `sdk` | `^0.27` | contract | no SDK change; the lowest range that covers `entities.write.own` and `entity_schema`, so fixtures can release before newer hosts exist |
-| description | Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator. | contract | manifest `description` |
+| description | Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for managers, calendar feeds and a round-robin generator. | contract | manifest `description` |
 | CSS prefix | `fx-` | contract | every class the plugin prints |
 | table prefix | `fx_` | P1 | every table in the plugin schema |
 | Go package | `main` | P1 | as the template |

@@ -1,6 +1,6 @@
 # fixtures
 
-Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for team managers, calendar feeds and a round-robin generator.
+Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for managers, calendar feeds and a round-robin generator.
 
 This release covers seasons, competitions, divisions, sides and fixtures (add one by one, import from CSV or generate a round robin), results entered by team managers through a link or by the office, and league tables. It also publishes them: fixtures and results pages, a next-match card, team and match page blocks, calendar feeds and search data.
 
