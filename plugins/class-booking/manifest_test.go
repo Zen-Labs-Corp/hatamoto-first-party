@@ -301,8 +301,8 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, guest.FuncExport(f))
 		}
 	}
-	if len(got) != 11 {
-		t.Errorf("%d exports, want 11 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price)", len(got))
+	if len(got) != 12 {
+		t.Errorf("%d exports, want 12 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price, day_pass_price)", len(got))
 	}
 }
 
@@ -316,10 +316,10 @@ func TestManifestSchedule(t *testing.T) {
 	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "full", "hold", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
-	if got := sorted(m.Funcs); !slices.Equal(got, []string{"from_price", "next_sessions", "teaches"}) {
+	if got := sorted(m.Funcs); !slices.Equal(got, []string{"day_pass_price", "from_price", "next_sessions", "teaches"}) {
 		t.Errorf("funcs = %v", got)
 	}
-	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000} {
+	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000, "func_day_pass_price": 1000} {
 		if got := m.Limits.HookTimeouts[hook]; got != ms {
 			t.Errorf("hook timeout %s = %d, want %d", hook, got, ms)
 		}

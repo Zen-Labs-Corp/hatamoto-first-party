@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk/guest"
@@ -12,6 +13,7 @@ func init() {
 	guest.OnFunc("next_sessions", nextSessionsFunc)
 	guest.OnFunc("teaches", teachesFunc)
 	guest.OnFunc("from_price", fromPriceFunc)
+	guest.OnFunc("day_pass_price", dayPassPriceFunc)
 }
 
 const (
@@ -77,4 +79,49 @@ func nextSessionsFunc(args []jsontext.Value) (string, error) {
 // entry id>`: "Reformer Foundations Mon 07:00, Reformer Strength Mon 18:00".
 func teachesFunc(args []jsontext.Value) (string, error) {
 	return upcomingText(args, "instructor_id", teachesLimit, func(r sessionRow, when string) string { return r.ClassName + " " + when })
+}
+
+// dayPassPriceFunc is the template func `plugin_class_booking_day_pass_price`:
+// the day pass on sale as text, "EUR 25 a day", with the cheapest day pack
+// after it, "EUR 25 a day or 10 days for EUR 210"; "" when no day pass is on
+// sale. It is cached with the page, so it is only prices: never spaces left,
+// arrival text or anything of the visitor. A host failure is logged and
+// returned so the host does not cache an empty answer; a panic gives "".
+func dayPassPriceFunc(args []jsontext.Value) (out string, err error) {
+	defer func() {
+		if recover() != nil {
+			out, err = "", nil
+		}
+	}()
+	ps, err := loadProducts()
+	if err != nil {
+		logStep("func products", err)
+		return "", err
+	}
+	return dayPassPriceText(ps), nil
+}
+
+// dayPassPriceText picks the cheapest active day drop-in, and the active day
+// pack with the lowest price per day, from the products.
+func dayPassPriceText(ps []product) string {
+	var day, pack *product
+	for i, p := range ps {
+		if !p.Active || p.AppliesTo != appliesDay {
+			continue
+		}
+		switch {
+		case p.Kind == "drop-in" && (day == nil || p.PriceCents < day.PriceCents):
+			day = &ps[i]
+		case p.Kind == "pack" && p.Credits != nil && *p.Credits > 1 && (pack == nil || p.PriceCents*int64(*pack.Credits) < pack.PriceCents*int64(*p.Credits)):
+			pack = &ps[i]
+		}
+	}
+	if day == nil {
+		return ""
+	}
+	out := shortMoney(day.PriceCents, day.Currency) + " a day"
+	if pack != nil {
+		out += " or " + strconv.Itoa(*pack.Credits) + " days for " + shortMoney(pack.PriceCents, pack.Currency)
+	}
+	return out
 }

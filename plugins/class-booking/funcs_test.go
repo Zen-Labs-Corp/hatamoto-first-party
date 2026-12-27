@@ -178,3 +178,48 @@ func TestUpcomingTeachesSections(t *testing.T) {
 		}
 	}
 }
+
+func TestDayPassPriceFunc(t *testing.T) {
+	pr := newPricingRig(t, false, false)
+	run := func() string {
+		t.Helper()
+		return runFunc(t, "day_pass_price", `[]`)
+	}
+	ten, five := 10, 5
+	day := func(id int64, kind string, cents int64, credits *int, active bool) product {
+		return product{ID: id, Name: "Desk", Kind: kind, Credits: credits, PriceCents: cents, Currency: "EUR", AppliesTo: "kind:day", Active: active}
+	}
+	// no day product: nothing, whatever class products there are
+	if got := run(); got != "" {
+		t.Errorf("without day products: %q", got)
+	}
+	pr.products = append(pr.products, day(20, "drop-in", 2500, nil, true), day(21, "drop-in", 1800, nil, false))
+	if got := run(); got != "EUR 25 a day" {
+		t.Errorf("day pass only: %q", got)
+	}
+	pr.products = append(pr.products, day(22, "pack", 21000, &ten, true), day(23, "pack", 12500, &five, true), day(24, "pack", 100, &ten, false))
+	if got := run(); got != "EUR 25 a day or 10 days for EUR 210" {
+		t.Errorf("with packs: %q", got)
+	}
+	// the answer is prices only: no count of desks, no arrival text
+	if got := run(); strings.Contains(strings.ToLower(got), "left") || strings.Contains(strings.ToLower(got), "arriv") {
+		t.Errorf("the func prints more than prices: %q", got)
+	}
+	pr.dbErr = true
+	if _, err := guest.Handle(guest.FuncExport("day_pass_price"), []byte(`[]`)); err == nil {
+		t.Error("a host failure must be returned")
+	}
+}
+
+func TestDayPassPriceTextNeverNamesSpaces(t *testing.T) {
+	three := 3
+	ps := []product{{Kind: "drop-in", PriceCents: 2550, Currency: "EUR", AppliesTo: "kind:day", Active: true},
+		{Kind: "pack", Credits: &three, PriceCents: 6000, Currency: "EUR", AppliesTo: "kind:day", Active: true},
+		{Kind: "drop-in", PriceCents: 100, Currency: "EUR", AppliesTo: "all", Active: true}}
+	if got := dayPassPriceText(ps); got != "EUR 25.50 a day or 3 days for EUR 60" {
+		t.Errorf("got %q", got)
+	}
+	if got := dayPassPriceText(ps[2:]); got != "" {
+		t.Errorf("class product only: %q", got)
+	}
+}
