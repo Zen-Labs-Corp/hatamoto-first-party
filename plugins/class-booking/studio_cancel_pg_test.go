@@ -157,3 +157,23 @@ func TestPGStudioCancelThenLateGrant(t *testing.T) {
 		t.Errorf("balance %d, want the full grant 3", got)
 	}
 }
+
+func TestPGStudioCancelAttendeesGiveBackWhatTheyCost(t *testing.T) {
+	e := pgStudio(t)
+	s := bookFixture(t, e, 10)
+	c := addCustomer(t, e, true)
+	lot := seedCredits(t, e, c, 4, "", "all")
+	a := args(s, c)
+	a.Attendees = attendeesN(3)
+	b := mustBook(t, a)
+	if got := balance(t, e, c); got != 1 {
+		t.Fatalf("balance %d after booking, want 1", got)
+	}
+	studioCancel(t, s)
+	if n := count(t, e, `SELECT count(*) FROM cb_credits WHERE reason = 'session_cancelled' AND delta = 3 AND booking_id = $1 AND purchase_id = $2`, b.BookingID, lot); n != 1 {
+		t.Error("no +3 session_cancelled row on the original purchase")
+	}
+	if got := balance(t, e, c); got != 4 {
+		t.Errorf("balance %d, want 4", got)
+	}
+}

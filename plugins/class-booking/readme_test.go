@@ -108,13 +108,14 @@ func TestReadmeDataKept(t *testing.T) {
 		"`retention_months`", "24", "anonymised", "48 hours", "Delete my account", "Audit log",
 		"Stripe checkout", "payment intent", "invoice", "cancels the customer's Stripe subscriptions",
 		"desk sale", "cash or card", "last activity", "active or past due", "export",
+		"first name and date of birth", "never on a public page",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}
 	}
 	// One line per table that can hold personal data, each with a reason.
-	for _, field := range []string{"Customers", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log", "Customer export"} {
+	for _, field := range []string{"Customers", "Attendees", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log", "Customer export"} {
 		if !strings.Contains(section, "- **"+field+"**:") {
 			t.Errorf("README Data kept has no line for %s", field)
 		}

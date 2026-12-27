@@ -46,12 +46,29 @@
 <p>{{$c.when}}</p>
 <p>{{$c.meta}}</p>
 <p>{{$c.source_line}}</p>
-<form method="post" action="/p/class-booking/book">
+{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}<form method="post" action="/p/class-booking/book">
 <input type="hidden" name="csrf" value="{{$c.csrf}}">
 <input type="hidden" name="session" value="{{$c.session}}">
 <input type="hidden" name="expect" value="{{$c.expect}}">
-<button type="submit">Book</button>
-</form>
+{{if $c.picker}}<fieldset class="cb-attendees"><legend>Who is coming?</legend>
+{{range $c.attendees}}<label>{{if .disabled}}<input type="checkbox" name="attendee" value="{{.id}}" disabled>{{else}}<input type="checkbox" name="attendee" value="{{.id}}">{{end}} {{.label}}</label>{{with .note}} <small>{{.}}</small>{{end}}
+{{end}}<label>First name <input type="text" name="new_name" maxlength="40" autocomplete="off"></label> <label>Date of birth <input type="date" name="new_dob"></label>
+<p>One place for each person, up to {{$c.max}}. Nothing ticked books one place for you.</p>
+</fieldset>
+{{end}}<button type="submit">Book</button>
+</form>{{if $c.waitlist_join}}
+<form method="post" action="/p/class-booking/waitlist/join">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+<fieldset class="cb-attendees"><legend>Who is coming?</legend>
+{{range $c.attendees}}<label>{{if .disabled}}<input type="checkbox" name="attendee" value="{{.id}}" disabled>{{else}}<input type="checkbox" name="attendee" value="{{.id}}">{{end}} {{.label}}</label>{{with .note}} <small>{{.}}</small>{{end}}
+{{end}}<label>First name <input type="text" name="new_name" maxlength="40" autocomplete="off"></label> <label>Date of birth <input type="date" name="new_dob"></label>
+<p>One place for each person, up to {{$c.max}}. Nothing ticked books one place for you.</p>
+</fieldset>
+<button type="submit">Join the waitlist</button>
+</form>{{end}}{{with $c.credits_href}}
+<p><a href="{{.}}">See class packs and memberships</a></p>{{end}}
 <p>{{$c.rule}}</p>
 </section>{{else if eq $c.screen "pay"}}<section class="cb cb-sheet" aria-label="Book a spot">
 <h2>Book a spot</h2> <a href="/schedule">Close</a>
@@ -69,10 +86,16 @@
 </form>{{end}}
 {{else if $c.options}}<p>{{$c.greeting}}</p>
 {{with $c.intro_refused}}<p>{{.}}</p>{{end}}
-<form method="post" action="/p/class-booking/checkout">
+{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}<form method="post" action="/p/class-booking/checkout">
 <input type="hidden" name="csrf" value="{{$c.csrf}}">
 <input type="hidden" name="session" value="{{$c.session}}">
 {{range $c.options}}<p><label>{{if .checked}}<input type="radio" name="product" value="{{.id}}" checked>{{else}}<input type="radio" name="product" value="{{.id}}">{{end}} {{.label}} · {{.price}}</label> <small>{{.terms}}</small>{{with .renewal}} <small>{{.}}</small>{{end}}</p>
+{{end}}{{if $c.picker}}<fieldset class="cb-attendees"><legend>Who is coming?</legend>
+{{range $c.attendees}}<label>{{if .disabled}}<input type="checkbox" name="attendee" value="{{.id}}" disabled>{{else}}<input type="checkbox" name="attendee" value="{{.id}}">{{end}} {{.label}}</label>{{with .note}} <small>{{.}}</small>{{end}}
+{{end}}<label>First name <input type="text" name="new_name" maxlength="40" autocomplete="off"></label> <label>Date of birth <input type="date" name="new_dob"></label>
+<p>One place for each person, up to {{$c.max}}. Pay at the desk for more than one; a card payment books one place.</p>
+</fieldset>
 {{end}}<button type="submit">{{$c.button}}</button>
 {{with $c.desk}}<button type="submit" name="pay" value="desk">{{.}}</button>{{end}}
 </form>
@@ -82,7 +105,8 @@
 <h2>You're booked</h2>
 <p>{{$c.greeting}}</p>
 <p><strong>{{$c.class}}</strong> {{$c.line}}</p>
-{{with $c.owing}}<p>{{.}}</p>{{end}}
+{{with $c.who}}<p>{{.}}</p>
+{{end}}{{with $c.owing}}<p>{{.}}</p>{{end}}
 {{with $c.credits}}<p>{{.}}</p>{{end}}
 <p><a href="{{$c.ics_url}}">Add to calendar</a> <a href="/account">My account</a></p>
 {{with $c.first_class}}<p>{{.}}</p>{{end}}
@@ -91,10 +115,16 @@
 <h2>{{$c.class}} <span class="cb-full">Full</span></h2>
 <p>{{$c.when}}</p>
 <p>{{$c.booked_line}}</p>
-{{if eq $c.state "join"}}<form method="post" action="/p/class-booking/waitlist/join">
+{{if eq $c.state "join"}}{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}<form method="post" action="/p/class-booking/waitlist/join">
 <input type="hidden" name="csrf" value="{{$c.csrf}}">
 <input type="hidden" name="session" value="{{$c.session}}">
-<button type="submit">{{$c.button}}</button>
+{{if $c.picker}}<fieldset class="cb-attendees"><legend>Who is coming?</legend>
+{{range $c.attendees}}<label>{{if .disabled}}<input type="checkbox" name="attendee" value="{{.id}}" disabled>{{else}}<input type="checkbox" name="attendee" value="{{.id}}">{{end}} {{.label}}</label>{{with .note}} <small>{{.}}</small>{{end}}
+{{end}}<label>First name <input type="text" name="new_name" maxlength="40" autocomplete="off"></label> <label>Date of birth <input type="date" name="new_dob"></label>
+<p>One place for each person, up to {{$c.max}}. Nothing ticked books one place for you.</p>
+</fieldset>
+{{end}}<button type="submit">{{$c.button}}</button>
 </form>
 <p>{{$c.cutoff_line}}</p>
 <p>{{$c.pay_line}}</p>

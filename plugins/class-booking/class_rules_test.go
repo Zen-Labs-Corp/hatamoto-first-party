@@ -54,6 +54,10 @@ func TestClassRuleValidation(t *testing.T) {
 		"bad included":     `{"class_id":"c1","booking":"open","who":"everyone","included_tiers":["a b"]}`,
 		"too many tiers":   `{"class_id":"c1","booking":"open","who":"tiers","tiers":[` + many + `]}`,
 		"too many include": `{"class_id":"c1","booking":"open","who":"everyone","included_tiers":[` + many + `]}`,
+		"age below 0":      `{"class_id":"c1","booking":"open","who":"everyone","min_age":-1}`,
+		"age above 120":    `{"class_id":"c1","booking":"open","who":"everyone","max_age":121}`,
+		"min above max":    `{"class_id":"c1","booking":"open","who":"everyone","min_age":9,"max_age":8}`,
+		"age not a number": `{"class_id":"c1","booking":"open","who":"everyone","min_age":"x"}`,
 		"not json":         `nope`,
 	} {
 		if code, _ := adminPost(t, "/admin/class-rules", nil, asEditor, body); code != http.StatusBadRequest {
@@ -103,5 +107,32 @@ func TestClassRulesUIPinned(t *testing.T) {
 	}
 	if js := uiFile(t, "classrules.js"); !strings.Contains(js, "Sign-in mode: site") {
 		t.Error("the panel does not say which rules need the site sign-in")
+	}
+}
+
+func TestClassRuleAge(t *testing.T) {
+	h := newFakeHost(t)
+	code, body := adminPost(t, "/admin/class-rules", nil, asEditor, `{"class_id":"c1","booking":"open","who":"everyone","min_age":0,"max_age":120}`)
+	if code != http.StatusOK || body["ok"] != true {
+		t.Fatalf("ages 0..120: %d %v", code, body)
+	}
+	last := h.calls[len(h.calls)-1]
+	lo, _ := last.args[5].(*int)
+	hi, _ := last.args[6].(*int)
+	if !strings.Contains(last.sql, "INSERT INTO cb_class_rules") || lo == nil || *lo != 0 || hi == nil || *hi != 120 {
+		t.Errorf("saved %q %v: want the ages as args 6 and 7", last.sql, last.args)
+	}
+	if code, _ := adminPost(t, "/admin/class-rules", nil, asEditor, `{"class_id":"c1","booking":"open","who":"everyone","min_age":5}`); code != http.StatusOK {
+		t.Errorf("only a lowest age: %d", code)
+	}
+	if h.calls[len(h.calls)-1].args[6].(*int) != nil {
+		t.Error("an unset oldest age was not sent as null")
+	}
+	five := 5
+	if (classRule{Booking: "open", Who: "everyone", MinAge: &five}).isDefault() {
+		t.Error("a rule with an age is the default")
+	}
+	if !(classRule{Booking: "open", Who: "everyone"}).isDefault() {
+		t.Error("a plain rule is not the default")
 	}
 }

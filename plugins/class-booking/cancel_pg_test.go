@@ -253,3 +253,42 @@ func TestPGPublicCancelNoAudit(t *testing.T) {
 		t.Errorf("%d audit rows for the customer's own cancel", n)
 	}
 }
+
+func TestPGCancelAttendeesGiveBackWhatTheyCost(t *testing.T) {
+	r := newCancelRig(t, "")
+	lot := seedCredits(t, r.e, r.id, 4, "", "all")
+	a := args(r.session, r.id)
+	a.Attendees = attendeesN(3)
+	b := mustBook(t, a)
+	if got := balance(t, r.e, r.id); got != 1 {
+		t.Fatalf("balance %d after booking, want 1", got)
+	}
+	r.cancel(t, r.session, "0")
+	if got := r.status(t, b.BookingID); got != "cancelled" {
+		t.Fatalf("status %q", got)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE reason = 'cancel' AND delta = 3 AND booking_id = $1 AND purchase_id = $2`, b.BookingID, lot); n != 1 {
+		t.Error("no +3 row came back to the same lot")
+	}
+	if got := balance(t, r.e, r.id); got != 4 {
+		t.Errorf("balance %d, want 4", got)
+	}
+}
+
+func TestPGCancelAttendeesLateForfeitGivesNothing(t *testing.T) {
+	r := newCancelRig(t, `{"cancel_window_hours":72}`)
+	seedCredits(t, r.e, r.id, 4, "", "all")
+	a := args(r.session, r.id)
+	a.Attendees = attendeesN(3)
+	b := mustBook(t, a)
+	r.cancel(t, r.session, "1")
+	if got := r.status(t, b.BookingID); got != "late_cancelled" {
+		t.Fatalf("status %q", got)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE reason = 'cancel'`); n != 0 {
+		t.Errorf("%d cancel rows after a forfeited cancel", n)
+	}
+	if got := balance(t, r.e, r.id); got != 1 {
+		t.Errorf("balance %d, want 1", got)
+	}
+}

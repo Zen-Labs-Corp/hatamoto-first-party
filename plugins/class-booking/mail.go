@@ -53,7 +53,7 @@ const creditsLeftExpr = `(SELECT COALESCE(sum(g.bal), 0) FROM (SELECT sum(k.delt
 // allowanceLeftExpr is what is left of the limited membership a booking was
 // made with, in the period of the class (aliases b = cb_bookings, s =
 // cb_sessions; $3 time zone), as {left, period}; null for any other booking.
-const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count - (SELECT COALESCE(sum(u.attendee_count), 0) FROM cb_bookings u WHERE u.membership_id = m.id
      AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
      AND u.starts_at >= (date_trunc(p.allowance_period, s.starts_at AT TIME ZONE $3::text) AT TIME ZONE $3::text)
      AND u.starts_at < ((date_trunc(p.allowance_period, s.starts_at AT TIME ZONE $3::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $3::text)),

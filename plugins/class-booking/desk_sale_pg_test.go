@@ -325,3 +325,46 @@ func TestPGDeskSaleRepeatSettlesOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestPGDeskSaleSettlesPartyPerAttendee: a desk booking of three people costs
+// three credits; a lot too small for the party, or an intro, settles nothing.
+func TestPGDeskSaleSettlesPartyPerAttendee(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20) ON CONFLICT ON CONSTRAINT cb_rooms_name_key DO NOTHING`)
+	party := func(cust int64, hours int) int64 {
+		session := seedSession(t, e, "c1", 5, time.Now().Add(time.Duration(hours)*time.Hour).Truncate(time.Minute))
+		a := args(session, cust)
+		a.Attendees = []attendee{{"Ana", "2010-01-01"}, {"Bo", "2011-02-02"}, {"Cy", "2012-03-03"}}
+		res := mustBook(t, a)
+		if res.Reason != "booked" || res.Source != "desk" {
+			t.Fatalf("%+v", res)
+		}
+		return res.BookingID
+	}
+	small := seedSyncedProduct(t, e, "pack", 12000)
+	seed(t, e, `UPDATE cb_products SET credits = 2 WHERE id = $1`, small)
+	intro := seedSyncedProduct(t, e, "intro", 3900)
+	cust := addCustomer(t, e, true)
+	b := party(cust, 24)
+	if code, body := sell(t, cust, small, "cash", saleKey); code != http.StatusOK || body["settled"] != float64(0) || settledOf(t, e, b) {
+		t.Fatalf("a 2-credit pack settled a party of 3: %d %v", code, body)
+	}
+	if code, body := sell(t, cust, intro, "cash", "sale-intro-1234567"); code != http.StatusOK || body["settled"] != float64(0) || settledOf(t, e, b) {
+		t.Fatalf("an intro settled a party of 3: %d %v", code, body)
+	}
+	big := seedSyncedProduct(t, e, "pack", 30000)
+	seed(t, e, `UPDATE cb_products SET credits = 5 WHERE id = $1`, big)
+	if code, body := sell(t, cust, big, "cash", "sale-big-0123456789"); code != http.StatusOK || body["settled"] != float64(1) {
+		t.Fatalf("%d %v, want settled 1", code, body)
+	}
+	if !settledOf(t, e, b) {
+		t.Error("the party booking is not settled")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_credits WHERE booking_id = $1 AND delta = -3 AND reason = 'booking'`, b); n != 1 {
+		t.Error("the party booking did not spend 3 credits")
+	}
+	if n := count(t, e, `SELECT coalesce(sum(delta), 0) FROM cb_credits k JOIN cb_purchases p ON p.id = k.purchase_id WHERE p.product_id = $1`, big); n != 2 {
+		t.Errorf("the big lot nets %d, want 2", n)
+	}
+}

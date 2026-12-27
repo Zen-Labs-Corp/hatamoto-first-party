@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 )
 
 // anonFixture is a customer with a paid pack (credits left), a checkout link
@@ -91,5 +92,36 @@ func TestPGAnonymiseEmailKey(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM cb_audit WHERE actor_role = 'system' AND action = 'customer_anonymised'`); n != 2 {
 		t.Errorf("%d audit rows, want 2", n)
+	}
+}
+
+// TestPGAnonymiseDropsAttendees: the attendees of every booking of the
+// customer, past ones too, and the saved attendees go; another customer's stay.
+func TestPGAnonymiseDropsAttendees(t *testing.T) {
+	e := openPG(t)
+	cust, _ := anonFixture(t, e)
+	other := addCustomer(t, e, true)
+	past := seedSession(t, e, "c1", 5, time.Now().Add(-48*time.Hour))
+	for _, c := range []int64{cust, other} {
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source, attendee_count)
+			SELECT id, $2, starts_at, ends_at, 'attended', 'desk', 2 FROM cb_sessions WHERE id = $1`, past, c)
+		b := count(t, e, `SELECT max(id) FROM cb_bookings`)
+		seed(t, e, `INSERT INTO cb_attendees (booking_id, position, first_name, dob) VALUES ($1, 1, 'Ana', '2010-01-01'), ($1, 2, 'Bo', '2011-02-02')`, b)
+		seed(t, e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', '2010-01-01')`, c)
+	}
+	if _, err := anonymiseCustomer(cust, "owner", "7"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_attendees a JOIN cb_bookings b ON b.id = a.booking_id WHERE b.customer_id = $1`, cust); n != 0 {
+		t.Errorf("%d attendee rows left", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, cust); n != 0 {
+		t.Errorf("%d saved attendees left", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_attendees a JOIN cb_bookings b ON b.id = a.booking_id WHERE b.customer_id = $1`, other); n != 2 {
+		t.Errorf("another customer has %d attendee rows, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, other); n != 1 {
+		t.Errorf("another customer has %d saved attendees, want 1", n)
 	}
 }

@@ -21,7 +21,7 @@ func fullSession(t *testing.T, e *pgEnvT) int64 {
 
 func join(t *testing.T, s, cust int64, st settings) string {
 	t.Helper()
-	reason, err := joinWaitlist(s, cust, st, "", nil)
+	reason, err := joinWaitlist(s, cust, st, "", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,5 +206,94 @@ func TestPGPromoteRespectsCutoff(t *testing.T) {
 	}
 	if listed(t, e, s, c) != 1 || count(t, e, `SELECT count(*) FROM cb_bookings`) != 0 {
 		t.Error("something changed")
+	}
+}
+
+func joinWith(t *testing.T, s, cust int64, st settings, att ...string) string {
+	t.Helper()
+	list := make([]attendee, 0, len(att))
+	for i, n := range att {
+		list = append(list, attendee{FirstName: n, DOB: "2000-01-0" + itoa(i+1)})
+	}
+	reason, err := joinWaitlist(s, cust, st, "", nil, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reason
+}
+
+// TestWaitlistAttendees: a party joins while fewer places than its size are
+// free, a promotion skips a party that does not fit whole, and books it later
+// with the attendees it joined with.
+func TestWaitlistAttendees(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	s := bookFixture(t, e, 3)
+	st := defaultSettings()
+	var held []int64
+	for range 3 {
+		c := addCustomer(t, e, true)
+		seedCredits(t, e, c, 1, "", "all")
+		if r := mustBook(t, args(s, c)); r.Reason != "booked" {
+			t.Fatal(r)
+		}
+		held = append(held, c)
+	}
+	w1 := addCustomer(t, e, true)
+	seedCredits(t, e, w1, 2, "", "all")
+	w2 := addCustomer(t, e, true)
+	seedCredits(t, e, w2, 1, "", "all")
+	if got := joinWith(t, s, w1, st, "Ann", "Bob"); got != "joined" {
+		t.Fatalf("w1 join: %q", got)
+	}
+	if got := join(t, s, w2, st); got != "joined" {
+		t.Fatalf("w2 join: %q", got)
+	}
+	signedIn(t, e, held[0]).post("/cancel", url.Values{"session": {itoa(int(s))}, "late": {"0"}})
+	if listed(t, e, s, w1) != 1 || listed(t, e, s, w2) != 0 {
+		t.Fatal("one free place: the single must be booked and the party stay listed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1 AND customer_id = $2 AND status = 'booked'`, s, w2); n != 1 {
+		t.Fatal("w2 not booked")
+	}
+	signedIn(t, e, held[1]).post("/cancel", url.Values{"session": {itoa(int(s))}, "late": {"0"}})
+	signedIn(t, e, held[2]).post("/cancel", url.Values{"session": {itoa(int(s))}, "late": {"0"}})
+	if listed(t, e, s, w1) != 0 {
+		t.Fatal("the party was not booked once two places were free")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_attendees a JOIN cb_bookings b ON b.id = a.booking_id WHERE b.session_id = $1 AND b.customer_id = $2`, s, w1); n != 2 {
+		t.Errorf("%d attendee rows, want 2", n)
+	}
+	if got := balance(t, e, w1); got != 0 {
+		t.Errorf("party balance %d, want 0", got)
+	}
+}
+
+func TestWaitlistJoinParty(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 3)
+	seedBooking(t, e, s, "booked", "")
+	seedBooking(t, e, s, "booked", "")
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 3, "", "all")
+	st := defaultSettings()
+	if got := joinWith(t, s, c, st, "Ann", "Bob"); got != "joined" {
+		t.Errorf("2 with 1 free: %q", got)
+	}
+	d := addCustomer(t, e, true)
+	seedCredits(t, e, d, 3, "", "all")
+	if got := joinWith(t, s, d, st, "Cy"); got != "not_full" {
+		t.Errorf("1 with 1 free: %q", got)
+	}
+}
+
+func TestWaitlistJoinAge(t *testing.T) {
+	e := openPG(t)
+	s := fullSession(t, e)
+	seed(t, e, `INSERT INTO cb_class_rules (class_id, min_age, max_age) VALUES ('c1', 5, 12)`)
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 1, "", "all")
+	if got := joinWith(t, s, c, defaultSettings(), "Old"); got != "age" {
+		t.Errorf("adult: %q", got)
 	}
 }

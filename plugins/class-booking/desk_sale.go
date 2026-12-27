@@ -23,11 +23,13 @@ var deskKeyRe = regexp.MustCompile(`^[A-Za-z0-9-]{16,64}$`)
 //
 // A new sale also pays the customer's open desk bookings (source desk, no
 // purchase yet) that are attended, or booked and not over: bookings naming the
-// sold product first, then earliest first, at most as many as the credits sold.
+// sold product first, then earliest first, at most as many attendees as the credits sold (a party booking takes one
+// credit per attendee and stops the run when it does not fit; an intro, which
+// is for one person, settles single bookings only).
 // A booking is settled only within the validity of the lot (the usableLotSQL
 // rule) and when the product applies to all classes or the booking names it
 // (the category of the class is not known here). Each settled booking gets
-// the purchase, a -1 'booking' ledger row and a desk_paid audit row, and spend_seq
+// the purchase, a -attendee_count 'booking' ledger row and a desk_paid audit row, and spend_seq
 // moves once when any was settled. The rows are locked in the same statement.
 // No receipt mail is queued.
 // $1 product, $2 customer, $3 method, $4 desk key, $5 actor role, $6 actor id.
@@ -51,15 +53,18 @@ const deskSaleSQL = `WITH c AS (SELECT id FROM cb_customers WHERE id = $2::bigin
  x AS (SELECT p.*, CASE WHEN p.validity_days IS NULL THEN NULL ELSE p.paid_at + make_interval(days => p.validity_days) END AS exp FROM p),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, expires_at)
    SELECT $2::bigint, x.credits, 'purchase', x.id, x.exp FROM x RETURNING id),
- ob AS (SELECT b.id FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id, x
+ cand AS (SELECT b.id, b.attendee_count, (b.desk_product_id IS NOT DISTINCT FROM $1::bigint) AS named, b.starts_at
+   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id, x
    WHERE b.customer_id = $2::bigint AND b.source = 'desk' AND b.purchase_id IS NULL
      AND (b.status = 'attended' OR (b.status = 'booked' AND s.ends_at > now()))
      AND ((SELECT applies_to FROM pr) = 'all' OR b.desk_product_id = $1::bigint)
      AND (x.exp IS NULL OR b.starts_at < x.exp)
-   ORDER BY (b.desk_product_id IS NOT DISTINCT FROM $1::bigint) DESC, b.starts_at, b.id
-   LIMIT (SELECT COALESCE(credits, 1) FROM x) FOR UPDATE OF b),
+     AND ((SELECT kind FROM pr) <> 'intro' OR b.attendee_count = 1)
+   ORDER BY named DESC, b.starts_at, b.id FOR UPDATE OF b),
+ ob AS (SELECT id, attendee_count FROM (SELECT cand.id, cand.attendee_count, sum(cand.attendee_count) OVER (ORDER BY cand.named DESC, cand.starts_at, cand.id) AS run FROM cand) w
+   WHERE run <= (SELECT COALESCE(credits, 1) FROM x)),
  kb AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-   SELECT $2::bigint, -1, 'booking', x.id, ob.id, x.exp FROM ob, x RETURNING id),
+   SELECT $2::bigint, -ob.attendee_count, 'booking', x.id, ob.id, x.exp FROM ob, x RETURNING id),
  ub AS (UPDATE cb_bookings SET purchase_id = (SELECT id FROM x), updated_at = now() WHERE id IN (SELECT id FROM ob) RETURNING id),
  sq AS (UPDATE cb_customers SET spend_seq = spend_seq + 1 WHERE id = $2::bigint AND EXISTS (SELECT 1 FROM ub) RETURNING id),
  au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)

@@ -20,8 +20,10 @@
 {{with $c.classes_left}}<p>{{.}}</p>{{end}}
 {{with $c.credits}}<p>{{.}}</p>{{end}}
 <h3>Upcoming</h3>
-{{if $c.upcoming}}<ul>{{range $c.upcoming}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.room}}</small>{{with .note}} <small>{{.}}</small>{{end}}{{with .cancel_href}} <a href="{{.}}">Cancel</a>{{end}}</li>{{end}}</ul>
+{{if $c.upcoming}}<ul>{{range $c.upcoming}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.room}}</small>{{with .attendees}} <small>{{.}}</small>{{end}}{{with .note}} <small>{{.}}</small>{{end}}{{with .cancel_href}} <a href="{{.}}">Cancel</a>{{end}}</li>{{end}}</ul>
 {{else}}<p>No upcoming classes. <a href="/schedule">See the schedule</a></p>
+{{end}}{{if $c.saved}}<h3>Saved people</h3>
+<ul>{{range $c.saved}}<li>{{.label}} <form method="post" action="/p/class-booking/account/attendees/delete"><input type="hidden" name="csrf" value="{{.csrf}}"><input type="hidden" name="id" value="{{.id}}"><button type="submit">Delete</button></form></li>{{end}}</ul>
 {{end}}{{if $c.waitlist}}<h3>Waitlist</h3>
 <ul>{{range $c.waitlist}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.position}}</small> <a href="{{.href}}">View</a></li>{{end}}</ul>
 {{end}}{{if $c.past}}<h3>Past classes</h3>

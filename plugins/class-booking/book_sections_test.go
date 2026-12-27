@@ -100,6 +100,15 @@ func TestClassBookScreens(t *testing.T) {
 		out := renderSection(t, "class_book", with("screen", "pay", "text", "You need a class pack or membership to book this class. Ask the studio."))
 		has(t, "pay", out, []string{"You need a class pack or membership to book this class. Ask the studio."}, "<form")
 	})
+	t.Run("pay with picker", func(t *testing.T) {
+		out := renderSection(t, "class_book", with("screen", "pay", "greeting", "Pick how you want to pay for this class.", "button", "Pay with Stripe", "desk", "Pay at the desk", "note", "n",
+			"options", []map[string]any{{"id": "1", "label": "Drop-in", "price": "EUR 22", "terms": "one class", "checked": true}},
+			"picker", true, "max", 4, "notice", "Someone is outside the age range of this class.", "attendees", []map[string]any{{"id": "3", "label": "Ana"}}))
+		has(t, "pay with picker", out, []string{"Who is coming?", `name="attendee" value="3"`, `name="new_name"`, `name="new_dob"`,
+			"Someone is outside the age range of this class.", `name="pay" value="desk"`})
+		has(t, "pay without picker", renderSection(t, "class_book", with("screen", "pay", "greeting", "g", "button", "b", "note", "n",
+			"options", []map[string]any{{"id": "1", "label": "Drop-in", "price": "EUR 22", "terms": "t", "checked": true}})), nil, "Who is coming?", "cb-notice")
+	})
 	t.Run("booked", func(t *testing.T) {
 		out := renderSection(t, "class_book", with("screen", "booked", "greeting", "See you Monday, Lea.", "line", "Mon 07:00  Room A · Instructor One", "credits", "Credits left 2 of 3",
 			"ics_url", "/p/class-booking/ics/4.abc", "first_class", "Arrive 10 minutes early for your first class.", "reminder", "Reminder email the day before. Cancel free until Sun 19:00."))
@@ -150,6 +159,15 @@ func TestClassAccountScreens(t *testing.T) {
 
 	out = renderSection(t, "class_account", map[string]any{"screen": "account", "csrf": "c5", "data_href": "/d", "upcoming": []map[string]any{}, "past": []map[string]any{}, "waitlist": []map[string]any{}})
 	has(t, "empty account", out, []string{"No upcoming classes.", "Download my data"}, "Past classes", "Waitlist", "Membership", "Credits left")
+}
+
+func TestClassAccountSavedPeople(t *testing.T) {
+	c := map[string]any{"screen": "account", "csrf": "c5", "data_href": "/d", "upcoming": []map[string]any{{"when": "Mon 18:00", "class": "Sample Class", "room": "Room A", "attendees": "for Ana, Bo"}},
+		"saved": []map[string]any{{"csrf": "c5", "id": 4, "label": "Ana (11)"}}}
+	has(t, "saved", renderSection(t, "class_account", c), []string{"Saved people", "Ana (11)", `action="/p/class-booking/account/attendees/delete"`,
+		`name="csrf" value="c5"`, `name="id" value="4"`, "for Ana, Bo"})
+	delete(c, "saved")
+	has(t, "no saved", renderSection(t, "class_account", c), nil, "Saved people")
 }
 
 func TestBookSectionsEmptyContent(t *testing.T) {

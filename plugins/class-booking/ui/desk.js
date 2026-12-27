@@ -6,7 +6,7 @@
 
 const DESK_STRINGS = {
   title: "Front desk", today: "today", noSessions: "No classes this day.", cancelledTag: "cancelled",
-  waitlist: "waitlist", none: "no instructor yet", backToDay: "< Back to the day", pays: "Pays with", firstClass: "1st class",
+  waitlist: "waitlist", none: "no instructor yet", backToDay: "< Back to the day", pays: "Pays with", firstClass: "1st class", attendees: "Attendees",
   checkIn: "Check in", checkedIn: "Checked in", noShow: "No-show", noShowTag: "No-show", noShowWait: "Available once the class has started", checkInWait: "Available on the day of the class",
   paidAtDesk: "Paid at desk", paidArmed: "Confirm paid", paidHint: "Click Confirm paid to record the payment at the desk.",
   cash: "Cash", card: "Card",
@@ -103,6 +103,7 @@ async function afterAction(id, msg) {
 
 function rosterRow(sessionId, r, started, s, isToday) {
   const who = el("td", {}, el("div", { textContent: r.name || "-" }), el("small", { className: "cb-muted", textContent: r.email }));
+  if (r.attendees) who.append(el("div", {}, el("small", { textContent: DESK_STRINGS.attendees + ": " + r.attendees })));
   if (r.first_class) who.append(" ", el("span", { className: "cb-tag", textContent: DESK_STRINGS.firstClass }));
   const acts = el("td", { className: "cb-actions" });
   const post = (path, body, msg) => deskRun(async () => {

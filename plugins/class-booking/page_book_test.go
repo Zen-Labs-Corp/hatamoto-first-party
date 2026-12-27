@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -275,6 +277,24 @@ func TestAccountAnonymousShowsSignin(t *testing.T) {
 	}
 }
 
+func TestAccountSavedPeople(t *testing.T) {
+	r := newPageRig(t, true)
+	r.account = `{"credits":0,"upcoming":[],"past":[],"waitlist":[],"receipts":[]}`
+	if c, _ := r.render(t, "/account", nil); c["saved"] != nil {
+		t.Errorf("an account without saved people has a saved list: %v", c["saved"])
+	}
+	r.account = `{"credits":0,"saved_attendees":[{"id":4,"first_name":"Ana","age":11}],"past":[],"waitlist":[],"receipts":[],
+ "upcoming":[{"session_id":9,"class_name":"Sample Class","room_name":"Room A","starts_at":"2026-12-14T17:00:00Z","status":"booked","attendee_count":2,"attendees":"Ana, Bo"}]}`
+	c, _ := r.render(t, "/account", nil)
+	saved, _ := c["saved"].([]map[string]any)
+	if len(saved) != 1 || saved[0]["label"] != "Ana (11)" || saved[0]["id"] != int64(4) || saved[0]["csrf"] == "" {
+		t.Errorf("saved: %v", c["saved"])
+	}
+	if up := c["upcoming"].([]map[string]any); up[0]["attendees"] != "for Ana, Bo" {
+		t.Errorf("upcoming: %v", up)
+	}
+}
+
 func TestAccountScreen(t *testing.T) {
 	r := newPageRig(t, true)
 	r.account = `{"membership":{"name":"8 a month","renews":"2027-01-01T00:00:00Z","price_cents":11900,"currency":"EUR","unlimited":false,"period":"month","classes_left":5},
@@ -400,5 +420,112 @@ func TestBookedFieldsReminderToday(t *testing.T) {
 	}
 	if got := reminder(at.Add(48 * time.Hour)); !strings.HasPrefix(got, "Reminder email the day before.") {
 		t.Errorf("two days out: %q", got)
+	}
+}
+
+// goldenSection is the HTML a section rendered before the attendee picker.
+func goldenSection(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestBookNoPickerIsUnchanged (A4): with one place per booking and no age
+// rule the confirm and waitlist join screens carry no attendee field and
+// render the same HTML as before attendees existed.
+func TestBookNoPickerIsUnchanged(t *testing.T) {
+	r := newPageRig(t, true)
+	r.settings = `{"timezone":"Europe/Berlin","booking_opens_days":14,"studio_name":"Studio","terms_version":2,"max_attendees":1}`
+	c, _ := r.render(t, "/book", map[string]string{"session": "9"})
+	keys := []string{}
+	for k := range c {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if want := "class csrf expect meta rule screen session source_line when"; strings.Join(keys, " ") != want {
+		t.Errorf("confirm keys %v, want %s", keys, want)
+	}
+	for _, step := range []string{"places", "age", "credits", "attendees"} {
+		if c, _ := r.render(t, "/book", map[string]string{"session": "9", "step": step}); c["notice"] != nil || c["picker"] != nil || c["waitlist_join"] != nil {
+			t.Errorf("step %s adds attendee fields: %v", step, c)
+		}
+	}
+	page := map[string]any{"class": "Sample Class", "when": "Mon 8 Dec, 07:00 to 07:50", "meta": "Instructor One · Room A · 3 spots left", "csrf": "c5", "session": "9",
+		"screen": "confirm", "expect": "credit", "source_line": "It uses one credit (2 left after this one).", "rule": "Free cancellation until 12 hours before class."}
+	if got := renderSection(t, "class_book", page); got != goldenSection(t, "class_book_confirm.golden.html") {
+		t.Errorf("confirm HTML changed:\n%s", got)
+	}
+	join := map[string]any{"class": "Sample Class", "when": "Mon 8 Dec, 07:00 to 07:50", "meta": "Instructor One · Room A · 3 spots left", "csrf": "c5", "session": "9",
+		"screen": "waitlist", "state": "join", "booked_line": "12 of 12 booked", "button": "Join the waitlist (you're 2nd)", "cutoff_line": "If a spot opens before 16:00.", "pay_line": "It uses one credit when a spot opens."}
+	if got := renderSection(t, "class_book", join); got != goldenSection(t, "class_book_waitlist_join.golden.html") {
+		t.Errorf("waitlist join HTML changed:\n%s", got)
+	}
+	r.view["spaces_left"] = 0
+	if c, _ := r.render(t, "/book", map[string]string{"session": "9"}); c["picker"] != nil || c["attendees"] != nil {
+		t.Errorf("waitlist join has attendee fields: %v", c)
+	}
+}
+
+// TestBookPickerScreens: with attendees on, the confirm screen lists the saved
+// attendees with their age on the session day, disables one outside the age
+// range and explains each failed step.
+func TestBookPickerScreens(t *testing.T) {
+	r := newPageRig(t, true) // max_attendees defaults to 4
+	r.view["min_age"], r.view["max_age"] = 10, 12
+	r.view["session_day"] = "2026-12-11"
+	r.view["saved"] = []map[string]any{{"id": 1, "first_name": "Ana", "dob": "2015-12-11"}, {"id": 2, "first_name": "Bo", "dob": "2015-12-12"}}
+	c, _ := r.render(t, "/book", map[string]string{"session": "9"})
+	items, _ := c["attendees"].([]map[string]any)
+	if c["picker"] != true || len(items) != 2 || c["max"] != 4 {
+		t.Fatalf("picker fields: %v", c)
+	}
+	ana, bo := items[0], items[1]
+	if ana["label"] != "Ana (11)" || ana["disabled"] != false || ana["note"] != nil {
+		t.Errorf("Ana: %v", ana)
+	}
+	if bo["label"] != "Bo (10)" || bo["disabled"] != false {
+		t.Errorf("Bo turns 11 the day after: %v", bo)
+	}
+	r.view["session_day"] = "2026-12-11"
+	r.view["saved"] = []map[string]any{{"id": 3, "first_name": "Cy", "dob": "2010-01-01"}}
+	c, _ = r.render(t, "/book", map[string]string{"session": "9"})
+	cy := c["attendees"].([]map[string]any)[0]
+	if cy["disabled"] != true || cy["note"] != "this class is for ages 10 to 12, Cy can't book" {
+		t.Errorf("Cy: %v", cy)
+	}
+	out := renderSection(t, "class_book", c)
+	has(t, "picker", out, []string{`class="cb-attendees"`, `name="attendee" value="3" disabled`, "Cy (16)", `name="new_name"`, `name="new_dob"`})
+	for step, want := range map[string]string{
+		"places":    "Not enough places left for everyone. Book for fewer people or join the waitlist.",
+		"age":       "Someone is outside the age range of this class.",
+		"credits":   "A booking for several people takes one credit or membership class for each person.",
+		"attendees": "Check the names and dates of birth (at most 4 people).",
+	} {
+		if c, _ := r.render(t, "/book", map[string]string{"session": "9", "step": step}); c["notice"] != want {
+			t.Errorf("step %s notice %v, want %q", step, c["notice"], want)
+		}
+	}
+	if c, _ := r.render(t, "/book", map[string]string{"session": "9", "step": "places"}); c["waitlist_join"] != true {
+		t.Errorf("places with a credit offers the waitlist: %v", c)
+	}
+	r.view["source"] = "desk"
+	if c, _ := r.render(t, "/book", map[string]string{"session": "9", "step": "places"}); c["waitlist_join"] != nil {
+		t.Errorf("a desk customer cannot join the waitlist: %v", c)
+	}
+}
+
+func TestBookedScreenNamesTheAttendees(t *testing.T) {
+	r := newPageRig(t, true)
+	r.view["booking_id"], r.view["booking_status"], r.view["booking_source"] = 4, "booked", "credit"
+	r.view["booking_attendees"], r.view["booking_attendee_count"] = []string{"Ana", "Bo"}, 2
+	if c, _ := r.render(t, "/book", map[string]string{"session": "9"}); c["who"] != "For Ana, Bo" {
+		t.Errorf("who: %v", c["who"])
+	}
+	r.view["booking_attendees"], r.view["booking_attendee_count"] = []string{}, 1
+	if c, _ := r.render(t, "/book", map[string]string{"session": "9"}); c["who"] != nil {
+		t.Errorf("a single booking names nobody: %v", c["who"])
 	}
 }

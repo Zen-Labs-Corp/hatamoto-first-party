@@ -72,7 +72,7 @@ func TestSettingsBookDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
-		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 || !s.PayAtDesk ||
+		s.WaitlistMax != 10 || s.MaxAttendees != 4 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 || !s.PayAtDesk ||
 		s.TermsPath != "/waiver" || s.TermsVersion != 1 || s.HoldMinutes != 30 {
 		t.Errorf("defaults = %+v", s)
 	}
@@ -95,16 +95,16 @@ func TestSettingsBookDefaults(t *testing.T) {
 func TestSettingsBookClamp(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{"cancel_window_hours":999,"late_cancel_rule":"sometimes","waitlist_cutoff_minutes":-5,
-		"waitlist_max":101,"signin_link_minutes":1,"signin_links_per_hour":0,"terms_path":"//evil.example","terms_version":0}`
+		"waitlist_max":101,"max_attendees":11,"signin_link_minutes":1,"signin_links_per_hour":0,"terms_path":"//evil.example","terms_version":0}`
 	s, _ := loadSettings()
 	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
 		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 ||
 		s.TermsPath != "/waiver" || s.TermsVersion != 1 || s.HoldMinutes != 30 {
 		t.Errorf("clamped = %+v", s)
 	}
-	h.settings = `{"late_cancel_rule":"free","cancel_window_hours":0,"waitlist_max":0,"terms_path":"/terms/studio","terms_version":4}`
+	h.settings = `{"late_cancel_rule":"free","cancel_window_hours":0,"waitlist_max":0,"max_attendees":1,"terms_path":"/terms/studio","terms_version":4}`
 	s, _ = loadSettings()
-	if s.LateCancelRule != "free" || s.CancelWindowHours != 0 || s.WaitlistMax != 0 || s.TermsPath != "/terms/studio" || s.TermsVersion != 4 {
+	if s.LateCancelRule != "free" || s.CancelWindowHours != 0 || s.WaitlistMax != 0 || s.MaxAttendees != 1 || s.TermsPath != "/terms/studio" || s.TermsVersion != 4 {
 		t.Errorf("valid values changed: %+v", s)
 	}
 	for _, p := range []string{"", "terms", "https://x.example", "/a\\b", "/a?b=1", "/a#b", "/a\nb", "/" + strings.Repeat("a", 200)} {
@@ -130,7 +130,7 @@ func TestSettingsPayAtDeskFalse(t *testing.T) {
 func TestSettingsBoundsMatchSchema(t *testing.T) {
 	h := newFakeHost(t)
 	m := loadManifest(t)
-	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max",
+	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max", "max_attendees",
 		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months"} {
 		p, ok := m.Settings.Properties[key]
 		if !ok || p.Minimum == nil || p.Maximum == nil {
@@ -142,7 +142,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 			s, _ := loadSettings()
 			return map[string]int{
 				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
-				"waitlist_max": s.WaitlistMax, "signin_link_minutes": s.SigninLinkMinutes,
+				"waitlist_max": s.WaitlistMax, "max_attendees": s.MaxAttendees, "signin_link_minutes": s.SigninLinkMinutes,
 				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
 				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths,
 			}[key]

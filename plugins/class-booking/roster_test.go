@@ -22,6 +22,8 @@ func TestPaysWithText(t *testing.T) {
 		{"credit by hand", rosterRow{Source: "credit", Status: "booked"}, price, "Credit"},
 		{"desk unpaid", rosterRow{Source: "desk", Status: "booked", FirstClass: true}, price, "Pay at desk EUR 22"},
 		{"desk unpaid cents", rosterRow{Source: "desk", Status: "booked"}, &deskMoney{2250, "EUR"}, "Pay at desk EUR 22.50"},
+		{"desk party", rosterRow{Source: "desk", Status: "booked", AttendeeCount: 2}, price, "Pay at desk 2 x EUR 22"},
+		{"desk named party", rosterRow{Source: "desk", Status: "booked", AttendeeCount: 3, DeskCents: &intro, DeskCurrency: "EUR"}, price, "Pay at desk 3 x EUR 39"},
 		{"desk unpaid no product", rosterRow{Source: "desk", Status: "booked"}, nil, "Pay at desk"},
 		{"desk named intro", rosterRow{Source: "desk", Status: "booked", DeskCents: &intro, DeskCurrency: "EUR"}, price, "Pay at desk EUR 39"},
 		{"desk named, paid", rosterRow{Source: "desk", Status: "attended", PaidMethod: "cash", DeskCents: &intro, DeskCurrency: "EUR"}, price, "Paid at desk (cash)"},

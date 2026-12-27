@@ -49,8 +49,9 @@ func cancelText(late bool, source string, unlimited bool, s settings, start time
 
 // cancelSQL cancels the customer's booking of a session in one statement. A
 // cancel outside the window, or inside it with the free rule, is "cancelled"
-// and a booking that spent a credit (a credit or a card booking) gets it back (same lot and expiry; an
-// included booking spent none, so nothing comes back); a late
+// and a booking that spent credits (a credit or a card booking) gets back what
+// it spent, one per attendee (same lot and expiry; an included booking spent
+// none, so nothing comes back); a late
 // cancel with the forfeit rule is "late_cancelled" and writes no ledger row (a
 // limited membership counts it, an unlimited one only notes it). The cancel
 // only happens when the lateness the customer was shown is still true ($3).
@@ -63,7 +64,7 @@ const cancelSQL = `WITH b AS (SELECT id, starts_at, (starts_at - make_interval(h
      cancelled_at = now(), updated_at = now()
    FROM b WHERE x.id = b.id AND x.status = 'booked' AND b.late = $3::boolean RETURNING x.id, x.status, x.source, x.purchase_id),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-   SELECT $2::bigint, 1, 'cancel', u.purchase_id, u.id, (SELECT c.expires_at FROM cb_credits c WHERE c.booking_id = u.id AND c.reason = 'booking' LIMIT 1)
+   SELECT $2::bigint, -(SELECT sum(d.delta) FROM cb_credits d WHERE d.booking_id = u.id AND d.reason = 'booking'), 'cancel', u.purchase_id, u.id, (SELECT c.expires_at FROM cb_credits c WHERE c.booking_id = u.id AND c.reason = 'booking' LIMIT 1)
    FROM u WHERE EXISTS (SELECT 1 FROM cb_credits d WHERE d.booking_id = u.id AND d.reason = 'booking') AND u.status = 'cancelled'
      AND NOT EXISTS (SELECT 1 FROM cb_purchases pu WHERE pu.id = u.purchase_id AND pu.status = 'refunded') RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT CASE WHEN u.status = 'late_cancelled' THEN 'late_cancel' ELSE 'cancelled' END, u.id FROM u

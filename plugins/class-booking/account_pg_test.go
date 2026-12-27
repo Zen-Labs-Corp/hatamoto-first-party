@@ -332,3 +332,82 @@ func TestPGAccountDeleteOtherModeMembershipStays(t *testing.T) {
 		t.Errorf("the sweep under live keys left %d active", n)
 	}
 }
+
+// TestPGAccountDataHasAttendees: the download lists the attendees of each
+// booking and of a waitlist entry, and the saved attendees.
+func TestPGAccountDataHasAttendees(t *testing.T) {
+	f := newAccountFixture(t)
+	seed(t, f.e, `INSERT INTO cb_attendees (booking_id, position, first_name, dob)
+		SELECT b.id, 1, 'Ana', '2010-01-01' FROM cb_bookings b WHERE b.session_id = $1 AND b.customer_id = $2`, f.past, f.id)
+	seed(t, f.e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', '2010-01-01')`, f.id)
+	seed(t, f.e, `UPDATE cb_waitlist SET attendee_count = 1, attendees = '[{"first_name":"Bo","dob":"2011-02-02"}]' WHERE customer_id = $1`, f.id)
+	res := getData(t, f.c.cookie)
+	var doc struct {
+		Bookings []struct {
+			Attendees []map[string]string `json:"attendees"`
+		} `json:"bookings"`
+		Waitlist []struct {
+			Attendees []map[string]string `json:"attendees"`
+		} `json:"waitlist"`
+		Saved []map[string]string `json:"saved_attendees"`
+	}
+	if err := json.Unmarshal([]byte(res.Body), &doc); err != nil {
+		t.Fatal(err)
+	}
+	withNames := 0
+	for _, b := range doc.Bookings {
+		if len(b.Attendees) == 1 && b.Attendees[0]["first_name"] == "Ana" && b.Attendees[0]["dob"] == "2010-01-01" {
+			withNames++
+		}
+	}
+	if withNames != 1 || len(doc.Bookings) != 2 {
+		t.Errorf("bookings: %s", res.Body)
+	}
+	if len(doc.Waitlist) != 1 || len(doc.Waitlist[0].Attendees) != 1 || doc.Waitlist[0].Attendees[0]["first_name"] != "Bo" {
+		t.Errorf("waitlist: %s", res.Body)
+	}
+	if len(doc.Saved) != 1 || doc.Saved[0]["first_name"] != "Ana" || doc.Saved[0]["dob"] != "2010-01-01" {
+		t.Errorf("saved: %s", res.Body)
+	}
+}
+
+// TestPGSavedAttendeeDelete: a customer forgets their own saved attendee, not
+// another customer's, and the post needs the csrf value like the other posts.
+func TestPGSavedAttendeeDelete(t *testing.T) {
+	f := newAccountFixture(t)
+	other := addCustomer(t, f.e, true)
+	seed(t, f.e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', '2010-01-01'), ($2, 'Bo', '2011-02-02')`, f.id, other)
+	mine := count(t, f.e, `SELECT id FROM cb_saved_attendees WHERE customer_id = $1`, f.id)
+	theirs := count(t, f.e, `SELECT id FROM cb_saved_attendees WHERE customer_id = $1`, other)
+	if res := f.c.post("/account/attendees/delete", url.Values{"id": {itoa(int(mine))}, "csrf": {"bad"}}); res.Status != http.StatusForbidden {
+		t.Errorf("bad csrf: %d", res.Status)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, f.id); n != 1 {
+		t.Fatal("a refused post deleted")
+	}
+	if res := f.c.post("/account/attendees/delete", url.Values{"id": {itoa(int(theirs))}}); res.Status != http.StatusSeeOther || res.Headers["Location"] != "/account" {
+		t.Errorf("other's id: %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, other); n != 1 {
+		t.Error("another customer's saved attendee was deleted")
+	}
+	if res := f.c.post("/account/attendees/delete", url.Values{"id": {itoa(int(mine))}}); res.Status != http.StatusSeeOther || res.Headers["Location"] != "/account" {
+		t.Errorf("own id: %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, f.id); n != 0 {
+		t.Error("the saved attendee is still there")
+	}
+}
+
+// TestPGAccountViewSavedPeople: the account page lists the customer's saved
+// people with their age today.
+func TestPGAccountViewSavedPeople(t *testing.T) {
+	f := newAccountFixture(t)
+	dob := time.Now().AddDate(-9, 0, -1).Format(dateLayout)
+	seed(t, f.e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', $2::date)`, f.id, dob)
+	c := pagePG(t, f.e, f.id, "/account", nil)
+	saved, _ := c["saved"].([]map[string]any)
+	if len(saved) != 1 || saved[0]["label"] != "Ana (9)" {
+		t.Errorf("saved: %v", c["saved"])
+	}
+}

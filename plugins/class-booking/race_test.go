@@ -77,6 +77,69 @@ func TestRaceLastSpot(t *testing.T) {
 	}
 }
 
+// attendeesRounds is how many sessions TestRaceAttendees races for.
+const attendeesRounds = 6
+
+// TestRaceAttendees: 20 customers book 1 to 3 attendees each on a session of 5
+// places at once. The places are never over-taken, every booked booking holds
+// exactly its attendees, a refused one holds none, and the credit ledger
+// matches the places given.
+func TestRaceAttendees(t *testing.T) {
+	e := openPG(t)
+	const n = 20
+	custs := make([]int64, n)
+	for i := range custs {
+		custs[i] = addCustomer(t, e, true)
+		seedCredits(t, e, custs[i], 3*attendeesRounds, "", "all")
+	}
+	for round := range attendeesRounds {
+		s := bookFixture(t, e, 5)
+		var mu sync.Mutex
+		tally := map[string]int{}
+		startTogether(n, func(i int) {
+			a := args(s, custs[i])
+			a.AllowDesk = false
+			a.Attendees = attendeesN(1 + (i+round)%3)
+			res, err := bookSeat(a)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				t.Errorf("customer %d: %v", i, err)
+				tally["error"]++
+				return
+			}
+			tally[res.Reason]++
+		})
+		for reason := range tally {
+			if reason != "booked" && reason != "full" && reason != "places" {
+				t.Errorf("round %d: tally %v has %q", round, tally, reason)
+			}
+		}
+		taken := count(t, e, `SELECT `+takenExpr+` FROM cb_sessions s WHERE s.id = $1`, s)
+		if taken > 5 || taken < 3 {
+			t.Errorf("round %d: taken %d on 5 places (tally %v)", round, taken, tally)
+		}
+		if got := count(t, e, `SELECT COALESCE(sum(attendee_count), 0) FROM cb_bookings WHERE session_id = $1 AND status = 'booked'`, s); got != taken {
+			t.Errorf("round %d: booked attendee_count %d, taken %d", round, got, taken)
+		}
+		if got := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1`, s); got != int64(tally["booked"]) {
+			t.Errorf("round %d: %d bookings, %d booked answers", round, got, tally["booked"])
+		}
+		if got := count(t, e, `SELECT count(*) FROM cb_bookings b WHERE b.session_id = $1 AND b.attendee_count <> (SELECT count(*) FROM cb_attendees a WHERE a.booking_id = b.id)`, s); got != 0 {
+			t.Errorf("round %d: %d bookings whose attendee rows differ from attendee_count", round, got)
+		}
+		if got := count(t, e, `SELECT count(*) FROM cb_attendees a WHERE NOT EXISTS (SELECT 1 FROM cb_bookings b WHERE b.id = a.booking_id AND b.status = 'booked')`); got != 0 {
+			t.Errorf("round %d: %d attendee rows of no booked booking", round, got)
+		}
+		if got := count(t, e, `SELECT COALESCE(-sum(c.delta), 0) FROM cb_credits c JOIN cb_bookings b ON b.id = c.booking_id WHERE c.reason = 'booking' AND b.session_id = $1`, s); got != taken {
+			t.Errorf("round %d: ledger spent %d, places taken %d", round, got, taken)
+		}
+	}
+	if got := count(t, e, `SELECT min(bal) FROM (SELECT sum(delta) AS bal FROM cb_credits GROUP BY customer_id) x`); got < 0 {
+		t.Errorf("a credit balance went to %d", got)
+	}
+}
+
 // TestRaceOneCreditTwoSessions: one customer with one credit books two
 // sessions at once. The credit is spent once.
 func TestRaceOneCreditTwoSessions(t *testing.T) {

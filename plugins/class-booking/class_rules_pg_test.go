@@ -28,6 +28,14 @@ func TestPGClassRules(t *testing.T) {
 	if rules, _ := out["rules"].([]any); code != http.StatusOK || len(rules) != 1 {
 		t.Errorf("get: %d %v", code, out)
 	}
+	mustPost(t, "/admin/class-rules", nil, `{"class_id":"c1","booking":"open","who":"everyone","min_age":6,"max_age":12}`)
+	var lo, hi int
+	if err := e.pool.QueryRow(t.Context(), "SELECT min_age, max_age FROM "+e.schema+".cb_class_rules WHERE class_id = 'c1'").Scan(&lo, &hi); err != nil || lo != 6 || hi != 12 {
+		t.Errorf("stored ages %d..%d (%v), want 6..12", lo, hi, err)
+	}
+	if _, out := adminGet(t, "/admin/class-rules", nil, asEditor, nil); out["rules"].([]any)[0].(map[string]any)["min_age"] != 6.0 {
+		t.Errorf("get lacks min_age: %v", out)
+	}
 	mustPost(t, "/admin/class-rules", nil, `{"class_id":"c1","booking":"open","who":"everyone"}`)
 	if n := count(t, e, "SELECT count(*) FROM cb_class_rules"); n != 0 {
 		t.Errorf("%d rules after saving the default, want 0", n)
