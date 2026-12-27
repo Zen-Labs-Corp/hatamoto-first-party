@@ -24,7 +24,6 @@ type weekHost struct {
 func installWeek(t *testing.T, at time.Time, rows string) *weekHost {
 	t.Helper()
 	h := &weekHost{calls: map[string]int{}}
-	weekMemo.key = ""
 	oldHost, oldNow := callHost, now
 	t.Cleanup(func() { callHost, now = oldHost, oldNow })
 	now = func() time.Time { return at }
@@ -433,10 +432,12 @@ func TestWeekTimesLinkURLRejectsBackslash(t *testing.T) {
 	}
 }
 
-// A plugin template has no fromJSON, so it reads the list one value at a time.
+// A plugin template has no fromJSON, so it reads the list one value at a time
+// from the JSON the list call gave. Parts read nothing from the host.
 func TestWeekTimesParts(t *testing.T) {
 	h := installWeek(t, weekNow, weekFixture(t))
-	list := `"This week","services",7,"","","All times"`
+	list := weekCall(t, `["This week","services",7,"","","All times"]`)
+	arg, _ := json.Marshal(list)
 	for _, c := range []struct{ rest, want string }{
 		{`"days"`, "xxxx"}, {`"heading"`, "This week"}, {`"more_url"`, ""},
 		{`"label",2`, "Sun 28 Mar"}, {`"rows",2`, "xx"}, {`"rows",9`, ""},
@@ -444,18 +445,31 @@ func TestWeekTimesParts(t *testing.T) {
 		{`"changed",0,0`, "x"}, {`"changed",2,0`, ""},
 		{`"badge",2,0,1`, "EN"}, {`"badge",2,0,2`, ""}, {`"nope"`, ""}, {`"title",2,-1`, ""},
 	} {
-		if got := weekCall(t, "["+list+","+c.rest+"]"); got != c.want {
+		if got := weekCall(t, "["+string(arg)+","+c.rest+"]"); got != c.want {
 			t.Errorf("%s = %q, want %q", c.rest, got, c.want)
 		}
 	}
-	if n := h.calls["db.query"]; n != 1 {
-		t.Errorf("the index was read %d times for one list, want 1", n)
+	if !reflect.DeepEqual(h.calls, map[string]int{"db.query": 1, "settings.get": 1}) {
+		t.Errorf("host calls = %v, want the one list read only", h.calls)
 	}
-	if got := weekCall(t, `["","services",7,"","","","days"]`); got != "xxxx" {
-		t.Errorf("another list = %q", got)
+}
+
+func TestWeekTimesPartsRejectBadLists(t *testing.T) {
+	h := installWeek(t, weekNow, weekFixture(t))
+	big, _ := json.Marshal(`{"days":[],"heading":"` + strings.Repeat("a", weekMaxBytes) + `"}`)
+	for name, list := range map[string]string{
+		"truncated":  `"{\"days\":[{\"label\":"`,
+		"oversized":  string(big),
+		"not a list": `"{\"days\":7}"`,
+	} {
+		if got := weekCall(t, "["+list+`,"days"]`); got != "" {
+			t.Errorf("%s: days = %q, want empty", name, got)
+		}
+		if got := weekCall(t, "["+list+`,"heading"]`); got != "" {
+			t.Errorf("%s: heading = %q, want empty", name, got)
+		}
 	}
-	installWeek(t, weekNow, "null")
-	if got := weekCall(t, `["","services",7,"","","","days"]`); got != "" {
-		t.Errorf("no index = %q", got)
+	if len(h.calls) != 0 {
+		t.Errorf("a bad list reached the host: %v", h.calls)
 	}
 }

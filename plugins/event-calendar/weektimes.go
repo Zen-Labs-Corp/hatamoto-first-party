@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -146,21 +145,21 @@ type weekOut struct {
 }
 
 // weekTimesFunc is the template func `week_times heading category days venue
-// link_url link_label [part day row item]`. Without a part it gives the
-// occurrences of the next 7, 14 or 28 days of one category as JSON, for a
-// theme to decode with fromJSON. With a part it gives one plain text value of
-// that list (see weekPart), because a plugin template has no fromJSON. It
-// reads the index once per list. Bad input falls back to the defaults and no
-// rows give an empty string; only a database failure is an error, so that the
-// host does not cache the page.
+// link_url link_label`, which gives the occurrences of the next 7, 14 or 28
+// days of one category as JSON, or `week_times list part [day row item]`,
+// which gives one plain text value of a list it was given back (see
+// weekPart). A plugin template has no fromJSON, so it calls the first form
+// once into a variable and passes that string to every call of the second;
+// the second reads nothing from the host, so a render reads the index once.
+// Bad input falls back to the defaults and no rows give an empty string; only
+// a database failure is an error, so that the host does not cache the page.
 func weekTimesFunc(args []json.RawMessage) (string, error) {
-	n := min(len(args), 6)
-	out, ok, err := weekList(args[:n], len(args) > 6)
+	if list, rest, ok := weekPartArgs(args); ok {
+		return weekPart(list, rest), nil
+	}
+	out, ok, err := weekList(args[:min(len(args), 6)])
 	if err != nil || !ok {
 		return "", err
-	}
-	if len(args) > 6 {
-		return weekPart(out, args[6:]), nil
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
@@ -169,23 +168,27 @@ func weekTimesFunc(args []json.RawMessage) (string, error) {
 	return string(b), nil
 }
 
-// weekMemo holds the last list a part was read from: a template asks for
-// every field of every row in turn and each call has the same six arguments.
-var weekMemo struct {
-	key string
-	at  int64
-	out weekOut
-	ok  bool
+// weekPartArgs recognises the part form: a list this func gave (a JSON
+// object, which no list argument starts with) and the part to read. A list
+// that is too large or does not decode gives an empty list, hence "".
+func weekPartArgs(args []json.RawMessage) (weekOut, []json.RawMessage, bool) {
+	if len(args) < 2 {
+		return weekOut{}, nil, false
+	}
+	var s string
+	if json.Unmarshal(args[0], &s) != nil || !strings.HasPrefix(s, `{"`) {
+		return weekOut{}, nil, false
+	}
+	var out weekOut
+	if len(s) > weekMaxBytes || json.Unmarshal([]byte(s), &out) != nil {
+		return weekOut{}, args[1:], true
+	}
+	return out, args[1:], true
 }
 
-// weekList builds the list for the six list arguments. Parts of one render
-// share a result for ten seconds (memo); the JSON form always reads the index.
-func weekList(args []json.RawMessage, memo bool) (weekOut, bool, error) {
-	key := fmt.Sprint(args)
+// weekList builds the list for the list arguments.
+func weekList(args []json.RawMessage) (weekOut, bool, error) {
 	at := now()
-	if memo && weekMemo.key == key && weekMemo.at == at.Unix()/10 {
-		return weekMemo.out, weekMemo.ok, nil
-	}
 	a := parseWeekArgs(args)
 	s := loadSettings()
 	loc := s.location()
@@ -199,9 +202,6 @@ func weekList(args []json.RawMessage, memo bool) (weekOut, bool, error) {
 		return weekOut{}, false, err
 	}
 	out, ok := buildWeek(rows, a, s, loc, at)
-	if memo {
-		weekMemo.key, weekMemo.at, weekMemo.out, weekMemo.ok = key, at.Unix()/10, out, ok
-	}
 	return out, ok, nil
 }
 
