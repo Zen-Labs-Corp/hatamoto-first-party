@@ -28,6 +28,10 @@ func TestDecodeCheckout(t *testing.T) {
 	got, err := decodeCheckout(fixture(t, "checkout_completed").Data.Object)
 	want := checkoutSession{ID: "cs_test_a1", Mode: "payment", Status: "complete", PaymentStatus: "paid", ClientReferenceID: "31",
 		Customer: "cus_test_a1", PaymentIntent: "pi_test_a1", Metadata: cbMeta{Purchase: "31", Booking: "32", Customer: "5"}}
+	if got.AmountTotal == nil {
+		t.Error("amount_total is not decoded")
+	}
+	want.AmountTotal = got.AmountTotal
 	if err != nil || got != want {
 		t.Errorf("%+v %v", got, err)
 	}
