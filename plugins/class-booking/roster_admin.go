@@ -76,6 +76,8 @@ func paysWithText(r rosterRow, desk *deskMoney) string {
 	switch {
 	case r.Source == "membership":
 		return "Membership"
+	case r.Source == "included":
+		return "Included"
 	case r.Source == "card" && r.Status == "held":
 		return "Paying online"
 	case r.Source == "card":

@@ -50,5 +50,5 @@ func siteSession(v visitor, key []byte) (*customerSession, error) {
 	if row == nil {
 		return nil, nil
 	}
-	return &customerSession{CustomerID: row.ID, Email: row.Email, Name: row.Name, CSRF: csrfFor(key, "site:"+mac(key, v.Subject))}, nil
+	return &customerSession{CustomerID: row.ID, Email: row.Email, Name: row.Name, CSRF: csrfFor(key, "site:"+mac(key, v.Subject)), Level: v.Level, Tiers: v.Tiers}, nil
 }

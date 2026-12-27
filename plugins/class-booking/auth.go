@@ -62,6 +62,10 @@ type customerSession struct {
 	// forms of this session carry.
 	Hash string
 	CSRF string
+	// Level and Tiers are the visitor's, read from the access provider in
+	// site mode; an own-mode session has neither (a public visitor).
+	Level string
+	Tiers []string
 }
 
 // requestLink stores a sign-in token for the address (creating its customer
