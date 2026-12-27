@@ -38,7 +38,7 @@ var holdNotices = map[string]string{
 // updated_at). Null when there is no such purchase of a day product.
 const holdViewSQL = `WITH p AS (SELECT pu.id, pu.customer_id, pu.status, pu.currency, pu.product_id, pu.created_at, pu.checkout_url, pu.checkout_expires_at
      FROM cb_purchases pu JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.id = $1::bigint AND pr.applies_to = 'kind:day'),
- bk AS (SELECT b.id, b.status, b.starts_at, b.ends_at, b.hold_expires_at, s.room_id FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
+ bk AS (SELECT b.id, b.status, b.starts_at, b.ends_at, b.hold_expires_at, b.allowance_used, b.card_amount, s.room_id FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
           WHERE b.hold_id = $1::bigint AND s.kind = 'day')
 SELECT (SELECT jsonb_build_object('customer_id', c.id, 'signed_in', c.signed_in_at IS NOT NULL, 'status', p.status,
     'product', pr.name, 'unit_cents', pr.price_cents, 'currency', p.currency,
@@ -49,7 +49,8 @@ SELECT (SELECT jsonb_build_object('customer_id', c.id, 'signed_in', c.signed_in_
           AND (k.expires_at IS NULL OR k.expires_at > now())), 0),
     'cancel_hours', COALESCE((SELECT r.cancel_hours FROM cb_rules r WHERE r.kind = 'day' AND r.room_id = (SELECT room_id FROM bk ORDER BY starts_at LIMIT 1) ORDER BY r.active DESC, r.id LIMIT 1), 14),
     'bookings', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', bk.id, 'status', bk.status, 'starts_at', bk.starts_at, 'ends_at', bk.ends_at,
-        'hold_expires_at', bk.hold_expires_at, 'room', rm.name, 'arrival', COALESCE(rm.arrival_text, '')) ORDER BY bk.starts_at, bk.id)
+        'hold_expires_at', bk.hold_expires_at, 'room', rm.name, 'arrival', COALESCE(rm.arrival_text, ''),
+        'allowance_used', bk.allowance_used, 'card_amount', bk.card_amount) ORDER BY bk.starts_at, bk.id)
         FROM bk JOIN cb_rooms rm ON rm.id = bk.room_id), '[]'::jsonb))
   FROM p JOIN cb_customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL JOIN cb_products pr ON pr.id = p.product_id)`
 
@@ -76,6 +77,10 @@ type holdBooking struct {
 	HoldExpires *time.Time `json:"hold_expires_at"`
 	Room        string     `json:"room"`
 	Arrival     string     `json:"arrival"`
+	// AllowanceUsed is the plan days the booking spent (0 or 1), CardAmount
+	// what is paid by card for it; nil on a booking made before plans.
+	AllowanceUsed int  `json:"allowance_used"`
+	CardAmount    *int `json:"card_amount"`
 }
 
 // alive is whether the hold can still be paid: pending, and every booking held
@@ -184,6 +189,10 @@ func daysStepContent(q map[string]string, sess *customerSession, s settings, key
 	if price != nil {
 		c["summary"] = strconv.Itoa(len(list)) + " " + dayWord(len(list)) + ", " + money(price.PriceCents*len(list), price.Currency)
 		c["can_hold"] = true
+		if aq := quoteFor("day", sess, len(list), price.PriceCents, s); aq.applies(price.PriceCents * len(list)) {
+			withAllowance(c, quoteLines(aq, "day", len(list), s))
+			delete(c, "summary")
+		}
 	}
 	if sess != nil {
 		c["csrf"] = sess.CSRF
@@ -207,7 +216,18 @@ func loadDayPrice() (*dayPrice, error) {
 // daysDetailsContent is step=details of a live hold.
 func daysDetailsContent(q map[string]string, v *holdView, sess *customerSession, s settings, key []byte, at time.Time) map[string]any {
 	n := len(v.Bookings)
-	total := money(v.UnitCents*n, v.Currency)
+	covered, cardCents := 0, 0
+	for _, b := range v.Bookings {
+		if b.AllowanceUsed > 0 {
+			covered++
+		}
+		if b.CardAmount != nil {
+			cardCents += *b.CardAmount
+		} else {
+			cardCents += v.UnitCents
+		}
+	}
+	total := money(cardCents, v.Currency)
 	first := v.Bookings[0]
 	end := *first.HoldExpires
 	for _, b := range v.Bookings {
@@ -223,6 +243,20 @@ func daysDetailsContent(q map[string]string, v *holdView, sess *customerSession,
 		"held_line":   "Held until " + held.In(s.Loc).Format("15:04") + ".",
 		"hold":        q["hold"], "ft": formToken(key), "pay_label": "Pay " + total,
 		"change_href": v.again(s.Loc),
+	}
+	if covered > 0 {
+		c["summary"] = strconv.Itoa(n) + " " + dayWord(n)
+		lines := []map[string]string{{"label": strconv.Itoa(covered) + " desk " + dayWord(covered) + " from your plan", "value": ""}}
+		if covered < n {
+			lines = append(lines, map[string]string{"label": strconv.Itoa(n-covered) + " " + dayWord(n-covered) + " by card", "value": total})
+		}
+		withAllowance(c, append(lines, map[string]string{"label": "To pay", "value": total}))
+		if covered == n {
+			c["pay_label"] = "Book days"
+		}
+	} else if cardCents != v.UnitCents*n {
+		c["summary"] = strconv.Itoa(n) + " " + dayWord(n)
+		withAllowance(c, []map[string]string{{"label": "At member rate", "value": total}})
 	}
 	if sess != nil {
 		c["csrf"] = sess.CSRF

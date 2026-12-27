@@ -55,7 +55,8 @@ SELECT (SELECT jsonb_build_object('customer_id', c.id, 'signed_in', c.signed_in_
     'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = c.id AND t.version = $2::int),
     'booking_id', bk.id, 'booking_status', bk.status, 'source', bk.source, 'starts_at', bk.starts_at, 'ends_at', bk.ends_at,
     'hold_expires_at', bk.hold_expires_at, 'room_id', rm.id, 'room', rm.name, 'arrival', COALESCE(rm.arrival_text, ''),
-    'entry_id', h.entry_id, 'cancel_hours', h.cancel_window_hours)
+    'entry_id', h.entry_id, 'cancel_hours', h.cancel_window_hours,
+    'allowance_used', bk.allowance_used, 'card_amount', bk.card_amount)
   FROM p JOIN bk ON true JOIN cb_customers c ON c.id = p.customer_id AND c.anonymised_at IS NULL
   JOIN cb_rooms rm ON rm.id = bk.room_id LEFT JOIN cb_room_hours h ON h.room_id = rm.id)`
 
@@ -79,6 +80,8 @@ type roomHoldView struct {
 	Arrival        string     `json:"arrival"`
 	EntryID        *string    `json:"entry_id"`
 	CancelHours    *int       `json:"cancel_hours"`
+	AllowanceUsed  int        `json:"allowance_used"`
+	CardAmount     *int       `json:"card_amount"`
 }
 
 // alive is whether the hold can still be paid: pending, the booking held and
@@ -236,6 +239,12 @@ func roomSummaryContent(q map[string]string, sess *customerSession, s settings, 
 	} else if !s.siteSignin() {
 		c["guest"] = true
 	}
+	if aq := quoteFor("hour", sess, req.Length, int(price), s); aq.applies(int(price)) {
+		withAllowance(c, quoteLines(aq, "hour", req.Length, s))
+		if aq.Card == 0 {
+			c["continue_label"] = "Book room"
+		}
+	}
 	if m := roomNotices[q["e"]]; m != "" {
 		c["notice"] = m
 	}
@@ -252,6 +261,12 @@ func roomDetailsContent(q map[string]string, v *roomHoldView, sess *customerSess
 		"cancel_line": roomCancelLine(v.cancelWindow(s)),
 		"held_line":   "Held until " + held.In(s.Loc).Format("15:04") + ".",
 		"hold":        q["hold"], "ft": formToken(key), "pay_label": "Pay " + total,
+	}
+	if v.AllowanceUsed > 0 && v.CardAmount != nil {
+		withAllowance(c, storedLines("hour", v.AllowanceUsed, *v.CardAmount, s))
+		if *v.CardAmount == 0 {
+			c["pay_label"] = "Book room"
+		}
 	}
 	if sess != nil {
 		c["csrf"] = sess.CSRF

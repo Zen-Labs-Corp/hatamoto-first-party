@@ -187,3 +187,56 @@ func TestDaysBookBookedIgnoresOtherBookings(t *testing.T) {
 	out := renderBook(t, r.content(t, "booked", ownerSess(r)))
 	has(t, "old hold", out, []string{"This hold has ended."}, "You're booked", "/p/class-booking/ics/")
 }
+
+// The details of a hold a plan covers in part or in full, and the step before it.
+func TestDaysBookPlanLines(t *testing.T) {
+	for name, tc := range map[string]struct {
+		left int
+		want []string
+		not  string
+	}{
+		"mixed":   {1, []string{"1 desk day from your plan", "2 days by card", "To pay", "EUR 40", "Pay EUR 40"}, "Book days"},
+		"covered": {3, []string{"3 desk days from your plan", "To pay", "EUR 0", "Book days"}, "Pay EUR"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, tok := dayHoldRig(t, tc.left)
+			key, _ := signingKey()
+			sess := &customerSession{CustomerID: r.cust.id, CSRF: "c5"}
+			c, err := daysBookContent(map[string]string{"step": "details", "hold": tok}, sess, pgSettings(), key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := renderBook(t, c)
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("missing %q in\n%s", w, out)
+				}
+			}
+			if strings.Contains(out, tc.not) {
+				t.Errorf("unexpected %q", tc.not)
+			}
+		})
+	}
+}
+
+func TestDaysStepPlanLines(t *testing.T) {
+	r, _ := dayHoldRig(t, 0)
+	seed(t, r.e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+		SELECT $1, 'day', 2, 'purchase', max(id), now() + interval '20 days' FROM cb_purchases WHERE membership_id IS NOT NULL`, r.cust.id)
+	key, _ := signingKey()
+	q := map[string]string{"step": "days", "dates": strings.Join(r.d.dates[:3], ",")}
+	c, err := daysBookContent(q, &customerSession{CustomerID: r.cust.id, CSRF: "c5"}, pgSettings(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := renderBook(t, c)
+	for _, w := range []string{"3 days at member rate", "EUR 60", "From your included days", "-2 days", "To pay", "EUR 20", "You have 2 of 2 desk days left in"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
+	}
+	anon, _ := daysBookContent(q, nil, pgSettings(), key)
+	if anon["allowance"] != nil {
+		t.Error("anonymous visitors see plan lines")
+	}
+}

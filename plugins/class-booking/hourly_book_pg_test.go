@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -176,5 +177,82 @@ func TestRoomScreensKeepDayHold(t *testing.T) {
 	}
 	if c, _ := bookContent(map[string]string{"step": "room"}, nil, pgSettings(), r.key); c["screen"] != "closed" {
 		t.Errorf("step=room without a room: %v", c)
+	}
+}
+
+// quoteMonth is the month name the summary gives a lot that expires in 20 days.
+func quoteMonth(r *roomRig) string {
+	return periodMonth(now().AddDate(0, 0, 20), r.s.Loc)
+}
+
+// J2: the member's summary carries the plan lines, for 0, 1 and 4 hours left.
+func TestRoomSummaryPlanLines(t *testing.T) {
+	for name, tc := range map[string]struct {
+		left, spent int
+		lines       []string
+		absent      []string
+	}{
+		"four hours left": {240, 0, []string{"2 h at member rate", "EUR 40", "From your included hours", "-2 h", "To pay", "EUR 0",
+			"You have 4 of 4 room hours left in %MONTH%. After this booking: 2."}, nil},
+		"one hour left": {240, 180, []string{"2 h at member rate", "EUR 40", "-1 h", "EUR 20",
+			"You have 1 of 4 room hours left in %MONTH%. After this booking: 0."}, nil},
+		"none left": {0, 0, []string{"2 h at member rate", "To pay", "EUR 40"}, []string{"From your included", "You have"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRoomRig(t)
+			withBookHost(t)
+			key, _ := signingKey()
+			c := addCustomer(t, r.e, true)
+			planOf(t, r.e, c, 4, tc.left, 20, "active")
+			if tc.spent > 0 {
+				seed(t, r.e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+					SELECT $1, 'hour', $2, 'booking', purchase_id, expires_at FROM cb_credits WHERE customer_id = $1 LIMIT 1`, c, -tc.spent)
+			}
+			sess := &customerSession{CustomerID: c, CSRF: "c5"}
+			got, err := roomBookContent(roomQuery(r, nil), sess, r.s, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := renderSection(t, "class_book", got)
+			for _, l := range tc.lines {
+				if want := strings.ReplaceAll(l, "%MONTH%", quoteMonth(r)); !strings.Contains(out, want) {
+					t.Errorf("missing %q in\n%s", want, out)
+				}
+			}
+			for _, l := range tc.absent {
+				if strings.Contains(out, l) {
+					t.Errorf("unexpected %q", l)
+				}
+			}
+			if !strings.Contains(out, `class="cb-allowance"`) {
+				t.Error("no plan lines")
+			}
+			// The anonymous page never has them.
+			anon, _ := roomBookContent(roomQuery(r, nil), nil, r.s, key)
+			if out := roomContentJSON(t, anon); strings.Contains(out, "member rate") || anon["allowance"] != nil {
+				t.Errorf("anonymous summary = %s", out)
+			}
+		})
+	}
+}
+
+// A held room shows what the booking stored, and a covered one says "Book room".
+func TestRoomDetailsPlanLines(t *testing.T) {
+	r := newRoomCheckoutRig(t)
+	planOf(t, r.e, r.cust.id, 4, 240, 0, "active")
+	tok, _ := r.hold(r.cust, url.Values{"length": {"120"}})
+	key, _ := signingKey()
+	c, err := roomBookContent(map[string]string{"step": "details", "hold": tok}, &customerSession{CustomerID: r.cust.id, CSRF: "c5"}, r.s, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := renderSection(t, "class_book", c)
+	for _, want := range []string{"From your included hours", "-2 h", "To pay", "EUR 0", "Book room"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Pay EUR") {
+		t.Error("a covered hold asks for a payment")
 	}
 }
