@@ -496,6 +496,15 @@
           "props": {}
         },
         {
+          "type": "results_strip",
+          "props": {
+            "heading": "Results",
+            "limit": 3,
+            "more_label": "All results",
+            "more_url": "/results"
+          }
+        },
+        {
           "type": "entry_list",
           "props": {
             "heading": "News",
