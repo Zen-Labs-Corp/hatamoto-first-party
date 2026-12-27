@@ -91,7 +91,8 @@
     "addlink",
     "ticketlabel",
     "ticketstate",
-    "previouswhen"
+    "previouswhen",
+    "week_times"
   ],
   "request_headers": [
     "If-None-Match",
@@ -343,6 +344,7 @@
       "func_ticketlabel": 250,
       "func_ticketstate": 250,
       "func_previouswhen": 250,
+      "func_week_times": 500,
       "entity.created": 5000,
       "entity.updated": 5000,
       "entity.published": 5000,

@@ -149,7 +149,7 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 3 || m.Cron[1].Name != "prune" || m.Cron[1].Every != "1h" || m.Cron[0].Name != "reconcile" || m.Cron[0].Every != "1h" || m.Cron[2].Name != "import" || m.Cron[2].Every != "12h" {
 		t.Errorf("cron = %+v", m.Cron)
 	}
-	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen"}) {
+	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen", "week_times"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
 	var sources []string
@@ -183,6 +183,9 @@ func TestManifest(t *testing.T) {
 		if !slices.Contains(known, k) {
 			t.Errorf("hook timeout for unknown %q", k)
 		}
+	}
+	if v := m.Limits.HookTimeouts["func_week_times"]; v <= 0 || v > 1000 {
+		t.Errorf("func_week_times = %d ms", v)
 	}
 	if v := m.Limits.HookTimeouts["builder.data"]; v <= 0 || v > 500 {
 		t.Errorf("builder.data = %d ms", v)
