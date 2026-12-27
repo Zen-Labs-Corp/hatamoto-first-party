@@ -23,7 +23,8 @@ func init() {
 // of {first_name, dob}; '[]' = the customer themself). The party is as many
 // places as attendees (at least 1): it may join while fewer places than that
 // are free, it pays that many credits at promotion, and a class age range that
-// the attendees do not fit answers 'age'.
+// the attendees do not fit answers 'age'. An included class holds at most
+// includedMaxPlaces people, else 'included_party'.
 var joinSQL = `WITH att AS (SELECT $10::jsonb AS a),
  n AS (SELECT GREATEST(jsonb_array_length(a), 1) AS n FROM att),
  s AS (SELECT s.id, s.starts_at, s.status, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
@@ -143,7 +144,7 @@ func promoteWaiters(sessionID int64, s settings, limit int, over func() bool) in
 				logStep("promote drop", err)
 				return booked
 			}
-		case "no_payment", "terms", "changed", "places", "age":
+		case "no_payment", "terms", "changed", "places", "age", "included_party":
 			// stays listed; a booking that does not fit whole is skipped, never split
 		default: // full, closed, busy
 			return booked
@@ -163,7 +164,7 @@ func waitlistPost(r sdk.HTTPRequest) (v url.Values, sess *customerSession, sessi
 
 // joinStep is the screen each answer of joinWaitlist sends the customer to;
 // the page explains why a join did not happen.
-var joinStep = map[string]string{"terms": "terms", "already": "booked", "age": "age"}
+var joinStep = map[string]string{"terms": "terms", "already": "booked", "age": "age", "included_party": "included_party"}
 
 // serveWaitlistJoin answers POST /waitlist/join.
 func serveWaitlistJoin(r sdk.HTTPRequest) sdk.HTTPResponse {
