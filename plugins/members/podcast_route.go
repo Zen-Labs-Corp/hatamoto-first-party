@@ -34,6 +34,9 @@ func etagMatch(header, etag string) bool {
 // read and no cookie is set.
 func servePodcastFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 	podcastHeadSync(podcastHeadSpan)
+	if _, ok := feedOrigin(); !ok {
+		return unavailable() // never a feed with relative links
+	}
 	for range 2 { // once more when a rebuild replaced the generation mid-read
 		head, err := currentFeedHead()
 		if err != nil {

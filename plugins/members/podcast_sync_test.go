@@ -468,3 +468,34 @@ func TestPodcastHeadSyncFailOpen(t *testing.T) {
 		t.Fatalf("lists %d, items %d -> %d", *lists, n, len(m.items))
 	}
 }
+
+// withoutAddress removes the /signin entry (the site address) and turns every
+// entry URL into a bare path.
+func withoutAddress(h *fakeHost) {
+	var kept []map[string]any
+	for _, e := range h.entities {
+		if e["path"] == "/signin" {
+			continue
+		}
+		e["url"] = e["path"]
+		kept = append(kept, e)
+	}
+	h.entities = kept
+}
+
+func TestPodcastNoAddressBuildsNoItem(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	withoutAddress(h)
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.items) != 0 {
+		t.Fatalf("event saved %v", m.items)
+	}
+	podcastHeadSync(time.Hour)
+	if len(m.items) != 0 {
+		t.Fatalf("head sync saved %v", m.items)
+	}
+}

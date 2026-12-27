@@ -84,7 +84,12 @@ func podcastEntityEvent(ev sdk.EntityEvent) {
 		return
 	}
 	base, _ := siteBase()
-	if err := saveItem(buildItem(e, entryOrigin(e, base), &mediaLookup{}), now()); err != nil {
+	origin := entryOrigin(e, base)
+	if origin == "" {
+		dropped() // no address: never an item with relative links
+		return
+	}
+	if err := saveItem(buildItem(e, origin, &mediaLookup{}), now()); err != nil {
 		logWarn("podcast: save " + hostCode(err))
 		dropped()
 		return
@@ -316,7 +321,11 @@ func syncPage(items []podcastEntry, base string, media *mediaLookup, maxAge time
 				continue
 			}
 		}
-		if err := saveItem(buildItem(e, entryOrigin(e, base), media), stamp); err != nil {
+		origin := entryOrigin(e, base)
+		if origin == "" {
+			continue // the walk drops an old item that stays unseen
+		}
+		if err := saveItem(buildItem(e, origin, media), stamp); err != nil {
 			return saved, err
 		}
 		saved = true

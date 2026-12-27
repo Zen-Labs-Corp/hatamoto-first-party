@@ -61,8 +61,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 		return `{"content_type":"episode","show_type":"episodic"}`, 0, nil
 	}
 	h.db[sqlPodcastItemDelete] = func([]any) (string, int64, error) { return "", 0, nil }
+	resetPodcastCaches()
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	t.Cleanup(func() { callHost = orig; resetPodcastCaches() })
 	callHost = h.handle
 	return h
 }

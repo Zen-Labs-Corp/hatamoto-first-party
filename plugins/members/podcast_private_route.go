@@ -51,7 +51,10 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("podcast: private show " + hostCode(err))
 		return privateUnavailable()
 	}
-	origin, _ := siteBase()
+	origin, ok := feedOrigin()
+	if !ok {
+		return privateUnavailable()
+	}
 	feedURL := privateFeedURL(origin, tok)
 	at := now()
 	var body, etag string

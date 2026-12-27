@@ -304,3 +304,15 @@ func TestPrivateFeedListsEntryWithoutEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateFeedNoAddressIs503(t *testing.T) {
+	h, _ := privateFixture(t)
+	rig := newFeedRig(t, h)
+	useClock(t, t0)
+	rig.plans[1] = goldPlan()
+	withoutAddress(h)
+	res, err := serve(privateRequest(rigToken+".xml", nil))
+	if err != nil || res.Status != http.StatusServiceUnavailable || res.Headers["Cache-Control"] != "private, no-store" || strings.Contains(res.Body, "<rss") {
+		t.Fatalf("status %d err %v headers %v", res.Status, err, res.Headers)
+	}
+}

@@ -148,3 +148,24 @@ func TestPodcastRouteListsEntryWithoutEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestPodcastRouteNoAddressIs503(t *testing.T) {
+	h, _ := builtFeed(t)
+	withoutAddress(h)
+	res := servePodcastFeed(feedRequest(nil))
+	if res.Status != http.StatusServiceUnavailable || strings.Contains(res.Body, "<rss") {
+		t.Fatalf("status %d body %q", res.Status, res.Body)
+	}
+}
+
+func TestPodcastRouteMemoisesTheAddress(t *testing.T) {
+	h, _ := builtFeed(t)
+	servePodcastFeed(feedRequest(nil))
+	h.calls = nil
+	servePodcastFeed(feedRequest(nil))
+	for _, c := range h.callsOf(sdk.FnEntitiesGet) {
+		if c.raw["path"] == "/signin" {
+			t.Fatal("the second request asked for the site address again")
+		}
+	}
+}
