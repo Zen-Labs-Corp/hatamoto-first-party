@@ -64,8 +64,8 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true }
   ],
   "cookies": ["s"],
-  "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here", "/register"],
-  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product", "owing"],
+  "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here", "/register", "/day-pass"],
+  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product", "owing", "dates", "hold", "e", "full"],
   "funcs": ["next_sessions", "teaches", "from_price"],
   "limits": {
     "memory_pages": 256,

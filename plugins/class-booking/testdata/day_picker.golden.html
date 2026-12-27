@@ -1,0 +1,21 @@
+<section class="cb cb-daypass" aria-label="Desk days">
+<h2>Desk day</h2>
+<p>Desk room <small>08:00 to 19:00</small></p>
+<p>EUR 25 a day</p>
+<form class="cb-days" method="post" action="/p/class-booking/days/hold">
+<input type="hidden" name="ft" value="TOKEN">
+<input type="hidden" name="csrf" value="c5">
+<fieldset><legend>Pick your days</legend>
+<ul><li><label class="cb-dayx is-free is-picked"><input type="checkbox" name="dates" value="2026-12-07" checked> Mon 7 <span>3 left</span></label></li>
+<li><label class="cb-dayx is-full"><input type="checkbox" name="dates" value="2026-12-08" disabled> Tue 8 <span>Full</span></label> <a href="/book?session=2">Tell me if a desk frees up</a></li>
+<li><label class="cb-dayx is-free is-picked"><input type="checkbox" name="dates" value="2026-12-09" checked> Wed 9 <span>5 left</span></label></li>
+<li><label class="cb-dayx is-shut"><input type="checkbox" name="dates" value="2026-12-10" disabled> Thu 10 <span>Shut</span></label></li>
+<li><label class="cb-dayx is-booked"><input type="checkbox" name="dates" value="2026-12-11" disabled> Fri 11 <span>Booked</span></label></li>
+</ul>
+</fieldset>
+<p class="cb-summary">2 days, EUR 50</p>
+<p>Free to cancel until 18:00 the day before.</p>
+<button type="submit" name="action" value="update">Update total</button>
+<button type="submit" name="action" value="hold">Continue</button>
+</form>
+</section>

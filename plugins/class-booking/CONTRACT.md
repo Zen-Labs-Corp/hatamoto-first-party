@@ -58,7 +58,7 @@ Kit-owned: the kit (and the studio site type) creates them from the three append
 
 ## 5. Page paths and kit pages
 
-The manifest `page_paths` are these 8 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
+The manifest `page_paths` are these 9 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -69,12 +69,13 @@ The manifest `page_paths` are these 8 of the 17 kit pages. Plugin pages use the 
 | `/book` | kit page `book` (`class-booking-page`) | book | every step on one path; `step` picks the screen |
 | `/signin` | kit page `signin` (`class-booking-page`) | book | |
 | `/account` | kit page `account` (`class-booking-page`) | book | |
+| `/day-pass` | kit page `day-pass` (`class-booking-page`) | E1 | the `day_picker` section: a strip of desk days, ticked dates in `dates`; private no-store, never prints arrival text |
 | `/register` | kit page from club-kit with the `class_register` section, private no-store | register | the instructor register; reached from `GET /register/{token}`, which redirects to `/register?t=<token>` |
 | `/waiver` | kit page `waiver` | studio-kit | plain page, not in `page_paths`; the owner writes the terms; default of setting `terms_path` |
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
 
-## 6. `page_query` (11 keys)
+## 6. `page_query` (15 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -89,6 +90,10 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
+| `dates` | comma list of `YYYY-MM-DD`, 1 to 14, at most 256 bytes | E1 | `/day-pass`: the ticked days (the host passes only the first value of a repeated key, so the strip posts and redirects with a comma list) |
+| `hold` | signed hold token | E1 | `/book?step=details` and `step=booked` for a desk-day hold; a guest reaches both only through it |
+| `e` | message key | E1 | `/day-pass` and `/book` for a hold: why the last step went back (`dates`, `closed`, `busy`, `again`, `email`, `terms`, `pay`) |
+| `full` | `1` | E1 | `/day-pass`: a ticked day was full when the hold was made |
 
 ## 7. Public routes
 
@@ -232,9 +237,10 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
 | `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
 | `teaches` | func; template `plugin_class_booking_teaches <instructor id>` | schedule | themes use `class_teaches` |
+| `day_picker` | section: the desk-day strip on `/day-pass`; no script, native checkboxes and two buttons | E1 | CSS hooks `.cb-days` (the form), `.cb-dayx` (one date, a label around its checkbox), `.cb-summary` (count and total); state classes say the same in words |
 | `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active drop-in price as text |
-| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice` | schedule, book, pay, attendees | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
-| state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled` | schedule, book | |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival` | schedule, book, pay, attendees, E1 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
+| state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled`, `is-free`, `is-shut`, `is-past`, `is-picked` | schedule, book, E1 | the last four mark a date of the desk-day strip: free, shut, past, ticked |
 
 ## 14. Tables and migrations per phase
 
