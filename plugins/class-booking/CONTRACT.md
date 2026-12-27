@@ -10,7 +10,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.10` | contract | the plugin's own semver |
+| version | `0.1.11` | contract | the plugin's own semver |
 | `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |
@@ -251,10 +251,10 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 |---|---|---|---|
 | `class_schedule` | section: the timetable; on `/schedule` it has no heading (the page titles it), set the block `variant` to `titled` to show it | schedule | |
 | `class_today` | section: today's sessions | schedule | |
-| `class_pricing` | section: products with price, length, renewal and cancel terms | pay | |
+| `class_pricing` | section: products with price, length, renewal and cancel terms; a plan lists its included days and hours and its member discount | pay, E3 | |
 | `class_signin` | section: email sign-in form | book | |
 | `class_book` | section: the booking flow | book | |
-| `class_account` | section: my bookings and credits | book | |
+| `class_account` | section: my bookings and credits; for a plan, the days and hours left, the renewal date, member info and the members' event code (the last two only while the plan is active, never in the export) | book, E3 | |
 | `class_register` | section: the instructor register (In, Late, No per person, walk-ins) on `/register`; CSS hook `.cb-register` | register | needs a valid register link token in `t`; otherwise it says the link is not valid and shows no names |
 | `class_upcoming` | section: next sessions of `Content.class` (entry id) as text | schedule | cached, no counts |
 | `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
@@ -266,7 +266,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `day_pass_price` | func; template `plugin_class_booking_day_pass_price`, no argument | E1 | plain text such as "EUR 25 a day or 10 days for EUR 210", "" without a day pass on sale; cached with the page, so never a count of desks, arrival text or anything of the visitor |
 | `room_from_price` | func; template `plugin_class_booking_room_from_price <space entry id>` | E2 | plain text such as "from EUR 25 an hour", "" when no enabled hourly room is linked to the entry; cached with the page, so a price only, never availability |
 | `room_booking` | section: "from EUR 25 an hour" and a link to the hourly rooms page for the space entry in `Content.space` (a section, not a partial); prints nothing without a linked room | E2 | CSS hook `.cb-room-book` |
-| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival`, `.cb-rooms`, `.cb-room-row`, `.cb-slot`, `.cb-room-book` | schedule, book, pay, attendees, E1 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival`, `.cb-rooms`, `.cb-room-row`, `.cb-slot`, `.cb-room-book`, `.cb-allowance` | schedule, book, pay, attendees, E1, E3 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
 | state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled`, `is-free`, `is-shut`, `is-past`, `is-picked` | schedule, book, E1 | the last four mark a date of the desk-day strip: free, shut, past, ticked |
 
 ## 14. Tables and migrations per phase
@@ -332,6 +332,10 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
 | `cb_hold` | metadata key | days | the purchase id of a desk-day hold, set on the Checkout session and its payment intent; the completion is matched to the held bookings by it, with `cb_site` as for `cb_purchase` |
+| `tax_id_collection[enabled]` | Checkout parameter | E3 | `true` on every Checkout while `checkout_business_fields` is on |
+| `billing_address_collection` | Checkout parameter | E3 | `required` while `checkout_business_fields` is on |
+| `customer_update[name]`, `customer_update[address]` | Checkout parameters | E3 | `auto`, sent only when the Checkout names an existing Stripe customer, while `checkout_business_fields` is on |
+| `allow_promotion_codes` | Checkout parameter | E3 | `true` while `checkout_promo_codes` is on |
 | `cb_hold` (room) | metadata key | hourly | the purchase id of a room hold, same keys (`cb_purchase`, `cb_customer`, `cb_site`); the completion books the held room booking, a late one books again if the slot is free, else it is refunded |
 
 ## 16. Mail templates
@@ -391,6 +395,9 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 - Waitlist (book lane default): customers with a usable credit or membership may join.
 - Attendees: saved per customer, first name and date of birth; at most `max_attendees` per booking; a waitlist promotion books the first entry that fits whole and skips bigger ones.
 - Unlimited (book lane default): late cancel and no-show on an unlimited membership are noted only.
+- Carry over (E3): plan units expire at the renewal date; an optional cap per plan kind lets that many unused units move to the next period.
+- Member price (E3): a percentage per plan, for rooms and day passes, taken off the public price before the plan's units are spent.
+- Room refund (E3): a room booking cancelled in time refunds the card part to the card and returns the plan hours; units come back while the period lasts.
 - Register link (club kit): the kit adds a `/register` page with the `class_register` section; without that page no register mail is sent.
 
 ## 20. Renamed
@@ -417,6 +424,10 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | refund route, prices route | none; refunds in Stripe, prices inside `/admin/products` |
 | scaffold sends `session_cancelled` | pay owns `POST /admin/sessions/{id}/cancel` |
 | tables created by their own lane | all 16 in `001_core.sql` by the scaffold |
+| `00N+2_allowances.sql` | `012_allowances.sql` |
+| hour units in hours | stored in minutes (`cb_credits.kind` `hour`); shown as hours |
+
+The email `allowance_renewed` is reserved and not shipped in 0.1.11.
 
 Added beyond the briefs: routes `POST /verify`, `POST /admin/customers/{id}/purchases`, `POST /admin/bookings/{id}/cancel`, `POST /admin/customers/{id}/delete`; setting `signin_links_per_hour`; `sdk` `^0.30` for parity with stay-booking (0.27 would cover the surface).
 

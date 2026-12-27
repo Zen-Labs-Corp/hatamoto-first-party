@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.11
+
+- Plans include desk days and room hours: a membership product can grant a number of desk days and room hours (or unlimited) for each paid period. The units are granted once per paid invoice and expire at the renewal date, or carry over up to a cap you set.
+- A booking spends the plan first. What the plan does not cover is paid by card at the member price in the same Checkout, and a booking the plan covers in full is booked at once, with no payment step.
+- Member discount: each plan can take a percentage off rooms and day passes.
+- Units come back when a Checkout lapses or expires, and on a cancel made in time while the period lasts. A room booking cancelled in time also refunds its card part.
+- My account shows what is left of the plan's days and hours, the renewal date, the plan's member info (door code, wifi, after-hours entry) and the members' event code. Member info and the code are shown only while the plan is active, never on a public page, in an email or in the data export.
+- Checkout asks for the billing address and offers a company name and VAT id, and accepts promotion codes made in Stripe. Both are on by default for every Checkout, classes and memberships included. Switch them off with `checkout_business_fields` (the billing address requirement, company name and VAT id) and `checkout_promo_codes`.
+- Migration `012_allowances.sql`. New settings `member_event_code`, `checkout_business_fields`, `checkout_promo_codes`. No new permission.
+- The `allowance_renewed` email is not part of this release.
+
 ## 0.1.10
 
 - Hourly rooms: each room can be opened for booking by the hour (Rooms tab, **Hourly booking**): open hours per weekday, the start step, shortest and longest booking, a gap after each booking, how far ahead and how late a booking may be made, and a price per hour. A half-day price and a day price are caps: the cheaper price applies. The site's time zone setting rules the open hours and clock changes. A room is never booked twice, gap included; a hold and a block are made in one database statement.
