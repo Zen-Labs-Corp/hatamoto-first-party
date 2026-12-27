@@ -14,8 +14,8 @@ func init() { adminRoute("POST /admin/sessions/{id}/cancel", serveStudioCancel) 
 // The bookings are read as they were before the update (old), so a mail goes
 // to the booked ones and not to a held place nobody confirmed. A booking that
 // spent a class (a card payment, or a drop-in, intro or pack credit: it has a
-// net negative ledger row) gets one new +1 row on the same purchase with the
-// same expiry, unless the purchase was refunded. An unpaid desk booking and a
+// net negative ledger row) gets one new row on the same purchase with the
+// same expiry that gives back the net it spent (one per attendee), unless the purchase was refunded. An unpaid desk booking and a
 // membership booking get none. The waitlist is emptied. Cancelling again changes nothing.
 const studioCancelSQL = `WITH old AS (SELECT id, status FROM cb_bookings WHERE session_id = $1::bigint AND status IN ('held', 'booked')),
  u AS (UPDATE cb_sessions SET status = 'cancelled', cancelled_at = now(), updated_at = now(), claim_seq = claim_seq + 1
@@ -23,7 +23,7 @@ const studioCancelSQL = `WITH old AS (SELECT id, status FROM cb_bookings WHERE s
  b AS (UPDATE cb_bookings x SET status = 'cancelled_by_studio', cancelled_at = now(), updated_at = now()
         WHERE x.id IN (SELECT id FROM old) AND EXISTS (SELECT 1 FROM u) AND x.status IN ('held', 'booked') RETURNING x.id, x.customer_id, x.purchase_id),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-        SELECT b.customer_id, 1, 'session_cancelled', b.purchase_id, b.id,
+        SELECT b.customer_id, -(SELECT sum(c.delta) FROM cb_credits c WHERE c.booking_id = b.id), 'session_cancelled', b.purchase_id, b.id,
                (SELECT c.expires_at FROM cb_credits c WHERE c.booking_id = b.id AND c.reason = 'booking' ORDER BY c.id DESC LIMIT 1)
           FROM b JOIN cb_purchases pu ON pu.id = b.purchase_id AND pu.status <> 'refunded'
          WHERE (SELECT COALESCE(sum(c.delta), 0) FROM cb_credits c WHERE c.booking_id = b.id) < 0 RETURNING id),
