@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -199,5 +200,44 @@ func TestAccountRoomRowRenders(t *testing.T) {
 	}
 	if strings.Contains(html, "<dialog") {
 		t.Error("dialog element")
+	}
+}
+
+// A room without its own window follows room_cancel_window_hours, not the
+// class setting, for the customer cancel, the staff cancel and the account line.
+func TestRoomCancelFallbackIsTheRoomSetting(t *testing.T) {
+	cases := []struct {
+		name, settings string
+		in             string
+		wantCancelled  bool
+	}{
+		{"class window longer", `"cancel_window_hours":48,"room_cancel_window_hours":24`, "30 hours", true},
+		{"class window shorter", `"cancel_window_hours":12,"room_cancel_window_hours":24`, "20 hours", false},
+	}
+	for _, c := range cases {
+		for _, staff := range []bool{false, true} {
+			r := newRoomCancelRig(t)
+			r.e.settings = strings.Replace(r.e.settings, "{", "{"+c.settings+",", 1)
+			seed(t, r.e, `UPDATE cb_room_hours SET cancel_window_hours = NULL WHERE room_id = $1`, r.room)
+			r.startsIn(t, c.in)
+			if staff {
+				adminPost(t, "/admin/room-bookings/{id}/cancel", roomPV(r.booking), asEditor, `{}`)
+			} else {
+				r.cancel(r.cust, nil)
+			}
+			n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'cancelled' AND refund_state = 'done'`, r.booking)
+			if (n == 1) != c.wantCancelled {
+				t.Errorf("%s (staff %v): refunded cancel = %d, want %v", c.name, staff, n, c.wantCancelled)
+			}
+		}
+	}
+}
+
+func TestRoomAccountRuleUsesRoomSetting(t *testing.T) {
+	s := settings{CancelWindowHours: 1, RoomCancelWindowHours: 24, Loc: time.UTC}
+	row := map[string]any{}
+	roomUpcomingRow(row, 1, "Room", time.Now().Add(10*time.Hour), time.Now().Add(12*time.Hour), "booked", nil, false, s, &customerSession{}, nil)
+	if row["late"] != true {
+		t.Error("the account line used the class window")
 	}
 }

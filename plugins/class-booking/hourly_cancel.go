@@ -65,7 +65,7 @@ func serveRoomCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		LateNow       bool   `json:"late_now"`
 		RefundBooking *int64 `json:"refund_booking"`
 	}
-	if err := dbJSON(roomCancelSQL, &out, id, sess.CustomerID, st.CancelWindowHours, v.Get("late") == "1"); err != nil {
+	if err := dbJSON(roomCancelSQL, &out, id, sess.CustomerID, st.RoomCancelWindowHours, v.Get("late") == "1"); err != nil {
 		logStep("room cancel", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
@@ -91,7 +91,7 @@ func roomWhen(start, end time.Time, loc *time.Location) string {
 
 // roomUpcomingRow fills the account row of a room booking: what and when, the
 // rule line and, for a booked one, the inline cancel form. window is the
-// room's own cancel window (nil: the setting's).
+// room's own cancel window (nil: the room setting's).
 func roomUpcomingRow(row map[string]any, id int64, room string, start, end time.Time, status string, window *int, deskPaid bool, s settings, sess *customerSession, key []byte) {
 	row["room_booking"] = true
 	row["title"] = room + " · " + roomWhen(start, end, s.Loc)
@@ -101,7 +101,7 @@ func roomUpcomingRow(row map[string]any, id int64, room string, start, end time.
 	case "late_cancelled":
 		row["note"] = "Late cancel"
 	case "booked":
-		hours := s.CancelWindowHours
+		hours := s.RoomCancelWindowHours
 		if window != nil {
 			hours = *window
 		}

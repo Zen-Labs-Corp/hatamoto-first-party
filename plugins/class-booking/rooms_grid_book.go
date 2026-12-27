@@ -304,7 +304,7 @@ func serveRoomBookingCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Done          bool   `json:"done"`
 		RefundBooking *int64 `json:"refund_booking"`
 	}
-	if err := dbJSON(roomStaffCancelSQL, &out, id, s.CancelWindowHours, in.Refund, owner(r), role, user); err != nil {
+	if err := dbJSON(roomStaffCancelSQL, &out, id, s.RoomCancelWindowHours, in.Refund, owner(r), role, user); err != nil {
 		logStep("room staff cancel", err)
 		return unavailable()
 	}
