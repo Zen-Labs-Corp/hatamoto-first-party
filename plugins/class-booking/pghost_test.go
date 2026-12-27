@@ -38,8 +38,13 @@ type pgEnvT struct {
 	entries map[string][]fakeEntry
 }
 
-// fakeEntry is one class or instructor entry of the fake host.
-type fakeEntry struct{ ID, Name string }
+// fakeEntry is one class, instructor or space entry of the fake host. Slug and
+// Attributes are optional (a space has both).
+type fakeEntry struct {
+	ID, Name   string
+	Slug       string
+	Attributes map[string]any
+}
 
 // openPG connects, creates the schema, applies the migrations and installs the
 // fake host (callHost) once; set it before any goroutine starts.
@@ -280,7 +285,7 @@ func count(t *testing.T, e *pgEnvT, sql string, args ...any) int64 {
 	return n
 }
 
-// entities answers entities.get ({id}) and entities.list ({schema_slug}) from
+// entities answers entities.get ({id} or {slug, schema_slug}) and entities.list ({schema_slug}) from
 // e.entries. The list is one page.
 func (e *pgEnvT) entities(fn string, args, out any) error {
 	raw, err := json.Marshal(args)
@@ -289,19 +294,27 @@ func (e *pgEnvT) entities(fn string, args, out any) error {
 	}
 	var a struct {
 		ID         string `json:"id"`
+		Slug       string `json:"slug"`
 		SchemaSlug string `json:"schema_slug"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return err
 	}
 	item := func(slug string, f fakeEntry) map[string]any {
-		return map[string]any{"id": f.ID, "name": f.Name, "schema_slug": slug, "status": "published"}
+		m := map[string]any{"id": f.ID, "name": f.Name, "schema_slug": slug, "status": "published"}
+		if f.Slug != "" {
+			m["slug"], m["path"] = f.Slug, "/"+f.Slug
+		}
+		if f.Attributes != nil {
+			m["attributes"] = f.Attributes
+		}
+		return m
 	}
 	var result any
 	if fn == sdk.FnEntitiesGet {
 		for slug, list := range e.entries {
 			for _, f := range list {
-				if f.ID == a.ID {
+				if (a.ID != "" && f.ID == a.ID) || (a.Slug != "" && f.Slug == a.Slug && (a.SchemaSlug == "" || a.SchemaSlug == slug)) {
 					result = item(slug, f)
 				}
 			}

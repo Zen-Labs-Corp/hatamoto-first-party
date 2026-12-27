@@ -43,6 +43,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		return bookPageFilter(p), nil
 	case pathDayPass:
 		return dayPassFilter(p), nil
+	case pathRooms:
+		return roomsPageFilter(p), nil
 	case pathRegister:
 		return registerPageFilter(p), nil
 	case pathPricing, pathNewHere:

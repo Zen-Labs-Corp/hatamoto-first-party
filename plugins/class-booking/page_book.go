@@ -31,6 +31,7 @@ import (
 //   text (why it is closed), button, position, cutoff_line, pay_line.
 //   cancel: csrf, session, late ("1" or "0"), rule.
 //   days, details, days_booked: desk days, see days_book.go.
+//   room, room_details, room_booked: an hourly room, see hourly_book.go.
 //
 // class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
 //   link) | "account"; site (true in site sign-in mode: no sign-out); name,
@@ -334,6 +335,9 @@ func cancelRuleLine(s settings, start, at time.Time) string {
 // bookContent builds the section of /book: it reads the session and the
 // customer's state, then picks the screen.
 func bookContent(q map[string]string, sess *customerSession, s settings, key []byte) (map[string]any, error) {
+	if q["step"] == "room" || roomHoldToken(q["hold"], key) {
+		return roomBookContent(q, sess, s, key)
+	}
 	if q["hold"] != "" || q["step"] == "days" {
 		return daysBookContent(q, sess, s, key)
 	}
@@ -699,18 +703,19 @@ const accountViewSQL = `SELECT jsonb_build_object(
    FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
    WHERE m.customer_id = $1::bigint AND (m.status = 'past_due' OR (m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()))) ORDER BY m.id DESC LIMIT 1),
  'credits', COALESCE((SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $1::bigint AND k.kind = 'session' AND (k.expires_at IS NULL OR k.expires_at > now())), 0),
- 'receipts', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC, x.id DESC) FROM (SELECT pu.id, pu.paid_at, pr.name, pu.amount_cents, pu.currency
-     FROM cb_purchases pu JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.customer_id = $1::bigint AND pu.status = 'paid' AND pu.paid_at IS NOT NULL
+ 'receipts', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC, x.id DESC) FROM (SELECT pu.id, pu.paid_at, COALESCE(pr.name, 'Room booking') AS name, pu.amount_cents, pu.currency
+     FROM cb_purchases pu LEFT JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.customer_id = $1::bigint AND pu.status = 'paid' AND pu.paid_at IS NOT NULL
      ORDER BY pu.paid_at DESC, pu.id DESC LIMIT 20) x), '[]'::jsonb),
  'saved_attendees', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.last_used_at DESC, x.id) FROM (SELECT z.id, z.first_name, z.last_used_at,
        date_part('year', age((now() AT TIME ZONE $2::text)::date, z.dob))::int AS age
      FROM cb_saved_attendees z WHERE z.customer_id = $1::bigint ORDER BY z.last_used_at DESC, z.id LIMIT 20) x), '[]'::jsonb),
- 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.kind, s.class_name, r.name AS room_name, b.starts_at, s.ends_at, b.status, b.attendee_count,
-       (SELECT string_agg(a.first_name, ', ' ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = b.id) AS attendees
-     FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
+ 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.id AS booking_id, b.session_id, b.room_id, s.kind, COALESCE(s.class_name, '') AS class_name, r.name AS room_name, b.starts_at, COALESCE(s.ends_at, b.ends_at) AS ends_at, b.status, b.attendee_count,
+       (SELECT string_agg(a.first_name, ', ' ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = b.id) AS attendees,
+       h.cancel_window_hours, EXISTS (SELECT 1 FROM cb_purchases pu WHERE pu.id = b.purchase_id AND pu.status = 'paid' AND pu.method <> 'stripe') AS desk_paid
+     FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = COALESCE(s.room_id, b.room_id) LEFT JOIN cb_room_hours h ON h.room_id = b.room_id
      WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked', 'attended', 'late_cancelled') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
- 'past', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT s.class_name, b.starts_at, b.status
-     FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
+ 'past', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT b.id AS booking_id, b.room_id, COALESCE(s.class_name, '') AS class_name, r.name AS room_name, b.starts_at, COALESCE(s.ends_at, b.ends_at) AS ends_at, b.status
+     FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = COALESCE(s.room_id, b.room_id)
      WHERE b.customer_id = $1::bigint AND (b.status IN ('attended', 'no_show', 'late_cancelled', 'booked') AND b.starts_at <= now())
      ORDER BY b.starts_at DESC LIMIT 10) x), '[]'::jsonb),
  'waitlist', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT w.session_id, s.class_name, s.starts_at,
@@ -739,7 +744,9 @@ type accountView struct {
 		Currency    string    `json:"currency"`
 	} `json:"receipts"`
 	Upcoming []struct {
-		SessionID int64     `json:"session_id"`
+		BookingID int64     `json:"booking_id"`
+		SessionID *int64    `json:"session_id"`
+		RoomID    *int64    `json:"room_id"`
 		Kind      string    `json:"kind"`
 		ClassName string    `json:"class_name"`
 		RoomName  string    `json:"room_name"`
@@ -748,6 +755,9 @@ type accountView struct {
 		Status    string    `json:"status"`
 		Count     int       `json:"attendee_count"`
 		Attendees string    `json:"attendees"`
+		// CancelHours is the room's own window; DeskPaid says the booking was paid at the desk.
+		CancelHours *int `json:"cancel_window_hours"`
+		DeskPaid    bool `json:"desk_paid"`
 	} `json:"upcoming"`
 	Saved []struct {
 		ID        int64  `json:"id"`
@@ -755,8 +765,12 @@ type accountView struct {
 		Age       int    `json:"age"`
 	} `json:"saved_attendees"`
 	Past []struct {
+		BookingID int64     `json:"booking_id"`
+		RoomID    *int64    `json:"room_id"`
 		ClassName string    `json:"class_name"`
+		RoomName  string    `json:"room_name"`
 		StartsAt  time.Time `json:"starts_at"`
+		EndsAt    time.Time `json:"ends_at"`
 		Status    string    `json:"status"`
 	} `json:"past"`
 	Waitlist []struct {
@@ -834,12 +848,17 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 	upcoming := []map[string]any{}
 	for _, u := range v.Upcoming {
 		row := map[string]any{"when": u.StartsAt.In(s.Loc).Format("Mon 15:04"), "class": u.ClassName, "room": u.RoomName, "cancel_href": "", "note": ""}
+		if u.RoomID != nil {
+			roomUpcomingRow(row, u.BookingID, u.RoomName, u.StartsAt, u.EndsAt, u.Status, u.CancelHours, u.DeskPaid, s, sess, key)
+			upcoming = append(upcoming, row)
+			continue
+		}
 		if u.Kind == "day" {
 			row["when"] = u.StartsAt.In(s.Loc).Format("Mon 2 Jan") + ", " + u.StartsAt.In(s.Loc).Format("15:04") + " to " + u.EndsAt.In(s.Loc).Format("15:04")
 		}
 		switch u.Status {
 		case "booked":
-			row["cancel_href"] = bookPath(u.SessionID, "cancel")
+			row["cancel_href"] = bookPath(*u.SessionID, "cancel")
 		case "attended":
 			row["note"] = "Checked in"
 		case "late_cancelled":
@@ -854,6 +873,10 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 	}
 	past := []map[string]any{}
 	for _, p := range v.Past {
+		if p.RoomID != nil {
+			past = append(past, map[string]any{"when": roomWhen(p.StartsAt, p.EndsAt, s.Loc), "class": p.RoomName, "status": pastStatus[p.Status]})
+			continue
+		}
 		past = append(past, map[string]any{"when": p.StartsAt.In(s.Loc).Format("Mon 2 Jan"), "class": p.ClassName, "status": pastStatus[p.Status]})
 	}
 	waiting := []map[string]any{}

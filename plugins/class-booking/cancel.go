@@ -87,6 +87,9 @@ const promoteAfterCancelMax = 3
 // showed; when it no longer holds nothing changes and the screen is shown
 // again.
 func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if peekRoomBooking(r) {
+		return serveRoomCancel(r)
+	}
 	v, sess, cookies, id, refuse := bookingPost(r, "cancel")
 	if refuse != nil {
 		return *refuse

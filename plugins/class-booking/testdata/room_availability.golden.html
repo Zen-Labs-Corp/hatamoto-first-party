@@ -1,0 +1,31 @@
+<section class="cb cb-rooms" aria-label="Rooms">
+<form class="cb-rooms-form" method="get" action="">
+<label>Day <input type="date" name="day" value="2026-12-07" min="2026-12-07"></label>
+<label>Length <select name="length"><option value="30">30 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120" selected>2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="300">5 hours</option><option value="360">6 hours</option><option value="420">7 hours</option><option value="480">8 hours</option></select></label>
+<button type="submit">Show times</button>
+</form>
+<p class="cb-roomsday"><strong>Mon 7 Dec</strong> <a href="/meeting-rooms?day=2026-12-08&amp;length=120">Later day</a></p>
+<ul class="cb-roomlist"><li class="cb-room-row">
+<h3><a href="/canal-room">Canal Room</a></h3>
+<p>6 people, EUR 25 an hour</p>
+<p>Free to cancel up to 24 hours before.</p>
+<p class="cb-slots"><span class="cb-slot is-past">08:00 <span>past</span></span>
+<span class="cb-slot is-past">09:00 <span>past</span></span>
+<span class="cb-slot is-booked">10:00 <span>taken</span></span>
+<span class="cb-slot is-booked">11:00 <span>taken</span></span>
+<a class="cb-slot is-free" href="/book?step=room&amp;room=12&amp;day=2026-12-07&amp;time=12:00&amp;length=120">12:00 <span>free</span></a>
+</p>
+</li>
+<li class="cb-room-row">
+<h3>Garden Room</h3>
+<p>1 person, EUR 40 an hour</p>
+<p>Free to cancel up to 48 hours before.</p>
+<p class="cb-slots"><span class="cb-slot is-past">08:00 <span>past</span></span>
+<span class="cb-slot is-past">09:00 <span>past</span></span>
+<a class="cb-slot is-free" href="/book?step=room&amp;room=13&amp;day=2026-12-07&amp;time=10:00&amp;length=120">10:00 <span>free</span></a>
+<a class="cb-slot is-free" href="/book?step=room&amp;room=13&amp;day=2026-12-07&amp;time=11:00&amp;length=120">11:00 <span>free</span></a>
+<a class="cb-slot is-free" href="/book?step=room&amp;room=13&amp;day=2026-12-07&amp;time=12:00&amp;length=120">12:00 <span>free</span></a>
+</p>
+</li>
+</ul>
+</section>

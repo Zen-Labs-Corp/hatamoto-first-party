@@ -20,7 +20,7 @@
 {{with $c.classes_left}}<p>{{.}}</p>{{end}}
 {{with $c.credits}}<p>{{.}}</p>{{end}}
 <h3>Upcoming</h3>
-{{if $c.upcoming}}<ul>{{range $c.upcoming}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.room}}</small>{{with .attendees}} <small>{{.}}</small>{{end}}{{with .note}} <small>{{.}}</small>{{end}}{{with .cancel_href}} <a href="{{.}}">Cancel</a>{{end}}</li>{{end}}</ul>
+{{if $c.upcoming}}<ul>{{range $c.upcoming}}{{if .room_booking}}<li><strong>{{.title}}</strong>{{with .note}} <small>{{.}}</small>{{end}}{{with .rule}} <small>{{.}}</small>{{end}}{{with .paid_note}} <small>{{.}}</small>{{end}}{{if .booking}} <form method="post" action="/p/class-booking/cancel"><input type="hidden" name="room_booking" value="{{.booking}}">{{if .late}}<input type="hidden" name="late" value="1">{{end}}<input type="hidden" name="ft" value="{{.ft}}"><input type="hidden" name="csrf" value="{{.csrf}}"><button type="submit">Cancel booking</button></form>{{end}}</li>{{else}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.room}}</small>{{with .attendees}} <small>{{.}}</small>{{end}}{{with .note}} <small>{{.}}</small>{{end}}{{with .cancel_href}} <a href="{{.}}">Cancel</a>{{end}}</li>{{end}}{{end}}</ul>
 {{else}}<p>No upcoming classes. <a href="/schedule">See the schedule</a></p>
 {{end}}{{if $c.arrival}}<div class="cb-arrival"><h3>Arrival info</h3>
 {{range $c.arrival}}<h4>{{.room}}</h4>

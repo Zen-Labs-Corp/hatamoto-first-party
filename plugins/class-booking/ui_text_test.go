@@ -128,3 +128,35 @@ func TestDeskDaysAdminPage(t *testing.T) {
 		}
 	}
 }
+
+// TestRoomsTodayTab: the Rooms today tab is wired for owner and editor, the
+// hourly rules sit under each room, and the room scripts set text only.
+func TestRoomsTodayTab(t *testing.T) {
+	index := uiFile(t, "index.html")
+	for _, want := range []string{`id="tab-roomstoday"`, `id="panel-roomstoday"`, `<script src="rooms_hourly.js"></script>`, `<script src="rooms_today.js"></script>`} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html lacks %q", want)
+		}
+	}
+	app := uiFile(t, "app.js")
+	for _, want := range []string{`"instructors", "roomstoday", "emails"`, "roomstoday: () => openRoomsToday()", "renderHourly(tr, r)"} {
+		if !strings.Contains(app, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if !strings.Contains(app, `for (const tab of ["emails", "products", "stripe"]) $(`) {
+		t.Error("the owner-only tab list changed")
+	}
+	for _, name := range []string{"rooms_hourly.js", "rooms_today.js"} {
+		js := uiFile(t, name)
+		if strings.Contains(js, "innerHTML") {
+			t.Errorf("%s sets markup", name)
+		}
+		if strings.Contains(strings.ToLower(js), "meeting") {
+			t.Errorf("%s names a kind of room", name)
+		}
+	}
+	if !strings.Contains(uiFile(t, "rooms_today.js"), `$("#tab-roomstoday").addEventListener("click"`) {
+		t.Error("the Rooms today tab is not wired")
+	}
+}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.10
+
+- Hourly rooms: each room can be opened for booking by the hour (Rooms tab, **Hourly booking**): open hours per weekday, the start step, shortest and longest booking, a gap after each booking, how far ahead and how late a booking may be made, and a price per hour. A half-day price and a day price are caps: the cheaper price applies. The site's time zone setting rules the open hours and clock changes. A room is never booked twice, gap included; a hold and a block are made in one database statement.
+- The `/meeting-rooms` page (a page of the site kit, its path is optional) lists the free starts per room and date, and `/book?step=room` holds a slot for `hold_minutes` and pays it in one Stripe Checkout, or leaves it to the desk when the site allows it. A hold that lapses frees the slot; a payment that arrives after the slot was taken is refunded to the card.
+- Cancel window: `room_cancel_window_hours` (a room can set its own) is the free-cancel time. A room booking paid by card and cancelled in time is refunded to the card in full; a late cancel refunds nothing unless the owner refunds it.
+- Rooms today tab (owner and editor): one day of every hourly room as a grid, with phone booking (pay at the desk or send a payment link), **Block time**, move, cancel and mark paid. Only the owner changes prices, reprices a move or refunds a late cancel.
+- Template func `room_from_price` and the section `room_booking`; the account page, the booked, cancelled and receipt emails and the data export list room bookings; each room booking has a calendar file (`.ics`).
+- Structured data: a linked space entry prints as a `MeetingRoom` with capacity, size and equipment, and a location entry with public hours as a `LocalBusiness` with opening hours.
+- `page_query` has 16 keys now (the host's maximum): `room` and `length` are new, `day` and `time` also carry a room date and start, and the desk-day message `full=1` is now `e=full`.
+- Migration `011_hourly.sql`. New settings `room_cancel_window_hours`, `room_step_minutes_default`, `rooms_grid_from`, `rooms_grid_to`. No new permission.
+
 ## 0.1.9
 
 - Desk days: a day rule (Timetable tab, **+ Desk days**) opens a room's desks by weekday, hours and number of desks. The new `/day-pass` page shows a strip of the coming days, `day_strip_days` of them, with the desks left; a visitor ticks 1 to 14 dates and holds them together, then pays once in one Checkout. A visitor who is not signed in gives an email on the strip and gets a sign-in link that returns to it; nothing is held for an unproven address.

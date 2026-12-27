@@ -249,12 +249,12 @@ func buildDayPicker(q map[string]string, sess *customerSession, s settings, key 
 		c["guest"] = true
 	}
 	switch {
-	case q["full"] == "1" && len(fullDays) > 0:
+	case q["e"] == "full" && len(fullDays) > 0:
 		c["notice"] = strings.Join(fullDays, ", ") + " is full."
 		if len(fullDays) > 1 {
 			c["notice"] = strings.Join(fullDays, ", ") + " are full."
 		}
-	case q["full"] == "1":
+	case q["e"] == "full":
 		c["notice"] = "One of those days is full."
 	case dayPickerNotices[q["e"]] != "":
 		c["notice"] = dayPickerNotices[q["e"]]

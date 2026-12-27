@@ -14,11 +14,24 @@ func init() {
 	adminRoute("POST /admin/rooms/{id}/delete", serveRoomDelete)
 }
 
-const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active, 'arrival_text', r.arrival_text) ORDER BY r.name, r.id), '[]'::jsonb)
-FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r`
+// roomsSQL lists the rooms with their hourly rules (the defaults of a room
+// that has none) so the Rooms tab reads both in one call. Prices are read by
+// staff of both roles; only the owner may write them.
+const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active, 'arrival_text', r.arrival_text,
+  'hours', jsonb_build_object('enabled', COALESCE(h.enabled, false), 'open_hours', COALESCE(h.open_hours, '[]'::jsonb), 'step_minutes', h.step_minutes,
+    'min_minutes', COALESCE(h.min_minutes, 30), 'max_minutes', COALESCE(h.max_minutes, 480), 'buffer_minutes', COALESCE(h.buffer_minutes, 0),
+    'lead_minutes', COALESCE(h.lead_minutes, 60), 'horizon_days', COALESCE(h.horizon_days, 60), 'hour_price', COALESCE(h.hour_price, 0),
+    'half_day_price', h.half_day_price, 'day_price', h.day_price, 'cancel_window_hours', h.cancel_window_hours, 'entry_id', h.entry_id)
+  ) ORDER BY r.name, r.id), '[]'::jsonb)
+FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r LEFT JOIN cb_room_hours h ON h.room_id = r.id`
 
 // serveRoomsGet is GET /admin/rooms.
 func serveRoomsGet(sdk.HTTPRequest) sdk.HTTPResponse {
+	s, err := loadSettings()
+	if err != nil {
+		logStep("rooms settings", err)
+		return unavailable()
+	}
 	var rooms []map[string]any
 	if err := dbJSON(roomsSQL, &rooms); err != nil {
 		logStep("rooms", err)
@@ -27,7 +40,7 @@ func serveRoomsGet(sdk.HTTPRequest) sdk.HTTPResponse {
 	if rooms == nil {
 		rooms = []map[string]any{}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rooms": rooms})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rooms": rooms, "currency": s.Currency, "step_default": s.RoomStepMinutesDefault})
 }
 
 type roomRow struct {
@@ -125,7 +138,8 @@ SELECT jsonb_build_object('id', (SELECT id FROM r))`, &out, in.Name, in.Capacity
 // delete (the room exists) from an unknown id.
 const roomDeleteSQL = `WITH d AS (DELETE FROM cb_rooms WHERE id = $1
    AND NOT EXISTS (SELECT 1 FROM cb_rules WHERE room_id = $1)
-   AND NOT EXISTS (SELECT 1 FROM cb_sessions WHERE room_id = $1) RETURNING 1)
+   AND NOT EXISTS (SELECT 1 FROM cb_sessions WHERE room_id = $1)
+   AND NOT EXISTS (SELECT 1 FROM cb_bookings WHERE room_id = $1) RETURNING 1)
 SELECT jsonb_build_object('deleted', EXISTS (SELECT 1 FROM d), 'exists', EXISTS (SELECT 1 FROM cb_rooms WHERE id = $1))`
 
 // serveRoomDelete is POST /admin/rooms/{id}/delete: 409 while a rule or a

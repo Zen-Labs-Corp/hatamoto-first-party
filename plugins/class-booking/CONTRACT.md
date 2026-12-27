@@ -10,7 +10,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.4` | contract | the plugin's own semver |
+| version | `0.1.10` | contract | the plugin's own semver |
 | `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |
@@ -70,30 +70,32 @@ The manifest `page_paths` are these 9 of the 17 kit pages. Plugin pages use the 
 | `/signin` | kit page `signin` (`class-booking-page`) | book | |
 | `/account` | kit page `account` (`class-booking-page`) | book | |
 | `/day-pass` | kit page `day-pass` (`class-booking-page`) | E1 | the `day_picker` section: a strip of desk days, ticked dates in `dates`; private no-store, never prints arrival text |
+| `/meeting-rooms` | kit page `meeting-rooms` (`class-booking-page`) | E2 | the `room_availability` section: every hourly room with the free starts of `day` for `length` as links to `/book?step=room`; `room` filters to one room; no script; private no-store, never prints arrival text |
 | `/register` | kit page from club-kit with the `class_register` section, private no-store | register | the instructor register; reached from `GET /register/{token}`, which redirects to `/register?t=<token>` |
 | `/waiver` | kit page `waiver` | studio-kit | plain page, not in `page_paths`; the owner writes the terms; default of setting `terms_path` |
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
 
-## 6. `page_query` (15 keys)
+## 6. `page_query` (16 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `session` | session id | schedule, book | `/book`, `/schedule` |
-| `day` | `YYYY-MM-DD` | schedule | `/schedule` day filter |
+| `day` | `YYYY-MM-DD` | schedule, E2 | `/schedule` day filter; on `/meeting-rooms` and `/book?step=room` the room date |
 | `week` | week offset | schedule | `/schedule` |
 | `class` | class entry id | schedule | `/schedule` filter |
 | `instructor` | instructor entry id | schedule | `/schedule` filter |
-| `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
-| `step` | `/book`: `days`, `details`, `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid`; `/register`: `saved` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
+| `time` | `morning`, `midday`, `evening` | schedule, E2 | `/schedule` filter; `HH:MM` on `/meeting-rooms` and `/book?step=room`: the slot start, site time zone |
+| `step` | `/book`: `days`, `room`, `details`, `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid`; `/register`: `saved` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `room` (E2): the summary of one picked start (`room`, `day`, `time`, `length`) with the server price and a form that holds it; `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
 | `t` | one-time token | book, register | `/signin`: the link token for the Continue form; `/register`: the register link token |
 | `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
 | `dates` | comma list of `YYYY-MM-DD`, 1 to 14, at most 256 bytes | E1 | `/day-pass`: the ticked days (the host passes only the first value of a repeated key, so the strip posts and redirects with a comma list) |
-| `hold` | signed hold token | E1 | `/book?step=details` and `step=booked` for a desk-day hold; a guest reaches both only through it |
-| `e` | message key | E1 | `/day-pass` and `/book` for a hold: why the last step went back (`dates`, `closed`, `busy`, `again`, `email`, `terms`, `pay`) |
-| `full` | `1` | E1 | `/day-pass`: a ticked day was full when the hold was made |
+| `hold` | signed hold token | E1, E2 | `/book?step=details` and `step=booked` for a desk-day hold (a guest reaches both only through it) or a room hold (signing kind `rhold`, the owner only) |
+| `e` | message key | E1 | `/day-pass` and `/book` for a hold: why the last step went back (`dates`, `closed`, `busy`, `again`, `email`, `terms`, `pay`); `full`: a ticked day was full when the hold was made; `taken`, `closed` (E2, `/book?step=room`): the room start is gone or not open |
+| `room` | room id, space entry id or space slug | E2 | `/meeting-rooms` filter, `/book?step=room` |
+| `length` | minutes | E2 | `/meeting-rooms` and `/book?step=room` |
 
 ## 7. Public routes
 
@@ -112,6 +114,8 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | `POST /terms/accept` | public | book | stores `terms_version` and the time |
 | `POST /book` | public | book | |
 | `POST /days/hold` | public | E1 | 1..14 dates, all or none; 303 to `/book?step=details` |
+| `POST /rooms/hold` | public | E2 | holds one slot of an hourly room (room, day, time, length; the price is the room's, never the form's); 303 to `/book?step=details`, or back to `/book?step=room` with `e=taken`, `closed`, `busy`, `email` or `again`; a visitor without a session gets a sign-in link back to the summary and no hold |
+| `POST /holds/release` | public | E2 | "Let go of this room": the signed-in owner of a room hold (or a desk-day hold) gives it up; the pending purchase expires and its held bookings are cancelled; a paid hold and a replay change nothing; 303 to `/meeting-rooms` (or `/day-pass`); 403 for another customer |
 | `POST /cancel` | public | book | applies `cancel_window_hours` and `late_cancel_rule` |
 | `POST /waitlist/join` | public | book | |
 | `POST /waitlist/leave` | public | book | |
@@ -131,9 +135,17 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 |---|---|---|---|
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/timetable` | owner+editor | scaffold | |
-| `GET /admin/rooms` | owner+editor | scaffold | |
+| `GET /admin/rooms` | owner+editor | scaffold | each room carries `hours`, its hourly rules (the defaults when it has none), prices included, and the answer adds `currency` and `step_default` (`room_step_minutes_default`); the route table is at the host's limit of 64 routes, so the rules are read here |
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
+| `POST /admin/rooms/{id}/hours` | owner+editor | hourly | upserts the rules of one room: `enabled`, `open_hours` (at most 21 `{day 0-6, opens, closes}`), `step_minutes`, `min_minutes`, `max_minutes`, `buffer_minutes`, `lead_minutes`, `horizon_days`, `hour_price`, `half_day_price`, `day_price`, `cancel_window_hours`, `entry_id` (a `space` entry, linked to one room only: 409 otherwise); only the owner may change a price (403 for an editor); every save moves the room's `hold_seq` |
+| `GET /admin/rooms/grid` | owner+editor | hourly | `?day=YYYY-MM-DD` (today by default): `{from, to, day, prev, next, today, timezone, rooms}`, every active room with hourly rules and its live bookings (customer name, how it is paid, no address) and owner blocks of that local day; `from` and `to` are the settings `rooms_grid_from` and `rooms_grid_to` |
+| `POST /admin/rooms/{id}/blocks` | owner+editor | hourly | `{starts_at, ends_at, note}` (RFC 3339, note up to 200 characters): closes the room for the span; 409 when a live booking is in it, blocks may overlap blocks |
+| `POST /admin/room-blocks/{id}/delete` | owner+editor | hourly | removes one block |
+| `POST /admin/rooms/{id}/book` | owner+editor | hourly | `{customer_id, day, time, length, pay}`: staff book a room for an existing customer; inside the lead time is fine, the past and closed hours are not; `pay` is `desk` (booked at once, source desk, answer `booking_id`) or `link` (held, answer `checkout_url` of a Stripe Checkout to send); the price is the room's, never sent; 409 when taken |
+| `POST /admin/room-bookings/{id}/move` | owner+editor | hourly | `{room_id, day, time, length, reprice}`: moves a booked room booking (room and length left out keep the current ones); the price stays unless the owner sends `reprice` (403 for an editor); a paid booking keeps its length and price (409) |
+| `POST /admin/room-bookings/{id}/cancel` | owner+editor | hourly | `{refund}`: cancels by the room's cancel window; a card payment cancelled in time is refunded; a late cancel is refunded only when the owner sends `refund` (403 for an editor); writes an audit row |
+| `POST /admin/room-bookings/{id}/paid` | owner+editor | hourly | `{method: cash|card}`: records payment at the desk of a room booking that has none (one paid purchase of the booking's price, an audit row) |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
 | `POST /admin/rules` body | owner+editor | days | accepts `kind` (`class`, the default, or `day`; a rule never changes kind), `title` (a `day` rule: 1 to 80 characters, with no `class_id` or `instructor_id`) and `cancel_hours` (0 to 168); a `day` rule may run up to 1440 minutes |
 | `POST /admin/rooms` body | owner+editor | days | accepts `arrival_text` (at most 1000 characters; absent keeps it, empty clears it); a save of the text moves no session |
@@ -186,6 +198,10 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `hold_minutes` | 30 | scaffold | minimum 30 (Stripe's minimum session life), maximum 120; `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes; the Checkout link itself lasts 31 minutes |
 | `day_strip_days` | 14 | E1 | integer 1..60 |
 | `arrival_default` | "" | E1 | text <= 1000; used when a room has none; never public |
+| `room_cancel_window_hours` | 24 | E2 | integer 0..168; free-cancel window of an hourly room without its own |
+| `room_step_minutes_default` | 30 | E2 | 15, 30 or 60; start step of an hourly room without its own |
+| `rooms_grid_from` | `"08:00"` | E2 | `HH:MM`; first hour of the Rooms today grid |
+| `rooms_grid_to` | `"20:00"` | E2 | `HH:MM`, after `rooms_grid_from`; last hour of the grid |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |
@@ -210,7 +226,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 |---|---|---|---|
 | `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
 | `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; the `register_link` mail to an instructor `register_link_hours_before` before a class (while the site has a `/register` page); sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
-| `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay) |
+| `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay); owner room blocks 30 days after they end (E2) |
 
 ## 12. Hooks
 
@@ -218,6 +234,8 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 |---|---|---|---|
 | `render.page` | the 8 page paths of section 5 | schedule, book, pay | fail open; the lane that adds the manifest entry also sets `limits.hook_timeouts_ms` for `render.page` (default 250 ms is short for db reads) |
 | `jsonld.enrich` | `Event` nodes nested in the one entity node (`doc` is never a `@graph`) | schedule | on `/schedule`: `eventStatus` `EventScheduled` or `EventCancelled`, `offers.availability` `InStock` or `SoldOut`; on class entries (page-cached, not purged by plugin writes) only stable fields: `name`, `startDate`, `location`; `location` = studio name + room name; no business node (core prints HealthClub from Settings > Business) |
+| `jsonld.enrich` (space entry) | on a space entry an active hourly room is linked to: `@type` `MeetingRoom` with `maximumAttendeeCapacity`, `floorSize` (square metres, when set) and `amenityFeature` from the equipment | E2 | same filter as above, never a second one; stable facts only (no price, no availability); an unlinked space entry is left as it is; a host error is returned so the cached page is not kept without the facts |
+| `jsonld.enrich` (location entry) | on a location entry with `public_hours` (`days` one of `Mon-Fri`, `Sat`, `Sun`, `Every day`, `opens`, `closes`): `@type` `LocalBusiness`, one `openingHoursSpecification` per row in the same order, `address` as text when set, `parentOrganization` `@id` `<site address>#organization` only when the site address is absolute | E2 | rows with another `days` value or a bad time are skipped; without a valid row the entry is left as it is |
 | `entity.updated` | schemas `class`, `instructor` | scaffold | refreshes cached names; fail open |
 | `entity.deleted` | schemas `class`, `instructor` | scaffold | flags the rules that use it, never deletes bookings; fail open |
 | `http_handle` | routes of sections 7 and 8 | scaffold | |
@@ -240,9 +258,12 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
 | `teaches` | func; template `plugin_class_booking_teaches <instructor id>` | schedule | themes use `class_teaches` |
 | `day_picker` | section: the desk-day strip on `/day-pass`; no script, native checkboxes and two buttons | E1 | CSS hooks `.cb-days` (the form), `.cb-dayx` (one date, a label around its checkbox), `.cb-summary` (count and total); state classes say the same in words |
+| `room_availability` | section: the free starts of every hourly room for a day and a length on `/meeting-rooms`; a GET form (`day`, `length`), free starts as links, past and taken starts as plain text; no script | E2 | CSS hooks `.cb-rooms` (the section), `.cb-room-row` (one room), `.cb-slot` (one start, a link only when free); state classes `is-free`, `is-past`, `is-booked` say the same in words |
 | `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active drop-in price as text |
 | `day_pass_price` | func; template `plugin_class_booking_day_pass_price`, no argument | E1 | plain text such as "EUR 25 a day or 10 days for EUR 210", "" without a day pass on sale; cached with the page, so never a count of desks, arrival text or anything of the visitor |
-| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival` | schedule, book, pay, attendees, E1 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
+| `room_from_price` | func; template `plugin_class_booking_room_from_price <space entry id>` | E2 | plain text such as "from EUR 25 an hour", "" when no enabled hourly room is linked to the entry; cached with the page, so a price only, never availability |
+| `room_booking` | section: "from EUR 25 an hour" and a link to the hourly rooms page for the space entry in `Content.space` (a section, not a partial); prints nothing without a linked room | E2 | CSS hook `.cb-room-book` |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice`, `.cb-days`, `.cb-dayx`, `.cb-summary`, `.cb-arrival`, `.cb-rooms`, `.cb-room-row`, `.cb-slot`, `.cb-room-book` | schedule, book, pay, attendees, E1 | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
 | state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled`, `is-free`, `is-shut`, `is-past`, `is-picked` | schedule, book, E1 | the last four mark a date of the desk-day strip: free, shut, past, ticked |
 
 ## 14. Tables and migrations per phase
@@ -256,6 +277,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `008_attendees.sql` | adds `cb_attendees`, `cb_saved_attendees`, `cb_bookings.attendee_count`, `cb_waitlist.attendee_count`, `cb_waitlist.attendees` and `cb_class_rules.min_age`/`max_age` | attendees | `cb_attendees` is one row per named person of a booking (`position` 1..10, `first_name`, `dob`), deleted with the booking and on anonymise; `cb_saved_attendees` is the customer's list for the next booking (at most 20, unique by lower-case name and date of birth); `attendee_count` is the places a booking or waitlist entry holds (1..10, default 1); `cb_waitlist.attendees` is the party a promotion books; `min_age` and `max_age` are the class's age range in whole years on the class date (both nullable) |
 | `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
 | `010_days.sql` | adds `cb_rules.kind` (`class` or `day`), `cb_rules.title`, `cb_rules.cancel_hours` (0 to 168, default 14), `cb_sessions.kind`, `cb_rooms.arrival_text` (at most 1000), `cb_bookings.refund_state` (`due`, `done`), `cb_bookings.refund_cents`, the `kind:day` value of `cb_products.applies_to`, the nullable `class_id` of `cb_rules` and `cb_sessions` for `day` rows, a rule length up to 1440 minutes for `day`, and the `booking_failed_refunded` mail kind (queue and template checks widened) | days | desk days: day rules and sessions, the buyer-only arrival text, the per-booking card refund state; append-only once released |
+| `011_hourly.sql` | adds `cb_room_hours`, `cb_room_blocks`, `cb_bookings.room_id`, `cb_bookings.price_cents`, makes `cb_bookings.session_id` and `cb_purchases.product_id` nullable and adds the check that a booking has a session or a room | hourly | hourly rooms: per-room rules and prices, owner blocks, room bookings without a session, purchases without a product; append-only once released |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -273,6 +295,10 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_webhook_events` | table | scaffold | event ids kept 90 days; first used by pay |
 | `cb_audit` | table | scaffold | first used by desk |
 | `cb_class_rules` | table | site sign-in | per class entry id: booking, who may book, tiers, included tiers; created by migration 007 |
+| `cb_room_hours` | table | hourly | one row per hourly room: enabled, open hours, step, min and max length, buffer, lead time, horizon, prices (hour, half-day, day), own cancel window, linked space entry id, `hold_seq` (serialises holds of the room); deleted with the room; created by migration 011 |
+| `cb_room_blocks` | table | hourly | owner blocks of a room (start, end, note up to 200); deleted 30 days after they end and with the room; created by migration 011 |
+| `cb_bookings.room_id`, `cb_bookings.price_cents` | columns | hourly | a room booking has `room_id` and no `session_id` (exactly one of the two); `price_cents` is the price held; migration 011 |
+| `cb_purchases.product_id` | nullable | hourly | a room booking's purchase names no product; migration 011 |
 | `cb_attendees` | table | attendees | named people of a booking: first name and date of birth; never in mail, calendar files, structured data, the schedule or the audit log; created by migration 008 |
 | `cb_saved_attendees` | table | attendees | the customer's saved people (at most 20); the customer deletes them on My account; deleted on anonymise; created by migration 008 |
 | `cb_instructor_emails` | table | register | instructor entry id to the email the register link goes to; never on the public `instructor` entry; deleted with the instructor entry; created by migration 009 |
@@ -297,6 +323,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
 | `cb_hold` | metadata key | days | the purchase id of a desk-day hold, set on the Checkout session and its payment intent; the completion is matched to the held bookings by it, with `cb_site` as for `cb_purchase` |
+| `cb_hold` (room) | metadata key | hourly | the purchase id of a room hold, same keys (`cb_purchase`, `cb_customer`, `cb_site`); the completion books the held room booking, a late one books again if the slot is free, else it is refunded |
 
 ## 16. Mail templates
 
@@ -314,6 +341,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `membership_failed` | template | pay | |
 | `register_link` | template | register | to the instructor's email, once per session and instructor, `register_link_hours_before` before the start, only while the site has a `/register` page; the link is `/p/class-booking/register/<token>` |
 | `booking_failed_refunded` | template | days | to the customer when a paid desk day could not be given (the hold lapsed or the date was taken) and its share was refunded to the card; one mail per booking |
+| room lines | in templates | hourly | `booked`, `cancelled`, `late_cancel` and `booking_failed_refunded` print the room and its time for a room booking; the receipt (`purchase_receipt`) names the purchase "Room booking" |
 
 ## 17. Kit `studio`
 
@@ -372,6 +400,10 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | `GET /s/{token}` verifies | `GET /s/{token}` forwards, `POST /verify` consumes the token |
 | redirect to Stripe Checkout and billing portal | a page with one checked link |
 | `hold_minutes` 15 | 30, minimum 30, maximum 120; Checkout `expires_at` now + 31 minutes |
+| `date`, `start` (room query) | `day`, `time` |
+| `full=1` (desk days) | `e=full` |
+| `partials/room_booking.html` | `sections/room_booking.html` |
+| hold "15 minutes" (room page text) | `hold_minutes` |
 | `mail_from_name` sender name | signature name in the mail body |
 | refund route, prices route | none; refunds in Stripe, prices inside `/admin/products` |
 | scaffold sends `session_cancelled` | pay owns `POST /admin/sessions/{id}/cancel` |

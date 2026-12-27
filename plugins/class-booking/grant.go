@@ -13,6 +13,9 @@ package main
 // Card bookings spend the credits of this purchase ("-1 booking", same lot).
 // A day purchase (several held days) queues ONE booked mail, for its first
 // booking: the mail lists every date.
+// d: a room hold left to the desk whose Checkout was paid after all: that
+// booking is the card one now (the Checkout expire call is best effort), so the
+// charge always has a booking.
 // known says the purchase was paid before this statement (a replay), so a
 // caller can tell a replay from a purchase that is not stored yet.
 // lapsed_booking names a booking the tick released before the payment
@@ -41,6 +44,8 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
           source = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
           membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
         FROM p WHERE y.purchase_id = p.id AND y.status = 'held' AND y.starts_at > now() RETURNING y.id, y.source, y.session_id),
+ d AS (UPDATE cb_bookings y SET purchase_id = p.id, source = 'card', updated_at = now()
+        FROM p WHERE y.hold_id = p.id AND y.room_id IS NOT NULL AND y.status = 'booked' AND y.source = 'desk' AND y.purchase_id IS NULL RETURNING y.id),
  kb AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
          SELECT (SELECT customer_id FROM p), -1, 'booking', (SELECT id FROM p), b.id, (SELECT expires_at FROM k)
            FROM b WHERE b.source = 'card' AND EXISTS (SELECT 1 FROM k) RETURNING id),
@@ -52,6 +57,8 @@ SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS 
   'lapsed_booking', (SELECT y.id FROM cb_bookings y JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
                        WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card'
                        AND y.hold_expires_at IS NOT NULL LIMIT 1),
+  'lapsed_room', EXISTS (SELECT 1 FROM cb_bookings y JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
+                       WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card' AND y.hold_expires_at IS NOT NULL AND y.room_id IS NOT NULL),
   'lapsed_day', EXISTS (SELECT 1 FROM cb_bookings y JOIN cb_sessions z ON z.id = y.session_id JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
                        WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card' AND y.hold_expires_at IS NOT NULL AND z.kind = 'day'))`
 
@@ -118,6 +125,7 @@ type grantOut struct {
 	Known         bool   `json:"known"`
 	LapsedBooking int64  `json:"lapsed_booking"`
 	LapsedDay     bool   `json:"lapsed_day"`
+	LapsedRoom    bool   `json:"lapsed_room"`
 	Rebook        string `json:"-"`
 }
 
@@ -130,7 +138,14 @@ func grantPurchase(in grantIn) (grantOut, error) {
 	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice); err != nil {
 		return out, err
 	}
-	if out.LapsedBooking > 0 && out.LapsedDay {
+	if out.LapsedBooking > 0 && out.LapsedRoom {
+		res, err := rebookRoom(out.LapsedBooking)
+		if err != nil {
+			return out, err
+		}
+		out.Rebook = res
+		out.Booked = out.Booked || res == "booked"
+	} else if out.LapsedBooking > 0 && out.LapsedDay {
 		booked, err := rebookDayPurchase(in.PurchaseID, out.Booked)
 		if err != nil {
 			return out, err

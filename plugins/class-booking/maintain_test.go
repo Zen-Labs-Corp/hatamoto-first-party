@@ -20,7 +20,7 @@ func TestMaintainSwallowsHostErrors(t *testing.T) {
 	}
 	maintain(time.Second)
 	// every step runs and logs its own failure: a broken step never starves the others
-	want := []string{"class-booking generate failed: unavailable", "class-booking prune events failed: unavailable", "class-booking expire credits failed: unavailable", "class-booking orphan memberships failed: unavailable", "class-booking retention failed: unavailable"}
+	want := []string{"class-booking generate failed: unavailable", "class-booking prune events failed: unavailable", "class-booking expire credits failed: unavailable", "class-booking orphan memberships failed: unavailable", "class-booking retention failed: unavailable", "class-booking purge room blocks failed: unavailable"}
 	if strings.Join(h.logs, "|") != strings.Join(want, "|") {
 		t.Errorf("logs = %v", h.logs)
 	}
@@ -220,7 +220,7 @@ func retentionCalls(h *fakeHost) int {
 	return n
 }
 
-// TestMaintainRetentionStopsOnBudget: retention runs last, in at most
+// TestMaintainRetentionStopsOnBudget: retention runs last but for the room block purge, in at most
 // retainBatches full batches, and not at all once the budget is spent.
 func TestMaintainRetentionStopsOnBudget(t *testing.T) {
 	h := newFakeHost(t)
@@ -238,8 +238,8 @@ func TestMaintainRetentionStopsOnBudget(t *testing.T) {
 		t.Errorf("%d retention statements, want %d", n, retainBatches)
 	}
 	last := h.calls[len(h.calls)-1]
-	if last.sql != retentionSQL {
-		t.Error("retention is not the last step")
+	if last.sql != roomBlocksPurgeSQL || h.calls[len(h.calls)-2].sql != retentionSQL {
+		t.Error("retention is not the last step before the room block purge")
 	}
 	h.calls = nil
 	maintain(-time.Second)

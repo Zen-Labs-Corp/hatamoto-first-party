@@ -5,16 +5,16 @@ package main
 // (20 sessions, 10 refunds, and the tick's deadline) and safe to repeat.
 
 // lapsedDayCheckoutsSQL lists the open Checkout sessions of holds that ran out:
-// pending purchases whose every booking is a day cancelled by the tick (its hold
-// time is past), with a stored session that has not expired. The session is
+// pending purchases whose every booking is a day or a room booking cancelled by
+// the tick (its hold time is past), with a stored session that has not expired. The session is
 // ended in Stripe, and its checkout.session.expired event then runs the normal
 // release. Class holds are never listed.
 const lapsedDayCheckoutsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'checkout', x.stripe_checkout_id) ORDER BY x.id), '[]'::jsonb) FROM (
  SELECT pu.id, pu.stripe_checkout_id FROM cb_purchases pu
   WHERE pu.status = 'pending' AND pu.stripe_checkout_id IS NOT NULL AND pu.checkout_expires_at > now()
     AND EXISTS (SELECT 1 FROM cb_bookings b WHERE b.purchase_id = pu.id)
-    AND NOT EXISTS (SELECT 1 FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
-                     WHERE b.purchase_id = pu.id AND NOT (s.kind = 'day' AND b.status = 'cancelled' AND b.hold_expires_at <= now()))
+    AND NOT EXISTS (SELECT 1 FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id
+                     WHERE b.purchase_id = pu.id AND NOT ((s.kind = 'day' OR b.room_id IS NOT NULL) AND b.status = 'cancelled' AND b.hold_expires_at <= now()))
   ORDER BY pu.id LIMIT 20) x`
 
 // checkoutEndedSQL notes that the session of purchase $1 was ended, so the

@@ -234,3 +234,23 @@ func TestSessionCancelledCreditLine(t *testing.T) {
 		}
 	}
 }
+
+// A room booking names the room where a class names the class: one "Room"
+// line, the time with its end in the subject, no class or instructor line.
+func TestComposeRoomBooking(t *testing.T) {
+	f := mailFacts{Name: "Lea", Class: "Canal Room", When: "Tue 9 Dec, 10:00 to 12:00", RoomBooking: true, Studio: "Sample Studio",
+		Lines: []string{"Cancel free until: Mon 8 Dec, 10:00"}, Arrival: "Door code 4711"}
+	for _, kind := range []string{"booked", "cancelled", "late_cancel", "booking_failed_refunded"} {
+		subject, text := composeMail(kind, f, mailDefaults[kind])
+		if !strings.Contains(subject, "Canal Room, Tue 9 Dec, 10:00 to 12:00") {
+			t.Errorf("%s: subject %q", kind, subject)
+		}
+		if !strings.Contains(text, "Room: Canal Room\nWhen: Tue 9 Dec, 10:00 to 12:00\n") || strings.Contains(text, "Class:") || strings.Count(text, "Room:") != 1 || strings.Contains(text, "Instructor") {
+			t.Errorf("%s: facts:\n%s", kind, text)
+		}
+	}
+	_, text := composeMail("booked", f, mailDefaults["booked"])
+	if !strings.Contains(text, "Arrival\nDoor code 4711\n") || !strings.Contains(text, "Cancel free until: Mon 8 Dec, 10:00") {
+		t.Errorf("booked text:\n%s", text)
+	}
+}

@@ -75,7 +75,7 @@ func TestDayPickerWords(t *testing.T) {
 	has(t, "off sale", pickerHTML(t, nil, nil, nil), []string{"Day passes are not on sale yet."}, "Continue", `value="hold"`)
 	has(t, "empty", renderSection(t, "day_picker", map[string]any{"empty": "No desk days are open yet."}), []string{"No desk days are open yet."}, "<form")
 	at, s := pickerAt(t)
-	c := buildDayPicker(map[string]string{"full": "1", "dates": "2026-12-08,2026-12-09"}, nil, s, []byte("k"), at, pickerRule, pickerPrice, pickerRows())
+	c := buildDayPicker(map[string]string{"e": "full", "dates": "2026-12-08,2026-12-09"}, nil, s, []byte("k"), at, pickerRule, pickerPrice, pickerRows())
 	if c["notice"] != "Tue 8 is full." {
 		t.Errorf("notice %v", c["notice"])
 	}

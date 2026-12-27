@@ -15,6 +15,12 @@ import (
 var sectionFuncs = template.FuncMap{
 	"plugin_class_booking_next_sessions": func(string) string { return "Mon 07:00, Wed 07:00" },
 	"plugin_class_booking_teaches":       func(string) string { return "Reformer Foundations Mon 07:00" },
+	"plugin_class_booking_room_from_price": func(id string) string {
+		if id == "none" {
+			return ""
+		}
+		return "from EUR 25 an hour"
+	},
 }
 
 // parseSection parses one section file with the stub funcs.

@@ -79,6 +79,14 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/rooms", "owner,editor"},
 	{"POST", "/admin/rooms", "owner,editor"},
 	{"POST", "/admin/rooms/{id}/delete", "owner,editor"},
+	{"POST", "/admin/rooms/{id}/hours", "owner,editor"},
+	{"GET", "/admin/rooms/grid", "owner,editor"},
+	{"POST", "/admin/rooms/{id}/blocks", "owner,editor"},
+	{"POST", "/admin/room-blocks/{id}/delete", "owner,editor"},
+	{"POST", "/admin/rooms/{id}/book", "owner,editor"},
+	{"POST", "/admin/room-bookings/{id}/move", "owner,editor"},
+	{"POST", "/admin/room-bookings/{id}/cancel", "owner,editor"},
+	{"POST", "/admin/room-bookings/{id}/paid", "owner,editor"},
 	{"POST", "/admin/rules", "owner,editor"},
 	{"POST", "/admin/rules/{id}/delete", "owner,editor"},
 	{"GET", "/admin/class-rules", "owner,editor"},
@@ -122,6 +130,8 @@ var publicRouteRows = []struct{ method, path string }{
 	{"POST", "/terms/accept"},
 	{"POST", "/book"},
 	{"POST", "/days/hold"},
+	{"POST", "/rooms/hold"},
+	{"POST", "/holds/release"},
 	{"POST", "/cancel"},
 	{"POST", "/waitlist/join"},
 	{"POST", "/waitlist/leave"},
@@ -137,7 +147,7 @@ var publicRouteRows = []struct{ method, path string }{
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
-const manifestVersion = "0.1.9"
+const manifestVersion = "0.1.10"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -206,7 +216,7 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestSettings pins the 24 contract keys (CONTRACT.md section 9).
+// TestManifestSettings pins the 28 contract keys (CONTRACT.md section 9).
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	want := map[string]any{
@@ -216,6 +226,7 @@ func TestManifestSettings(t *testing.T) {
 		"terms_path": "/waiver", "terms_version": 1.0, "retention_months": 24.0, "signin_mode": "own",
 		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
 		"day_strip_days": 14.0, "arrival_default": "",
+		"room_cancel_window_hours": 24.0, "room_step_minutes_default": 30.0, "rooms_grid_from": "08:00", "rooms_grid_to": "20:00",
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 	}
 	for k, def := range want {
@@ -245,6 +256,7 @@ func TestManifestSettings(t *testing.T) {
 	if enum := m.Settings.Properties["signin_mode"].Enum; !slices.Equal(enum, []string{"own", "site"}) {
 		t.Errorf("signin_mode enum = %v", enum)
 	}
+	bounds("room_cancel_window_hours", 0, 168)
 	bounds("hold_minutes", 30, 120)
 	bounds("register_link_hours_before", 1, 24)
 	bounds("signin_links_per_hour", 1, 10)
@@ -301,8 +313,8 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, guest.FuncExport(f))
 		}
 	}
-	if len(got) != 12 {
-		t.Errorf("%d exports, want 12 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price, day_pass_price)", len(got))
+	if len(got) != 13 {
+		t.Errorf("%d exports, want 13 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price, day_pass_price, room_from_price)", len(got))
 	}
 }
 
@@ -310,16 +322,16 @@ func TestManifestWasmExports(t *testing.T) {
 func TestManifestSchedule(t *testing.T) {
 	m := loadManifest(t)
 	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
-	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/day-pass", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/day-pass", "/meeting-rooms", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
-	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "full", "hold", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "hold", "instructor", "length", "next", "owing", "product", "room", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
-	if got := sorted(m.Funcs); !slices.Equal(got, []string{"day_pass_price", "from_price", "next_sessions", "teaches"}) {
+	if got := sorted(m.Funcs); !slices.Equal(got, []string{"day_pass_price", "from_price", "next_sessions", "room_from_price", "teaches"}) {
 		t.Errorf("funcs = %v", got)
 	}
-	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000, "func_day_pass_price": 1000} {
+	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000, "func_day_pass_price": 1000, "func_room_from_price": 1000} {
 		if got := m.Limits.HookTimeouts[hook]; got != ms {
 			t.Errorf("hook timeout %s = %d, want %d", hook, got, ms)
 		}

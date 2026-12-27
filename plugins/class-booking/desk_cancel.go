@@ -12,7 +12,7 @@ func init() { adminRoute("POST /admin/bookings/{id}/cancel", serveDeskCancel) }
 // deskBookingSQL reads what a desk cancel needs of a booking, null when there
 // is none.
 const deskBookingSQL = `SELECT (SELECT jsonb_build_object('session_id', b.session_id, 'customer_id', b.customer_id, 'starts_at', b.starts_at, 'status', b.status)
-   FROM cb_bookings b WHERE b.id = $1::bigint)`
+   FROM cb_bookings b WHERE b.id = $1::bigint AND b.room_id IS NULL)`
 
 // deskBooking is a booking as deskBookingSQL reads it.
 type deskBooking struct {
