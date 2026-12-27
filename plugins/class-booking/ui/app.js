@@ -208,6 +208,7 @@ function renderTimetable(box, extra) {
     button(STRINGS.addOneOff, () => formBox.replaceChildren(oneOffForm(formBox))));
   box.replaceChildren(nav, zone, attentionList(tt.attention), actions, formBox, ...(extra ? [extra] : []),
     weekGrid(tt), el("h2", { textContent: STRINGS.rules }), rulesTable(tt, formBox));
+  if (typeof openClassRules === "function") box.append(openClassRules());
   if (tt.pickers_unavailable) box.prepend(p(STRINGS.pickersDown, "cb-notice cb-error"));
 }
 

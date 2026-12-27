@@ -48,6 +48,7 @@ type manifestFile struct {
 			Minimum   *float64 `json:"minimum"`
 			Maximum   *float64 `json:"maximum"`
 			MaxLength *float64 `json:"maxLength"`
+			Enum      []string `json:"enum"`
 		} `json:"properties"`
 	} `json:"settings_schema"`
 }
@@ -80,6 +81,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/rooms/{id}/delete", "owner,editor"},
 	{"POST", "/admin/rules", "owner,editor"},
 	{"POST", "/admin/rules/{id}/delete", "owner,editor"},
+	{"GET", "/admin/class-rules", "owner,editor"},
+	{"POST", "/admin/class-rules", "owner,editor"},
 	{"POST", "/admin/sessions", "owner,editor"},
 	{"GET", "/admin/sessions/{id}", "owner,editor"},
 	{"POST", "/admin/sessions/{id}", "owner,editor"},
@@ -128,7 +131,7 @@ var publicRouteRows = []struct{ method, path string }{
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
-const manifestVersion = "0.1.3"
+const manifestVersion = "0.1.4"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -136,10 +139,10 @@ func TestManifest(t *testing.T) {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch([]byte(readFile(t, "go.mod")))
-	if m.SDK != "^0.30" || got == nil || !strings.HasPrefix(string(got[1]), "0.30.") {
+	if m.SDK != "^0.32" || got == nil || !strings.HasPrefix(string(got[1]), "0.33.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
+	want := []string{"access.identity", "access.read", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -231,6 +234,9 @@ func TestManifestSettings(t *testing.T) {
 		if p.Minimum == nil || p.Maximum == nil || *p.Minimum != lo || *p.Maximum != hi {
 			t.Errorf("%s bounds = %v..%v, want %v..%v", k, p.Minimum, p.Maximum, lo, hi)
 		}
+	}
+	if enum := m.Settings.Properties["signin_mode"].Enum; !slices.Equal(enum, []string{"own", "site"}) {
+		t.Errorf("signin_mode enum = %v", enum)
 	}
 	bounds("hold_minutes", 30, 120)
 	bounds("signin_links_per_hour", 1, 10)
@@ -335,7 +341,7 @@ func TestManifestBook(t *testing.T) {
 			t.Errorf("hook timeout %s = %d, want 10000", ms, got)
 		}
 	}
-	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
+	want := []string{"access.identity", "access.read", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -352,10 +358,10 @@ func TestManifestBook(t *testing.T) {
 // TestManifestPay (ISC-A-3): what the payment lane declares and nothing else.
 func TestManifestPay(t *testing.T) {
 	m := loadManifest(t)
-	if m.Version != manifestVersion || m.SDK != "^0.30" {
+	if m.Version != manifestVersion || m.SDK != "^0.32" {
 		t.Errorf("version %q sdk %q", m.Version, m.SDK)
 	}
-	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"access.identity", "access.read", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
 		t.Errorf("permissions = %v", perms)
 	}
 	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
@@ -423,7 +429,7 @@ func TestManifestDesk(t *testing.T) {
 			t.Errorf("desk route %s %s: present %v, roles %v, want %v", d.method, d.pattern, ok, got, want)
 		}
 	}
-	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"access.identity", "access.read", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
 		t.Errorf("permissions = %v", perms)
 	}
 }

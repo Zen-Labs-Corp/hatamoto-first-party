@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.4
+
+- New setting `signin_mode: site` (default `own`, nothing changes until the owner switches it). The plugin then identifies its customer through the site's access provider instead of its own emailed link: a customer is found by the provider's id for this plugin, and a new id with the same verified email takes over the existing customer once. Sign-in and account pages are the provider's; the plugin keeps its My bookings card on `/account` and shows a "Sign in to book" link that returns to the class. The own sign-in routes answer 404 in this mode. A provider error, a missing grant or a timeout shows the visitor as signed out, and pages and answers that carry an identity are private and never cached. The provider must share identity; the members plugin in this repository does not do so yet.
+- Booking rules for each class (Timetable tab): bookable online or not (a class with no booking lists its time, place and coach with no Book link, and still shows on the front desk register and takes a walk-in), who may book (everyone, signed-in members or chosen tiers) and the tiers it is included for. An included booking costs nothing: it uses no membership class and no credit, and a cancel returns nothing. The rules are checked in the database for booking, the waitlist and checkout; a form cannot choose or change them. The front desk walk-in ignores them.
+- New permissions `access.read` (the visitor's level and tiers) and `access.identity` (a warning permission: the provider's per-plugin customer id and verified email, used only in site mode). Existing installs are asked to confirm them when they update, so the owner must approve the new access before 0.1.4 runs.
+- The manifest asks for core SDK `^0.32` (was `^0.30`); a host outside that range refuses the plugin.
+- Migration 007 adds the booking rules table, the provider id on customers, an included flag on waitlist entries and the `included` booking source.

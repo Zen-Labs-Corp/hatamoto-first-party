@@ -154,6 +154,19 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return back()
 	}
 
+	if session > 0 {
+		// The class's rule: a class this visitor cannot book sells nothing,
+		// and one that is included for them needs no purchase.
+		switch gate, err := ruleGate(session, sess.Level, sess.Tiers); {
+		case err != nil:
+			logStep("checkout rule", err)
+			return back()
+		case gate == "closed":
+			return back()
+		case gate == "included":
+			return seeBook(session, "confirm", cookies)
+		}
+	}
 	category := ""
 	if session > 0 {
 		var classID *string

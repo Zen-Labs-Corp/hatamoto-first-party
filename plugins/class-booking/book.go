@@ -44,7 +44,15 @@ HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NUL
 // cutoff minutes (0 = none), $10 expected source (” = any), $11 desk (staff
 // walk-in), $12 add anyway, $13 actor role, $14 actor id, $15 desk product (0 =
 // none named): the product a public desk booking owes, kept for the roster and
-// Paid at desk.
+// Paid at desk, $16 the visitor's level and $17 the visitor's tiers (a JSON
+// array), both read by the server from the access provider, and $18 a
+// waitlist entry that was included when it joined (promotion has no visitor).
+//
+// The class's booking rule (cb_class_rules) applies to every booking except a
+// desk walk-in ($11): "none" is closed, a who rule the visitor fails is
+// members_only (a promotion, $8 > 0, was checked when it joined), and a
+// visitor with an included tier, or an included waitlist entry, takes the
+// source included: no membership class, no credit, nothing owed.
 //
 // A desk booking is the front desk's walk-in: it skips the terms and the
 // booking horizon ($6) and is allowed until the class ends, and it writes an
@@ -65,19 +73,22 @@ HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NUL
 // Postgres re-checks the guard on the new row version, the stale value fails,
 // the statement inserts nothing and the caller retries with a fresh snapshot.
 // A count in a CTE alone is not safe: it reads the snapshot.
-const bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
+var bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
  c AS (SELECT id, spend_seq FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
+ ` + ruleCTE("$1::bigint") + `,
  mem AS (` + usableMembershipSQL + `),
  lot AS (` + usableLotSQL + `),
- pick AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END AS source),
+ pick AS (SELECT CASE WHEN NOT $11::boolean AND ($18::boolean OR ` + ruleIncluded(tiersArray("$17")) + `) THEN 'included' WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END AS source),
  why AS (SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled'
       OR CASE WHEN $11::boolean THEN (SELECT ends_at FROM s) <= now() ELSE (SELECT starts_at FROM s) <= now() OR (SELECT starts_at FROM s) >= $6::timestamptz END
       OR ($9::int > 0 AND (SELECT starts_at FROM s) - make_interval(mins => $9::int) <= now())
       OR NOT EXISTS (SELECT 1 FROM c)
+      OR (NOT $11::boolean AND ` + ruleNone + `)
       OR ($8::bigint > 0 AND NOT EXISTS (SELECT 1 FROM cb_waitlist w WHERE w.id = $8::bigint AND w.session_id = $1::bigint AND w.customer_id = $2::bigint)) THEN 'closed'
     WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id = $1::bigint AND a.customer_id = $2::bigint
       AND (a.status IN ('held', 'booked') OR ($11::boolean AND a.status IN ('attended', 'no_show')))) THEN 'already'
+    WHEN NOT $11::boolean AND $8::bigint = 0 AND ` + ruleMembersOnly("$16::text", tiersArray("$17")) + ` THEN 'members_only'
     WHEN NOT $11::boolean AND NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
     WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < 1 THEN 'full'
     WHEN (SELECT source FROM pick) IS NULL THEN 'no_payment'
@@ -122,10 +133,17 @@ type bookArgs struct {
 	ActorRole, ActorID string
 	// DeskProduct is the product a public desk booking owes; 0 = none named.
 	DeskProduct int64
+	// Level and Tiers are the visitor's, read by the server (no level is
+	// public). Included is the snapshot of a waitlist entry that joined with
+	// an included tier. None of them ever comes from a form.
+	Level    string
+	Tiers    []string
+	Included bool
 }
 
 // bookResult is what bookSQL answers. Reason is one of booked, closed,
-// already, terms, full, no_payment, changed, or (from bookSeat) busy.
+// already, members_only, terms, full, no_payment, changed, or (from bookSeat)
+// busy.
 type bookResult struct {
 	Reason     string `json:"reason"`
 	BookingID  int64  `json:"booking_id"`
@@ -140,11 +158,12 @@ const bookTries = 8
 // the statement answers "retry" when its row versions were stale. After
 // bookTries tries the answer is "busy".
 func bookSeat(a bookArgs) (bookResult, error) {
+	level, tiers := visitorArgs(a.Level, a.Tiers)
 	for range bookTries {
 		var res bookResult
 		err := dbJSON(bookSQL, &res, a.Session, a.Customer, a.Category, a.AllowDesk, a.TermsVersion,
 			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect,
-			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID, a.DeskProduct)
+			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID, a.DeskProduct, level, tiers, a.Included)
 		if err != nil {
 			// A booking of the same customer on the same session that
 			// committed in between.

@@ -59,7 +59,7 @@ func TestPGBookScreens(t *testing.T) {
 	if got["screen"] != "waitlist" || got["state"] != "join" || got["button"] != "Join the waitlist (you're 1st)" {
 		t.Fatalf("waitlist: %v", got)
 	}
-	if r, err := joinWaitlist(s, m, defaultSettingsWith(t, e)); err != nil || r != "joined" {
+	if r, err := joinWaitlist(s, m, defaultSettingsWith(t, e), "", nil); err != nil || r != "joined" {
 		t.Fatalf("join: %s %v", r, err)
 	}
 	if got = pagePG(t, e, m, "/book", q); got["state"] != "listed" || got["position"] != "You're 1st on the waitlist." {

@@ -117,6 +117,7 @@ func serveTermsAccept(r sdk.HTTPRequest) sdk.HTTPResponse {
 var bookStep = map[string]string{
 	"booked": "booked", "already": "booked", "full": "waitlist", "terms": "terms",
 	"no_payment": "pay", "changed": "confirm", "busy": "confirm",
+	"closed": "", "members_only": "", // the page says why
 }
 
 // serveBook answers POST /book. The form says which source the confirm screen
@@ -134,7 +135,8 @@ func serveBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 // or an intro the customer may have; the booked screen shows it (owingProduct).
 func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id int64, expect string) sdk.HTTPResponse {
 	switch expect {
-	case "", "membership", "credit", "desk":
+	case "", "membership", "credit", "desk", "included":
+		// a value to compare with what the server picks; never a choice
 	default:
 		return plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
 	}
@@ -172,7 +174,7 @@ func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id
 	res, err := bookSeat(bookArgs{
 		Session: id, Customer: sess.CustomerID, Category: category, DeskProduct: deskID,
 		AllowDesk: allowDesk, TermsVersion: st.TermsVersion, OpensBefore: opensBefore(st, now()),
-		TZ: st.Loc.String(), Expect: expect,
+		TZ: st.Loc.String(), Expect: expect, Level: sess.Level, Tiers: sess.Tiers,
 	})
 	if err != nil {
 		logStep("book", err)

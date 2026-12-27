@@ -18,7 +18,7 @@ func introUsedFor(col string) string { return strings.ReplaceAll(introUsedSQL, "
 // $1 actor role (” writes no audit row), $2 actor id; the pick uses $3...
 func anonymiseSQL(pick string) string {
 	return `WITH pick AS (` + pick + `),
- c AS (UPDATE cb_customers x SET email = 'deleted-' || x.id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, anonymised_at = now(),
+ c AS (UPDATE cb_customers x SET email = 'deleted-' || x.id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, access_subject = NULL, anonymised_at = now(),
    email_key = CASE WHEN ` + introUsedFor("x.id") + ` THEN x.email_key END
    WHERE x.id IN (SELECT id FROM pick) AND x.anonymised_at IS NULL RETURNING x.id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()

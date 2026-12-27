@@ -29,6 +29,9 @@ const signinMinAge = 2 * time.Second
 // order is: form rules and Origin, honeypot, time token, address, settings,
 // caps, link, mail.
 func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if res := notSiteMode("signin"); res != nil {
+		return *res
+	}
 	origin := siteOrigin()
 	v, status := parseForm(r, origin)
 	if status != 0 {
@@ -91,6 +94,9 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 // burn it. It moves the token to the sign-in page, which shows the Continue
 // form that posts to /verify.
 func serveLink(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if res := notSiteMode("link"); res != nil {
+		return *res
+	}
 	tok := r.PathValues["token"]
 	if !validTokenShape(tok) {
 		return see303("/signin", nil)
@@ -109,6 +115,9 @@ func serveLink(r sdk.HTTPRequest) sdk.HTTPResponse {
 // csrf value (a forged post can only sign a visitor in to the forger's own
 // account). Every failure is the same 303 to the sign-in page.
 func serveVerify(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if res := notSiteMode("verify"); res != nil {
+		return *res
+	}
 	v, status := parseForm(r, siteOrigin())
 	if status != 0 {
 		return plain(status, http.StatusText(status))
@@ -151,12 +160,15 @@ func seePath(to string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
 // serveSignout answers POST /signout: a live session needs its csrf value; a
 // browser without one is just sent home with the cookie cleared.
 func serveSignout(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if res := notSiteMode("signout"); res != nil {
+		return *res
+	}
 	v, status := parseForm(r, siteOrigin())
 	if status != 0 {
 		return plain(status, http.StatusText(status))
 	}
 	cookie := r.Cookies[sessionCookieName]
-	sess, _, err := currentSession(cookie)
+	sess, _, err := currentSession(cookie) // own mode only: site mode answered 404 above
 	if err != nil {
 		logStep("signout session", err)
 		return plain(http.StatusServiceUnavailable, "try again later")

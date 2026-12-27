@@ -10,8 +10,8 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.3` | contract | the plugin's own semver |
-| `sdk` | `^0.30` | contract | no SDK change; core v1.5.1 serves 0.31.0; never above `^0.31` |
+| version | `0.1.4` | contract | the plugin's own semver |
+| `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |
 | table prefix | `cb_` | scaffold | every table in the plugin schema |
@@ -21,7 +21,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 
 ## 2. Permissions
 
-All plain; nothing Handle-with-care, so a kit grants all.
+All plain except `access.identity`: Handle with care (the provider's per-plugin customer id and verified email, read only in site sign-in mode).
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -31,6 +31,8 @@ All plain; nothing Handle-with-care, so a kit grants all.
 | `log` | permission | scaffold | |
 | `mail.send` | permission | scaffold | first used by book (`signin_link`); later pay (`session_cancelled`, `purchase_receipt`) |
 | `http.fetch` | permission | pay | Stripe (host in section 3) |
+| `access.read` | permission | site sign-in | visitor level and tiers from the access provider (who may book, included tiers) |
+| `access.identity` | permission | site sign-in | Handle with care: subject and verified email of the signed-in visitor, used only when `signin_mode` is `site` |
 | `data.seal` | not used | contract | not in mvp |
 | `entities.write.own` | not used | contract | not in mvp |
 | `site.scripts` | not used | contract | not in mvp |
@@ -91,6 +93,8 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 
 Manifest path; served at `/p/class-booking<path>`; `public: true`, no roles. Every POST carries a form token and checks `Origin`.
 
+In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `POST /verify` and `POST /signout` answer 404: the manifest keeps them, the handler refuses. Every other route identifies the customer through `access.visitor` and an answer built from that identity is `Cache-Control: private, no-store`.
+
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `POST /signin` | public | book | sends the link; 303 to `/signin?step=sent`; never says whether the email exists; capped at `signin_links_per_hour` per address and 100 per hour overall, over the cap it answers the same 303 and sends nothing; reaching the overall cap is logged and shown on `GET /admin/status` ("sign-in links paused: hourly cap reached") |
@@ -122,6 +126,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
 | `POST /admin/rules/{id}/delete` | owner+editor | scaffold | |
+| `GET /admin/class-rules` | owner+editor | site sign-in | per session type: the stored booking rules and the class entries |
+| `POST /admin/class-rules` | owner+editor | site sign-in | upserts one rule (booking, who may book, tiers, included tiers); a rule equal to the default is deleted |
 | `POST /admin/sessions` | owner+editor | scaffold | one-off session |
 | `GET /admin/sessions/{id}` | owner+editor | scaffold | |
 | `POST /admin/sessions/{id}` | owner+editor | scaffold | change time or room |
@@ -167,7 +173,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `terms_path` | `"/waiver"` | scaffold | |
 | `terms_version` | 1 | scaffold | |
 | `retention_months` | 24 | scaffold | |
-| `signin_mode` | `"own"` | scaffold | enum with the single value `own`; reserved for club site sign-in |
+| `signin_mode` | `"own"` | scaffold | enum `own` or `site`; `site` identifies customers through the site's access provider; anything else reads as `own` |
 | `label_customer` | `"Client"` | scaffold | |
 | `mail_from_name` | `""` | scaffold | signature name in the mail body, falls back to `studio_name`; the From identity is the site's and the plugin cannot change it |
 | `signin_links_per_hour` | 3 | scaffold | sign-in links per address per hour; minimum 1, maximum 10 |
@@ -225,6 +231,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `001_core.sql` | creates all 16 tables below | scaffold | written by the scaffold lane alone; the whole mvp model |
 | `00N_<phase>.sql` | next free number | schedule, book, pay, desk | later lanes only add `ALTER` or new tables, never `CREATE` one of the 16; never edit an applied file |
 | `006_desk_product.sql` | adds `cb_bookings.desk_product_id` | desk | the product a pay-at-desk booking owes (nullable, references `cb_products`); the roster price and Paid at desk use it, NULL means the lowest drop-in |
+| `007_site_signin.sql` | adds `cb_class_rules`, `cb_customers.access_subject`, `cb_waitlist.included` and the `included` booking source | site sign-in | `cb_class_rules` is one row per class entry id (`booking` open or none, `who` everyone, members or tiers, `tiers`, `included_tiers`; no row means open, everyone, nothing included); `access_subject` is the access provider's per-plugin id (unique when set, cleared on anonymise); `cb_waitlist.included` keeps whether the entry joined with an included tier so a promotion needs no visitor; `cb_bookings.source` accepts `included`, which spends no credit or membership class |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -241,6 +248,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_mail_queue` | table | scaffold | first used by book |
 | `cb_webhook_events` | table | scaffold | event ids kept 90 days; first used by pay |
 | `cb_audit` | table | scaffold | first used by desk |
+| `cb_class_rules` | table | site sign-in | per class entry id: booking, who may book, tiers, included tiers; created by migration 007 |
 
 ## 15. Stripe events and metadata
 
@@ -299,7 +307,7 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | neutral page type | taken | contract | `class-booking-page` |
 | ledger kind and `applies_to` | taken | scaffold | `cb_credits.kind` and the product `applies_to` carry later kinds; created by the scaffold, used by pay |
 | bookings time columns | taken | scaffold | `starts_at` and `ends_at`; rooms can grow nullable hourly columns later |
-| wording and sign-in mode | taken | book | "customer" and "terms acceptance" in code, `label_customer` and `signin_mode` (`own` only) in settings |
+| wording and sign-in mode | taken | book | "customer" and "terms acceptance" in code, `label_customer` and `signin_mode` (`own`, `site`) in settings; `site` is built from 0.1.4 |
 
 ## 19. Upfront defaults
 

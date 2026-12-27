@@ -27,7 +27,54 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if !ok {
 		return sdk.HTTPResponse{}, false
 	}
-	return h(r), true
+	siteIdentity = false
+	res := h(r)
+	if siteIdentity {
+		res = privateNoStore(res)
+	}
+	return res, true
+}
+
+// signinRedirect sends a visitor without a customer to sign in and back to
+// back (when it is a place a sign-in may return to). Own mode is this
+// plugin's page and its next key; site mode is the provider's page and its
+// from key.
+func signinRedirect(s settings, back string) sdk.HTTPResponse {
+	q := url.Values{}
+	key := "next"
+	if s.siteSignin() {
+		key = "from"
+	}
+	if to := cleanNext(back); to != "" {
+		q.Set(key, to)
+	}
+	return see303("/signin", q)
+}
+
+// publicSettings loads the settings of a public route. A failure is the answer
+// to give: the mode is not known, so nothing may run.
+func publicSettings(step string) (settings, *sdk.HTTPResponse) {
+	s, err := loadSettings()
+	if err != nil {
+		logStep(step+" settings", err)
+		res := plain(http.StatusServiceUnavailable, "try again later")
+		return s, &res
+	}
+	return s, nil
+}
+
+// notSiteMode answers the routes of this plugin's own sign-in: 404 in site
+// mode, nil in own mode.
+func notSiteMode(step string) *sdk.HTTPResponse {
+	s, refuse := publicSettings(step)
+	if refuse != nil {
+		return refuse
+	}
+	if s.siteSignin() {
+		res := plain(http.StatusNotFound, "not found")
+		return &res
+	}
+	return nil
 }
 
 // privateNoStore marks an answer that carries a token or a session as not to
@@ -55,17 +102,17 @@ func customerForm(r sdk.HTTPRequest, back string) (url.Values, *customerSession,
 	if status != 0 {
 		return refuse(plain(status, http.StatusText(status)))
 	}
-	sess, cookies, err := currentSession(r.Cookies[sessionCookieName])
+	s, res := publicSettings("form")
+	if res != nil {
+		return refuse(*res)
+	}
+	sess, cookies, err := currentCustomer(r.Cookies[sessionCookieName], lazyVisitor(), s)
 	if err != nil {
 		logStep("session", err)
 		return refuse(plain(http.StatusServiceUnavailable, "try again later"))
 	}
 	if sess == nil {
-		q := url.Values{}
-		if next := cleanNext(back); next != "" {
-			q.Set("next", next)
-		}
-		return refuse(see303("/signin", q))
+		return refuse(signinRedirect(s, back))
 	}
 	if !ctEq(v.Get("csrf"), sess.CSRF) {
 		return refuse(plain(http.StatusForbidden, "Forbidden"))

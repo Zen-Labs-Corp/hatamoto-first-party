@@ -254,7 +254,7 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 		switch {
 		case row.CreditBack:
 			f.Lines = append(f.Lines, "A class credit is back in your account.")
-		case row.Source == "desk":
+		case row.Source == "desk" || row.Source == "included":
 			f.Lines = append(f.Lines, "Nothing was charged for this booking.")
 		}
 	case "purchase_receipt":

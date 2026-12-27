@@ -23,7 +23,7 @@ func cancelDeadline(start time.Time, s settings) time.Time {
 
 // cancelText says what a cancel costs, for the cancel screen. The screen and
 // POST /cancel use cancelIsLate, so they never disagree. source is the source
-// of the booking (credit, membership, desk); unlimited is for a membership
+// of the booking (credit, membership, included, desk); unlimited is for a membership
 // without an allowance, whose late cancel is only noted.
 func cancelText(late bool, source string, unlimited bool, s settings, start time.Time) string {
 	if !late {
@@ -49,7 +49,8 @@ func cancelText(late bool, source string, unlimited bool, s settings, start time
 
 // cancelSQL cancels the customer's booking of a session in one statement. A
 // cancel outside the window, or inside it with the free rule, is "cancelled"
-// and a booking that spent a credit (a credit or a card booking) gets it back (same lot and expiry); a late
+// and a booking that spent a credit (a credit or a card booking) gets it back (same lot and expiry; an
+// included booking spent none, so nothing comes back); a late
 // cancel with the forfeit rule is "late_cancelled" and writes no ledger row (a
 // limited membership counts it, an unlimited one only notes it). The cancel
 // only happens when the lateness the customer was shown is still true ($3).

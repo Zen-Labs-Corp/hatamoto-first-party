@@ -172,3 +172,13 @@ func TestSettingsRetentionMonths(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsSigninMode(t *testing.T) {
+	h := newFakeHost(t)
+	for raw, want := range map[string]bool{`{}`: false, `{"signin_mode":"own"}`: false, `{"signin_mode":"site"}`: true, `{"signin_mode":"other"}`: false, `{"signin_mode":7}`: false} {
+		h.settings = raw
+		if s, _ := loadSettings(); s.siteSignin() != want {
+			t.Errorf("%s: siteSignin = %v, want %v", raw, s.siteSignin(), want)
+		}
+	}
+}

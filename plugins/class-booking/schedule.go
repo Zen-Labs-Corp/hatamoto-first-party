@@ -92,11 +92,13 @@ type sessionRow struct {
 	EndsAt         time.Time `json:"ends_at"`
 	Status         string    `json:"status"`
 	SpacesLeft     int       `json:"spaces_left"`
+	// Booking is the class's rule: "none" lists the class without booking.
+	Booking string `json:"booking"`
 }
 
 // windowSQL answers one object: the sessions starting in [$1, $2) and the
 // start of the latest scheduled session still to come, which bounds paging.
-const windowSQL = `SELECT jsonb_build_object('rows', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at, x.id) FROM (SELECT s.id, s.class_id, s.class_name, s.instructor_id, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz ORDER BY s.starts_at, s.id LIMIT 500) x), '[]'::jsonb), 'latest', (SELECT max(starts_at) FROM cb_sessions WHERE status = 'scheduled' AND starts_at >= now()))`
+const windowSQL = `SELECT jsonb_build_object('rows', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at, x.id) FROM (SELECT s.id, s.class_id, s.class_name, s.instructor_id, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, ` + spacesLeftExpr + ` AS spaces_left, COALESCE((SELECT k.booking FROM cb_class_rules k WHERE k.class_id = s.class_id), 'open') AS booking FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz ORDER BY s.starts_at, s.id LIMIT 500) x), '[]'::jsonb), 'latest', (SELECT max(starts_at) FROM cb_sessions WHERE status = 'scheduled' AND starts_at >= now()))`
 
 // loadWindow reads the sessions starting in [from, to) with one query. latest
 // is the start of the last scheduled session still to come, nil when none.
@@ -159,6 +161,10 @@ func rowContent(r sessionRow, s settings, nowT time.Time) map[string]any {
 		c["cls"] = "cb-row is-cancelled"
 		return c
 	case !r.StartsAt.After(nowT):
+		return c
+	}
+	if r.Booking == "none" {
+		c["note"] = "No booking needed"
 		return c
 	}
 	c["spaces"] = spacesText(r.SpacesLeft)

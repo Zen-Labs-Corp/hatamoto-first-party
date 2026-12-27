@@ -21,6 +21,12 @@
 <button type="submit">Email me a link</button>
 </form>
 <p>{{$c.rule}}</p>
+</section>{{else if eq $c.screen "signin_site"}}<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2> <a href="/schedule">Close</a>
+<p><strong>{{$c.class}}</strong></p>
+<p>{{$c.when}}</p>
+<p>{{$c.meta}}</p>
+<p><a href="{{$c.href}}">{{$c.link}}</a></p>
 </section>{{else if eq $c.screen "terms"}}<section class="cb cb-sheet" aria-label="Book a spot">
 <h2>Book a spot</h2> <a href="/schedule">Close</a>
 <p><strong>{{$c.class}}</strong></p>

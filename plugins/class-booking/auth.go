@@ -62,6 +62,10 @@ type customerSession struct {
 	// forms of this session carry.
 	Hash string
 	CSRF string
+	// Level and Tiers are the visitor's, read from the access provider in
+	// site mode; an own-mode session has neither (a public visitor).
+	Level string
+	Tiers []string
 }
 
 // requestLink stores a sign-in token for the address (creating its customer
@@ -133,6 +137,32 @@ func currentSession(cookie string) (*customerSession, []sdk.SetCookie, error) {
 		}
 	}
 	return s, cookies, nil
+}
+
+// siteIdentity is set by currentCustomer when a request was identified through
+// the site's sign-in. servePublic reads it to mark the answer private. It is
+// reset per request; one wasm instance answers one request at a time.
+var siteIdentity bool
+
+// currentCustomer is who a request is from. In own mode it is currentSession:
+// the cookie of this plugin. In site mode the cookie is ignored and the
+// customer is the one the site's access provider reports (vis reads it on
+// first use); no cookies are set. The own-mode path makes no visitor call.
+func currentCustomer(cookie string, vis func() visitor, s settings) (*customerSession, []sdk.SetCookie, error) {
+	if !s.siteSignin() {
+		return currentSession(cookie)
+	}
+	siteIdentity = true
+	v := vis()
+	if !v.identified() {
+		return nil, nil, nil
+	}
+	key, err := signingKey()
+	if err != nil {
+		return nil, nil, err
+	}
+	sess, err := siteSession(v, key)
+	return sess, nil, err
 }
 
 // endSession deletes the session of a cookie value.

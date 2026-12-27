@@ -21,7 +21,7 @@ func fullSession(t *testing.T, e *pgEnvT) int64 {
 
 func join(t *testing.T, s, cust int64, st settings) string {
 	t.Helper()
-	reason, err := joinWaitlist(s, cust, st)
+	reason, err := joinWaitlist(s, cust, st, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

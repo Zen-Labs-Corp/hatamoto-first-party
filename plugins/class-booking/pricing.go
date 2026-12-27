@@ -50,7 +50,7 @@ func pricingPageFilter(p sdk.PageContext) sdk.PageContext {
 	var sess *customerSession
 	var cookies []sdk.SetCookie
 	if cfg.ready() {
-		if sess, cookies, err = currentSession(p.Cookies[sessionCookieName]); err != nil {
+		if sess, cookies, err = currentCustomer(p.Cookies[sessionCookieName], lazyVisitor(), s); err != nil {
 			logStep("page session", err)
 			return p
 		}
