@@ -377,3 +377,39 @@ func TestWeekClockText(t *testing.T) {
 		t.Errorf("us morning = %q", got)
 	}
 }
+
+// nineADay is 9 times on each of 7 days from weekNow's day.
+func nineADay(t *testing.T) string {
+	rows := make([]wrow, 0, 63)
+	for d := 0; d < 7; d++ {
+		for k := 0; k < 9; k++ {
+			at := time.Date(2027, 3, 25+d, 8+k, 0, 0, 0, time.UTC)
+			rows = append(rows, wev(fmt.Sprint("e", d, k), fmt.Sprint("Session ", d, k), at.Format(time.RFC3339), "", "", nil))
+		}
+	}
+	return rowsJSON(t, rows...)
+}
+
+func TestWeekTimesCapNeverCutsADay(t *testing.T) {
+	for _, c := range []struct {
+		name, args, rows string
+		days, perDay     int
+		more             bool
+	}{
+		{"cap, no link", `["","services",7,"","",""]`, nineADay(t), 6, 9, false},
+		{"cap, link", `["","services",7,"","/times",""]`, nineADay(t), 6, 9, true},
+		{"query limit", `["","services",28,"","",""]`, manyRows(t, 500, "Show"), 26, 0, false},
+		{"query limit, link", `["","services",28,"","/times",""]`, manyRows(t, 500, "Show"), 2, 0, true},
+	} {
+		installWeek(t, weekNow, c.rows)
+		o := weekDecode(t, weekCall(t, c.args))
+		if len(o.Days) != c.days || (o.More != nil) != c.more {
+			t.Errorf("%s: %d days, more %+v", c.name, len(o.Days), o.More)
+		}
+		for i, d := range o.Days {
+			if c.perDay > 0 && len(d.Rows) != c.perDay {
+				t.Errorf("%s: day %d has %d rows, want %d", c.name, i, len(d.Rows), c.perDay)
+			}
+		}
+	}
+}

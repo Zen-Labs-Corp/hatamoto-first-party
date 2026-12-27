@@ -64,6 +64,24 @@ func weekDays(raw json.RawMessage) int {
 	return 7
 }
 
+// dropPartialDay removes the last day of a list that was cut after it, when
+// that day goes on past the cut (its key is next, or "" when the cut is the
+// query limit and so unknown). It keeps at least one day.
+func dropPartialDay(list []weekEntry, next string) []weekEntry {
+	last := list[len(list)-1].key
+	if next != "" && next != last {
+		return list
+	}
+	i := len(list)
+	for i > 0 && list[i-1].key == last {
+		i--
+	}
+	if i == 0 {
+		return list
+	}
+	return list[:i]
+}
+
 // weekLinkURL keeps a relative path ("/x", not "//x") or an http(s) URL.
 func weekLinkURL(u string) string {
 	lower := strings.ToLower(u)
@@ -246,10 +264,19 @@ func buildWeek(rows []apiRow, a weekArgs, s settings, siteLoc *time.Location, at
 	})
 	out := weekOut{Heading: a.Heading}
 	if len(list) > weekMaxRows && !(a.Days == 28 && a.LinkURL == "") {
-		list = list[:weekMaxRows]
+		next := list[weekMaxRows].key
+		list = dropPartialDay(list[:weekMaxRows], next)
 		if a.LinkURL != "" {
 			out.More = &weekLink{URL: a.LinkURL, Label: a.LinkLabel}
 		}
+	}
+	if len(rows) >= maxIndexRows && len(list) > 0 {
+		// the query limit cut the list; its last day may be incomplete
+		cut := dropPartialDay(list, "")
+		if len(cut) < len(list) && a.LinkURL != "" {
+			out.More = &weekLink{URL: a.LinkURL, Label: a.LinkLabel}
+		}
+		list = cut
 	}
 	// the venue shows only when the listed rows span more than one
 	venues := map[string]bool{}
