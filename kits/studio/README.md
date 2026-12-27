@@ -3,7 +3,7 @@
 Sets a site up for a yoga, pilates or fitness studio (one to three rooms): a class timetable, online
 booking, packs and memberships with the `class-booking` plugin, plus `appointments`, `reviews`,
 `social-feeds`, `popups`, `form-alerts` and `subscriber-sync`, the `kasumi` theme, classes and
-instructors, 17 pages and a header and a footer menu. It needs Hatamoto v1.4.7 or newer
+instructors, 18 pages and a header and a footer menu. It needs Hatamoto v1.4.7 or newer
 (`sdk ^0.30`). Plugin details:
 [class-booking](../../plugins/class-booking/README.md),
 [appointments](../../plugins/appointments/README.md),
@@ -21,13 +21,15 @@ instructors, 17 pages and a header and a footer menu. It needs Hatamoto v1.4.7 o
   the kit's own **Team** page, which shows cards of up to 12 instructors.
 - Content type **Booking pages** (`class-booking-page`), addressed as `/<path>`: the pages the
   `class-booking` plugin fills.
-- 17 pages:
+- 18 pages:
   - **Home**: an intro offer for first-timers, today's classes, class cards, instructor cards and
     your reviews. The classes, the cards and the reviews show nothing until you have classes,
     instructors and a reviews place.
   - **Schedule**, **Pricing**, **New here**, **Book a class**, **Sign in** and **My account**: the
     six booking pages the `class-booking` plugin fills with the timetable, your products, the
     booking steps, the sign-in and the account.
+  - **Register**: the page an instructor opens from the emailed register link (`class-booking` 0.1.6 or
+    newer); it is not in the menus and shows nothing without a valid link.
   - **Classes** and **Team**: an intro text and the cards of your classes and instructors.
   - **Private sessions**: an intro text and the `appointments` booking block.
   - **Waiver**, **Policies** and **Privacy**: templates for you to replace. Each is marked "have a

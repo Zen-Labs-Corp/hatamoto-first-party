@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+Adds the Register page (`/register`) that class-booking 0.1.6 fills for the instructor register link.
+The page shows the register only with class-booking 0.1.6 or newer; no other page, form or menu
+changes.
+
 ## 0.1.2
 
 Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.
