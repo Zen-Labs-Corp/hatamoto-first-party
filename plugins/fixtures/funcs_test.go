@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -31,6 +33,7 @@ const (
 
 // rowsHost answers every match query with rows and fails when asked to.
 func rowsHost(rows string, fail bool) *[]hostCall {
+	resetFuncMemo()
 	return fakeHost(func(fn, sql string, out any) error {
 		switch {
 		case fn == sdk.FnLog:
@@ -83,7 +86,8 @@ func TestLastResultAndUpcomingFields(t *testing.T) {
 			t.Errorf("last_result %s = %q, %v; want %q", field, got, err, want)
 		}
 	}
-	// A numeric string index works too.
+	// A numeric string index works too (the fake host answers with the same rows at every offset).
+	rowsHost(playedRow+","+playedRow, false)
 	if got, _ := lastResultFunc(args("first-team", "2", "score")); got != "3-1" {
 		t.Errorf("string index = %q", got)
 	}
@@ -94,7 +98,7 @@ func TestLastResultAndUpcomingFields(t *testing.T) {
 	if got, _ := lastResultFunc(args("first-team", 1, "outcome")); got != "" {
 		t.Errorf("free text outcome = %q", got)
 	}
-	rowsHost(awayRow, false)
+	rowsHost(awayRow+","+awayRow, false)
 	if got, _ := upcomingFunc(args("first-team", 2, "opponent")); got != "Away Town" {
 		t.Errorf("upcoming = %q", got)
 	}
@@ -227,5 +231,81 @@ func TestMatchFuncUnsafeMapURL(t *testing.T) {
 	})
 	if got, _ := matchFunc(args("m", "directions_url")); got != "" {
 		t.Fatalf("directions_url = %q", got)
+	}
+}
+
+func TestFuncMemoSharesOneRenderOfNextMatch(t *testing.T) {
+	calls := rowsHost(futureRow, false)
+	for _, field := range []string{"date", "time", "opponent", "venue", "home_away", "competition", "url"} {
+		if got, _ := nextMatchFunc(args("first-team", field)); got == "" {
+			t.Errorf("field %s is empty", field)
+		}
+	}
+	if q, s := sqlCalls(*calls, sdk.FnDBQuery, ""), len(callsOf(*calls, sdk.FnSettingsGet)); q != 1 || s != 1 {
+		t.Fatalf("7 fields cost %d queries and %d settings reads, want 1 and 1", q, s)
+	}
+}
+
+func callsOf(calls []hostCall, fn string) []hostCall {
+	var out []hostCall
+	for _, c := range calls {
+		if c.fn == fn {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func TestFuncMemoNthMatchesTheRowOffset(t *testing.T) {
+	rowsHost(playedRow+","+textRow, false)
+	for n, want := range map[int]string{1: "p1", 2: "p2"} {
+		r, ok, err := nth("first-team", n, modeResults)
+		if err != nil || !ok || r.Slug != want {
+			t.Errorf("nth(%d) = %q, %v, %v; want %s", n, r.Slug, ok, err, want)
+		}
+	}
+	if _, ok, _ := nth("first-team", 3, modeResults); ok {
+		t.Error("nth(3) found a row beyond the rows read")
+	}
+}
+
+func TestFuncMemoExpiresAndSkipsErrors(t *testing.T) {
+	clock := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	orig := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = orig })
+
+	calls := rowsHost(futureRow, true)
+	if _, err := nextMatchFunc(args("first-team", "date")); err == nil {
+		t.Fatal("a database error must reach the caller")
+	}
+	if _, err := nextMatchFunc(args("first-team", "date")); err == nil {
+		t.Fatal("an error was memoised")
+	}
+	if n := sqlCalls(*calls, sdk.FnDBQuery, ""); n != 2 {
+		t.Fatalf("%d queries after two failures, want 2", n)
+	}
+
+	calls = rowsHost(futureRow, false)
+	_, _ = nextMatchFunc(args("first-team", "date"))
+	clock = clock.Add(time.Second)
+	_, _ = nextMatchFunc(args("first-team", "time"))
+	if n := sqlCalls(*calls, sdk.FnDBQuery, ""); n != 1 {
+		t.Fatalf("%d queries inside the window, want 1", n)
+	}
+	clock = clock.Add(2 * time.Second)
+	_, _ = nextMatchFunc(args("first-team", "time"))
+	if n := sqlCalls(*calls, sdk.FnDBQuery, ""); n != 2 {
+		t.Fatalf("%d queries after the window, want 2", n)
+	}
+}
+
+func TestFuncMemoIsBounded(t *testing.T) {
+	rowsHost(futureRow, false)
+	for i := 0; i < 3*funcMemoMax; i++ {
+		_, _ = nextMatchFunc(args(fmt.Sprintf("team-%d", i), "date"))
+		if len(funcMemo.rows) > funcMemoMax {
+			t.Fatalf("memo holds %d keys", len(funcMemo.rows))
+		}
 	}
 }
