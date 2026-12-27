@@ -16,6 +16,7 @@ const (
 		`'fmt', fmt, 'built_at', built_at)), '[]'::jsonb) FROM podcast_items ` +
 		`WHERE entity_id = ANY(SELECT jsonb_array_elements_text($1::jsonb))`
 	sqlPodcastItemsSeen    = `UPDATE podcast_items SET seen_at = $2::timestamptz WHERE entity_id = ANY(SELECT jsonb_array_elements_text($1::jsonb))`
+	sqlPodcastItemsDrop    = `DELETE FROM podcast_items WHERE entity_id = ANY(SELECT jsonb_array_elements_text($1::jsonb))`
 	sqlPodcastItemsUnseen  = `DELETE FROM podcast_items WHERE seen_at < $1::timestamptz`
 	sqlPodcastWalkStart    = `UPDATE podcast_show SET reconcile_started_at = $1::timestamptz, reconcile_cursor = '' WHERE id = 1`
 	sqlPodcastWalkCursor   = `UPDATE podcast_show SET reconcile_cursor = $1::text WHERE id = 1`
@@ -144,7 +145,8 @@ func onPodcastCron(sdk.CronEvent) error {
 // entries of the show's type, for entries that reached the site without an
 // entity event (command line, seeds). At most one request per window does the
 // work. An unfinished hourly walk is continued instead. It never writes the
-// walk cursor of its own and never deletes items (only the full walk does). It
+// walk cursor of its own. It deletes the items of the newest drafts (entries
+// taken offline without an event); the full walk drops the rest. It
 // never returns an error: the caller serves the stored feed whatever happens.
 func podcastHeadSync(span time.Duration) {
 	var n int
@@ -159,6 +161,11 @@ func podcastHeadSync(span time.Duration) {
 	if err != nil {
 		logWarn("podcast: head show " + hostCode(err))
 		return
+	}
+	if podcastDraftSweep(show) {
+		if err := rebuildFeed(); err != nil {
+			logWarn("podcast: head rebuild " + hostCode(err))
+		}
 	}
 	if show.ReconcileCursor != "" {
 		if err := reconcile(span); err != nil {
@@ -200,6 +207,34 @@ func podcastHeadSync(span time.Duration) {
 			logWarn("podcast: head rebuild " + hostCode(err))
 		}
 	}
+}
+
+// podcastDraftSweep drops the stored items of the newest drafts of the show's type:
+// an entry taken offline without an entity event (command line) leaves the feeds at
+// the next window. One list page; the hourly walk catches the rest. Reports whether
+// it dropped any.
+func podcastDraftSweep(show podcastShow) bool {
+	var res struct {
+		Items []podcastEntry `json:"items"`
+	}
+	args := map[string]any{"schema_slug": show.ContentType, "status": "draft", "limit": podcastListLimit}
+	if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+		logWarn("podcast: head drafts " + hostCode(err))
+		return false
+	}
+	if len(res.Items) == 0 {
+		return false
+	}
+	ids := make([]string, len(res.Items))
+	for i, e := range res.Items {
+		ids[i] = e.ID
+	}
+	n, err := dbExecN(sqlPodcastItemsDrop, jsonArg(ids))
+	if err != nil {
+		logWarn("podcast: head drop " + hostCode(err))
+		return false
+	}
+	return n > 0
 }
 
 type podcastItemState struct {

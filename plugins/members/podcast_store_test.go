@@ -501,6 +501,16 @@ func fakePodcastSyncSQL(h *fakeHost, m *podcastModel) {
 		}
 		return "", 0, nil
 	}
+	h.db[sqlPodcastItemsDrop] = func(a []any) (string, int64, error) {
+		var n int64
+		for _, id := range idsOf(a) {
+			if _, ok := m.items[id]; ok {
+				delete(m.items, id)
+				n++
+			}
+		}
+		return "", n, nil
+	}
 	h.db[sqlPodcastItemsUnseen] = func(a []any) (string, int64, error) {
 		var n int64
 		for id, r := range m.items {
