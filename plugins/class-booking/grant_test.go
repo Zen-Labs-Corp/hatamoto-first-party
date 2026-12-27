@@ -41,7 +41,7 @@ func TestGrantNoRebookWhenBooked(t *testing.T) {
 		t.Fatalf("%+v %v, %d calls", out, err, len(h.calls))
 	}
 	a := h.calls[0].args
-	if len(a) != 6 || a[0] != int64(3) || a[1] != "cs_1" || a[4] != "sub_1" || a[5] != "in_1" {
+	if len(a) != 7 || a[6] != (*int64)(nil) || a[0] != int64(3) || a[1] != "cs_1" || a[4] != "sub_1" || a[5] != "in_1" {
 		t.Errorf("args %v", a)
 	}
 }
@@ -61,7 +61,7 @@ func TestGrantSQLShape(t *testing.T) {
 			t.Errorf("%s changes the ledger in place", name)
 		}
 	}
-	for n := 1; n <= 6; n++ {
+	for n := 1; n <= 7; n++ {
 		if !strings.Contains(grantSQL, "$"+string(rune('0'+n))+"::") {
 			t.Errorf("$%d is not used with a cast", n)
 		}

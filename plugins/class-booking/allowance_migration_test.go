@@ -82,6 +82,7 @@ func TestPGAllowanceMigration(t *testing.T) {
 	seed(t, e, `INSERT INTO cb_discounts (product_id, applies_to, percent) VALUES ($1, 'room', 30)`, prod)
 	reject("member info over 2000", `UPDATE cb_products SET member_info = repeat('x', 2001) WHERE id = $1`, prod)
 	reject("negative allowance used", `UPDATE cb_bookings SET allowance_used = -1 WHERE id = $1`, booking)
+	reject("negative charged amount", `UPDATE cb_purchases SET charged_cents = -1 WHERE id = $1`, purchase)
 	if n := count(t, e, `SELECT allowance_used FROM cb_bookings WHERE id = $1`, booking); n != 0 {
 		t.Errorf("allowance_used default = %d", n)
 	}

@@ -5,7 +5,9 @@ package main
 // retry after a crash changes nothing. Args: $1 purchase id (the metadata of
 // the session), $2 Checkout session id (must be the one stored), $3 payment
 // intent (” none), $4 Stripe customer (” none), $5 subscription id (” none),
-// $6 invoice id (” none).
+// $6 invoice id (” none), $7 what Stripe charged (amount_total, after any
+// promotion code; null when the event does not say). Refunds are computed from
+// it, never from the list price.
 //
 // A membership's row is made from the purchase as read (pre), so the purchase
 // is updated once, with its membership. A held booking of the purchase becomes
@@ -31,7 +33,7 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
         ON CONFLICT ON CONSTRAINT cb_memberships_subscription_key DO NOTHING RETURNING id),
  mid AS (SELECT COALESCE((SELECT id FROM m), (SELECT id FROM cb_memberships WHERE stripe_subscription_id = NULLIF($5::text, ''))) AS id),
  p AS (UPDATE cb_purchases x SET status = 'paid', paid_at = now(), checkout_url = NULL,
-         stripe_payment_intent_id = NULLIF($3::text, ''), stripe_invoice_id = NULLIF($6::text, ''),
+         stripe_payment_intent_id = NULLIF($3::text, ''), stripe_invoice_id = NULLIF($6::text, ''), charged_cents = $7::integer,
          membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
        WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status IN ('pending', 'expired')
        RETURNING x.id, x.customer_id, x.credits, x.validity_days, x.paid_at),
@@ -120,6 +122,7 @@ type grantIn struct {
 	PurchaseID                                       int64
 	SessionID, PaymentIntent, Customer, Subscription string
 	Invoice                                          string
+	Charged                                          *int64 // amount_total of the session, nil when unknown
 }
 
 // grantOut is what grantPurchase did. Rebook is the answer of rebookSeat, ""
@@ -140,7 +143,7 @@ type grantOut struct {
 // no-op that still finishes a rebook a crash left undone.
 func grantPurchase(in grantIn) (grantOut, error) {
 	var out grantOut
-	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice); err != nil {
+	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice, in.Charged); err != nil {
 		return out, err
 	}
 	if out.LapsedBooking > 0 && out.LapsedRoom {

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS cb_discounts (
 ALTER TABLE cb_products ADD COLUMN IF NOT EXISTS member_info text NULL CONSTRAINT cb_products_member_info_chk CHECK (member_info IS NULL OR length(member_info) <= 2000);
 ALTER TABLE cb_bookings ADD COLUMN IF NOT EXISTS allowance_used integer NOT NULL DEFAULT 0 CONSTRAINT cb_bookings_allowance_used_chk CHECK (allowance_used >= 0);
 ALTER TABLE cb_bookings ADD COLUMN IF NOT EXISTS card_amount integer NULL CONSTRAINT cb_bookings_card_amount_chk CHECK (card_amount IS NULL OR card_amount >= 0);
+ALTER TABLE cb_purchases ADD COLUMN IF NOT EXISTS charged_cents integer NULL CONSTRAINT cb_purchases_charged_chk CHECK (charged_cents IS NULL OR charged_cents >= 0);
 ALTER TABLE cb_credits DROP CONSTRAINT IF EXISTS cb_credits_kind_chk;
 ALTER TABLE cb_credits ADD CONSTRAINT cb_credits_kind_chk CHECK (kind IN ('session', 'day', 'hour'));
 CREATE UNIQUE INDEX IF NOT EXISTS cb_credits_plan_spend_key ON cb_credits (booking_id) WHERE kind IN ('day', 'hour') AND reason = 'booking';

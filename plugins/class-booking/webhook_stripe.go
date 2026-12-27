@@ -168,11 +168,16 @@ func paidCheckout(cs checkoutSession) (string, error) {
 	case "unpaid":
 		return "waiting", nil
 	case "paid":
+	case "no_payment_required":
+		// A code took the whole price off: nothing was charged, but the
+		// purchase is granted all the same, and nothing is ever refunded.
+		zero := int64(0)
+		cs.AmountTotal = &zero
 	default:
 		return "ignored", nil
 	}
 	out, err := grantPurchase(grantIn{PurchaseID: pid, SessionID: cs.ID, PaymentIntent: cs.PaymentIntent,
-		Customer: cs.Customer, Subscription: cs.Subscription, Invoice: cs.Invoice})
+		Customer: cs.Customer, Subscription: cs.Subscription, Invoice: cs.Invoice, Charged: cs.AmountTotal})
 	switch {
 	case err != nil:
 		return "", err

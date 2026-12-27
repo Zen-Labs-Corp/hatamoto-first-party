@@ -22,7 +22,7 @@ import (
 // booking id when a card refund is due) and cancelled (the booking id when it
 // was cancelled in time: its plan units go back).
 const roomCancelSQL = `WITH b AS (SELECT bk.id, (bk.starts_at - make_interval(hours => COALESCE(h.cancel_window_hours, $3::int)) <= now()) AS late,
-     (pu.method = 'stripe' AND pu.status = 'paid' AND pu.amount_cents > 0) AS card, pu.amount_cents
+     (pu.method = 'stripe' AND pu.status = 'paid' AND COALESCE(pu.charged_cents, pu.amount_cents) > 0) AS card, COALESCE(pu.charged_cents, pu.amount_cents) AS amount_cents
    FROM cb_bookings bk LEFT JOIN cb_room_hours h ON h.room_id = bk.room_id LEFT JOIN cb_purchases pu ON pu.id = bk.purchase_id
    WHERE bk.id = $1::bigint AND bk.customer_id = $2::bigint AND bk.room_id IS NOT NULL AND bk.status = 'booked' AND bk.starts_at > now()),
  u AS (UPDATE cb_bookings x SET status = CASE WHEN b.late THEN 'late_cancelled' ELSE 'cancelled' END, cancelled_at = now(), updated_at = now(),

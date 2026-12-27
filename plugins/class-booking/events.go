@@ -112,6 +112,7 @@ type checkoutSession struct {
 	PaymentIntent     string `json:"payment_intent"`
 	Subscription      string `json:"subscription"`
 	Invoice           string `json:"invoice"`
+	AmountTotal       *int64 `json:"amount_total"`
 	Metadata          cbMeta `json:"metadata"`
 }
 

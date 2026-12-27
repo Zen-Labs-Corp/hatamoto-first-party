@@ -48,7 +48,7 @@ SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM u) THEN 'boo
 // purchase is due back to the card, the hold time is cleared so it is settled
 // once, and the buyer is mailed. A purchase of nothing has no refund to make.
 // $1 booking. true when it settled the booking.
-const roomRefundSQL = `WITH bk AS (SELECT b.id, p.amount_cents FROM cb_bookings b JOIN cb_purchases p ON p.id = b.purchase_id
+const roomRefundSQL = `WITH bk AS (SELECT b.id, COALESCE(p.charged_cents, p.amount_cents) AS amount_cents FROM cb_bookings b JOIN cb_purchases p ON p.id = b.purchase_id
    WHERE b.id = $1::bigint AND b.room_id IS NOT NULL AND b.status = 'cancelled' AND b.source = 'card' AND b.hold_expires_at IS NOT NULL AND b.refund_state IS NULL AND p.status = 'paid'),
  u AS (UPDATE cb_bookings y SET hold_expires_at = NULL, refund_state = CASE WHEN bk.amount_cents > 0 THEN 'due' ELSE 'done' END, refund_cents = bk.amount_cents, updated_at = now()
         FROM bk WHERE y.id = bk.id RETURNING y.id),
