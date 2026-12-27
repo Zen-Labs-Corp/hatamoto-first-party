@@ -82,8 +82,12 @@ func dropPartialDay(list []weekEntry, next string) []weekEntry {
 	return list[:i]
 }
 
-// weekLinkURL keeps a relative path ("/x", not "//x") or an http(s) URL.
+// weekLinkURL keeps a relative path ("/x", not "//x" or with a backslash) or
+// an http(s) URL.
 func weekLinkURL(u string) string {
+	if strings.Contains(u, `\`) {
+		return ""
+	}
 	lower := strings.ToLower(u)
 	switch {
 	case strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//"),

@@ -413,3 +413,21 @@ func TestWeekTimesCapNeverCutsADay(t *testing.T) {
 		}
 	}
 }
+
+func TestWeekTimesLinkURLRejectsBackslash(t *testing.T) {
+	for _, c := range []struct {
+		url  string
+		more bool
+	}{
+		{"/times", true},
+		{`/\evil.example/times`, false},
+		{`/a\b`, false},
+		{`https://a.example/\b`, false},
+	} {
+		installWeek(t, weekNow, nineADay(t))
+		args, _ := json.Marshal([]any{"", "services", 7, "", c.url, ""})
+		if o := weekDecode(t, weekCall(t, string(args))); (o.More != nil) != c.more {
+			t.Errorf("%q: more %+v", c.url, o.More)
+		}
+	}
+}
