@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.4.3" {
+	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.4.4" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	// Core asks a provider only when its range admits the SDK of the feature
@@ -416,5 +416,31 @@ func TestManifestPodcastLimits(t *testing.T) {
 	}
 	if got := m.Limits.HookTimeoutsMS["on_cron_podcast"]; got != 10000 {
 		t.Errorf("on_cron_podcast timeout %d", got)
+	}
+}
+
+func TestManifestRedirectPaths(t *testing.T) {
+	m := loadManifest(t)
+	if want := []string{"/subscribe", "/signin", "/welcome", "/account"}; !slices.Equal(m.RedirectPaths, want) {
+		t.Fatalf("redirect_paths = %v, want %v", m.RedirectPaths, want)
+	}
+	var doc struct {
+		Settings struct {
+			Properties map[string]struct {
+				Type    string `json:"type"`
+				Default any    `json:"default"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	p := doc.Settings.Properties["sign_in_enabled"]
+	if p.Type != "boolean" || p.Default != true {
+		t.Fatalf("sign_in_enabled = %+v", p)
 	}
 }

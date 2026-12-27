@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "sdk": ">=0.32.0 <0.34.0",
   "description": "Members, paid tiers, courses and newsletters: email sign-in, Stripe subscriptions and course sales, gated posts and lessons, certificates, import, dashboard.",
   "permissions": [
@@ -313,6 +313,12 @@
         "description": "On: visitors can join for free. Off: only paid plans are offered and the members level needs a paid plan.",
         "default": true
       },
+      "sign_in_enabled": {
+        "type": "boolean",
+        "title": "Member sign-in and accounts",
+        "description": "Off: no sign-in, sign-up or account pages and no cookies; the podcast feed still works.",
+        "default": true
+      },
       "invoice_days_until_due": {
         "type": "integer",
         "title": "Days to pay an invoice",
@@ -553,6 +559,12 @@
     "s",
     "ref",
     "sent"
+  ],
+  "redirect_paths": [
+    "/subscribe",
+    "/signin",
+    "/welcome",
+    "/account"
   ],
   "page_paths": [
     "/subscribe",
