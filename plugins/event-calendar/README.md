@@ -71,6 +71,22 @@ Every date keeps the event's local time of day, also across a daylight saving ch
 
 New dates appear as the hourly check (`reconcile`) rolls the window forward, and right away when you save the event.
 
+### This week's times
+
+The `week_times` section lists the next 7, 14 or 28 days of one category as plain HTML, one heading per day and one row per date: services, classes or sessions that repeat every week, for example. Add it to a page in the page builder, or print it from a theme layout with `{{ template "plugin/event_calendar/week_times" . }}` (7 days, category `services`, no heading).
+
+| Prop | Meaning |
+|---|---|
+| `heading` | Text above the list. Default "This week"; empty for none. |
+| `category` | Category slug or name, as in the upcoming source. Default `services`; empty for every category. |
+| `days` | 7, 14 or 28. Default 7. |
+| `venue` | Only events at this venue (name or slug). |
+| `link_url`, `link_label` | A link printed under a list that was cut (a relative path or an `http(s)` address; the label defaults to "More"). |
+
+- Times are read in the event's own time zone, else the site zone: `9:00` and `17:30`, or `9:00 am` when the date format is US. Day names are English and follow the **Date format** setting. The list starts today; times earlier today are left out, and **Week starts on** has no effect.
+- A skipped date is absent. A date moved from the event's usual day or clock time shows "New time". A cancelled event keeps its row marked "Cancelled", a postponed one is marked "Postponed". The first two tags of an event print as badges, and the venue prints on every row only when the listed dates span more than one venue.
+- A list is never cut in the middle of a day. At most 60 rows are listed, so a longer list drops its trailing days and ends with the `link_url` link when one is set; a 28-day list with no link skips the 60-row cap, but it reads at most 500 dates and its output is limited to 64 KiB, so a very long one also drops trailing days. The list reads the index once and an event save clears the page cache, so it updates without any action.
+
 ### Repeating events page
 
 The plugin's admin page, **Events**, is the workspace for the calendar. Its tabs are Upcoming, Past, Drafts, Submissions, Imports and Repeating, each with a count. Upcoming and Past show a list or a month grid; the list can be searched and narrowed by venue, category and **No venue set**, and shows 50 events a page. Drafts lists the events that are not published yet, counted up to 500. Submissions and Imports are described under Imports and submissions below; Imports is for the site owner only. **iCal feed** shows the feed path to add to your site address. Hatamoto gives a plugin page no way to open another admin page, so **New event** and **Edit** tell you where to go: open Content, then the Calendar event list, in the admin menu. The Repeating tab (20 events a page, with a search) lists every repeating event with a summary of its rule and its next 10 dates, each normal, skipped or changed. **Skip**, **Change time** (then **Use these times**) and **Restore** start the Edit dates run once you confirm in the box Hatamoto shows; the **Duplicate event...** button fills in the inputs of the run instead. Two limits shape this:
@@ -163,6 +179,7 @@ The map is off by default, and nothing is requested from OpenStreetMap until you
 
 ### Upgrading
 
+- Version 0.10.0 adds the `week_times` section and partial (this week's times). No data change, no migration, no new permission or setting.
 - Version 0.9.0 adds ticket availability, on-sale time, lineup, previous start and the Rescheduled status, the settings **Event type**, **Performer name**, **Performer type** and **Bandsintown key**, and the Bandsintown source kind. The new fields are optional: no data change, no migration and no new permission, and events that use none of them render as before. It adds one allowed host, `rest.bandsintown.com`, so the update asks the owner to confirm the plugin's hosts; the approval of automatic updates is void after the update and must be allowed again (the rule now also names `ticket_availability` and `on_sale_at`). Scheduled imports still only add events; see Bandsintown under Imports. **Existing sites: add two choices by hand.** On update, Hatamoto adds the new fields to the Calendar event type but never edits a field that already exists, so the stored choices of **Status** (`event_status`) and **Source kind** (`source_kind`) stay as they were. Until you add the choice `rescheduled` to Status and `bandsintown` to Source kind (Content types, Calendar event, edit the field's choices), saving an event as Rescheduled and importing a Bandsintown source are refused by the content type check. New installs have both. **Existing Event details widgets** keep their old bindings: re-insert the Event details widget to get the ticket chip, the Lineup row and "Rescheduled from" (as for 0.7.0). Sites that want a more specific structured data type than `Event` set **Event type**.
 - Version 0.8.0 turns the admin page into the Events page: Upcoming, Past, Drafts, Submissions, Imports and Repeating, with a list and a month grid, search and paging. It adds a database migration (007: import progress per source, written by the Imports tab). The Imports route and submission **Delete** are now owner only. The Edit repeat dates or duplicate run has a new input, `after`, which **Import the next 200** fills in. No permission is added.
 - Version 0.7.0 adds a database migration (006: the generated day of each date of a repeating event, filled by the next hourly check). A changed date that moved to another day gets a new calendar UID once, so a subscriber sees that one date replaced. The same happens once when the first date of an event changes (a new time of day or a moved day): its feed entry gets a new UID. Until the next hourly check the feed and the file of a single event (`.ics`) can disagree about such a date, because the feed reads the index and the file reads the event. New fields: organizer **Show contact** (`show_contact`; email and phone are hidden on public pages until it is on), event **Video or Zoom link** (`embed_url`) and event **Join link public** (`join_link_public`; on by default). No permission is added.
@@ -214,6 +231,7 @@ From the repository root: `scripts/build-plugin.sh plugins/event-calendar`.
 - At most 48 items per builder source; at most 500 events per call of the JSON route, which looks at most 400 days ahead in one call.
 - Core gives the page builder 500 ms in total for external data. The plugin stops looking up venues, organizers and series after 300 ms; the card then shows what the event itself holds.
 - A repeating event keeps its dates from 90 days ago to 18 months ahead, at most 800 per event; older dates drop out of the lists when the event is next saved or checked. The feed holds at most 500 entries, so a daily event can fill it; the dates are read from the index but the details of each event are read once per event. Until the first complete check, a repeating event shows only its first date. The Repeating events page reads up to 50 events and the details of up to 30 of them, and shows 10 dates each.
+- The `week_times` list shows at most 60 rows (not applied to a 28-day list with no link) and reads at most 500 dates. A list is cut only between days; very long lists drop their trailing days.
 - No ticketing or payments: only a ticket link. The map is off by default.
 - The calendar feeds are cached for 15 minutes.
 - The feed holds upcoming events only; past events are available one by one.

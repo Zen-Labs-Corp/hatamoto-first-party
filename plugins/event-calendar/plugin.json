@@ -1,6 +1,6 @@
 {
   "name": "event-calendar",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "sdk": "^0.28.1",
   "description": "Event calendar for the page builder: calendar views, repeating events, venues, filters, scheduled iCal and Eventbrite imports, submissions and an iCal feed.",
   "permissions": [
@@ -91,7 +91,8 @@
     "addlink",
     "ticketlabel",
     "ticketstate",
-    "previouswhen"
+    "previouswhen",
+    "week_times"
   ],
   "request_headers": [
     "If-None-Match",
@@ -343,6 +344,7 @@
       "func_ticketlabel": 250,
       "func_ticketstate": 250,
       "func_previouswhen": 250,
+      "func_week_times": 500,
       "entity.created": 5000,
       "entity.updated": 5000,
       "entity.published": 5000,

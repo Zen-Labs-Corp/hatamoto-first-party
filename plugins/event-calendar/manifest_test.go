@@ -106,7 +106,7 @@ func exists(t *testing.T, path string) {
 
 func TestManifest(t *testing.T) {
 	m, _ := loadManifest(t)
-	if m.Name != "event-calendar" || m.Version != "0.9.1" {
+	if m.Name != "event-calendar" || m.Version != "0.10.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	// the description is shown in the plugin list: short, and without characters the host's text checks refuse
@@ -149,8 +149,17 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 3 || m.Cron[1].Name != "prune" || m.Cron[1].Every != "1h" || m.Cron[0].Name != "reconcile" || m.Cron[0].Every != "1h" || m.Cron[2].Name != "import" || m.Cron[2].Every != "12h" {
 		t.Errorf("cron = %+v", m.Cron)
 	}
-	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen"}) {
+	if !slices.Equal(m.Funcs, []string{"when", "addlink", "ticketlabel", "ticketstate", "previouswhen", "week_times"}) {
 		t.Errorf("funcs = %v", m.Funcs)
+	}
+	exports, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range m.Funcs {
+		if !strings.Contains(string(exports), "//go:wasmexport func_"+f+"\n") {
+			t.Errorf("func %q has no wasmexport, so the host would not register it", f)
+		}
 	}
 	var sources []string
 	wantParams := "category:text venue:text city:text free:bool"
@@ -183,6 +192,9 @@ func TestManifest(t *testing.T) {
 		if !slices.Contains(known, k) {
 			t.Errorf("hook timeout for unknown %q", k)
 		}
+	}
+	if v := m.Limits.HookTimeouts["func_week_times"]; v <= 0 || v > 1000 {
+		t.Errorf("func_week_times = %d ms", v)
 	}
 	if v := m.Limits.HookTimeouts["builder.data"]; v <= 0 || v > 500 {
 		t.Errorf("builder.data = %d ms", v)
@@ -289,6 +301,8 @@ func TestShippedFiles(t *testing.T) {
 	exists(t, "widgets/event-details/widget.html")
 	exists(t, "widgets/event-card/widget.html")
 	exists(t, "partials/event_details.html")
+	exists(t, "partials/week_times.html")
+	exists(t, "sections/week_times.html")
 }
 
 // The scheduled import is the plugin's one standing run: it takes no inputs,
