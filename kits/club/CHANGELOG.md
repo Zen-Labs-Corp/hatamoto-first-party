@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- **Sponsor us** ships a sponsor enquiry form (name, organisation, email, phone, package, message
+  and consent) in place of the payment button the owner could not place. The page tells the owner
+  to link each package name to a payment link. The kit now needs `kit.forms`.
+- Works best with members 0.4.3 and class-booking 0.1.7: a new family can join from Choose people
+  and join, and the booking pages use neutral wording.
+
 ## 0.1.0
 
 First release: the eight plugins (members, class-booking, fixtures, event-calendar, event-tickets,
