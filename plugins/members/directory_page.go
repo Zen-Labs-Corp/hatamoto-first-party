@@ -32,7 +32,7 @@ func directoryPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		}
 	}()
 	s, err := loadSettings()
-	if err != nil || !s.DirectoryEnabled {
+	if err != nil || !s.DirectoryEnabled || !s.signInEnabled() {
 		return p, nil
 	}
 	sess, cookies, ok := currentSession(p.Cookies[sessionCookie])

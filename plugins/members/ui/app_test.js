@@ -16,7 +16,7 @@ class Node {
   }
 }
 global.document = { createElement: (tag) => new Node(tag) };
-const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS, toolbar, copyField } = require("./app.js");
+const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS, toolbar, copyField, signInNotice } = require("./app.js");
 
 assert.equal(emailsLabel(2, 3), "2 of 3");
 assert.deepEqual(parseLabels(" a, b ,,a"), ["a", "b"]);
@@ -92,3 +92,9 @@ assert.equal(field.tag, "label");
 assert.equal(field.find((n) => n.tag === "input").length, 1);
 assert.equal(field.find((n) => n.tag === "span")[0].textContent, "CSV address");
 assert.equal(copyField("/x", "Other").find((n) => n.tag === "span")[0].textContent, "Other");
+
+for (const tab of ["members", "tiers", "emails"]) assert.equal(signInNotice({ sign_in: false }, tab), true);
+for (const tab of ["podcast", "people", "dashboard"]) assert.equal(signInNotice({ sign_in: false }, tab), false);
+assert.equal(signInNotice({ sign_in: true }, "members"), false);
+assert.equal(signInNotice({}, "members"), false);
+assert.equal(signInNotice(null, "members"), false);

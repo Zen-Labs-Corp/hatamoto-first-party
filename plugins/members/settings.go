@@ -24,6 +24,7 @@ type settings struct {
 	PostalAddress   string `json:"postal_address"`
 	WelcomeText     string `json:"welcome_text"`
 	DoubleOptIn     *bool  `json:"double_opt_in"`
+	SignInEnabled   *bool  `json:"sign_in_enabled"`
 	RetentionMonths int    `json:"retention_months"`
 
 	StripeSecretKey     string `json:"stripe_secret_key"`
@@ -71,6 +72,9 @@ func loadSettings() (settings, error) {
 
 // doubleOptIn is on unless the owner switched it off.
 func (s settings) doubleOptIn() bool { return s.DoubleOptIn == nil || *s.DoubleOptIn }
+
+// signInEnabled is on unless the owner switched sign-in off (feed-only mode).
+func (s settings) signInEnabled() bool { return s.SignInEnabled == nil || *s.SignInEnabled }
 
 // euWaiver is on unless the owner switched it off.
 func (s settings) euWaiver() bool { return s.EUWaiver == nil || *s.EUWaiver }

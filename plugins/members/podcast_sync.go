@@ -90,7 +90,7 @@ func podcastEntityEvent(ev sdk.EntityEvent) {
 		dropped() // no address: never an item with relative links
 		return
 	}
-	if err := saveItem(buildItem(e, origin, &mediaLookup{}), now()); err != nil {
+	if err := saveItem(buildItem(e, origin, &mediaLookup{}, show.AuthorField), now()); err != nil {
 		logWarn("podcast: save " + hostCode(err))
 		dropped()
 		return
@@ -191,7 +191,7 @@ func podcastHeadSync(span time.Duration) {
 			logWarn("podcast: head list " + hostCode(err))
 			break
 		}
-		saved, err := syncPage(res.Items, base, media, 0)
+		saved, err := syncPage(res.Items, base, media, 0, show.AuthorField)
 		if err != nil {
 			logWarn("podcast: head sync " + hostCode(err))
 			break
@@ -280,7 +280,7 @@ func reconcile(budget time.Duration) error {
 			saveCursor(cursor)
 			return err
 		}
-		saved, err := syncPage(res.Items, base, media, podcastItemTTL)
+		saved, err := syncPage(res.Items, base, media, podcastItemTTL, show.AuthorField)
 		if err != nil {
 			saveCursor(cursor)
 			return err
@@ -327,7 +327,7 @@ func saveCursor(cursor string) {
 // syncPage rebuilds the items of one page whose stored version, format or age
 // is out of date and marks the others seen. A maxAge of 0 ignores the age. It
 // reports whether it saved any.
-func syncPage(items []podcastEntry, base string, media *mediaLookup, maxAge time.Duration) (saved bool, err error) {
+func syncPage(items []podcastEntry, base string, media *mediaLookup, maxAge time.Duration, authorField string) (saved bool, err error) {
 	if len(items) == 0 {
 		return false, nil
 	}
@@ -360,7 +360,7 @@ func syncPage(items []podcastEntry, base string, media *mediaLookup, maxAge time
 		if origin == "" {
 			continue // the walk drops an old item that stays unseen
 		}
-		if err := saveItem(buildItem(e, origin, media), stamp); err != nil {
+		if err := saveItem(buildItem(e, origin, media, authorField), stamp); err != nil {
 			return saved, err
 		}
 		saved = true

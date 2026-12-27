@@ -33,7 +33,9 @@ assert.equal(out.locked, true);
 assert.equal(out.show_type, "serial");
 assert.equal(out.stray, undefined);
 assert.equal(out.description, "");
-assert.equal(Object.keys(out).length, 16);
+assert.equal(out.author_field, "");
+assert.equal(p.showPayload({ author_field: " speaker " }, cats).author_field, "speaker");
+assert.equal(Object.keys(out).length, 17);
 // A subcategory of another category, or without one, is dropped; switches default off.
 assert.equal(p.showPayload({ category: "True Crime", subcategory: "Food" }, cats).subcategory, "");
 assert.equal(p.showPayload({ category: "", subcategory: "Food" }, cats).subcategory, "");

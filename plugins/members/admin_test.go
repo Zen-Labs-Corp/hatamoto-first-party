@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -77,6 +78,21 @@ func TestAdminMe(t *testing.T) {
 	}
 	if code, _ := adminGet(t, "/admin/me", nil, nil); code != 403 {
 		t.Fatalf("nil user: %d", code)
+	}
+}
+
+func TestAdminMeReportsSignIn(t *testing.T) {
+	h, _ := site(t)
+	for settings, want := range map[string]bool{`{}`: true, `{"sign_in_enabled":false}`: false, `{"sign_in_enabled":true}`: true} {
+		h.settings = settings
+		if _, body := adminGet(t, "/admin/me", asOwner, nil); body["sign_in"] != want {
+			t.Errorf("%s: sign_in %v, want %v", settings, body["sign_in"], want)
+		}
+	}
+	delete(h.hostErr, sdk.FnSettingsGet)
+	h.hostErr[sdk.FnSettingsGet] = errors.New("down")
+	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["sign_in"] != true {
+		t.Errorf("settings error: sign_in %v", body["sign_in"])
 	}
 }
 

@@ -237,6 +237,7 @@ type feedItem struct {
 	Length                                                                         int64
 	Duration                                                                       int
 	Explicit, HasTranscript                                                        bool
+	Author                                                                         string
 	Persons                                                                        []feedPerson
 	Published                                                                      time.Time
 }
@@ -311,6 +312,9 @@ func writeItemParts(b *strings.Builder, it feedItem, encoded bool) (problems []s
 		xmlTag(b, "itunes:episodeType", it.EpisodeType)
 	}
 	xmlTag(b, "itunes:explicit", strconv.FormatBool(it.Explicit))
+	if it.Author != "" {
+		xmlTag(b, "itunes:author", it.Author)
+	}
 	if it.Image != "" {
 		b.WriteString(`<itunes:image href="` + xmlAttr(it.Image) + `"/>`)
 	}

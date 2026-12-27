@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -88,6 +89,18 @@ func TestSettingsDirectoryDefaults(t *testing.T) {
 	for in, want := range map[int]int{-3: 24, 0: 24, 1: 1, 30: 30, 48: 48, 49: 48, 500: 48} {
 		if got := (settings{DirectoryPageSize: in}).dirPageSize(); got != want {
 			t.Errorf("page size %d -> %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestSettingsSignInEnabled(t *testing.T) {
+	for in, want := range map[string]bool{`{}`: true, `{"sign_in_enabled":false}`: false, `{"sign_in_enabled":true}`: true} {
+		var s settings
+		if err := json.Unmarshal([]byte(in), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.signInEnabled(); got != want {
+			t.Errorf("%s -> %v, want %v", in, got, want)
 		}
 	}
 }

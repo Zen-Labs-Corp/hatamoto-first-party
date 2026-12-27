@@ -29,7 +29,7 @@ func readmeSection(t *testing.T, name string) string {
 }
 
 func TestReadmeSections(t *testing.T) {
-	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Podcast feed", "Import members", "Dashboard", "Members CSV", "People CSV", "People on a membership", "Limits", "Security notes", "Build", "License"} {
+	for _, h := range []string{"Use", "Directory", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Podcast feed", "Feed only", "Import members", "Dashboard", "Members CSV", "People CSV", "People on a membership", "Limits", "Security notes", "Build", "License"} {
 		readmeSection(t, h)
 	}
 	use := readmeSection(t, "Use")
@@ -116,6 +116,31 @@ func TestReadmePodcast(t *testing.T) {
 	for _, want := range []string{"/p/members/podcast.xml", "4,000 characters", "If-None-Match", "No directory links", "Your support has ended", "more than 6", "Make a new link"} {
 		if !strings.Contains(feed, want) {
 			t.Errorf("README Podcast feed does not say %q", want)
+		}
+	}
+}
+
+// TestReadmeFeedOnly: the README documents the setting, the author field and the upgrade note.
+func TestReadmeFeedOnly(t *testing.T) {
+	feed := readmeSection(t, "Feed only")
+	for _, want := range []string{"`/subscribe`", "404", "no cookie", "`members_signup`", "podcast.xml"} {
+		if !strings.Contains(feed, want) {
+			t.Errorf("README Feed only does not say %q", want)
+		}
+	}
+	for _, want := range []string{"`sign_in_enabled`", "`author_field`"} {
+		if !strings.Contains(readmeSection(t, "Settings")+readmeSection(t, "Podcast feed"), want) {
+			t.Errorf("README does not say %s", want)
+		}
+	}
+	log, err := os.ReadFile("CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(string(log), "## 0.4.3")
+	for _, want := range []string{"## 0.4.4", "Migration 019", "`sign_in_enabled`", "`author_field`"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("CHANGELOG 0.4.4 does not say %q", want)
 		}
 	}
 }

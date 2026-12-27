@@ -159,6 +159,7 @@ Without a key, `/subscribe` still lists the plans, and checkout and billing say 
 - **Stripe restricted key** and **Stripe webhook secret**: see Stripe setup. Both are write-only.
 - **Days of access after a failed payment**: 0 to 30, default 7.
 - **Offer the free plan** (`free_signup`): on by default. Off: no Free card on `/subscribe`, `/signin?join=1` only signs in known members (the household join from **Choose people and join** still creates an account), and the `members` level needs a paid plan.
+- **Member sign-in and accounts** (`sign_in_enabled`, default on): off turns members into a feed-only plugin. `/subscribe`, `/signin`, `/welcome` and `/account` redirect to the home page, the sign-in, signup, account, checkout, portal, course enrolment, session and private-feed routes answer 404, and the plugin sets no cookie. The public podcast feed, webhooks and unsubscribe links keep working. See Feed only.
 - **Days to pay an invoice** (`invoice_days_until_due`): 7 to 90, default 30. Read when the invoice is created.
 - **Access before the first invoice is paid** (`invoice_first_access`): Until due (default) or None. A change applies to members at their next invoice event.
 - **Renewal reminder (days before the end)** (`renewal_reminder_days`): 0 to 90, default 30; 0 is off. Yearly plans only, once per period.
@@ -190,7 +191,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 
 ## Data kept
 
-Every row belongs to one member and is deleted with the member, except course orders, the request counters, suppressions, snapshots and import runs at the end of this list.
+With sign-in off (see Feed only) no member rows are created. Every row belongs to one member and is deleted with the member, except course orders, the request counters, suppressions, snapshots and import runs at the end of this list.
 
 - **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary tier and end date. For a paying member also the plan: tier, status, interval, the end of the current period, whether it ends then, the Stripe customer and subscription ids and the time of the last Stripe event applied. Members with no activity for `retention_months` months (default 24) are deleted when they are no longer readers. That covers members who unsubscribed as imported or lapsed, and members who are still active but unsubscribed by the link in an email or whose paid plan ended, when they are also on no email list. Activity is a sign-in by email link, or a signed-in visit to the site (a visit renews the session about once an hour); a reader who keeps using the site is kept. This holds unless they hold a plan, were paid up to a date inside that period, or have a complimentary plan that has no end or ended inside it. Unconfirmed (pending) members are deleted after 30 days. Neither rule deletes a member who holds a plan or has a signed-out purchase waiting to be claimed while its subscription is live. Neither rule deletes a member who has a live enrolment (not revoked, with no end date or an end date still ahead), an order paid inside the `order_retention_years` period, or a certificate.
 - **Consents**: the wording version, the page, how the consent was given (form, admin, import or checkout), whether it was confirmed and when. This is the proof of consent; it goes with the member.
@@ -307,7 +308,7 @@ The plugin serves a podcast feed at `/p/members/podcast.xml` (RSS 2.0 with the `
 - **Rebuilt** within seconds of a publish, an update or a delete of an entry, by a feed request that finds new entries which arrived without an entry event (command line, seed content), checking at most once every 10 seconds for the whole site, by a full walk of the type when an import completes, and by an hourly walk of the type that also drops entries that were deleted, unpublished or moved to another type.
 - **Served whole** with an `ETag`; a repeat request with `If-None-Match` answers `304` with no body. The site's cookie rules make core mark the response private, the `ETag` still works.
 - **Episodes** carry the entry's imported ID byte for byte as the `guid` (else `urn:uuid:<entry id>`), the audio as the enclosure with its size and type (the entry's own `audio_bytes` and `audio_type`, else the media library), duration, episode and season numbers, episode type, explicit flag, image, a transcript link, and up to 12 guests as `podcast:person`. Show notes are cut at 4,000 characters on a tag boundary; the full notes stay on the page.
-- **The Podcast tab** shows for the owner and editors; only the owner saves. It edits the show (title, description, author, owner e-mail, Apple category, language, explicit, order, artwork, support link, feed lock and the address to move to), shows the feed address and the submit links, and runs the **feed check**: artwork size and shape, category from the Apple list, owner e-mail, language, at least one episode, audio size and type of every episode, notes length, duplicate IDs and the site address. The owner e-mail is public in the feed: use a role address.
+- **The Podcast tab** shows for the owner and editors; only the owner saves. It edits the show (title, description, author, owner e-mail, Apple category, language, explicit, order, artwork, support link, feed lock and the address to move to), sets **Item author from field** (`author_field`: the entry field whose text becomes each item's `itunes:author`; empty = only the show author; changing it rebuilds the stored items in the background), shows the feed address and the submit links, and runs the **feed check**: artwork size and shape, category from the Apple list, owner e-mail, language, at least one episode, audio size and type of every episode, notes length, duplicate IDs and the site address. The owner e-mail is public in the feed: use a role address.
 - **No directory links**: the plugin does not link to or list directories; submit the feed address in each directory yourself.
 
 ### Private feeds
@@ -321,6 +322,15 @@ A member with a paid or complimentary plan gets a private feed of their own: **Y
 - **For the owner**: Members > Podcast > Private feeds shows how many live links there are (a lapsed member's link counts until it is revoked or pruned) and lists the ones that look shared, which are links fetched by more than 6 different apps in 7 days. **Revoke** ends a link; that supporter gets a new one the next time they open `/account`. The list shows the address masked.
 - **What is counted**: per link and day, the fetches by app name hash. No address and no full User-Agent is kept, for 90 days (see Data kept). Responses are `Cache-Control: private, no-store`.
 - **Routes**: the feed is `GET /podcast/{file}`. Making a new link is a field of `POST /prefs`, and the owner's list and Revoke are `/admin/members?view=podcast_feeds` and `view=podcast_feed_revoke`, because a plugin has at most 64 routes.
+
+## Feed only
+
+Turn **Member sign-in and accounts** off in the plugin settings to use members for its public podcast feed alone. The setting is on by default, so a site that never touches it behaves as before.
+
+- **What turns off**: `/subscribe`, `/signin`, `/welcome` and `/account` redirect to `/`. The routes for sign-in, signup, sign-out, saving, preferences, export, checkout, portal, course enrolment, withdrawal, session and private feeds answer 404. The plugin adds nothing to the enrolment, course and directory pages, and sets no cookie, not even `ref`.
+- **What stays**: `GET /p/members/podcast.xml`, the Stripe webhook, unsubscribe and newsletter links, and the admin page. The Members, Tiers and Emails tabs show "Sign-in is off: this site uses members for its feed only".
+- **Your pages**: remove the signup and gate blocks (`members_signup`, `members_gate`) from your pages; they would still show a form that posts to a route that answers 404.
+- **Data**: no member rows are created and no visitor data is kept.
 
 ## Import members
 

@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.4.3" {
+	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.4.4" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	// Core asks a provider only when its range admits the SDK of the feature
@@ -290,7 +290,7 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_visitor", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune", "on_cron_podcast",
+	want := []string{"http_handle", "filter_render_page", "filter_request_redirect", "filter_access_check", "filter_access_visitor", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune", "on_cron_podcast",
 		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_import_completed", "on_cron_send", "on_cron_snapshot", "on_cron_renewals"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
@@ -416,5 +416,31 @@ func TestManifestPodcastLimits(t *testing.T) {
 	}
 	if got := m.Limits.HookTimeoutsMS["on_cron_podcast"]; got != 10000 {
 		t.Errorf("on_cron_podcast timeout %d", got)
+	}
+}
+
+func TestManifestRedirectPaths(t *testing.T) {
+	m := loadManifest(t)
+	if want := []string{"/subscribe", "/signin", "/welcome", "/account"}; !slices.Equal(m.RedirectPaths, want) {
+		t.Fatalf("redirect_paths = %v, want %v", m.RedirectPaths, want)
+	}
+	var doc struct {
+		Settings struct {
+			Properties map[string]struct {
+				Type    string `json:"type"`
+				Default any    `json:"default"`
+			} `json:"properties"`
+		} `json:"settings_schema"`
+	}
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	p := doc.Settings.Properties["sign_in_enabled"]
+	if p.Type != "boolean" || p.Default != true {
+		t.Fatalf("sign_in_enabled = %+v", p)
 	}
 }

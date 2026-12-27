@@ -43,17 +43,13 @@ func signedIn(sess *session) bool { return sess != nil && sess.Status == "active
 // (and the flag in auto mode), then at most two queries: the course with its
 // offer, or a bundle offer and its lessons. It never calls Stripe, and any
 // error leaves the page as it was.
-func enrolPage(p sdk.PageContext, sess *session) (out sdk.PageContext) {
+func enrolPage(p sdk.PageContext, sess *session, cfg settings) (out sdk.PageContext) {
 	out = p
 	defer func() {
 		if recover() != nil {
 			out = p
 		}
 	}()
-	cfg, err := loadSettings()
-	if err != nil {
-		return p
-	}
 	if on, err := courseOn(cfg); err != nil || !on {
 		return p
 	}

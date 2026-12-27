@@ -28,6 +28,9 @@ func filterBuilderData() int32 { return guest.Run(sdk.BuilderData.Export()) }
 //go:wasmexport filter_render_page
 func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 
+//go:wasmexport filter_request_redirect
+func filterRequestRedirect() int32 { return guest.Run(sdk.RequestRedirect.Export()) }
+
 //go:wasmexport filter_jsonld_enrich
 func filterJSONLDEnrich() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
 

@@ -149,8 +149,11 @@ func TestVerifyGetDoesNotConsume(t *testing.T) {
 			}
 		}
 	}
-	if len(h.calls) != before {
-		t.Fatalf("GET /verify made host calls: %v", h.calls[before:])
+	// The sign-in gate reads the settings; nothing else may be called.
+	for _, c := range h.calls[before:] {
+		if c.fn != sdk.FnSettingsGet {
+			t.Fatalf("GET /verify made host calls: %v", h.calls[before:])
+		}
 	}
 	if m.tokens[0].Used != nil {
 		t.Fatal("GET consumed the token")

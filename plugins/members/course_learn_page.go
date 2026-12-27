@@ -122,6 +122,9 @@ func coursePageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if err != nil {
 		return p, nil
 	}
+	if !cfg.signInEnabled() {
+		return p, nil
+	}
 	if on, err := courseOn(cfg); err != nil || !on {
 		return p, nil
 	}

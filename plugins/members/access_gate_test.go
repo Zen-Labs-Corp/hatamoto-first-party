@@ -350,6 +350,10 @@ func TestAccessGateFailsOpen(t *testing.T) {
 			h.hostErr[sdk.FnSettingsGet] = &sdk.HostError{Code: sdk.ErrInternal, Message: "boom"}
 			return gateSession(t, m, "active")
 		}},
+		{"sign-in is off", func(h *fakeHost, m *model) string {
+			h.settings = `{"sign_in_enabled":false,"stripe_secret_key":"` + testStripeKey + `"}`
+			return ""
+		}},
 		{"payments not set up", func(h *fakeHost, m *model) string {
 			h.settings = `{}`
 			return ""

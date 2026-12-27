@@ -14,6 +14,9 @@ func init() { guest.OnHTTP(serve) }
 // or database error text in a body. Core mounts GET routes, which also match
 // HEAD, so the cases below see HEAD as GET.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	if resp, ok := signInGate(r); ok {
+		return resp, nil
+	}
 	switch r.Method + " " + r.Pattern {
 	case "POST /signup":
 		return serveSignup(r), nil
@@ -103,6 +106,37 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return resp, nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
+}
+
+// signInRoutes answer 404 while sign_in_enabled is off (feed-only mode). The
+// public feed, webhooks, unsubscribe and newsletter links, and the admin routes
+// stay open.
+var signInRoutes = map[string]bool{
+	"POST /signup": true, "POST /signin": true,
+	"GET /verify": true, "HEAD /verify": true, "POST /verify": true,
+	"POST /signout": true, "POST /save": true, "POST /unsave": true, "POST /prefs": true,
+	"GET /export/me": true, "HEAD /export/me": true,
+	"POST /checkout": true, "GET /portal": true, "HEAD /portal": true,
+	"POST /complete": true, "POST /enrol": true, "POST /withdraw": true,
+	"GET /session": true, "HEAD /session": true,
+	"GET /podcast/{file}": true, "HEAD /podcast/{file}": true,
+}
+
+// signInGate answers a gated route with 404 while sign-in is off. It fails
+// open: when the settings cannot be read the route goes on as it always did.
+// Settings are read only for gated routes.
+func signInGate(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
+	if !signInRoutes[r.Method+" "+r.Pattern] {
+		return sdk.HTTPResponse{}, false
+	}
+	s, err := loadSettings()
+	if err != nil {
+		return sdk.HTTPResponse{}, false
+	}
+	if !s.signInEnabled() {
+		return plain(http.StatusNotFound, "not found"), true
+	}
+	return sdk.HTTPResponse{}, false
 }
 
 func plain(code int, body string) sdk.HTTPResponse {

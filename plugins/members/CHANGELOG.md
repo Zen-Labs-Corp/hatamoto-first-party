@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4
+
+- Feed-only mode: the new setting **Member sign-in and accounts** (`sign_in_enabled`, default on, so existing sites are unchanged). Off: `/subscribe`, `/signin`, `/welcome` and `/account` redirect to the home page, the sign-in, signup, account, checkout, portal, course enrolment, session and private-feed routes answer 404, and the plugin sets no cookie. The public podcast feed keeps working. The Members, Tiers and Emails tabs say that sign-in is off.
+- Podcast feeds: **Item author from field** (`author_field`) on the Podcast tab writes each item's `itunes:author` from an entry field. Changing it rebuilds the stored items in the background; the feed keeps serving the old ones until then.
+- Migration 019 adds `podcast_show.author_field`.
+- No new permission. The update lists four pages the plugin may redirect (`/subscribe`, `/signin`, `/welcome`, `/account`); they redirect only while sign-in is off.
+
 ## 0.4.3
 
 - A signed-out visitor who presses **Choose people and join** on `/subscribe` now signs up with an email the site has never seen: the sign-in page says "Create your account", sends the confirm mail, and the link in it opens the people form of that plan.
