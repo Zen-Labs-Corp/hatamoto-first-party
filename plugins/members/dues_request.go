@@ -47,6 +47,8 @@ func invoiceFailPath(err error) string {
 		return invoicePath + "fields"
 	case errors.Is(err, errInvoiceTier), errors.Is(err, errTierFull):
 		return invoicePath + "invoice_tier"
+	case errors.Is(err, errHouseholdPeople):
+		return invoicePath + "invoice_people"
 	case errors.Is(err, errHasPlan), errors.Is(err, errPlanRuns):
 		return pathAccount
 	}

@@ -19,11 +19,14 @@ import (
 
 var (
 	errInvoiceTier = errors.New("tier is not open to invoices")
-	errTierFull    = errors.New("tier is full")
-	errHasPlan     = errors.New("member already has a plan")
-	errPlanRuns    = errors.New("member's plan still runs")
-	errTaxID       = errors.New("tax number refused")
-	errFields      = errors.New("billing details incomplete")
+
+	// errHouseholdPeople: the people on a household tier are missing or do not fit it.
+	errHouseholdPeople = errors.New("the people on this membership do not fit the tier")
+	errTierFull        = errors.New("tier is full")
+	errHasPlan         = errors.New("member already has a plan")
+	errPlanRuns        = errors.New("member's plan still runs")
+	errTaxID           = errors.New("tax number refused")
+	errFields          = errors.New("billing details incomplete")
 )
 
 // invoiceRequest is what a visitor types on the invoice form.
@@ -214,6 +217,17 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 	if runs, _ := holdsPaid(plan, at, s.graceDays()); runs {
 		return res, errPlanRuns // a canceled plan that still runs to its end
 	}
+	qty := 1
+	if t.household() {
+		n, msg, err := householdCount(*t, memberID, s, at)
+		if err != nil {
+			return res, err
+		}
+		if msg != "" {
+			return res, errHouseholdPeople
+		}
+		qty = n
+	}
 	var rows []member
 	if err := dbJSON(sqlMemberByID, &rows, memberID); err != nil {
 		return res, err
@@ -245,7 +259,10 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 		"metadata[hm_interval]": {"year"},
 		"expand[]":              {"latest_invoice"},
 	}
-	anchored := invoiceRenewalParams(f, *t, s, at)
+	if qty > 1 || t.household() {
+		f.Set("items[0][quantity]", strconv.Itoa(qty))
+	}
+	anchored := invoiceRenewalParams(f, *t, s, at, qty)
 	if !anchored && t.TrialDays > 0 {
 		f.Set("trial_period_days", strconv.Itoa(t.TrialDays))
 	}
@@ -308,7 +325,7 @@ func startInvoicePlan(memberID int64, q invoiceRequest, s settings, dl deadline)
 // invoiceRenewalParams anchors the invoice plan of a dated tier to its
 // renewal date, with the rules of the card Checkout. An undated tier adds
 // nothing.
-func invoiceRenewalParams(f url.Values, t tier, s settings, at time.Time) (anchored bool) {
+func invoiceRenewalParams(f url.Values, t tier, s settings, at time.Time, qty int) (anchored bool) {
 	month, day, ok := t.renewal()
 	if !ok {
 		return false
@@ -330,6 +347,6 @@ func invoiceRenewalParams(f url.Values, t tier, s settings, at time.Time) (ancho
 	f.Set("add_invoice_items[0][price_data][currency]", strings.ToLower(t.Currency))
 	f.Set("add_invoice_items[0][price_data][product]", t.ProductID)
 	f.Set("add_invoice_items[0][price_data][unit_amount]", strconv.FormatInt(*t.AnnualPriceAmount, 10))
-	f.Set("add_invoice_items[0][quantity]", "1")
+	f.Set("add_invoice_items[0][quantity]", strconv.Itoa(qty))
 	return true
 }

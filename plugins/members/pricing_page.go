@@ -198,10 +198,11 @@ func tierCard(t tier) map[string]any {
 
 // invoiceNotices are the lines under the invoice form for the e query value.
 var invoiceNotices = map[string]string{
-	"vat":          "Check the VAT number and try again.",
-	"invoice":      "The invoice could not be sent. Please try again in a moment.",
-	"fields":       "Fill in the invoice details and tick the box to agree.",
-	"invoice_tier": "That plan cannot be paid by invoice. Choose another plan or pay by card.",
+	"vat":            "Check the VAT number and try again.",
+	"invoice":        "The invoice could not be sent. Please try again in a moment.",
+	"fields":         "Fill in the invoice details and tick the box to agree.",
+	"invoice_tier":   "That plan cannot be paid by invoice. Choose another plan or pay by card.",
+	"invoice_people": "Add the people on this membership on your account page first.",
 }
 
 // invoiceNotice adds the outcome of an invoice request to the invoice form of
