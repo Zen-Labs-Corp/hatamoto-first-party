@@ -135,7 +135,7 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 |---|---|---|---|
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/timetable` | owner+editor | scaffold | |
-| `GET /admin/rooms` | owner+editor | scaffold | each room carries `hours`, its hourly rules (the defaults when it has none), prices included; the route table is at the host's limit of 64 routes, so the rules are read here |
+| `GET /admin/rooms` | owner+editor | scaffold | each room carries `hours`, its hourly rules (the defaults when it has none), prices included, and the answer adds `currency` and `step_default` (`room_step_minutes_default`); the route table is at the host's limit of 64 routes, so the rules are read here |
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/hours` | owner+editor | hourly | upserts the rules of one room: `enabled`, `open_hours` (at most 21 `{day 0-6, opens, closes}`), `step_minutes`, `min_minutes`, `max_minutes`, `buffer_minutes`, `lead_minutes`, `horizon_days`, `hour_price`, `half_day_price`, `day_price`, `cancel_window_hours`, `entry_id` (a `space` entry, linked to one room only: 409 otherwise); only the owner may change a price (403 for an editor); every save moves the room's `hold_seq` |

@@ -27,6 +27,11 @@ FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r LEFT JOIN cb_room_ho
 
 // serveRoomsGet is GET /admin/rooms.
 func serveRoomsGet(sdk.HTTPRequest) sdk.HTTPResponse {
+	s, err := loadSettings()
+	if err != nil {
+		logStep("rooms settings", err)
+		return unavailable()
+	}
 	var rooms []map[string]any
 	if err := dbJSON(roomsSQL, &rooms); err != nil {
 		logStep("rooms", err)
@@ -35,7 +40,7 @@ func serveRoomsGet(sdk.HTTPRequest) sdk.HTTPResponse {
 	if rooms == nil {
 		rooms = []map[string]any{}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rooms": rooms})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rooms": rooms, "currency": s.Currency, "step_default": s.RoomStepMinutesDefault})
 }
 
 type roomRow struct {

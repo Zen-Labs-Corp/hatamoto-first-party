@@ -158,8 +158,8 @@ function intOrNull(text) {
 
 // ---- Tabs
 
-const PANELS = ["desk", "customers", "timetable", "rooms", "instructors", "emails", "products", "stripe", "session"];
-const TABS = ["desk", "customers", "timetable", "rooms", "instructors", "emails", "products", "stripe"];
+const PANELS = ["desk", "customers", "timetable", "rooms", "instructors", "roomstoday", "emails", "products", "stripe", "session"];
+const TABS = ["desk", "customers", "timetable", "rooms", "instructors", "roomstoday", "emails", "products", "stripe"];
 
 function show(panel) {
   for (const name of PANELS) $(`#panel-${name}`).hidden = name !== panel;
@@ -170,7 +170,7 @@ async function showTab(tab) {
   state.tab = tab;
   say("");
   show(tab);
-  await run({ desk: () => openDesk(), customers: () => openCustomers(), rooms: openRooms, instructors: openInstructors, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
+  await run({ desk: () => openDesk(), customers: () => openCustomers(), rooms: openRooms, instructors: openInstructors, roomstoday: () => openRoomsToday(), emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
 }
 
 // ---- Timetable
@@ -443,6 +443,7 @@ async function openRooms() {
   const box = $("#panel-rooms");
   box.replaceChildren(p(STRINGS.loading, "cb-muted"));
   const out = await api("GET", "/admin/rooms");
+  state.roomsMeta = { currency: out.currency, stepDefault: out.step_default };
   renderRooms(box, out.rooms);
 }
 
@@ -459,7 +460,7 @@ function renderRooms(box, rooms) {
         await openRooms();
         state.tt = null;
       }))));
-    return typeof renderArrival === "function" ? [tr, renderArrival(tr, r)] : [tr];
+    return [tr, typeof renderArrival === "function" ? renderArrival(tr, r) : null, typeof renderHourly === "function" ? renderHourly(tr, r) : null].filter(Boolean);
   });
   const table = rooms.length
     ? el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: STRINGS.name }), el("th", { textContent: STRINGS.capacity }), el("th", { textContent: STRINGS.active }), el("th"))), el("tbody", {}, ...rows))
