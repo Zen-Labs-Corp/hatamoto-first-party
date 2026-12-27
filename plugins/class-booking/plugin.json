@@ -90,6 +90,7 @@
       "late_cancel_rule": { "type": "string", "title": "Late cancel rule", "description": "forfeit keeps the credit, free gives it back.", "default": "forfeit", "enum": ["forfeit", "free"] },
       "waitlist_cutoff_minutes": { "type": "integer", "title": "Waitlist cutoff (minutes)", "description": "The waitlist stops promoting this long before a class.", "default": 120, "minimum": 0, "maximum": 1440 },
       "waitlist_max": { "type": "integer", "title": "Waitlist size", "description": "Most people on one class waitlist. 0 turns the waitlist off.", "default": 10, "minimum": 0, "maximum": 100 },
+      "max_attendees": { "type": "integer", "title": "Attendees per booking", "description": "Most people one booking can hold, each taking a place. 1 keeps one place per booking.", "default": 4, "minimum": 1, "maximum": 10 },
       "hold_minutes": { "type": "integer", "title": "Space hold (minutes)", "description": "How long a space is held while a customer pays.", "default": 30, "minimum": 30, "maximum": 120 },
       "signin_link_minutes": { "type": "integer", "title": "Sign-in link lifetime (minutes)", "description": "How long an emailed sign-in link works.", "default": 30, "minimum": 5, "maximum": 1440 },
       "pay_at_desk": { "type": "boolean", "title": "Allow pay at the desk", "description": "Customers may book now and pay in person.", "default": true },

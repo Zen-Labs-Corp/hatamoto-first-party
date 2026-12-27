@@ -24,14 +24,17 @@ type settings struct {
 	LateCancelRule        string `json:"late_cancel_rule"` // "forfeit" or "free"
 	WaitlistCutoffMinutes int    `json:"waitlist_cutoff_minutes"`
 	WaitlistMax           int    `json:"waitlist_max"`
-	SigninLinkMinutes     int    `json:"signin_link_minutes"`
-	SigninLinksPerHour    int    `json:"signin_links_per_hour"`
-	PayAtDesk             bool   `json:"pay_at_desk"`
-	TermsPath             string `json:"terms_path"`
-	TermsVersion          int    `json:"terms_version"`
-	HoldMinutes           int    `json:"hold_minutes"`
-	RetentionMonths       int    `json:"retention_months"`
-	SigninMode            string `json:"signin_mode"` // "own" or "site"
+	// MaxAttendees is the most attendees one booking holds; 1 = one place per
+	// booking, no attendee picker.
+	MaxAttendees       int    `json:"max_attendees"`
+	SigninLinkMinutes  int    `json:"signin_link_minutes"`
+	SigninLinksPerHour int    `json:"signin_links_per_hour"`
+	PayAtDesk          bool   `json:"pay_at_desk"`
+	TermsPath          string `json:"terms_path"`
+	TermsVersion       int    `json:"terms_version"`
+	HoldMinutes        int    `json:"hold_minutes"`
+	RetentionMonths    int    `json:"retention_months"`
+	SigninMode         string `json:"signin_mode"` // "own" or "site"
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -40,7 +43,7 @@ type settings struct {
 func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
-		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10,
+		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10, MaxAttendees: 4,
 		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, RetentionMonths: 24, SigninMode: "own",
 	}
 }
@@ -88,6 +91,7 @@ func loadSettings() (settings, error) {
 	s.CancelWindowHours = clampInt(s.CancelWindowHours, 0, 168, d.CancelWindowHours)
 	s.WaitlistCutoffMinutes = clampInt(s.WaitlistCutoffMinutes, 0, 1440, d.WaitlistCutoffMinutes)
 	s.WaitlistMax = clampInt(s.WaitlistMax, 0, 100, d.WaitlistMax)
+	s.MaxAttendees = clampInt(s.MaxAttendees, 1, 10, d.MaxAttendees)
 	s.SigninLinkMinutes = clampInt(s.SigninLinkMinutes, 5, 1440, d.SigninLinkMinutes)
 	s.SigninLinksPerHour = clampInt(s.SigninLinksPerHour, 1, 10, d.SigninLinksPerHour)
 	s.TermsVersion = clampInt(s.TermsVersion, 1, 1000, d.TermsVersion)

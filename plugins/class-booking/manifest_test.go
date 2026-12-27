@@ -200,13 +200,13 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestSettings pins the 20 contract keys (CONTRACT.md section 9).
+// TestManifestSettings pins the 21 contract keys (CONTRACT.md section 9).
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	want := map[string]any{
 		"studio_name": "", "currency": "EUR", "timezone": "UTC", "booking_opens_days": 14.0,
 		"cancel_window_hours": 12.0, "late_cancel_rule": "forfeit", "waitlist_cutoff_minutes": 120.0,
-		"waitlist_max": 10.0, "hold_minutes": 30.0, "signin_link_minutes": 30.0, "pay_at_desk": true,
+		"waitlist_max": 10.0, "max_attendees": 4.0, "hold_minutes": 30.0, "signin_link_minutes": 30.0, "pay_at_desk": true,
 		"terms_path": "/waiver", "terms_version": 1.0, "retention_months": 24.0, "signin_mode": "own",
 		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
