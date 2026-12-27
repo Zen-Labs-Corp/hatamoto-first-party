@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -15,49 +14,6 @@ func fakePodcastSync(h *fakeHost) *podcastModel {
 	// The newsletter side of the entity handlers: no planned issue.
 	for _, q := range []string{sqlStartPlanned, sqlCancelPlannedLive, sqlCancelPlanned, sqlFeedPruneFetches, sqlFeedPruneRevoked} {
 		h.db[q] = func([]any) (string, int64, error) { return "", 0, nil }
-	}
-	idsOf := func(a []any) []string {
-		var ids []string
-		_ = json.Unmarshal([]byte(argStr(a, 0)), &ids)
-		return ids
-	}
-	h.db[sqlPodcastItemStates] = func(a []any) (string, int64, error) {
-		out := []map[string]any{}
-		for _, id := range idsOf(a) {
-			if r, ok := m.items[id]; ok {
-				out = append(out, map[string]any{"entity_id": id, "version": r.Version, "fmt": r.Fmt, "built_at": r.Built.Format(time.RFC3339Nano)})
-			}
-		}
-		return mustJSON(out), 0, nil
-	}
-	h.db[sqlPodcastItemsSeen] = func(a []any) (string, int64, error) {
-		for _, id := range idsOf(a) {
-			m.items[id].Seen = argTime(a, 1)
-		}
-		return "", 0, nil
-	}
-	h.db[sqlPodcastItemsUnseen] = func(a []any) (string, int64, error) {
-		var n int64
-		for id, r := range m.items {
-			if r.Seen.Before(argTime(a, 0)) {
-				delete(m.items, id)
-				n++
-			}
-		}
-		return "", n, nil
-	}
-	h.db[sqlPodcastWalkStart] = func(a []any) (string, int64, error) {
-		s := argStr(a, 0)
-		m.show.ReconcileStartedAt, m.show.ReconcileCursor = &s, ""
-		return "", 1, nil
-	}
-	h.db[sqlPodcastWalkCursor] = func(a []any) (string, int64, error) {
-		m.show.ReconcileCursor = argStr(a, 0)
-		return "", 1, nil
-	}
-	h.db[sqlPodcastWalkFinished] = func([]any) (string, int64, error) {
-		m.show.ReconcileStartedAt, m.show.ReconcileCursor = nil, ""
-		return "", 1, nil
 	}
 	return m
 }

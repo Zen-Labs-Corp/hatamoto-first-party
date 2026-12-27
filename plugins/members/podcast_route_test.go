@@ -125,3 +125,26 @@ func TestEtagMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestPodcastRouteListsEntryWithoutEvent(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	res := servePodcastFeed(feedRequest(nil))
+	if res.Status != http.StatusOK || !strings.Contains(res.Body, "Plain Ep") || strings.Contains(res.Body, "Gated Paid Ep") {
+		t.Fatalf("status %d, body %d bytes", res.Status, len(res.Body))
+	}
+	if m.items["e4"] == nil {
+		t.Fatal("the gated entry was not stored for the private feeds")
+	}
+	h.calls = nil
+	res = servePodcastFeed(feedRequest(map[string]string{"if-none-match": res.Headers["ETag"]}))
+	if res.Status != http.StatusNotModified {
+		t.Fatalf("status %d", res.Status)
+	}
+	for _, c := range h.callsOf(sdk.FnDBExec) {
+		if c.sql == sqlPodcastItemUpsert {
+			t.Fatal("a 304 wrote an item")
+		}
+	}
+}
