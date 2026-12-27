@@ -52,10 +52,13 @@ func TestEntryDeletedOnlyFlags(t *testing.T) {
 	h := newFakeHost(t)
 	onEntryDeleted(sdk.EntityEvent{ID: "c1", SchemaSlug: "class"})
 	onEntryDeleted(sdk.EntityEvent{ID: "i1", SchemaSlug: "instructor"})
-	if len(h.calls) != 2 {
+	if len(h.calls) != 3 { // the instructor's register email goes too
 		t.Fatalf("%d calls", len(h.calls))
 	}
 	for _, c := range h.calls {
+		if c.sql == instructorEmailDeleteSQL {
+			continue
+		}
 		up := strings.ToUpper(c.sql)
 		for _, banned := range []string{"DELETE", "CANCELLED", "CB_BOOKINGS", "INSERT"} {
 			if strings.Contains(up, banned) {
@@ -137,4 +140,22 @@ func TestPGEntryHooks(t *testing.T) {
 	if got := count(t, e, `SELECT count(*) FROM cb_rules WHERE instructor_missing`); got != 0 {
 		t.Errorf("flag not cleared")
 	}
+}
+
+// TestInstructorDeleteDropsEmail: the register email goes with its instructor
+// entry, and a class entry never touches the email table.
+func TestInstructorDeleteDropsEmail(t *testing.T) {
+	h := newFakeHost(t)
+	onEntryDeleted(sdk.EntityEvent{ID: "c1", SchemaSlug: "class"})
+	onEntryDeleted(sdk.EntityEvent{ID: "i1", SchemaSlug: "instructor"})
+	var del []call
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "cb_instructor_emails") {
+			del = append(del, c)
+		}
+	}
+	if len(del) != 1 || del[0].sql != instructorEmailDeleteSQL || del[0].args[0] != "i1" {
+		t.Errorf("email delete calls = %+v", del)
+	}
+	assertGuardWords(t, instructorEmailDeleteSQL)
 }

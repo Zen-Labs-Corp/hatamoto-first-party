@@ -116,7 +116,7 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 
 ## 8. Admin `ui` and admin routes
 
-Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route. When the studio cancels a class, each booking gets back what it used and every booked customer gets an email (upfront Class cancel): a card payment or a spent drop-in, intro or pack credit comes back as a session credit on the same purchase (same `applies_to`, so a full Stripe refund of that purchase voids it), an unpaid pay-at-desk booking is just cancelled, a membership booking is cancelled with no credit and no longer counts against a limited allowance.
+Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Instructors (register), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route. When the studio cancels a class, each booking gets back what it used and every booked customer gets an email (upfront Class cancel): a card payment or a spent drop-in, intro or pack credit comes back as a session credit on the same purchase (same `applies_to`, so a full Stripe refund of that purchase voids it), an unpaid pay-at-desk booking is just cancelled, a membership booking is cancelled with no credit and no longer counts against a limited allowance.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -151,6 +151,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `GET /admin/stripe` | owner | pay | keys set, last webhook seen |
 | `GET /admin/emails` | owner | book | |
 | `POST /admin/emails` | owner | book | |
+| `GET /admin/instructors` | owner, editor | register | every instructor entry with the email its register link goes to; the email is kept only here, never on the public `instructor` entry |
+| `POST /admin/instructors` | owner, editor | register | `{instructor_id, email}`: sets the email of one instructor entry (400 for a bad address, 404 for an unknown entry); an empty email removes it |
 | `GET /admin/exports/customers.csv` | owner | desk | formula-injection escaped |
 | `POST /admin/customers/{id}/delete` | owner | desk | anonymises the customer at once, same code as self-delete and retention; finance rows stay |
 
