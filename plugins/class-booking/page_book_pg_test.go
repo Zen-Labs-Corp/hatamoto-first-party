@@ -189,3 +189,34 @@ func TestPGAccountCheckedInBeforeStart(t *testing.T) {
 		t.Errorf("past %v", past)
 	}
 }
+
+// TestPGBookViewAttendees: the view carries the age range, the customer's own
+// saved attendees (not another customer's) and the session's local date.
+func TestPGBookViewAttendees(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	late := time.Now().Add(48 * time.Hour).UTC().Truncate(24 * time.Hour).Add(23*time.Hour + 30*time.Minute) // 23:30 UTC
+	s := seedSession(t, e, "c1", 5, late)
+	seed(t, e, `INSERT INTO cb_class_rules (class_id, min_age, max_age) VALUES ('c1', 5, 12)`)
+	c, other := addCustomer(t, e, true), addCustomer(t, e, true)
+	seed(t, e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', '2016-05-06'), ($2, 'Zed', '2015-01-01')`, c, other)
+	st := defaultSettings()
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Loc = loc
+	v, err := loadBookView(s, c, st, "", nil)
+	if err != nil || v == nil {
+		t.Fatalf("%v %v", v, err)
+	}
+	if v.MinAge == nil || *v.MinAge != 5 || v.MaxAge == nil || *v.MaxAge != 12 {
+		t.Errorf("age range %v %v", v.MinAge, v.MaxAge)
+	}
+	if len(v.Saved) != 1 || v.Saved[0].FirstName != "Ana" || v.Saved[0].DOB != "2016-05-06" {
+		t.Errorf("saved %+v", v.Saved)
+	}
+	if want := late.In(loc).Format(dateLayout); v.SessionDay != want || want == late.Format(dateLayout) {
+		t.Errorf("session day %q, want the next local day %q", v.SessionDay, want)
+	}
+}

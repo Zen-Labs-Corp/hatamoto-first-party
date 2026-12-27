@@ -384,7 +384,7 @@ func TestOwingLineIsTheServersPrice(t *testing.T) {
 		"3": "You pay EUR 39 at the desk.", "1": "You pay EUR 22 at the desk.",
 		"2": "You pay EUR 22 at the desk.", "99": "You pay EUR 22 at the desk.", "x": "You pay EUR 22 at the desk.",
 	} {
-		c := owingLine(map[string]any{"screen": "booked"}, q)
+		c := owingLine(map[string]any{"screen": "booked"}, q, 1)
 		if c["owing"] != want {
 			t.Errorf("owing=%s: %v, want %q", q, c["owing"], want)
 		}

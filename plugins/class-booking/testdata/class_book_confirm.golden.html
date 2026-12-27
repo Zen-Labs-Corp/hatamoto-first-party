@@ -1,0 +1,14 @@
+<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2> <a href="/schedule">Close</a>
+<p><strong>Sample Class</strong></p>
+<p>Mon 8 Dec, 07:00 to 07:50</p>
+<p>Instructor One · Room A · 3 spots left</p>
+<p>It uses one credit (2 left after this one).</p>
+<form method="post" action="/p/class-booking/book">
+<input type="hidden" name="csrf" value="c5">
+<input type="hidden" name="session" value="9">
+<input type="hidden" name="expect" value="credit">
+<button type="submit">Book</button>
+</form>
+<p>Free cancellation until 12 hours before class.</p>
+</section>

@@ -162,13 +162,16 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 // class category, $4 allow desk, $5 terms version, $6 the first moment a
 // session cannot be booked yet, $7 time zone, $8 the visitor's level, $9 the
 // visitor's tiers (a JSON array). The class's booking rule shows as booking,
-// members_only and included, the same expressions bookSQL decides with.
+// members_only and included, the same expressions bookSQL decides with; its
+// age range as min_age and max_age, the customer's saved attendees as saved,
+// the session's local date as session_day (the day ages are counted on) and
+// the first names of the customer's own booking as booking_attendees.
 var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
    ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.id = $1::bigint),
  ` + ruleCTE("$1::bigint") + `,
  mem AS (` + usableMembershipSQL("1") + `),
  lot AS (` + usableLotSQL("1") + `),
- bk AS (SELECT id, status, source, first_class, purchase_id, membership_id FROM cb_bookings
+ bk AS (SELECT id, status, source, first_class, purchase_id, membership_id, attendee_count FROM cb_bookings
    WHERE session_id = $1::bigint AND customer_id = $2::bigint AND status IN ('held', 'booked') LIMIT 1),
  wl AS (SELECT (SELECT count(*) FROM cb_waitlist x WHERE x.session_id = w.session_id AND (x.created_at, x.id) < (w.created_at, w.id)) + 1 AS pos
    FROM cb_waitlist w WHERE w.session_id = $1::bigint AND w.customer_id = $2::bigint),
@@ -186,6 +189,12 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
  'booking_unlimited', (SELECT unlimited FROM mb), 'booking_classes_left', (SELECT classes_left FROM mb),
  'credit_left', (SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
  'credit_size', (SELECT sum(k.delta) FILTER (WHERE k.delta > 0 AND k.reason IN ('purchase', 'adjust')) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
+ 'min_age', (SELECT min_age FROM cr), 'max_age', (SELECT max_age FROM cr),
+ 'saved', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', z.id, 'first_name', z.first_name, 'dob', z.dob) ORDER BY z.last_used_at DESC, z.id)
+   FROM (SELECT * FROM cb_saved_attendees WHERE customer_id = $2::bigint ORDER BY last_used_at DESC, id LIMIT 20) z), '[]'::jsonb),
+ 'session_day', ((SELECT starts_at FROM s) AT TIME ZONE $7::text)::date,
+ 'booking_attendees', COALESCE((SELECT jsonb_agg(a.first_name ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = (SELECT id FROM bk)), '[]'::jsonb),
+ 'booking_attendee_count', COALESCE((SELECT attendee_count FROM bk), 1),
  'waitlist_pos', (SELECT pos FROM wl), 'waitlist_count', (SELECT count(*) FROM cb_waitlist WHERE session_id = $1::bigint),
  'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int),
  'booking', COALESCE((SELECT booking FROM cr), 'open'),
@@ -217,14 +226,23 @@ type bookView struct {
 	MembersOnly  bool    `json:"members_only"`
 	IncludedTier *string `json:"included_tier"`
 
-	BookingID          int64   `json:"booking_id"`
-	BookingStatus      *string `json:"booking_status"`
-	BookingSource      string  `json:"booking_source"`
-	BookingFirstClass  bool    `json:"booking_first_class"`
-	BookingUnlimited   bool    `json:"booking_unlimited"`
-	BookingClassesLeft *int    `json:"booking_classes_left"`
-	CreditLeft         *int    `json:"credit_left"`
-	CreditSize         *int    `json:"credit_size"`
+	// MinAge and MaxAge are the class's age range; Saved the customer's saved
+	// attendees; SessionDay the session's local date ("2006-01-02").
+	MinAge     *int            `json:"min_age"`
+	MaxAge     *int            `json:"max_age"`
+	Saved      []savedAttendee `json:"saved"`
+	SessionDay string          `json:"session_day"`
+
+	BookingID          int64    `json:"booking_id"`
+	BookingStatus      *string  `json:"booking_status"`
+	BookingSource      string   `json:"booking_source"`
+	BookingFirstClass  bool     `json:"booking_first_class"`
+	BookingAttendees   []string `json:"booking_attendees"`
+	BookingCount       int      `json:"booking_attendee_count"`
+	BookingUnlimited   bool     `json:"booking_unlimited"`
+	BookingClassesLeft *int     `json:"booking_classes_left"`
+	CreditLeft         *int     `json:"credit_left"`
+	CreditSize         *int     `json:"credit_size"`
 
 	WaitlistPos   *int `json:"waitlist_pos"`
 	WaitlistCount int  `json:"waitlist_count"`
@@ -401,12 +419,100 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 			"label", "I accept the studio waiver and terms (version "+strconv.Itoa(s.TermsVersion)+")", "terms_path", s.TermsPath, "name", sess.Name)
 	}
 	if full {
-		return waitlistScreen(v, set, csrf, sid, s, start, at)
+		return waitlistScreen(v, set, csrf, sid, s, start, at, step)
 	}
 	if v.Source == "" {
 		return set("pay", "text", "You need a class pack or membership to book this class. Ask the studio.")
 	}
-	return set("confirm", "csrf", csrf, "session", sid, "expect", v.Source, "source_line", payLine(v), "rule", cancelRuleLine(s, start, at))
+	screen := set("confirm", "csrf", csrf, "session", sid, "expect", v.Source, "source_line", payLine(v), "rule", cancelRuleLine(s, start, at))
+	if attendeePicker(v, s) {
+		for k, f := range attendeeFields(v, s, step) {
+			screen[k] = f
+		}
+		if step == "places" && waitlistOpen(v, s, start, at) {
+			screen["waitlist_join"] = true
+		}
+	}
+	return screen
+}
+
+// attendeePicker is whether the booking screens ask who is coming: the studio
+// lets a booking hold more than one person, or the class has an age range.
+func attendeePicker(v *bookView, s settings) bool {
+	return s.MaxAttendees > 1 || v.MinAge != nil || v.MaxAge != nil
+}
+
+// ageRangeText says the class's age range in words: "ages 10 to 12".
+func ageRangeText(v *bookView) string {
+	switch {
+	case v.MinAge != nil && v.MaxAge != nil:
+		return "ages " + strconv.Itoa(*v.MinAge) + " to " + strconv.Itoa(*v.MaxAge)
+	case v.MinAge != nil:
+		return "ages " + strconv.Itoa(*v.MinAge) + " and over"
+	case v.MaxAge != nil:
+		return "ages up to " + strconv.Itoa(*v.MaxAge)
+	}
+	return ""
+}
+
+// attendeeItem is one saved attendee of the picker: the label shows the age on
+// the session's date, and one outside the class's age range is disabled.
+func attendeeItem(a savedAttendee, v *bookView) map[string]any {
+	item := map[string]any{"id": a.ID, "label": a.FirstName, "disabled": false}
+	dob, err1 := time.Parse(dateLayout, a.DOB)
+	day, err2 := time.Parse(dateLayout, v.SessionDay)
+	if err1 != nil || err2 != nil {
+		return item
+	}
+	age := ageOn(dob, day)
+	item["label"] = a.FirstName + " (" + strconv.Itoa(age) + ")"
+	if (v.MinAge != nil && age < *v.MinAge) || (v.MaxAge != nil && age > *v.MaxAge) {
+		item["disabled"] = true
+		item["note"] = "this class is for " + ageRangeText(v) + ", " + a.FirstName + " can't book"
+	}
+	return item
+}
+
+// stepNotice is the line a failed booking step puts above the picker.
+func stepNotice(step string, s settings) string {
+	switch step {
+	case "places":
+		return "Not enough places left for everyone. Book for fewer people or join the waitlist."
+	case "age":
+		return "Someone is outside the age range of this class."
+	case "credits":
+		return "A booking for several people takes one credit or membership class for each person."
+	case "attendees":
+		return "Check the names and dates of birth (at most " + strconv.Itoa(s.MaxAttendees) + " people)."
+	}
+	return ""
+}
+
+// attendeeFields are the fields the picker adds to the confirm screen and the
+// waitlist join screen: the saved attendees, the most people, one empty row
+// for a new one, and the notice of the step.
+func attendeeFields(v *bookView, s settings, step string) map[string]any {
+	items := make([]map[string]any, 0, len(v.Saved))
+	for _, a := range v.Saved {
+		items = append(items, attendeeItem(a, v))
+	}
+	f := map[string]any{"picker": true, "attendees": items, "max": s.MaxAttendees, "new_rows": 1}
+	if n := stepNotice(step, s); n != "" {
+		f["notice"] = n
+	}
+	if step == "credits" {
+		f["credits_href"] = "/pricing"
+	}
+	return f
+}
+
+// waitlistOpen is whether this customer may join the waitlist of the class:
+// the cutoff has not passed, the list has room and they could pay with a
+// membership, a credit or the class being included.
+func waitlistOpen(v *bookView, s settings, start, at time.Time) bool {
+	cutoff := start.Add(-time.Duration(s.WaitlistCutoffMinutes) * time.Minute)
+	return v.WaitlistPos == nil && !(s.WaitlistCutoffMinutes > 0 && !cutoff.After(at)) && v.WaitlistCount < s.WaitlistMax &&
+		(v.Source == "membership" || v.Source == "credit" || v.Source == "included")
 }
 
 func joinMeta(parts ...string) string {
@@ -454,7 +560,7 @@ func includedLine(v *bookView) string {
 }
 
 // waitlistScreen is the full-class screen: join, listed, or why not.
-func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, sid string, s settings, start, at time.Time) map[string]any {
+func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, sid string, s settings, start, at time.Time, step string) map[string]any {
 	booked := joinMeta(v.InstructorName, strconv.Itoa(v.Capacity)+" of "+strconv.Itoa(v.Capacity)+" booked")
 	cutoff := start.Add(-time.Duration(s.WaitlistCutoffMinutes) * time.Minute)
 	cutoffLine := "If a spot opens before " + cutoff.Format("15:04") + " we book you in and email you."
@@ -480,8 +586,14 @@ func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, 
 			pay = "It uses one class from your membership."
 		}
 	}
-	return set("waitlist", "state", "join", "csrf", csrf, "session", sid, "booked_line", booked,
+	screen := set("waitlist", "state", "join", "csrf", csrf, "session", sid, "booked_line", booked,
 		"button", "Join the waitlist (you're "+ordinal(v.WaitlistCount+1)+")", "cutoff_line", cutoffLine, "pay_line", pay)
+	if attendeePicker(v, s) {
+		for k, f := range attendeeFields(v, s, step) {
+			screen[k] = f
+		}
+	}
+	return screen
 }
 
 // bookedFields are the fields of the "You're booked" screen.
@@ -519,9 +631,17 @@ func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, st
 	if v.BookingFirstClass {
 		firstClass = "Arrive 10 minutes early for your first class."
 	}
+	who := ""
+	if v.BookingCount > 1 && len(v.BookingAttendees) > 0 {
+		who = "For " + strings.Join(v.BookingAttendees, ", ")
+	}
 	icsURL := "/p/class-booking/ics/" + signID(key, "ics", v.BookingID)
-	return []any{"greeting", greeting, "line", line, "credits", credits, "first_class", firstClass,
+	out := []any{"greeting", greeting, "line", line, "credits", credits, "first_class", firstClass,
 		"reminder", reminder, "ics_url", icsURL}
+	if who != "" {
+		out = append(out, "who", who)
+	}
+	return out
 }
 
 // accountViewSQL reads the customer's account in one statement. $1 customer,

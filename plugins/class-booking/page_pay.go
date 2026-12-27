@@ -50,7 +50,7 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 	holding := screen == "booked" && v.BookingStatus != nil && *v.BookingStatus == "held" && v.BookingSource == "card"
 	desk := screen == "confirm" && c["expect"] == "desk"
 	if screen == "booked" && !holding && q["owing"] != "" {
-		return owingLine(c, q["owing"])
+		return owingLine(c, q["owing"], v.BookingCount)
 	}
 	if !holding && !desk && screen != "pay" {
 		return c
@@ -253,8 +253,8 @@ func deskProduct(ps []product, named int64, category string, introUsed bool) *pr
 
 // owingLine adds what a desk booking owes to the booked screen. The price is
 // the server's: the query only names a drop-in or an intro, anything else owes
-// the cheapest drop-in. It fails open: no line when the products cannot be read.
-func owingLine(c map[string]any, raw string) map[string]any {
+// the cheapest drop-in, once for each attendee of the booking (n). It fails open: no line when the products cannot be read.
+func owingLine(c map[string]any, raw string, n int) map[string]any {
 	products, err := loadProducts()
 	if err != nil {
 		logStep("page products", err)
@@ -268,7 +268,7 @@ func owingLine(c map[string]any, raw string) map[string]any {
 		}
 	}
 	if owing != nil {
-		c["owing"] = "You pay " + shortMoney(owing.PriceCents, owing.Currency) + " at the desk."
+		c["owing"] = "You pay " + deskTimes(n, shortMoney(owing.PriceCents, owing.Currency)) + " at the desk."
 	}
 	return c
 }
