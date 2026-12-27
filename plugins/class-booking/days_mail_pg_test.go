@@ -118,6 +118,12 @@ func TestDayBookedMailAfterDeskConversion(t *testing.T) {
 	e := openPG(t)
 	bh := withBookHost(t)
 	d := seedDeskDays(t, e, 3, 4)
+	// Push the days past the reminder window so the run does not depend on the hour of day.
+	for i := range d.dates {
+		day, _ := time.Parse(dayLayout, d.dates[i])
+		d.dates[i] = day.AddDate(0, 0, 10).Format(dayLayout)
+		seed(t, e, `UPDATE cb_sessions SET occurs_on = $1::date, starts_at = ($1::date + time '08:00') AT TIME ZONE 'UTC', ends_at = ($1::date + time '19:00') AT TIME ZONE 'UTC' WHERE id = $2`, d.dates[i], d.sessions[i])
+	}
 	c := addCustomer(t, e, true)
 	hold := mustHold(t, c, d.dates)
 	if res := convertTo(t, hold.PurchaseID, c, "desk", true); res.Reason != "ok" {
