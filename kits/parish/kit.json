@@ -1,0 +1,1274 @@
+{
+  "kit": 1,
+  "name": "parish",
+  "version": "0.1.0",
+  "title": "Place of worship",
+  "description": "Service times, sermons and a podcast, events, groups and giving for a church, mosque, synagogue or temple.",
+  "sdk": "^0.36",
+  "requires": [
+    "kit.forms",
+    "forms.prefill"
+  ],
+  "plugins": [
+    {
+      "name": "donations",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9.2",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "members",
+      "range": "^0.4.4",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "omotenashi",
+      "range": "^0.3.2",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "sermon",
+      "name": "Sermons",
+      "schema": {
+        "type": "object",
+        "title": "Sermon",
+        "description": "A recorded talk with its speaker, reading, audio or video and notes.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Summary and notes",
+            "description": "What the talk covers. Shows on the page and in podcast apps."
+          },
+          "preached_on": {
+            "type": "string",
+            "title": "Preached on",
+            "format": "date"
+          },
+          "speaker": {
+            "type": "string",
+            "title": "Speaker",
+            "maxLength": 120
+          },
+          "series": {
+            "type": "string",
+            "title": "Series",
+            "description": "Paste the ID of the entry under Sermon series: open the series and copy the long code from the address bar. Empty for a talk outside a series.",
+            "x-entity-schema": "sermon-series"
+          },
+          "book": {
+            "type": "string",
+            "title": "Book or text",
+            "maxLength": 60,
+            "description": "Free text, for example Luke or Psalms."
+          },
+          "scripture": {
+            "type": "string",
+            "title": "Reading",
+            "maxLength": 120,
+            "description": "For example Luke 1:5-25."
+          },
+          "audio": {
+            "type": "string",
+            "title": "Audio",
+            "format": "uri",
+            "x-media": true,
+            "description": "Pick a file from the library or paste a link to the file on outside hosting."
+          },
+          "duration": {
+            "type": "integer",
+            "title": "Length (seconds)",
+            "minimum": 0
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video link (YouTube or Vimeo)",
+            "format": "uri"
+          },
+          "notes_pdf": {
+            "type": "string",
+            "title": "Notes (PDF)",
+            "format": "uri",
+            "x-media": true
+          },
+          "audio_bytes": {
+            "type": "integer",
+            "title": "Audio size (bytes)",
+            "minimum": 0,
+            "description": "Empty: the size of the library file is used.",
+            "x-hm-group": "Feed"
+          },
+          "audio_type": {
+            "type": "string",
+            "title": "Audio type",
+            "maxLength": 64,
+            "pattern": "^audio/[a-z0-9.+-]+$",
+            "description": "For example audio/mpeg. Empty: the type of the library file is used.",
+            "x-hm-group": "Feed"
+          }
+        },
+        "x-hm-order": [
+          "content",
+          "preached_on",
+          "speaker",
+          "series",
+          "book",
+          "scripture",
+          "audio",
+          "duration",
+          "video_url",
+          "notes_pdf",
+          "audio_bytes",
+          "audio_type"
+        ],
+        "x-schema-org-type": "PodcastEpisode"
+      },
+      "settings": {
+        "url_pattern": "/sermons/{slug}",
+        "archive_path": "/sermons",
+        "editor": "post"
+      }
+    },
+    {
+      "slug": "sermon-series",
+      "name": "Sermon series",
+      "schema": {
+        "type": "object",
+        "title": "Sermon series",
+        "description": "A run of talks on one theme. Artwork is the featured image.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext",
+            "maxLength": 300
+          },
+          "starts_on": {
+            "type": "string",
+            "title": "Starts on",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "title": "Ends on",
+            "format": "date"
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "starts_on",
+          "ends_on"
+        ],
+        "x-schema-org-type": "CreativeWorkSeries"
+      },
+      "settings": {
+        "url_pattern": "/series/{slug}",
+        "archive_path": "/series"
+      }
+    },
+    {
+      "slug": "group",
+      "name": "Groups",
+      "schema": {
+        "type": "object",
+        "title": "Group",
+        "description": "A regular gathering people can ask to join.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "About the group"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "enum": [
+              "small-group",
+              "study",
+              "prayer",
+              "music",
+              "youth",
+              "children",
+              "families",
+              "care",
+              "social",
+              "service",
+              "other"
+            ]
+          },
+          "day": {
+            "type": "string",
+            "title": "Day",
+            "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday",
+              "saturday",
+              "sunday",
+              "varies"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "24-hour time, for example 19:30."
+          },
+          "frequency": {
+            "type": "string",
+            "title": "How often",
+            "enum": [
+              "weekly",
+              "fortnightly",
+              "monthly",
+              "termly",
+              "varies"
+            ]
+          },
+          "area": {
+            "type": "string",
+            "title": "Area (never a home address)",
+            "maxLength": 80
+          },
+          "audience": {
+            "type": "string",
+            "title": "Who for",
+            "enum": [
+              "everyone",
+              "adults",
+              "women",
+              "men",
+              "young-adults",
+              "youth",
+              "children",
+              "families",
+              "seniors"
+            ]
+          },
+          "leader_first_name": {
+            "type": "string",
+            "title": "Leader (first name)",
+            "maxLength": 40
+          },
+          "childcare": {
+            "type": "boolean",
+            "title": "Childcare offered"
+          },
+          "open": {
+            "type": "boolean",
+            "title": "Open to new people",
+            "default": true
+          }
+        },
+        "x-hm-order": [
+          "content",
+          "kind",
+          "day",
+          "time",
+          "frequency",
+          "area",
+          "audience",
+          "leader_first_name",
+          "childcare",
+          "open"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/groups/{slug}",
+        "archive_path": "/groups",
+        "editor": "post"
+      }
+    },
+    {
+      "slug": "notice",
+      "name": "Notices",
+      "schema": {
+        "type": "object",
+        "title": "Notice",
+        "description": "The notices for one week, as text or a PDF.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Notices"
+          },
+          "week_of": {
+            "type": "string",
+            "title": "Week of",
+            "format": "date"
+          },
+          "pdf": {
+            "type": "string",
+            "title": "Notices (PDF)",
+            "format": "uri",
+            "x-media": true
+          }
+        },
+        "x-hm-order": [
+          "content",
+          "week_of",
+          "pdf"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/notices/{slug}",
+        "archive_path": "/notices",
+        "editor": "post"
+      }
+    },
+    {
+      "slug": "nested-page",
+      "name": "Nested pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "visit",
+      "name": "Plan a visit",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_service",
+          "type": "text",
+          "label": "Which service",
+          "name": "service",
+          "required": true,
+          "placeholder": "Sunday 11:00"
+        },
+        {
+          "id": "f_children",
+          "type": "text",
+          "label": "Children (optional)",
+          "name": "children",
+          "required": false,
+          "help_text": "Ages are enough. No names needed."
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Tell us you are coming",
+        "success_message": "Thank you. We look forward to seeing you. The address, a map link and parking are on the Visit page.",
+        "store_submissions": true,
+        "confirmation_email": true,
+        "confirmation_subject": "We look forward to seeing you",
+        "confirmation_message": "Thank you for telling us you are coming. The address, parking and service times are on our Visit page.",
+        "retention_days": 90,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "group-join",
+      "name": "Ask to join a group",
+      "fields": [
+        {
+          "id": "f_group",
+          "type": "hidden",
+          "label": "Group",
+          "name": "group",
+          "required": false,
+          "hidden": {
+            "source": "param",
+            "param": "group"
+          }
+        },
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Anything we should know (optional)",
+          "name": "message",
+          "required": false
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Ask to join",
+        "success_message": "Thank you. The office will pass your request to the group leader.",
+        "store_submissions": true,
+        "confirmation_email": true,
+        "confirmation_subject": "We have your request",
+        "confirmation_message": "Thank you for asking to join. The office will pass your request to the group leader, who will reply to you.",
+        "retention_days": 180,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "enquiry",
+      "name": "Life event enquiry",
+      "fields": [
+        {
+          "id": "f_about",
+          "type": "select",
+          "label": "What is it about",
+          "name": "about",
+          "required": true,
+          "prefill": {
+            "param": "about"
+          },
+          "options": [
+            {
+              "label": "Choose one",
+              "value": ""
+            },
+            {
+              "label": "Baptism",
+              "value": "baptism"
+            },
+            {
+              "label": "Wedding",
+              "value": "wedding"
+            },
+            {
+              "label": "Funeral",
+              "value": "funeral"
+            },
+            {
+              "label": "Confirmation",
+              "value": "confirmation"
+            },
+            {
+              "label": "Membership",
+              "value": "membership"
+            },
+            {
+              "label": "Something else",
+              "value": "other"
+            }
+          ]
+        },
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone (optional)",
+          "name": "phone",
+          "required": false
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Your message",
+          "name": "message",
+          "required": true
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. The office will reply within a few days.",
+        "store_submissions": true,
+        "confirmation_email": true,
+        "confirmation_subject": "We have your enquiry",
+        "confirmation_message": "Thank you for getting in touch. The office will reply within a few days.",
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "prayer",
+      "name": "Prayer request",
+      "fields": [
+        {
+          "id": "f_first",
+          "type": "text",
+          "label": "First name (optional)",
+          "name": "first_name",
+          "required": false
+        },
+        {
+          "id": "f_request",
+          "type": "textarea",
+          "label": "Your request",
+          "name": "request",
+          "required": true
+        },
+        {
+          "id": "f_sunday",
+          "type": "checkbox",
+          "label": "May we pray for this on Sunday? First name only.",
+          "name": "pray_sunday",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes, first name only",
+              "value": "yes"
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send request",
+        "success_message": "Thank you. We will pray. Your request is emailed to the office; it is not kept in the site's form records.",
+        "store_submissions": false,
+        "store_off": true,
+        "no_ip": true,
+        "retention_days": 30
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thank you. We will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "fields": [
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "First name (optional)",
+          "name": "first_name",
+          "required": false
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "Send me news and updates by email",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Subscribe",
+        "success_message": "Thank you for subscribing.",
+        "store_submissions": true,
+        "store_off": false,
+        "retention_days": 90,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "welcome_hero",
+          "props": {
+            "headline": "All are welcome",
+            "line": "Services, groups and a place to belong.",
+            "button_label": "Plan your visit",
+            "button_url": "/visit",
+            "button2_label": "Give",
+            "button2_url": "/donate"
+          }
+        },
+        {
+          "type": "week_times",
+          "props": {
+            "heading": "This week",
+            "category": "services",
+            "days": 7,
+            "link_label": "All service times",
+            "link_url": "/times"
+          }
+        },
+        {
+          "type": "visit_cta",
+          "props": {
+            "heading": "Plan your visit",
+            "button_label": "Plan a visit",
+            "button_url": "/visit"
+          }
+        },
+        {
+          "type": "sermon_latest",
+          "props": {
+            "heading": "Latest sermon",
+            "link_label": "All sermons",
+            "link_url": "/sermons"
+          }
+        },
+        {
+          "type": "event_upcoming",
+          "props": {
+            "heading": "Coming up",
+            "limit": 3,
+            "link_label": "All events",
+            "link_url": "/events"
+          }
+        },
+        {
+          "type": "give_cta",
+          "props": {
+            "heading": "Give",
+            "line": "Every gift keeps our doors open.",
+            "button_label": "Give",
+            "button_url": "/donate"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Plan your visit",
+            "body": "<p>Tell us when you are coming and we will look out for you.</p>[form slug=\"visit\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "times",
+      "name": "Times",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Service times",
+            "body": "<p>Everything happening in the next four weeks.</p>"
+          }
+        },
+        {
+          "type": "week_times",
+          "props": {
+            "heading": "Service times",
+            "category": "services",
+            "days": 28
+          }
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Events",
+            "body": "<p>What is coming up.</p>"
+          }
+        },
+        {
+          "type": "week_times",
+          "props": {
+            "heading": "Coming up",
+            "category": "",
+            "days": 28
+          }
+        }
+      ]
+    },
+    {
+      "slug": "live",
+      "name": "Live",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "live_player",
+          "props": {
+            "heading": "Watch live",
+            "video_url": "",
+            "note": "The stream starts a few minutes before each service."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Watching with us",
+            "body": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "prayer",
+      "name": "Prayer",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Prayer",
+            "body": "<p>Send a request and we will pray. It is emailed to the office and not kept in the site's form records.</p>[form slug=\"prayer\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "ways-to-give",
+      "name": "Ways to give",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ways to give",
+            "body": "<p>Give online, by standing order, by cheque or in the plate.</p>"
+          }
+        },
+        {
+          "type": "give_cta",
+          "props": {
+            "heading": "Give online",
+            "button_label": "Give",
+            "button_url": "/donate"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Write to the office.</p>[form slug=\"contact\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Newsletter",
+            "body": "<p>News and notices by email.</p>[form slug=\"newsletter\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "safeguarding",
+      "name": "Safeguarding",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Safeguarding",
+            "body": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility",
+      "name": "Accessibility",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Accessibility",
+            "body": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Subscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Subscribe",
+            "body": ""
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Sign in",
+            "body": ""
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": ""
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Account",
+            "body": ""
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "nested-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": ""
+          }
+        },
+        {
+          "type": "page_cards",
+          "props": {
+            "heading": "More about us",
+            "parent": "about"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "people",
+      "name": "People",
+      "schema": "nested-page",
+      "parent": "about",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "People",
+            "body": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "beliefs",
+      "name": "Beliefs",
+      "schema": "nested-page",
+      "parent": "about",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What we believe",
+            "body": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "life-events",
+      "name": "Life events",
+      "schema": "nested-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Life events",
+            "body": "<p>Baptism, weddings, funerals and more. Ask the office.</p>"
+          }
+        },
+        {
+          "type": "page_cards",
+          "props": {
+            "heading": "Choose an occasion",
+            "parent": "life-events",
+            "link_param": "about"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "baptism",
+      "name": "Baptism",
+      "schema": "nested-page",
+      "parent": "life-events",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Baptism",
+            "body": "<p>Ask about baptism.</p>[form slug=\"enquiry\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "wedding",
+      "name": "Weddings",
+      "schema": "nested-page",
+      "parent": "life-events",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Weddings",
+            "body": "<p>Ask about weddings.</p>[form slug=\"enquiry\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "funeral",
+      "name": "Funerals",
+      "schema": "nested-page",
+      "parent": "life-events",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Funerals",
+            "body": "<p>Ask about funerals.</p>[form slug=\"enquiry\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmation",
+      "name": "Confirmation",
+      "schema": "nested-page",
+      "parent": "life-events",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Confirmation",
+            "body": "<p>Ask about confirmation.</p>[form slug=\"enquiry\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "membership",
+      "name": "Membership",
+      "schema": "nested-page",
+      "parent": "life-events",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Membership",
+            "body": "<p>Ask about membership.</p>[form slug=\"enquiry\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "donate",
+      "name": "Give",
+      "schema": "nested-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Give",
+            "anchor": "donations"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thank you",
+      "schema": "nested-page",
+      "parent": "donate",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "manage",
+      "name": "Manage your giving",
+      "schema": "nested-page",
+      "parent": "donate",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "name": "Header",
+      "location": "header",
+      "items": [
+        {
+          "label": "Visit",
+          "url": "/visit"
+        },
+        {
+          "label": "Times",
+          "url": "/times"
+        },
+        {
+          "label": "Sermons",
+          "url": "/sermons"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "Groups",
+          "url": "/groups"
+        },
+        {
+          "label": "Give",
+          "url": "/donate"
+        }
+      ]
+    },
+    {
+      "name": "Footer",
+      "location": "footer",
+      "items": [
+        {
+          "label": "Live",
+          "url": "/live"
+        },
+        {
+          "label": "Life events",
+          "url": "/life-events"
+        },
+        {
+          "label": "Notices",
+          "url": "/notices"
+        },
+        {
+          "label": "Prayer",
+          "url": "/prayer"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Newsletter",
+          "url": "/newsletter"
+        },
+        {
+          "label": "Safeguarding",
+          "url": "/safeguarding"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Accessibility",
+          "url": "/accessibility"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}

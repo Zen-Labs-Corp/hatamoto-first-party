@@ -98,6 +98,20 @@ kazahana contact_form
 omotenashi story_hero
 omotenashi card_grid
 omotenashi stats
+# omotenashi 0.3.2 (parish): welcome_hero, visit_cta, sermon_latest, event_upcoming, give_cta, page_cards and
+# live_player; core's content. Props the theme must honour: welcome_hero: headline, line, image, image_alt,
+# button_label, button_url, button2_label, button2_url; visit_cta: heading, address, note, button_label,
+# button_url; sermon_latest: heading, link_label, link_url; event_upcoming: heading, limit, link_label, link_url;
+# give_cta: heading, line, button_label, button_url; page_cards: heading, parent, link_param; live_player:
+# heading, video_url, note
+omotenashi welcome_hero
+omotenashi visit_cta
+omotenashi sermon_latest
+omotenashi event_upcoming
+omotenashi give_cta
+omotenashi page_cards
+omotenashi live_player
+omotenashi content
 # hearth 2.0.0 (the trades kit): sections/hero.html, entry_list.html, cta.html, faq.html. Props the theme must honour:
 # hero: eyebrow, headline, subheadline, primaryCta, ctaUrl, secondaryCta, secondaryCtaUrl; entry_list: heading,
 # subheading, schema, order, limit, display, showImage, showExcerpt, emptyText, moreLabel, moreUrl; cta: eyebrow,
