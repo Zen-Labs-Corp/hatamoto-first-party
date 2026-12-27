@@ -67,3 +67,28 @@ func TestWebhookNoPaymentRequiredGrantsAndRefundsNothing(t *testing.T) {
 		t.Error("the free day has a refund state")
 	}
 }
+
+func TestRoomStaffCancelRefundsWhatWasCharged(t *testing.T) {
+	r := newRoomCancelRig(t) // list price 50.00
+	seed(t, r.e, `UPDATE cb_purchases SET charged_cents = 2500 WHERE id = $1`, r.pur)
+	if code, _ := adminPost(t, "/admin/room-bookings/{id}/cancel", roomPV(r.booking), asEditor, `{}`); code != 200 {
+		t.Fatalf("staff cancel: %d", code)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'cancelled' AND refund_state = 'done' AND refund_cents = 2500`, r.booking); n != 1 {
+		t.Error("the staff refund is not the charged 25.00")
+	}
+}
+
+func TestRoomStaffCancelNothingChargedRefundsNothing(t *testing.T) {
+	r := newRoomCancelRig(t)
+	seed(t, r.e, `UPDATE cb_purchases SET charged_cents = 0 WHERE id = $1`, r.pur)
+	if code, _ := adminPost(t, "/admin/room-bookings/{id}/cancel", roomPV(r.booking), asEditor, `{}`); code != 200 {
+		t.Fatalf("staff cancel: %d", code)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'cancelled' AND refund_state IS NULL`, r.booking); n != 1 {
+		t.Error("a free room booking has a refund")
+	}
+	if r.refunds() != 0 {
+		t.Error("a refund was asked of Stripe")
+	}
+}

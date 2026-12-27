@@ -268,7 +268,7 @@ func serveRoomBookingMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 // asked by an editor changes nothing ("forbidden"). cancelled lists the booking
 // when it was cancelled in time (its plan units go back).
 const roomStaffCancelSQL = `WITH b AS (SELECT bk.id, (bk.starts_at - make_interval(hours => COALESCE(h.cancel_window_hours, $2::int)) <= now()) AS late,
-     (pu.method = 'stripe' AND pu.status = 'paid' AND pu.amount_cents > 0) AS card, pu.amount_cents
+     (pu.method = 'stripe' AND pu.status = 'paid' AND COALESCE(pu.charged_cents, pu.amount_cents) > 0) AS card, COALESCE(pu.charged_cents, pu.amount_cents) AS amount_cents
    FROM cb_bookings bk LEFT JOIN cb_room_hours h ON h.room_id = bk.room_id LEFT JOIN cb_purchases pu ON pu.id = bk.purchase_id
    WHERE bk.id = $1::bigint AND bk.room_id IS NOT NULL AND bk.status = 'booked' AND bk.ends_at > now() FOR UPDATE OF bk),
  ok AS (SELECT b.*, (NOT b.late OR $3::boolean) AS refunds FROM b WHERE NOT (b.late AND $3::boolean AND NOT $4::boolean)),
