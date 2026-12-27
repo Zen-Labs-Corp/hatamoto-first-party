@@ -12,8 +12,8 @@ import (
 func pgStudio(t *testing.T) *pgEnvT {
 	e := openPG(t)
 	e.entries = map[string][]fakeEntry{
-		"class":      {{"c1", "Vinyasa"}, {"c2", "Pilates"}},
-		"instructor": {{"i1", "Ann"}, {"i2", "Ben"}},
+		"class":      {{ID: "c1", Name: "Vinyasa"}, {ID: "c2", Name: "Pilates"}},
+		"instructor": {{ID: "i1", Name: "Ann"}, {ID: "i2", Name: "Ben"}},
 	}
 	return e
 }

@@ -9,7 +9,7 @@ import (
 
 func TestPGInstructorEmails(t *testing.T) {
 	e := openPG(t)
-	e.entries = map[string][]fakeEntry{"instructor": {{"i2", "Sam Example"}, {"i1", "Priya Example"}}}
+	e.entries = map[string][]fakeEntry{"instructor": {{ID: "i2", Name: "Sam Example"}, {ID: "i1", Name: "Priya Example"}}}
 
 	list := func() map[string]string {
 		t.Helper()
