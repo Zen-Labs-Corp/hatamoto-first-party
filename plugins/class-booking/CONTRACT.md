@@ -10,7 +10,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.4` | contract | the plugin's own semver |
+| version | `0.1.10` | contract | the plugin's own semver |
 | `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |
@@ -323,6 +323,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
 | `cb_hold` | metadata key | days | the purchase id of a desk-day hold, set on the Checkout session and its payment intent; the completion is matched to the held bookings by it, with `cb_site` as for `cb_purchase` |
+| `cb_hold` (room) | metadata key | hourly | the purchase id of a room hold, same keys (`cb_purchase`, `cb_customer`, `cb_site`); the completion books the held room booking, a late one books again if the slot is free, else it is refunded |
 
 ## 16. Mail templates
 
@@ -340,6 +341,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `membership_failed` | template | pay | |
 | `register_link` | template | register | to the instructor's email, once per session and instructor, `register_link_hours_before` before the start, only while the site has a `/register` page; the link is `/p/class-booking/register/<token>` |
 | `booking_failed_refunded` | template | days | to the customer when a paid desk day could not be given (the hold lapsed or the date was taken) and its share was refunded to the card; one mail per booking |
+| room lines | in templates | hourly | `booked`, `cancelled`, `late_cancel` and `booking_failed_refunded` print the room and its time for a room booking; the receipt (`purchase_receipt`) names the purchase "Room booking" |
 
 ## 17. Kit `studio`
 
@@ -398,6 +400,10 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | `GET /s/{token}` verifies | `GET /s/{token}` forwards, `POST /verify` consumes the token |
 | redirect to Stripe Checkout and billing portal | a page with one checked link |
 | `hold_minutes` 15 | 30, minimum 30, maximum 120; Checkout `expires_at` now + 31 minutes |
+| `date`, `start` (room query) | `day`, `time` |
+| `full=1` (desk days) | `e=full` |
+| `partials/room_booking.html` | `sections/room_booking.html` |
+| hold "15 minutes" (room page text) | `hold_minutes` |
 | `mail_from_name` sender name | signature name in the mail body |
 | refund route, prices route | none; refunds in Stripe, prices inside `/admin/products` |
 | scaffold sends `session_cancelled` | pay owns `POST /admin/sessions/{id}/cancel` |
