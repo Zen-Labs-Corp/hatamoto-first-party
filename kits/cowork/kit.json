@@ -257,7 +257,151 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "[Your coworking space]",
+            "body": "<p>[Two sentences: who you are for, where you are, what a day pass costs.] Replace this text.</p><p><a href=\"/day-pass\">Book a day pass</a> · <a href=\"/tour\">Book a tour</a></p>"
+          }
+        },
+        {
+          "type": "space_cards",
+          "props": {
+            "eyebrow": "Spaces",
+            "heading": "Desks and rooms",
+            "intro": "Pick a desk for the day or a room for the hour.",
+            "linkLabel": "Meeting rooms",
+            "linkUrl": "/meeting-rooms",
+            "limit": 6
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        },
+        {
+          "type": "location_card",
+          "props": {
+            "eyebrow": "Visit",
+            "heading": "Find us",
+            "linkLabel": "All locations",
+            "linkUrl": "/locations"
+          }
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Plans, day passes and what each includes.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Extra, every plan",
+            "body": "<p>[Meeting rooms by the hour at the member price, events, mail handling.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Compare plans",
+            "body": "<table><thead><tr><th></th><th>Day pass</th><th>Part-time</th><th>Full-time</th></tr></thead><tbody><tr><td>Desk days</td><td>1</td><td>[10 a month]</td><td>Every day</td></tr><tr><td>Meeting room hours</td><td>Pay per hour</td><td>[4 a month]</td><td>[10 a month]</td></tr><tr><td>Member price on rooms</td><td>No</td><td>Yes</td><td>Yes</td></tr></tbody></table><p>[Replace these rows with your plans.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "day-pass",
+      "name": "Day pass",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Tick the days you want, then book them in one go. [Say what a day includes and your opening hours.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "day_picker",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "meeting-rooms",
+      "name": "Meeting rooms",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Pick a room, a day and how long. Members pay with their included hours first. [Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "room_availability",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "My account",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say how booking works and how to cancel.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "class_book",
+          "props": {}
+        }
+      ]
+    }
+  ],
   "menus": [],
   "forms": [
     {
