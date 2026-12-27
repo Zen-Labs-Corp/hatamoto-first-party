@@ -128,6 +128,7 @@ type podcastShow struct {
 	FundingLabel       string  `json:"funding_label"`
 	Locked             bool    `json:"locked"`
 	NewFeedURL         string  `json:"new_feed_url"`
+	AuthorField        string  `json:"author_field"`
 	PodcastGUID        string  `json:"podcast_guid"`
 	FeedGen            int64   `json:"feed_gen"`
 	BuildSeq           int64   `json:"build_seq"`

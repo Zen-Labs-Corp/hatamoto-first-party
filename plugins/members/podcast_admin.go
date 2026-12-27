@@ -14,9 +14,11 @@ const sqlPodcastShowSave = `UPDATE podcast_show SET content_type = $1::text, tit
 	`author = $4::text, owner_name = $5::text, owner_email = $6::text, category = $7::text, subcategory = $8::text, ` +
 	`language = $9::text, explicit = $10::boolean, show_type = $11::text, artwork_url = $12::text, ` +
 	`funding_url = $13::text, funding_label = $14::text, locked = $15::boolean, new_feed_url = $16::text, ` +
-	`updated_at = $17::timestamptz WHERE id = 1`
+	`updated_at = $17::timestamptz, author_field = $18::text WHERE id = 1`
 
 // sqlPodcastItemsClear empties podcast_items when the show reads another type.
+const sqlPodcastItemsStale = `UPDATE podcast_items SET fmt = 0 WHERE entity_id <> ''`
+
 const sqlPodcastItemsClear = `DELETE FROM podcast_items WHERE entity_id <> ''`
 
 const podcastSaveSpan = 5 * time.Second
@@ -44,6 +46,7 @@ type podcastShowIn struct {
 	FundingLabel string `json:"funding_label"`
 	Locked       bool   `json:"locked"`
 	NewFeedURL   string `json:"new_feed_url"`
+	AuthorField  string `json:"author_field"`
 }
 
 // sitePathOrHTTPS reports whether s is empty, a path on this site or an
@@ -77,6 +80,8 @@ func (in podcastShowIn) clean() (out podcastShowIn, msg string) {
 	switch {
 	case !podcastTypeRE.MatchString(in.ContentType):
 		return in, "episodes type is not a valid name"
+	case in.AuthorField != "" && !podcastTypeRE.MatchString(in.AuthorField):
+		return in, "author field is not a valid name"
 	case in.OwnerEmail != "" && !podcastEmailRE.MatchString(in.OwnerEmail):
 		return in, "owner e-mail is not valid"
 	case !validCategory(in.Category, in.Subcategory):
@@ -126,13 +131,19 @@ func servePodcastSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if err := dbExec(sqlPodcastShowSave, in.ContentType, in.Title, in.Description, in.Author, in.OwnerName, in.OwnerEmail,
 		in.Category, in.Subcategory, in.Language, in.Explicit, in.ShowType, in.ArtworkURL, in.FundingURL,
-		in.FundingLabel, in.Locked, in.NewFeedURL, timeArg(now())); err != nil {
+		in.FundingLabel, in.Locked, in.NewFeedURL, timeArg(now()), in.AuthorField); err != nil {
 		logWarn("podcast: save " + hostCode(err))
 		return unavailable()
 	}
-	if in.ContentType != old.ContentType {
-		// Another type: start over, read it once now, the cron finishes.
-		if err := dbExec(sqlPodcastItemsClear); err == nil {
+	if in.ContentType != old.ContentType || in.AuthorField != old.AuthorField {
+		// Another type: start over, read it once now, the cron finishes. Another
+		// author field: the same entries, so mark every fragment stale and keep
+		// serving the old ones until the walk has rebuilt them.
+		reset := sqlPodcastItemsClear
+		if in.ContentType == old.ContentType {
+			reset = sqlPodcastItemsStale
+		}
+		if err := dbExec(reset); err == nil {
 			err = dbExec(sqlPodcastWalkFinished)
 		}
 		if err != nil {

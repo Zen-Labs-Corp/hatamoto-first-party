@@ -174,7 +174,8 @@ func siteOrHTTPURL(s string) bool {
 // for absolute URLs ("" = unknown: relative paths stay and the item gets
 // no_origin). The access level comes from the entry's access attribute; the
 // caller never lets a fragment of another level than "public" into the feed.
-func buildItem(e podcastEntry, origin string, m *mediaLookup) builtItem {
+// authorField names the attribute that becomes the item author ("" = none).
+func buildItem(e podcastEntry, origin string, m *mediaLookup, authorField string) builtItem {
 	raw, _ := json.Marshal(e.Attributes["access"])
 	level, tiers := accessOf(raw)
 	attrs := e.Attributes
@@ -203,6 +204,9 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup) builtItem {
 		HasTranscript: attrText(attrs, "transcript") != "",
 	}
 	it.Explicit, _ = attrs["explicit"].(bool)
+	if authorField != "" {
+		it.Author = truncRunes(attrText(attrs, authorField), 255)
+	}
 	if it.GUID == "" {
 		it.GUID = "urn:uuid:" + e.ID
 	}

@@ -88,7 +88,7 @@ func seedPrivate(t *testing.T, h *fakeHost) *podcastModel {
 	h.entities = append(h.entities, episodeEntry("e6", "Gold Ep", gold), episodeEntry("e7", "Silver Ep", silver))
 	m2 := &mediaLookup{}
 	for _, id := range []string{"e1", "e2", "e3", "e4", "e5", "e6", "e7"} {
-		if err := saveItem(buildItem(fixtureEntry(t, h, id), podcastOrigin, m2), now()); err != nil {
+		if err := saveItem(buildItem(fixtureEntry(t, h, id), podcastOrigin, m2, ""), now()); err != nil {
 			t.Fatal(err)
 		}
 	}

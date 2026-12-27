@@ -11,7 +11,7 @@ var (
 	podcastView  = map[string][]string{"view": {"podcast"}}
 	podcastValid = `{"content_type":"episode","title":"Example Show","description":"A show","author":"Ada","owner_name":"Ada",` +
 		`"owner_email":"show@example.org","category":"Arts","subcategory":"","language":"en","explicit":false,` +
-		`"show_type":"episodic","artwork_url":"/media/art.jpg","funding_url":"/subscribe","funding_label":"Support","locked":true,"new_feed_url":""}`
+		`"show_type":"episodic","artwork_url":"/media/art.jpg","funding_url":"/subscribe","funding_label":"Support","locked":true,"new_feed_url":"","author_field":""}`
 )
 
 func podcastSave(t *testing.T, user *sdk.HTTPUser, body string) (int, map[string]any) {
@@ -26,12 +26,19 @@ func podcastAdminHost(t *testing.T) (*fakeHost, *podcastModel) {
 	h.db[sqlPodcastShowSave] = func(a []any) (string, int64, error) {
 		m.show.ContentType, m.show.Title, m.show.OwnerEmail = argStr(a, 0), argStr(a, 1), argStr(a, 5)
 		m.show.ShowType, m.show.Locked = argStr(a, 10), a[14] == true
+		m.show.AuthorField = argStr(a, 17)
 		return "", 1, nil
 	}
 	h.db[sqlPodcastItemsClear] = func([]any) (string, int64, error) {
 		n := int64(len(m.items))
 		clear(m.items)
 		return "", n, nil
+	}
+	h.db[sqlPodcastItemsStale] = func([]any) (string, int64, error) {
+		for _, it := range m.items {
+			it.Fmt = 0
+		}
+		return "", int64(len(m.items)), nil
 	}
 	return h, m
 }
@@ -95,6 +102,51 @@ func TestPodcastShowNewTypeStartsOver(t *testing.T) {
 	code, _ := podcastSave(t, asOwner, strings.Replace(podcastValid, `"episode"`, `"talk"`, 1))
 	if code != 200 || m.show.ContentType != "talk" || len(m.items) != 0 {
 		t.Fatalf("save: %d type %q items %d", code, m.show.ContentType, len(m.items))
+	}
+}
+
+func TestPodcastShowAuthorFieldValidatedAndSaved(t *testing.T) {
+	h, m := podcastAdminHost(t)
+	if code, _ := podcastSave(t, asOwner, strings.Replace(podcastValid, `"author_field":""`, `"author_field":"Bad Field"`, 1)); code != 400 {
+		t.Fatalf("bad field: %d", code)
+	}
+	h.calls = nil
+	if code, _ := podcastSave(t, asOwner, strings.Replace(podcastValid, `"author_field":""`, `"author_field":"speaker"`, 1)); code != 200 {
+		t.Fatalf("save: %d", code)
+	}
+	var save []any
+	for _, c := range h.dbCalls() {
+		if c.sql == sqlPodcastShowSave {
+			save = c.args
+		}
+	}
+	if len(save) != 18 || save[17] != "speaker" || m.show.AuthorField != "speaker" {
+		t.Fatalf("save args %v field %q", save, m.show.AuthorField)
+	}
+}
+
+func TestPodcastShowAuthorFieldChangeMarksItemsStale(t *testing.T) {
+	h, m := podcastAdminHost(t)
+	storeFixtureItems(t, h)
+	count := func(sql string) (n int) {
+		for _, c := range h.dbCalls() {
+			if c.sql == sql {
+				n++
+			}
+		}
+		return n
+	}
+	h.calls = nil
+	body := strings.Replace(podcastValid, `"author_field":""`, `"author_field":"speaker"`, 1)
+	if code, _ := podcastSave(t, asOwner, body); code != 200 {
+		t.Fatalf("save: %d", code)
+	}
+	if len(m.items) != 5 || count(sqlPodcastItemsStale) != 1 || count(sqlPodcastWalkFinished) == 0 || count(sqlPodcastItemsClear) != 0 {
+		t.Fatalf("items %d stale %d walk %d clear %d", len(m.items), count(sqlPodcastItemsStale), count(sqlPodcastWalkFinished), count(sqlPodcastItemsClear))
+	}
+	h.calls = nil
+	if code, _ := podcastSave(t, asOwner, body); code != 200 || count(sqlPodcastItemsStale) != 0 || count(sqlPodcastWalkFinished) != 0 {
+		t.Fatalf("unchanged save: %d stale %d walk %d", code, count(sqlPodcastItemsStale), count(sqlPodcastWalkFinished))
 	}
 }
 

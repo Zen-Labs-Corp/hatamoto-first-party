@@ -179,7 +179,7 @@ func storeFixtureItems(t *testing.T, h *fakeHost) {
 	t.Helper()
 	m := &mediaLookup{}
 	for _, id := range []string{"e1", "e2", "e3", "e4", "e5"} {
-		if err := saveItem(buildItem(fixtureEntry(t, h, id), podcastOrigin, m), now()); err != nil {
+		if err := saveItem(buildItem(fixtureEntry(t, h, id), podcastOrigin, m, ""), now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -329,7 +329,7 @@ func TestFeedSize300Episodes(t *testing.T) {
 		raw, _ := json.Marshal(e)
 		var pe podcastEntry
 		_ = json.Unmarshal(raw, &pe)
-		if err := saveItem(buildItem(pe, podcastOrigin, &mediaLookup{}), now()); err != nil {
+		if err := saveItem(buildItem(pe, podcastOrigin, &mediaLookup{}, ""), now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -377,7 +377,7 @@ func cjkEpisode(t *testing.T, i, n int) {
 	raw, _ := json.Marshal(e)
 	var pe podcastEntry
 	_ = json.Unmarshal(raw, &pe)
-	if err := saveItem(buildItem(pe, podcastOrigin, &mediaLookup{}), now()); err != nil {
+	if err := saveItem(buildItem(pe, podcastOrigin, &mediaLookup{}, ""), now()); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -561,3 +561,30 @@ func TestPodcastHeadSyncDraftWithoutItemKeepsFeed(t *testing.T) {
 		t.Fatalf("feed rebuilt: gen %d -> %d", gen, m.show.FeedGen)
 	}
 }
+
+func TestPodcastSyncPageRebuildsStaleRowsWithAuthor(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	e := fixtureEntry(t, h, "e1")
+	e.Attributes["speaker"] = "Jo"
+	origin := podcastOrigin
+	if err := saveItem(buildItem(e, origin, &mediaLookup{}, ""), syncStart); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(m.items["e1"].XML, "<itunes:author>") {
+		t.Fatal("stored fragment already has an author")
+	}
+	// Current rows are left alone ...
+	if saved, err := syncPage([]podcastEntry{e}, origin, &mediaLookup{}, 0, "speaker"); err != nil || saved {
+		t.Fatalf("current row rebuilt: saved %v err %v", saved, err)
+	}
+	// ... a stale one is rebuilt with the author.
+	m.items["e1"].Fmt = 0
+	if saved, err := syncPage([]podcastEntry{e}, origin, &mediaLookup{}, 0, "speaker"); err != nil || !saved {
+		t.Fatalf("stale row: saved %v err %v", saved, err)
+	}
+	if !strings.Contains(m.items["e1"].XML, "<itunes:author>Jo</itunes:author>") || m.items["e1"].Fmt != podcastFmt {
+		t.Fatalf("fragment %s fmt %d", m.items["e1"].XML, m.items["e1"].Fmt)
+	}
+}

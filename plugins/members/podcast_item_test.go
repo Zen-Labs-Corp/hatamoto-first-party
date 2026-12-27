@@ -27,7 +27,7 @@ func hasProblem(b builtItem, p string) bool {
 
 func TestBuildItemImported(t *testing.T) {
 	h := podcastFixture(t)
-	b := buildItem(fixtureEntry(t, h, "e1"), podcastOrigin, &mediaLookup{})
+	b := buildItem(fixtureEntry(t, h, "e1"), podcastOrigin, &mediaLookup{}, "")
 	if b.GUID != "a&b<c" || b.Level != "public" {
 		t.Fatalf("guid %q level %q", b.GUID, b.Level)
 	}
@@ -49,9 +49,34 @@ func TestBuildItemImported(t *testing.T) {
 	}
 }
 
+func TestBuildItemAuthorFromField(t *testing.T) {
+	h := podcastFixture(t)
+	e := fixtureEntry(t, h, "e1")
+	plain := buildItem(e, podcastOrigin, &mediaLookup{}, "").XML
+	if strings.Contains(plain, "<itunes:author>") {
+		t.Fatalf("author without a field: %s", plain)
+	}
+	if got := buildItem(e, podcastOrigin, &mediaLookup{}, "speaker").XML; got != plain {
+		t.Fatalf("empty value changed the fragment:\n%s\n%s", got, plain)
+	}
+	e.Attributes["speaker"] = "Jo"
+	if got := buildItem(e, podcastOrigin, &mediaLookup{}, "").XML; got != plain {
+		t.Fatalf("empty field changed the fragment: %s", got)
+	}
+	got := buildItem(e, podcastOrigin, &mediaLookup{}, "speaker").XML
+	want := "<itunes:explicit>false</itunes:explicit><itunes:author>Jo</itunes:author>"
+	if !strings.Contains(got, want) {
+		t.Fatalf("no author after explicit: %s", got)
+	}
+	e.Attributes["speaker"] = "A & B"
+	if got := buildItem(e, podcastOrigin, &mediaLookup{}, "speaker").XML; !strings.Contains(got, "<itunes:author>A &amp; B</itunes:author>") {
+		t.Fatalf("author not escaped: %s", got)
+	}
+}
+
 func TestBuildItemSizeFromMedia(t *testing.T) {
 	h := podcastFixture(t)
-	b := buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, &mediaLookup{})
+	b := buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, &mediaLookup{}, "")
 	if !strings.Contains(b.XML, `<enclosure url="https://example.org/media/e2.mp3" length="4567" type="audio/mpeg"/>`) {
 		t.Fatalf("enclosure: %s", b.XML)
 	}
@@ -69,14 +94,14 @@ func TestBuildItemMediaDenied(t *testing.T) {
 	h := podcastFixture(t)
 	h.hostErr[sdk.FnMediaList] = &sdk.HostError{Code: sdk.ErrCapabilityDenied}
 	m := &mediaLookup{}
-	b := buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, m)
+	b := buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, m, "")
 	if !hasProblem(b, "no_media_access") || !hasProblem(b, "no_size") || !hasProblem(b, "no_type") {
 		t.Fatalf("problems %v", b.Problems)
 	}
 	if !strings.Contains(b.XML, `<enclosure url="https://example.org/media/e2.mp3" length="0"`) {
 		t.Fatalf("enclosure missing: %s", b.XML)
 	}
-	buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, m)
+	buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, m, "")
 	if n := len(h.callsOf(sdk.FnMediaList)); n != 1 {
 		t.Fatalf("%d media calls after a denial, want 1", n)
 	}
@@ -85,7 +110,7 @@ func TestBuildItemMediaDenied(t *testing.T) {
 func TestBuildItemMediaErrorFailsOpen(t *testing.T) {
 	h := podcastFixture(t)
 	h.hostErr[sdk.FnMediaList] = &sdk.HostError{Code: sdk.ErrUnavailable}
-	b := buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, &mediaLookup{})
+	b := buildItem(fixtureEntry(t, h, "e2"), podcastOrigin, &mediaLookup{}, "")
 	if !hasProblem(b, "no_size") || hasProblem(b, "no_media_access") {
 		t.Fatalf("problems %v", b.Problems)
 	}
@@ -95,20 +120,20 @@ func TestBuildItemLevels(t *testing.T) {
 	h := podcastFixture(t)
 	want := map[string]string{"e1": "public", "e2": "public", "e3": "public", "e4": "paid", "e5": "members"}
 	for id, level := range want {
-		if got := buildItem(fixtureEntry(t, h, id), podcastOrigin, &mediaLookup{}).Level; got != level {
+		if got := buildItem(fixtureEntry(t, h, id), podcastOrigin, &mediaLookup{}, "").Level; got != level {
 			t.Errorf("%s level %q, want %q", id, got, level)
 		}
 	}
 	e := fixtureEntry(t, h, "e1")
 	e.Attributes["access"] = []any{"odd"}
-	if got := buildItem(e, podcastOrigin, &mediaLookup{}).Level; got == "public" {
+	if got := buildItem(e, podcastOrigin, &mediaLookup{}, "").Level; got == "public" {
 		t.Fatalf("unparseable access read as public")
 	}
 }
 
 func TestBuildItemNoOrigin(t *testing.T) {
 	h := podcastFixture(t)
-	b := buildItem(fixtureEntry(t, h, "e1"), "", &mediaLookup{})
+	b := buildItem(fixtureEntry(t, h, "e1"), "", &mediaLookup{}, "")
 	if !hasProblem(b, "no_origin") {
 		t.Fatalf("problems %v", b.Problems)
 	}
@@ -123,7 +148,7 @@ func TestBuildItemGuestsSkipUnpublishedAndCap(t *testing.T) {
 	})
 	e := fixtureEntry(t, h, "e1")
 	e.Attributes["guests"] = []any{"g1", "g2", "cy", map[string]any{"id": "gone"}}
-	b := buildItem(e, podcastOrigin, &mediaLookup{})
+	b := buildItem(e, podcastOrigin, &mediaLookup{}, "")
 	if !strings.Contains(b.XML, "Ada Guest") || !strings.Contains(b.XML, "Cy Slug") || strings.Contains(b.XML, "Bob Draft") {
 		t.Fatalf("guests: %s", b.XML)
 	}
@@ -141,7 +166,7 @@ func TestBuildItemAudioURLCheck(t *testing.T) {
 	for _, bad := range []string{"javascript:alert(1)", "data:audio/mpeg;base64,AA", "//evil.example/a.mp3", "ftp://x/a.mp3"} {
 		e := fixtureEntry(t, h, "e1")
 		e.Attributes["audio"] = bad
-		b := buildItem(e, podcastOrigin, &mediaLookup{})
+		b := buildItem(e, podcastOrigin, &mediaLookup{}, "")
 		if strings.Contains(b.XML, "<enclosure") || !hasProblem(b, "no_audio") || !hasProblem(b, "bad_audio_url") {
 			t.Errorf("%q: problems %v\n%s", bad, b.Problems, b.XML)
 		}
@@ -149,7 +174,7 @@ func TestBuildItemAudioURLCheck(t *testing.T) {
 	for _, ok := range []string{"/media/e1.mp3", "http://cdn.example/a.mp3", "https://cdn.example/a.mp3"} {
 		e := fixtureEntry(t, h, "e1")
 		e.Attributes["audio"] = ok
-		b := buildItem(e, podcastOrigin, &mediaLookup{})
+		b := buildItem(e, podcastOrigin, &mediaLookup{}, "")
 		if !strings.Contains(b.XML, "<enclosure") || hasProblem(b, "bad_audio_url") {
 			t.Errorf("%q: problems %v\n%s", ok, b.Problems, b.XML)
 		}
