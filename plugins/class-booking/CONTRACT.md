@@ -75,16 +75,16 @@ The manifest `page_paths` are these 9 of the 17 kit pages. Plugin pages use the 
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
 
-## 6. `page_query` (15 keys)
+## 6. `page_query` (16 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `session` | session id | schedule, book | `/book`, `/schedule` |
-| `day` | `YYYY-MM-DD` | schedule | `/schedule` day filter |
+| `day` | `YYYY-MM-DD` | schedule, E2 | `/schedule` day filter; on `/meeting-rooms` and `/book?step=room` the room date |
 | `week` | week offset | schedule | `/schedule` |
 | `class` | class entry id | schedule | `/schedule` filter |
 | `instructor` | instructor entry id | schedule | `/schedule` filter |
-| `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
+| `time` | `morning`, `midday`, `evening` | schedule, E2 | `/schedule` filter; `HH:MM` on `/meeting-rooms` and `/book?step=room`: the slot start, site time zone |
 | `step` | `/book`: `days`, `details`, `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid`; `/register`: `saved` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
 | `t` | one-time token | book, register | `/signin`: the link token for the Continue form; `/register`: the register link token |
 | `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
@@ -92,8 +92,9 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `next` | local path | book | where to go after sign-in |
 | `dates` | comma list of `YYYY-MM-DD`, 1 to 14, at most 256 bytes | E1 | `/day-pass`: the ticked days (the host passes only the first value of a repeated key, so the strip posts and redirects with a comma list) |
 | `hold` | signed hold token | E1 | `/book?step=details` and `step=booked` for a desk-day hold; a guest reaches both only through it |
-| `e` | message key | E1 | `/day-pass` and `/book` for a hold: why the last step went back (`dates`, `closed`, `busy`, `again`, `email`, `terms`, `pay`) |
-| `full` | `1` | E1 | `/day-pass`: a ticked day was full when the hold was made |
+| `e` | message key | E1 | `/day-pass` and `/book` for a hold: why the last step went back (`dates`, `closed`, `busy`, `again`, `email`, `terms`, `pay`); `full`: a ticked day was full when the hold was made |
+| `room` | room id, space entry id or space slug | E2 | `/meeting-rooms` filter, `/book?step=room` |
+| `length` | minutes | E2 | `/meeting-rooms` and `/book?step=room` |
 
 ## 7. Public routes
 

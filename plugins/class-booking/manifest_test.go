@@ -315,7 +315,7 @@ func TestManifestSchedule(t *testing.T) {
 	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/day-pass", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
-	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "full", "hold", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "hold", "instructor", "length", "next", "owing", "product", "room", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
 	if got := sorted(m.Funcs); !slices.Equal(got, []string{"day_pass_price", "from_price", "next_sessions", "teaches"}) {

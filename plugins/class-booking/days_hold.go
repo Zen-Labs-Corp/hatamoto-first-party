@@ -276,7 +276,7 @@ func serveDaysHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		return privateNoStore(see303("/book", url.Values{"step": {"details"}, "hold": {signID(key, "hold", hold.PurchaseID)}}, cookies...))
 	case "full":
-		q := url.Values{"dates": {strings.Join(dates, ",")}, "full": {"1"}}
+		q := url.Values{"dates": {strings.Join(dates, ",")}, "e": {"full"}}
 		return privateNoStore(see303("/day-pass", q, cookies...))
 	case "already":
 		return privateNoStore(see303("/account", nil, cookies...))
