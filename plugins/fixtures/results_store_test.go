@@ -54,7 +54,7 @@ func TestResultStoreSQLShape(t *testing.T) {
 	claim := tokenClaim{MatchID: 4, SideID: 7}
 	// the fake answers every query with no rows: only the SQL text matters here
 	_, _ = storeLinkResult(claim, strings.Repeat("a", 64), resultInput{HomeScore: intp(1), AwayScore: intp(0), Outcome: "home"})
-	_ = storeOffReport(claim, strings.Repeat("a", 64), "pitch flooded")
+	_, _ = storeOffReport(claim, strings.Repeat("a", 64), "pitch flooded")
 	_, _ = storeOfficeResult(4, "u1", resultInput{ScoreText: "3-1 aet", Outcome: "home"})
 	ko := time.Date(2026, 12, 20, 14, 0, 0, 0, time.UTC)
 	_, _ = storeMatchState(4, "postponed", "waterlogged", nil)
@@ -75,6 +75,14 @@ func TestResultStoreSQLShape(t *testing.T) {
 	}
 	if !strings.Contains(got[1].args["sql"].(string), "m.result_id IS NULL") {
 		t.Error("off report must only apply to an open match")
+	}
+	for _, want := range []string{"SET off_at = now()", "off_at IS NULL", "used_at IS NULL"} {
+		if !strings.Contains(got[1].args["sql"].(string), want) {
+			t.Errorf("off report lacks %q", want)
+		}
+	}
+	if strings.Contains(got[1].args["sql"].(string), "SET used_at") {
+		t.Error("off report must not mark the link used")
 	}
 	if strings.Contains(got[1].args["sql"].(string), "result_id =") {
 		t.Error("off report must not touch result_id")

@@ -144,7 +144,7 @@ func resultPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !ok || reason == "" {
 			return fail("Say why the match did not go ahead.")
 		}
-		if err := storeOffReport(c.claim, c.hash, reason); err != nil {
+		if _, err := storeOffReport(c.claim, c.hash, reason); err != nil {
 			logWarn("fixtures: off report failed: " + hostCode(err))
 			return messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later.")
 		}
