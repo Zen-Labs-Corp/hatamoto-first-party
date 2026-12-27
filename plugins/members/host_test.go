@@ -730,7 +730,85 @@ func (h *fakeHost) useSavedModel(m *model) {
 		for _, k := range []string{"enrolments", "progress", "orders", "certificates"} {
 			doc[k] = []any{}
 		}
+		// The member's own people: plain columns, sealed values as markers.
+		people, answers, pconsents := []any{}, []any{}, []any{}
+		for _, pr := range m.people {
+			if pr.MemberID != id {
+				continue
+			}
+			people = append(people, map[string]any{"id": pr.ID, "name": pr.Name, "date_of_birth": pr.DOB, "is_payer": pr.IsPayer,
+				"has_emergency_contact": pr.EmergencySealed != "", "has_medical_notes": pr.MedicalSealed != ""})
+			for k, c := range m.peopleConsents {
+				if k[0] == fmt.Sprint(pr.ID) {
+					pconsents = append(pconsents, map[string]any{"person_id": pr.ID, "kind": c.Kind, "granted": c.Granted, "version": c.Version})
+				}
+			}
+		}
+		for _, an := range m.answers {
+			if an.MemberID != id {
+				continue
+			}
+			row := map[string]any{"person_id": an.PersonID, "field_key": an.Key}
+			if an.Value != nil {
+				row["value"] = *an.Value
+			} else {
+				row["sealed"] = true
+			}
+			answers = append(answers, row)
+		}
+		doc["people"], doc["person_answers"], doc["consents_people"] = people, answers, pconsents
 		return mustJSON(doc), 0, nil
+	}
+	h.db[sqlLoggedOwnSealed] = func(a []any) (string, int64, error) {
+		id := argInt(a, 0)
+		type sp struct {
+			ID        int64   `json:"id"`
+			Emergency *string `json:"emergency"`
+			Medical   *string `json:"medical"`
+		}
+		type sa struct {
+			PersonID *int64 `json:"person_id"`
+			Key      string `json:"key"`
+			Sealed   string `json:"sealed"`
+		}
+		out := struct {
+			People  []sp `json:"people"`
+			Answers []sa `json:"answers"`
+		}{[]sp{}, []sa{}}
+		logged := func(person int64, field string) {
+			m.sealOpens = append(m.sealOpens, sealOpenRow{UserID: argStr(a, 1), PersonID: person, Field: field, Action: "export", At: argTime(a, 2)})
+		}
+		for _, pr := range m.people {
+			if pr.MemberID != id {
+				continue
+			}
+			row := sp{ID: pr.ID}
+			has := false
+			if pr.EmergencySealed != "" {
+				row.Emergency, has = &pr.EmergencySealed, true
+			}
+			if pr.MedicalSealed != "" {
+				row.Medical, has = &pr.MedicalSealed, true
+			}
+			for _, an := range m.answers {
+				has = has || (an.PersonID != nil && *an.PersonID == pr.ID && an.Sealed != "")
+			}
+			if has {
+				logged(pr.ID, "all")
+			}
+			out.People = append(out.People, row)
+		}
+		payer := false
+		for _, an := range m.answers {
+			if an.MemberID == id && an.Sealed != "" {
+				out.Answers = append(out.Answers, sa{an.PersonID, an.Key, an.Sealed})
+				payer = payer || an.PersonID == nil
+			}
+		}
+		if payer {
+			logged(0, "payer")
+		}
+		return mustJSON(out), 0, nil
 	}
 }
 
