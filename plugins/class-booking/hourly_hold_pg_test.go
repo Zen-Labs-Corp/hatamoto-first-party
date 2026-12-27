@@ -364,6 +364,23 @@ func TestRoomHoldStaffModesSpendNothing(t *testing.T) {
 	}
 }
 
+func TestRoomHoldStaffModesKeepThePublicPrice(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 240, 20, "active")
+	d := r.holdAs(t, c, r.at(10, 0), 120, holdDesk)
+	l := r.holdAs(t, c, r.at(14, 0), 120, holdLink)
+	if d.Card != 5000 || l.Card != 5000 {
+		t.Fatalf("staff holds got the member price: %+v %+v", d, l)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id IN ($1, $2) AND price_cents = 5000`, d.BookingID, l.BookingID); n != 2 {
+		t.Error("staff booking price is not the public price")
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_purchases WHERE id = $1 AND amount_cents = 5000`, l.PurchaseID); n != 1 {
+		t.Error("link purchase is not the public price")
+	}
+}
+
 func TestRoomHoldUnlimitedPlanWritesNoLedgerRow(t *testing.T) {
 	r := newRoomRig(t)
 	c := addCustomer(t, r.e, true)

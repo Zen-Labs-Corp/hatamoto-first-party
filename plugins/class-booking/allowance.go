@@ -25,7 +25,7 @@ func allowanceCTEs(kind, applies, cust, units, price, step, mode string) string 
          WHERE k.customer_id = ` + cust + ` AND k.kind = '` + kind + `' AND lp.membership_id = (SELECT id FROM pl)
          GROUP BY k.purchase_id HAVING sum(k.delta) > 0 AND min(k.expires_at) FILTER (WHERE k.delta > 0) > now()
          ORDER BY 3, 1 LIMIT 1),
- dc AS (SELECT percent FROM cb_discounts WHERE product_id = (SELECT product_id FROM pl) AND applies_to = '` + applies + `'),
+ dc AS (SELECT percent FROM cb_discounts WHERE product_id = (SELECT product_id FROM pl) AND applies_to = '` + applies + `' AND ` + mode + `::text = 'online'),
  sp AS (SELECT u.use, u.unlimited, mp.member_price,
           (round(mp.member_price::numeric * (` + units + `::int - u.use) / ` + units + `::int / ` + step + `::int) * ` + step + `::int)::int AS card
         FROM (SELECT CASE WHEN ` + mode + `::text <> 'online' OR NOT EXISTS (SELECT 1 FROM pg) THEN 0
