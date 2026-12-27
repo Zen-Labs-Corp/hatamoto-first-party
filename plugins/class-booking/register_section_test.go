@@ -25,6 +25,9 @@ func TestRegisterSectionRenders390(t *testing.T) {
 			t.Errorf("section lacks %q", want)
 		}
 	}
+	if save, add := strings.Index(out, "Save register"), strings.Index(out, `value="add"`); save < 0 || add < 0 || save > add {
+		t.Errorf("Save register at %d must precede Add at %d, so Enter saves", save, add)
+	}
 	for _, word := range []string{"In", "Late", "No"} {
 		if !strings.Contains(out, "> "+word+"</label>") {
 			t.Errorf("no visible %q label", word)
