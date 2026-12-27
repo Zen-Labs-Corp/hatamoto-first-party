@@ -257,6 +257,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else {
 		form.Set("customer_email", st.Email)
 	}
+	checkoutOptions(form, s, st.StripeCustomer != "")
 	var out struct {
 		ID  string `json:"id"`
 		URL string `json:"url"`

@@ -10,7 +10,9 @@ package main
 // A membership's row is made from the purchase as read (pre), so the purchase
 // is updated once, with its membership. A held booking of the purchase becomes
 // booked, even when its hold ran out but the tick has not released it yet.
-// Card bookings spend the credits of this purchase ("-1 booking", same lot).
+// Card bookings spend the credits of this purchase ("-1 booking", same lot);
+// a booking the plan covers (allowance_used > 0) keeps source membership and
+// spends none.
 // A day purchase (several held days) queues ONE booked mail, for its first
 // booking: the mail lists every date.
 // d: a room hold left to the desk whose Checkout was paid after all: that
@@ -41,7 +43,8 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
         SELECT p.customer_id, p.credits, 'purchase', p.id, p.paid_at + make_interval(days => p.validity_days)
           FROM p WHERE (SELECT kind FROM kind) <> 'membership' AND p.credits IS NOT NULL RETURNING id, expires_at),
  b AS (UPDATE cb_bookings y SET status = 'booked', hold_expires_at = NULL, updated_at = now(),
-          source = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
+          source = CASE WHEN y.source = 'membership' AND y.allowance_used > 0 THEN 'membership'
+                        WHEN (SELECT kind FROM kind) = 'membership' THEN 'membership' ELSE 'card' END,
           membership_id = CASE WHEN (SELECT kind FROM kind) = 'membership' THEN (SELECT id FROM mid) END
         FROM p WHERE y.purchase_id = p.id AND y.status = 'held' AND y.starts_at > now() RETURNING y.id, y.source, y.session_id),
  d AS (UPDATE cb_bookings y SET purchase_id = p.id, source = 'card', updated_at = now()
