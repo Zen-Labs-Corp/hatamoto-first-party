@@ -381,6 +381,46 @@ func TestMailLinkUsesThePageOnlyWhenItExists(t *testing.T) {
 	}
 }
 
+func TestCronSyncLeft(t *testing.T) {
+	for _, tc := range []struct{ elapsed, want time.Duration }{
+		{0, cronSyncBudget},
+		{4 * time.Second, cronSyncBudget},
+		{7 * time.Second, cronTotalBudget - 7*time.Second},
+		{cronTotalBudget, 0},
+		{9 * time.Second, -500 * time.Millisecond},
+	} {
+		if got := cronSyncLeft(tc.elapsed); got != tc.want {
+			t.Errorf("elapsed %v: %v, want %v", tc.elapsed, got, tc.want)
+		}
+	}
+	if cronTotalBudget >= 10*time.Second {
+		t.Fatal("cron budget must stay under the 10 s hook timeout")
+	}
+}
+
+func TestMailCronSkipsSyncWhenBudgetIsSpent(t *testing.T) {
+	for _, tc := range []struct {
+		ago    time.Duration
+		claims int
+	}{{0, 1}, {9 * time.Second, 0}} {
+		newMailFake(t, "[]")
+		claims := 0
+		inner := callHost
+		callHost = func(fn string, args, out any) error {
+			if m, ok := args.(map[string]any); ok && fn == sdk.FnDBQuery && m["sql"] == sqlClaim {
+				claims++
+			}
+			return inner(fn, args, out)
+		}
+		if err := mailCronFrom(time.Now().Add(-tc.ago)); err != nil {
+			t.Fatal(err)
+		}
+		if claims != tc.claims {
+			t.Fatalf("started %v ago: %d claims, want %d", tc.ago, claims, tc.claims)
+		}
+	}
+}
+
 func TestMailCronClaimsSyncRowsOnce(t *testing.T) {
 	f := newMailFake(t, "[]")
 	claims := 0
