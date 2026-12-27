@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+- An included booking holds one person. A booking for several people on a class included for the visitor's tier is refused with a note; the waitlist does the same, and an existing included waitlist entry for several people stays listed but is not booked. (The site's access provider reports tiers, not the people a plan covers.)
+- A booking that loses a race to the same customer's own booking answers "already booked" from the booking state, not from the database error text.
+- Register: "Save register" comes first, so Enter saves the register.
+- No migration, no new setting, no new permission.
+
 ## 0.1.7
 
 - Public pages use neutral wording: "Please contact us." replaces "Ask the studio.", "Buy in person." and "Or pay in person." replace the studio desk notes, the terms box reads "I accept the waiver and terms", the booked screen says "Please arrive 10 minutes early for your first visit.", and the schedule says "Nothing scheduled", "Nothing matches these filters." and "Show all". The register link error says "Please ask us for a new one."

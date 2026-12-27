@@ -11,9 +11,9 @@
 <label>{{if eq .mark "late"}}<input type="radio" name="m_{{.key}}" value="late" checked>{{else}}<input type="radio" name="m_{{.key}}" value="late">{{end}} Late</label>
 <label>{{if eq .mark "no"}}<input type="radio" name="m_{{.key}}" value="no" checked>{{else}}<input type="radio" name="m_{{.key}}" value="no">{{end}} No</label>
 </fieldset>
-{{end}}{{if $c.walkins_left}}<p><label>Walk-in <input type="text" name="walkin" maxlength="60" placeholder="First name, last initial" autocomplete="off"></label>
-<button type="submit" name="do" value="add">Add</button></p>
 {{end}}<button type="submit" name="do" value="save">Save register</button>
-</form>
+{{if $c.walkins_left}}<p><label>Walk-in <input type="text" name="walkin" maxlength="60" placeholder="First name, last initial" autocomplete="off"></label>
+<button type="submit" name="do" value="add">Add</button></p>
+{{end}}</form>
 <p><small>Opened from the emailed link. Works for this class only, until the end of its day. No admin login.</small></p>
 {{end}}</section>{{end}}{{end}}

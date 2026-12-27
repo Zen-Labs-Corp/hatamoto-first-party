@@ -117,7 +117,7 @@ func serveTermsAccept(r sdk.HTTPRequest) sdk.HTTPResponse {
 var bookStep = map[string]string{
 	"booked": "booked", "already": "booked", "full": "waitlist", "terms": "terms",
 	"no_payment": "pay", "changed": "confirm", "busy": "confirm",
-	"places": "places", "age": "age",
+	"places": "places", "age": "age", "included_party": "included_party",
 	"closed": "", "members_only": "", // the page says why
 }
 

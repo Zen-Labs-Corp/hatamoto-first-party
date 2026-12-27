@@ -51,7 +51,7 @@ const (
 )
 
 // bookSteps are the values of the step query key a /book screen reads.
-var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "credits": true, "attendees": true, "card": true}
+var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "included_party": true, "credits": true, "attendees": true, "card": true}
 
 // bookPageFilter fills the section of /signin, /book or /account. It fails
 // open: a settings, session or database error leaves the page as it was.
@@ -481,6 +481,8 @@ func stepNotice(step string, s settings) string {
 		return "Not enough places left for everyone. Book for fewer people or join the waitlist."
 	case "age":
 		return "Someone is outside the age range of this class."
+	case "included_party":
+		return "This class is included for one person per booking. Book for one person."
 	case "credits":
 		return "A booking for several people takes one credit or membership class for each person."
 	case "card":
@@ -491,6 +493,15 @@ func stepNotice(step string, s settings) string {
 	return ""
 }
 
+// pickerMax is the most people the picker offers: one when the class is
+// included for this visitor (includedMaxPlaces), else max_attendees.
+func pickerMax(v *bookView, s settings) int {
+	if v.Source == "included" {
+		return 1
+	}
+	return s.MaxAttendees
+}
+
 // attendeeFields are the fields the picker adds to the confirm screen and the
 // waitlist join screen: the saved attendees, the most people, one empty row
 // for a new one, and the notice of the step.
@@ -499,7 +510,7 @@ func attendeeFields(v *bookView, s settings, step string) map[string]any {
 	for _, a := range v.Saved {
 		items = append(items, attendeeItem(a, v))
 	}
-	f := map[string]any{"picker": true, "attendees": items, "max": s.MaxAttendees, "new_rows": 1}
+	f := map[string]any{"picker": true, "attendees": items, "max": pickerMax(v, s), "new_rows": 1}
 	if n := stepNotice(step, s); n != "" {
 		f["notice"] = n
 	}

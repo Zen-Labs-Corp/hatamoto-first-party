@@ -23,7 +23,8 @@ func init() {
 // of {first_name, dob}; '[]' = the customer themself). The party is as many
 // places as attendees (at least 1): it may join while fewer places than that
 // are free, it pays that many credits at promotion, and a class age range that
-// the attendees do not fit answers 'age'.
+// the attendees do not fit answers 'age'. An included class holds at most
+// includedMaxPlaces people, else 'included_party'.
 var joinSQL = `WITH att AS (SELECT $10::jsonb AS a),
  n AS (SELECT GREATEST(jsonb_array_length(a), 1) AS n FROM att),
  s AS (SELECT s.id, s.starts_at, s.status, s.claim_seq, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
@@ -39,6 +40,7 @@ var joinSQL = `WITH att AS (SELECT $10::jsonb AS a),
     WHEN ` + ruleMembersOnly("$8::text", tiersArray("$9")) + ` THEN 'members_only'
     WHEN NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $4::int) THEN 'terms'
     WHEN ` + ruleAgeRefused("(SELECT a FROM att)", "((SELECT starts_at FROM s) AT TIME ZONE $7::text)::date") + ` THEN 'age'
+    WHEN (SELECT included FROM inc) AND (SELECT n FROM n) > ` + includedMaxPlaces + ` THEN 'included_party'
     WHEN (SELECT spaces_left FROM s) >= (SELECT n FROM n) THEN 'not_full'
     WHEN (SELECT count(*) FROM cb_waitlist n WHERE n.session_id = $1::bigint) >= $5::int THEN 'list_full'
     WHEN NOT (SELECT included FROM inc) AND NOT EXISTS (SELECT 1 FROM mem) AND NOT EXISTS (SELECT 1 FROM lot) THEN 'no_payment'
@@ -64,7 +66,7 @@ const waitersSQL = `SELECT jsonb_build_object('class_id', (SELECT class_id FROM 
 // joinWaitlist runs joinSQL until it does not lose a race, at most bookTries
 // times. level and tiers are the visitor's, read by the server. The reason is
 // one of joined, closed, already, listed, members_only, terms, not_full,
-// list_full, no_payment, age, or busy. att are the attendees (none = the
+// list_full, no_payment, age, included_party, or busy. att are the attendees (none = the
 // customer themself).
 func joinWaitlist(sessionID, customerID int64, s settings, level string, tiers []string, att []attendee) (string, error) {
 	level, tiers = visitorArgs(level, tiers)
@@ -143,7 +145,7 @@ func promoteWaiters(sessionID int64, s settings, limit int, over func() bool) in
 				logStep("promote drop", err)
 				return booked
 			}
-		case "no_payment", "terms", "changed", "places", "age":
+		case "no_payment", "terms", "changed", "places", "age", "included_party":
 			// stays listed; a booking that does not fit whole is skipped, never split
 		default: // full, closed, busy
 			return booked
@@ -163,7 +165,7 @@ func waitlistPost(r sdk.HTTPRequest) (v url.Values, sess *customerSession, sessi
 
 // joinStep is the screen each answer of joinWaitlist sends the customer to;
 // the page explains why a join did not happen.
-var joinStep = map[string]string{"terms": "terms", "already": "booked", "age": "age"}
+var joinStep = map[string]string{"terms": "terms", "already": "booked", "age": "age", "included_party": "included_party"}
 
 // serveWaitlistJoin answers POST /waitlist/join.
 func serveWaitlistJoin(r sdk.HTTPRequest) sdk.HTTPResponse {

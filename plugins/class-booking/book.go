@@ -1,7 +1,7 @@
 package main
 
 import (
-	"strings"
+	"errors"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -70,7 +70,8 @@ HAVING sum(k.delta) >= ` + n + ` AND (min(k.expires_at) FILTER (WHERE k.delta > 
 // desk walk-in ($11): "none" is closed, a who rule the visitor fails is
 // members_only (a promotion, $8 > 0, was checked when it joined), and a
 // visitor with an included tier, or an included waitlist entry, takes the
-// source included: no membership class, no credit, nothing owed.
+// source included: no membership class, no credit, nothing owed. An included
+// booking holds at most includedMaxPlaces people, else included_party.
 //
 // A desk booking is the front desk's walk-in: it skips the terms and the
 // booking horizon ($6) and is allowed until the class ends, and it writes an
@@ -111,6 +112,7 @@ var bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.cla
     WHEN NOT $11::boolean AND $8::bigint = 0 AND ` + ruleMembersOnly("$16::text", tiersArray("$17")) + ` THEN 'members_only'
     WHEN NOT $11::boolean AND NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
     WHEN NOT $11::boolean AND ` + ruleAgeRefused("(SELECT a FROM att)", "((SELECT starts_at FROM s) AT TIME ZONE $7::text)::date") + ` THEN 'age'
+    WHEN NOT $11::boolean AND ($18::boolean OR ` + ruleIncluded(tiersArray("$17")) + ` IS TRUE) AND (SELECT n FROM n) > ` + includedMaxPlaces + ` THEN 'included_party'
     WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < 1 THEN 'full'
     WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < (SELECT n FROM n) THEN 'places'
     WHEN (SELECT source FROM pick) IS NULL THEN 'no_payment'
@@ -175,7 +177,7 @@ type bookArgs struct {
 }
 
 // bookResult is what bookSQL answers. Reason is one of booked, closed,
-// already, members_only, terms, age, full, places, no_payment, changed, or
+// already, members_only, terms, age, included_party, full, places, no_payment, changed, or
 // (from bookSeat) busy.
 type bookResult struct {
 	Reason     string `json:"reason"`
@@ -198,9 +200,7 @@ func bookSeat(a bookArgs) (bookResult, error) {
 			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect,
 			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID, a.DeskProduct, level, tiers, a.Included, attendeesArg(a.Attendees))
 		if err != nil {
-			// A booking of the same customer on the same session that
-			// committed in between.
-			if strings.Contains(err.Error(), "cb_bookings_active_key") {
+			if lostToActiveBooking(err, activeBookingSQL, a.Session, a.Customer) {
 				return bookResult{Reason: "already"}, nil
 			}
 			return bookResult{}, err
@@ -210,6 +210,28 @@ func bookSeat(a bookArgs) (bookResult, error) {
 		}
 	}
 	return bookResult{Reason: "busy"}, nil
+}
+
+// activeBookingSQL is whether customer $2 holds session $1 as held or
+// booked: the state the unique index cb_bookings_active_key guards.
+const activeBookingSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM cb_bookings WHERE session_id = $1::bigint AND customer_id = $2::bigint AND status IN ('held', 'booked')))`
+
+// activeBookingOfSQL is the same for the session and customer of booking $1,
+// other than that booking.
+const activeBookingOfSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM cb_bookings a JOIN cb_bookings o ON o.session_id = a.session_id AND o.customer_id = a.customer_id AND o.id <> a.id WHERE a.id = $1::bigint AND o.status IN ('held', 'booked')))`
+
+// lostToActiveBooking reports whether a failed booking statement lost the race
+// to a booking of the same customer on the same session that committed in
+// between. The host error carries no SQLSTATE, so it reads the state, never
+// the error text: only a database refusal (invalid_argument) is checked, and
+// a failed check is not a lost race.
+func lostToActiveBooking(err error, sql string, args ...any) bool {
+	var he *sdk.HostError
+	if !errors.As(err, &he) || he.Code != sdk.ErrInvalidArgument {
+		return false
+	}
+	var held bool
+	return dbJSON(sql, &held, args...) == nil && held
 }
 
 // attendeesArg is the attendee list as bookSQL's $19: never null.

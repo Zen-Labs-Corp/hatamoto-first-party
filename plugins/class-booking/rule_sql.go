@@ -25,6 +25,11 @@ func ruleMembersOnly(level, tiers string) string {
 	return `((SELECT who FROM cr) = 'members' AND ` + level + ` NOT IN ('members', 'paid') OR (SELECT who FROM cr) = 'tiers' AND NOT ((SELECT tiers FROM cr) && ` + tiers + `))`
 }
 
+// includedMaxPlaces is the most places an included booking holds. The access
+// provider reports tiers, not the people a plan covers, so an included booking
+// is one person until it can name them.
+const includedMaxPlaces = "1"
+
 // ruleIncluded is true when the visitor holds a tier the class is included for.
 func ruleIncluded(tiers string) string {
 	return `((SELECT included_tiers FROM cr) && ` + tiers + `)`
