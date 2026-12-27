@@ -8,7 +8,7 @@ import (
 	"hatamoto.dev/sdk/guest"
 )
 
-func init() { guest.OnFilter(sdk.JSONLDEnrich, courseJSONLD) }
+func init() { guest.OnFilter(sdk.JSONLDEnrich, enrichJSONLD) }
 
 // courseJSONLD adds the price (offers) and the online instance with its
 // workload (hasCourseInstance) to the Course node of a course page. Every
