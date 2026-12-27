@@ -721,9 +721,287 @@
           "props": {}
         }
       ]
+    },
+    {
+      "slug": "find-us",
+      "name": "Find us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say where the club plays and trains, with the address, parking and how to get there. Each ground also has its own page under Venues, at /venues.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sponsors",
+      "name": "Sponsors",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Thank the businesses that back the club. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "Our sponsors",
+            "logos": []
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sponsor-us",
+      "name": "Sponsor us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Describe your sponsorship packages and what each one gives. Replace this text. Add a payment link button for each package below.]</p>"
+          }
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "[Package name]",
+            "url": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Add the event calendar here: open this page in the editor and add the event calendar widget. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "news",
+      "name": "News",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 12,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No news yet."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who the club is, when it was founded and what it stands for. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "committee",
+      "name": "Committee",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[List the committee roles and how to reach each one. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "safeguarding",
+      "name": "Safeguarding",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[State your safeguarding policy and who the welfare officer is. Have a lawyer check this before you publish.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[List your club policies, such as conduct, photography and refunds. Have a lawyer check this before you publish.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "volunteer",
+      "name": "Volunteer",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say which roles need help and how to offer. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "members-area",
+      "name": "Members' area",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Put members-only news, documents and links here. Set this page's access level to members.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Give a contact address and phone number, and say how fast you reply. Replace this text.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Explain what the club keeps about members, why, and for how long. Have a lawyer check this before you publish.]</p>"
+          }
+        }
+      ]
     }
   ],
-  "menus": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Teams",
+          "url": "/teams"
+        },
+        {
+          "label": "Fixtures",
+          "url": "/fixtures"
+        },
+        {
+          "label": "Results",
+          "url": "/results"
+        },
+        {
+          "label": "Tables",
+          "url": "/tables"
+        },
+        {
+          "label": "Training",
+          "url": "/schedule"
+        },
+        {
+          "label": "Join",
+          "url": "/subscribe"
+        },
+        {
+          "label": "Sponsors",
+          "url": "/sponsors"
+        },
+        {
+          "label": "News",
+          "url": "/news"
+        },
+        {
+          "label": "Sign in",
+          "url": "/signin"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Find us",
+          "url": "/find-us"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Committee",
+          "url": "/committee"
+        },
+        {
+          "label": "Safeguarding",
+          "url": "/safeguarding"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Volunteer",
+          "url": "/volunteer"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Members' area",
+          "url": "/members-area"
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
