@@ -58,6 +58,8 @@
     { "method": "POST", "path": "/account/attendees/delete", "public": true },
     { "method": "POST", "path": "/checkout", "public": true },
     { "method": "GET", "path": "/portal", "public": true },
+    { "method": "GET", "path": "/register/{token}", "public": true },
+    { "method": "POST", "path": "/register/{token}", "public": true },
     { "method": "POST", "path": "/stripe/webhook", "public": true }
   ],
   "cookies": ["s"],

@@ -99,6 +99,8 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `POST /signin` | public | book | sends the link; 303 to `/signin?step=sent`; never says whether the email exists; capped at `signin_links_per_hour` per address and 100 per hour overall, over the cap it answers the same 303 and sends nothing; reaching the overall cap is logged and shown on `GET /admin/status` ("sign-in links paused: hourly cap reached") |
+| `GET /register/{token}` | public | register | the link of the register mail; 303 to `/register?t=<token>`; 403 for an altered, expired, other-session or replaced-instructor token; `private, no-store` |
+| `POST /register/{token}` | public | register | the register form: Origin and form token `ft` checked first, then the link; upserts the marks (one row per attendee, booking or walk-in), adds a walk-in; 403 for a bad token, a wrong `ft` or a mark key of another session, nothing written; 303 to `/register?t=<token>&step=saved` |
 | `GET /s/{token}` | public | book | never consumes the token (mail scanners fetch links); 303 to `/signin?t=<token>&next=<path>`, whose Continue form posts to `/verify` |
 | `POST /verify` | public | book | consumes the one-time token, sets cookie `s`, 303 to `next` if it is a local path, else `/account` |
 | `POST /signout` | public | book | |

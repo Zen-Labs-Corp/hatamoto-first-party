@@ -131,6 +131,8 @@ var publicRouteRows = []struct{ method, path string }{
 	{"POST", "/checkout"},
 	{"POST", "/stripe/webhook"},
 	{"GET", "/portal"},
+	{"GET", "/register/{token}"},
+	{"POST", "/register/{token}"},
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
