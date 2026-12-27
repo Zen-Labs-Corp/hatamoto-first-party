@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -191,4 +192,24 @@ func TestBookSectionFormsPostToPluginRoutes(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The room summary screen of the cowork mockup: facts, price, hold and cancel
+// rule, a Hold form posting only the request, never a price.
+func TestClassBookRoomScreen(t *testing.T) {
+	c := map[string]any{"screen": "room", "room": "Canal Room", "date": "Tue 9 Dec", "hours": "10:00 to 12:00", "facts": "6 people · screen, whiteboard",
+		"length_line": "2 hours", "price_line": "2 hours at EUR 25 an hour", "total_label": "To pay incl. VAT", "total": "EUR 50",
+		"hold_line": "The room is held for you for 30 minutes while you pay.", "cancel_line": "Free to cancel up to 24 hours before.",
+		"back_href": "/meeting-rooms?day=2026-12-09&length=120", "room_id": "12", "day": "2026-12-09", "time": "10:00", "length": "120", "ft": "tok", "csrf": "c5"}
+	out := renderSection(t, "class_book", c)
+	golden, err := os.ReadFile("testdata/class_book_room.golden.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != string(golden) {
+		t.Errorf("room screen HTML changed:\n%s", out)
+	}
+	has(t, "no price field", out, nil, `name="price"`, `name="amount"`, "<script")
+	c["guest"], c["csrf"] = true, nil
+	has(t, "guest", renderSection(t, "class_book", c), []string{`name="email"`, `name="cb-hp"`, "We send a sign-in link and your booking."})
 }

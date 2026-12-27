@@ -196,4 +196,62 @@
 {{end}}</div>
 {{end}}{{with $c.arrival_note}}<p>{{.}}</p>
 {{end}}<p><a href="/account">My account</a></p>
+{{end}}</section>{{else if eq $c.screen "room"}}<section class="cb cb-sheet" aria-label="Your room">
+<h2>{{$c.room}}</h2> <a href="{{$c.back_href}}">Close</a>
+<p><strong>{{$c.date}}</strong> <small>{{$c.hours}}</small></p>
+{{with $c.facts}}<p>{{.}}</p>
+{{end}}{{with $c.price_line}}<p>{{.}}</p>
+{{end}}<p class="cb-summary">{{$c.total_label}} <strong>{{$c.total}}</strong></p>
+<p>{{$c.hold_line}}</p>
+<p>{{$c.cancel_line}}</p>
+{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}<form method="post" action="/p/class-booking/rooms/hold">
+<input type="hidden" name="room_id" value="{{$c.room_id}}">
+<input type="hidden" name="day" value="{{$c.day}}">
+<input type="hidden" name="time" value="{{$c.time}}">
+<input type="hidden" name="length" value="{{$c.length}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">
+{{end}}{{if $c.guest}}<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+<p class="cb-hp" hidden><label>Leave this empty <input type="text" name="cb-hp" autocomplete="off"></label></p>
+<p>We send a sign-in link and your booking.</p>
+{{end}}<button type="submit">Continue</button>
+</form>
+<p><a href="{{$c.back_href}}">Pick another time</a></p>
+</section>{{else if eq $c.screen "room_details"}}<section class="cb cb-sheet" aria-label="Your room">
+<h2>{{$c.room}}</h2>
+<p><strong>{{$c.date}}</strong> <small>{{$c.hours}}</small></p>
+<p class="cb-summary">{{$c.total}}</p>
+<p>{{$c.cancel_line}}</p>
+<p>{{$c.held_line}}</p>
+{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}{{if $c.open_url}}<p><a href="{{$c.open_url}}">Continue to payment</a></p>
+{{else}}<form method="post" action="/p/class-booking/checkout">
+<input type="hidden" name="room_hold" value="{{$c.hold}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">
+{{end}}{{with $c.terms}}<label><input type="checkbox" name="terms" value="1" required> {{.label}}</label>
+<p><a href="{{.path}}">Read the house rules</a></p>
+{{end}}<button type="submit">{{$c.pay_label}}</button>
+{{with $c.desk}}<button type="submit" name="use" value="desk">{{.}}</button>
+{{end}}</form>
+{{end}}<form method="post" action="/p/class-booking/holds/release">
+<input type="hidden" name="hold" value="{{$c.hold}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">
+{{end}}<button type="submit">Let go of this room</button>
+</form>
+</section>{{else if eq $c.screen "room_booked"}}<section class="cb cb-sheet is-booked" aria-label="Your room">
+{{if $c.waiting}}<h2>Almost there</h2>
+<p>{{$c.waiting}}</p>
+{{else}}<h2>You're booked</h2>
+<p>{{$c.room}}</p>
+<p><strong>{{$c.date}}</strong> <small>{{$c.hours}}</small> <a href="{{$c.ics_url}}">Add to calendar</a></p>
+{{with $c.desk_note}}<p>{{.}}</p>
+{{end}}<p>{{$c.cancel_line}}</p>
+{{with $c.arrival}}<div class="cb-arrival"><h3>Arrival info</h3>
+{{range .}}<p>{{.}}</p>
+{{end}}</div>
+{{end}}{{with $c.arrival_note}}<p>{{.}}</p>
+{{end}}<p><a href="/account">My account</a></p>
 {{end}}</section>{{end}}{{end}}{{end}}

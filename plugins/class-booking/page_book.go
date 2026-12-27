@@ -31,6 +31,7 @@ import (
 //   text (why it is closed), button, position, cutoff_line, pay_line.
 //   cancel: csrf, session, late ("1" or "0"), rule.
 //   days, details, days_booked: desk days, see days_book.go.
+//   room, room_details, room_booked: an hourly room, see hourly_book.go.
 //
 // class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
 //   link) | "account"; site (true in site sign-in mode: no sign-out); name,
@@ -334,6 +335,9 @@ func cancelRuleLine(s settings, start, at time.Time) string {
 // bookContent builds the section of /book: it reads the session and the
 // customer's state, then picks the screen.
 func bookContent(q map[string]string, sess *customerSession, s settings, key []byte) (map[string]any, error) {
+	if q["step"] == "room" || roomHoldToken(q["hold"], key) {
+		return roomBookContent(q, sess, s, key)
+	}
 	if q["hold"] != "" || q["step"] == "days" {
 		return daysBookContent(q, sess, s, key)
 	}
