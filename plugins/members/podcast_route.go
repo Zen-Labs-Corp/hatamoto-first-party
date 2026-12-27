@@ -56,13 +56,18 @@ func servePodcastFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if etagMatch(r.Headers["if-none-match"], head.ETag) {
 			return sdk.HTTPResponse{Status: http.StatusNotModified, Headers: headers}
 		}
-		body, err := readFeedParts(*head)
-		if errors.Is(err, errFeedMoved) {
-			continue
-		}
-		if err != nil {
-			logWarn("podcast: feed " + hostCode(err))
-			return unavailable()
+		body := publicBody.body
+		if publicBody.etag != head.ETag {
+			var err error
+			body, err = readFeedParts(*head)
+			if errors.Is(err, errFeedMoved) {
+				continue
+			}
+			if err != nil {
+				logWarn("podcast: feed " + hostCode(err))
+				return unavailable()
+			}
+			publicBody.etag, publicBody.body = head.ETag, body
 		}
 		headers["Content-Type"] = "application/rss+xml; charset=utf-8"
 		return sdk.HTTPResponse{Status: http.StatusOK, Headers: headers, Body: body}

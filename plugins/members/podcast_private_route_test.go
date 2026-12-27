@@ -316,3 +316,59 @@ func TestPrivateFeedNoAddressIs503(t *testing.T) {
 		t.Fatalf("status %d err %v headers %v", res.Status, err, res.Headers)
 	}
 }
+
+func TestPrivateFeedCachesTheBodyPerLink(t *testing.T) {
+	h, _ := privateFixture(t)
+	rig := newFeedRig(t, h)
+	useClock(t, t0)
+	rig.plans[1] = goldPlan()
+	other := strings.Repeat("Z", 43)
+	rig.tokens[hashToken(other)] = &feedRigToken{ID: 11, MemberID: 1}
+	pages := func() int {
+		n := 0
+		for _, c := range h.dbCalls() {
+			if c.sql == sqlPodcastPrivatePage {
+				n++
+			}
+		}
+		return n
+	}
+	first, _ := serve(privateRequest(rigToken+".xml", nil))
+	before := pages()
+	if before == 0 {
+		t.Fatal("the first request did not assemble")
+	}
+	second, _ := serve(privateRequest(rigToken+".xml", nil))
+	if second.Status != http.StatusOK || second.Body != first.Body || pages() != before {
+		t.Fatalf("status %d, %d new page reads", second.Status, pages()-before)
+	}
+	third, _ := serve(privateRequest(other+".xml", nil))
+	if third.Status != http.StatusOK || third.Body == first.Body || !strings.Contains(third.Body, other) || strings.Contains(third.Body, rigToken) {
+		t.Fatalf("second link: status %d", third.Status)
+	}
+}
+
+func TestPrivateBodyCacheEvictsOldestAndSkipsHugeBodies(t *testing.T) {
+	resetPodcastCaches()
+	t.Cleanup(resetPodcastCaches)
+	keepPrivate("huge", strings.Repeat("x", privateCacheMax+1))
+	if _, ok := cachedPrivate("huge"); ok {
+		t.Fatal("a body over the cap was kept")
+	}
+	half := strings.Repeat("a", privateCacheMax/2)
+	keepPrivate("a", half)
+	keepPrivate("b", half)
+	keepPrivate("c", "c")
+	if _, ok := cachedPrivate("a"); ok {
+		t.Error("the oldest body stayed")
+	}
+	if _, ok := cachedPrivate("b"); !ok {
+		t.Error("b was evicted")
+	}
+	if _, ok := cachedPrivate("c"); !ok {
+		t.Error("c was not kept")
+	}
+	if privateBodies.bytes > privateCacheMax {
+		t.Errorf("%d bytes held", privateBodies.bytes)
+	}
+}
