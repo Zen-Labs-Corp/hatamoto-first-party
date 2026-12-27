@@ -226,3 +226,20 @@ func TestSettingsRooms(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsAllowanceKeys(t *testing.T) {
+	h := newFakeHost(t)
+	s, _ := loadSettings()
+	if s.MemberEventCode != "" || !s.CheckoutBusiness || !s.CheckoutPromo {
+		t.Errorf("defaults = %q %v %v", s.MemberEventCode, s.CheckoutBusiness, s.CheckoutPromo)
+	}
+	h.settings = `{"member_event_code":"  tuesday-42 ","checkout_business_fields":false,"checkout_promo_codes":false}`
+	s, _ = loadSettings()
+	if s.MemberEventCode != "tuesday-42" || s.CheckoutBusiness || s.CheckoutPromo {
+		t.Errorf("read back = %q %v %v", s.MemberEventCode, s.CheckoutBusiness, s.CheckoutPromo)
+	}
+	h.settings = `{"member_event_code":"` + strings.Repeat("x", 100) + `"}`
+	if s, _ = loadSettings(); len(s.MemberEventCode) != 64 {
+		t.Errorf("code length = %d, want 64", len(s.MemberEventCode))
+	}
+}

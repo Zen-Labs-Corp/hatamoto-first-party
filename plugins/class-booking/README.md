@@ -91,6 +91,9 @@ Booking and payment use these.
 - `room_step_minutes_default`: start step of an hourly room, 15, 30 or 60 minutes (default 30); a room can set its own.
 - `rooms_grid_from`: first hour of the Rooms today grid, `HH:MM` (default 08:00).
 - `rooms_grid_to`: last hour of the grid, `HH:MM`, after the start (default 20:00).
+- `member_event_code`: a code shown only to customers with an active plan, on My account, up to 64 characters.
+- `checkout_business_fields`: Checkout asks for the billing address and offers a company name and VAT id (default on).
+- `checkout_promo_codes`: Checkout accepts promotion codes made in Stripe (default on).
 - `signin_link_minutes`: life of an emailed sign-in link (default 30).
 - `pay_at_desk`: allow booking now and paying in person (default on).
 - `terms_path`: local path of your terms or waiver page (default `/waiver`).

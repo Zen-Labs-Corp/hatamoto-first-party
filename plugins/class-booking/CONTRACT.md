@@ -202,6 +202,9 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `room_step_minutes_default` | 30 | E2 | 15, 30 or 60; start step of an hourly room without its own |
 | `rooms_grid_from` | `"08:00"` | E2 | `HH:MM`; first hour of the Rooms today grid |
 | `rooms_grid_to` | `"20:00"` | E2 | `HH:MM`, after `rooms_grid_from`; last hour of the grid |
+| `member_event_code` | `""` | E3 | text <= 64; shown only on My account to a customer with an active plan; never public |
+| `checkout_business_fields` | true | E3 | adds the billing address, company name and VAT id to Checkout |
+| `checkout_promo_codes` | true | E3 | Checkout accepts promotion codes made in Stripe |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |
@@ -278,6 +281,12 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
 | `010_days.sql` | adds `cb_rules.kind` (`class` or `day`), `cb_rules.title`, `cb_rules.cancel_hours` (0 to 168, default 14), `cb_sessions.kind`, `cb_rooms.arrival_text` (at most 1000), `cb_bookings.refund_state` (`due`, `done`), `cb_bookings.refund_cents`, the `kind:day` value of `cb_products.applies_to`, the nullable `class_id` of `cb_rules` and `cb_sessions` for `day` rows, a rule length up to 1440 minutes for `day`, and the `booking_failed_refunded` mail kind (queue and template checks widened) | days | desk days: day rules and sessions, the buyer-only arrival text, the per-booking card refund state; append-only once released |
 | `011_hourly.sql` | adds `cb_room_hours`, `cb_room_blocks`, `cb_bookings.room_id`, `cb_bookings.price_cents`, makes `cb_bookings.session_id` and `cb_purchases.product_id` nullable and adds the check that a booking has a session or a room | hourly | hourly rooms: per-room rules and prices, owner blocks, room bookings without a session, purchases without a product; append-only once released |
+| `012_allowances.sql` | adds `cb_plan_grants`, `cb_grant_runs`, `cb_discounts`, `cb_products.member_info`, `cb_bookings.allowance_used`, `cb_bookings.card_amount`, widens the `cb_credits` kind check to `session`, `day`, `hour` and adds three indexes on `cb_credits` | allowances | what a plan includes each period, once-per-invoice grants, member discounts, member info; one plan spend and one plan give-back per booking (unique indexes) |
+| `cb_plan_grants` | table | allowances | per membership product and kind (`day`, `hour`): quantity (NULL = unlimited) and rollover cap (NULL = expire at renewal); created by migration 012 |
+| `cb_grant_runs` | table | allowances | one row per paid invoice that granted, unique by invoice id; created by migration 012 |
+| `cb_discounts` | table | allowances | per membership product and `room` or `day`: percent off 1 to 100; created by migration 012 |
+| `cb_products.member_info` | column | allowances | text <= 2000, shown only on My account to an active plan; migration 012 |
+| `cb_bookings.allowance_used`, `cb_bookings.card_amount` | columns | allowances | plan units spent on the booking and what the card or desk still owes; migration 012 |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -286,7 +295,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_customers` | table | scaffold | first used by book |
 | `cb_products` | table | scaffold | column `applies_to`: `all`, `category:<class category>` or `room:<room id>` (rooms reserved, not built); kinds `drop-in`, `pack`, `intro`, `membership`; membership allowance `unlimited` or N per `week` or `month`; first used by pay |
 | `cb_purchases` | table | scaffold | first used by pay |
-| `cb_credits` | table | scaffold | append-only ledger; column `kind`, only value `session` in mvp; first used by pay |
+| `cb_credits` | table | scaffold | append-only ledger; column `kind`: `session`, `day`, `hour` (E3); first used by pay |
 | `cb_memberships` | table | scaffold | first used by pay |
 | `cb_signin_tokens` | table | scaffold | hashed; deleted after use or expiry; first used by book |
 | `cb_auth_sessions` | table | scaffold | deleted 30 days after last use; first used by book |

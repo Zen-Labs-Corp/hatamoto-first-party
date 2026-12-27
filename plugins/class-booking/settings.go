@@ -50,6 +50,12 @@ type settings struct {
 	RetentionMonths        int    `json:"retention_months"`
 	SigninMode             string `json:"signin_mode"` // "own" or "site"
 
+	// Allowances: the event code only customers with an active plan see on My
+	// account, and the two optional Checkout fields.
+	MemberEventCode  string `json:"member_event_code"`
+	CheckoutBusiness bool   `json:"checkout_business_fields"`
+	CheckoutPromo    bool   `json:"checkout_promo_codes"`
+
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
 }
@@ -60,6 +66,7 @@ func defaultSettings() settings {
 		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10, MaxAttendees: 4, RegisterLinkHoursBefore: 2,
 		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, DayStripDays: 14, RetentionMonths: 24, SigninMode: "own",
 		RoomCancelWindowHours: 24, RoomStepMinutesDefault: 30, RoomsGridFrom: "08:00", RoomsGridTo: "20:00",
+		CheckoutBusiness: true, CheckoutPromo: true,
 	}
 }
 
@@ -123,6 +130,7 @@ func loadSettings() (settings, error) {
 	if !okFrom || !okTo || th*60+tm <= fh*60+fm {
 		s.RoomsGridFrom, s.RoomsGridTo = d.RoomsGridFrom, d.RoomsGridTo
 	}
+	s.MemberEventCode = capText(plainText(s.MemberEventCode, false), 64)
 	s.ArrivalDefault = capText(plainText(s.ArrivalDefault, true), 1000)
 	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
 		s.LateCancelRule = d.LateCancelRule
