@@ -194,7 +194,7 @@ func TestPGSessionCancelledMail(t *testing.T) {
 	}
 	credit, nothing := 0, 0
 	for _, s := range sent {
-		if !strings.HasPrefix(s.Subject, "Cancelled by the studio: ") {
+		if !strings.HasPrefix(s.Subject, "Cancelled: ") {
 			t.Errorf("subject %q", s.Subject)
 		}
 		if strings.Contains(s.Text, "A class credit is back in your account.") {

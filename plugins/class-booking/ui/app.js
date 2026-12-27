@@ -41,7 +41,7 @@ const STRINGS = {
   emailKinds: {
     signin_link: "Sign-in link", booked: "Booked", cancelled: "Cancelled", late_cancel: "Late cancel",
     waitlist_joined: "Joined the waitlist", waitlist_promoted: "Spot opened (waitlist)", reminder: "Reminder",
-    session_cancelled: "Class cancelled by the studio", purchase_receipt: "Receipt", membership_failed: "Membership payment failed", register_link: "Register link (to the instructor)",
+    session_cancelled: "Class cancelled by you", purchase_receipt: "Receipt", membership_failed: "Membership payment failed", register_link: "Register link (to the instructor)",
   },
   products: "Products", noProducts: "No products yet.", addProduct: "+ Product", editProduct: "Edit product",
   kind: "Kind", price: "Price", classes: "Classes", valid: "Valid", appliesTo: "Applies to", stripeCol: "Stripe",

@@ -158,7 +158,7 @@ func TestComposePayKinds(t *testing.T) {
 	f.Lines = []string{"Amount: EUR 100.00"}
 	f.Links = [][2]string{{"Manage membership", "https://studio.example.test/p/class-booking/portal"}, {"My account", "https://studio.example.test/account"}}
 	for kind, want := range map[string]string{
-		"session_cancelled": "Cancelled by the studio: Sample Class, Mon 8 Dec, 07:00",
+		"session_cancelled": "Cancelled: Sample Class, Mon 8 Dec, 07:00",
 		"purchase_receipt":  "Receipt: Sample Pack",
 		"membership_failed": "Payment failed: Sample Pack",
 	} {

@@ -30,7 +30,7 @@ var mailDefaults = map[string]mailTemplate{
 	"waitlist_joined":   {"On the waitlist: {class}, {when}", "You're on the waitlist. If a spot opens we book you in and email you."},
 	"waitlist_promoted": {"A spot opened: you're in. {class}, {when}", "A spot opened and we booked you in."},
 	"reminder":          {"Tomorrow: {class}, {when}", "A reminder of your class."},
-	"session_cancelled": {"Cancelled by the studio: {class}, {when}", "We're sorry: the studio had to cancel this class."},
+	"session_cancelled": {"Cancelled: {class}, {when}", "We're sorry: this class had to be cancelled."},
 	"purchase_receipt":  {"Receipt: {product}", "Thank you for your purchase."},
 	"membership_failed": {"Payment failed: {product}", "Your membership payment did not go through. Update your card to keep booking."},
 	"register_link":     {"Register: {class}, {when}", "Here is the register for your class. Open the link on your phone to mark who is in, late or not there, and add walk-ins. It works for this class only, until the end of its day."},

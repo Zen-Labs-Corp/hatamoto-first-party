@@ -87,7 +87,7 @@
   "settings_schema": {
     "type": "object",
     "properties": {
-      "studio_name": { "type": "string", "title": "Studio name", "description": "Printed in emails and on the timetable.", "default": "", "maxLength": 80 },
+      "studio_name": { "type": "string", "title": "Business name", "description": "Printed in emails and on the timetable.", "default": "", "maxLength": 80 },
       "currency": { "type": "string", "title": "Currency", "description": "Three-letter ISO code, for example EUR or USD.", "default": "EUR", "pattern": "^[A-Z]{3}$" },
       "timezone": { "type": "string", "title": "Time zone", "description": "IANA name such as Europe/Berlin. Empty or unknown means UTC. Set this first: class times are read in this zone.", "default": "UTC", "maxLength": 64 },
       "booking_opens_days": { "type": "integer", "title": "Booking opens (days ahead)", "description": "How far ahead classes can be booked and sessions are generated.", "default": 14, "minimum": 1, "maximum": 90 },
