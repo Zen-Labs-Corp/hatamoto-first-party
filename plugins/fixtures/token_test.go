@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -93,56 +95,117 @@ func TestResultTokenExpiry(t *testing.T) {
 	}
 }
 
-func fakeKV(t *testing.T, store map[string]string, kvErr error) (sets *int) {
+// keyHost fakes kv and the fx_secrets table. secrets is the table; kv the legacy store.
+type keyHost struct {
+	kv, secrets map[string]string
+	kvErr       error
+	kvSets      int
+	dbCalls     int
+}
+
+func fakeKeyHost(t *testing.T, kv map[string]string, kvErr error) *keyHost {
 	t.Helper()
 	cachedKey = nil
+	h := &keyHost{kv: kv, secrets: map[string]string{}, kvErr: kvErr}
 	old := callHost
 	t.Cleanup(func() { callHost = old; cachedKey = nil })
-	sets = new(int)
 	callHost = func(fn string, args, out any) error {
-		if kvErr != nil {
-			return kvErr
-		}
-		a := args.(map[string]string)
 		switch fn {
-		case sdk.FnKVGet:
-			v, ok := store[a["key"]]
+		case sdk.FnKVGet, sdk.FnKVSet:
+			if h.kvErr != nil {
+				return h.kvErr
+			}
+			a := args.(map[string]string)
+			if fn == sdk.FnKVSet {
+				h.kvSets++
+				h.kv[a["key"]] = a["value"]
+				return nil
+			}
+			v, ok := h.kv[a["key"]]
 			*out.(*kvValue) = kvValue{Found: ok, Value: v}
-		case sdk.FnKVSet:
-			*sets++
-			store[a["key"]] = a["value"]
+		case sdk.FnDBQuery:
+			h.dbCalls++
+			a := args.(map[string]any)
+			sql, params := a["sql"].(string), a["args"].([]any)
+			name := params[0].(string)
+			if sql == sqlResultKey {
+				if _, ok := h.secrets[name]; !ok {
+					h.secrets[name] = params[1].(string)
+				}
+			}
+			rows := [][]string{}
+			if v, ok := h.secrets[name]; ok {
+				rows = [][]string{{`"` + v + `"`}}
+			}
+			raw := `{"rows":[`
+			for i, r := range rows {
+				if i > 0 {
+					raw += ","
+				}
+				raw += `[` + r[0] + `]`
+			}
+			return json.Unmarshal([]byte(raw+`]}`), out)
 		default:
 			t.Fatalf("unexpected host call %s", fn)
 		}
 		return nil
 	}
-	return sets
+	return h
 }
 
 func TestResultTokenKeyFirstUse(t *testing.T) {
-	store := map[string]string{}
-	sets := fakeKV(t, store, nil)
+	h := fakeKeyHost(t, map[string]string{}, nil)
 	key, err := resultKey()
-	if err != nil || len(key) != 32 || *sets != 1 {
-		t.Fatalf("first use: key %d bytes, sets %d, err %v", len(key), *sets, err)
+	if err != nil || len(key) != 32 || len(h.secrets) != 1 || h.kvSets != 0 {
+		t.Fatalf("first use: key %d bytes, secrets %d, kv sets %d, err %v", len(key), len(h.secrets), h.kvSets, err)
 	}
 	// A fresh instance reads the stored key and writes nothing.
 	cachedKey = nil
 	again, err := resultKey()
-	if err != nil || string(again) != string(key) || *sets != 1 {
-		t.Fatalf("second use: same %v, sets %d, err %v", string(again) == string(key), *sets, err)
+	if err != nil || string(again) != string(key) {
+		t.Fatalf("second use: same %v, err %v", string(again) == string(key), err)
+	}
+	// Cached: no further host call.
+	calls := h.dbCalls
+	if _, err := resultKey(); err != nil || h.dbCalls != calls {
+		t.Fatalf("cached key made %d host calls, err %v", h.dbCalls-calls, err)
 	}
 
-	sets = fakeKV(t, map[string]string{}, errors.New("host down"))
+	h = fakeKeyHost(t, map[string]string{}, errors.New("host down"))
 	if _, err := resultKey(); err == nil {
-		t.Fatal("kv error returned a key")
+		t.Fatal("plain kv error returned a key")
 	}
 	if cachedKey != nil {
 		t.Fatal("failed lookup cached a key")
 	}
-	fakeKV(t, map[string]string{resultKeyName: "short"}, nil)
+	h = fakeKeyHost(t, map[string]string{resultKeyName: "short"}, nil)
+	if _, err := resultKey(); err == nil {
+		t.Fatal("unusable kv key accepted")
+	}
+	h = fakeKeyHost(t, map[string]string{}, nil)
+	h.secrets[resultKeyName] = "short"
 	if _, err := resultKey(); err == nil {
 		t.Fatal("unusable stored key accepted")
+	}
+}
+
+func TestResultKeyAdoptsKV(t *testing.T) {
+	legacy := base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	h := fakeKeyHost(t, map[string]string{resultKeyName: legacy}, nil)
+	key, err := resultKey()
+	if err != nil || string(key) != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("key %q, err %v", key, err)
+	}
+	if h.secrets[resultKeyName] != legacy || h.kv[resultKeyName] != legacy || h.kvSets != 0 {
+		t.Fatal("kv key must be copied to fx_secrets and stay in kv")
+	}
+}
+
+func TestResultKeyKVRefusedFallsBackToFresh(t *testing.T) {
+	h := fakeKeyHost(t, map[string]string{}, &sdk.HostError{Code: sdk.ErrCapabilityDenied})
+	key, err := resultKey()
+	if err != nil || len(key) != 32 || len(h.secrets) != 1 {
+		t.Fatalf("key %d bytes, secrets %d, err %v", len(key), len(h.secrets), err)
 	}
 }
 

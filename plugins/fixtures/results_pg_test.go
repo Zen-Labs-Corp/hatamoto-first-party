@@ -242,3 +242,28 @@ func TestMatchStateRearrangeClearsAutoMailsPG(t *testing.T) {
 		t.Fatal("the resend row must stay")
 	}
 }
+
+func TestResultKeyRacePG(t *testing.T) {
+	e := openPG(t)
+	cachedKey = nil
+	t.Cleanup(func() { cachedKey = nil })
+	// Two instances with different candidates: the first stored one wins.
+	first, err := storeResultKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := storeResultKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Fatal("second candidate replaced the stored key")
+	}
+	if n := e.count(`SELECT count(*) FROM fx_secrets WHERE name = $1`, resultKeyName); n != 1 {
+		t.Fatalf("%d key rows, want 1", n)
+	}
+	key, err := resultKey()
+	if err != nil || len(key) != 32 {
+		t.Fatalf("resultKey: %d bytes, %v", len(key), err)
+	}
+}
