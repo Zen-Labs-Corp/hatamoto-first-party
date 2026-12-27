@@ -12,6 +12,13 @@
 .hm-mb label small{display:block}
 .hm-mb label>span:first-child:not(:last-child){display:block;margin-bottom:.25rem}
 .hm-mb li small{display:block}
+.hm-mb .hm-people li{flex-wrap:wrap;padding:.5rem 0;border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.hm-mb .hm-person{flex:1 1 auto;white-space:nowrap}
+.hm-mb .hm-people li small{flex:1 0 100%}
+.hm-mb .hm-person-form{padding:1rem;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:.5rem}
+.hm-mb input[type=text],.hm-mb input[type=tel],.hm-mb input[type=url],.hm-mb input[type=email],.hm-mb input[type=date],.hm-mb select{box-sizing:border-box;width:100%;padding:.45rem .6rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit}
+.hm-mb label:has(input[type=checkbox]),.hm-mb label:has(input[type=radio]){display:flex;gap:.5rem;align-items:baseline}
+.hm-mb fieldset{margin:.5rem 0;padding:.5rem;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:.4rem}
 </style>
 {{if eq $c.state "member"}}{{if $c.email}}<p>{{$c.email}}</p>
 {{end}}{{if not $c.no_plan}}<h2>Your plan</h2>

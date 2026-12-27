@@ -2,8 +2,8 @@
 <h3>Who is on it?</h3>
 <p>{{$c.tier_name}}: {{$c.count}} of {{$c.max}}{{if $c.max_adults}}, up to {{$c.max_adults}} adults{{end}}{{if $c.per_person}}. The price is for each person.{{end}}{{if or $c.min_age $c.max_age}} Ages {{if $c.min_age}}from {{$c.min_age}}{{end}}{{if $c.max_age}} up to {{$c.max_age}}{{end}}.{{end}}</p>
 {{if $c.covered}}<p role="status">{{$c.covered}}.</p>
-{{end}}{{if $c.people}}<ul>
-{{range $c.people}}<li><strong>{{.name}}</strong>{{if .payer}} (you, payer){{end}}{{if .dob}} · {{.dob}}{{end}}{{if .group}} · {{.group}}{{end}}{{if .has_medical}} · medical note on file{{end}}{{if .has_emergency}} · emergency contact on file{{end}}{{if .parental_missing}} · <em>parental consent needed</em>{{end}}{{if .reaccept}} · <em>needs re-acceptance</em>{{end}}
+{{end}}{{if $c.people}}<ul class="hm-people">
+{{range $c.people}}<li><span class="hm-person"><strong>{{.name}}</strong>{{if .payer}} (you, payer){{end}}{{if .group}} · {{.group}}{{end}}{{if .dob}} · {{.dob}}{{end}}</span>{{if or .has_medical .has_emergency .parental_missing .reaccept}}<small>{{if .has_medical}}medical note on file{{end}}{{if .has_emergency}}{{if .has_medical}} · {{end}}emergency contact on file{{end}}{{if .parental_missing}} · <em>parental consent needed</em>{{end}}{{if .reaccept}} · <em>needs re-acceptance</em>{{end}}</small>{{end}}
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="person" value="remove"><input type="hidden" name="id" value="{{.id}}"><input type="hidden" name="household" value="{{$c.tier}}"><button type="submit">Remove</button></form></li>
 {{end}}</ul>
 {{else}}<p><small>Nobody yet.</small></p>
@@ -11,13 +11,14 @@
 {{end}}{{if $c.pay}}<form method="post" action="/p/members/checkout"><input type="hidden" name="tier" value="{{$c.pay.tier}}"><input type="hidden" name="from" value="/account">
 {{range $c.pay.intervals}}{{if .first}}<label><input type="radio" name="interval" value="{{.value}}" checked> {{.label}}</label>{{else}}<label><input type="radio" name="interval" value="{{.value}}"> {{.label}}</label>{{end}}
 {{end}}<p><button type="submit">Pay</button></p></form>
-{{end}}{{if $c.can_add}}<form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="person" value="add"><input type="hidden" name="household" value="{{$c.tier}}">
+{{end}}{{if $c.can_add}}<h3>Add a person</h3>
+<form class="hm-person-form" method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="person" value="add"><input type="hidden" name="household" value="{{$c.tier}}">
 <label><span>Name</span> <input type="text" name="name" maxlength="80" required></label>
 <label><span>Date of birth</span> <input type="date" name="dob"></label>
 {{if $c.no_payer}}<label><input type="checkbox" name="payer" value="1"> This is me, the person who pays</label>
 {{end}}<label><span>Emergency contact name</span> <input type="text" name="emergency_name" maxlength="80"></label>
 <label><span>Emergency contact phone</span> <input type="tel" name="emergency_phone" maxlength="40"></label>
-<label><span>Medical notes</span> <input type="text" name="medical" maxlength="2000"></label>
+<label><span>Medical notes <small>sealed · office only</small></span> <input type="text" name="medical" maxlength="2000"></label>
 {{range $c.person_fields}}{{$f := .}}{{if eq .kind "select"}}<label><span>{{.label}}</span> <select name="a_{{.key}}"><option value="">Not given</option>{{range .options}}<option value="{{.value}}">{{.value}}</option>{{end}}</select></label>
 {{else if eq .kind "multi_select"}}<fieldset><legend>{{.label}}</legend>{{range .options}}<label><input type="checkbox" name="a_{{$f.key}}" value="{{.value}}"> {{.value}}</label>{{end}}</fieldset>
 {{else if eq .kind "url"}}<label><span>{{.label}}</span> <input type="url" name="a_{{.key}}" maxlength="300"></label>
