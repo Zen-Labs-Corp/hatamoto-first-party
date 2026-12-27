@@ -1,0 +1,18 @@
+{{- with fromJSON (plugin_event_calendar_week_times "" "services" 7 "" "" "") -}}
+<section class="hm-ec-week">
+{{- with .heading}}<h2>{{.}}</h2>{{end}}
+{{- range .days}}
+<div class="hm-ec-week__day">
+<h3>{{.label}}</h3>
+<ul>
+{{- range .rows}}
+<li class="hm-ec-week__row"><span class="hm-ec-week__time">{{.time}}</span> {{if .url}}<a class="hm-ec-week__title" href="{{.url}}">{{.title}}</a>{{else}}<span class="hm-ec-week__title">{{.title}}</span>{{end}}{{range .badges}} <span class="hm-ec-week__badge">{{.}}</span>{{end}}{{with .venue}} <span class="hm-ec-week__venue">{{.}}</span>{{end}}{{if .changed}} <span class="hm-ec-week__changed">New time</span>{{end}}{{with .status}} <span class="hm-ec-week__status">{{.}}</span>{{end}}</li>
+{{- end}}
+</ul>
+</div>
+{{- end}}
+{{- with .more}}
+<a class="hm-ec-week__more" href="{{.url}}">{{.label}}</a>
+{{- end}}
+</section>
+{{- end -}}

@@ -292,6 +292,8 @@ func TestShippedFiles(t *testing.T) {
 	exists(t, "widgets/event-details/widget.html")
 	exists(t, "widgets/event-card/widget.html")
 	exists(t, "partials/event_details.html")
+	exists(t, "partials/week_times.html")
+	exists(t, "sections/week_times.html")
 }
 
 // The scheduled import is the plugin's one standing run: it takes no inputs,

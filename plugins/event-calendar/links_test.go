@@ -145,8 +145,8 @@ func TestPartialRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir("partials")
-	if len(entries) != 1 {
-		t.Fatalf("partials = %d files", len(entries))
+	if len(entries) != 2 {
+		t.Fatalf("partials = %d files, want event_details.html and week_times.html", len(entries))
 	}
 	b, err := os.ReadFile("partials/event_details.html")
 	if err != nil {
