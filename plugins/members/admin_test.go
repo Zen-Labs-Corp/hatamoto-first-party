@@ -69,10 +69,10 @@ func TestAdminRoles(t *testing.T) {
 func TestAdminMe(t *testing.T) {
 	site(t)
 	code, body := adminGet(t, "/admin/me", asEditor, nil)
-	if code != 200 || body["ok"] != true || body["role"] != "editor" || !slices.Equal(toStrings(body["tabs"]), []string{"members", "directory", "deliveries", "emails", "podcast"}) {
+	if code != 200 || body["ok"] != true || body["role"] != "editor" || !slices.Equal(toStrings(body["tabs"]), []string{"members", "people", "directory", "deliveries", "emails", "podcast"}) {
 		t.Fatalf("%d %v", code, body)
 	}
-	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["role"] != "owner" || !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "directory", "deliveries", "emails", "podcast", "tiers", "renewals", "import"}) {
+	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["role"] != "owner" || !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "people", "directory", "deliveries", "emails", "podcast", "tiers", "renewals", "import"}) {
 		t.Fatalf("%v", body)
 	}
 	if code, _ := adminGet(t, "/admin/me", nil, nil); code != 403 {
@@ -245,5 +245,20 @@ func TestAdminBodyNeedsJSON(t *testing.T) {
 		if code := post(ct, fmt.Sprintf(`{"email":"ok%d@example.com"}`, i)); code != 200 {
 			t.Errorf("content-type %q: %d, want 200", ct, code)
 		}
+	}
+}
+
+// The People tab asks the server whether this role may open sealed details.
+func TestAdminMeSensitive(t *testing.T) {
+	h, _ := site(t)
+	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["sensitive"] != true {
+		t.Errorf("owner: %v", body["sensitive"])
+	}
+	if _, body := adminGet(t, "/admin/me", asEditor, nil); body["sensitive"] != false {
+		t.Errorf("editor: %v", body["sensitive"])
+	}
+	h.settings = `{"sensitive_roles":["owner","editor"]}`
+	if _, body := adminGet(t, "/admin/me", asEditor, nil); body["sensitive"] != true {
+		t.Errorf("editor allowed: %v", body["sensitive"])
 	}
 }
