@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2
+
+- Podcast feeds: a repeat request for an unchanged feed is answered from memory, for the public feed and each private feed.
+- Podcast feeds: an entry taken offline without the editor (command line) leaves the feeds at the next feed request, without waiting for the hourly check.
+- Podcast feeds: with no site address set, no feed items are built and the feeds answer 503; the Podcast tab says to set the site address. Items are rebuilt once after the update.
+- Sign-in and sign-up say that sign-in is not ready while the site has no address, instead of a page that waits for a mail that cannot be sent.
+- Structured data of an entry that is not public no longer lists its audio file (associatedMedia).
+- An episode audio address must be a path on the site or an http(s) address; other values are left out of the feed. The transcript link in the feed is always a full address ending in #transcript.
+- Stripe events and the checkout return ignore a tier that does not exist or is a course tier.
+- No migration. No new permission.
+
 ## 0.4.1
 
 - Podcast feeds: an entry published without the editor (command line, seed content, an import) now reaches the public and private feeds at the next feed request, without a re-save. A feed request checks the newest entries at most once every 10 seconds; an import starts a full walk of the show's type.
