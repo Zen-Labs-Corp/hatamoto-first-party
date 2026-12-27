@@ -43,6 +43,14 @@ func fakePodcastDB(h *fakeHost) *podcastModel {
 	m.show.Language = "en"
 	m.show.Category = "Arts"
 	m.show.ArtworkURL = "/media/art.jpg"
+	if h.db[sqlCounterBump] == nil {
+		counters := map[[2]string]int{}
+		h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
+			k := [2]string{argStr(a, 0), argStr(a, 1)}
+			counters[k]++
+			return fmt.Sprint(counters[k]), 0, nil
+		}
+	}
 	h.db[sqlPodcastShow] = func([]any) (string, int64, error) { return mustJSON(m.show), 0, nil }
 	h.db[sqlPodcastItemUpsert] = func(a []any) (string, int64, error) {
 		m.items[argStr(a, 0)] = &podcastItemRow{
