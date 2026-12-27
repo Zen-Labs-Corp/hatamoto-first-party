@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/class-booking/slots"
 	"hatamoto.dev/sdk"
@@ -65,6 +66,10 @@ func validOpenHours(ws []openWindow) bool {
 	return true
 }
 
+// roomMinChargeCents is the least an online room booking may cost: below it
+// Stripe refuses the Checkout, and a free room would show a price of nothing.
+const roomMinChargeCents = 50
+
 func validPrice(p *int64) bool { return p == nil || (*p >= 0 && *p <= maxPriceCents) }
 
 // serveRoomHoursSave is POST /admin/rooms/{id}/hours: an upsert of the room's
@@ -120,6 +125,9 @@ func serveRoomHoursSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 		half, day = in.HalfDayPrice, in.DayPrice
 	} else if hour != stored.HourPrice || !samePrice(in.HalfDayPrice, half) || !samePrice(in.DayPrice, day) {
 		return failReply(http.StatusForbidden, "Only the owner can change prices.")
+	}
+	if in.Enabled && slots.Price(time.Duration(in.MinMinutes)*time.Minute, hour, half, day) < roomMinChargeCents {
+		return failReply(http.StatusBadRequest, "Set a price first: the shortest booking must cost at least 0.50, the least a card payment can take.")
 	}
 	if in.OpenHours == nil {
 		in.OpenHours = []openWindow{}

@@ -106,3 +106,32 @@ func TestRoomHoursInRoomsGet(t *testing.T) {
 	assertGuardWords(t, roomsSQL)
 	assertGuardWords(t, roomHoursSaveSQL)
 }
+
+// A room cannot be enabled while the shortest booking costs less than a card
+// payment can take, an editor's first save (price 0) included.
+func TestRoomHoursSaveRefusesEnablingBelowMinimum(t *testing.T) {
+	id := map[string]string{"id": "3"}
+	h := hoursHost(t, nil)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "INSERT INTO cb_room_hours") {
+			return "null", nil
+		}
+		return `{"exists":true,"hour_price":0}`, nil
+	}
+	if code, _ := adminPost(t, "/admin/rooms/{id}/hours", id, asEditor, roomHoursBody("")); code != http.StatusBadRequest {
+		t.Errorf("editor enabling a free room: %d, want 400", code)
+	}
+	if code, _ := adminPost(t, "/admin/rooms/{id}/hours", id, asOwner, roomHoursBody(`,"hour_price":50`)); code != http.StatusBadRequest {
+		t.Errorf("30 minutes at 0.50 an hour: %d, want 400", code)
+	}
+	if code, _ := adminPost(t, "/admin/rooms/{id}/hours", id, asOwner, roomHoursBody(`,"hour_price":2000,"half_day_price":10`)); code != http.StatusBadRequest {
+		t.Errorf("a cap below the minimum: %d, want 400", code)
+	}
+	if code, _ := adminPost(t, "/admin/rooms/{id}/hours", id, asOwner, roomHoursBody(`,"hour_price":100`)); code != http.StatusOK {
+		t.Errorf("30 minutes at 1.00 an hour: %d, want 200", code)
+	}
+	off := strings.Replace(roomHoursBody(""), `"enabled":true`, `"enabled":false`, 1)
+	if code, _ := adminPost(t, "/admin/rooms/{id}/hours", id, asEditor, off); code != http.StatusOK {
+		t.Errorf("disabled save at price 0: %d, want 200", code)
+	}
+}
