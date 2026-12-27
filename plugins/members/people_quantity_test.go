@@ -170,3 +170,24 @@ func TestQuantityReconciledWhenCheckoutCompletes(t *testing.T) {
 		t.Fatalf("updates = %+v", posts)
 	}
 }
+
+// A Stripe refusal of the quantity update never fails the webhook.
+func TestQuantityRefusalDoesNotFailCheckoutWebhook(t *testing.T) {
+	r := newQuantityRig(t, "kids", "1")
+	_, _ = addPerson(1, "A", nil, ptr64(8), false)
+	_, _ = addPerson(1, "B", nil, ptr64(8), false)
+	r.st.answers["POST "+subURL] = [2]string{"403", `{}`}
+	seen := map[string]bool{}
+	r.h.db[sqlEventSeen] = func(a []any) (string, int64, error) { return strconv.FormatBool(seen[argStr(a, 0)]), 0, nil }
+	r.h.db[sqlRecordEvent] = func(a []any) (string, int64, error) { seen[argStr(a, 0)] = true; return "", 1, nil }
+	r.h.db[sqlSetCheckoutPlan] = func([]any) (string, int64, error) { return "", 1, nil }
+	body := `{"id":"evt_q2","type":"checkout.session.completed","created":1,"data":{"object":{"id":"cs_q2","mode":"subscription",` +
+		`"customer":"cus_x","subscription":"sub_live1","payment_status":"paid","client_reference_id":"1",` +
+		`"customer_details":{"email":"ada@example.com"},"metadata":{"hm_tier":"kids","hm_interval":"month"}}}}`
+	if status, out := postHook(t, signedHook(body)); status != 200 {
+		t.Fatalf("%d %s", status, out)
+	}
+	if len(r.posts()) != 1 {
+		t.Fatalf("updates = %+v", r.posts())
+	}
+}

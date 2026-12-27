@@ -324,11 +324,6 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 		if err != nil {
 			return err
 		}
-		if trusted {
-			if err := reconcileQuantity(id); err != nil {
-				return err
-			}
-		}
 		if p.CancelAt > now().Unix() && p.SubscriptionID != "" {
 			// Only a transient failure is retried. A refusal (the plan is
 			// already canceled, a key without write access) never succeeds.
@@ -338,15 +333,29 @@ func applyStripeEvent(ev stripeEvent, p planPatch) error {
 				return err
 			}
 		}
-		if p.Delivery == nil {
+		if p.Delivery != nil {
+			// Only here, from the signed event, is an address stored; a held
+			// claim keeps it until the claim is attached.
+			if trusted {
+				err = saveMemberDelivery(id, *p.Delivery)
+			} else {
+				err = saveClaimDelivery(hashHex(p.SessionID), *p.Delivery)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if !trusted {
 			return nil
 		}
-		// Only here, from the signed event, is an address stored; a held
-		// claim keeps it until the claim is attached.
-		if trusted {
-			return saveMemberDelivery(id, *p.Delivery)
+		// Last, so a refusal never blocks the steps above. A refusal is
+		// logged; only a transient failure is retried.
+		err = reconcileQuantity(id)
+		if errors.Is(err, errProviderRefused) || errors.Is(err, errProviderBadAnswer) {
+			logWarn("members: quantity reconcile refused")
+			return nil
 		}
-		return saveClaimDelivery(hashHex(p.SessionID), *p.Delivery)
+		return err
 	case "invoice.paid", "invoice.payment_failed", "invoice.overdue":
 		if err := applyInvoice(p); err != nil {
 			return err
