@@ -217,10 +217,7 @@ func serveDaysHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refuse != nil {
 		return *refuse
 	}
-	back := "/day-pass"
-	if len(dates) > 0 {
-		back += "?dates=" + strings.Join(dates, ",")
-	}
+	back := dayPassPath(dates)
 	sess, cookies, err := currentCustomer(r.Cookies[sessionCookieName], lazyVisitor(), s)
 	if err != nil {
 		logStep("days session", err)
@@ -300,29 +297,34 @@ func guestCustomer(v url.Values, dates []string, s settings) (int64, *sdk.HTTPRe
 		return reply("busy")
 	}
 	if c.Verified {
-		sendDaySigninLink(email, dates, s)
+		sendSigninLink(email, dayPassPath(dates), s)
 		res := privateNoStore(see303("/signin", url.Values{"step": {"sent"}}))
 		return 0, &res
 	}
 	return c.ID, nil
 }
 
-// sendDaySigninLink mails a sign-in link that returns to the strip. Failures
-// are only logged: the answer is the same either way.
-func sendDaySigninLink(email string, dates []string, s settings) {
+// dayPassPath is the strip with the picked dates, as a sign-in may return to it.
+func dayPassPath(dates []string) string {
+	if len(dates) == 0 {
+		return "/day-pass"
+	}
+	return "/day-pass?dates=" + strings.Join(dates, ",")
+}
+
+// sendSigninLink mails a sign-in link that returns to next (a place cleanNext
+// allows, else the account). Failures are only logged: the answer is the same
+// either way.
+func sendSigninLink(email, next string, s settings) {
 	origin := siteOrigin()
 	if origin == "" {
-		logStep("days site url", errNoOrigin)
+		logStep("signin link site url", errNoOrigin)
 		return
-	}
-	next := "/day-pass"
-	if len(dates) > 0 {
-		next += "?dates=" + strings.Join(dates, ",")
 	}
 	next = cleanNext(next)
 	raw, err := requestLink(email, next, s.SigninLinkMinutes)
 	if err != nil {
-		logStep("days link", err)
+		logStep("signin link", err)
 		return
 	}
 	link := origin + "/p/class-booking/s/" + raw
@@ -334,6 +336,6 @@ func sendDaySigninLink(email string, dates []string, s settings) {
 		Links: [][2]string{{"Sign in", link}},
 	}, loadTemplates()["signin_link"])
 	if err := sendMail(email, subject, text); err != nil {
-		logStep("days mail", err)
+		logStep("signin link mail", err)
 	}
 }
