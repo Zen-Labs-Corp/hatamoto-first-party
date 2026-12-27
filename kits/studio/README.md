@@ -55,7 +55,8 @@ contact and trial-class form is yours to build in Forms (see After applying).
 stays a separate tick.
 
 - `class-booking`: `db`, `settings`, `entities.read`, `mail.send`, `http.fetch` and `log`, and the
-  web address `api.stripe.com`.
+  web address `api.stripe.com`; also `access.read` and `access.identity` (only used when its Sign-in
+  mode setting is `site`).
 - `appointments`: `settings`.
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
   `places.googleapis.com` and `api.trustpilot.com`.
