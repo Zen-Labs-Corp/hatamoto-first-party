@@ -15,6 +15,7 @@
 # Winery cases: CONTRACT.md is allowed only in kits/winery; its own type addresses and the omitted /enrol and /collections pages are winery-only.
 # Podcast cases: members /enrol may lack a page only in kits/podcast; the listed members /podcast.xml route is a menu target; check-contract.sh is allowed in kits/podcast.
 # Club cases: members /enrol may lack a page only in kits/club.
+# Parish cases: members /enrol may lack a page only in kits/parish.
 # Band block cases: link_list and press_* blocks must not ship empty (step 5c).
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -243,6 +244,16 @@ clubout() { # <label> <regex>: the club fixture's check output must match
   if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
 }
 clubfix; clubout "club kit needs no /enrol page" '^ok    page parity'
+# kits/parish: members /enrol may lack a page
+parishfix() { fixture; mv "$r/kits/hn" "$r/kits/parish"; mkdir -p "$r/plugins/members"
+  echo '{"name":"members","page_paths":["/enrol"]}' >"$r/plugins/members/plugin.json"
+  jq '.name = "parish" | .plugins += [{"name":"members","range":">=0.4.0 <1.0.0","grant":"all"}]' "$r/kits/parish/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/parish/kit.json"; }
+parishout() { # <label> <regex>: the parish fixture's check output must match
+  local out
+  out=$(cd "$r" && scripts/check-kit.sh kits/parish 2>&1 || true)
+  if grep -qE "$2" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: no '$2' in: $out"; fails=$((fails + 1)); fi
+}
+parishfix; parishout "parish kit needs no /enrol page" '^ok    page parity'
 fixture; mv "$r/kits/hn" "$r/kits/dealer"; jq '.name = "dealer"' "$r/kits/dealer/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/dealer/kit.json"
 touch "$r/kits/dealer/"{CONTRACT.md,listing.schema.json,forms.json,check-contract.sh}
 if (cd "$r" && scripts/check-kit.sh kits/dealer >/dev/null 2>&1); then echo "ok   dealer contract files pass"; else echo "FAIL dealer contract files refused"; fails=$((fails + 1)); fi

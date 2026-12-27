@@ -19,3 +19,5 @@ quotes quotes_coverage
 patient-intake intake_cta
 # members: members_signup is a static form posting to /p/members/signup (no render.page)
 members members_signup
+# event-calendar: week_times is a plain list read with builder.data (no render.page); contract section 3
+event-calendar week_times

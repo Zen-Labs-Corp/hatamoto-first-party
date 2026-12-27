@@ -1,4 +1,5 @@
 # Kit entries whose range the live registry version is already outside. Each is a kit to fix
 # in its own change; fixing one means removing its line here (the step fails on a line whose
 # range accepts the registry version). Format: <kit> <kind> <name>
-# Empty now: every listed kit takes the registry version of its plugins and themes.
+# parish waits for omotenashi 0.3.2 (its sections); remove this line when the registry serves it.
+parish theme omotenashi
