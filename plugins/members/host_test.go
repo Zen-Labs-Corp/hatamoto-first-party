@@ -61,8 +61,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 		return `{"content_type":"episode","show_type":"episodic"}`, 0, nil
 	}
 	h.db[sqlPodcastItemDelete] = func([]any) (string, int64, error) { return "", 0, nil }
+	resetPodcastCaches()
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	t.Cleanup(func() { callHost = orig; resetPodcastCaches() })
 	callHost = h.handle
 	return h
 }
@@ -430,6 +431,10 @@ func (h *fakeHost) useModel() *model {
 	h.useClaimModel(m)
 	h.usePeopleModel(m)
 	h.db[sqlPlanOf] = func(a []any) (string, int64, error) { return mustJSON(m.plans[argInt(a, 0)]), 0, nil }
+	// Every tier slug a payment names has a row, unless a test answers otherwise.
+	h.db[sqlTierBySlug] = func(a []any) (string, int64, error) {
+		return mustJSON([]tier{{ID: 1, Slug: argStr(a, 0), Name: argStr(a, 0)}}), 0, nil
+	}
 	// Without the private feed fixture the install key is unavailable, so the
 	// account page leaves its feed block out.
 	h.db[sqlKeyInsert] = func([]any) (string, int64, error) {

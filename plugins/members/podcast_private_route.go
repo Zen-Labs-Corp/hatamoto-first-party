@@ -51,7 +51,10 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("podcast: private show " + hostCode(err))
 		return privateUnavailable()
 	}
-	origin, _ := siteBase()
+	origin, ok := feedOrigin()
+	if !ok {
+		return privateUnavailable()
+	}
 	feedURL := privateFeedURL(origin, tok)
 	at := now()
 	var body, etag string
@@ -66,9 +69,14 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if etagMatch(r.Headers["if-none-match"], etag) {
 			return privateNotModified(row.ID, r.Headers["user-agent"], etag)
 		}
-		if body, err = assemblePrivate(show, origin, feedURL, tiers); err != nil {
-			logWarn("podcast: private feed " + hostCode(err))
-			return privateUnavailable()
+		if b, ok := cachedPrivate(etag); ok {
+			body = b
+		} else {
+			if body, err = assemblePrivate(show, origin, feedURL, tiers); err != nil {
+				logWarn("podcast: private feed " + hostCode(err))
+				return privateUnavailable()
+			}
+			keepPrivate(etag, body)
 		}
 	} else {
 		body, etag = lapsedFeed(show, origin, feedURL)

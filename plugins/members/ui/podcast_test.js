@@ -50,4 +50,7 @@ assert.equal(p.appsLine(9), "9 apps this week");
 assert.equal(p.appsLine(1), "1 app this week");
 assert.equal(p.appsLine(0), "0 apps this week");
 assert.equal(p.appsLine(undefined), "0 apps this week");
+assert.equal(p.setupNotice({ site_address_missing: true }), "Set your site address so feeds and sign-in emails carry full links");
+assert.equal(p.setupNotice({ site_address_missing: false }), "");
+assert.equal(p.setupNotice(undefined), "");
 console.log("podcast_test: ok");

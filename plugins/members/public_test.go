@@ -725,3 +725,18 @@ func TestSigninSentKeepsFrom(t *testing.T) {
 		t.Errorf("joined page:\n%s", html)
 	}
 }
+
+func TestSignInAndSignUpRefuseWithoutSiteAddress(t *testing.T) {
+	h := newFakeHost(t)
+	m := h.useModel()
+	useClock(t, t0)
+	for _, pattern := range []string{"/signup", "/signin"} {
+		res := post(pattern, url.Values{"email": {"ada@example.com"}}, nil)
+		if res.Status != 503 || !strings.Contains(res.Body, "Sign-in is not ready") || len(res.SetCookies) != 0 {
+			t.Errorf("%s: status %d cookies %v body %q", pattern, res.Status, res.SetCookies, res.Body)
+		}
+	}
+	if len(m.members) != 0 || len(h.mails) != 0 || len(h.callsOf(sdk.FnMailSend)) != 0 {
+		t.Errorf("a refused request stored %d members, sent %d mails", len(m.members), len(h.mails))
+	}
+}

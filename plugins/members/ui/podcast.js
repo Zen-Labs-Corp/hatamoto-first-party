@@ -67,7 +67,14 @@
     return `${apps} ${apps === 1 ? "app" : "apps"} this week`;
   }
 
-  const helpers = { checkIcon, subcategories, validEmail, showPayload, feedsSummary, appsLine };
+  const SETUP_NOTICE = "Set your site address so feeds and sign-in emails carry full links";
+
+  // setupNotice is the warning shown while the site has no address.
+  function setupNotice(data) {
+    return data && data.site_address_missing === true ? SETUP_NOTICE : "";
+  }
+
+  const helpers = { checkIcon, subcategories, validEmail, showPayload, feedsSummary, appsLine, setupNotice };
 
   function mount(panel, deps) {
     const { api, el, say, run, copyField } = deps;
@@ -178,7 +185,9 @@
       });
       save.hidden = !editable;
 
+      const setup = setupNotice(data);
       panel.replaceChildren(
+        ...(setup ? [el("p", { textContent: setup, className: "notice error", role: "status" })] : []),
         el("h2", { textContent: STR.show }), types, fields, moving,
         el("div", { className: "row" }, save), ...(editable ? [] : [text(STR.readOnly, "muted")]),
         el("h2", { textContent: STR.publicFeed }), copyField(data.feed_url || "", STR.publicFeed),

@@ -87,6 +87,11 @@ func completeCheckoutReturn(sessionID string, at time.Time, current *session) re
 	if err != nil || !handled {
 		return none
 	}
+	if patch.Tier != "" {
+		if ok, err := tierAllowed(patch.Tier); err != nil || !ok {
+			return none
+		}
+	}
 
 	claim := "ret_" + hashHex(sessionID)
 	n, err := dbExecN(sqlClaimReturn, claim)

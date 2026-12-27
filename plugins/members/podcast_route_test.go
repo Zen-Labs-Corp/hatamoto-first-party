@@ -93,6 +93,7 @@ func TestPodcastRouteRetriesWhenGenerationMoves(t *testing.T) {
 	if res.Status != http.StatusOK || res.Body != m.body() || moves != 1 {
 		t.Fatalf("status %d, moves %d", res.Status, moves)
 	}
+	publicBody.etag = "" // the body is in memory now; force a read
 	h.db[sqlPodcastFeedPart] = func([]any) (string, int64, error) { return "[]", 0, nil }
 	if got := servePodcastFeed(feedRequest(nil)).Status; got != http.StatusServiceUnavailable {
 		t.Fatalf("status %d when the generation never settles", got)
@@ -146,5 +147,57 @@ func TestPodcastRouteListsEntryWithoutEvent(t *testing.T) {
 		if c.sql == sqlPodcastItemUpsert {
 			t.Fatal("a 304 wrote an item")
 		}
+	}
+}
+
+func TestPodcastRouteNoAddressIs503(t *testing.T) {
+	h, _ := builtFeed(t)
+	withoutAddress(h)
+	res := servePodcastFeed(feedRequest(nil))
+	if res.Status != http.StatusServiceUnavailable || strings.Contains(res.Body, "<rss") {
+		t.Fatalf("status %d body %q", res.Status, res.Body)
+	}
+}
+
+func TestPodcastRouteMemoisesTheAddress(t *testing.T) {
+	h, _ := builtFeed(t)
+	servePodcastFeed(feedRequest(nil))
+	h.calls = nil
+	servePodcastFeed(feedRequest(nil))
+	for _, c := range h.callsOf(sdk.FnEntitiesGet) {
+		if c.raw["path"] == "/signin" {
+			t.Fatal("the second request asked for the site address again")
+		}
+	}
+}
+
+func TestPodcastRouteCachesTheBodyPerETag(t *testing.T) {
+	h, m := builtFeed(t)
+	first := servePodcastFeed(feedRequest(nil))
+	if first.Status != http.StatusOK {
+		t.Fatalf("status %d", first.Status)
+	}
+	parts := func() int {
+		n := 0
+		for _, c := range h.dbCalls() {
+			if c.sql == sqlPodcastFeedPart {
+				n++
+			}
+		}
+		return n
+	}
+	h.calls = nil
+	second := servePodcastFeed(feedRequest(nil))
+	if second.Status != http.StatusOK || second.Body != first.Body || parts() != 0 {
+		t.Fatalf("status %d, %d part reads", second.Status, parts())
+	}
+	m.items["e3"].XML = "<item><title>Changed Ep</title></item>"
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	h.calls = nil
+	third := servePodcastFeed(feedRequest(nil))
+	if parts() == 0 || third.Headers["ETag"] == first.Headers["ETag"] || third.Body == first.Body {
+		t.Fatalf("a changed feed was served from memory (%d part reads)", parts())
 	}
 }

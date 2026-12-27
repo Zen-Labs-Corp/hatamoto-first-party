@@ -153,6 +153,16 @@ func tierByID(id int64) (*tier, error) { return oneTier(sqlTierByID, id) }
 // tierBySlug is nil, nil when there is no such tier.
 func tierBySlug(slug string) (*tier, error) { return oneTier(sqlTierBySlug, slug) }
 
+// tierAllowed reports whether a plan may carry slug: a tier row exists (archived
+// tiers keep theirs) and it is not a course tier.
+func tierAllowed(slug string) (bool, error) {
+	if slug == enrolledTier || strings.HasPrefix(slug, courseTierPrefix) {
+		return false, nil
+	}
+	t, err := tierBySlug(slug)
+	return t != nil, err
+}
+
 // saveTier inserts a tier (ID 0) or updates the editable fields of one. The
 // slug of an existing tier never changes. It returns the id.
 func saveTier(t tier) (int64, error) {

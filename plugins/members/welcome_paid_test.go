@@ -105,6 +105,15 @@ func TestWelcomeReturn(t *testing.T) {
 		assertNoSecrets(t, r.h.logs, testStripeKey, cookies[0].Value)
 	})
 
+	t.Run("a tier that does not exist signs nobody in and applies no plan", func(t *testing.T) {
+		r := newReturnRig(t)
+		r.h.db[sqlTierBySlug] = func([]any) (string, int64, error) { return "[]", 0, nil }
+		out, _ := r.back(returnID, nil)
+		if len(sessionCookies(out)) != 0 || len(r.plan) != 0 || len(r.claimed) != 0 || len(r.m.members) != 0 {
+			t.Fatalf("cookies %+v plan %v claimed %v", out.SetCookies, r.plan, r.claimed)
+		}
+	})
+
 	t.Run("a second use of the same id signs nobody in", func(t *testing.T) {
 		r := newReturnRig(t)
 		r.back(returnID, nil)

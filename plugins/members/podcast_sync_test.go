@@ -418,8 +418,8 @@ func TestPodcastHeadSyncThrottled(t *testing.T) {
 	*clock = clock.Add(10 * time.Second)
 	h.calls = nil
 	podcastHeadSync(time.Hour)
-	if *lists != first+1 {
-		t.Fatalf("lists %d, want %d", *lists, first+1)
+	if *lists != first+2 { // the draft sweep and the published page
+		t.Fatalf("lists %d, want %d", *lists, first+2)
 	}
 	for _, c := range h.callsOf(sdk.FnDBExec) {
 		if c.sql == sqlPodcastItemUpsert {
@@ -464,7 +464,100 @@ func TestPodcastHeadSyncFailOpen(t *testing.T) {
 	}
 	h.db[sqlCounterBump] = bump
 	podcastHeadSync(time.Hour)
-	if *lists != 1 || len(m.items) != n {
+	if *lists != 2 || len(m.items) != n { // draft sweep, then the page
 		t.Fatalf("lists %d, items %d -> %d", *lists, n, len(m.items))
+	}
+}
+
+// withoutAddress removes the /signin entry (the site address) and turns every
+// entry URL into a bare path.
+func withoutAddress(h *fakeHost) {
+	var kept []map[string]any
+	for _, e := range h.entities {
+		if e["path"] == "/signin" {
+			continue
+		}
+		e["url"] = e["path"]
+		kept = append(kept, e)
+	}
+	h.entities = kept
+}
+
+func TestPodcastNoAddressBuildsNoItem(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	withoutAddress(h)
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "e3", SchemaSlug: "episode", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.items) != 0 {
+		t.Fatalf("event saved %v", m.items)
+	}
+	podcastHeadSync(time.Hour)
+	if len(m.items) != 0 {
+		t.Fatalf("head sync saved %v", m.items)
+	}
+}
+
+// countDraftLists counts the entities.list calls that ask for drafts.
+func countDraftLists(t *testing.T) *int {
+	t.Helper()
+	inner := callHost
+	n := new(int)
+	callHost = func(fn string, args, out any) error {
+		if m, ok := args.(map[string]any); ok && fn == sdk.FnEntitiesList && m["status"] == "draft" {
+			*n++
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	return n
+}
+
+func TestPodcastHeadSyncDropsDraftsWithoutEvent(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	clock := useClock(t, syncStart)
+	storeFixtureItems(t, h)
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	before := servePodcastFeed(feedRequest(nil))
+	if !strings.Contains(before.Body, "Plain Ep") {
+		t.Fatal("setup: entry missing")
+	}
+	h.entities[2]["status"] = "draft" // e3, taken offline by the command line
+	*clock = clock.Add(2 * podcastHeadWindow)
+	drafts := countDraftLists(t)
+	res := servePodcastFeed(feedRequest(nil))
+	if strings.Contains(res.Body, "Plain Ep") || res.Headers["ETag"] == before.Headers["ETag"] || m.items["e3"] != nil {
+		t.Fatalf("draft stays: etag %q item %v", res.Headers["ETag"], m.items["e3"])
+	}
+	if *drafts != 1 {
+		t.Fatalf("%d draft lists", *drafts)
+	}
+	servePodcastFeed(feedRequest(nil))
+	if *drafts != 1 {
+		t.Fatalf("the same window listed drafts again (%d)", *drafts)
+	}
+}
+
+func TestPodcastHeadSyncDraftWithoutItemKeepsFeed(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	clock := useClock(t, syncStart)
+	storeFixtureItems(t, h)
+	if err := rebuildFeed(); err != nil {
+		t.Fatal(err)
+	}
+	servePodcastFeed(feedRequest(nil))
+	h.entities[2]["status"] = "draft"
+	delete(m.items, "e3") // never stored
+	gen := m.show.FeedGen
+	*clock = clock.Add(2 * podcastHeadWindow)
+	servePodcastFeed(feedRequest(nil))
+	if m.show.FeedGen != gen {
+		t.Fatalf("feed rebuilt: gen %d -> %d", gen, m.show.FeedGen)
 	}
 }
