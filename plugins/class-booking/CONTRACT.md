@@ -235,6 +235,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `006_desk_product.sql` | adds `cb_bookings.desk_product_id` | desk | the product a pay-at-desk booking owes (nullable, references `cb_products`); the roster price and Paid at desk use it, NULL means the lowest drop-in |
 | `007_site_signin.sql` | adds `cb_class_rules`, `cb_customers.access_subject`, `cb_waitlist.included` and the `included` booking source | site sign-in | `cb_class_rules` is one row per class entry id (`booking` open or none, `who` everyone, members or tiers, `tiers`, `included_tiers`; no row means open, everyone, nothing included); `access_subject` is the access provider's per-plugin id (unique when set, cleared on anonymise); `cb_waitlist.included` keeps whether the entry joined with an included tier so a promotion needs no visitor; `cb_bookings.source` accepts `included`, which spends no credit or membership class |
 | `008_attendees.sql` | adds `cb_attendees`, `cb_saved_attendees`, `cb_bookings.attendee_count`, `cb_waitlist.attendee_count`, `cb_waitlist.attendees` and `cb_class_rules.min_age`/`max_age` | attendees | `cb_attendees` is one row per named person of a booking (`position` 1..10, `first_name`, `dob`), deleted with the booking and on anonymise; `cb_saved_attendees` is the customer's list for the next booking (at most 20, unique by lower-case name and date of birth); `attendee_count` is the places a booking or waitlist entry holds (1..10, default 1); `cb_waitlist.attendees` is the party a promotion books; `min_age` and `max_age` are the class's age range in whole years on the class date (both nullable) |
+| `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -254,6 +255,8 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_class_rules` | table | site sign-in | per class entry id: booking, who may book, tiers, included tiers; created by migration 007 |
 | `cb_attendees` | table | attendees | named people of a booking: first name and date of birth; never in mail, calendar files, structured data, the schedule or the audit log; created by migration 008 |
 | `cb_saved_attendees` | table | attendees | the customer's saved people (at most 20); the customer deletes them on My account; deleted on anonymise; created by migration 008 |
+| `cb_instructor_emails` | table | register | instructor entry id to the email the register link goes to; never on the public `instructor` entry; deleted with the instructor entry; created by migration 009 |
+| `cb_register` | table | register | register marks `present`/`late`/`absent` per attendee, per booking without attendees, or a walk-in name; deleted with the booking or attendee and on anonymise; walk-in names deleted after `retention_months`; created by migration 009 |
 
 ## 15. Stripe events and metadata
 
