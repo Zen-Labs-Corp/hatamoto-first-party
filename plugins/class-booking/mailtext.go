@@ -17,7 +17,7 @@ import (
 const maxSubject = 200
 
 // mailKinds are the kinds of cb_mail_templates.
-var mailKinds = []string{"signin_link", "booked", "cancelled", "late_cancel", "waitlist_joined", "waitlist_promoted", "reminder", "session_cancelled", "purchase_receipt", "membership_failed"}
+var mailKinds = []string{"signin_link", "booked", "cancelled", "late_cancel", "waitlist_joined", "waitlist_promoted", "reminder", "session_cancelled", "purchase_receipt", "membership_failed", "register_link"}
 
 // mailTemplate is the editable part of a mail.
 type mailTemplate struct{ Subject, Intro string }
@@ -33,6 +33,7 @@ var mailDefaults = map[string]mailTemplate{
 	"session_cancelled": {"Cancelled by the studio: {class}, {when}", "We're sorry: the studio had to cancel this class."},
 	"purchase_receipt":  {"Receipt: {product}", "Thank you for your purchase."},
 	"membership_failed": {"Payment failed: {product}", "Your membership payment did not go through. Update your card to keep booking."},
+	"register_link":     {"Register: {class}, {when}", "Here is the register for your class. Open the link on your phone to mark who is in, late or not there, and add walk-ins. It works for this class only, until the end of its day."},
 }
 
 // mailFacts is what a mail says. Links are label and absolute URL.
