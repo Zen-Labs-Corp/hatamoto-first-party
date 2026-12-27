@@ -98,6 +98,8 @@
       "max_attendees": { "type": "integer", "title": "Attendees per booking", "description": "Most people one booking can hold, each taking a place. 1 keeps one place per booking.", "default": 4, "minimum": 1, "maximum": 10 },
       "register_link_hours_before": { "type": "integer", "title": "Register link (hours before)", "description": "How many hours before a class its instructor gets the register link by email. Only instructors with an email on the Instructors tab get one.", "default": 2, "minimum": 1, "maximum": 24 },
       "hold_minutes": { "type": "integer", "title": "Space hold (minutes)", "description": "How long a space is held while a customer pays.", "default": 30, "minimum": 30, "maximum": 120 },
+      "day_strip_days": { "type": "integer", "title": "Day strip (days)", "description": "How many days the desk-day strip shows.", "default": 14, "minimum": 1, "maximum": 60 },
+      "arrival_default": { "type": "string", "title": "Arrival info (default)", "description": "Shown to buyers of a desk day when the room has no arrival info of its own. Never shown on public pages.", "default": "", "maxLength": 1000 },
       "signin_link_minutes": { "type": "integer", "title": "Sign-in link lifetime (minutes)", "description": "How long an emailed sign-in link works.", "default": 30, "minimum": 5, "maximum": 1440 },
       "pay_at_desk": { "type": "boolean", "title": "Allow pay at the desk", "description": "Customers may book now and pay in person.", "default": true },
       "terms_path": { "type": "string", "title": "Terms page path", "description": "Local path of the page with your terms or waiver.", "default": "/waiver", "maxLength": 200 },

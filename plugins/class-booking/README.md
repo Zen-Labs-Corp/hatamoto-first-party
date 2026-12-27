@@ -80,6 +80,8 @@ Booking and payment use these.
 - `max_attendees`: most attendees one booking holds, 1 to 10 (default 4); 1 keeps one place per booking.
 - `register_link_hours_before`: hours before a class its instructor gets the register link by email, 1 to 24 (default 2).
 - `hold_minutes`: how long a space is held while a customer pays, 30 to 120 (default 30).
+- `day_strip_days`: how many days the desk-day strip shows, 1 to 60 (default 14).
+- `arrival_default`: arrival info for buyers of a desk day when the room has none, up to 1000 characters; never shown on public pages.
 - `signin_link_minutes`: life of an emailed sign-in link (default 30).
 - `pay_at_desk`: allow booking now and paying in person (default on).
 - `terms_path`: local path of your terms or waiver page (default `/waiver`).

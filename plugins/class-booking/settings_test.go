@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestSettingsDefaults(t *testing.T) {
@@ -131,7 +132,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 	h := newFakeHost(t)
 	m := loadManifest(t)
 	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max", "max_attendees", "register_link_hours_before",
-		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months"} {
+		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months", "day_strip_days"} {
 		p, ok := m.Settings.Properties[key]
 		if !ok || p.Minimum == nil || p.Maximum == nil {
 			t.Fatalf("%s: no bounds in plugin.json", key)
@@ -144,7 +145,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
 				"waitlist_max": s.WaitlistMax, "max_attendees": s.MaxAttendees, "register_link_hours_before": s.RegisterLinkHoursBefore, "signin_link_minutes": s.SigninLinkMinutes,
 				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
-				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths,
+				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths, "day_strip_days": s.DayStripDays,
 			}[key]
 		}
 		def := int(p.Default.(float64))
@@ -180,5 +181,23 @@ func TestSettingsSigninMode(t *testing.T) {
 		if s, _ := loadSettings(); s.siteSignin() != want {
 			t.Errorf("%s: siteSignin = %v, want %v", raw, s.siteSignin(), want)
 		}
+	}
+}
+
+func TestSettingsDays(t *testing.T) {
+	h := newFakeHost(t)
+	for in, want := range map[string]int{`{}`: 14, `{"day_strip_days":0}`: 14, `{"day_strip_days":61}`: 14, `{"day_strip_days":60}`: 60} {
+		h.settings = in
+		if s, _ := loadSettings(); s.DayStripDays != want {
+			t.Errorf("%s: DayStripDays %d, want %d", in, s.DayStripDays, want)
+		}
+	}
+	h.settings = `{"arrival_default":"` + strings.Repeat("a", 1001) + `"}`
+	if s, _ := loadSettings(); utf8.RuneCountInString(s.ArrivalDefault) != 1000 {
+		t.Errorf("arrival_default has %d runes, want 1000", utf8.RuneCountInString(s.ArrivalDefault))
+	}
+	h.settings = `{"arrival_default":" Door code 1234.\nSecond floor "}`
+	if s, _ := loadSettings(); s.ArrivalDefault != "Door code 1234.\nSecond floor" {
+		t.Errorf("arrival_default %q: lines or text lost", s.ArrivalDefault)
 	}
 }
