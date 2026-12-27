@@ -24,6 +24,10 @@ const (
 	podcastListLimit = 20
 	podcastItemTTL   = 24 * time.Hour
 	podcastCronSpan  = 7 * time.Second
+
+	podcastHeadKey    = "pf:head" // rate_counters key; one row per window
+	podcastHeadWindow = 10 * time.Second
+	podcastHeadSpan   = 2 * time.Second // part of the 10 s http_handle budget
 )
 
 // entryOrigin is the origin of an entry's absolute url, else base (the site
@@ -131,6 +135,68 @@ func onPodcastCron(sdk.CronEvent) error {
 	return nil
 }
 
+// podcastHeadSync brings the feed items up to date with the newest published
+// entries of the show's type, for entries that reached the site without an
+// entity event (command line, seeds). At most one request per window does the
+// work. An unfinished hourly walk is continued instead. It never writes the
+// walk cursor of its own and never deletes items (only the full walk does). It
+// never returns an error: the caller serves the stored feed whatever happens.
+func podcastHeadSync(span time.Duration) {
+	var n int
+	if err := dbJSON(sqlCounterBump, &n, podcastHeadKey, timeArg(now().UTC().Truncate(podcastHeadWindow))); err != nil {
+		logWarn("podcast: head " + hostCode(err))
+		return
+	}
+	if n != 1 {
+		return
+	}
+	show, err := loadShow()
+	if err != nil {
+		logWarn("podcast: head show " + hostCode(err))
+		return
+	}
+	if show.ReconcileCursor != "" {
+		if err := reconcile(span); err != nil {
+			logWarn("podcast: head reconcile " + hostCode(err))
+		}
+		return
+	}
+	deadline := now().Add(span)
+	base, _ := siteBase()
+	media := &mediaLookup{}
+	changed := false
+	cursor := ""
+	for {
+		args := map[string]any{"schema_slug": show.ContentType, "status": "published", "limit": podcastListLimit}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		var res struct {
+			Items      []podcastEntry `json:"items"`
+			NextCursor *string        `json:"next_cursor"`
+		}
+		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			logWarn("podcast: head list " + hostCode(err))
+			break
+		}
+		saved, err := syncPage(res.Items, base, media, 0)
+		if err != nil {
+			logWarn("podcast: head sync " + hostCode(err))
+			break
+		}
+		changed = changed || saved
+		if !saved || res.NextCursor == nil || *res.NextCursor == "" || !now().Before(deadline) {
+			break
+		}
+		cursor = *res.NextCursor
+	}
+	if changed {
+		if err := rebuildFeed(); err != nil {
+			logWarn("podcast: head rebuild " + hostCode(err))
+		}
+	}
+}
+
 type podcastItemState struct {
 	EntityID string `json:"entity_id"`
 	Version  int64  `json:"version"`
@@ -174,7 +240,7 @@ func reconcile(budget time.Duration) error {
 			saveCursor(cursor)
 			return err
 		}
-		saved, err := syncPage(res.Items, base, media)
+		saved, err := syncPage(res.Items, base, media, podcastItemTTL)
 		if err != nil {
 			saveCursor(cursor)
 			return err
@@ -219,8 +285,9 @@ func saveCursor(cursor string) {
 }
 
 // syncPage rebuilds the items of one page whose stored version, format or age
-// is out of date and marks the others seen. It reports whether it saved any.
-func syncPage(items []podcastEntry, base string, media *mediaLookup) (saved bool, err error) {
+// is out of date and marks the others seen. A maxAge of 0 ignores the age. It
+// reports whether it saved any.
+func syncPage(items []podcastEntry, base string, media *mediaLookup, maxAge time.Duration) (saved bool, err error) {
 	if len(items) == 0 {
 		return false, nil
 	}
@@ -240,7 +307,11 @@ func syncPage(items []podcastEntry, base string, media *mediaLookup) (saved bool
 	var fresh []string
 	for _, e := range items {
 		if s, ok := have[e.ID]; ok && s.Version == e.Version && s.Fmt == podcastFmt {
-			if t, err := time.Parse(time.RFC3339Nano, s.BuiltAt); err == nil && stamp.Sub(t) < podcastItemTTL {
+			if maxAge == 0 {
+				fresh = append(fresh, e.ID)
+				continue
+			}
+			if t, err := time.Parse(time.RFC3339Nano, s.BuiltAt); err == nil && stamp.Sub(t) < maxAge {
 				fresh = append(fresh, e.ID)
 				continue
 			}

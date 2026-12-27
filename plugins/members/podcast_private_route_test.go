@@ -281,3 +281,26 @@ func TestPrivateFeedDatabaseErrors(t *testing.T) {
 		t.Errorf("%d %v", res.Status, res.Headers)
 	}
 }
+
+func TestPrivateFeedListsEntryWithoutEvent(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	fakePrivateDB(h, m)
+	rig := newFeedRig(t, h)
+	useClock(t, t0)
+	rig.plans[1] = goldPlan()
+	lists := countLists(t, false)
+	res, err := serve(privateRequest("nope"+rigToken[4:]+".xml", nil))
+	if err != nil || res.Status != http.StatusNotFound || *lists != 0 {
+		t.Fatalf("unknown token: status %d err %v, %d lists", res.Status, err, *lists)
+	}
+	res, err = serve(privateRequest(rigToken+".xml", nil))
+	if err != nil || res.Status != http.StatusOK {
+		t.Fatalf("status %d err %v", res.Status, err)
+	}
+	for _, want := range []string{"Gated Paid Ep", "Plain Ep"} {
+		if !strings.Contains(res.Body, want) {
+			t.Errorf("private feed lacks %q", want)
+		}
+	}
+}

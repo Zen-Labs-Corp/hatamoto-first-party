@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -15,49 +14,6 @@ func fakePodcastSync(h *fakeHost) *podcastModel {
 	// The newsletter side of the entity handlers: no planned issue.
 	for _, q := range []string{sqlStartPlanned, sqlCancelPlannedLive, sqlCancelPlanned, sqlFeedPruneFetches, sqlFeedPruneRevoked} {
 		h.db[q] = func([]any) (string, int64, error) { return "", 0, nil }
-	}
-	idsOf := func(a []any) []string {
-		var ids []string
-		_ = json.Unmarshal([]byte(argStr(a, 0)), &ids)
-		return ids
-	}
-	h.db[sqlPodcastItemStates] = func(a []any) (string, int64, error) {
-		out := []map[string]any{}
-		for _, id := range idsOf(a) {
-			if r, ok := m.items[id]; ok {
-				out = append(out, map[string]any{"entity_id": id, "version": r.Version, "fmt": r.Fmt, "built_at": r.Built.Format(time.RFC3339Nano)})
-			}
-		}
-		return mustJSON(out), 0, nil
-	}
-	h.db[sqlPodcastItemsSeen] = func(a []any) (string, int64, error) {
-		for _, id := range idsOf(a) {
-			m.items[id].Seen = argTime(a, 1)
-		}
-		return "", 0, nil
-	}
-	h.db[sqlPodcastItemsUnseen] = func(a []any) (string, int64, error) {
-		var n int64
-		for id, r := range m.items {
-			if r.Seen.Before(argTime(a, 0)) {
-				delete(m.items, id)
-				n++
-			}
-		}
-		return "", n, nil
-	}
-	h.db[sqlPodcastWalkStart] = func(a []any) (string, int64, error) {
-		s := argStr(a, 0)
-		m.show.ReconcileStartedAt, m.show.ReconcileCursor = &s, ""
-		return "", 1, nil
-	}
-	h.db[sqlPodcastWalkCursor] = func(a []any) (string, int64, error) {
-		m.show.ReconcileCursor = argStr(a, 0)
-		return "", 1, nil
-	}
-	h.db[sqlPodcastWalkFinished] = func([]any) (string, int64, error) {
-		m.show.ReconcileStartedAt, m.show.ReconcileCursor = nil, ""
-		return "", 1, nil
 	}
 	return m
 }
@@ -402,4 +358,113 @@ func TestPodcastCronPruneErrorStillReconciles(t *testing.T) {
 		t.Error("the reconcile did not run")
 	}
 	assertNoSecrets(t, h.logs, "boom")
+}
+
+// countLists counts the entities.list calls and fails them when fail is set.
+func countLists(t *testing.T, fail bool) *int {
+	t.Helper()
+	inner := callHost
+	n := new(int)
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			*n++
+			if fail {
+				return &sdk.HostError{Code: sdk.ErrInternal, Message: "list down"}
+			}
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	return n
+}
+
+func TestPodcastHeadSyncAddsEntryWithoutEvent(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	podcastHeadSync(time.Hour)
+	body := m.body()
+	for _, want := range []string{"Imported Ep", "Publisher Ep", "Plain Ep", "<guid isPermaLink=\"false\">a&amp;b&lt;c</guid>"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("feed lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "Gated") || strings.Count(body, "<item>") != 3 {
+		t.Fatalf("gated entry in the public feed (%d items)", strings.Count(body, "<item>"))
+	}
+	if m.items["e4"] == nil || m.items["e4"].Level != "paid" || m.items["e5"] == nil || m.items["e5"].Level != "members" {
+		t.Fatalf("gated items not stored: %v %v", m.items["e4"], m.items["e5"])
+	}
+}
+
+func TestPodcastHeadSyncThrottled(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	clock := useClock(t, syncStart)
+	lists := countLists(t, false)
+	podcastHeadSync(time.Hour)
+	first := *lists
+	gen := m.show.FeedGen
+	if first == 0 || gen == 0 {
+		t.Fatalf("first call: %d lists, gen %d", first, gen)
+	}
+	podcastHeadSync(time.Hour)
+	*clock = clock.Add(5 * time.Second)
+	podcastHeadSync(time.Hour)
+	if *lists != first {
+		t.Fatalf("throttled calls listed entries: %d", *lists-first)
+	}
+	// Next window: one walk, nothing changed, so nothing is written.
+	*clock = clock.Add(10 * time.Second)
+	h.calls = nil
+	podcastHeadSync(time.Hour)
+	if *lists != first+1 {
+		t.Fatalf("lists %d, want %d", *lists, first+1)
+	}
+	for _, c := range h.callsOf(sdk.FnDBExec) {
+		if c.sql == sqlPodcastItemUpsert {
+			t.Fatal("an unchanged item was rebuilt")
+		}
+	}
+	if m.show.FeedGen != gen {
+		t.Fatalf("feed rebuilt: gen %d -> %d", gen, m.show.FeedGen)
+	}
+}
+
+func TestPodcastHeadSyncContinuesWalk(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	s := syncStart.Format(time.RFC3339Nano)
+	m.show.ReconcileStartedAt, m.show.ReconcileCursor = &s, "3"
+	podcastHeadSync(time.Hour)
+	if m.show.ReconcileCursor != "" || m.show.ReconcileStartedAt != nil {
+		t.Fatalf("walk not continued: %+v", m.show)
+	}
+	if m.items["e4"] == nil || m.items["e5"] == nil || m.items["e1"] != nil {
+		t.Fatalf("items %v", m.items)
+	}
+}
+
+func TestPodcastHeadSyncFailOpen(t *testing.T) {
+	h := podcastFixture(t)
+	m := fakePodcastSync(h)
+	useClock(t, syncStart)
+	storeFixtureItems(t, h)
+	m.items["old"] = &podcastItemRow{ID: "old", Level: "public", XML: "<item/>", Seen: syncStart.Add(-time.Hour), Built: syncStart}
+	n := len(m.items)
+	bump := h.db[sqlCounterBump]
+	h.db[sqlCounterBump] = func([]any) (string, int64, error) {
+		return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "down"}
+	}
+	lists := countLists(t, true)
+	podcastHeadSync(time.Hour)
+	if *lists != 0 {
+		t.Fatal("listed entries after a failed counter")
+	}
+	h.db[sqlCounterBump] = bump
+	podcastHeadSync(time.Hour)
+	if *lists != 1 || len(m.items) != n {
+		t.Fatalf("lists %d, items %d -> %d", *lists, n, len(m.items))
+	}
 }

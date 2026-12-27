@@ -36,6 +36,7 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if row == nil || !ctEq(row.TokenHash, hash) {
 		return notFound
 	}
+	podcastHeadSync(podcastHeadSpan)
 	p, err := planOf(row.MemberID)
 	if err != nil {
 		logWarn("podcast: private plan " + hostCode(err))

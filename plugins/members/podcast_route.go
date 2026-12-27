@@ -27,10 +27,13 @@ func etagMatch(header, etag string) bool {
 	return false
 }
 
-// servePodcastFeed answers GET /podcast.xml from the stored generation: 304
-// when the reader's ETag is current, else the parts joined. The query string
-// is never read and no cookie is set.
+// servePodcastFeed answers GET /podcast.xml from the stored generation: it
+// first brings the items up to date with the newest entries (at most once per
+// 10 s window, never changing the answer on error), then 304 when the
+// reader's ETag is current, else the parts joined. The query string is never
+// read and no cookie is set.
 func servePodcastFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
+	podcastHeadSync(podcastHeadSpan)
 	for range 2 { // once more when a rebuild replaced the generation mid-read
 		head, err := currentFeedHead()
 		if err != nil {
