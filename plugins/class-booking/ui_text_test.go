@@ -84,3 +84,24 @@ func TestSaleSaysWhatItSettled(t *testing.T) {
 		t.Error("README does not say a sale pays open desk bookings")
 	}
 }
+
+// TestInstructorsTabForEditors: the Instructors tab is for owner and editor,
+// so it is not in the list of tabs hidden from editors.
+func TestInstructorsTabForEditors(t *testing.T) {
+	if !strings.Contains(uiFile(t, "index.html"), `id="tab-instructors"`) {
+		t.Error("index.html has no Instructors tab")
+	}
+	app := uiFile(t, "app.js")
+	if !strings.Contains(app, `const TABS = ["desk", "customers", "timetable", "rooms", "instructors"`) {
+		t.Error("app.js TABS lacks instructors")
+	}
+	if !strings.Contains(app, `for (const tab of ["emails", "products", "stripe"]) $(`) {
+		t.Error("the owner-only tab list changed")
+	}
+	if !strings.Contains(app, `$("#tab-instructors").addEventListener("click"`) {
+		t.Error("the Instructors tab is not wired")
+	}
+	if strings.Contains(uiFile(t, "instructors.js"), "innerHTML") {
+		t.Error("instructors.js sets markup")
+	}
+}

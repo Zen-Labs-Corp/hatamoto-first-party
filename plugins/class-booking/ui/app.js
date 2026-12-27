@@ -158,8 +158,8 @@ function intOrNull(text) {
 
 // ---- Tabs
 
-const PANELS = ["desk", "customers", "timetable", "rooms", "emails", "products", "stripe", "session"];
-const TABS = ["desk", "customers", "timetable", "rooms", "emails", "products", "stripe"];
+const PANELS = ["desk", "customers", "timetable", "rooms", "instructors", "emails", "products", "stripe", "session"];
+const TABS = ["desk", "customers", "timetable", "rooms", "instructors", "emails", "products", "stripe"];
 
 function show(panel) {
   for (const name of PANELS) $(`#panel-${name}`).hidden = name !== panel;
@@ -170,7 +170,7 @@ async function showTab(tab) {
   state.tab = tab;
   say("");
   show(tab);
-  await run({ desk: () => openDesk(), customers: () => openCustomers(), rooms: openRooms, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
+  await run({ desk: () => openDesk(), customers: () => openCustomers(), rooms: openRooms, instructors: openInstructors, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
 }
 
 // ---- Timetable
@@ -639,6 +639,7 @@ async function openStripe() {
 
 $("#tab-timetable").addEventListener("click", () => showTab("timetable"));
 $("#tab-rooms").addEventListener("click", () => showTab("rooms"));
+$("#tab-instructors").addEventListener("click", () => showTab("instructors"));
 $("#tab-emails").addEventListener("click", () => showTab("emails"));
 $("#tab-products").addEventListener("click", () => showTab("products"));
 $("#tab-stripe").addEventListener("click", () => showTab("stripe"));
