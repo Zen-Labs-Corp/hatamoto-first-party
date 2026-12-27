@@ -296,7 +296,7 @@ func buildSchedule(rows []sessionRow, q scheduleQuery, s settings, lastWeek int,
 			"heading": d.Format("Monday 2 January"),
 			"date":    date,
 			"rows":    dayRows,
-			"empty":   "No classes",
+			"empty":   "Nothing scheduled",
 		})
 	}
 
@@ -326,9 +326,9 @@ func buildSchedule(rows []sessionRow, q scheduleQuery, s settings, lastWeek int,
 		c["all_label"] = "Whole week"
 	}
 	if len(kept) == 0 && q.filtered() {
-		c["empty"] = "No classes match."
+		c["empty"] = "Nothing matches these filters."
 		c["reset_href"] = "/schedule"
-		c["reset_label"] = "Show all classes"
+		c["reset_label"] = "Show all"
 	}
 	return c
 }

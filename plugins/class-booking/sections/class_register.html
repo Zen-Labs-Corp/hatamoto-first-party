@@ -1,6 +1,6 @@
 {{define "section-class_register"}}{{$c := .Content}}{{if $c.screen}}<section class="cb cb-sheet cb-register" aria-label="Register">
 {{if eq $c.screen "invalid"}}<h2>Register</h2>
-<p>This register link has expired or is not valid. Ask the studio for a new one.</p>
+<p>This register link has expired or is not valid. Please ask us for a new one.</p>
 {{else}}<h2>Register</h2>
 <p class="cb-register-head">{{$c.class}} · {{$c.when}} · {{$c.booked}} booked{{with $c.instructor}} · {{.}}{{end}}</p>
 {{if $c.saved}}<p class="cb-notice" role="status">Register saved.</p>{{end}}

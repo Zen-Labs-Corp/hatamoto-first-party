@@ -121,14 +121,14 @@ func TestPricingUnconfiguredNoBuy(t *testing.T) {
 			t.Errorf("a Buy offer without Stripe: %v", it)
 		}
 	}
-	if c["note"] != "Buy at the studio desk." || len(itemsOf(c)) != 5 {
+	if c["note"] != "Buy in person." || len(itemsOf(c)) != 5 {
 		t.Errorf("content %v", c)
 	}
 	if len(pr.logs) != 0 {
 		t.Errorf("logs %v", pr.logs)
 	}
 	out := renderSection(t, "class_pricing", c)
-	if strings.Contains(out, "<form") || !strings.Contains(out, "Buy at the studio desk.") {
+	if strings.Contains(out, "<form") || !strings.Contains(out, "Buy in person.") {
 		t.Errorf("section:\n%s", out)
 	}
 }
@@ -140,7 +140,7 @@ func TestPricingSignedInBuyForm(t *testing.T) {
 	if it["buy"] != "form" || it["action"] != "/p/class-booking/checkout" || it["csrf"] == "" || it["id"] != "2" {
 		t.Errorf("item %v", it)
 	}
-	if c["desk_note"] != "Or pay at the studio desk." || c["note"] != nil {
+	if c["desk_note"] != "Or pay in person." || c["note"] != nil {
 		t.Errorf("notes %v", c)
 	}
 	out := renderSection(t, "class_pricing", c)

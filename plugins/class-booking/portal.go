@@ -112,7 +112,7 @@ func portalPage(sess *customerSession) sdk.HTTPResponse {
 		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", "/account")
 	}
 	if !cfg.ready() {
-		return noticePage(http.StatusOK, title, "Online billing is not set up. Ask the studio.", "/account")
+		return noticePage(http.StatusOK, title, "Online billing is not set up. Please contact us.", "/account")
 	}
 	origin := siteOrigin()
 	if origin == "" {

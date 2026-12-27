@@ -417,13 +417,13 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 	}
 	if !v.TermsOK {
 		return set("terms", "csrf", csrf, "session", sid, "back", back,
-			"label", "I accept the studio waiver and terms (version "+strconv.Itoa(s.TermsVersion)+")", "terms_path", s.TermsPath, "name", sess.Name)
+			"label", "I accept the waiver and terms (version "+strconv.Itoa(s.TermsVersion)+")", "terms_path", s.TermsPath, "name", sess.Name)
 	}
 	if full {
 		return waitlistScreen(v, set, csrf, sid, s, start, at, step)
 	}
 	if v.Source == "" {
-		return set("pay", "text", "You need a class pack or membership to book this class. Ask the studio.")
+		return set("pay", "text", "You need a class pack or membership to book this class. Please contact us.")
 	}
 	screen := set("confirm", "csrf", csrf, "session", sid, "expect", v.Source, "source_line", payLine(v), "rule", cancelRuleLine(s, start, at))
 	if attendeePicker(v, s) {
@@ -577,7 +577,7 @@ func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, 
 		return set("waitlist", "state", "closed", "booked_line", booked, "text", "The waitlist for this class is full.")
 	case v.Source != "membership" && v.Source != "credit" && v.Source != "included":
 		return set("waitlist", "state", "closed", "booked_line", booked,
-			"text", "The waitlist is for members and class pack holders. Ask the studio.")
+			"text", "The waitlist is for members and class pack holders. Please contact us.")
 	}
 	pay := "It uses one credit when a spot opens."
 	if v.Source == "included" {
@@ -632,7 +632,7 @@ func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, st
 	}
 	firstClass := ""
 	if v.BookingFirstClass {
-		firstClass = "Arrive 10 minutes early for your first class."
+		firstClass = "Please arrive 10 minutes early for your first visit."
 	}
 	who := ""
 	if v.BookingCount > 1 && len(v.BookingAttendees) > 0 {

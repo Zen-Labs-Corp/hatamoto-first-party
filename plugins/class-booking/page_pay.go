@@ -159,7 +159,7 @@ func introBars(products []product, customer int64, category string) (bool, error
 // noDeskScreen replaces a desk confirm when no product fits the desk: the
 // customer has to ask the studio.
 func noDeskScreen(c map[string]any) map[string]any {
-	c["screen"], c["text"] = "pay", "You need a class pack or membership to book this class. Ask the studio."
+	c["screen"], c["text"] = "pay", "You need a class pack or membership to book this class. Please contact us."
 	delete(c, "expect")
 	return c
 }
