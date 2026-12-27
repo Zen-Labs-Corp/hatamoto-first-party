@@ -1,0 +1,22 @@
+{{define "section-room_availability"}}{{$c := .Content}}{{if $c.empty}}<section class="cb cb-rooms" aria-label="Rooms">
+<p>{{$c.empty}}</p>
+</section>{{else}}<section class="cb cb-rooms" aria-label="Rooms">
+<form class="cb-rooms-form" method="get" action="">
+{{with $c.room}}<input type="hidden" name="room" value="{{.}}">
+{{end}}<label>Day <input type="date" name="day" value="{{$c.day}}" min="{{$c.min_day}}"></label>
+<label>Length <select name="length">{{range $c.lengths}}{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}</select></label>
+<button type="submit">Show times</button>
+</form>
+<p class="cb-roomsday">{{with $c.prev_href}}<a href="{{.}}">Earlier day</a> {{end}}<strong>{{$c.day_label}}</strong>{{with $c.next_href}} <a href="{{.}}">Later day</a>{{end}}</p>
+{{with $c.cancel_line}}<p>{{.}}</p>
+{{end}}{{with $c.none}}<p>{{.}}</p>
+{{end}}<ul class="cb-roomlist">{{range $c.rooms}}<li class="cb-room-row">
+<h3>{{if .href}}<a href="{{.href}}">{{.name}}</a>{{else}}{{.name}}{{end}}</h3>
+<p>{{.meta}}</p>
+{{with .cancel}}<p>{{.}}</p>
+{{end}}{{with .none}}<p>{{.}}</p>
+{{end}}<p class="cb-slots">{{range .slots}}{{if .href}}<a class="cb-slot {{.state}}" href="{{.href}}">{{.label}} <span>{{.words}}</span></a>{{else}}<span class="cb-slot {{.state}}">{{.label}} <span>{{.words}}</span></span>{{end}}
+{{end}}</p>
+</li>
+{{end}}</ul>
+</section>{{end}}{{end}}

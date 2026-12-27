@@ -313,7 +313,7 @@ func TestManifestWasmExports(t *testing.T) {
 func TestManifestSchedule(t *testing.T) {
 	m := loadManifest(t)
 	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
-	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/day-pass", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/day-pass", "/meeting-rooms", "/new-here", "/pricing", "/register", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
 	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "dates", "day", "e", "hold", "instructor", "length", "next", "owing", "product", "room", "session", "step", "t", "time", "week"}) {
