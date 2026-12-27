@@ -200,8 +200,9 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		logWarn("signin: settings " + hostCode(err))
 	}
-	// With free sign-up off a join request only signs a known member in.
-	join = join && err == nil && st.freeSignup()
+	// With free sign-up off a join request only signs a known member in, unless
+	// it comes from an offered household tier's join link.
+	join = join && err == nil && (st.freeSignup() || householdJoinTier(from))
 	done := sentPath
 	if join {
 		done = sentJoinPath
@@ -315,6 +316,9 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	to := "/welcome"
 	if len(q) > 0 {
 		to += "?" + q.Encode()
+	}
+	if from := pathOrEmpty(row.From); !held && householdJoinSlug(from) != "" {
+		to = from // the household join continues on the people form, not the welcome page
 	}
 	if row.Purpose == "invoice" {
 		to = finishInvoiceJoin(row.MemberID, t, pathOrEmpty(row.From))

@@ -109,6 +109,15 @@ func TestSigninPageStates(t *testing.T) {
 	}
 }
 
+func TestSigninPageHouseholdJoin(t *testing.T) {
+	newFakeHost(t)
+	out, _ := pageFilter(pageAt("/signin", map[string]string{"join": "1", "from": "/account?join=family"}, nil))
+	html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	if !strings.Contains(html, "<h2>Create your account</h2>") || strings.Contains(html, "Join free") || !strings.Contains(html, `name="join" value="1"`) {
+		t.Errorf("household join page: %s", html)
+	}
+}
+
 func TestSigninPageSignedIn(t *testing.T) {
 	h := newFakeHost(t)
 	m := h.useModel()
@@ -309,6 +318,19 @@ func TestPrefsChoicesRender(t *testing.T) {
 		out, _ := pageFilter(pageAt(tc.path, nil, cookies))
 		if html := renderSection(t, tc.typ, blockOf(t, out, tc.typ).Content); strings.Contains(html, "/p/members/prefs") {
 			t.Errorf("%s shows choices without lists", tc.path)
+		}
+	}
+}
+
+func TestSigninPageFreeSignupOffKeepsHouseholdJoin(t *testing.T) {
+	h := newFakeHost(t)
+	tm := h.useTiers()
+	tm.rows = append(tm.rows, &tier{ID: 1, Slug: "family", Name: "Family", Currency: "EUR", Annual: i64(9000), Pricing: pricingFamily, MaxAdults: i64Int(2)})
+	h.settings = `{"free_signup":false}`
+	for from, want := range map[string]bool{"/account?join=family": true, "/account?join=nosuch": false, "/posts/a": false} {
+		out, _ := pageFilter(pageAt("/signin", map[string]string{"join": "1", "from": from}, nil))
+		if _, got := blockOf(t, out, "members_signin").Content["join"]; got != want {
+			t.Errorf("from %q: join %v, want %v", from, got, want)
 		}
 	}
 }

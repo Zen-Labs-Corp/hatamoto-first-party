@@ -59,7 +59,7 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 			// A household tier is joined from the account page, where the people are added.
 			href := pathAccount + "?join=" + t.Slug
 			if sess == nil {
-				href = "/signin?from=" + url.QueryEscape(href)
+				href = "/signin?join=1&from=" + url.QueryEscape(href)
 			}
 			card["household_href"] = href
 		} else {

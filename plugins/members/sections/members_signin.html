@@ -22,8 +22,9 @@
 {{end}}<p><a href="/account">Your account</a></p>
 {{else}}{{if eq $c.state "link"}}<p class="hm-mb-flash" role="alert">That link has expired or was already used. Ask for a new one below.</p>
 {{else if eq $c.state "email"}}<p class="hm-mb-flash" role="alert">That does not look like an email address.</p>
-{{end}}{{if $c.join}}<h2>Join free</h2>
-<p>We'll email you a link to confirm. No password.</p>
+{{end}}{{if $c.join}}{{if $c.household}}<h2>Create your account</h2>
+<p>We'll email you a link to confirm your address. Then add the people and pay.</p>{{else}}<h2>Join free</h2>
+<p>We'll email you a link to confirm. No password.</p>{{end}}
 {{else}}<p>We'll email you a link. No password.</p>
 {{end}}<form method="post" action="/p/members/signin"><input type="hidden" name="from" value="{{$c.from}}">{{if $c.join}}<input type="hidden" name="join" value="1">{{end}}<label>Email<input type="email" name="email" required autocomplete="email"></label><p><button type="submit">Email me a link</button></p></form>
 <p><small>The link works once, for 15 minutes.</small></p>

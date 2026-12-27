@@ -124,7 +124,7 @@ func TestPayStepUnconfiguredKeepsDeskConfirm(t *testing.T) {
 	}
 	delete(pr.view, "source")
 	pr.settings = `{"timezone":"Europe/Berlin","pay_at_desk":false}`
-	if c = pr.screen(t, nil); c["screen"] != "pay" || c["text"] != "You need a class pack or membership to book this class. Ask the studio." {
+	if c = pr.screen(t, nil); c["screen"] != "pay" || c["text"] != "You need a class pack or membership to book this class. Please contact us." {
 		t.Errorf("no source, no Stripe: %v", c)
 	}
 }
@@ -224,7 +224,7 @@ func TestPayStepNoDeskNoStripeAsksTheStudio(t *testing.T) {
 	pr.view["source"] = "desk"
 	pr.keepProducts(2, 4)
 	c := pr.screen(t, nil)
-	if c["screen"] != "pay" || c["text"] != "You need a class pack or membership to book this class. Ask the studio." || c["expect"] != nil {
+	if c["screen"] != "pay" || c["text"] != "You need a class pack or membership to book this class. Please contact us." || c["expect"] != nil {
 		t.Errorf("content %v", c)
 	}
 	pr = newPayRig(t, false)

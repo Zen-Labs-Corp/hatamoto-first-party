@@ -86,9 +86,9 @@ func TestClassBookScreens(t *testing.T) {
 			"Free cancellation until 12 hours before class."})
 	})
 	t.Run("terms", func(t *testing.T) {
-		out := renderSection(t, "class_book", with("screen", "terms", "back", "waitlist", "label", "I accept the studio waiver and terms (version 2)", "terms_path", "/waiver", "name", "Lea"))
+		out := renderSection(t, "class_book", with("screen", "terms", "back", "waitlist", "label", "I accept the waiver and terms (version 2)", "terms_path", "/waiver", "name", "Lea"))
 		has(t, "terms", out, []string{post("terms/accept"), hidden("csrf", "c5"), hidden("session", "9"), hidden("back", "waitlist"),
-			`name="accept"`, "I accept the studio waiver and terms (version 2)", `href="/waiver"`, `name="name" value="Lea"`, "Continue"})
+			`name="accept"`, "I accept the waiver and terms (version 2)", `href="/waiver"`, `name="name" value="Lea"`, "Continue"})
 		has(t, "terms without back", renderSection(t, "class_book", with("screen", "terms", "back", "", "label", "x", "terms_path", "/waiver")), nil, `name="back"`)
 	})
 	t.Run("confirm", func(t *testing.T) {
@@ -97,8 +97,8 @@ func TestClassBookScreens(t *testing.T) {
 			"It uses one credit", "Free cancellation until 12 hours before class.", ">Book</button>"})
 	})
 	t.Run("pay", func(t *testing.T) {
-		out := renderSection(t, "class_book", with("screen", "pay", "text", "You need a class pack or membership to book this class. Ask the studio."))
-		has(t, "pay", out, []string{"You need a class pack or membership to book this class. Ask the studio."}, "<form")
+		out := renderSection(t, "class_book", with("screen", "pay", "text", "You need a class pack or membership to book this class. Please contact us."))
+		has(t, "pay", out, []string{"You need a class pack or membership to book this class. Please contact us."}, "<form")
 	})
 	t.Run("pay with picker", func(t *testing.T) {
 		out := renderSection(t, "class_book", with("screen", "pay", "greeting", "Pick how you want to pay for this class.", "button", "Pay with Stripe", "desk", "Pay at the desk", "note", "n",
@@ -111,10 +111,10 @@ func TestClassBookScreens(t *testing.T) {
 	})
 	t.Run("booked", func(t *testing.T) {
 		out := renderSection(t, "class_book", with("screen", "booked", "greeting", "See you Monday, Lea.", "line", "Mon 07:00  Room A · Instructor One", "credits", "Credits left 2 of 3",
-			"ics_url", "/p/class-booking/ics/4.abc", "first_class", "Arrive 10 minutes early for your first class.", "reminder", "Reminder email the day before. Cancel free until Sun 19:00."))
+			"ics_url", "/p/class-booking/ics/4.abc", "first_class", "Please arrive 10 minutes early for your first visit.", "reminder", "Reminder email the day before. Cancel free until Sun 19:00."))
 		has(t, "booked", out, []string{"You're booked", "is-booked", "See you Monday, Lea.", "Credits left 2 of 3", `href="/p/class-booking/ics/4.abc">Add to calendar`,
-			`href="/account">My account`, "Arrive 10 minutes early for your first class.", "Reminder email the day before. Cancel free until Sun 19:00."})
-		has(t, "booked plain", renderSection(t, "class_book", with("screen", "booked", "greeting", "See you Monday.", "line", "x", "credits", "", "ics_url", "/i", "first_class", "", "reminder", "r")), nil, "Arrive 10", "Credits left")
+			`href="/account">My account`, "Please arrive 10 minutes early for your first visit.", "Reminder email the day before. Cancel free until Sun 19:00."})
+		has(t, "booked plain", renderSection(t, "class_book", with("screen", "booked", "greeting", "See you Monday.", "line", "x", "credits", "", "ics_url", "/i", "first_class", "", "reminder", "r")), nil, "Please arrive 10", "Credits left")
 	})
 	t.Run("waitlist", func(t *testing.T) {
 		join := with("screen", "waitlist", "state", "join", "booked_line", "12 of 12 booked", "button", "Join the waitlist (you're 2nd)",

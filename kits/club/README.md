@@ -3,8 +3,9 @@
 Sets a site up for an amateur sports club or league: teams, fixtures, results and tables, membership
 with season fees and households, training sessions with booking, events and sponsors. It installs the
 `members`, `class-booking`, `fixtures`, `event-calendar`, `event-tickets`, `payment-links`, `popups`
-and `form-alerts` plugins, the `kasumi` theme, six content types, 26 pages and a header and a footer
-menu. It needs a Hatamoto that serves `sdk ^0.36` and has page access levels (`content.access`).
+and `form-alerts` plugins, the `kasumi` theme, six content types, 26 pages, one form (the sponsor
+enquiry) and a header and a footer menu. It needs a Hatamoto that serves `sdk ^0.36` and has page
+access levels (`content.access`) and kit forms (`kit.forms`).
 Plugin details:
 [members](../../plugins/members/README.md),
 [class-booking](../../plugins/class-booking/README.md),
@@ -47,8 +48,8 @@ Plugin details:
 - The eight plugins and the `kasumi` theme, from the registry.
 
 Not included: sample teams, fixtures, sessions, coaches, members, sponsors, tiers, prices, photos and
-forms. The join interest, sponsor enquiry and volunteer forms are yours to build in Forms (see After
-applying).
+more forms. The join interest and volunteer forms are yours to build in Forms (see After applying).
+Only the sponsor enquiry form ships.
 
 ## What the owner ticks on the review screen
 
@@ -110,6 +111,9 @@ the last one.
    `class-booking`'s own sign-in and nobody can book.
 2. In `members`, add your membership tiers and season dates, and set household or family pricing and
    age groups. Choose which roles may open sensitive details (`sensitive_roles`).
+   To hide the Free plan on **Join**, switch off `free_signup` (Offer the free plan) in `members`;
+   families still create their account from Choose people and join, and the Members' area then needs
+   a paid membership.
 3. Open the **Members' area** page and set its access level to members. A kit cannot set that, so
    until you do the page is public.
 4. In `fixtures`, create the season, competitions, divisions and sides (give each side a manager
@@ -121,11 +125,13 @@ the last one.
 6. Events: open the **Events** page and add the event calendar widget (it needs the `builder.island` tick for `event-calendar`). Use `event-tickets` for paid
    events.
 7. Sponsors: add the logos to the logo strip on **Sponsors** and on **Home**. On **Sponsor us**,
-   create payment links in `payment-links` and put their buttons on the page.
+   describe your packages. To take payment online, create payment links in `payment-links` and link
+   each package name in the text to its payment link. The sponsor enquiry form is already on the
+   page.
 8. Optional: set up the announcement bar in `popups` (it needs the `site.scripts` tick).
-9. Build the join interest, sponsor enquiry and volunteer forms in Forms, put them on **Join**,
-   **Sponsor us** and **Volunteer**, and use `form-alerts` to be told when one is sent. The kit
-   cannot carry forms yet.
+9. The sponsor enquiry form ships on **Sponsor us**. Build the join interest and volunteer forms in
+   Forms, put them on **Join** and **Volunteer**, and use `form-alerts` to be told when a form is
+   sent.
 10. Create news categories for each team if you want per-team news.
 11. In the `kasumi` theme settings, set your crest and club colours.
 12. Replace the placeholder text of every page.

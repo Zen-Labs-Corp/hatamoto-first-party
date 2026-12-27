@@ -126,15 +126,15 @@ func pricingContent(products []product, s settings, cfg stripeConfig, sess *cust
 		}
 		items = append(items, it)
 	}
-	c := map[string]any{"items": items, "empty": "Nothing to buy online yet. Ask the studio."}
+	c := map[string]any{"items": items, "empty": "Nothing to buy online yet. Please contact us."}
 	if thanks {
 		c["thanks"] = "Thanks. Your purchase shows in My account once Stripe confirms it."
 	}
 	switch {
 	case !cfg.ready():
-		c["note"] = "Buy at the studio desk."
+		c["note"] = "Buy in person."
 	case s.PayAtDesk:
-		c["desk_note"] = "Or pay at the studio desk."
+		c["desk_note"] = "Or pay in person."
 	}
 	return c
 }

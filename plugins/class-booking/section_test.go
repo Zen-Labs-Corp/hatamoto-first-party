@@ -143,7 +143,7 @@ func TestClassScheduleEmptyContent(t *testing.T) {
 		}
 	}
 	out := renderSection(t, "class_schedule", scheduleFixture(t, scheduleQuery{Class: "zzz"}))
-	if !strings.Contains(out, "No classes match.") || !strings.Contains(out, `href="/schedule">Show all classes</a>`) {
+	if !strings.Contains(out, "Nothing matches these filters.") || !strings.Contains(out, `href="/schedule">Show all</a>`) {
 		t.Errorf("empty state:\n%s", out)
 	}
 }

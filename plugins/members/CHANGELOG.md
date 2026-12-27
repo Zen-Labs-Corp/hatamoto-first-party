@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+
+- A signed-out visitor who presses **Choose people and join** on `/subscribe` now signs up with an email the site has never seen: the sign-in page says "Create your account", sends the confirm mail, and the link in it opens the people form of that plan.
+- With **Offer the free plan** off, that household join still works. Only the join link of a plan you offer for a household does; any other `/signin?join=1` still signs in known members only.
+- No migration. No new permission.
+
 ## 0.4.2
 
 - Podcast feeds: a repeat request for an unchanged feed is answered from memory, for the public feed and each private feed.

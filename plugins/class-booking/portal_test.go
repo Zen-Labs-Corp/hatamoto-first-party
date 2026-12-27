@@ -58,7 +58,7 @@ func TestPortalNoSession303(t *testing.T) {
 func TestPortalUnconfigured(t *testing.T) {
 	r := newPortalRig(t, true, false)
 	res := r.get(t)
-	if res.Status != http.StatusOK || !strings.Contains(res.Body, "Online billing is not set up. Ask the studio.") {
+	if res.Status != http.StatusOK || !strings.Contains(res.Body, "Online billing is not set up. Please contact us.") {
 		t.Errorf("%d %s", res.Status, res.Body)
 	}
 	if len(r.stripe.calls) != 0 || len(r.logs) != 0 {

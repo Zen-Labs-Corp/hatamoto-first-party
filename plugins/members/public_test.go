@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -738,5 +739,48 @@ func TestSignInAndSignUpRefuseWithoutSiteAddress(t *testing.T) {
 	}
 	if len(m.members) != 0 || len(h.mails) != 0 || len(h.callsOf(sdk.FnMailSend)) != 0 {
 		t.Errorf("a refused request stored %d members, sent %d mails", len(m.members), len(h.mails))
+	}
+}
+
+// With free sign-up off, only the join link of an offered household tier still
+// signs a new address up.
+func TestHouseholdJoinWithFreeSignupOff(t *testing.T) {
+	setup := func() (*fakeHost, *model) {
+		h, m := site(t)
+		h.settings = `{"free_signup":false}`
+		tm := h.useTiers()
+		tm.rows = append(tm.rows, &tier{ID: 1, Slug: "family", Name: "Family", Currency: "EUR", Annual: i64(9000), Pricing: pricingFamily, MaxAdults: i64Int(2)})
+		return h, m
+	}
+	join := func(from string) sdk.HTTPResponse {
+		return post("/signin", url.Values{"email": {"new@example.com"}, "join": {"1"}, "from": {from}}, nil)
+	}
+
+	h, m := setup()
+	res := join("/account?join=family")
+	if m.byEmail("new@example.com") == nil || len(h.mails) != 1 {
+		t.Fatalf("household join: %d mails, location %q", len(h.mails), loc(res))
+	}
+	tok := tokenInMail.FindStringSubmatch(fmt.Sprint(h.mails[0]["text"]))
+	if tok == nil {
+		t.Fatalf("no link in %v", h.mails[0]["text"])
+	}
+	if back := verifyPost(t, tok[1]); loc(back) != "/account?join=family" {
+		t.Errorf("confirm link leads to %q, want /account?join=family", loc(back))
+	}
+
+	for _, from := range []string{"/account?join=nosuch", "/posts/a", "/account", ""} {
+		h, m := setup()
+		join(from)
+		if len(m.members) != 0 || len(h.mails) != 0 {
+			t.Errorf("from %q: %d members, %d mails", from, len(m.members), len(h.mails))
+		}
+	}
+
+	h, m = setup()
+	h.db[sqlListTiers] = func([]any) (string, int64, error) { return "", 0, errors.New("down") }
+	join("/account?join=family")
+	if len(m.members) != 0 || len(h.mails) != 0 {
+		t.Errorf("tiers read error: %d members, %d mails", len(m.members), len(h.mails))
 	}
 }
