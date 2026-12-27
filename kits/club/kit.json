@@ -469,7 +469,260 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "intro_offer",
+          "props": {
+            "eyebrow": "[Your club]",
+            "heading": "[One line on who you are]",
+            "text": "[Two sentences on who can join and what the season looks like. Replace this text.]",
+            "ctaLabel": "Join the club",
+            "ctaUrl": "/subscribe",
+            "secondaryLabel": "Training",
+            "secondaryUrl": "/schedule"
+          }
+        },
+        {
+          "type": "next_match",
+          "props": {}
+        },
+        {
+          "type": "class_today",
+          "props": {}
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "News",
+            "schema": "post",
+            "order": "newest",
+            "limit": 3,
+            "display": "cards",
+            "showExcerpt": true,
+            "moreLabel": "All news",
+            "moreUrl": "/news",
+            "emptyText": "No news yet."
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Join us",
+            "subheadline": "[One sentence on what membership costs and gives.]",
+            "buttonText": "See membership",
+            "buttonUrl": "/subscribe"
+          }
+        },
+        {
+          "type": "logo_strip",
+          "props": {
+            "heading": "Our sponsors",
+            "logos": []
+          }
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "subscribe",
+      "name": "Join",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say who can join, what a season costs and what members get. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "members_signin",
+          "props": {}
+        },
+        {
+          "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Thank new members and say what happens next. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "members_account",
+          "props": {}
+        },
+        {
+          "type": "class_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "fixtures",
+      "name": "Fixtures",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say where the fixtures come from and how late changes are posted. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "fixtures_list",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "results",
+      "name": "Results",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say how results are posted after a match. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "results_list",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "tables",
+      "name": "Tables",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say which competitions the tables cover. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "standings_table",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "schedule",
+      "name": "Training",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[See what is on this week and book a place. Replace this text with your own.]</p>"
+          }
+        },
+        {
+          "type": "class_schedule",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Training prices",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Explain your drop-in sessions, packs and what members pay. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "new-here",
+      "name": "New to training",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Tell newcomers what to expect, what to bring and how a first session works. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say how booking works and how to cancel. Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "class_book",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "register",
+      "name": "Register",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_register",
+          "props": {}
+        }
+      ]
+    }
+  ],
   "menus": [],
   "switches": {
     "homepage": "home"
