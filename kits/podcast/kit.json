@@ -75,6 +75,11 @@
         "description": "A podcast episode with an audio file, show notes, guests and a transcript. The notes are the body and the episode art is the featured image.",
         "x-schema-org-type": "PodcastEpisode",
         "properties": {
+          "content": {
+            "type": "string",
+            "title": "Show notes",
+            "description": "The show notes: what the episode covers, links and credits. They show on the episode page and in podcast apps."
+          },
           "audio": {
             "type": "string",
             "format": "uri",
@@ -116,7 +121,7 @@
           "guests": {
             "type": "array",
             "title": "Guests",
-            "description": "Who appears in this episode. Each guest gets a page.",
+            "description": "The guests in this episode. Paste each guest's ID, separated by commas: open the guest under Guests and copy the long code from the address bar.",
             "maxItems": 12,
             "items": {
               "type": "string"
@@ -153,6 +158,7 @@
           }
         },
         "x-hm-order": [
+          "content",
           "audio",
           "duration",
           "episode_number",
@@ -169,6 +175,7 @@
       "settings": {
         "url_pattern": "/episodes/{slug}",
         "archive_path": "/episodes",
+        "editor": "post",
         "comments": {
           "order": "newest"
         }
