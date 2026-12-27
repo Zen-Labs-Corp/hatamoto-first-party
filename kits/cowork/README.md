@@ -120,6 +120,10 @@ Update the plugins first, then apply the kit again. Pages and menus that already
 they are: new pages are created, and new menu items go in by hand. A plugin update that asks for
 wider access asks you again on the review screen.
 
+Update `class-booking` (0.1.11 or later) and `kasumi` (0.2.4 or later) before you apply. On older
+versions apply still works, but `/day-pass` and `/meeting-rooms` show only their intro text, and
+the space and location sections on Home are empty.
+
 ## Apply
 
 ```
