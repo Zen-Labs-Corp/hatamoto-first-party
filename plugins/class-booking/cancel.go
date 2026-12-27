@@ -64,8 +64,8 @@ const cancelSQL = `WITH b AS (SELECT id, starts_at, (starts_at - make_interval(h
      cancelled_at = now(), updated_at = now()
    FROM b WHERE x.id = b.id AND x.status = 'booked' AND b.late = $3::boolean RETURNING x.id, x.status, x.source, x.purchase_id),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-   SELECT $2::bigint, -(SELECT sum(d.delta) FROM cb_credits d WHERE d.booking_id = u.id AND d.reason = 'booking'), 'cancel', u.purchase_id, u.id, (SELECT c.expires_at FROM cb_credits c WHERE c.booking_id = u.id AND c.reason = 'booking' LIMIT 1)
-   FROM u WHERE EXISTS (SELECT 1 FROM cb_credits d WHERE d.booking_id = u.id AND d.reason = 'booking') AND u.status = 'cancelled'
+   SELECT $2::bigint, -(SELECT sum(d.delta) FROM cb_credits d WHERE d.booking_id = u.id AND d.kind = 'session' AND d.reason = 'booking'), 'cancel', u.purchase_id, u.id, (SELECT c.expires_at FROM cb_credits c WHERE c.booking_id = u.id AND c.kind = 'session' AND c.reason = 'booking' LIMIT 1)
+   FROM u WHERE EXISTS (SELECT 1 FROM cb_credits d WHERE d.booking_id = u.id AND d.kind = 'session' AND d.reason = 'booking') AND u.status = 'cancelled'
      AND NOT EXISTS (SELECT 1 FROM cb_purchases pu WHERE pu.id = u.purchase_id AND pu.status = 'refunded') RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT CASE WHEN u.status = 'late_cancelled' THEN 'late_cancel' ELSE 'cancelled' END, u.id FROM u
    ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id),
