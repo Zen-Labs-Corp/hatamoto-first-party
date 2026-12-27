@@ -126,8 +126,14 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if err != nil {
 			return retry("tier", err)
 		}
-		if !ok {
-			return webhookReply(http.StatusOK, "ignored") // a tier that does not exist is never applied
+		switch {
+		case ok:
+		case ev.Type == "checkout.session.completed":
+			return webhookReply(http.StatusOK, "ignored") // a tier that does not exist is never granted
+		default:
+			// A status change (cancel, delete, past due) still reaches whoever holds
+			// the subscription; only the grant of the unknown tier is dropped.
+			patch.Tier, patch.Ours = "", false
 		}
 	}
 	switch err := applyStripeEvent(ev, patch); {
