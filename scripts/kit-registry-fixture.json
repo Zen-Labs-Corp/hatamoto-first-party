@@ -1,6 +1,6 @@
 {
   "source": "https://hatamoto.dev/registry.json",
-  "issued_at": "2026-12-26T21:47:27Z",
+  "issued_at": "2026-12-27T03:59:42Z",
   "packages": [
     {
       "kind": "kit",
@@ -84,6 +84,11 @@
     },
     {
       "kind": "kit",
+      "name": "podcast",
+      "version": "0.1.0"
+    },
+    {
+      "kind": "kit",
       "name": "publisher",
       "version": "0.1.2"
     },
@@ -140,7 +145,7 @@
     {
       "kind": "kit",
       "name": "winery",
-      "version": "0.1.1"
+      "version": "0.1.2"
     },
     {
       "kind": "plugin",
@@ -185,7 +190,7 @@
     {
       "kind": "plugin",
       "name": "class-booking",
-      "version": "0.1.3"
+      "version": "0.1.6"
     },
     {
       "kind": "plugin",
@@ -229,6 +234,11 @@
     },
     {
       "kind": "plugin",
+      "name": "fixtures",
+      "version": "0.1.1"
+    },
+    {
+      "kind": "plugin",
       "name": "form-alerts",
       "version": "0.1.1"
     },
@@ -250,7 +260,7 @@
     {
       "kind": "plugin",
       "name": "members",
-      "version": "0.3.0"
+      "version": "0.4.1"
     },
     {
       "kind": "plugin",
@@ -400,7 +410,7 @@
     {
       "kind": "theme",
       "name": "kazahana",
-      "version": "1.7.0"
+      "version": "1.9.0"
     },
     {
       "kind": "theme",
