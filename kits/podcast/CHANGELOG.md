@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+Episodes open in the post editor: show notes (sent to podcast apps as the episode description), a
+featured image for the episode art, and who can listen (everyone, members or paid supporters).
+The Guests field says what to paste. Home, Listen, About, Advertise and Be a guest ship with real
+text instead of placeholders, and the Home sign-up box asks for new episodes. The README says what
+an existing site must add by hand, including the 0.1.0 episode type.
+
 ## 0.1.0
 
 First release. Episodes at /episodes with audio, show notes, guests and a transcript; guest pages at
