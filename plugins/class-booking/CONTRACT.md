@@ -223,7 +223,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
 | `teaches` | func; template `plugin_class_booking_teaches <instructor id>` | schedule | themes use `class_teaches` |
 | `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active drop-in price as text |
-| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches` | schedule, book, pay | |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches`, `.cb-attendees`, `.cb-notice` | schedule, book, pay, attendees | `.cb-attendees` is the "Who is coming?" fieldset of the confirm and waitlist screens; `.cb-notice` is the line above it that says why a step failed |
 | state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled` | schedule, book | |
 
 ## 14. Tables and migrations per phase
@@ -234,6 +234,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `00N_<phase>.sql` | next free number | schedule, book, pay, desk | later lanes only add `ALTER` or new tables, never `CREATE` one of the 16; never edit an applied file |
 | `006_desk_product.sql` | adds `cb_bookings.desk_product_id` | desk | the product a pay-at-desk booking owes (nullable, references `cb_products`); the roster price and Paid at desk use it, NULL means the lowest drop-in |
 | `007_site_signin.sql` | adds `cb_class_rules`, `cb_customers.access_subject`, `cb_waitlist.included` and the `included` booking source | site sign-in | `cb_class_rules` is one row per class entry id (`booking` open or none, `who` everyone, members or tiers, `tiers`, `included_tiers`; no row means open, everyone, nothing included); `access_subject` is the access provider's per-plugin id (unique when set, cleared on anonymise); `cb_waitlist.included` keeps whether the entry joined with an included tier so a promotion needs no visitor; `cb_bookings.source` accepts `included`, which spends no credit or membership class |
+| `008_attendees.sql` | adds `cb_attendees`, `cb_saved_attendees`, `cb_bookings.attendee_count`, `cb_waitlist.attendee_count`, `cb_waitlist.attendees` and `cb_class_rules.min_age`/`max_age` | attendees | `cb_attendees` is one row per named person of a booking (`position` 1..10, `first_name`, `dob`), deleted with the booking and on anonymise; `cb_saved_attendees` is the customer's list for the next booking (at most 20, unique by lower-case name and date of birth); `attendee_count` is the places a booking or waitlist entry holds (1..10, default 1); `cb_waitlist.attendees` is the party a promotion books; `min_age` and `max_age` are the class's age range in whole years on the class date (both nullable) |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -251,6 +252,8 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_webhook_events` | table | scaffold | event ids kept 90 days; first used by pay |
 | `cb_audit` | table | scaffold | first used by desk |
 | `cb_class_rules` | table | site sign-in | per class entry id: booking, who may book, tiers, included tiers; created by migration 007 |
+| `cb_attendees` | table | attendees | named people of a booking: first name and date of birth; never in mail, calendar files, structured data, the schedule or the audit log; created by migration 008 |
+| `cb_saved_attendees` | table | attendees | the customer's saved people (at most 20); the customer deletes them on My account; deleted on anonymise; created by migration 008 |
 
 ## 15. Stripe events and metadata
 
@@ -323,6 +326,7 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 - Sign-in mail: at most `signin_links_per_hour` links per address and 100 per hour overall.
 - Partial refunds: noted only; a full refund voids the unused credits.
 - Waitlist (book lane default): customers with a usable credit or membership may join.
+- Attendees: saved per customer, first name and date of birth; at most `max_attendees` per booking; a waitlist promotion books the first entry that fits whole and skips bigger ones.
 - Unlimited (book lane default): late cancel and no-show on an unlimited membership are noted only.
 
 ## 20. Renamed

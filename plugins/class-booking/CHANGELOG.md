@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5
+
+- A booking can hold several named people, each taking a place, at most `max_attendees` per booking (new setting, default 4; set 1 to keep one place per booking with no "Who is coming?" block). All places are taken at once or none. Nothing ticked books one place for the customer, as before.
+- Each person uses one credit (one pack must cover all) or one membership class; included covers everyone; at the desk the drop-in price per person. Card checkout still holds one place.
+- Class rules may set a youngest and oldest age, checked on the class date from the date of birth.
+- People entered are kept for the next booking and can be deleted under My bookings; they are deleted with the customer (retention, account delete). Names show on the front desk register as first name and last initial, never on public pages, mails or calendar files.
+- The waitlist keeps a party together: a promotion books the first entry that fits whole and skips bigger ones.
+- Migration 008 adds `cb_attendees`, `cb_saved_attendees`, `attendee_count` on bookings and waitlist entries, waitlist attendees, and age columns on class rules. Nothing earlier changes.
+
 ## 0.1.4
 
 - New setting `signin_mode: site` (default `own`, nothing changes until the owner switches it). The plugin then identifies its customer through the site's access provider instead of its own emailed link: a customer is found by the provider's id for this plugin, and a new id with the same verified email takes over the existing customer once. Sign-in and account pages are the provider's; the plugin keeps its My bookings card on `/account` and shows a "Sign in to book" link that returns to the class. The own sign-in routes answer 404 in this mode. A provider error, a missing grant or a timeout shows the visitor as signed out, and pages and answers that carry an identity are private and never cached. The provider must share identity; the members plugin in this repository does not do so yet.
