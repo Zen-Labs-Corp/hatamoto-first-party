@@ -93,7 +93,7 @@ const maxSavedDek = 200 // runes of the excerpt shown under a saved title
 
 // accountContent is the account section: the plan, email lists, saved posts
 // and the forms' CSRF token.
-func accountContent(sess *session) map[string]any {
+func accountContent(sess *session, q map[string]string) map[string]any {
 	if sess == nil || sess.Status != "active" {
 		return map[string]any{"state": "signed_out"}
 	}
@@ -120,6 +120,11 @@ func accountContent(sess *session) map[string]any {
 	}
 	if s, err := loadSettings(); err == nil && s.DirectoryEnabled {
 		c["listing"] = listingContent(directoryViewer(sess, s), s)
+	}
+	if s, err := loadSettings(); err == nil {
+		if people := peopleContent(sess, s, q["join"]); people != nil {
+			c["people"] = people
+		}
 	}
 	items, err := savedItems(sess.MemberID)
 	if err != nil {

@@ -33,7 +33,7 @@ func sectionFiles(t *testing.T) []string {
 // html/template as the host's section renderer does.
 func renderSection(t *testing.T, typ string, content map[string]any) string {
 	t.Helper()
-	tpl, err := template.ParseFiles("sections/"+typ+".html", "partials/directory_form.html")
+	tpl, err := template.ParseFiles(append([]string{"sections/" + typ + ".html"}, partialFiles(t)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,4 +458,14 @@ func TestTemplateDefinesAreNamesCoreAccepts(t *testing.T) {
 			}
 		}
 	}
+}
+
+// partialFiles lists every partial template, as the host loads them with a section.
+func partialFiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("partials/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatal("no partials found")
+	}
+	return files
 }

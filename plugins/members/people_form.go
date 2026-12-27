@@ -35,7 +35,7 @@ func afterPeopleChange(memberID int64) {}
 func personBack(slug, code string) sdk.HTTPResponse {
 	q := url.Values{}
 	if slug != "" {
-		q.Set("household", slug)
+		q.Set("join", slug)
 	}
 	if code != "" {
 		q.Set("e", code)

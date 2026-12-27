@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -43,6 +44,7 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 	}
 	out := []map[string]any{}
 	var first *tier
+	firstPay := ""
 	annualOnly, invoiceAny, quarterAny, monthAny, yearAny := len(tiers) > 0, false, false, false, false
 	for _, t := range tiers {
 		if first == nil {
@@ -53,13 +55,25 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 		monthAny = monthAny || t.Monthly != nil
 		yearAny = yearAny || t.Annual != nil
 		card := tierCard(t)
+		if t.household() {
+			// A household tier is joined from the account page, where the people are added.
+			href := pathAccount + "?join=" + t.Slug
+			if sess == nil {
+				href = "/signin?from=" + url.QueryEscape(href)
+			}
+			card["household_href"] = href
+		} else {
+			if firstPay == "" {
+				firstPay = t.Slug
+			}
+		}
 		if card["invoice"] == true {
 			invoiceAny = true
 		}
 		annualOnly = annualOnly && t.Monthly == nil && t.Quarterly == nil
 		out = append(out, card)
 	}
-	c := map[string]any{"payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out, "show_free": s.freeSignup(), "annual_only": annualOnly}
+	c := map[string]any{"first_pay": firstPay, "all_household": len(tiers) > 0 && firstPay == "", "payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out, "show_free": s.freeSignup(), "annual_only": annualOnly}
 	for _, card := range out {
 		if card["delivery"] != nil || card["pickup"] != nil || card["confirm"] != nil {
 			c["fulfil"] = true
@@ -138,7 +152,13 @@ func tierCard(t tier) map[string]any {
 		c["pickup"] = true
 		c["pickup_text"] = t.PickupText
 	}
-	if _, ok := t.priceFor("year"); ok && t.InvoiceAllowed {
+	if t.household() {
+		c["household"] = true
+		if t.Pricing == pricingFamily && t.MaxAdults != nil {
+			c["adults"] = "Up to " + strconv.Itoa(*t.MaxAdults) + " adults"
+		}
+	}
+	if _, ok := t.priceFor("year"); ok && t.InvoiceAllowed && !t.household() {
 		c["invoice"] = true
 	}
 	if t.TrialDays > 0 {
