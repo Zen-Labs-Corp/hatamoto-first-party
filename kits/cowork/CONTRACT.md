@@ -239,7 +239,7 @@ Events are unchanged: class-booking already handles `checkout.session.expired`, 
 |---|---|---|---|
 | `office-enquiry` | form in `kit.json` `forms[]` | kit | `requires: ["kit.forms"]`; the full entry is in the office-enquiry appendix |
 | fields | `name`, `email`, `company`, `team_size`, `move_in_month`, `budget`, `message`, `consent` | kit | `budget` is an optional select; `consent` is required and links `/privacy` |
-| settings | `no_ip` true, `retention_days` 365, `success_redirect_url` `/private-offices?sent=1` | kit | enquiries email the site's admin address (core); `form-alerts` can also push them to chat |
+| settings | `no_ip` true, `retention_days` 365 (no redirect: core returns to the same page with the success message) | kit | enquiries email the site's admin address (core); `form-alerts` can also push them to chat |
 | used on | `/private-offices`, `/contact` | kit | |
 | second apply | prints `already applied: nothing to change` | kit | the kit adds only; a second `kit apply` changes nothing |
 | `kit.forms` | core capability | kit | needs the fleet core release (`ext-core-release`) |
@@ -265,9 +265,9 @@ So E1 and E2 run side by side. Shared files take append-only hunks.
 |---|---|---|---|
 | version | the next `0.1.x` patch at release time | release | `0.1.9` if nothing ships in between; the three parts release together |
 | studio and club ranges | `^0.1` keeps resolving | release | no minor bump |
-| kit range | `class-booking` `^0.1.<release patch>` | kit | `cowork-release` re-checks against the registry |
-| theme range | `kasumi` `>=0.<minor>.0 <1.0.0`, expected `>=0.3.0 <1.0.0` | kit | a range is checked against the single listed version |
-| other plugins | `appointments` `^0.1`, `event-calendar` `^0.8`, `event-tickets` `^0.6`, `reviews` `^0.1`, `form-alerts` `^0.1`, `subscriber-sync` `^0.1` | kit | `grant: "all"` for every plugin; care permissions stay the owner's tick: `site.scripts` (`appointments`), `builder.island` and `http.fetch.any` (`event-calendar`), `builder.island` (`event-tickets`) |
+| kit range | `class-booking` `^0.1` (owner decision; the kit does not refuse an older release) | kit | the README tells the owner to update `class-booking` to `0.1.11` or later first; `cowork-release` re-checks against the registry |
+| theme range | `kasumi` `>=0.2.0 <1.0.0` (owner decision); `0.2.4` or later is needed for the space and location sections | kit | a range is checked against the single listed version; the README tells the owner to update first |
+| other plugins | `appointments` `^0.2`, `event-calendar` `^0.9`, `event-tickets` `^0.8`, `reviews` `^0.1`, `form-alerts` `^0.1`, `subscriber-sync` `^0.2` | kit | `grant: "all"` for every plugin; care permissions stay the owner's tick: `site.scripts` (`appointments`), `builder.island` and `http.fetch.any` (`event-calendar`), `builder.island` and `client.key` (`event-tickets`), `events.personal` (`subscriber-sync`) |
 | tag | `class-booking/v<version>` | release | created by `class-booking-release` |
 
 ## 17. Theme section names
@@ -411,7 +411,6 @@ So E1 and E2 run side by side. Shared files take append-only hunks.
   "settings": {
     "submit_button_text": "Send enquiry",
     "success_message": "Thank you. We will reply as soon as we can.",
-    "success_redirect_url": "/private-offices?sent=1",
     "store_submissions": true,
     "notify_subject": "New office enquiry from {{name}}",
     "notify_reply_to": "email",

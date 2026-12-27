@@ -1,0 +1,776 @@
+{
+  "name": "cowork",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Coworking space",
+  "description": "Day passes, meeting rooms by the hour, monthly plans with included hours, tours, events.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "class-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "appointments",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kasumi",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "space",
+      "name": "Spaces",
+      "schema": {
+        "type": "object",
+        "title": "Space",
+        "description": "A room, booth or area members and visitors can use.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "enum": [
+              "Meeting room",
+              "Phone booth",
+              "Event space",
+              "Private office",
+              "Desk area"
+            ],
+            "default": "Meeting room"
+          },
+          "capacity": {
+            "type": "integer",
+            "title": "Capacity",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 4
+          },
+          "size_m2": {
+            "type": "number",
+            "title": "Size (m²)",
+            "minimum": 0
+          },
+          "equipment": {
+            "type": "array",
+            "title": "Equipment",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Screen",
+                "Whiteboard",
+                "Video call kit",
+                "Speakerphone",
+                "Flip chart",
+                "Kitchenette",
+                "Step-free access"
+              ]
+            }
+          },
+          "photos": {
+            "type": "array",
+            "title": "Photos",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "description": "The id of the location entry this space is in."
+          }
+        },
+        "required": [
+          "capacity"
+        ],
+        "x-hm-order": [
+          "summary",
+          "kind",
+          "capacity",
+          "size_m2",
+          "equipment",
+          "photos",
+          "location"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/spaces/{slug}",
+        "archive_path": "/spaces"
+      }
+    },
+    {
+      "slug": "location",
+      "name": "Locations",
+      "schema": {
+        "type": "object",
+        "title": "Location",
+        "description": "A building or floor with its own address and opening hours. Public: never put door codes or wifi details here.",
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "x-hm-field": "plaintext"
+          },
+          "public_hours": {
+            "type": "array",
+            "title": "Opening hours (visitors)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "days": {
+                  "type": "string",
+                  "title": "Days",
+                  "enum": [
+                    "Mon-Fri",
+                    "Sat",
+                    "Sun",
+                    "Every day"
+                  ]
+                },
+                "opens": {
+                  "type": "string",
+                  "title": "Opens",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                },
+                "closes": {
+                  "type": "string",
+                  "title": "Closes",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                }
+              },
+              "required": [
+                "days",
+                "opens",
+                "closes"
+              ]
+            },
+            "maxItems": 8
+          },
+          "member_hours": {
+            "type": "string",
+            "title": "Member hours",
+            "description": "For example: 24/7 with your door code. Never the code itself.",
+            "x-hm-field": "plaintext"
+          },
+          "transit": {
+            "type": "string",
+            "title": "Getting here",
+            "x-hm-field": "plaintext"
+          },
+          "parking": {
+            "type": "string",
+            "title": "Parking",
+            "x-hm-field": "plaintext"
+          },
+          "access_notes": {
+            "type": "string",
+            "title": "Access",
+            "description": "Say whether the entrance is step-free.",
+            "x-hm-field": "plaintext"
+          },
+          "map_link": {
+            "type": "string",
+            "title": "Map link",
+            "x-hm-field": "url"
+          },
+          "photos": {
+            "type": "array",
+            "title": "Photos",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "maxLength": 40
+          }
+        },
+        "x-hm-order": [
+          "address",
+          "public_hours",
+          "member_hours",
+          "transit",
+          "parking",
+          "access_notes",
+          "map_link",
+          "photos",
+          "phone"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/locations/{slug}"
+      }
+    },
+    {
+      "slug": "class-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "[Your coworking space]",
+            "body": "<p>[Two sentences: who you are for, where you are, what a day pass costs.] Replace this text.</p><p><a href=\"/day-pass\">Book a day pass</a> · <a href=\"/tour\">Book a tour</a></p>"
+          }
+        },
+        {
+          "type": "space_cards",
+          "props": {
+            "eyebrow": "Spaces",
+            "heading": "Desks and rooms",
+            "intro": "Pick a desk for the day or a room for the hour.",
+            "linkLabel": "Meeting rooms",
+            "linkUrl": "/meeting-rooms",
+            "limit": 6
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        },
+        {
+          "type": "location_card",
+          "props": {
+            "eyebrow": "Visit",
+            "heading": "Find us",
+            "linkLabel": "All locations",
+            "linkUrl": "/locations"
+          }
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Plans, day passes and what each includes.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Extra, every plan",
+            "body": "<p>[Meeting rooms by the hour at the member price, events, mail handling.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Compare plans",
+            "body": "<table><thead><tr><th></th><th>Day pass</th><th>Part-time</th><th>Full-time</th></tr></thead><tbody><tr><td>Desk days</td><td>1</td><td>[10 a month]</td><td>Every day</td></tr><tr><td>Meeting room hours</td><td>Pay per hour</td><td>[4 a month]</td><td>[10 a month]</td></tr><tr><td>Member price on rooms</td><td>No</td><td>Yes</td><td>Yes</td></tr></tbody></table><p>[Replace these rows with your plans.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "day-pass",
+      "name": "Day pass",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Tick the days you want, then book them in one go. [Say what a day includes and your opening hours.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "day_picker",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "meeting-rooms",
+      "name": "Meeting rooms",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Pick a room, a day and how long. Members pay with their included hours first. [Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "room_availability",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "My account",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Say how booking works and how to cancel.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "class_book",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "private-offices",
+      "name": "Private offices",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Private offices",
+            "body": "<p>[Office sizes, what is included, minimum term.] Replace this text.</p><p>Prefer to see it first? <a href=\"/tour\">Book a tour</a>.</p>[form slug=\"office-enquiry\"]"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "virtual-office",
+      "name": "Virtual office",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Virtual office",
+            "body": "<p>An address for your mail and your company registration, with your post received and handled for you. [Say how often mail is forwarded or held, and the price.] This is an address service only: it does not come with a Google Business listing. Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "tour",
+      "name": "Book a tour",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Pick a time to look around. [Replace this text.]</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "events",
+      "name": "Events",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Events",
+            "body": "<p>[What is on for members and guests.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "week_times",
+          "props": {
+            "heading": "Coming up",
+            "category": "",
+            "days": 28
+          }
+        }
+      ]
+    },
+    {
+      "slug": "community",
+      "name": "Community",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Community",
+            "body": "<p>[Who works here, what members share, how to meet people.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "locations",
+      "name": "Locations",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Locations",
+            "body": "<p>[One line on each location. Add them under Locations in the admin.] Replace this text.</p>"
+          }
+        },
+        {
+          "type": "location_card",
+          "props": {
+            "eyebrow": "Visit",
+            "heading": "Where we are"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>[Who runs the space and why you started it.] Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "FAQ",
+            "body": "<p>[Answer the questions people ask before a first visit: hours, wifi, guests, dogs, parking, printing.] Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "house-rules",
+      "name": "House rules",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "House rules",
+            "body": "<p>[Noise, guests, shared kitchen, cleaning, security. These rules are also the terms customers accept when they book.] Replace this text.</p><p>[Owner note: set Class booking > Terms page path to /house-rules, and have a lawyer check this page and your membership terms.]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p>[Cancellation windows for day passes and rooms, membership terms, refunds.] Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>[Who is responsible for your data, with contact details.] We keep customer records for 24 months after the last visit and office enquiries for 12 months. Replace this text.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>[Address, phone, how fast you reply.] Replace this text.</p>[form slug=\"office-enquiry\"]"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Day pass",
+          "url": "/day-pass"
+        },
+        {
+          "label": "Meeting rooms",
+          "url": "/meeting-rooms"
+        },
+        {
+          "label": "Private offices",
+          "url": "/private-offices"
+        },
+        {
+          "label": "Events",
+          "url": "/events"
+        },
+        {
+          "label": "Book a tour",
+          "url": "/tour"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Locations",
+          "url": "/locations"
+        },
+        {
+          "label": "Virtual office",
+          "url": "/virtual-office"
+        },
+        {
+          "label": "Community",
+          "url": "/community"
+        },
+        {
+          "label": "House rules",
+          "url": "/house-rules"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "My account",
+          "url": "/account"
+        }
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "slug": "office-enquiry",
+      "name": "Office enquiry",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "company",
+          "type": "text",
+          "label": "Company",
+          "name": "company",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "team_size",
+          "type": "number",
+          "label": "Team size",
+          "name": "team_size",
+          "required": false,
+          "validation": {
+            "min": 1
+          },
+          "position": 3
+        },
+        {
+          "id": "move_in_month",
+          "type": "text",
+          "label": "Move-in month",
+          "name": "move_in_month",
+          "required": false,
+          "help_text": "For example: March 2027",
+          "position": 4
+        },
+        {
+          "id": "budget",
+          "type": "select",
+          "label": "Budget per month",
+          "name": "budget",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 1,000",
+              "value": "Under 1,000"
+            },
+            {
+              "label": "1,000 to 2,500",
+              "value": "1,000 to 2,500"
+            },
+            {
+              "label": "2,500 to 5,000",
+              "value": "2,500 to 5,000"
+            },
+            {
+              "label": "Over 5,000",
+              "value": "Over 5,000"
+            }
+          ],
+          "position": 5
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 6
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to the privacy policy",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 7
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will reply as soon as we can.",
+        "store_submissions": true,
+        "notify_subject": "New office enquiry from {{name}}",
+        "notify_reply_to": "email",
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "switches": {
+    "homepage": "home",
+    "comments": false
+  }
+}
