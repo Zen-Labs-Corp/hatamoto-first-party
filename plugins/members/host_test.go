@@ -341,6 +341,7 @@ type personRow struct {
 	DOB                            *string
 	IsPayer                        bool
 	EmergencySealed, MedicalSealed string
+	UpdatedAt                      time.Time
 }
 
 type answerRow struct {
@@ -860,7 +861,24 @@ func (h *fakeHost) useAdminModel(m *model) {
 
 // deleteMember removes a member and, as ON DELETE CASCADE does, every row
 // that points at it.
+// dropPerson removes a person with its answers and consents, as the cascade does.
+func (m *model) dropPerson(r *personRow) {
+	m.people = slices.DeleteFunc(m.people, func(p *personRow) bool { return p == r })
+	m.answers = slices.DeleteFunc(m.answers, func(an *answerRow) bool { return an.PersonID != nil && *an.PersonID == r.ID })
+	for k := range m.peopleConsents {
+		if k[0] == fmt.Sprint(r.ID) {
+			delete(m.peopleConsents, k)
+		}
+	}
+}
+
 func (m *model) deleteMember(id int64) {
+	for _, r := range slices.Clone(m.people) {
+		if r.MemberID == id {
+			m.dropPerson(r)
+		}
+	}
+	m.answers = slices.DeleteFunc(m.answers, func(an *answerRow) bool { return an.MemberID == id })
 	m.members = slices.DeleteFunc(m.members, func(r *memberRow) bool { return r.ID == id })
 	m.consents = slices.DeleteFunc(m.consents, func(r *consentRow) bool { return r.MemberID == id })
 	m.tokens = slices.DeleteFunc(m.tokens, func(r *tokenRecord) bool { return r.MemberID == id })
@@ -930,9 +948,51 @@ func (h *fakeHost) usePruneModel(m *model) {
 			slices.ContainsFunc(m.certs, func(k *pruneCertRow) bool { return k.MemberID == r.ID }) {
 			return true
 		}
+		if slices.ContainsFunc(m.people, func(pp *personRow) bool { return pp.MemberID == r.ID }) {
+			return true
+		}
 		return slices.ContainsFunc(m.claims, func(cl *claimRow) bool {
 			return cl.MemberID == r.ID && cl.Status != "canceled" && cl.Status != "incomplete_expired"
 		})
+	}
+	// sqlPrunePeople: no live plan or comp, and the period end, comp end or
+	// (never paid) the last change before the cutoff; answers and consents follow.
+	h.db[sqlPrunePeople] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var gone []*personRow
+		for _, pr := range m.people {
+			if len(gone) >= limit {
+				break
+			}
+			r := m.member(pr.MemberID)
+			if r == nil {
+				continue
+			}
+			p := m.plans[r.ID]
+			if slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) || (r.CompTier != "" && r.CompUntil == nil) {
+				continue
+			}
+			// greatest(period end, comp end), or the last change when neither is set.
+			end, set := pr.UpdatedAt, false
+			for _, e := range []*time.Time{p.PeriodEnd, r.CompUntil} {
+				if e != nil && (!set || e.After(end)) {
+					end, set = *e, true
+				}
+			}
+			if end.Before(cutoff) && pr.UpdatedAt.Before(cutoff) {
+				gone = append(gone, pr)
+			}
+		}
+		for _, pr := range gone {
+			m.dropPerson(pr)
+		}
+		return "null", int64(len(gone)), nil
+	}
+	h.db[sqlPruneSealOpens] = func(a []any) (string, int64, error) {
+		before := len(m.sealOpens)
+		cutoff := argTime(a, 0)
+		m.sealOpens = slices.DeleteFunc(m.sealOpens, func(o sealOpenRow) bool { return o.At.Before(cutoff) })
+		return "null", int64(before - len(m.sealOpens)), nil
 	}
 	h.db[sqlPruneDelivery] = func(a []any) (string, int64, error) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
@@ -1268,7 +1328,7 @@ func (h *fakeHost) usePeopleModel(m *model) {
 			return "{}", 0, nil
 		}
 		m.nextPerN++
-		r := &personRow{ID: m.nextPerN, MemberID: argInt(a, 0), Name: argStr(a, 1), TierID: argPtr64(a, 3), IsPayer: argBool(a, 4)}
+		r := &personRow{ID: m.nextPerN, MemberID: argInt(a, 0), Name: argStr(a, 1), TierID: argPtr64(a, 3), IsPayer: argBool(a, 4), UpdatedAt: argTime(a, 5)}
 		if a[2] != nil {
 			d := argStr(a, 2)
 			r.DOB = &d

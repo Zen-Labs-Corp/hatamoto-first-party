@@ -192,10 +192,10 @@ func TestPruneDatabaseError(t *testing.T) {
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 15 {
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 17 {
 		t.Fatalf("%d statements", n)
 	}
-	if len(h.logs) != 15 {
+	if len(h.logs) != 17 {
 		t.Fatalf("logs %v", h.logs)
 	}
 	assertNoSecrets(t, h.logs)
@@ -205,10 +205,10 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	steps := 0
-	for _, q := range []string{sqlPruneMembers, sqlPruneDelivery, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
+	for _, q := range []string{sqlPruneMembers, sqlPruneDelivery, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns, sqlPrunePeople, sqlPruneSealOpens} {
 		steps++
 		h.db[q] = func(a []any) (string, int64, error) {
-			*clock = clock.Add(400 * time.Millisecond)
+			*clock = clock.Add(300 * time.Millisecond)
 			return "null", pruneBatch, nil
 		}
 	}
@@ -238,7 +238,7 @@ func TestPruneDeadlineIsForTheWholeRun(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
 	var last time.Time
-	for _, q := range []string{sqlPruneMembers, sqlPruneDelivery, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns} {
+	for _, q := range []string{sqlPruneMembers, sqlPruneDelivery, sqlPrunePending, sqlPruneTokens, sqlPruneClaims, sqlPruneSessions, sqlPruneOrders, sqlPruneStripeEvents, sqlPruneCounters, sqlPruneSends, sqlPruneHookEvents, sqlPruneImportRows, sqlPruneImportRuns, sqlPruneSnapshots, sqlPruneDeliveryRuns, sqlPrunePeople, sqlPruneSealOpens} {
 		h.db[q] = func(a []any) (string, int64, error) {
 			last = *clock
 			*clock = clock.Add(2 * time.Second)

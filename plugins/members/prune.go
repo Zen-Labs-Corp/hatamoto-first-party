@@ -46,6 +46,20 @@ const (
 	stripeEventTTL = 90 * 24 * time.Hour
 )
 
+// sqlPrunePeople deletes people (their answers and consents cascade) whose
+// membership ended before $1 (peopleRetentionSeasons years ago): no live plan,
+// no comp, the period or comp end, or when never paid the last change, before
+// the cutoff. A member row with people is kept by keepPlanSQL until then.
+const sqlPrunePeople = `DELETE FROM people WHERE id IN (SELECT p.id FROM people p JOIN members m ON m.id = p.member_id WHERE ` +
+	`coalesce(m.plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') AND NOT (m.comp_tier IS NOT NULL AND m.comp_until IS NULL) ` +
+	`AND coalesce(greatest(m.current_period_end, m.comp_until), p.updated_at) < $1::timestamptz AND p.updated_at < $1::timestamptz LIMIT $2::int)`
+
+// sealOpensMonths is how long the log of sealed openings is kept; it holds no name.
+const sealOpensMonths = 24
+
+// sqlPruneSealOpens deletes log rows older than $1.
+const sqlPruneSealOpens = `DELETE FROM seal_opens WHERE id IN (SELECT id FROM seal_opens WHERE at < $1::timestamptz LIMIT $2::int)`
+
 // Each statement deletes at most $2 rows, picked by a subselect, so one run
 // stays bounded. Deleting a member removes its consents, tokens, sessions,
 // saved posts, events, segments, course enrolments, progress and certificates,
@@ -68,7 +82,8 @@ const (
 		`AND NOT EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `)) ` +
 		`AND NOT EXISTS (SELECT 1 FROM course_enrolments e WHERE e.member_id = members.id AND e.revoked_at IS NULL AND (e.ends_at IS NULL OR e.ends_at >= $1::timestamptz)) ` +
 		`AND NOT EXISTS (SELECT 1 FROM course_orders o WHERE o.member_id = members.id AND o.paid_at >= $3::timestamptz) ` +
-		`AND NOT EXISTS (SELECT 1 FROM course_certificates k WHERE k.member_id = members.id)`
+		`AND NOT EXISTS (SELECT 1 FROM course_certificates k WHERE k.member_id = members.id) ` +
+		`AND NOT EXISTS (SELECT 1 FROM people pp WHERE pp.member_id = members.id)`
 	// The member statements pick a batch of ids, blank the contact data of the
 	// course orders of those members, then delete the members.
 	pruneMembersHead = `WITH p AS (SELECT id FROM members WHERE `
@@ -122,6 +137,7 @@ func onPrune(sdk.CronEvent) error {
 		orderCutoff := t.AddDate(-s.orderYears(), 0, 0)
 		steps = append(steps,
 			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0), []any{timeArg(orderCutoff)}},
+			step{"people", sqlPrunePeople, t.AddDate(-s.peopleRetentionSeasons(), 0, 0), nil},
 			step{"delivery details", sqlPruneDelivery, t.AddDate(0, -s.retention(), 0), nil},
 			step{"pending", sqlPrunePending, t.Add(-pendingTTL), []any{timeArg(orderCutoff)}},
 			step{"orders", sqlPruneOrders, orderCutoff, []any{timeArg(t.Add(-unpaidOrderTTL))}})
@@ -137,7 +153,8 @@ func onPrune(sdk.CronEvent) error {
 		step{"import rows", sqlPruneImportRows, t.Add(-importRowsTTL), nil},
 		step{"import runs", sqlPruneImportRuns, t.AddDate(0, -13, 0), nil},
 		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0), nil},
-		step{"delivery runs", sqlPruneDeliveryRuns, t.AddDate(0, -deliveryRunMonths, 0), nil})
+		step{"delivery runs", sqlPruneDeliveryRuns, t.AddDate(0, -deliveryRunMonths, 0), nil},
+		step{"seal opens", sqlPruneSealOpens, t.AddDate(0, -sealOpensMonths, 0), nil})
 	for i, st := range steps {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
 		pruneStep(st.name, st.sql, st.cutoff, now().Add(share), st.extra...)
