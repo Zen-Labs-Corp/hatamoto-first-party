@@ -17,11 +17,16 @@ const (
 	mailBudget = 4 * time.Second
 )
 
-// mailCron queues the result mails that became due, then sends a few. It never
-// fails the run: what is left stays queued for the next one.
+// mailCron queues the result mails that became due, sends a few, then drains
+// pending entry writes for what time is left. It never fails the run: what is
+// left stays queued for the next one.
 func mailCron(sdk.CronEvent) error {
 	enqueueDue()
 	sendDue(mailBatch, mailBudget)
+	loc, _ := siteLocation(loadSettings())
+	if _, err := syncBatchBudget(sqlStore{}, hostEntities{}, loc, time.Now, cronSyncBudget); err != nil {
+		logWarn("fixtures: sync failed: " + hostCode(err))
+	}
 	return nil
 }
 

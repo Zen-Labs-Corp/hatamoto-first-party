@@ -309,3 +309,14 @@ func TestFuncMemoIsBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchFuncScorePending(t *testing.T) {
+	synced := strings.Replace(playedRow, `"slug":"p1"`, `"slug":"p1","pending":false`, 1)
+	pending := strings.Replace(playedRow, `"slug":"p1"`, `"slug":"p1","pending":true`, 1)
+	for _, c := range []struct{ row, want string }{{synced, ""}, {pending, "3-1"}, {strings.Replace(pending, `"home_score":3,"away_score":1`, `"home_score":null`, 1), ""}} {
+		rowsHost(c.row, false)
+		if got, err := matchFunc(args("p1", "score_pending")); err != nil || got != c.want {
+			t.Errorf("score_pending = %q, %v; want %q", got, err, c.want)
+		}
+	}
+}

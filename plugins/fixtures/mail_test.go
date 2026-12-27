@@ -380,3 +380,21 @@ func TestMailLinkUsesThePageOnlyWhenItExists(t *testing.T) {
 		}
 	}
 }
+
+func TestMailCronClaimsSyncRowsOnce(t *testing.T) {
+	f := newMailFake(t, "[]")
+	claims := 0
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if m, ok := args.(map[string]any); ok && fn == sdk.FnDBQuery && m["sql"] == sqlClaim {
+			claims++
+		}
+		return inner(fn, args, out)
+	}
+	if err := mailCron(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if claims != 1 || len(f.sends) != 0 {
+		t.Fatalf("claims %d sends %d", claims, len(f.sends))
+	}
+}

@@ -321,6 +321,10 @@ func matchFunc(args []jsontext.Value) (string, error) {
 			return firstNonEmpty(v.Name, r.VenueText, r.VenueName), nil
 		case "last_meeting":
 			return lastMeeting(r)
+		case "score_pending":
+			if r.Pending {
+				return scoreText(r), nil
+			}
 		}
 		return "", nil
 	})

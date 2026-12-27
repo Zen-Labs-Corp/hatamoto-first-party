@@ -54,6 +54,7 @@ type pubMatch struct {
 	HomeScore     *int      `json:"home_score"`
 	AwayScore     *int      `json:"away_score"`
 	ScoreText     string    `json:"score_text"`
+	Pending       bool      `json:"pending"` // the entry still waits for a write
 }
 
 // matchFilter selects rows. From is inclusive and To exclusive; a zero time is
@@ -149,7 +150,7 @@ const matchSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x) - 'rn' ORDER BY x.rn), '
 	`jsonb_build_object('name', a.name, 'team_slug', COALESCE(a.team_slug, '')) AS away, ` +
 	`COALESCE(m.competition_id, 0) AS competition_id, COALESCE(c.name, '') AS competition, COALESCE(m.round, 0) AS round, ` +
 	`COALESCE(m.venue_entity_id, '') AS venue_entity_id, COALESCE(m.venue_slug, '') AS venue_slug, COALESCE(m.venue_text, '') AS venue_text, ` +
-	`COALESCE(h.venue_name, '') AS venue_name, r.home_score, r.away_score, COALESCE(r.score_text, '') AS score_text ` +
+	`COALESCE(h.venue_name, '') AS venue_name, r.home_score, r.away_score, COALESCE(r.score_text, '') AS score_text, m.sync IN ('create','update') AS pending ` +
 	`FROM fx_matches m JOIN fx_sides h ON h.id = m.home_side_id JOIN fx_sides a ON a.id = m.away_side_id ` +
 	`JOIN fx_seasons s ON s.id = m.season_id LEFT JOIN fx_competitions c ON c.id = m.competition_id LEFT JOIN fx_results r ON r.id = m.result_id ` +
 	`WHERE m.entity_id IS NOT NULL AND m.sync <> 'delete' AND NOT s.deleting ` +
