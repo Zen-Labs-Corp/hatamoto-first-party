@@ -1,12 +1,13 @@
 {
   "name": "club",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Sports club",
   "description": "An amateur sports club or league: teams, fixtures, results and tables, membership with season fees and households, training sessions with booking, events and sponsors.",
   "requires": [
-    "content.access"
+    "content.access",
+    "kit.forms"
   ],
   "plugins": [
     {
@@ -469,6 +470,71 @@
       }
     }
   ],
+  "forms": [
+    {
+      "slug": "sponsor",
+      "name": "Sponsor enquiry",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_org",
+          "type": "text",
+          "label": "Organisation",
+          "name": "organisation",
+          "required": false
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false
+        },
+        {
+          "id": "f_package",
+          "type": "text",
+          "label": "Which package interests you?",
+          "name": "package",
+          "required": false
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply about sponsorship",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will be in touch soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -772,14 +838,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Describe your sponsorship packages and what each one gives. Replace this text. Add a payment link button for each package below.]</p>"
-          }
-        },
-        {
-          "type": "payment_button",
-          "props": {
-            "label": "[Package name]",
-            "url": ""
+            "body": "<p>[Describe your sponsorship packages and what each one gives. Replace this text.]</p><p>[To take payment online, create a payment link in payment-links and link each package name in this text to it.]</p><p>[form slug=\"sponsor\"]</p>"
           }
         }
       ]
