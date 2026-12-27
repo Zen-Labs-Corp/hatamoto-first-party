@@ -54,6 +54,14 @@ const sqlPrunePeople = `DELETE FROM people WHERE id IN (SELECT p.id FROM people 
 	`coalesce(m.plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') AND NOT (m.comp_tier IS NOT NULL AND m.comp_until IS NULL) ` +
 	`AND coalesce(greatest(m.current_period_end, m.comp_until), p.updated_at) < $1::timestamptz AND p.updated_at < $1::timestamptz LIMIT $2::int)`
 
+// sqlPrunePayerAnswers deletes the answers asked once per membership (no person,
+// so they do not cascade with a person; sealed ones included) when the membership
+// ended before $1, by the same rule as sqlPrunePeople. A membership that never
+// paid ages from its last activity.
+const sqlPrunePayerAnswers = `DELETE FROM person_answers WHERE id IN (SELECT a.id FROM person_answers a JOIN members m ON m.id = a.member_id WHERE a.person_id IS NULL AND ` +
+	`coalesce(m.plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') AND NOT (m.comp_tier IS NOT NULL AND m.comp_until IS NULL) ` +
+	`AND coalesce(greatest(m.current_period_end, m.comp_until), m.last_active_at) < $1::timestamptz LIMIT $2::int)`
+
 // sealOpensMonths is how long the log of sealed openings is kept; it holds no name.
 const sealOpensMonths = 24
 
@@ -138,6 +146,7 @@ func onPrune(sdk.CronEvent) error {
 		steps = append(steps,
 			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0), []any{timeArg(orderCutoff)}},
 			step{"people", sqlPrunePeople, t.AddDate(-s.peopleRetentionSeasons(), 0, 0), nil},
+			step{"payer answers", sqlPrunePayerAnswers, t.AddDate(-s.peopleRetentionSeasons(), 0, 0), nil},
 			step{"delivery details", sqlPruneDelivery, t.AddDate(0, -s.retention(), 0), nil},
 			step{"pending", sqlPrunePending, t.Add(-pendingTTL), []any{timeArg(orderCutoff)}},
 			step{"orders", sqlPruneOrders, orderCutoff, []any{timeArg(t.Add(-unpaidOrderTTL))}})

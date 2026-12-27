@@ -39,6 +39,39 @@ func peopleOfMember(m *model, id int64) int {
 	return n
 }
 
+// Answers asked once per membership (no person), sealed ones too, go with the
+// ended membership, not only with the member row.
+func TestPayerAnswersRetention(t *testing.T) {
+	h, m := site(t)
+	h.settings = `{"people_retention_seasons":2,"retention_months":6}`
+	day := 24 * time.Hour
+	year := 365 * day
+	peoplePrune(t, m, 1, 2*year+day, planState{Status: "canceled"})
+	peoplePrune(t, m, 2, year, planState{Status: "canceled"})
+	peoplePrune(t, m, 3, 3*year, planState{Status: "active"})
+	for id := int64(1); id <= 3; id++ {
+		_ = saveAnswer(id, nil, "doctor", "Dr Who", "")
+		_ = saveAnswer(id, nil, "allergy", "", "sealed-text")
+	}
+	payer := func(id int64) (n int) {
+		for _, an := range m.answers {
+			if an.MemberID == id && an.PersonID == nil {
+				n++
+			}
+		}
+		return n
+	}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if payer(1) != 0 {
+		t.Errorf("payer answers of an ended membership stayed: %d", payer(1))
+	}
+	if payer(2) != 2 || payer(3) != 2 {
+		t.Errorf("payer answers of a current membership went: %d, %d", payer(2), payer(3))
+	}
+}
+
 func TestPeopleRetention(t *testing.T) {
 	h, m := site(t)
 	h.settings = `{"people_retention_seasons":2,"retention_months":6}`
@@ -120,6 +153,7 @@ func TestSealOpensArePrunedAfter24Months(t *testing.T) {
 func TestPeoplePruneSQL(t *testing.T) {
 	assertGuardWords(t, sqlPrunePeople)
 	assertGuardWords(t, sqlPruneSealOpens)
+	assertGuardWords(t, sqlPrunePayerAnswers)
 	if h := keepPlanSQL; !containsAll(h, "FROM people pp", "pp.member_id = members.id") {
 		t.Error("keepPlanSQL does not guard people")
 	}

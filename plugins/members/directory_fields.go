@@ -88,6 +88,10 @@ func normaliseFields(in []directoryField) dirFields {
 			d.Problems = append(d.Problems, fmt.Sprintf("Sensitive and office only apply to registration questions, not to the listing field %s.", f.Label))
 			f.Sensitive, f.OfficeOnly = false, false
 		}
+		if f.Scope == scopePayer && f.OfficeOnly {
+			d.Problems = append(d.Problems, fmt.Sprintf("Office only does not apply to a question asked once per membership, nobody could answer it: %s.", f.Label))
+			f.OfficeOnly = false
+		}
 		switch {
 		case !f.Filter:
 		case f.Scope != "":

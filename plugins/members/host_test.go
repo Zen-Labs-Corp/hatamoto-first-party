@@ -1066,6 +1066,33 @@ func (h *fakeHost) usePruneModel(m *model) {
 		}
 		return "null", int64(len(gone)), nil
 	}
+	// sqlPrunePayerAnswers: the same ended-membership rule, aged from the last activity when never paid.
+	h.db[sqlPrunePayerAnswers] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		n := 0
+		m.answers = slices.DeleteFunc(m.answers, func(an *answerRow) bool {
+			r := m.member(an.MemberID)
+			if an.PersonID != nil || r == nil || n >= limit {
+				return false
+			}
+			p := m.plans[r.ID]
+			if slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) || (r.CompTier != "" && r.CompUntil == nil) {
+				return false
+			}
+			end, set := r.LastActive, false
+			for _, e := range []*time.Time{p.PeriodEnd, r.CompUntil} {
+				if e != nil && (!set || e.After(end)) {
+					end, set = *e, true
+				}
+			}
+			if end.Before(cutoff) {
+				n++
+				return true
+			}
+			return false
+		})
+		return "null", int64(n), nil
+	}
 	h.db[sqlPruneSealOpens] = func(a []any) (string, int64, error) {
 		before := len(m.sealOpens)
 		cutoff := argTime(a, 0)
