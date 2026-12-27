@@ -231,7 +231,7 @@ func TestPayAtDeskOwesTheChosenProduct(t *testing.T) {
 			t.Errorf("%s: %d booking statements, want 1", c.name, r.writes("claim_seq"))
 		}
 		wantID, _ := strconv.ParseInt(strings.TrimPrefix(strings.SplitN(c.want, "&", 2)[0], "/book?owing="), 10, 64)
-		if args := r.bookArgs(); len(args) != 18 || args[3] != true || args[14] != wantID {
+		if args := r.bookArgs(); len(args) != 19 || args[3] != true || args[14] != wantID {
 			t.Errorf("%s: booking args %v, want desk allowed and product %d", c.name, args, wantID)
 		}
 	}
@@ -262,7 +262,7 @@ func TestPayAtDeskRefusedWhenNothingFits(t *testing.T) {
 	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/book?session=7&step=pay" {
 		t.Errorf("%d %q", res.Status, res.Headers["Location"])
 	}
-	if args := r.bookArgs(); len(args) != 18 || args[3] != false || args[14] != int64(0) {
+	if args := r.bookArgs(); len(args) != 19 || args[3] != false || args[14] != int64(0) {
 		t.Errorf("booking args %v, want desk not allowed", args)
 	}
 }
