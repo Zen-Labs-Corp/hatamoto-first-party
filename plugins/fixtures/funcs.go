@@ -76,21 +76,73 @@ func failed(step string, err error) (string, error) {
 	return "", err
 }
 
-// nth reads the n-th row (1-based) of a view of one team, or of every team of
-// the club when team is "".
-func nth(team string, n int, mode string) (pubMatch, bool, error) {
-	f := matchFilter{Team: team, Mode: mode, Limit: 1, Offset: n - 1, Ours: true}
-	if mode == modeResults {
-		f.Desc = true
-		f.To = now().Add(time.Minute)
-	} else {
-		f.From = now()
+// funcMemo keeps what one page render asks for again and again (next_match prints up to 7 fields, a
+// results strip 4 fields of 3 rows): the settings and row sets, per instance, for 2 seconds. Only the
+// template funcs use it; pages and the admin read fresh.
+const (
+	funcMemoTTL = 2 * time.Second
+	funcMemoMax = 32
+)
+
+var funcMemo struct {
+	at   time.Time
+	s    *settings
+	rows map[string][]pubMatch
+}
+
+// memoFresh empties the memo when it is older than the TTL or full.
+func memoFresh() {
+	if funcMemo.rows == nil || !now().Before(funcMemo.at.Add(funcMemoTTL)) || len(funcMemo.rows) >= funcMemoMax {
+		funcMemo.at, funcMemo.s, funcMemo.rows = now(), nil, map[string][]pubMatch{}
 	}
-	rows, _, err := loadMatches(f)
-	if err != nil || len(rows) == 0 {
+}
+
+// memoSettings is loadSettings, read once per memo window.
+func memoSettings() settings {
+	memoFresh()
+	if funcMemo.s == nil {
+		s := loadSettings()
+		funcMemo.s = &s
+	}
+	return *funcMemo.s
+}
+
+// memoRows returns the rows stored under key, else loads them. An error is not kept.
+func memoRows(key string, load func() ([]pubMatch, error)) ([]pubMatch, error) {
+	memoFresh()
+	if rows, ok := funcMemo.rows[key]; ok {
+		return rows, nil
+	}
+	rows, err := load()
+	if err != nil {
+		return nil, err
+	}
+	funcMemo.rows[key] = rows
+	return rows, nil
+}
+
+// resetFuncMemo empties the memo (tests).
+func resetFuncMemo() { funcMemo.at, funcMemo.s, funcMemo.rows = time.Time{}, nil, nil }
+
+// nth reads the n-th row (1-based) of a view of one team, or of every team of
+// the club when team is "". The first maxFuncIndex rows are read once and
+// shared by the calls of one render.
+func nth(team string, n int, mode string) (pubMatch, bool, error) {
+	rows, err := memoRows(team+"|"+mode, func() ([]pubMatch, error) {
+		f := matchFilter{Team: team, Mode: mode, Limit: maxFuncIndex, Ours: true}
+		if mode == modeResults {
+			f.Desc = true
+			f.To = now().Add(time.Minute)
+		} else {
+			f.From = now()
+		}
+		rows, _, err := loadMatches(f)
+		return rows, err
+	})
+	if err != nil || n < 1 || n > len(rows) {
 		return pubMatch{}, false, err
 	}
-	return rows[0], true, nil
+	return rows[n-1], true, nil
 }
 
 // matchField is one field of a row as text, from the point of view of team
@@ -154,7 +206,7 @@ func rowFunc(args []jsontext.Value, indexed, blankTeam bool, mode string) (strin
 		if !ok {
 			return "", nil
 		}
-		loc, _ := siteLocation(loadSettings())
+		loc, _ := siteLocation(memoSettings())
 		r, found, err := nth(team, pos, mode)
 		if err != nil {
 			return failed("func rows", err)
@@ -236,7 +288,10 @@ func matchFunc(args []jsontext.Value) (string, error) {
 		if !ok || !ok2 || !matchSlugRe.MatchString(slug) {
 			return "", nil
 		}
-		rows, _, err := loadMatches(matchFilter{Slug: slug, Mode: modeAny, Limit: 1})
+		rows, err := memoRows("slug|"+slug, func() ([]pubMatch, error) {
+			rows, _, err := loadMatches(matchFilter{Slug: slug, Mode: modeAny, Limit: 1})
+			return rows, err
+		})
 		if err != nil {
 			return failed("func match", err)
 		}
@@ -266,6 +321,10 @@ func matchFunc(args []jsontext.Value) (string, error) {
 			return firstNonEmpty(v.Name, r.VenueText, r.VenueName), nil
 		case "last_meeting":
 			return lastMeeting(r)
+		case "score_pending":
+			if r.Pending {
+				return scoreText(r), nil
+			}
 		}
 		return "", nil
 	})
@@ -282,7 +341,7 @@ func lastMeeting(r pubMatch) (string, error) {
 		return "", nil
 	}
 	p := rows[0]
-	loc, _ := siteLocation(loadSettings())
+	loc, _ := siteLocation(memoSettings())
 	mid := scoreText(p)
 	if mid == "" {
 		mid = "v"

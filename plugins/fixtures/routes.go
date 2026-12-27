@@ -48,7 +48,11 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if r.User == nil || !slices.Contains(editorRoles, r.User.Role) || (rt.owner && r.User.Role != "owner") {
 		return forbidden(), nil
 	}
-	return rt.h(r), nil
+	resp := rt.h(r)
+	if method != http.MethodGet && resp.Status < 400 {
+		standingsChanged()
+	}
+	return resp, nil
 }
 
 func jsonReply(code int, v any) sdk.HTTPResponse {

@@ -149,7 +149,8 @@ const sqlLinkResult = `WITH m AS (UPDATE fx_matches SET result_id = nextval('fx_
 	`'link', $2::bigint, 'link' FROM m RETURNING id), ` +
 	`t AS (UPDATE fx_result_tokens SET used_at = now() FROM m WHERE token_hash = $8::text), ` +
 	`q AS (INSERT INTO fx_mail_queue (match_id, side_id, kind, due_at) SELECT m.id, $2::bigint, 'received', now() FROM m ` +
-	`ON CONFLICT DO NOTHING) ` +
+	`ON CONFLICT DO NOTHING), ` +
+	`g AS (UPDATE fx_cache_gen SET gen = gen + 1 WHERE EXISTS (SELECT 1 FROM m)) ` +
 	`SELECT jsonb_build_object('stored', EXISTS (SELECT 1 FROM r))`
 
 // storeLinkResult writes the result of a verified link. stored is false when
@@ -162,16 +163,25 @@ func storeLinkResult(c tokenClaim, hash string, in resultInput) (stored bool, er
 	return out.Stored, err
 }
 
-const sqlOffReport = `INSERT INTO fx_results (match_id, side_id, off_reason, source, entered_by) ` +
-	`SELECT m.id, $2::bigint, $4::text, 'link', 'link' FROM fx_matches m ` +
-	`WHERE m.id = $1::bigint AND m.state = 'scheduled' AND m.result_id IS NULL AND m.sync <> 'delete' ` +
-	`AND EXISTS (SELECT 1 FROM fx_result_tokens t WHERE t.token_hash = $3::text AND t.match_id = m.id ` +
-	`AND t.side_id = $2::bigint AND t.expires_at > now())`
+// One off report per link: the token row is marked first; a second post (or a post after a result) finds
+// nothing to mark and adds nothing. The row lock serialises concurrent posts.
+const sqlOffReport = `WITH t AS (UPDATE fx_result_tokens tk SET off_at = now() FROM fx_matches m ` +
+	`WHERE tk.token_hash = $3::text AND tk.match_id = $1::bigint AND tk.side_id = $2::bigint ` +
+	`AND tk.off_at IS NULL AND tk.used_at IS NULL AND tk.expires_at > now() ` +
+	`AND m.id = tk.match_id AND m.state = 'scheduled' AND m.result_id IS NULL AND m.sync <> 'delete' RETURNING tk.match_id), ` +
+	`r AS (INSERT INTO fx_results (match_id, side_id, off_reason, source, entered_by) ` +
+	`SELECT t.match_id, $2::bigint, $4::text, 'link', 'link' FROM t RETURNING id) ` +
+	`SELECT jsonb_build_object('stored', EXISTS (SELECT 1 FROM r))`
 
 // storeOffReport records "the match did not go ahead" from a link. It only adds
-// a history row: the match, its result and its state stay as they are.
-func storeOffReport(c tokenClaim, hash, reason string) error {
-	return dbExec(sqlOffReport, c.MatchID, c.SideID, hash, reason)
+// a history row: the match, its result and its state stay as they are. stored
+// is false when nothing was added (already reported, result in, link expired).
+func storeOffReport(c tokenClaim, hash, reason string) (stored bool, err error) {
+	var out struct {
+		Stored bool `json:"stored"`
+	}
+	err = dbJSON(sqlOffReport, &out, c.MatchID, c.SideID, hash, reason)
+	return out.Stored, err
 }
 
 const sqlOfficeResult = `WITH r AS (INSERT INTO fx_results (match_id, home_score, away_score, score_text, outcome, forfeit_side, ` +

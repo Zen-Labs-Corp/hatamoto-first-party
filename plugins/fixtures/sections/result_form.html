@@ -1,0 +1,30 @@
+{{define "section-result_form"}}{{$c := .Content}}{{if $c.screen}}<section class="fx fx-result" aria-label="Send the score">
+{{if eq $c.screen "form"}}<h2>Send the score</h2>
+<p>Hi {{if $c.manager}}{{$c.manager}}{{else}}there{{end}}, how did {{$c.side}} get on against {{$c.opponent}}?</p>
+{{if $c.message}}<p class="fx-error" role="alert">{{$c.message}}</p>{{end}}
+<form method="post" action="{{$c.action}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<div class="fx-scores">
+<p><label>{{$c.home}} <input name="home" type="number" inputmode="numeric" min="0" max="999"></label></p>
+<p><label>{{$c.away}} <input name="away" type="number" inputmode="numeric" min="0" max="999"></label></p>
+</div>
+<p><label>Or the score as text <input name="score_text" type="text" maxlength="40"></label></p>
+<fieldset class="fx-choice"><legend>Who won?</legend>
+<label><input type="radio" name="outcome" value="ours"> We won</label>
+<label><input type="radio" name="outcome" value="draw"> Draw</label>
+<label><input type="radio" name="outcome" value="theirs"> They won</label>
+</fieldset>
+<p><label>One line for the website (optional) <input name="report" type="text" maxlength="120"></label></p>
+<p><label><input type="checkbox" name="off" value="1"> Match did not go ahead</label></p>
+<p><label>Why not? <input name="reason" type="text" maxlength="200"></label></p>
+<button type="submit">Send result</button>
+</form>
+<p><small>This link works for this match only and expires on {{$c.expires}}. The office can correct a score.</small></p>
+{{else if eq $c.screen "sent"}}<h2>Thanks</h2>
+<p>Got it. The office has your answer.</p>
+{{else if eq $c.screen "done"}}<h2>Result</h2>
+<p>{{$c.home}} v {{$c.away}}{{if $c.score}}: {{$c.score}}{{end}}</p>
+<p>{{$c.message}}</p>
+{{else}}<h2>Result</h2>
+<p>{{$c.message}}</p>
+{{end}}</section>{{end}}{{end}}

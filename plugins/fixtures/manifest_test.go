@@ -32,7 +32,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "fixtures" || m.SDK != "^0.27" || m.Version != "0.1.1" {
+	if m.Name != "fixtures" || m.SDK != "^0.27" || m.Version != "0.1.2" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 }
@@ -251,7 +251,7 @@ func TestManifestPublicPages(t *testing.T) {
 	if want := []string{"/fixtures", "/results", "/tables"}; !slices.Equal(man.PagePaths, want) {
 		t.Fatalf("page_paths %v, want %v (never \"/\": home and team pages stay cached)", man.PagePaths, want)
 	}
-	if want := []string{"team", "competition", "season", "venue", "page"}; !slices.Equal(man.PageQuery, want) {
+	if want := []string{"team", "competition", "season", "venue", "page", "t", "step"}; !slices.Equal(man.PageQuery, want) {
 		t.Fatalf("page_query %v, want %v", man.PageQuery, want)
 	}
 }

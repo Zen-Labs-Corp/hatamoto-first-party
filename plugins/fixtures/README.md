@@ -16,7 +16,7 @@ The owner and editors can add and edit. Only the owner can delete.
 
 The Results to add tab lists matches that have kicked off without a result, and postponed ones. Enter a score (or a score text with who won, a forfeit, bonus points when the competition has them, and a line for the website), or set what happened: postponed, cancelled, abandoned or rearranged with a new kick-off. A correction adds a new entry to the result history; the match points to the latest one.
 
-Each side's manager gets a signed result link by mail: at 08:00 on match day, and again a few hours after the expected end. The link works until 23:59 on day N after kick-off (`result_link_days`), accepts one result per match and shows what was sent. The page can also report "the match did not go ahead", which the office sees in the list. Resend link queues the mail again; it goes out within 5 minutes. When a result comes in by link, the office email (if set) gets a note.
+Each side's manager gets a signed result link by mail: at 08:00 on match day, and again a few hours after the expected end. The link opens the site page `/results?t=...`, where the result form is a section of the page; links of earlier versions redirect there. Without a `/results` page the plugin keeps the page of its own route, which cannot send the form in browsers. The link works until 23:59 on day N after kick-off (`result_link_days`), accepts one result per match and shows what was sent. The page can also report "the match did not go ahead", which the office sees in the list; a link reports it once. Keep `?t=` out of analytics and logs: the link is the key to the result. Resend link queues the mail again; it goes out within 5 minutes. When a result comes in by link, the office email (if set) gets a note.
 
 ### Tables
 
@@ -38,7 +38,7 @@ Open the plugin's settings tab in admin > Plugins.
 ## Permissions
 
 - `db`: seasons, competitions, divisions, sides, fixtures and write batches.
-- `kv`: the signing key of result links.
+- `kv`: reads the signing key that 0.1.1 kept; 0.1.2 keeps it in its database.
 - `settings`: its own settings.
 - `entities.read`: links sides and fixtures to team and venue entries.
 - `entities.write.own`: creates, updates and deletes its own `match` entries, at most 15 per call within the host limit of 60 a minute (Handle with care).
@@ -72,7 +72,7 @@ At most 2000 rows and 256 KiB per file. Dates look like `2026-09-05`, times like
 
 Pick a division and press Generate round robin. The circle method gives every side one match per round; for home and away the second half mirrors the first with home and away swapped. With an odd number of sides one side rests each round: the preview shows the bye, and no match is written for it. A division that already has matches cannot be generated again.
 
-Entries are written in batches of 15 while the progress panel is open and by the hourly job, so a restart resumes where it stopped. 132 matches take about 3 minutes.
+Entries are written in batches of 15 while the progress panel is open and by the hourly job, so a restart resumes where it stopped. 132 matches take about 3 minutes. The host allows 60 entry writes a minute, so a 2,640-match season takes about 45 minutes. Pending entries are also written every 5 minutes by the mail job; until a match entry is written, its block shows the latest score.
 
 ## Public pages
 
@@ -109,6 +109,8 @@ Plain text, empty when there is nothing to show. Fields for the first three: `da
 Each match is one event with the UID `<match entry id>@fixtures.hatamoto`. The entry id never changes, so a moved match updates the event in a subscribed calendar: `SEQUENCE` is the match version, which rises on every change. Times are UTC, the end is the start plus `default_duration_minutes`. A postponed match is `TENTATIVE`; a cancelled or abandoned one is `CANCELLED`.
 
 ## Search data
+
+The tables are cached until the next write, at most 5 minutes. A page shows 12 divisions, then a notice and a "More divisions" link. These pages are `private, no-store` by the host, so a CDN does not cache them (a host limit).
 
 The page of a `match` entry gets a `SportsEvent` in its structured data: start and end, home and away team, the venue (with its map link when the venue entry has one) and the event status (scheduled, postponed or cancelled).
 

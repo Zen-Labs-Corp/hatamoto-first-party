@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"html/template"
 	"os"
 	"regexp"
@@ -100,16 +101,81 @@ func TestStandingsContentFailsOpen(t *testing.T) {
 	}
 }
 
+// tablesJSON is the answer of sqlTablesData: total divisions, n of them on the page, each a typed-in table.
+func tablesJSON(total, n int) string {
+	div := `{"id":%d,"title":"League Division %d","rules":{"win":3,"draw":1,"loss":0,"forfeit":0,"bonus":false,"tie_breakers":[]},` +
+		`"sides":[],"results":[],"deductions":[],"manual":[{"position":1,"team":"Home FC","played":2,"won":2,"goals_for":5,"goals_against":1,"points":6}],"updated_on":"2026-12-12"}`
+	parts := make([]string, 0, n)
+	for i := 1; i <= n; i++ {
+		parts = append(parts, fmt.Sprintf(div, i, i))
+	}
+	return fmt.Sprintf(`{"gen":1,"total":%d,"divisions":[%s]}`, total, strings.Join(parts, ","))
+}
+
+func TestStandingsContentPages(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		query        map[string]string
+		total, on    int
+		offset       int
+		notice       string
+		prev, more   string
+		wantNoNotice bool
+	}{
+		{"one page", nil, 5, 5, 0, "", "", "", true},
+		{"page 1 of 2", map[string]string{"season": "4"}, 20, 12, 0, "Showing 1-12 of 20 divisions.", "", "/tables?page=2&season=4", false},
+		{"page 2 of 2", map[string]string{"season": "4", "competition": "7", "page": "2"}, 20, 8, 12, "Showing 13-20 of 20 divisions.",
+			"/tables?competition=7&season=4", "", false},
+		{"junk page", map[string]string{"page": "x'\"<"}, 20, 12, 0, "Showing 1-12 of 20 divisions.", "", "/tables?page=2", false},
+		{"page over the cap", map[string]string{"page": "51"}, 20, 12, 0, "Showing 1-12 of 20 divisions.", "", "/tables?page=2", false},
+	} {
+		calls := fakeHost(func(fn, sql string, out any) error { return queryCells(tablesJSON(tc.total, tc.on))(fn, sql, out) })
+		got := standingsContent(tc.query)
+		if tables, _ := got["tables"].([]map[string]any); len(tables) != tc.on {
+			t.Errorf("%s: %d tables", tc.name, len(tables))
+		}
+		if n, _ := got["notice"].(string); n != tc.notice {
+			t.Errorf("%s: notice %q", tc.name, n)
+		}
+		href := func(k string) string {
+			m, _ := got[k].(map[string]any)
+			h, _ := m["href"].(string)
+			return h
+		}
+		if href("prev") != tc.prev || href("more") != tc.more {
+			t.Errorf("%s: prev %q more %q", tc.name, href("prev"), href("more"))
+		}
+		var data []hostCall
+		for _, c := range *calls {
+			if c.fn == sdk.FnDBQuery && strings.HasPrefix(c.args["sql"].(string), "WITH l AS") {
+				data = append(data, c)
+			}
+		}
+		if len(data) != 1 || data[0].args["args"].([]any)[2] != float64(tc.offset) {
+			t.Errorf("%s: %d data calls, want 1 at offset %d", tc.name, len(data), tc.offset)
+		}
+	}
+}
+
+func TestStandingsNoticeAndLinksRender(t *testing.T) {
+	fakeHost(func(fn, sql string, out any) error { return queryCells(tablesJSON(20, 8))(fn, sql, out) })
+	out := renderStandings(t, standingsContent(map[string]string{"page": "2"}))
+	for _, want := range []string{`<p class="fx-note">Showing 13-20 of 20 divisions.</p>`, `<a class="fx-more" href="/tables">Previous divisions</a>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q: %s", want, out)
+		}
+	}
+	if strings.Contains(out, "More divisions") {
+		t.Error("last page links on")
+	}
+	if one := renderStandings(t, sampleContent(nil)); strings.Contains(one, "fx-note") || strings.Contains(one, "fx-more") {
+		t.Error("a single page prints a notice or links")
+	}
+}
+
 func TestStandingsContentBuildsRows(t *testing.T) {
 	fakeHost(func(fn, sql string, out any) error {
-		switch {
-		case strings.HasPrefix(sql, "SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id"):
-			return queryCells(`[{"id":5,"title":"League Division 1"}]`)(fn, sql, out)
-		case strings.HasPrefix(sql, "SELECT jsonb_build_object('title'"):
-			return queryCells(`{"title":"League Division 1","rules":{"win":3,"draw":1,"loss":0,"forfeit":0,"bonus":false,"tie_breakers":[]},`+
-				`"sides":[],"results":[],"deductions":[],"manual":[{"position":1,"team":"Home FC","played":2,"won":2,"goals_for":5,"goals_against":1,"points":6}],"updated_on":"2026-12-12"}`)(fn, sql, out)
-		}
-		return nil
+		return queryCells(tablesJSON(1, 1))(fn, sql, out)
 	})
 	got := standingsContent(map[string]string{"season": "1", "competition": "junk"})
 	tables, _ := got["tables"].([]map[string]any)
@@ -120,14 +186,7 @@ func TestStandingsContentBuildsRows(t *testing.T) {
 
 func TestStandingsTablesWired(t *testing.T) {
 	fakeHost(func(fn, sql string, out any) error {
-		switch {
-		case strings.HasPrefix(sql, "SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id"):
-			return queryCells(`[{"id":5,"title":"League Division 1"}]`)(fn, sql, out)
-		case strings.HasPrefix(sql, "SELECT jsonb_build_object('title'"):
-			return queryCells(`{"title":"League Division 1","rules":{"win":3,"draw":1,"loss":0,"forfeit":0,"bonus":false,"tie_breakers":[]},`+
-				`"sides":[],"results":[],"deductions":[],"manual":[{"position":1,"team":"Home FC","played":2,"won":2,"goals_for":5,"goals_against":1,"points":6}],"updated_on":"2026-12-12"}`)(fn, sql, out)
-		}
-		return nil
+		return queryCells(tablesJSON(1, 1))(fn, sql, out)
 	})
 	in := sdk.PageContext{Path: "/tables", Blocks: []sdk.Block{{ID: "kit", Type: "standings_table", Title: "League"}}}
 	out, err := pageFilter(in)

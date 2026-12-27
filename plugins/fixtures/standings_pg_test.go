@@ -93,3 +93,32 @@ func TestStandingsLoadPG(t *testing.T) {
 		t.Fatalf("default season divisions %+v, %v", list, err)
 	}
 }
+
+func TestStandingsTablesDataPG(t *testing.T) {
+	e := openPG(t)
+	l := e.seedLeague("2026/27", 4)
+	e.seedPlayed(l, 0, 1, 3, 0)
+	e.seedPlayed(l, 2, 3, 1, 1)
+	for i := 2; i <= 14; i++ {
+		e.must(`INSERT INTO fx_divisions (competition_id, name, sort) VALUES ($1, $2, $3) RETURNING id`, l.comp, fmt.Sprintf("Division %d", i), i)
+	}
+	one, err := loadDivisionData(l.div, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, err := loadTablesData(l.season, 0, 1)
+	if err != nil || p1.Total != 14 || len(p1.Divisions) != maxSectionDivisions || p1.Gen < 1 || p1.Divisions[0].ID != l.div {
+		t.Fatalf("page 1: total %d, %d divisions, %v", p1.Total, len(p1.Divisions), err)
+	}
+	first := buildDivisionTable(p1.Divisions[0].ID, p1.Divisions[0].divisionData, time.UTC)
+	if strings.Join(teams(first), ",") != strings.Join(teams(one), ",") || first.Title != one.Title {
+		t.Fatalf("one-statement table %v differs from %v", teams(first), teams(one))
+	}
+	p2, err := loadTablesData(l.season, 0, 2)
+	if err != nil || len(p2.Divisions) != 2 || p2.Total != 14 {
+		t.Fatalf("page 2: %+v, %v", p2, err)
+	}
+	if p3, err := loadTablesData(l.season, 0, 3); err != nil || len(p3.Divisions) != 0 || p3.Total != 14 {
+		t.Fatalf("page 3: %+v, %v", p3, err)
+	}
+}

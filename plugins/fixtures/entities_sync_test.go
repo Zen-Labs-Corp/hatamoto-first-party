@@ -460,3 +460,17 @@ func TestDeleteOfClaimedRowLeavesNoOrphanEntry(t *testing.T) {
 		t.Fatal("deleted row is back")
 	}
 }
+
+func TestSyncBatchBudgetArgument(t *testing.T) {
+	clk := &clock{time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	st, h := newFakeStore(clk), newLimiterHost(clk)
+	for i := 1; i <= 5; i++ {
+		st.add(int64(i), "create", fmt.Sprintf("H%d", i), "A")
+	}
+	ticks := 0
+	slow := func() time.Time { ticks++; return clk.now().Add(time.Duration(ticks) * time.Second) }
+	res, err := syncBatchBudget(st, h, time.UTC, slow, cronSyncBudget)
+	if err != nil || res.Written == 0 || res.Written >= 5 || res.Left == 0 {
+		t.Fatalf("res = %+v, %v", res, err)
+	}
+}

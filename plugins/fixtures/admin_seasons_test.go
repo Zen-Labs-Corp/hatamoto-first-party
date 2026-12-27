@@ -38,10 +38,12 @@ func jsonBodyReq(method, pattern, body string) sdk.HTTPRequest {
 	return r
 }
 
+// dbCalls are the calls a handler made, without logs and without the tables
+// cache bump that serve adds after a successful write.
 func dbCalls(calls []hostCall) []hostCall {
 	var out []hostCall
 	for _, c := range calls {
-		if c.fn != sdk.FnLog {
+		if c.fn != sdk.FnLog && c.args["sql"] != sqlCacheBump {
 			out = append(out, c)
 		}
 	}

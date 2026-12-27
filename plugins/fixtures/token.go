@@ -42,35 +42,66 @@ func readResultKey() ([]byte, error) {
 	return key, nil
 }
 
-// resultKey is the key result links are signed with. The first use creates it;
-// kv has no set-if-absent, so after writing it is read back and the stored
-// value wins.
+const (
+	sqlResultKeyGet = `SELECT to_jsonb(value) FROM fx_secrets WHERE name = $1::text`
+	// sqlResultKey stores the candidate unless a key exists and returns the stored one: the database picks
+	// one winner for every instance.
+	sqlResultKey = `WITH i AS (INSERT INTO fx_secrets (name, value) VALUES ($1::text, $2::text) ` +
+		`ON CONFLICT (name) DO NOTHING RETURNING value) ` +
+		`SELECT to_jsonb(v) FROM (SELECT value AS v FROM i UNION ALL SELECT value FROM fx_secrets WHERE name = $1::text) x LIMIT 1`
+)
+
+func decodeResultKey(stored string) ([]byte, error) {
+	key, err := base64.RawURLEncoding.DecodeString(stored)
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("stored result key is not usable")
+	}
+	return key, nil
+}
+
+// resultKey is the key result links are signed with. The database holds it, so
+// every instance signs with the same one. The first use stores a candidate:
+// the key 0.1.1 kept in kv when there is one (links already mailed stay valid),
+// else a fresh one. A concurrent first use ends with one winner.
 func resultKey() ([]byte, error) {
 	if cachedKey != nil {
 		return cachedKey, nil
 	}
-	key, err := readResultKey()
+	var stored string
+	err := dbJSON(sqlResultKeyGet, &stored, resultKeyName)
+	if errors.Is(err, errNoRows) {
+		stored, err = storeResultKey()
+	}
 	if err != nil {
 		return nil, err
 	}
-	if key == nil {
-		fresh := make([]byte, 32)
-		if _, err := rand.Read(fresh); err != nil {
-			return nil, err
-		}
-		args := map[string]string{"key": resultKeyName, "value": base64.RawURLEncoding.EncodeToString(fresh)}
-		if err := callHost(sdk.FnKVSet, args, nil); err != nil {
-			return nil, err
-		}
-		if key, err = readResultKey(); err != nil {
-			return nil, err
-		}
-		if key == nil {
-			return nil, errors.New("result key was not stored")
-		}
+	key, err := decodeResultKey(stored)
+	if err != nil {
+		return nil, err
 	}
 	cachedKey = key
 	return key, nil
+}
+
+// storeResultKey inserts the candidate key unless one exists and returns the stored value.
+func storeResultKey() (string, error) {
+	cand, err := readResultKey()
+	if err != nil { // kv failed: a fresh key would break mailed links; the next call retries
+		return "", err
+	}
+	if cand == nil { // kv answered found:false: start with a fresh key
+		cand = make([]byte, 32)
+		if _, err := rand.Read(cand); err != nil {
+			return "", err
+		}
+	}
+	enc := base64.RawURLEncoding.EncodeToString(cand)
+	var stored string
+	err = dbJSON(sqlResultKey, &stored, resultKeyName, enc)
+	if errors.Is(err, errNoRows) { // a concurrent insert committed between the two reads
+		err = dbJSON(sqlResultKey, &stored, resultKeyName, enc)
+	}
+	return stored, err
 }
 
 func tokenMAC(key []byte, msg string) string {

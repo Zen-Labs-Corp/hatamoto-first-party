@@ -11,8 +11,11 @@ import (
 const (
 	batchMax   = 15              // entry writes per call
 	syncBudget = 7 * time.Second // inside the 10 s default action timeout
-	maxRetries = 5               // failed attempts before a row shows as an error
-	adoptTries = 6               // slugs probed when adopting: S, S-2 .. S-6
+	// cronSyncBudget is what the mail cron spends on entry writes after its
+	// sends (mailBudget), inside the 10 s on_cron_mail timeout.
+	cronSyncBudget = 3 * time.Second
+	maxRetries     = 5 // failed attempts before a row shows as an error
+	adoptTries     = 6 // slugs probed when adopting: S, S-2 .. S-6
 )
 
 // syncRow is one claimed fx_matches row. Op is create, update or delete.
@@ -47,6 +50,11 @@ type syncResult struct {
 // unavailable host stops the batch without counting an attempt; every row not
 // finished is released for the next caller.
 func syncBatch(st syncStore, eh entityHost, loc *time.Location, now func() time.Time) (syncResult, error) {
+	return syncBatchBudget(st, eh, loc, now, syncBudget)
+}
+
+// syncBatchBudget is syncBatch with its own time budget.
+func syncBatchBudget(st syncStore, eh entityHost, loc *time.Location, now func() time.Time, budget time.Duration) (syncResult, error) {
 	var res syncResult
 	rows, err := st.claim(batchMax)
 	if err != nil || len(rows) == 0 {
@@ -54,7 +62,7 @@ func syncBatch(st syncStore, eh entityHost, loc *time.Location, now func() time.
 	}
 	start := now()
 	for i, row := range rows {
-		if now().Sub(start) >= syncBudget {
+		if now().Sub(start) >= budget {
 			res.Left = len(rows) - i
 			return res, releaseRows(st, rows[i:])
 		}

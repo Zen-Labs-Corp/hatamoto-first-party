@@ -35,31 +35,47 @@ type linkCtx struct {
 	loc   *time.Location
 }
 
-// verifyLink runs the whole chain: signature and expiry, then the token row.
-// A non-nil response is the refusal; nothing has been written.
-func verifyLink(r sdk.HTTPRequest) (*linkCtx, *sdk.HTTPResponse) {
-	refuse := func(res sdk.HTTPResponse) (*linkCtx, *sdk.HTTPResponse) { return nil, &res }
-	tok := r.PathValues["token"]
+const unavailableMsg = "This page is not available right now. Try again later."
+
+// verifyToken runs the whole chain: signature and expiry, then the token row.
+// A non-empty refusal is the message to show and nothing has been written;
+// unavailable tells a host failure from a refused link.
+func verifyToken(tok string) (c *linkCtx, refusal string, unavailable bool) {
 	key, err := resultKey()
 	if err != nil {
 		logWarn("fixtures: result key failed: " + hostCode(err))
-		return refuse(messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later."))
+		return nil, unavailableMsg, true
 	}
 	claim, ok := parseResultToken(key, tok, time.Now())
 	if !ok {
-		return refuse(messagePage(http.StatusForbidden, linkRefused))
+		return nil, linkRefused, false
 	}
 	hash := tokenHash(tok)
 	lm, found, err := loadLinkMatch(hash, claim)
 	if err != nil {
 		logWarn("fixtures: result link lookup failed: " + hostCode(err))
-		return refuse(messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later."))
+		return nil, unavailableMsg, true
 	}
 	if !found {
-		return refuse(messagePage(http.StatusForbidden, linkRefused))
+		return nil, linkRefused, false
 	}
 	loc, _ := siteLocation(loadSettings())
-	return &linkCtx{tok: tok, key: key, claim: claim, hash: hash, lm: lm, loc: loc}, nil
+	return &linkCtx{tok: tok, key: key, claim: claim, hash: hash, lm: lm, loc: loc}, "", false
+}
+
+// verifyLink verifies the token of a plugin route. A non-nil response is the
+// refusal.
+func verifyLink(r sdk.HTTPRequest) (*linkCtx, *sdk.HTTPResponse) {
+	c, msg, unavailable := verifyToken(r.PathValues["token"])
+	if c != nil {
+		return c, nil
+	}
+	status := http.StatusForbidden
+	if unavailable {
+		status = http.StatusServiceUnavailable
+	}
+	res := messagePage(status, msg)
+	return nil, &res
 }
 
 // sides names the sender's side and its opponent.
@@ -102,6 +118,13 @@ func resultPage(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refused != nil {
 		return *refused
 	}
+	if resultsPageExists() {
+		step := ""
+		if first(r.Query["sent"]) == "1" {
+			step = "sent"
+		}
+		return pageRedirect(c.tok, step)
+	}
 	switch {
 	case first(r.Query["sent"]) == "1":
 		return htmlPage(http.StatusOK, c.view("sent"))
@@ -125,6 +148,10 @@ func resultPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !hmac.Equal([]byte(formToken(c.key, c.tok)), []byte(form.Get("ft"))) {
 		return messagePage(http.StatusForbidden, linkRefused)
 	}
+	onPage := resultsPageExists()
+	if onPage && (c.lm.HasResult || c.lm.State != "scheduled") {
+		return pageRedirect(c.tok, "")
+	}
 	if c.lm.HasResult {
 		return c.donePage(http.StatusConflict)
 	}
@@ -135,28 +162,43 @@ func resultPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	v.HomeScore, v.AwayScore = formValue(form, "home"), formValue(form, "away")
 	v.ScoreText, v.Outcome = formValue(form, "score_text"), formValue(form, "outcome")
 	v.Report, v.Reason, v.Off = formValue(form, "report"), formValue(form, "reason"), form.Get("off") == "1"
-	fail := func(msg string) sdk.HTTPResponse {
+	// fail answers a refused entry: a redirect to the site page, or the
+	// standalone page with the kept values when the site has no /results page.
+	fail := func(step, msg string) sdk.HTTPResponse {
+		if onPage {
+			return pageRedirect(c.tok, step)
+		}
 		v.Message = msg
 		return htmlPage(http.StatusBadRequest, v)
+	}
+	sent := func(step string) sdk.HTTPResponse {
+		if onPage {
+			return pageRedirect(c.tok, step)
+		}
+		return sentRedirect(c.tok)
 	}
 	if v.Off {
 		reason, ok := cleanText(v.Reason, maxReason)
 		if !ok || reason == "" {
-			return fail("Say why the match did not go ahead.")
+			return fail("reason", stepMessages["reason"])
 		}
-		if err := storeOffReport(c.claim, c.hash, reason); err != nil {
+		stored, err := storeOffReport(c.claim, c.hash, reason)
+		if err != nil {
 			logWarn("fixtures: off report failed: " + hostCode(err))
 			return messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later.")
 		}
-		return sentRedirect(c.tok)
+		if !stored {
+			return sent("off-dup")
+		}
+		return sent("sent")
 	}
 	in, msg := c.input(v)
 	if msg != "" {
-		return fail(msg)
+		return fail(stepOf(msg), msg)
 	}
 	in, msg = validateResult(in, false)
 	if msg != "" {
-		return fail(msg)
+		return fail("check", msg)
 	}
 	stored, err := storeLinkResult(c.claim, c.hash, in)
 	if err != nil {
@@ -164,16 +206,30 @@ func resultPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return messagePage(http.StatusServiceUnavailable, "This page is not available right now. Try again later.")
 	}
 	if !stored {
-		return c.lostRace()
+		return c.lostRace(onPage)
 	}
 	runInlineSync(c.loc)
-	return sentRedirect(c.tok)
+	return sent("sent")
+}
+
+// stepOf names the refusal of c.input for the site page.
+func stepOf(msg string) string {
+	switch msg {
+	case stepMessages["score"]:
+		return "score"
+	case stepMessages["outcome"]:
+		return "outcome"
+	}
+	return "check"
 }
 
 // lostRace answers a sender whose write changed nothing: someone else sent a
 // result first (shown), or the match cannot take one.
-func (c *linkCtx) lostRace() sdk.HTTPResponse {
+func (c *linkCtx) lostRace(onPage bool) sdk.HTTPResponse {
 	if lm, found, err := loadLinkMatch(c.hash, c.claim); err == nil && found && lm.HasResult {
+		if onPage {
+			return pageRedirect(c.tok, "")
+		}
 		c.lm = lm
 		return c.donePage(http.StatusConflict)
 	}

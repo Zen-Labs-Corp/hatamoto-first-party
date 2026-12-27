@@ -242,3 +242,103 @@ func TestMatchStateRearrangeClearsAutoMailsPG(t *testing.T) {
 		t.Fatal("the resend row must stay")
 	}
 }
+
+func TestResultKeyRacePG(t *testing.T) {
+	e := openPG(t)
+	cachedKey = nil
+	t.Cleanup(func() { cachedKey = nil })
+	// Two instances with different candidates: the first stored one wins.
+	first, err := storeResultKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := storeResultKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Fatal("second candidate replaced the stored key")
+	}
+	if n := e.count(`SELECT count(*) FROM fx_secrets WHERE name = $1`, resultKeyName); n != 1 {
+		t.Fatalf("%d key rows, want 1", n)
+	}
+	key, err := resultKey()
+	if err != nil || len(key) != 32 {
+		t.Fatalf("resultKey: %d bytes, %v", len(key), err)
+	}
+}
+
+func TestOffReportOncePG(t *testing.T) {
+	e := openPG(t)
+	l := e.seedLeague("2026/27", 2)
+	m := e.seedPastMatch(l, 0, 1)
+	hash := e.seedToken("off-link", m, l.sides[0], "1 day")
+	claim := tokenClaim{MatchID: m, SideID: l.sides[0]}
+	for i, want := range []bool{true, false} {
+		got, err := storeOffReport(claim, hash, "pitch flooded")
+		if err != nil || got != want {
+			t.Fatalf("post %d: stored %v, err %v, want %v", i+1, got, err, want)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM fx_results WHERE match_id = $1 AND off_reason IS NOT NULL`, m); n != 1 {
+		t.Fatalf("%d off rows, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM fx_result_tokens WHERE token_hash = $1 AND off_at IS NOT NULL AND used_at IS NULL`, hash); n != 1 {
+		t.Fatal("token must carry off_at and stay unused")
+	}
+	// the real result still goes through
+	stored, err := storeLinkResult(claim, hash, resultInput{HomeScore: intp(1), AwayScore: intp(0), Outcome: "home"})
+	if err != nil || !stored {
+		t.Fatalf("result after off report: %v, %v", stored, err)
+	}
+}
+
+func TestOffReportAfterResultPG(t *testing.T) {
+	e := openPG(t)
+	l := e.seedLeague("2026/27", 2)
+	m := e.seedPastMatch(l, 0, 1)
+	hash := e.seedToken("off-link", m, l.sides[0], "1 day")
+	claim := tokenClaim{MatchID: m, SideID: l.sides[0]}
+	if stored, err := storeLinkResult(claim, hash, resultInput{HomeScore: intp(1), AwayScore: intp(0), Outcome: "home"}); err != nil || !stored {
+		t.Fatalf("result: %v, %v", stored, err)
+	}
+	if got, err := storeOffReport(claim, hash, "late"); err != nil || got {
+		t.Fatalf("off report after a result: %v, %v", got, err)
+	}
+	if n := e.count(`SELECT count(*) FROM fx_results WHERE match_id = $1 AND off_reason IS NOT NULL`, m); n != 0 {
+		t.Fatalf("%d off rows, want 0", n)
+	}
+}
+
+func TestOffReportParallelPG(t *testing.T) {
+	e := openPG(t)
+	l := e.seedLeague("2026/27", 2)
+	m := e.seedPastMatch(l, 0, 1)
+	hash := e.seedToken("off-link", m, l.sides[0], "1 day")
+	claim := tokenClaim{MatchID: m, SideID: l.sides[0]}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	var mu sync.Mutex
+	stored := 0
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			got, err := storeOffReport(claim, hash, "pitch flooded")
+			if err != nil {
+				t.Error(err)
+			}
+			if got {
+				mu.Lock()
+				stored++
+				mu.Unlock()
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if n := e.count(`SELECT count(*) FROM fx_results WHERE match_id = $1 AND off_reason IS NOT NULL`, m); stored != 1 || n != 1 {
+		t.Fatalf("stored %d, rows %d, want 1 and 1", stored, n)
+	}
+}

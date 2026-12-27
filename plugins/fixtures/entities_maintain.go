@@ -24,6 +24,11 @@ func maintain(sdk.CronEvent) error {
 	if err := dbExec(sqlPruneJobs); err != nil {
 		logWarn("fixtures: job prune failed: " + hostCode(err))
 	}
+	// Matches and sides change without an admin call here (the inline sync, the season cleanup).
+	standingsChanged()
+	if err := dbExec(sqlCachePrune); err != nil {
+		logWarn("fixtures: tables cache prune failed: " + hostCode(err))
+	}
 	return nil
 }
 

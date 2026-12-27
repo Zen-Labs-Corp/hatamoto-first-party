@@ -18,6 +18,8 @@ type mailFake struct {
 	cands    string // JSON array answered to the candidates query
 	settings string
 	sendErr  func(n int) error // n counts sends from 1
+	pageOK   bool              // the site has a /results page
+	pageAsks int               // path lookups
 	originOK bool
 	sends    []map[string]any
 	steps    []string // "sent:7", "skip:7", "free:7", "fail:7"
@@ -60,6 +62,12 @@ func (f *mailFake) call(fn string, args, out any) error {
 	case sdk.FnSettingsGet:
 		return json.Unmarshal([]byte(f.settings), out)
 	case sdk.FnEntitiesGet:
+		if m["path"] != nil {
+			f.pageAsks++
+		}
+		if m["path"] != nil && !f.pageOK {
+			return &sdk.HostError{Code: sdk.ErrNotFound}
+		}
 		if !f.originOK {
 			return &sdk.HostError{Code: sdk.ErrNotFound}
 		}
@@ -347,5 +355,86 @@ func TestMailResendSignsFreshLinkAndSkipsExpiredScheduled(t *testing.T) {
 func TestMailBudgetIsShort(t *testing.T) {
 	if mailBudget > 4*time.Second {
 		t.Fatalf("mailBudget %v leaves too little of the cron run for the host", mailBudget)
+	}
+}
+
+func TestMailLinkUsesThePageOnlyWhenItExists(t *testing.T) {
+	for _, pageOK := range []bool{false, true} {
+		f := newMailFake(t, mailRows(kickedOff(mailRowJSON(1, "resend", ""), time.Hour), kickedOff(mailRowJSON(2, "resend", ""), time.Hour)))
+		f.pageOK = pageOK
+		sendDue(10, time.Minute)
+		if len(f.sends) != 2 {
+			t.Fatalf("pageOK=%v: %d mails", pageOK, len(f.sends))
+		}
+		if f.pageAsks != 1 {
+			t.Errorf("pageOK=%v: %d page lookups, want 1", pageOK, f.pageAsks)
+		}
+		for _, s := range f.sends {
+			text := s["text"].(string)
+			if got := strings.Contains(text, "https://club.example/results?t="); got != pageOK {
+				t.Errorf("pageOK=%v: link in %q", pageOK, text)
+			}
+			if got := strings.Contains(text, "/p/fixtures/r/"); got == pageOK {
+				t.Errorf("pageOK=%v: link in %q", pageOK, text)
+			}
+		}
+	}
+}
+
+func TestCronSyncLeft(t *testing.T) {
+	for _, tc := range []struct{ elapsed, want time.Duration }{
+		{0, cronSyncBudget},
+		{4 * time.Second, cronSyncBudget},
+		{7 * time.Second, cronTotalBudget - 7*time.Second},
+		{cronTotalBudget, 0},
+		{9 * time.Second, -500 * time.Millisecond},
+	} {
+		if got := cronSyncLeft(tc.elapsed); got != tc.want {
+			t.Errorf("elapsed %v: %v, want %v", tc.elapsed, got, tc.want)
+		}
+	}
+	if cronTotalBudget >= 10*time.Second {
+		t.Fatal("cron budget must stay under the 10 s hook timeout")
+	}
+}
+
+func TestMailCronSkipsSyncWhenBudgetIsSpent(t *testing.T) {
+	for _, tc := range []struct {
+		ago    time.Duration
+		claims int
+	}{{0, 1}, {9 * time.Second, 0}} {
+		newMailFake(t, "[]")
+		claims := 0
+		inner := callHost
+		callHost = func(fn string, args, out any) error {
+			if m, ok := args.(map[string]any); ok && fn == sdk.FnDBQuery && m["sql"] == sqlClaim {
+				claims++
+			}
+			return inner(fn, args, out)
+		}
+		if err := mailCronFrom(time.Now().Add(-tc.ago)); err != nil {
+			t.Fatal(err)
+		}
+		if claims != tc.claims {
+			t.Fatalf("started %v ago: %d claims, want %d", tc.ago, claims, tc.claims)
+		}
+	}
+}
+
+func TestMailCronClaimsSyncRowsOnce(t *testing.T) {
+	f := newMailFake(t, "[]")
+	claims := 0
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if m, ok := args.(map[string]any); ok && fn == sdk.FnDBQuery && m["sql"] == sqlClaim {
+			claims++
+		}
+		return inner(fn, args, out)
+	}
+	if err := mailCron(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if claims != 1 || len(f.sends) != 0 {
+		t.Fatalf("claims %d sends %d", claims, len(f.sends))
 	}
 }

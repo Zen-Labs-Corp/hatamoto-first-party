@@ -23,6 +23,8 @@ type linkHost struct {
 	taken    bool // a result exists once the link statement ran
 	writes   []string
 	args     []any // arguments of the latest db call
+	noPage   bool  // the site has no /results page
+	path     any   // the "path" argument of the latest call
 }
 
 func newLinkHost(t *testing.T) (*linkHost, string) {
@@ -41,6 +43,7 @@ func newLinkHost(t *testing.T) (*linkHost, string) {
 		_ = json.Unmarshal(raw, &m)
 		sql, _ := m["sql"].(string)
 		h.args, _ = m["args"].([]any)
+		h.path = m["path"]
 		return h.reply(fn, sql, out)
 	}
 	return h, tok
@@ -53,6 +56,9 @@ func (h *linkHost) reply(fn, sql string, out any) error {
 	case sdk.FnSiteInfo:
 		return &sdk.HostError{Code: sdk.ErrUnavailable}
 	case sdk.FnEntitiesGet:
+		if h.path != nil && h.noPage {
+			return &sdk.HostError{Code: sdk.ErrNotFound}
+		}
 		return json.Unmarshal([]byte(`{"url":"https://club.example/matches/x"}`), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		if writeSQL.MatchString(sql) {
@@ -178,7 +184,7 @@ func TestResultPostStoresAndRedirects(t *testing.T) {
 	req := formReq(tok, body)
 	req.Headers["origin"] = "https://club.example"
 	resp := serveOrFail(t, req)
-	if resp.Status != 303 || resp.Headers["Location"] != "/p/fixtures/r/"+tok+"?sent=1" {
+	if resp.Status != 303 || resp.Headers["Location"] != pageLoc(tok, "sent") || resp.Headers["Cache-Control"] != "no-store" {
 		t.Fatalf("status %d headers %v", resp.Status, resp.Headers)
 	}
 	if len(h.writes) == 0 || !strings.Contains(h.writes[0], "OVERRIDING SYSTEM VALUE") {
@@ -186,9 +192,99 @@ func TestResultPostStoresAndRedirects(t *testing.T) {
 	}
 }
 
+// pageLoc is where a post to the site page sends the visitor.
+func pageLoc(tok, step string) string {
+	q := url.Values{"t": {tok}}
+	if step != "" {
+		q.Set("step", step)
+	}
+	return "/results?" + q.Encode()
+}
+
+func TestResultPostStoresAndRedirectsStandalone(t *testing.T) {
+	h, tok := newLinkHost(t)
+	h.noPage = true
+	req := formReq(tok, "home=2&away=1&ft="+url.QueryEscape(formToken(h.key, tok)))
+	resp := serveOrFail(t, req)
+	if resp.Status != 303 || resp.Headers["Location"] != "/p/fixtures/r/"+tok+"?sent=1" {
+		t.Fatalf("status %d headers %v", resp.Status, resp.Headers)
+	}
+}
+
+func TestResultPostOriginNullRefused(t *testing.T) {
+	h, tok := newLinkHost(t)
+	for _, noPage := range []bool{false, true} {
+		h.noPage = noPage
+		req := formReq(tok, "home=2&away=1&ft="+url.QueryEscape(formToken(h.key, tok)))
+		req.Headers["origin"] = "null"
+		if resp := serveOrFail(t, req); resp.Status != 403 || resp.Headers["Location"] != "" {
+			t.Fatalf("noPage=%v: status %d headers %v", noPage, resp.Status, resp.Headers)
+		}
+	}
+	if len(h.writes) != 0 {
+		t.Fatalf("writes %v", h.writes)
+	}
+}
+
+func TestResultGetRedirectsToThePage(t *testing.T) {
+	h, tok := newLinkHost(t)
+	resp := serveOrFail(t, getReq(tok))
+	if resp.Status != 303 || resp.Headers["Location"] != pageLoc(tok, "") || resp.Headers["Cache-Control"] != "no-store" {
+		t.Fatalf("status %d headers %v", resp.Status, resp.Headers)
+	}
+	req := getReq(tok)
+	req.Query = map[string][]string{"sent": {"1"}}
+	if resp := serveOrFail(t, req); resp.Headers["Location"] != pageLoc(tok, "sent") {
+		t.Fatalf("sent: %v", resp.Headers)
+	}
+	h.noPage = true
+	if resp := serveOrFail(t, getReq(tok)); resp.Status != 200 || !strings.Contains(resp.Body, "Send result") {
+		t.Fatalf("standalone: status %d", resp.Status)
+	}
+	bad := serveOrFail(t, getReq("nope"))
+	if bad.Status != 403 || bad.Headers["Location"] != "" {
+		t.Fatalf("refused link: %d %v", bad.Status, bad.Headers)
+	}
+}
+
+func TestResultPostOffReportSteps(t *testing.T) {
+	h, tok := newLinkHost(t)
+	body := "off=1&reason=Pitch+waterlogged&ft=" + url.QueryEscape(formToken(h.key, tok))
+	if resp := serveOrFail(t, formReq(tok, body)); resp.Headers["Location"] != pageLoc(tok, "sent") {
+		t.Fatalf("stored: %d %v", resp.Status, resp.Headers)
+	}
+	h.stored, h.taken = false, false
+	if resp := serveOrFail(t, formReq(tok, body)); resp.Status != 303 || resp.Headers["Location"] != pageLoc(tok, "off-dup") {
+		t.Fatalf("duplicate: %d %v", resp.Status, resp.Headers)
+	}
+	h.taken = false
+	if resp := serveOrFail(t, formReq(tok, "off=1&ft="+url.QueryEscape(formToken(h.key, tok)))); resp.Headers["Location"] != pageLoc(tok, "reason") {
+		t.Fatalf("no reason: %v", resp.Headers)
+	}
+}
+
+func TestResultPostValidationSteps(t *testing.T) {
+	h, tok := newLinkHost(t)
+	ft := "&ft=" + url.QueryEscape(formToken(h.key, tok))
+	for body, step := range map[string]string{
+		"home=1000&away=1": "score", "home=1&away=1&outcome=x": "outcome", "home=2": "check", "home=1&away=0&score_text=%00": "check",
+	} {
+		if resp := serveOrFail(t, formReq(tok, body+ft)); resp.Status != 303 || resp.Headers["Location"] != pageLoc(tok, step) {
+			t.Errorf("%s: %d %v, want step %s", body, resp.Status, resp.Headers, step)
+		}
+	}
+	if len(h.writes) != 0 {
+		t.Fatalf("writes %v", h.writes)
+	}
+}
+
 func TestResultPostLostRace(t *testing.T) {
 	h, tok := newLinkHost(t)
 	h.stored = false
+	if resp := serveOrFail(t, formReq(tok, "home=2&away=1&ft="+url.QueryEscape(formToken(h.key, tok)))); resp.Status != 303 || resp.Headers["Location"] != pageLoc(tok, "") {
+		t.Fatalf("on the page: %d %v", resp.Status, resp.Headers)
+	}
+	h.noPage = true
 	resp := serveOrFail(t, formReq(tok, "home=2&away=1&ft="+url.QueryEscape(formToken(h.key, tok))))
 	if resp.Status != 409 || !strings.Contains(resp.Body, "already sent") || !strings.Contains(resp.Body, "3-1") {
 		t.Fatalf("status %d body %s", resp.Status, resp.Body)
@@ -197,6 +293,7 @@ func TestResultPostLostRace(t *testing.T) {
 
 func TestResultPostValidationKeepsValues(t *testing.T) {
 	h, tok := newLinkHost(t)
+	h.noPage = true
 	resp := serveOrFail(t, formReq(tok, "home=2&ft="+url.QueryEscape(formToken(h.key, tok))))
 	if resp.Status != 400 || !strings.Contains(resp.Body, "Enter both scores") || !strings.Contains(resp.Body, `value="2"`) {
 		t.Fatalf("status %d body %s", resp.Status, resp.Body)
@@ -207,7 +304,8 @@ func TestResultPostValidationKeepsValues(t *testing.T) {
 }
 
 func TestResultPageNoScriptAndViewport(t *testing.T) {
-	_, tok := newLinkHost(t)
+	h, tok := newLinkHost(t)
+	h.noPage = true
 	resp := serveOrFail(t, getReq(tok))
 	if resp.Status != 200 || resp.Headers["Cache-Control"] != "no-store" || !strings.HasPrefix(resp.Headers["Content-Type"], "text/html") {
 		t.Fatalf("status %d headers %v", resp.Status, resp.Headers)
@@ -223,7 +321,8 @@ func TestResultPageNoScriptAndViewport(t *testing.T) {
 }
 
 func TestServePublicSkipsUserCheck(t *testing.T) {
-	_, tok := newLinkHost(t)
+	h, tok := newLinkHost(t)
+	h.noPage = true
 	req := getReq(tok)
 	req.User = nil
 	resp := serveOrFail(t, req)

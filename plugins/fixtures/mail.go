@@ -15,13 +15,36 @@ import (
 const (
 	mailBatch  = 10
 	mailBudget = 4 * time.Second
+	// cronTotalBudget is the whole cron run, under the 10 s on_cron_mail
+	// timeout with margin for the last host call.
+	cronTotalBudget = 8500 * time.Millisecond
 )
 
-// mailCron queues the result mails that became due, then sends a few. It never
-// fails the run: what is left stays queued for the next one.
+// cronSyncLeft is the sync budget of a cron run that started elapsed ago:
+// cronSyncBudget at most, what is left of cronTotalBudget otherwise.
+func cronSyncLeft(elapsed time.Duration) time.Duration {
+	return min(cronSyncBudget, cronTotalBudget-elapsed)
+}
+
+// mailCron queues the result mails that became due, sends a few, then drains
+// pending entry writes for what time is left. It never fails the run: what is
+// left stays queued for the next one.
 func mailCron(sdk.CronEvent) error {
+	return mailCronFrom(time.Now())
+}
+
+// mailCronFrom is mailCron for a run that started at start.
+func mailCronFrom(start time.Time) error {
 	enqueueDue()
 	sendDue(mailBatch, mailBudget)
+	left := cronSyncLeft(time.Since(start))
+	if left <= 0 {
+		return nil
+	}
+	loc, _ := siteLocation(loadSettings())
+	if _, err := syncBatchBudget(sqlStore{}, hostEntities{}, loc, time.Now, left); err != nil {
+		logWarn("fixtures: sync failed: " + hostCode(err))
+	}
 	return nil
 }
 
@@ -97,6 +120,7 @@ func sendDue(max int, budget time.Duration) {
 	_, _, days, office := loadResultSettings()
 	start := time.Now()
 	origins := map[string]string{}
+	pageOK := lazyBool(resultsPageExists)
 	release := func(rest []mailRow) {
 		for _, r := range rest {
 			mailStep(sqlMailFree, r.ID, "release")
@@ -145,7 +169,11 @@ func sendDue(max int, budget time.Duration) {
 				mailStep(sqlMailFail, row.ID, "fail")
 				continue
 			}
-			subject, text, htmlBody = requestMail(row, origin+"/p/fixtures/r/"+tok, exp, loc, s.MailFromName)
+			link := origin + "/p/fixtures/r/" + tok
+			if pageOK() {
+				link = pageLink(origin, tok)
+			}
+			subject, text, htmlBody = requestMail(row, link, exp, loc, s.MailFromName)
 		}
 		err := callHost(sdk.FnMailSend, map[string]any{"to": []string{to}, "subject": subject, "text": text, "html": htmlBody}, nil)
 		var he *sdk.HostError
@@ -275,4 +303,15 @@ func receivedMail(r mailRow, from string) (subject, text, htmlBody string) {
 		htmlBody += "<p>" + html.EscapeString(sig) + "</p>\n"
 	}
 	return subject, text, htmlBody
+}
+
+// lazyBool runs f at most once, on first use.
+func lazyBool(f func() bool) func() bool {
+	var done, v bool
+	return func() bool {
+		if !done {
+			v, done = f(), true
+		}
+		return v
+	}
 }
