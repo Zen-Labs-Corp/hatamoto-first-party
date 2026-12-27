@@ -5,6 +5,7 @@ import (
 	"time"
 	_ "time/tzdata" // the wasm module has no zoneinfo files
 
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/class-booking/slots"
 	"hatamoto.dev/sdk"
 )
 
@@ -39,9 +40,15 @@ type settings struct {
 	DayStripDays int `json:"day_strip_days"`
 	// ArrivalDefault is the arrival info of a desk-day buyer when the room has
 	// none; it is never rendered on a public page.
-	ArrivalDefault  string `json:"arrival_default"`
-	RetentionMonths int    `json:"retention_months"`
-	SigninMode      string `json:"signin_mode"` // "own" or "site"
+	ArrivalDefault string `json:"arrival_default"`
+	// Hourly rooms: the free-cancel window of a room without its own, the
+	// start step of a room without its own, and the desk grid's day span.
+	RoomCancelWindowHours  int    `json:"room_cancel_window_hours"`
+	RoomStepMinutesDefault int    `json:"room_step_minutes_default"` // 15, 30 or 60
+	RoomsGridFrom          string `json:"rooms_grid_from"`           // "HH:MM"
+	RoomsGridTo            string `json:"rooms_grid_to"`             // "HH:MM", after RoomsGridFrom
+	RetentionMonths        int    `json:"retention_months"`
+	SigninMode             string `json:"signin_mode"` // "own" or "site"
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -52,6 +59,7 @@ func defaultSettings() settings {
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
 		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10, MaxAttendees: 4, RegisterLinkHoursBefore: 2,
 		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, DayStripDays: 14, RetentionMonths: 24, SigninMode: "own",
+		RoomCancelWindowHours: 24, RoomStepMinutesDefault: 30, RoomsGridFrom: "08:00", RoomsGridTo: "20:00",
 	}
 }
 
@@ -106,6 +114,15 @@ func loadSettings() (settings, error) {
 	s.HoldMinutes = clampInt(s.HoldMinutes, 30, 120, d.HoldMinutes)
 	s.RetentionMonths = clampInt(s.RetentionMonths, 6, 120, d.RetentionMonths)
 	s.DayStripDays = clampInt(s.DayStripDays, 1, 60, d.DayStripDays)
+	s.RoomCancelWindowHours = clampInt(s.RoomCancelWindowHours, 0, 168, d.RoomCancelWindowHours)
+	if s.RoomStepMinutesDefault != 15 && s.RoomStepMinutesDefault != 30 && s.RoomStepMinutesDefault != 60 {
+		s.RoomStepMinutesDefault = d.RoomStepMinutesDefault
+	}
+	fh, fm, okFrom := slots.ParseHM(s.RoomsGridFrom)
+	th, tm, okTo := slots.ParseHM(s.RoomsGridTo)
+	if !okFrom || !okTo || th*60+tm <= fh*60+fm {
+		s.RoomsGridFrom, s.RoomsGridTo = d.RoomsGridFrom, d.RoomsGridTo
+	}
 	s.ArrivalDefault = capText(plainText(s.ArrivalDefault, true), 1000)
 	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
 		s.LateCancelRule = d.LateCancelRule

@@ -186,6 +186,10 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `hold_minutes` | 30 | scaffold | minimum 30 (Stripe's minimum session life), maximum 120; `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes; the Checkout link itself lasts 31 minutes |
 | `day_strip_days` | 14 | E1 | integer 1..60 |
 | `arrival_default` | "" | E1 | text <= 1000; used when a room has none; never public |
+| `room_cancel_window_hours` | 24 | E2 | integer 0..168; free-cancel window of an hourly room without its own |
+| `room_step_minutes_default` | 30 | E2 | 15, 30 or 60; start step of an hourly room without its own |
+| `rooms_grid_from` | `"08:00"` | E2 | `HH:MM`; first hour of the Rooms today grid |
+| `rooms_grid_to` | `"20:00"` | E2 | `HH:MM`, after `rooms_grid_from`; last hour of the grid |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |

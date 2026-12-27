@@ -206,7 +206,7 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestSettings pins the 24 contract keys (CONTRACT.md section 9).
+// TestManifestSettings pins the 28 contract keys (CONTRACT.md section 9).
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	want := map[string]any{
@@ -216,6 +216,7 @@ func TestManifestSettings(t *testing.T) {
 		"terms_path": "/waiver", "terms_version": 1.0, "retention_months": 24.0, "signin_mode": "own",
 		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
 		"day_strip_days": 14.0, "arrival_default": "",
+		"room_cancel_window_hours": 24.0, "room_step_minutes_default": 30.0, "rooms_grid_from": "08:00", "rooms_grid_to": "20:00",
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 	}
 	for k, def := range want {
@@ -245,6 +246,7 @@ func TestManifestSettings(t *testing.T) {
 	if enum := m.Settings.Properties["signin_mode"].Enum; !slices.Equal(enum, []string{"own", "site"}) {
 		t.Errorf("signin_mode enum = %v", enum)
 	}
+	bounds("room_cancel_window_hours", 0, 168)
 	bounds("hold_minutes", 30, 120)
 	bounds("register_link_hours_before", 1, 24)
 	bounds("signin_links_per_hour", 1, 10)

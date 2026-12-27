@@ -132,7 +132,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 	h := newFakeHost(t)
 	m := loadManifest(t)
 	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max", "max_attendees", "register_link_hours_before",
-		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months", "day_strip_days"} {
+		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months", "day_strip_days", "room_cancel_window_hours"} {
 		p, ok := m.Settings.Properties[key]
 		if !ok || p.Minimum == nil || p.Maximum == nil {
 			t.Fatalf("%s: no bounds in plugin.json", key)
@@ -145,7 +145,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
 				"waitlist_max": s.WaitlistMax, "max_attendees": s.MaxAttendees, "register_link_hours_before": s.RegisterLinkHoursBefore, "signin_link_minutes": s.SigninLinkMinutes,
 				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
-				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths, "day_strip_days": s.DayStripDays,
+				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths, "day_strip_days": s.DayStripDays, "room_cancel_window_hours": s.RoomCancelWindowHours,
 			}[key]
 		}
 		def := int(p.Default.(float64))
@@ -199,5 +199,30 @@ func TestSettingsDays(t *testing.T) {
 	h.settings = `{"arrival_default":" Door code 1234.\nSecond floor "}`
 	if s, _ := loadSettings(); s.ArrivalDefault != "Door code 1234.\nSecond floor" {
 		t.Errorf("arrival_default %q: lines or text lost", s.ArrivalDefault)
+	}
+}
+
+func TestSettingsRooms(t *testing.T) {
+	h := newFakeHost(t)
+	for _, c := range []struct {
+		in         string
+		cancel     int
+		step       int
+		from, till string
+	}{
+		{`{}`, 24, 30, "08:00", "20:00"},
+		{`{"room_cancel_window_hours":169,"room_step_minutes_default":45}`, 24, 30, "08:00", "20:00"},
+		{`{"room_cancel_window_hours":0,"room_step_minutes_default":15}`, 0, 15, "08:00", "20:00"},
+		{`{"room_step_minutes_default":60,"rooms_grid_from":"06:30","rooms_grid_to":"22:00"}`, 24, 60, "06:30", "22:00"},
+		{`{"rooms_grid_from":"25:00"}`, 24, 30, "08:00", "20:00"},
+		{`{"rooms_grid_from":"20:00","rooms_grid_to":"08:00"}`, 24, 30, "08:00", "20:00"},
+		{`{"rooms_grid_from":"09:00","rooms_grid_to":"09:00"}`, 24, 30, "08:00", "20:00"},
+		{`{"rooms_grid_from":7}`, 24, 30, "08:00", "20:00"},
+	} {
+		h.settings = c.in
+		s, _ := loadSettings()
+		if s.RoomCancelWindowHours != c.cancel || s.RoomStepMinutesDefault != c.step || s.RoomsGridFrom != c.from || s.RoomsGridTo != c.till {
+			t.Errorf("%s: got %d %d %s %s, want %d %d %s %s", c.in, s.RoomCancelWindowHours, s.RoomStepMinutesDefault, s.RoomsGridFrom, s.RoomsGridTo, c.cancel, c.step, c.from, c.till)
+		}
 	}
 }

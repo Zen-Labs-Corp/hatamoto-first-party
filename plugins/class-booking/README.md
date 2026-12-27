@@ -85,6 +85,10 @@ Booking and payment use these.
 - `hold_minutes`: how long a space is held while a customer pays, 30 to 120 (default 30).
 - `day_strip_days`: how many days the desk-day strip shows, 1 to 60 (default 14).
 - `arrival_default`: arrival info for buyers of a desk day when the room has none, up to 1000 characters; never shown on public pages.
+- `room_cancel_window_hours`: hours before an hourly room booking that cancelling is free and refunded, 0 to 168 (default 24); a room can set its own.
+- `room_step_minutes_default`: start step of an hourly room, 15, 30 or 60 minutes (default 30); a room can set its own.
+- `rooms_grid_from`: first hour of the Rooms today grid, `HH:MM` (default 08:00).
+- `rooms_grid_to`: last hour of the grid, `HH:MM`, after the start (default 20:00).
 - `signin_link_minutes`: life of an emailed sign-in link (default 30).
 - `pay_at_desk`: allow booking now and paying in person (default on).
 - `terms_path`: local path of your terms or waiver page (default `/waiver`).
