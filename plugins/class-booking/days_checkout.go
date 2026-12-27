@@ -140,7 +140,7 @@ func dayCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if sess == nil { // credits and the desk need a verified customer
 			return plain(http.StatusForbidden, "Forbidden")
 		}
-		return payHoldOtherwise(use, pid, sess, hold, s, back)
+		return payHoldOtherwise(use, pid, hold, s, back)
 	}
 	if hold.CheckoutURL != "" {
 		return back("details", "") // the page prints the stored link
@@ -229,8 +229,36 @@ func dayList(ts []time.Time, loc *time.Location) string {
 	return strings.Join(days, ",")
 }
 
-// payHoldOtherwise is the day credits and the desk (days_convert.go, next
-// task): until then the hold stays and the details step is shown again.
-func payHoldOtherwise(use string, pid int64, sess *customerSession, hold *heldHold, s settings, back func(step, e string) sdk.HTTPResponse) sdk.HTTPResponse {
-	return back("details", "")
+// payHoldOtherwise pays a hold with the customer's day credits (use=credits)
+// or leaves it to the desk (use=desk, when the site allows it): all dates or
+// none. The open Checkout of the hold, if any, is expired after the hold was
+// converted.
+func payHoldOtherwise(use string, pid int64, hold *heldHold, s settings, back func(step, e string) sdk.HTTPResponse) sdk.HTTPResponse {
+	kind := map[string]string{"credits": "credit", "desk": "desk"}[use]
+	if kind == "" {
+		return back("details", "")
+	}
+	var checkoutID *string
+	if err := dbJSON(openCheckoutIDSQL, &checkoutID, pid); err != nil {
+		logStep("daycheckout open", err)
+	}
+	res, err := convertHold(pid, hold.CustomerID, kind, s)
+	if err != nil {
+		logStep("daycheckout convert", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	switch res.Reason {
+	case "ok":
+		if checkoutID != nil {
+			expireHoldCheckout(*checkoutID)
+		}
+		return back("booked", "")
+	case "terms":
+		return back("details", "terms")
+	case "closed":
+		return see303("/day-pass", url.Values{"e": {"closed"}})
+	case "busy":
+		return back("details", "busy")
+	}
+	return back("details", "pay")
 }
