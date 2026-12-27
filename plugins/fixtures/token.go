@@ -86,11 +86,10 @@ func resultKey() ([]byte, error) {
 // storeResultKey inserts the candidate key unless one exists and returns the stored value.
 func storeResultKey() (string, error) {
 	cand, err := readResultKey()
-	var he *sdk.HostError
-	if err != nil && !errors.As(err, &he) {
+	if err != nil { // kv failed: a fresh key would break mailed links; the next call retries
 		return "", err
 	}
-	if cand == nil { // no kv key, or kv refused: start with a fresh one
+	if cand == nil { // kv answered found:false: start with a fresh key
 		cand = make([]byte, 32)
 		if _, err := rand.Read(cand); err != nil {
 			return "", err

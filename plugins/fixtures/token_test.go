@@ -201,11 +201,19 @@ func TestResultKeyAdoptsKV(t *testing.T) {
 	}
 }
 
-func TestResultKeyKVRefusedFallsBackToFresh(t *testing.T) {
-	h := fakeKeyHost(t, map[string]string{}, &sdk.HostError{Code: sdk.ErrCapabilityDenied})
+func TestResultKeyKVErrorDoesNotStoreFreshKey(t *testing.T) {
+	legacy := base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	h := fakeKeyHost(t, map[string]string{resultKeyName: legacy}, &sdk.HostError{Code: sdk.ErrUnavailable})
+	if _, err := resultKey(); err == nil {
+		t.Fatal("kv failure returned a key")
+	}
+	if len(h.secrets) != 0 || cachedKey != nil {
+		t.Fatalf("kv failure stored a key: secrets %d", len(h.secrets))
+	}
+	h.kvErr = nil // the next call retries and adopts the kv key
 	key, err := resultKey()
-	if err != nil || len(key) != 32 || len(h.secrets) != 1 {
-		t.Fatalf("key %d bytes, secrets %d, err %v", len(key), len(h.secrets), err)
+	if err != nil || string(key) != "0123456789abcdef0123456789abcdef" || h.secrets[resultKeyName] != legacy {
+		t.Fatalf("retry: key %q, err %v", key, err)
 	}
 }
 
