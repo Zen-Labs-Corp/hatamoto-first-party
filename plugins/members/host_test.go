@@ -1106,18 +1106,27 @@ func (h *fakeHost) usePeopleModel(m *model) {
 	}
 	// The People list: each person with the payer's plan, the paid flag from
 	// holdsPaid (the SQL twin is currentPlan) and presence flags, never sealed text.
-	adminRows := func(at time.Time, grace int) []adminPersonRow {
-		var out []adminPersonRow
+	adminRows := func(at time.Time, grace int) []peopleExportRow {
+		var out []peopleExportRow
 		for _, r := range m.people {
-			row := adminPersonRow{ID: r.ID, MemberID: r.MemberID, Name: r.Name, DOB: r.DOB,
+			row := peopleExportRow{Answers: map[string]string{}}
+			row.adminPersonRow = adminPersonRow{ID: r.ID, MemberID: r.MemberID, Name: r.Name, DOB: r.DOB,
 				HasEmergency: r.EmergencySealed != "", HasMedical: r.MedicalSealed != ""}
+			for _, an := range m.answers {
+				if an.PersonID != nil && *an.PersonID == r.ID && an.Value != nil {
+					row.Answers[an.Key] = *an.Value
+				}
+			}
+			if c := m.peopleConsents[[2]string{fmt.Sprint(r.ID), "parental"}]; c != nil {
+				row.Parental = c.Granted
+			}
 			if r.TierID != nil {
 				row.TierSlug = m.tierSlugs[*r.TierID]
 				row.TierName = m.tiers[row.TierSlug]
 			}
 			for _, mb := range m.members {
 				if mb.ID == r.MemberID {
-					row.PayerName = mb.Name
+					row.PayerName, row.PayerEmail = mb.Name, mb.Email
 				}
 			}
 			plan := m.plans[r.MemberID]
@@ -1138,6 +1147,7 @@ func (h *fakeHost) usePeopleModel(m *model) {
 		needle := strings.ToLower(strings.ReplaceAll(strings.Trim(argStr(a, 2), "%"), `\`, ""))
 		out := []adminPersonRow{}
 		for _, row := range adminRows(argTime(a, 0), int(argInt(a, 1))) {
+			row := row.adminPersonRow
 			switch {
 			case needle != "" && !strings.Contains(strings.ToLower(row.Name+" "+row.PayerName), needle):
 			case argStr(a, 3) != "" && row.TierSlug != argStr(a, 3):
@@ -1191,6 +1201,40 @@ func (h *fakeHost) usePeopleModel(m *model) {
 			return mustJSON(map[string]string{"sealed": sealed}), 0, nil
 		}
 		return "null", 0, nil
+	}
+	h.db[sqlPeopleExport] = func(a []any) (string, int64, error) {
+		out := []peopleExportRow{}
+		for _, row := range adminRows(argTime(a, 0), int(argInt(a, 1))) {
+			if (argStr(a, 2) == "" || row.TierSlug == argStr(a, 2)) && len(out) < int(argInt(a, 3)) {
+				out = append(out, row)
+			}
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlLoggedPeopleSealed] = func(a []any) (string, int64, error) {
+		var ids []int64
+		_ = json.Unmarshal([]byte(argStr(a, 0)), &ids)
+		out := []peopleSealed{}
+		for _, r := range m.people {
+			if !slices.Contains(ids, r.ID) {
+				continue
+			}
+			p := peopleSealed{ID: r.ID, Answers: map[string]string{}}
+			if r.EmergencySealed != "" {
+				p.Emergency = &r.EmergencySealed
+			}
+			if r.MedicalSealed != "" {
+				p.Medical = &r.MedicalSealed
+			}
+			for _, an := range m.answers {
+				if an.PersonID != nil && *an.PersonID == r.ID && an.Sealed != "" {
+					p.Answers[an.Key] = an.Sealed
+				}
+			}
+			m.sealOpens = append(m.sealOpens, sealOpenRow{UserID: argStr(a, 1), PersonID: r.ID, Field: "all", Action: argStr(a, 3), At: argTime(a, 2)})
+			out = append(out, p)
+		}
+		return mustJSON(out), 0, nil
 	}
 	h.db[sqlSubscriptionOf] = func(a []any) (string, int64, error) {
 		return mustJSON(map[string]string{"id": m.subs[argInt(a, 0)]}), 0, nil
