@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7
+
+- Public pages use neutral wording: "Please contact us." replaces "Ask the studio.", "Buy in person." and "Or pay in person." replace the studio desk notes, the terms box reads "I accept the waiver and terms", the booked screen says "Please arrive 10 minutes early for your first visit.", and the schedule says "Nothing scheduled", "Nothing matches these filters." and "Show all". The register link error says "Please ask us for a new one."
+- The default class-cancelled email reads "Cancelled: {class}, {when}" and "We're sorry: this class had to be cancelled." An email text you edited keeps your wording.
+- The `studio_name` setting is titled "Business name" (same key).
+- No migration, no new setting, no new permission.
+
 ## 0.1.6
 
 - Instructors tab (owner and editor): the email each instructor's register link goes to. It is kept only in the plugin and never shown on the site.
