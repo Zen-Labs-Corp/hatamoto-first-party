@@ -321,3 +321,16 @@ func TestPrefsChoicesRender(t *testing.T) {
 		}
 	}
 }
+
+func TestSigninPageFreeSignupOffKeepsHouseholdJoin(t *testing.T) {
+	h := newFakeHost(t)
+	tm := h.useTiers()
+	tm.rows = append(tm.rows, &tier{ID: 1, Slug: "family", Name: "Family", Currency: "EUR", Annual: i64(9000), Pricing: pricingFamily, MaxAdults: i64Int(2)})
+	h.settings = `{"free_signup":false}`
+	for from, want := range map[string]bool{"/account?join=family": true, "/account?join=nosuch": false, "/posts/a": false} {
+		out, _ := pageFilter(pageAt("/signin", map[string]string{"join": "1", "from": from}, nil))
+		if _, got := blockOf(t, out, "members_signin").Content["join"]; got != want {
+			t.Errorf("from %q: join %v, want %v", from, got, want)
+		}
+	}
+}

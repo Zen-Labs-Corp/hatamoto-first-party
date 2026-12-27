@@ -62,7 +62,10 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			c["household"] = true
 		}
 		if s, err := loadSettings(); err == nil && !s.freeSignup() {
-			delete(c, "join") // free sign-up is off: the plain sign-in form
+			// Free sign-up is off: the plain sign-in form, except for a household join.
+			if from, _ := c["from"].(string); !householdJoinTier(from) {
+				delete(c, "join")
+			}
 		}
 		out = placeBlock(p, signinType, c)
 	case pathWelcome:
@@ -173,8 +176,36 @@ func resendHref(base string, c map[string]any) string {
 // path, /account?join=<slug>.
 func isHouseholdJoin(from any) bool {
 	s, _ := from.(string)
-	u, err := url.Parse(s)
-	return err == nil && u.Path == pathAccount && u.Query().Get("join") != ""
+	return householdJoinSlug(s) != ""
+}
+
+func householdJoinSlug(from string) string {
+	u, err := url.Parse(from)
+	if err != nil || u.Path != pathAccount {
+		return ""
+	}
+	return u.Query().Get("join")
+}
+
+// householdJoinTier reports whether from leads to the people form of an offered
+// household tier. A payer may create an account there even with free sign-up
+// off. It fails closed when the tiers cannot be read.
+func householdJoinTier(from string) bool {
+	slug := householdJoinSlug(from)
+	if slug == "" {
+		return false
+	}
+	tiers, err := offeredTiers()
+	if err != nil {
+		logWarn("signin: tiers " + hostCode(err))
+		return false
+	}
+	for _, t := range tiers {
+		if t.Slug == slug && t.household() {
+			return true
+		}
+	}
+	return false
 }
 
 func signinContent(q map[string]string, sess *session, sentNonce string) map[string]any {
