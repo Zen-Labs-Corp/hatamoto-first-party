@@ -1,9 +1,6 @@
 package main
 
-import (
-	"strings"
-	"time"
-)
+import "time"
 
 // startCheckoutSQL decides and records the start of a purchase in one
 // statement: the product row (price, snapshot), the intro rule, the session
@@ -81,9 +78,7 @@ func startCheckout(productID, customerID, sessionID int64, category string, s se
 		err := dbJSON(startCheckoutSQL, &res, productID, customerID, sessionID, s.HoldMinutes, s.TermsVersion,
 			opensBefore(s, now()).UTC().Format(time.RFC3339), category)
 		if err != nil {
-			// A booking of the same customer on the same session that
-			// committed in between.
-			if strings.Contains(err.Error(), "cb_bookings_active_key") {
+			if sessionID > 0 && lostToActiveBooking(err, activeBookingSQL, sessionID, customerID) {
 				return checkoutStart{Reason: "already"}, nil
 			}
 			return checkoutStart{}, err

@@ -1,7 +1,5 @@
 package main
 
-import "strings"
-
 // grantSQL records a paid purchase in one statement. It is state guarded: the
 // purchase goes pending (or expired) to paid exactly once, so a replay or a
 // retry after a crash changes nothing. Args: $1 purchase id (the metadata of
@@ -154,7 +152,7 @@ func rebookSeat(bookingID int64) (string, error) {
 			Reason string `json:"reason"`
 		}
 		if err := dbJSON(rebookSQL, &res, bookingID); err != nil {
-			if strings.Contains(err.Error(), "cb_bookings_active_key") {
+			if lostToActiveBooking(err, activeBookingOfSQL, bookingID) {
 				return "already", nil
 			}
 			return "", err
