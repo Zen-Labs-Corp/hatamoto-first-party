@@ -58,4 +58,18 @@ func maintain(budget time.Duration) {
 	if err := retention(st, over); err != nil {
 		logStep("retention", err)
 	}
+	if over() {
+		return
+	}
+	purgeRoomBlocks()
+}
+
+// roomBlocksPurgeSQL deletes owner blocks that ended more than 30 days ago, 500
+// a run. Bookings are never deleted here: retention_months rules them.
+const roomBlocksPurgeSQL = `DELETE FROM cb_room_blocks WHERE id IN (SELECT id FROM cb_room_blocks WHERE ends_at < now() - interval '30 days' ORDER BY id LIMIT 500)`
+
+func purgeRoomBlocks() {
+	if err := dbExec(roomBlocksPurgeSQL); err != nil {
+		logStep("purge room blocks", err)
+	}
 }

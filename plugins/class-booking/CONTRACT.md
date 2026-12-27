@@ -218,7 +218,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 |---|---|---|---|
 | `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes`; for desk days it ends the open Checkout of a lapsed hold (20 a run) and retries refunds that are due (10 a run) |
 | `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; the `register_link` mail to an instructor `register_link_hours_before` before a class (while the site has a `/register` page); sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
-| `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay) |
+| `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay); owner room blocks 30 days after they end (E2) |
 
 ## 12. Hooks
 
@@ -265,6 +265,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `008_attendees.sql` | adds `cb_attendees`, `cb_saved_attendees`, `cb_bookings.attendee_count`, `cb_waitlist.attendee_count`, `cb_waitlist.attendees` and `cb_class_rules.min_age`/`max_age` | attendees | `cb_attendees` is one row per named person of a booking (`position` 1..10, `first_name`, `dob`), deleted with the booking and on anonymise; `cb_saved_attendees` is the customer's list for the next booking (at most 20, unique by lower-case name and date of birth); `attendee_count` is the places a booking or waitlist entry holds (1..10, default 1); `cb_waitlist.attendees` is the party a promotion books; `min_age` and `max_age` are the class's age range in whole years on the class date (both nullable) |
 | `009_register.sql` | adds `cb_instructor_emails`, `cb_register`, `cb_sessions.register_mailed_to`/`register_mailed_at` and the `register_link` mail kind (queue and template checks widened) | register | the register link: an instructor entry id to the email it goes to; marks and walk-ins taken from the link; the marker that keeps the mail to once per session and instructor |
 | `010_days.sql` | adds `cb_rules.kind` (`class` or `day`), `cb_rules.title`, `cb_rules.cancel_hours` (0 to 168, default 14), `cb_sessions.kind`, `cb_rooms.arrival_text` (at most 1000), `cb_bookings.refund_state` (`due`, `done`), `cb_bookings.refund_cents`, the `kind:day` value of `cb_products.applies_to`, the nullable `class_id` of `cb_rules` and `cb_sessions` for `day` rows, a rule length up to 1440 minutes for `day`, and the `booking_failed_refunded` mail kind (queue and template checks widened) | days | desk days: day rules and sessions, the buyer-only arrival text, the per-booking card refund state; append-only once released |
+| `011_hourly.sql` | adds `cb_room_hours`, `cb_room_blocks`, `cb_bookings.room_id`, `cb_bookings.price_cents`, makes `cb_bookings.session_id` and `cb_purchases.product_id` nullable and adds the check that a booking has a session or a room | hourly | hourly rooms: per-room rules and prices, owner blocks, room bookings without a session, purchases without a product; append-only once released |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
@@ -282,6 +283,10 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `cb_webhook_events` | table | scaffold | event ids kept 90 days; first used by pay |
 | `cb_audit` | table | scaffold | first used by desk |
 | `cb_class_rules` | table | site sign-in | per class entry id: booking, who may book, tiers, included tiers; created by migration 007 |
+| `cb_room_hours` | table | hourly | one row per hourly room: enabled, open hours, step, min and max length, buffer, lead time, horizon, prices (hour, half-day, day), own cancel window, linked space entry id, `hold_seq` (serialises holds of the room); deleted with the room; created by migration 011 |
+| `cb_room_blocks` | table | hourly | owner blocks of a room (start, end, note up to 200); deleted 30 days after they end and with the room; created by migration 011 |
+| `cb_bookings.room_id`, `cb_bookings.price_cents` | columns | hourly | a room booking has `room_id` and no `session_id` (exactly one of the two); `price_cents` is the price held; migration 011 |
+| `cb_purchases.product_id` | nullable | hourly | a room booking's purchase names no product; migration 011 |
 | `cb_attendees` | table | attendees | named people of a booking: first name and date of birth; never in mail, calendar files, structured data, the schedule or the audit log; created by migration 008 |
 | `cb_saved_attendees` | table | attendees | the customer's saved people (at most 20); the customer deletes them on My account; deleted on anonymise; created by migration 008 |
 | `cb_instructor_emails` | table | register | instructor entry id to the email the register link goes to; never on the public `instructor` entry; deleted with the instructor entry; created by migration 009 |
