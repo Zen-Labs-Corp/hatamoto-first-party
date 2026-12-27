@@ -100,7 +100,7 @@ The manifest `page_paths` of fixtures are the first three rows (3 of the 25 kit 
 | `/privacy` | kit page `privacy` (`page`) | club-kit | plain page |
 | Teams | the `team` archive `/teams` | club-kit | no separate page, so the archive path is not shadowed |
 
-## 6. `page_query` (5 keys)
+## 6. `page_query` (7 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -109,6 +109,8 @@ The manifest `page_paths` of fixtures are the first three rows (3 of the 25 kit 
 | `season` | season id | P2 | |
 | `venue` | `home` or `away` | P2 | |
 | `page` | page number | P2 | 20 rows per page; with no filter `/fixtures` shows the next 14 days and `/results` the last 14 days |
+| `t` | result link token | P3 | on `/results`: the result form section; keep it out of analytics and logs |
+| `step` | form step | P3 | on `/results`: the screen after a refused or repeated entry |
 
 ## 7. Public routes
 
@@ -183,7 +185,8 @@ Themes style `.fx-*` only and never redefine a plugin section; they call the sec
 |---|---|---|---|
 | `fixtures_list` | section: upcoming fixtures, filtered by `page_query` | P2 | on `/fixtures` |
 | `results_list` | section: played matches with scores and `.fx-outcome` | P2 | on `/results` |
-| `standings_table` | section: the league table, deductions listed under it | P3 | on `/tables` |
+| `standings_table` | section: the league table, deductions listed under it | P3 | on `/tables`; cached until the next write (at most 5 minutes); 12 divisions a page with a "More divisions" link |
+| `result_form` | section: the result form for the link in `?t=` | P3 | on `/results`; filled by `render.page`, `sections/result_form.html` |
 | `next_match` | section: the next fixture, func-backed | P2 | homepage only (check-kit page parity exempts the homepage); if it must sit elsewhere, P2 lists `fixtures next_match` in `scripts/kit-free-sections.txt` |
 | `plugin/fixtures/team` | partial, file `partials/team.html` | P2 | themes call `{{ template "plugin/fixtures/team" . }}` on the `team` single layout; uses the funcs below, so it is cached |
 | `next_match <team slug or ""> <field>` | func; template `plugin_fixtures_next_match`; fields `date`, `time`, `opponent`, `venue`, `home_away`, `competition`, `url` | P2 | plain text; the section and the func share a name (block type versus template function) |
@@ -211,6 +214,11 @@ Themes style `.fx-*` only and never redefine a plugin section; they call the sec
 | `fx_jobs` | table | P1 | generator and import batches |
 | `fx_result_tokens` | table | P3 | `used_at`; token hashes |
 | `fx_mail_queue` | table | P3 | |
+| `003_club_fixes.sql` | adds the tables and index set below | P3 | |
+| `fx_secrets` | table | 0.1.2 | `name`, `value`; the result link signing key |
+| `fx_cache_gen` | table | 0.1.2 | one row, `gen`, bumped by each write |
+| `fx_standings_cache` | table | 0.1.2 | `key`, `gen`, `body`; a row is valid while `gen` matches |
+| `off_at` | column of `fx_result_tokens` | 0.1.2 | set by the first "did not go ahead" report; one per link |
 | `fx_manual_rows` | table | P3 | position, team, P, W, D, L, F, A, Pts, `updated_on` |
 | reserved, not built | confirm or dispute, `match_moved` mail | contract | no column is needed in the first release |
 
@@ -227,8 +235,8 @@ Themes style `.fx-*` only and never redefine a plugin section; they call the sec
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| result link | `<match id>.<side id>.<expires unix>.<HMAC-SHA256 base64url>` | P3 | public route `GET /r/{token}` |
-| `result_key` | key in `kv` | P3 | per site, created on first use |
+| result link | `<match id>.<side id>.<expires unix>.<HMAC-SHA256 base64url>` | P3 | opens the site page `/results?t=<token>`; `GET /r/{token}` redirects there when the site has a `/results` page |
+| `result_key` | row in `fx_secrets` | P3 | per site, created on first use; 0.1.1 kept it in `kv`, which 0.1.2 still reads |
 | expiry | 23:59 site time on the `result_link_days` day after kick-off | P3 | default the second day |
 | one result per match | `UPDATE fx_matches SET result_id=... WHERE id=$1 AND result_id IS NULL` | P3 | the loser of a race sees the stored result |
 | storage | hashed in `fx_result_tokens` with `used_at` | P3 | expired rows deleted by `maintain` |

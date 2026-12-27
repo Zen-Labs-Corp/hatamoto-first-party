@@ -1,6 +1,6 @@
 {
   "name": "fixtures",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "sdk": "^0.27",
   "description": "Seasons, competitions, fixtures, results and league tables for any two-sided game, with result links for managers, calendar feeds and a round-robin generator.",
   "permissions": [
