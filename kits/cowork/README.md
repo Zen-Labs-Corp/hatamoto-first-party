@@ -61,7 +61,7 @@ stays a separate tick.
   `mail.send`; also `builder.island` and `client.key`.
 - `reviews`: `settings`, `db`, `http.fetch`, `builder.data` and `log`.
 - `form-alerts`: `forms.read`, `settings`, `db`, `http.fetch` and `log`.
-- `subscriber-sync`: `forms.read`, `settings`, `db`, `http.fetch`, `log` and `events.personal`.
+- `subscriber-sync`: `forms.read`, `settings`, `db`, `http.fetch` and `log`.
 
 These permissions are your own ticks, because nothing in the kit grants them:
 
@@ -70,8 +70,11 @@ These permissions are your own ticks, because nothing in the kit grants them:
 - `site.scripts` (`appointments`): lets the tour page load your Cal or Calendly embed.
 - `builder.island` and `http.fetch.any` (`event-calendar`): the event widget on a page, and
   importing events from any calendar address.
-- `builder.island` and `client.key` (`event-tickets`): the ticket widget on a page, and the
-  publishable key the buyer's browser uses for payment.
+- `builder.island` and `client.key` (`event-tickets`): the ticket widget on a page, and reading
+  visitor and network identifiers to cap open unpaid bookings per connection and per network.
+  Payments work without `client.key`; the plugin then falls back to its other booking caps.
+- `events.personal` (`subscriber-sync`): needed only for cart purchases, which this kit does not
+  install. Leave it off.
 
 ## After applying
 
