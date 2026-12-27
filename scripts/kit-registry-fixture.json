@@ -225,7 +225,7 @@
     {
       "kind": "plugin",
       "name": "event-calendar",
-      "version": "0.9.1"
+      "version": "0.9.2"
     },
     {
       "kind": "plugin",
@@ -265,7 +265,7 @@
     {
       "kind": "plugin",
       "name": "members",
-      "version": "0.4.2"
+      "version": "0.4.4"
     },
     {
       "kind": "plugin",
@@ -455,7 +455,7 @@
     {
       "kind": "theme",
       "name": "omotenashi",
-      "version": "0.3.1"
+      "version": "0.3.2"
     },
     {
       "kind": "theme",

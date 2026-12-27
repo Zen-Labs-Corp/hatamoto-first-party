@@ -7,7 +7,8 @@
   "sdk": "^0.36",
   "requires": [
     "kit.forms",
-    "forms.prefill"
+    "forms.prefill",
+    "kit.theme-settings"
   ],
   "plugins": [
     {
@@ -1270,5 +1271,10 @@
   ],
   "switches": {
     "homepage": "home"
+  },
+  "theme_settings": {
+    "omotenashi": {
+      "header_cta_label": "Give"
+    }
   }
 }
