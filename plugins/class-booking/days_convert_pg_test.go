@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func convertTo(t *testing.T, purchase, cust int64, use string, pay bool) holdConverted {
@@ -160,5 +164,58 @@ func TestDayCheckoutPaysWithCredits(t *testing.T) {
 	r.cust.post("/checkout", r.form(url.Values{"use": {"credits"}}))
 	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE delta = -1`); n != 3 {
 		t.Errorf("%d spend rows after a second post, want 3", n)
+	}
+}
+
+// A Stripe grant that commits while the credit conversion waits for the same
+// hold must win: the conversion neither re-books the days nor expires the paid
+// purchase.
+func TestConvertLosesToGrant(t *testing.T) {
+	e := openPG(t)
+	d := seedDeskDays(t, e, 2, 4)
+	c := addCustomer(t, e, true)
+	seedCredits(t, e, c, 2, "", "kind:day")
+	hold := mustHold(t, c, d.dates)
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path TO "+e.schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE cb_purchases SET status = 'paid', paid_at = now() WHERE id = $1`, hold.PurchaseID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE cb_bookings SET status = 'booked', source = 'card', hold_expires_at = NULL WHERE purchase_id = $1`, hold.PurchaseID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan holdConverted, 1)
+	go func() { done <- convertTo(t, hold.PurchaseID, c, "credit", false) }()
+	watch, err := pgx.Connect(ctx, os.Getenv(pgEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watch.Close(ctx)
+	for waiting := 0; waiting == 0; {
+		if err := watch.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%cb_purchases%'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if res := <-done; res.Reason == "ok" {
+		t.Fatalf("converted a paid hold: %+v", res)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE customer_id = $1 AND status = 'booked' AND source = 'card'`, c); n != 2 {
+		t.Errorf("%d card bookings, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases WHERE id = $1 AND status = 'paid'`, hold.PurchaseID); n != 1 {
+		t.Error("the paid purchase was expired")
+	}
+	if n := balance(t, e, c); n != 2 {
+		t.Errorf("credits %d, want 2 untouched", n)
 	}
 }
