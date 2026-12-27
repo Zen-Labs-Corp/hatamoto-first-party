@@ -57,6 +57,10 @@ type icsBooking struct {
 	Status                          string
 	Class, Room, Instructor, Studio string
 	Start, End                      time.Time
+	// RoomBooking is an hourly room: the event is the room, located at Address
+	// (may be empty), with no instructor and no arrival text.
+	RoomBooking bool
+	Address     string
 }
 
 // writeClassICS renders one booking as a calendar with one event, CRLF line
@@ -82,8 +86,12 @@ func writeClassICS(b icsBooking, loc *time.Location, stamp time.Time) string {
 	if summary == "" {
 		summary = "Class"
 	}
+	places := []string{b.Studio, b.Room}
+	if b.RoomBooking {
+		summary, places, b.Instructor = plainText(b.Room, false), []string{b.Address}, ""
+	}
 	var where []string
-	for _, p := range []string{b.Studio, b.Room} {
+	for _, p := range places {
 		if p = plainText(p, false); p != "" {
 			where = append(where, p)
 		}
@@ -178,9 +186,11 @@ func vtimezone(loc *time.Location, year int) []string {
 
 // icsSQL is the booking behind a calendar link, null when there is none or its
 // customer is anonymised. $1 booking id.
-const icsSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'class', s.class_name, 'room', r.name, 'instructor', s.instructor_name,
-    'starts_at', s.starts_at, 'ends_at', s.ends_at, 'updated_at', b.updated_at)
-  FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
+const icsSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'class', COALESCE(s.class_name, ''), 'room', r.name, 'instructor', COALESCE(s.instructor_name, ''),
+    'starts_at', COALESCE(s.starts_at, b.starts_at), 'ends_at', COALESCE(s.ends_at, b.ends_at), 'updated_at', b.updated_at,
+    'room_booking', b.room_id IS NOT NULL, 'entry_id', h.entry_id)
+  FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = COALESCE(s.room_id, b.room_id)
+    LEFT JOIN cb_room_hours h ON h.room_id = b.room_id JOIN cb_customers c ON c.id = b.customer_id
   WHERE b.id = $1::bigint AND c.anonymised_at IS NULL
     AND b.status IN ('booked', 'attended', 'no_show', 'cancelled', 'late_cancelled', 'cancelled_by_studio'))`
 
@@ -199,14 +209,16 @@ func serveICS(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return notFound
 	}
 	var row *struct {
-		ID         int64     `json:"id"`
-		Status     string    `json:"status"`
-		Class      string    `json:"class"`
-		Room       string    `json:"room"`
-		Instructor string    `json:"instructor"`
-		StartsAt   time.Time `json:"starts_at"`
-		EndsAt     time.Time `json:"ends_at"`
-		UpdatedAt  time.Time `json:"updated_at"`
+		ID          int64     `json:"id"`
+		Status      string    `json:"status"`
+		Class       string    `json:"class"`
+		Room        string    `json:"room"`
+		Instructor  string    `json:"instructor"`
+		StartsAt    time.Time `json:"starts_at"`
+		EndsAt      time.Time `json:"ends_at"`
+		UpdatedAt   time.Time `json:"updated_at"`
+		RoomBooking bool      `json:"room_booking"`
+		EntryID     *string   `json:"entry_id"`
 	}
 	if err := dbJSON(icsSQL, &row, id); err != nil {
 		logStep("ics", err)
@@ -219,13 +231,39 @@ func serveICS(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		logStep("ics settings", err)
 	}
-	body := writeClassICS(icsBooking{
+	ib := icsBooking{
 		ID: row.ID, Status: row.Status, Class: row.Class, Room: row.Room, Instructor: row.Instructor, Studio: st.StudioName,
-		Start: row.StartsAt, End: row.EndsAt,
-	}, st.Loc, row.UpdatedAt)
+		Start: row.StartsAt, End: row.EndsAt, RoomBooking: row.RoomBooking,
+	}
+	file := "class-"
+	if row.RoomBooking {
+		file = "room-"
+		if row.EntryID != nil {
+			ib.Address = spaceAddress(*row.EntryID)
+		}
+	}
+	body := writeClassICS(ib, st.Loc, row.UpdatedAt)
 	return sdk.HTTPResponse{Status: http.StatusOK, Headers: map[string]string{
 		"Content-Type":        "text/calendar; charset=utf-8",
-		"Content-Disposition": `attachment; filename="class-` + strconv.FormatInt(row.ID, 10) + `.ics"`,
+		"Content-Disposition": `attachment; filename="` + file + strconv.FormatInt(row.ID, 10) + `.ics"`,
 		"Cache-Control":       "private, no-store",
 	}, Body: body}
+}
+
+// spaceAddress is the address of the location entry a space entry names, best
+// effort: "" on any host error or when there is none.
+func spaceAddress(entryID string) string {
+	space, err := getSpace(entryID)
+	if err != nil || space == nil || space.Attributes.Location == "" {
+		return ""
+	}
+	var loc struct {
+		Attributes struct {
+			Address string `json:"address"`
+		} `json:"attributes"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": space.Attributes.Location}, &loc); err != nil {
+		return ""
+	}
+	return loc.Attributes.Address
 }
