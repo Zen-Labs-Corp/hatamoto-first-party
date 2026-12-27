@@ -208,14 +208,17 @@
           "type": "cta",
           "props": {
             "headline": "Support the show",
-            "subheadline": "[One sentence on what supporters get.]",
+            "subheadline": "Supporters get a private feed with every episode kept for them, and they keep the show free for everyone else.",
             "buttonText": "Become a supporter",
             "buttonUrl": "/subscribe"
           }
         },
         {
           "type": "members_signup",
-          "props": {}
+          "props": {
+            "heading": "Get new episodes by email",
+            "text": "One email when a new episode is out."
+          }
         }
       ],
       "homepage": true
@@ -234,7 +237,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Where to find the show. Paste each app link below once the show is listed.]</p>"
+            "body": "<p>The show is free in every podcast app. Pick yours below, or copy the feed address into any other app.</p>"
           }
         },
         {
@@ -372,19 +375,19 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Tell listeners what the show is about, who it is for and how often it comes out.]</p>"
+            "body": "<p>New episodes come out here first. Each one has show notes, the guests and a transcript, and you can listen on the page or in any podcast app.</p>"
           }
         },
         {
           "type": "team",
           "props": {
-            "heading": "[Who makes the show]",
+            "heading": "Who makes the show",
             "variant": "cards",
             "members": [
               {
-                "name": "[Host name]",
+                "name": "The host",
                 "title": "Host",
-                "bio": "[One line.]"
+                "bio": "Hosts every episode and reads every message."
               }
             ]
           }
@@ -405,7 +408,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Describe your audience, how many listen, and the sponsorship slots you offer.] Tell us about your product below and we will reply with rates.</p>"
+            "body": "<p>Sponsor an episode and the host reads your message in the show. Tell us about your product below and we will reply with rates and open dates.</p>"
           }
         },
         {
@@ -432,7 +435,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>[Say who you are looking for and what makes a good guest.] Pitch yourself and an episode idea below.</p>"
+            "body": "<p>We look for guests with a story to tell and the experience behind it. Pitch yourself and an episode idea below.</p>"
           }
         },
         {
