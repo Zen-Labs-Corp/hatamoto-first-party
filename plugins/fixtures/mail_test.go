@@ -18,6 +18,8 @@ type mailFake struct {
 	cands    string // JSON array answered to the candidates query
 	settings string
 	sendErr  func(n int) error // n counts sends from 1
+	pageOK   bool              // the site has a /results page
+	pageAsks int               // path lookups
 	originOK bool
 	sends    []map[string]any
 	steps    []string // "sent:7", "skip:7", "free:7", "fail:7"
@@ -60,6 +62,12 @@ func (f *mailFake) call(fn string, args, out any) error {
 	case sdk.FnSettingsGet:
 		return json.Unmarshal([]byte(f.settings), out)
 	case sdk.FnEntitiesGet:
+		if m["path"] != nil {
+			f.pageAsks++
+		}
+		if m["path"] != nil && !f.pageOK {
+			return &sdk.HostError{Code: sdk.ErrNotFound}
+		}
 		if !f.originOK {
 			return &sdk.HostError{Code: sdk.ErrNotFound}
 		}
@@ -347,5 +355,28 @@ func TestMailResendSignsFreshLinkAndSkipsExpiredScheduled(t *testing.T) {
 func TestMailBudgetIsShort(t *testing.T) {
 	if mailBudget > 4*time.Second {
 		t.Fatalf("mailBudget %v leaves too little of the cron run for the host", mailBudget)
+	}
+}
+
+func TestMailLinkUsesThePageOnlyWhenItExists(t *testing.T) {
+	for _, pageOK := range []bool{false, true} {
+		f := newMailFake(t, mailRows(kickedOff(mailRowJSON(1, "resend", ""), time.Hour), kickedOff(mailRowJSON(2, "resend", ""), time.Hour)))
+		f.pageOK = pageOK
+		sendDue(10, time.Minute)
+		if len(f.sends) != 2 {
+			t.Fatalf("pageOK=%v: %d mails", pageOK, len(f.sends))
+		}
+		if f.pageAsks != 1 {
+			t.Errorf("pageOK=%v: %d page lookups, want 1", pageOK, f.pageAsks)
+		}
+		for _, s := range f.sends {
+			text := s["text"].(string)
+			if got := strings.Contains(text, "https://club.example/results?t="); got != pageOK {
+				t.Errorf("pageOK=%v: link in %q", pageOK, text)
+			}
+			if got := strings.Contains(text, "/p/fixtures/r/"); got == pageOK {
+				t.Errorf("pageOK=%v: link in %q", pageOK, text)
+			}
+		}
 	}
 }

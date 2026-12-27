@@ -1,6 +1,11 @@
 package main
 
-import "hatamoto.dev/sdk"
+import (
+	"net/http"
+	"net/url"
+
+	"hatamoto.dev/sdk"
+)
 
 // The result page. A manager opens the emailed link, which lands on the site
 // page /results?t=<token>; render.page fills the result_form section there (a
@@ -71,4 +76,31 @@ func resultPageFilter(p sdk.PageContext) sdk.PageContext {
 	}
 	p.Blocks = append(blocks, sdk.Block{ID: mainBlockID, Type: typeResultForm, Content: content})
 	return p
+}
+
+// resultsPageExists reports that the site has a page at /results, which the
+// result link needs.
+func resultsPageExists() bool {
+	var e struct {
+		URL string `json:"url"`
+	}
+	return callHost(sdk.FnEntitiesGet, map[string]any{"path": pathResults}, &e) == nil && e.URL != ""
+}
+
+// pageLink is the emailed link to the site page.
+func pageLink(origin, tok string) string {
+	return origin + pathResults + "?t=" + url.QueryEscape(tok)
+}
+
+// pageRedirect sends the visitor to the site page: a same-site path, never
+// cached. An empty step shows the page as it is.
+func pageRedirect(tok, step string) sdk.HTTPResponse {
+	q := url.Values{"t": {tok}}
+	if step != "" {
+		q.Set("step", step)
+	}
+	return sdk.HTTPResponse{
+		Status:  http.StatusSeeOther,
+		Headers: map[string]string{"Location": pathResults + "?" + q.Encode(), "Cache-Control": "no-store"},
+	}
 }

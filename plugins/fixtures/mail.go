@@ -97,6 +97,7 @@ func sendDue(max int, budget time.Duration) {
 	_, _, days, office := loadResultSettings()
 	start := time.Now()
 	origins := map[string]string{}
+	pageOK := lazyBool(resultsPageExists)
 	release := func(rest []mailRow) {
 		for _, r := range rest {
 			mailStep(sqlMailFree, r.ID, "release")
@@ -145,7 +146,11 @@ func sendDue(max int, budget time.Duration) {
 				mailStep(sqlMailFail, row.ID, "fail")
 				continue
 			}
-			subject, text, htmlBody = requestMail(row, origin+"/p/fixtures/r/"+tok, exp, loc, s.MailFromName)
+			link := origin + "/p/fixtures/r/" + tok
+			if pageOK() {
+				link = pageLink(origin, tok)
+			}
+			subject, text, htmlBody = requestMail(row, link, exp, loc, s.MailFromName)
 		}
 		err := callHost(sdk.FnMailSend, map[string]any{"to": []string{to}, "subject": subject, "text": text, "html": htmlBody}, nil)
 		var he *sdk.HostError
@@ -275,4 +280,15 @@ func receivedMail(r mailRow, from string) (subject, text, htmlBody string) {
 		htmlBody += "<p>" + html.EscapeString(sig) + "</p>\n"
 	}
 	return subject, text, htmlBody
+}
+
+// lazyBool runs f at most once, on first use.
+func lazyBool(f func() bool) func() bool {
+	var done, v bool
+	return func() bool {
+		if !done {
+			v, done = f(), true
+		}
+		return v
+	}
 }
