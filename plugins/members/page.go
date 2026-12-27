@@ -58,6 +58,9 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	switch p.Path {
 	case pathSignin:
 		c := signinContent(p.Query, sess, p.Cookies[sentCookie])
+		if isHouseholdJoin(c["from"]) {
+			c["household"] = true
+		}
 		if s, err := loadSettings(); err == nil && !s.freeSignup() {
 			delete(c, "join") // free sign-up is off: the plain sign-in form
 		}
@@ -166,6 +169,14 @@ func resendHref(base string, c map[string]any) string {
 // switches the page to the Continue form: it is not looked up, consumed or
 // logged here, and a value that is not token-shaped is never echoed. The sent
 // states show the address the link went to, read back through the nonce cookie.
+// isHouseholdJoin reports whether from is the account page's household join
+// path, /account?join=<slug>.
+func isHouseholdJoin(from any) bool {
+	s, _ := from.(string)
+	u, err := url.Parse(s)
+	return err == nil && u.Path == pathAccount && u.Query().Get("join") != ""
+}
+
 func signinContent(q map[string]string, sess *session, sentNonce string) map[string]any {
 	c := map[string]any{"state": "form"}
 	if from := pathOrEmpty(q["from"]); from != "" {

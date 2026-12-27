@@ -109,6 +109,15 @@ func TestSigninPageStates(t *testing.T) {
 	}
 }
 
+func TestSigninPageHouseholdJoin(t *testing.T) {
+	newFakeHost(t)
+	out, _ := pageFilter(pageAt("/signin", map[string]string{"join": "1", "from": "/account?join=family"}, nil))
+	html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	if !strings.Contains(html, "<h2>Create your account</h2>") || strings.Contains(html, "Join free") || !strings.Contains(html, `name="join" value="1"`) {
+		t.Errorf("household join page: %s", html)
+	}
+}
+
 func TestSigninPageSignedIn(t *testing.T) {
 	h := newFakeHost(t)
 	m := h.useModel()

@@ -145,7 +145,7 @@ func TestPricingHouseholdCardsLinkToAccount(t *testing.T) {
 		tier{Slug: "family", Name: "Family", Currency: "EUR", Annual: i64(9000), Pricing: pricingFamily, MaxAdults: i64Int(2)},
 		tier{Slug: "solo", Name: "Solo", Currency: "EUR", Annual: i64(3000)})
 	cards := c["tiers"].([]map[string]any)
-	if cards[0]["household_href"] != "/signin?from=%2Faccount%3Fjoin%3Dfamily" || cards[0]["adults"] != "Up to 2 adults" || cards[1]["household_href"] != nil {
+	if cards[0]["household_href"] != "/signin?join=1&from=%2Faccount%3Fjoin%3Dfamily" || cards[0]["adults"] != "Up to 2 adults" || cards[1]["household_href"] != nil {
 		t.Errorf("cards = %v", cards)
 	}
 	if strings.Contains(out, `value="family"`) {
