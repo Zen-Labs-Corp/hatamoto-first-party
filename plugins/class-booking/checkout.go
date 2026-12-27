@@ -88,6 +88,9 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if peekHold(r) {
+		return serveDayCheckout(r)
+	}
 	v, sess, cookies, refuse := customerForm(r, peekCheckout(r))
 	if refuse != nil {
 		return *refuse
