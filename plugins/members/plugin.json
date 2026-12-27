@@ -25,6 +25,7 @@
       "http_handle": 10000,
       "on_cron_prune": 10000,
       "access.check": 1000,
+      "access.visitor": 1000,
       "jsonld.enrich": 2000,
       "sitemap.urls": 2000,
       "entity.published": 10000,
@@ -510,6 +511,7 @@
     }
   },
   "access_provider": true,
+  "shares_identity": true,
   "builder_sources": [
     {
       "name": "access_options",
