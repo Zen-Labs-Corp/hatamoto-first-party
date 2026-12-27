@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -152,11 +153,62 @@ func weekTimesFunc(args []json.RawMessage) (string, error) {
 	return string(b), nil
 }
 
+const (
+	weekTitleRunes = 120
+	weekBadgeRunes = 40
+	weekVenueRunes = 80
+	weekBadges     = 2
+	weekMaxBytes   = 60 << 10 // the host cuts a func's output at 64 KiB
+)
+
+// clockText is the time of day: 24-hour without a leading zero ("9:00",
+// "17:30") for the short and iso formats, "9:00 am" for us.
+func clockText(t time.Time, format string) string {
+	if format == "us" {
+		return t.Format("3:04 pm")
+	}
+	return strconv.Itoa(t.Hour()) + ":" + t.Format("04")
+}
+
+// changedTime reports a date moved from the event's usual time (the rule the
+// iCal UID follows). Rows from before the day column (OccDay "") never count.
+func changedTime(e Event, loc *time.Location) bool {
+	if e.OccDay == "" || e.BaseStart.IsZero() {
+		return false
+	}
+	st := e.Start.In(loc)
+	if st.Format("2006-01-02") != e.OccDay {
+		return true
+	}
+	if e.AllDay {
+		return false
+	}
+	b := e.BaseStart.In(loc)
+	return st.Hour() != b.Hour() || st.Minute() != b.Minute()
+}
+
+// statusText is the visible mark of an event that is not going ahead as planned.
+func statusText(status string) string {
+	switch status {
+	case "cancelled":
+		return "Cancelled"
+	case "postponed":
+		return "Postponed"
+	}
+	return ""
+}
+
+// weekEntry is a listed date before grouping.
+type weekEntry struct {
+	key   string // local day, YYYY-MM-DD
+	start time.Time
+	loc   *time.Location
+	row   weekRow
+}
+
 // buildWeek shapes index rows into days of rows; false when nothing is listed.
 func buildWeek(rows []apiRow, a weekArgs, s settings, siteLoc *time.Location, at time.Time) (weekOut, bool) {
-	out := weekOut{Heading: a.Heading}
-	var day *weekDay
-	lastKey := ""
+	var list []weekEntry
 	for _, r := range rows {
 		if !s.accepts(r.SchemaSlug) {
 			continue
@@ -167,15 +219,66 @@ func buildWeek(rows []apiRow, a weekArgs, s settings, siteLoc *time.Location, at
 			continue
 		}
 		st := e.Start.In(loc)
-		if key := st.Format("2006-01-02"); day == nil || key != lastKey {
-			out.Days = append(out.Days, weekDay{Label: formatDate(e.Start, at, s.DateFormat, loc)})
-			day, lastKey = &out.Days[len(out.Days)-1], key
+		row := weekRow{
+			Time: "All day", Title: capRunes(e.Name, weekTitleRunes), URL: e.URL,
+			Venue:   capRunes(strings.TrimSpace(e.Venue), weekVenueRunes),
+			Changed: changedTime(e, loc), Status: statusText(e.EventStatus),
 		}
-		clock := "All day"
 		if !e.AllDay {
-			clock = st.Format("15:04")
+			row.Time = clockText(st, s.DateFormat)
 		}
-		day.Rows = append(day.Rows, weekRow{Time: clock, Title: e.Name, URL: e.URL})
+		for _, tag := range e.Tags {
+			if tag = strings.TrimSpace(tag); tag != "" && len(row.Badges) < weekBadges {
+				row.Badges = append(row.Badges, capRunes(tag, weekBadgeRunes))
+			}
+		}
+		list = append(list, weekEntry{key: st.Format("2006-01-02"), start: e.Start, loc: loc, row: row})
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		x, y := list[i], list[j]
+		if x.key != y.key {
+			return x.key < y.key
+		}
+		if !x.start.Equal(y.start) {
+			return x.start.Before(y.start)
+		}
+		return x.row.Title < y.row.Title
+	})
+	out := weekOut{Heading: a.Heading}
+	if len(list) > weekMaxRows && !(a.Days == 28 && a.LinkURL == "") {
+		list = list[:weekMaxRows]
+		if a.LinkURL != "" {
+			out.More = &weekLink{URL: a.LinkURL, Label: a.LinkLabel}
+		}
+	}
+	// the venue shows only when the listed rows span more than one
+	venues := map[string]bool{}
+	for _, en := range list {
+		if v := strings.ToLower(en.row.Venue); v != "" {
+			venues[v] = true
+		}
+	}
+	lastKey := ""
+	for _, en := range list {
+		if len(venues) < 2 {
+			en.row.Venue = ""
+		}
+		if n := len(out.Days); n == 0 || en.key != lastKey {
+			out.Days = append(out.Days, weekDay{Label: formatDate(en.start, at, s.DateFormat, en.loc)})
+			lastKey = en.key
+		}
+		d := &out.Days[len(out.Days)-1]
+		d.Rows = append(d.Rows, en.row)
+	}
+	// whole trailing days go until the output fits; a cut day is never printed
+	for len(out.Days) > 1 {
+		if b, err := json.Marshal(out); err != nil || len(b) <= weekMaxBytes {
+			break
+		}
+		out.Days = out.Days[:len(out.Days)-1]
+		if a.LinkURL != "" {
+			out.More = &weekLink{URL: a.LinkURL, Label: a.LinkLabel}
+		}
 	}
 	return out, len(out.Days) > 0
 }
