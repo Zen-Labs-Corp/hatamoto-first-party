@@ -323,7 +323,7 @@ Handling is idempotent through `cb_webhook_events`. Stripe accepts `expires_at` 
 | `checkout.session.async_payment_succeeded` | same grant as a paid completion | pay | |
 | `checkout.session.async_payment_failed` | releases the held space, grants nothing | pay | |
 | `checkout.session.expired` | releases the held space | pay | |
-| `invoice.paid` | renews the membership period | pay | period from the invoice's period, never incremented; keyed by invoice id, so the first invoice and `checkout.session.completed` never grant twice |
+| `invoice.paid` | renews the membership period and grants the plan's day and hour units once per invoice (`cb_grant_runs`), E3 | pay | period from the invoice's period, never incremented; keyed by invoice id, so the first invoice and `checkout.session.completed` never grant twice |
 | `invoice.payment_failed` | marks the membership past due | pay | sends `membership_failed` |
 | `customer.subscription.updated` | syncs the membership state | pay | |
 | `customer.subscription.deleted` | ends the membership | pay | |

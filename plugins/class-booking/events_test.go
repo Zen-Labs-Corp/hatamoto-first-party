@@ -45,7 +45,7 @@ func TestDecodeCheckout(t *testing.T) {
 func TestDecodeInvoice(t *testing.T) {
 	for _, name := range []string{"invoice_paid", "invoice_paid_parent"} {
 		got, err := decodeInvoice(fixture(t, name).Data.Object)
-		if err != nil || got.Subscription != "sub_test_a1" || got.Customer != "cus_test_a1" || got.PeriodEnd != 1802900000 ||
+		if err != nil || got.Subscription != "sub_test_a1" || got.Customer != "cus_test_a1" || got.PeriodEnd != 1802900000 || got.PeriodStart != 1800300000 ||
 			got.Currency != "eur" || got.AmountPaid != 11900 || got.Meta.purchaseID() != 41 || !strings.HasPrefix(got.ID, "in_test_") {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
