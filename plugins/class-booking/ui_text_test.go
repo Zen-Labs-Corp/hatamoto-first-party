@@ -105,3 +105,26 @@ func TestInstructorsTabForEditors(t *testing.T) {
 		t.Error("instructors.js sets markup")
 	}
 }
+
+// TestDeskDaysAdminPage: the Timetable tab has the Desk days panel, the rooms
+// have an arrival text and a product can be scoped to desk days.
+func TestDeskDaysAdminPage(t *testing.T) {
+	if !strings.Contains(uiFile(t, "index.html"), `<script src="days.js"></script>`) {
+		t.Error("index.html does not load days.js")
+	}
+	days := uiFile(t, "days.js")
+	for _, want := range []string{"function renderDeskDays(", "function renderArrival(", `kind: "day"`, "cancel_hours:", "arrival_text:", "Arrival info (shown to buyers only)", "+ Desk days", "/delete"} {
+		if !strings.Contains(days, want) {
+			t.Errorf("days.js lacks %q", want)
+		}
+	}
+	if strings.Contains(days, "innerHTML") {
+		t.Error("days.js sets markup")
+	}
+	app := uiFile(t, "app.js")
+	for _, want := range []string{"renderDeskDays(", "renderArrival(", `"kind:day"`, `deskDays: "Desk days"`} {
+		if !strings.Contains(app, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+}
