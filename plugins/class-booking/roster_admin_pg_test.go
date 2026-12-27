@@ -206,3 +206,37 @@ func TestPGRosterAttendees(t *testing.T) {
 		t.Errorf("party row %v", rows[pat])
 	}
 }
+
+// TestPGRosterRegister: the register marks of a booking and the walk-ins show
+// on the roster; a walk-in takes no place.
+func TestPGRosterRegister(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	e.settings = `{"currency":"EUR"}`
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES ('Drop-in', 'drop-in', 1200, 'EUR', 'all')`)
+	session := bookFixture(t, e, 10)
+	c := addCustomer(t, e, true)
+	seed(t, e, `UPDATE cb_customers SET name = 'Pat Lee' WHERE id = $1`, c)
+	a := args(session, c)
+	a.Attendees = []attendee{{"Ana", "2010-01-01"}}
+	res := mustBook(t, a)
+	if res.Reason != "booked" {
+		t.Fatalf("%+v", res)
+	}
+	seed(t, e, `INSERT INTO cb_register (session_id, booking_id, attendee_id, mark)
+		SELECT $1, $2, id, 'late' FROM cb_attendees WHERE booking_id = $2`, session, res.BookingID)
+	seed(t, e, `INSERT INTO cb_register (session_id, walkin_name, mark) VALUES ($1, 'Sam K.', 'present')`, session)
+
+	body, rows := rosterOf(t, session)
+	reg, _ := rows[res.BookingID]["register"].([]any)
+	if len(reg) != 1 || reg[0].(map[string]any)["name"] != "Ana" || reg[0].(map[string]any)["mark"] != "late" {
+		t.Errorf("register %v", rows[res.BookingID]["register"])
+	}
+	walkins, _ := body["walkins"].([]any)
+	if len(walkins) != 1 || walkins[0].(map[string]any)["name"] != "Sam K." || walkins[0].(map[string]any)["mark"] != "present" {
+		t.Errorf("walkins %v", body["walkins"])
+	}
+	if got := body["session"].(map[string]any)["booked"]; got != 1.0 {
+		t.Errorf("booked %v, want 1 (a walk-in takes no place)", got)
+	}
+}
