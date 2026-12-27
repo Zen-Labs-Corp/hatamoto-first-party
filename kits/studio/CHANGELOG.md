@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Now installs `appointments` `^0.2`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.3
 
 Adds the Register page (`/register`) that class-booking 0.1.6 fills for the instructor register link.

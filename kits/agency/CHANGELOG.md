@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+The ranges already take the current registry versions; this release only adds a version number above the published one. No page, form or menu changes.
+
 ## 0.1.0
 
 First release: appointments, form-alerts, crm-sync, subscriber-sync (0.2), reviews and share-buttons; the

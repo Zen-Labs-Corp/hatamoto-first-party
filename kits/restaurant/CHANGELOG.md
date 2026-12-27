@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Now installs `itadakimasu` `^0.3`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.2
 
 Needs `subscriber-sync` 0.2 or later (range `^0.2`). No page, form or menu changes.

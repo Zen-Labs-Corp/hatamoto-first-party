@@ -1,6 +1,6 @@
 {
   "name": "saas",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.35",
   "title": "SaaS product",
@@ -44,7 +44,7 @@
   "themes": [
     {
       "name": "kyouka-suigetsu",
-      "range": "^0.1",
+      "range": "^0.2",
       "activate": true
     }
   ],

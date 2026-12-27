@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Now installs `members` `^0.4`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.1
 
 The Links page now has a Listen to the latest release button (to Music) and a Store button, so a

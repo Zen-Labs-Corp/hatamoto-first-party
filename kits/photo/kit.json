@@ -1,6 +1,6 @@
 {
   "name": "photo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Photography studio",
@@ -23,7 +23,7 @@
     },
     {
       "name": "appointments",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {

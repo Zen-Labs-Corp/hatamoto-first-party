@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Now installs `kyouka-suigetsu` `^0.2`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.
+
 ## 0.1.1
 
 The product-news box on the Waitlist and Book a demo forms is a plain optional checkbox (it was a consent field, which core makes mandatory, so nobody could submit without ticking it).
