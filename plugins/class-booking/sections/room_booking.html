@@ -1,0 +1,1 @@
+{{define "section-room_booking"}}{{$id := ""}}{{with .Content}}{{with .space}}{{$id = .}}{{end}}{{end}}{{with $id}}{{$sid := .}}{{with plugin_class_booking_room_from_price .}}<p class="cb cb-room-book">{{.}} <a href="/meeting-rooms?room={{$sid}}">Book this room</a></p>{{end}}{{end}}{{end}}

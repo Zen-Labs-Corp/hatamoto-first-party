@@ -68,7 +68,7 @@
   "cookies": ["s"],
   "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here", "/register", "/day-pass", "/meeting-rooms"],
   "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product", "owing", "dates", "hold", "e", "room", "length"],
-  "funcs": ["next_sessions", "teaches", "from_price", "day_pass_price"],
+  "funcs": ["next_sessions", "teaches", "from_price", "day_pass_price", "room_from_price"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -84,7 +84,8 @@
       "func_next_sessions": 1000,
       "func_teaches": 1000,
       "func_from_price": 1000,
-      "func_day_pass_price": 1000
+      "func_day_pass_price": 1000,
+      "func_room_from_price": 1000
     }
   },
   "cron": [{ "name": "maintain", "every": "1h" }, { "name": "tick", "every": "1m" }, { "name": "mail", "every": "5m" }],
