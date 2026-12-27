@@ -356,7 +356,7 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 		return closed("This class was cancelled.")
 	case !v.StartsAt.After(at):
 		return closed("This class has already started.")
-	case v.Booking == "none":
+	case v.Booking == "none" && sess == nil:
 		return closed("No booking needed for this class.")
 	case !v.OpensOK:
 		return closed("Booking for this class is not open yet.")
@@ -385,6 +385,9 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 				"line", start.Format("Mon 15:04")+" "+v.ClassName)
 		}
 		return set("booked", bookedFields(v, sess, s, key, start, at)...)
+	}
+	if v.Booking == "none" && v.WaitlistPos == nil {
+		return closed("No booking needed for this class.")
 	}
 	if v.MembersOnly {
 		return closed("This class is for members.")
