@@ -28,10 +28,10 @@ Plugin details:
   `class-booking` plugin fills.
 - 26 pages:
   - **Home**: an intro block, the next match, today's training, your latest news, a call to join and
-    a sponsor strip. The match, the training and the news show nothing until you have added them.
+    a sponsor strip. The match and the training show nothing until you have added them; the news says "No news yet."
   - **Join**, **Welcome**, **Sign in** and **Account**: the `members` pages for choosing a
     membership and managing it. **Sign in** and **Account** also carry the `class-booking` sign-in
-    and account, so a member signs in once.
+    and account, so a member signs in once (after After applying step 1).
   - **Fixtures**, **Results** and **Tables**: the `fixtures` lists and league tables.
   - **Training**, **Training prices**, **New to training** and **Book**: the `class-booking` pages
     for the timetable, prices, first sessions and booking steps.
@@ -58,8 +58,9 @@ applying).
 - **Handle with care.** `fixtures` publishes match pages without review (each fixture you add is a
   page). `class-booking` learns the signed-in member's email from `members`, so a parent books
   training without signing in twice. `members` keeps medical notes sealed; only roles you pick can
-  open them, and each opening is logged. These map to the ticks `entities.write.own`,
-  `access.identity` and `data.seal`; read the line for each before you accept it.
+  open them, and each opening is logged. `data.seal` is granted with the kit; who may open sealed
+  details is the `sensitive_roles` setting. The other two are the ticks `entities.write.own` and
+  `access.identity`; read the line for each before you accept it.
 
 ## Permissions
 
@@ -86,24 +87,27 @@ stays a separate tick.
 - `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses of
   Slack, Telegram, Google Chat and Microsoft Power Platform.
 
-These permissions are your own ticks, because nothing in the kit grants them (`data.seal` for `members` is one too):
+These permissions are your own ticks, because nothing in the kit grants them:
 
 - `entities.write.own` (`fixtures`): without it no match page is published.
-- `access.identity` (`class-booking`): without it a member signs in a second time to book. Nothing
-  else breaks.
+- `access.identity` (`class-booking`): without it `signin_mode` must stay `own`, and a member signs
+  in a second time to book (`/signin` and `/account` show two forms).
 - `site.scripts` (`popups`): lets `popups` show an announcement bar on your public pages.
 - `builder.island` and `http.fetch.any` (`event-calendar`): the event widget on a page, and
   importing events from any calendar address.
 - `builder.island` and `client.key` (`event-tickets`): the ticket widget on a page, and the
   publishable key the buyer's browser uses for payment.
 
-On the command line each is one `--grant <plugin>:<permission>`, for example
-`--grant fixtures:entities.write.own`.
+On the command line, pass them as one comma-separated `--grant` value, for example
+`--grant fixtures:entities.write.own,class-booking:access.identity`. Repeating `--grant` keeps only
+the last one.
 
 ## After applying
 
-1. Open Settings > Plugins > Class booking and set `signin_mode` to `site`. Until you do, `/signin`
-   and `/account` show two sign-in forms, one from `members` and one from `class-booking`.
+1. If you ticked `access.identity`, open Settings > Plugins > Class booking and set `signin_mode`
+   to `site`. Until you do, `/signin` and `/account` show two sign-in forms, one from `members` and
+   one from `class-booking`. Without the tick, leave it on `own`: `site` mode turns off
+   `class-booking`'s own sign-in and nobody can book.
 2. In `members`, add your membership tiers and season dates, and set household or family pricing and
    age groups. Choose which roles may open sensitive details (`sensitive_roles`).
 3. Open the **Members' area** page and set its access level to members. A kit cannot set that, so
@@ -114,7 +118,7 @@ On the command line each is one `--grant <plugin>:<permission>`, for example
 5. In `class-booking`, set the time zone, the club name and the currency, add your sessions, and add
    coaches with their emails (Instructors tab) so the register link reaches them. Add Stripe keys in
    test mode first.
-6. Events: open the **Events** page and add the event calendar widget. Use `event-tickets` for paid
+6. Events: open the **Events** page and add the event calendar widget (it needs the `builder.island` tick for `event-calendar`). Use `event-tickets` for paid
    events.
 7. Sponsors: add the logos to the logo strip on **Sponsors** and on **Home**. On **Sponsor us**,
    create payment links in `payment-links` and put their buttons on the page.
@@ -151,8 +155,8 @@ wider access asks you again on the review screen.
 ## Apply
 
 ```
-hatamoto kit apply club                                # fresh site
-hatamoto kit apply club --activate-theme --homepage    # existing site
+hatamoto kit apply club --grant fixtures:entities.write.own,class-booking:access.identity    # fresh site
+hatamoto kit apply club --activate-theme --homepage --grant fixtures:entities.write.own,class-booking:access.identity    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing.
