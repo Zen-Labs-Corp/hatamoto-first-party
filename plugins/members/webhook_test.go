@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -176,6 +177,46 @@ func TestStripeWebhook(t *testing.T) {
 		}
 		if pr.updated != 0 || pr.heldSub != "sub_test1" {
 			t.Fatalf("a member changed: updated %d sub %q", pr.updated, pr.heldSub)
+		}
+	})
+
+	t.Run("a tier that does not exist or is a course tier is ignored", func(t *testing.T) {
+		rig := newStripeHookRig(t)
+		known := rig.h.db[sqlTierBySlug]
+		rig.h.db[sqlTierBySlug] = func(a []any) (string, int64, error) {
+			if argStr(a, 0) == "ghost-tier" {
+				return "[]", 0, nil
+			}
+			return known(a)
+		}
+		for _, slug := range []string{"ghost-tier", "enrolled", "course-xyz"} {
+			body := strings.Replace(subUpdatedBody, `"hm_tier":"pro"`, `"hm_tier":"`+slug+`"`, 1)
+			status, out := postHook(t, signedHook(body))
+			if status != 200 || out != `{"status":"ignored"}` || len(rig.writes) != 0 || rig.seen["evt_u1"] {
+				t.Fatalf("%s: %d %s writes %v", slug, status, out, rig.writes)
+			}
+		}
+		raw, err := os.ReadFile("testdata/events/checkout_completed.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := strings.Replace(string(raw), `"hm_tier":"pro"`, `"hm_tier":"ghost-tier"`, 1)
+		if status, out := postHook(t, signedHook(body)); status != 200 || out != `{"status":"ignored"}` || len(rig.writes) != 0 {
+			t.Fatalf("checkout: %d %s writes %v", status, out, rig.writes)
+		}
+		if status, out := postHook(t, signedHook(subUpdatedBody)); status != 200 || out != `{"status":"ok"}` {
+			t.Fatalf("known tier: %d %s", status, out)
+		}
+	})
+
+	t.Run("a failing tier lookup is a 503", func(t *testing.T) {
+		rig := newStripeHookRig(t)
+		rig.h.db[sqlTierBySlug] = func([]any) (string, int64, error) {
+			return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "boom"}
+		}
+		status, _ := postHook(t, signedHook(subUpdatedBody))
+		if status != http.StatusServiceUnavailable || len(rig.writes) != 0 || rig.seen["evt_u1"] {
+			t.Fatalf("%d writes %v", status, rig.writes)
 		}
 	})
 
