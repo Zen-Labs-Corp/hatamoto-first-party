@@ -52,6 +52,8 @@ SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS 
   'lapsed_booking', (SELECT y.id FROM cb_bookings y JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
                        WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card'
                        AND y.hold_expires_at IS NOT NULL LIMIT 1),
+  'lapsed_room', EXISTS (SELECT 1 FROM cb_bookings y JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
+                       WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card' AND y.hold_expires_at IS NOT NULL AND y.room_id IS NOT NULL),
   'lapsed_day', EXISTS (SELECT 1 FROM cb_bookings y JOIN cb_sessions z ON z.id = y.session_id JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
                        WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card' AND y.hold_expires_at IS NOT NULL AND z.kind = 'day'))`
 
@@ -118,6 +120,7 @@ type grantOut struct {
 	Known         bool   `json:"known"`
 	LapsedBooking int64  `json:"lapsed_booking"`
 	LapsedDay     bool   `json:"lapsed_day"`
+	LapsedRoom    bool   `json:"lapsed_room"`
 	Rebook        string `json:"-"`
 }
 
@@ -130,7 +133,14 @@ func grantPurchase(in grantIn) (grantOut, error) {
 	if err := dbJSON(grantSQL, &out, in.PurchaseID, in.SessionID, in.PaymentIntent, in.Customer, in.Subscription, in.Invoice); err != nil {
 		return out, err
 	}
-	if out.LapsedBooking > 0 && out.LapsedDay {
+	if out.LapsedBooking > 0 && out.LapsedRoom {
+		res, err := rebookRoom(out.LapsedBooking)
+		if err != nil {
+			return out, err
+		}
+		out.Rebook = res
+		out.Booked = out.Booked || res == "booked"
+	} else if out.LapsedBooking > 0 && out.LapsedDay {
 		booked, err := rebookDayPurchase(in.PurchaseID, out.Booked)
 		if err != nil {
 			return out, err
