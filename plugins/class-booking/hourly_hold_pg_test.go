@@ -250,3 +250,156 @@ func TestRoomHoldGuest(t *testing.T) {
 		t.Errorf("sign-in mail does not return to the summary: %+v", mails)
 	}
 }
+
+// planOf gives the customer an active plan whose hour grant is `hours` (0 =
+// unlimited) with `left` minutes left in a lot that ends in 20 days, and a
+// room discount of `percent` (0 = none). It returns the membership id.
+func planOf(t *testing.T, e *pgEnvT, cust int64, hours, left, percent int, status string) int64 {
+	t.Helper()
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency) VALUES ('Desk plan', 'membership', 11900, 'EUR')`)
+	prod := count(t, e, `SELECT max(id) FROM cb_products`)
+	if hours > 0 {
+		seed(t, e, `INSERT INTO cb_plan_grants (product_id, kind, quantity) VALUES ($1, 'hour', $2)`, prod, hours)
+	} else {
+		seed(t, e, `INSERT INTO cb_plan_grants (product_id, kind, quantity) VALUES ($1, 'hour', NULL)`, prod)
+	}
+	if percent > 0 {
+		seed(t, e, `INSERT INTO cb_discounts (product_id, applies_to, percent) VALUES ($1, 'room', $2)`, prod, percent)
+	}
+	seed(t, e, `INSERT INTO cb_memberships (customer_id, product_id, stripe_subscription_id, status, current_period_end)
+		VALUES ($1, $2, $4, $3, now() + interval '20 days')`, cust, prod, status, "sub_"+strconv.FormatInt(cust, 10))
+	ms := count(t, e, `SELECT max(id) FROM cb_memberships`)
+	seed(t, e, `INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, membership_id, stripe_invoice_id)
+		VALUES ($1, $2, 11900, 'EUR', 'stripe', 'paid', $3, $4)`, cust, prod, ms, "in_plan_"+strconv.FormatInt(cust, 10))
+	if left > 0 {
+		seed(t, e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+			SELECT $1, 'hour', $2, 'purchase', max(id), now() + interval '20 days' FROM cb_purchases WHERE membership_id = $3`, cust, left, ms)
+	}
+	return ms
+}
+
+func (r *roomRig) holdAs(t *testing.T, cust int64, start time.Time, minutes int, mode string) roomHold {
+	t.Helper()
+	res, err := holdRoom(cust, r.room, start, time.Duration(minutes)*time.Minute, mode, r.s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestRoomHoldWithoutPlanKeepsThePrice(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	res := r.hold(t, c, r.at(10, 0), 120)
+	if res.Reason != "ok" || res.Use != 0 || res.Card != 5000 {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND source = 'card' AND allowance_used = 0 AND card_amount = 5000 AND price_cents = 5000 AND membership_id IS NULL`, res.BookingID); n != 1 {
+		t.Error("booking is not a plain card booking of the public price")
+	}
+}
+
+func TestRoomHoldSpendsPartOfTheLot(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 60, 20, "active") // 1 h left, 20 % off: 2 h cost 4000
+	res := r.hold(t, c, r.at(10, 0), 120)
+	if res.Reason != "ok" || res.Use != 60 || res.Card != 2000 {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_purchases WHERE id = $1 AND amount_cents = 2000 AND status = 'pending'`, res.PurchaseID); n != 1 {
+		t.Error("purchase is not the card part")
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND source = 'card' AND allowance_used = 60 AND card_amount = 2000 AND price_cents = 2000 AND membership_id IS NULL`, res.BookingID); n != 1 {
+		t.Error("booking does not carry the split")
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE kind = 'hour' AND reason = 'booking' AND delta = -60 AND booking_id = $1 AND purchase_id <> $2 AND expires_at > now()`, res.BookingID, res.PurchaseID); n != 1 {
+		t.Error("no spend row on the plan lot")
+	}
+	if n := count(t, r.e, `SELECT sum(delta) FROM cb_credits WHERE kind = 'hour'`); n != 0 {
+		t.Errorf("%d minutes left, want 0", n)
+	}
+}
+
+func TestRoomHoldCoveredByThePlan(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 240, 0, "active")
+	res := r.hold(t, c, r.at(10, 0), 120)
+	if res.Reason != "ok" || res.Use != 120 || res.Card != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND source = 'membership' AND allowance_used = 120 AND card_amount = 0`, res.BookingID); n != 1 {
+		t.Error("booking is not covered by the membership")
+	}
+}
+
+func TestRoomHoldPastDuePlanPaysThePublicPrice(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 240, 20, "past_due")
+	res := r.hold(t, c, r.at(10, 0), 120)
+	if res.Reason != "ok" || res.Use != 0 || res.Card != 5000 {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE reason = 'booking'`); n != 0 {
+		t.Error("a past due plan spent hours")
+	}
+}
+
+func TestRoomHoldStaffModesSpendNothing(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 240, 0, "active")
+	d := r.holdAs(t, c, r.at(10, 0), 120, holdDesk)
+	l := r.holdAs(t, c, r.at(14, 0), 60, holdLink)
+	if d.Reason != "ok" || d.Use != 0 || l.Reason != "ok" || l.Use != 0 {
+		t.Fatalf("%+v %+v", d, l)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE reason = 'booking'`); n != 0 {
+		t.Errorf("%d spend rows for staff holds", n)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND source = 'desk' AND allowance_used = 0`, d.BookingID); n != 1 {
+		t.Error("desk booking is not a plain desk booking")
+	}
+}
+
+func TestRoomHoldUnlimitedPlanWritesNoLedgerRow(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 0, 0, 0, "active")
+	res := r.hold(t, c, r.at(10, 0), 90)
+	if res.Reason != "ok" || res.Use != 90 || res.Card != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE kind = 'hour'`); n != 0 {
+		t.Errorf("%d ledger rows, want none", n)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND allowance_used = 90 AND source = 'membership'`, res.BookingID); n != 1 {
+		t.Error("booking does not record the unlimited use")
+	}
+}
+
+func TestAllowanceQuoteMatchesTheHold(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 60, 20, "active")
+	var q struct {
+		Plan        string `json:"plan"`
+		UnitsLeft   int    `json:"units_left"`
+		UnitsOf     int    `json:"units_of"`
+		Use         int    `json:"use"`
+		MemberPrice int    `json:"member_price"`
+		Card        int    `json:"card"`
+		Percent     int    `json:"percent"`
+	}
+	if err := dbJSON(allowanceQuoteSQL("hour", "room"), &q, c, 120, 5000, 1); err != nil {
+		t.Fatal(err)
+	}
+	if q.Plan != "Desk plan" || q.UnitsLeft != 60 || q.UnitsOf != 60 || q.Use != 60 || q.MemberPrice != 4000 || q.Card != 2000 || q.Percent != 20 {
+		t.Errorf("%+v", q)
+	}
+	if n := count(t, r.e, `SELECT sum(delta) FROM cb_credits WHERE kind = 'hour'`); n != 60 {
+		t.Error("a quote spent hours")
+	}
+}
