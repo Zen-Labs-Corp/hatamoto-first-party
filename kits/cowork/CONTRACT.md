@@ -227,7 +227,7 @@ Events are unchanged: class-booking already handles `checkout.session.expired`, 
 | `booked` | template, gains blocks | E1, E2 | the arrival block (while a booking for that room is upcoming or today) and room lines; no arrival info in `.ics` |
 | `booking_failed_refunded` | template | E1, E2 | a payment arrived for a taken slot and was refunded in full |
 | `allowance_renewed` | template | E3 | off by default |
-| `cb_mail_queue.kind` | CHECK widened | E1, E3 | for the two new kinds |
+| `cb_mail_queue.kind` and `cb_mail_templates.kind` | both CHECKs widened, as `009_register.sql` does | E1, E3 | for the two new kinds; the queue CHECK is `cb_mail_queue_kind_chk`, the templates CHECK is `cb_mail_templates_kind_chk`, and a kind missing from either fails at insert |
 
 ## 14. Kit form
 
