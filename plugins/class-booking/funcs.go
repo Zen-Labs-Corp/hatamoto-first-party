@@ -22,7 +22,7 @@ const (
 // upcomingSQL lists the scheduled sessions of one class or instructor that
 // start in the next seven days. col is one of two constants, never input.
 func upcomingSQL(col string) string {
-	return `SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.starts_at), '[]'::jsonb) FROM (SELECT s.id, s.class_id, s.class_name, r.name AS room_name, s.starts_at, s.ends_at FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.` + col + ` = $1 AND s.status = 'scheduled' AND s.starts_at > now() AND s.starts_at <= now() + interval '7 days' ORDER BY s.starts_at LIMIT $2) x`
+	return `SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.starts_at), '[]'::jsonb) FROM (SELECT s.id, s.class_id, s.class_name, r.name AS room_name, s.starts_at, s.ends_at FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.kind = 'class' AND s.` + col + ` = $1 AND s.status = 'scheduled' AND s.starts_at > now() AND s.starts_at <= now() + interval '7 days' ORDER BY s.starts_at LIMIT $2) x`
 }
 
 // loadUpcoming reads at most limit upcoming sessions of a class
