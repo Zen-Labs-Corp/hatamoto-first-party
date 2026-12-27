@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0
+## 0.9.2
 
 A "this week" list of one category: the `week_times` section and the `plugin/event_calendar/week_times` partial.
 
