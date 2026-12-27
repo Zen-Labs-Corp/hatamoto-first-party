@@ -290,7 +290,7 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_visitor", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune", "on_cron_podcast",
+	want := []string{"http_handle", "filter_render_page", "filter_request_redirect", "filter_access_check", "filter_access_visitor", "filter_access_gate", "filter_builder_data", "filter_jsonld_enrich", "filter_sitemap_urls", "on_cron_prune", "on_cron_podcast",
 		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_import_completed", "on_cron_send", "on_cron_snapshot", "on_cron_renewals"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)

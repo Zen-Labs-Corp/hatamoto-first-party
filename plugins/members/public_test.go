@@ -149,8 +149,11 @@ func TestVerifyGetDoesNotConsume(t *testing.T) {
 			}
 		}
 	}
-	if len(h.calls) != before {
-		t.Fatalf("GET /verify made host calls: %v", h.calls[before:])
+	// The sign-in gate reads the settings; nothing else may be called.
+	for _, c := range h.calls[before:] {
+		if c.fn != sdk.FnSettingsGet {
+			t.Fatalf("GET /verify made host calls: %v", h.calls[before:])
+		}
 	}
 	if m.tokens[0].Used != nil {
 		t.Fatal("GET consumed the token")
@@ -693,7 +696,8 @@ func TestSentRecordIsBounded(t *testing.T) {
 	}
 	// Settings that do not load.
 	h.hostErr[sdk.FnSettingsGet] = &sdk.HostError{Code: sdk.ErrUnavailable}
-	cookieOnly(post("/signin", url.Values{"email": {"bob@example.com"}}, nil), "settings failure")
+	// Called directly: serve answers 503 first when the settings do not load.
+	cookieOnly(serveSignin(formReq("/signin", url.Values{"email": {"bob@example.com"}}, nil)), "settings failure")
 	delete(h.hostErr, sdk.FnSettingsGet)
 	// Over the site-wide budget.
 	for sentBudgetAllow() {
