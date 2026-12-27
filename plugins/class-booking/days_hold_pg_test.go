@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // deskDays is a desk room with an active day rule, a day pass on sale and one
@@ -182,4 +184,60 @@ func TestDaysHoldRoute(t *testing.T) {
 func bookingCount(t *testing.T, e *pgEnvT) int64 {
 	t.Helper()
 	return count(t, e, `SELECT count(*) FROM cb_bookings`)
+}
+
+func guestHoldForm(t *testing.T, email string, dates []string) sdk.HTTPResponse {
+	t.Helper()
+	key, err := signingKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = time.Now
+	at := time.Now()
+	tok := formToken(key)
+	now = func() time.Time { return at.Add(3 * time.Second) }
+	t.Cleanup(func() { now = time.Now })
+	f := daysForm(url.Values{"dates": {strings.Join(dates, ",")}, "email": {email}, "ft": {tok}})
+	res, err := serve(publicReq("POST", "/days/hold", nil, f, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestGuestHoldLimits(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	d := seedDeskDays(t, e, 4, 8)
+	// More dates than an unproven address may hold.
+	if res := guestHoldForm(t, "a@example.test", d.dates); !strings.Contains(res.Headers["Location"], "e=dates") || bookingCount(t, e) != 0 {
+		t.Errorf("4 dates: %q, %d bookings", res.Headers["Location"], bookingCount(t, e))
+	}
+	// Holds never use the sign-in mail budget.
+	if res := guestHoldForm(t, "b@example.test", d.dates[:1]); !strings.Contains(res.Headers["Location"], "step=details") {
+		t.Fatalf("hold: %q", res.Headers["Location"])
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_rate_counters WHERE key = $1`, overallKey); n != 0 {
+		t.Error("a guest hold used the sign-in mail budget")
+	}
+	// One address, then the whole site, then the unpaid days held at once.
+	for i := range guestHoldsPerEmail + 1 {
+		res := guestHoldForm(t, "c@example.test", d.dates[1:2])
+		if busy := strings.Contains(res.Headers["Location"], "e=busy"); busy != (i >= guestHoldsPerEmail) {
+			t.Errorf("attempt %d for one address: %q", i, res.Headers["Location"])
+		}
+	}
+	old := guestHoldsPerHour
+	guestHoldsPerHour = 5
+	t.Cleanup(func() { guestHoldsPerHour = old })
+	if res := guestHoldForm(t, "d@example.test", d.dates[2:3]); !strings.Contains(res.Headers["Location"], "e=busy") {
+		t.Errorf("site cap: %q", res.Headers["Location"])
+	}
+	guestHoldsPerHour = old
+	oldHeld := guestHeldCap
+	guestHeldCap = 1
+	t.Cleanup(func() { guestHeldCap = oldHeld })
+	if res := guestHoldForm(t, "f@example.test", d.dates[3:4]); !strings.Contains(res.Headers["Location"], "e=busy") {
+		t.Errorf("held cap: %q", res.Headers["Location"])
+	}
 }

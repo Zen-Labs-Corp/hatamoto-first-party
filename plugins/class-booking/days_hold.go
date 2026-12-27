@@ -145,6 +145,48 @@ func dayProduct() (int64, error) {
 	return *id, nil
 }
 
+// Limits of the anonymous hold. An address is not proven, so the holds of a
+// guest are counted on their own (never against the sign-in mail budget), cover
+// few dates, and only so many unpaid guest days may be held at once.
+var (
+	guestMaxDates      = 3
+	guestHoldsPerEmail = 3
+	guestHoldsPerHour  = 30
+	guestHeldCap       = 20
+)
+
+// guestHoldKey is the counter of the guest holds of the whole site.
+const guestHoldKey = "guest-holds"
+
+// guestHeldSQL counts the live held days of customers who never signed in.
+const guestHeldSQL = `SELECT to_jsonb(count(*)) FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id
+  WHERE b.status = 'held' AND b.hold_expires_at > now() AND c.signed_in_at IS NULL`
+
+// guestHoldAllowed counts one guest hold attempt for the address and for the
+// site in the current hour, and reports whether both are within their caps. It
+// fails closed. The sign-in counters are not touched.
+func guestHoldAllowed(email string) bool {
+	key, err := signingKey()
+	if err != nil {
+		logStep("days guest key", err)
+		return false
+	}
+	w := rateWindow()
+	n, err := counterBump("h"+addressKey(key, email, w), w)
+	if err != nil || n > guestHoldsPerEmail {
+		if err != nil {
+			logStep("days guest counter", err)
+		}
+		return false
+	}
+	all, err := counterBump(guestHoldKey, w)
+	if err != nil {
+		logStep("days guest counter", err)
+		return false
+	}
+	return all <= guestHoldsPerHour
+}
+
 // guestCustomerSQL keeps the customer of an address (a new address gets an
 // unverified row, a known one is left as it is) without a sign-in token. $1
 // email, $2 the email key. It answers the id and whether the customer has
@@ -285,7 +327,17 @@ func guestCustomer(v url.Values, dates []string, s settings) (int64, *sdk.HTTPRe
 	if !ok {
 		return reply("email")
 	}
-	if signinPaused() || !signinAllowed(email, s.SigninLinksPerHour) {
+	if !guestHoldAllowed(email) {
+		return reply("busy")
+	}
+	if len(dates) > guestMaxDates {
+		return reply("dates")
+	}
+	var held int
+	if err := dbJSON(guestHeldSQL, &held); err != nil || held >= guestHeldCap {
+		if err != nil {
+			logStep("days guest held", err)
+		}
 		return reply("busy")
 	}
 	var c struct {
@@ -297,7 +349,9 @@ func guestCustomer(v url.Values, dates []string, s settings) (int64, *sdk.HTTPRe
 		return reply("busy")
 	}
 	if c.Verified {
-		sendSigninLink(email, dayPassPath(dates), s)
+		if !signinPaused() && signinAllowed(email, s.SigninLinksPerHour) {
+			sendSigninLink(email, dayPassPath(dates), s)
+		}
 		res := privateNoStore(see303("/signin", url.Values{"step": {"sent"}}))
 		return 0, &res
 	}
