@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Requires members 0.4.2 and kazahana 1.9.1: feed and JSON-LD fixes, a site address and tier fixes in members, and the episode player, transcript anchor and form contrast fixes in the theme.
+
 ## 0.1.1
 
 Episodes open in the post editor: show notes (sent to podcast apps as the episode description), a

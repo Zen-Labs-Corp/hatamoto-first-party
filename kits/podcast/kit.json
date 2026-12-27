@@ -1,6 +1,6 @@
 {
   "name": "podcast",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Podcast",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "members",
-      "range": "^0.4.1",
+      "range": "^0.4.2",
       "grant": "all"
     },
     {
@@ -25,7 +25,7 @@
   "themes": [
     {
       "name": "kazahana",
-      "range": "^1.9",
+      "range": "^1.9.1",
       "activate": true
     }
   ],
