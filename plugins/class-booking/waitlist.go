@@ -40,6 +40,7 @@ var joinSQL = `WITH att AS (SELECT $10::jsonb AS a),
     WHEN ` + ruleMembersOnly("$8::text", tiersArray("$9")) + ` THEN 'members_only'
     WHEN NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $4::int) THEN 'terms'
     WHEN ` + ruleAgeRefused("(SELECT a FROM att)", "((SELECT starts_at FROM s) AT TIME ZONE $7::text)::date") + ` THEN 'age'
+    WHEN (SELECT included FROM inc) AND (SELECT n FROM n) > ` + includedMaxPlaces + ` THEN 'included_party'
     WHEN (SELECT spaces_left FROM s) >= (SELECT n FROM n) THEN 'not_full'
     WHEN (SELECT count(*) FROM cb_waitlist n WHERE n.session_id = $1::bigint) >= $5::int THEN 'list_full'
     WHEN NOT (SELECT included FROM inc) AND NOT EXISTS (SELECT 1 FROM mem) AND NOT EXISTS (SELECT 1 FROM lot) THEN 'no_payment'
@@ -65,7 +66,7 @@ const waitersSQL = `SELECT jsonb_build_object('class_id', (SELECT class_id FROM 
 // joinWaitlist runs joinSQL until it does not lose a race, at most bookTries
 // times. level and tiers are the visitor's, read by the server. The reason is
 // one of joined, closed, already, listed, members_only, terms, not_full,
-// list_full, no_payment, age, or busy. att are the attendees (none = the
+// list_full, no_payment, age, included_party, or busy. att are the attendees (none = the
 // customer themself).
 func joinWaitlist(sessionID, customerID int64, s settings, level string, tiers []string, att []attendee) (string, error) {
 	level, tiers = visitorArgs(level, tiers)
