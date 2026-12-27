@@ -30,6 +30,7 @@ import (
 //   waitlist: state "join" | "listed" | "closed", csrf, session, booked_line,
 //   text (why it is closed), button, position, cutoff_line, pay_line.
 //   cancel: csrf, session, late ("1" or "0"), rule.
+//   days, details, days_booked: desk days, see days_book.go.
 //
 // class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
 //   link) | "account"; site (true in site sign-in mode: no sign-out); name,
@@ -51,7 +52,7 @@ const (
 )
 
 // bookSteps are the values of the step query key a /book screen reads.
-var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "included_party": true, "credits": true, "attendees": true, "card": true}
+var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "included_party": true, "credits": true, "attendees": true, "card": true, "days": true, "details": true}
 
 // bookPageFilter fills the section of /signin, /book or /account. It fails
 // open: a settings, session or database error leaves the page as it was.
@@ -328,6 +329,9 @@ func cancelRuleLine(s settings, start, at time.Time) string {
 // bookContent builds the section of /book: it reads the session and the
 // customer's state, then picks the screen.
 func bookContent(q map[string]string, sess *customerSession, s settings, key []byte) (map[string]any, error) {
+	if q["hold"] != "" || q["step"] == "days" {
+		return daysBookContent(q, sess, s, key)
+	}
 	id, ok := parseSessionID(q["session"])
 	if !ok || strconv.FormatInt(id, 10) != q["session"] {
 		return map[string]any{"screen": "none", "text": "Pick a class on the schedule to book a spot.", "href": "/schedule", "link": "See the schedule"}, nil

@@ -148,4 +148,52 @@
 <button type="submit">Cancel anyway</button>
 </form>
 <p><a href="/account">Keep my spot</a></p>
-</section>{{end}}{{end}}{{end}}
+</section>{{else if eq $c.screen "days"}}<section class="cb cb-sheet" aria-label="Your desk days">
+<h2>Your desk days</h2> <a href="/day-pass">Close</a>
+<ul>{{range $c.dates}}<li>{{.label}}</li>
+{{end}}</ul>
+{{with $c.summary}}<p class="cb-summary">{{.}}</p>
+{{end}}{{if $c.can_hold}}<form method="post" action="/p/class-booking/days/hold">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<input type="hidden" name="dates" value="{{$c.dates_value}}">
+<input type="hidden" name="action" value="hold">
+{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">
+{{end}}{{if $c.guest}}<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+<p class="cb-hp" hidden><label>Leave this empty <input type="text" name="website" autocomplete="off"></label></p>
+{{end}}<button type="submit">Continue</button>
+</form>
+{{else}}<p>Day passes are not on sale yet.</p>
+{{end}}<p><a href="/day-pass">Change days</a></p>
+</section>{{else if eq $c.screen "details"}}<section class="cb cb-sheet" aria-label="Your desk days">
+<h2>Your desk days</h2>
+<ul>{{range $c.dates}}<li>{{.label}} <small>{{.hours}}</small></li>
+{{end}}</ul>
+<p class="cb-summary">{{$c.summary}}</p>
+<p>{{$c.cancel_line}}</p>
+<p>{{$c.held_line}}</p>
+{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}{{if $c.open_url}}<p><a href="{{$c.open_url}}">Continue to payment</a></p>
+{{else}}<form method="post" action="/p/class-booking/checkout">
+<input type="hidden" name="hold" value="{{$c.hold}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.csrf}}<input type="hidden" name="csrf" value="{{.}}">
+{{end}}{{with $c.terms}}<label><input type="checkbox" name="terms" value="1" required> {{.label}}</label>
+<p><a href="{{.path}}">Read the house rules</a></p>
+{{end}}<button type="submit">{{$c.pay_label}}</button>
+{{with $c.credits}}<button type="submit" name="use" value="credits">{{.}}</button>
+{{end}}{{with $c.desk}}<button type="submit" name="use" value="desk">{{.}}</button>
+{{end}}</form>
+{{end}}<p><a href="{{$c.change_href}}">Change days</a></p>
+</section>{{else if eq $c.screen "days_booked"}}<section class="cb cb-sheet is-booked" aria-label="Your desk days">
+{{if $c.waiting}}<h2>Almost there</h2>
+<p>{{$c.waiting}}</p>
+{{else}}<h2>You're booked</h2>
+<p>{{$c.room}}</p>
+<ul>{{range $c.dates}}<li>{{.label}} <small>{{.hours}}</small> <a href="{{.ics_url}}">Add to calendar</a></li>
+{{end}}</ul>
+{{with $c.arrival}}<div class="cb-arrival"><h3>Arrival info</h3>
+{{range .}}<p>{{.}}</p>
+{{end}}</div>
+{{end}}{{with $c.arrival_note}}<p>{{.}}</p>
+{{end}}<p><a href="/account">My account</a></p>
+{{end}}</section>{{end}}{{end}}{{end}}
