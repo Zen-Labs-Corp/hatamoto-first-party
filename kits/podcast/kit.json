@@ -208,7 +208,7 @@
           "type": "cta",
           "props": {
             "headline": "Support the show",
-            "subheadline": "Supporters get a private feed with every episode kept for them, and they keep the show free for everyone else.",
+            "subheadline": "Supporters get a private feed with every episode kept for them.",
             "buttonText": "Become a supporter",
             "buttonUrl": "/subscribe"
           }
@@ -237,7 +237,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>The show is free in every podcast app. Pick yours below, or copy the feed address into any other app.</p>"
+            "body": "<p>Pick your podcast app below.</p>"
           }
         },
         {
@@ -375,7 +375,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>New episodes come out here first. Each one has show notes, the guests and a transcript, and you can listen on the page or in any podcast app.</p>"
+            "body": "<p>Each episode has show notes, the guests and a transcript, and you can listen on the page or in a podcast app.</p>"
           }
         },
         {
@@ -387,7 +387,7 @@
               {
                 "name": "The host",
                 "title": "Host",
-                "bio": "Hosts every episode and reads every message."
+                "bio": "Hosts the show."
               }
             ]
           }
@@ -408,7 +408,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Sponsor an episode and the host reads your message in the show. Tell us about your product below and we will reply with rates and open dates.</p>"
+            "body": "<p>Sponsor an episode. Tell us about your product below and we will reply with rates and open dates.</p>"
           }
         },
         {

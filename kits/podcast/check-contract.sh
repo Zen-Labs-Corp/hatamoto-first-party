@@ -21,7 +21,7 @@ check P1 "episode has show notes (content string, first) and the post editor" \
 check P2 "access comes from core's card: no own access property, content.access required, members in the kit" \
   "($ep | .schema.properties | has(\"access\") | not) and (.requires | index(\"content.access\")) and ([.plugins[].name] | index(\"members\"))"
 check P3 "guests is a reference field to guest, several, and the help names the ID" \
-  "$ep | .schema.properties.guests | (.type == \"array\") and (.items.type == \"string\") and (.[\"x-entity-schema\"] == \"guest\") and (.[\"x-multiple\"] == true) and (.description | test(\"ID\"))"
+  "$ep | .schema.properties.guests | (.type == \"array\") and (.items.type == \"string\") and (.[\"x-entity-schema\"] == \"guest\") and (.[\"x-multiple\"] == true) and (.description | test(\"guest's ID\"))"
 check P4 "no square-bracket placeholder in any page block" \
   "[.pages[].blocks[].props | .. | strings | select(test(\"\\\\[[^\\\\]]+\\\\]\"))] | length == 0"
 check P5 "Home sign-up asks for new episodes" \
@@ -34,6 +34,10 @@ grep -qF 'without menu links' "$d/README.md" || p="$p"$'\n'"README must say new 
 grep -qF 'Settings > Menus' "$d/README.md" || p="$p"$'\n'"README must name Settings > Menus"
 grep -qF 'Settings > General' "$d/README.md" || p="$p"$'\n'"README must name Settings > General"
 grep -qF 'Post editor' "$d/README.md" || p="$p"$'\n'"README must tell a 0.1.0 site to set the Post editor"
+grep -qF 'More actions > Details' "$d/README.md" || p="$p"$'\n'"README must say the episode fields are under More actions > Details"
+grep -qF 'needs audio set there before publishing' "$d/README.md" || p="$p"$'\n'"README must say an episode needs audio before publishing"
+grep -qF 'under More actions > Details' "$d/CHANGELOG.md" || p="$p"$'\n'"CHANGELOG must say the episode fields are under More actions > Details"
+grep -qF 'needs audio set there before publishing' "$d/CHANGELOG.md" || p="$p"$'\n'"CHANGELOG must say an episode needs audio before publishing"
 [ -z "$p" ] && ok P7 "README: existing sites and the 0.1.0 upgrade" || bad P7 "${p#$'\n'}"
 
 v=$(jq -r .version "$kj")
