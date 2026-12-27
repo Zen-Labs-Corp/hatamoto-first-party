@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // setRule stores the rule of class c1.
 func setRule(t *testing.T, e *pgEnvT, booking, who, tiers, included string) {
@@ -157,5 +160,58 @@ func TestBookingRulesClosedSessionRefusesJoin(t *testing.T) {
 	}
 	if got, err := ruleGate(s, "members", nil); err != nil || got != "" {
 		t.Errorf("checkout gate with nothing: %q %v", got, err)
+	}
+}
+
+// TestPGNoBookingClassStaysOnTheRegister: a class that is not booked online
+// still has a roster and takes a desk walk-in; the schedule row has no link.
+func TestPGNoBookingClassStaysOnTheRegister(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	setRule(t, e, "none", "members", "{}", "{}")
+
+	w := args(s, c)
+	w.Desk, w.ActorRole, w.ActorID = true, "editor", "u1"
+	if res := mustBook(t, w); res.Reason != "booked" {
+		t.Fatalf("walk-in: %+v", res)
+	}
+	_, rows := rosterOf(t, s)
+	if len(rows) != 1 {
+		t.Errorf("roster has %d rows, want the walk-in", len(rows))
+	}
+	rowsOf, _, err := loadWindow(now().Add(-time.Hour), now().Add(7*24*time.Hour))
+	if err != nil || len(rowsOf) != 1 || rowsOf[0].Booking != "none" {
+		t.Fatalf("window rows %+v %v", rowsOf, err)
+	}
+	if got := rowContent(rowsOf[0], defaultSettings(), now()); got["action_href"] != "" {
+		t.Errorf("the schedule links a class that is not booked online: %v", got)
+	}
+}
+
+// TestPGBookViewShowsTheRule: the /book view carries the rule for the visitor.
+func TestPGBookViewShowsTheRule(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	setRule(t, e, "open", "tiers", "{gold}", "{gold,silver}")
+	view := func(level string, tiers []string) *bookView {
+		t.Helper()
+		v, err := loadBookView(s, c, defaultSettings(), level, tiers)
+		if err != nil || v == nil {
+			t.Fatalf("view: %v %v", v, err)
+		}
+		return v
+	}
+	if v := view("members", []string{"basic"}); !v.MembersOnly || v.Source == "included" || v.IncludedTier != nil {
+		t.Errorf("without the tier: %+v", v)
+	}
+	if v := view("members", []string{"silver", "gold"}); v.MembersOnly || v.Source != "included" || v.IncludedTier == nil || *v.IncludedTier != "gold" {
+		t.Errorf("with the tiers: %+v", v)
+	}
+	setRule(t, e, "none", "everyone", "{}", "{}")
+	if v := view("", nil); v.Booking != "none" || v.MembersOnly {
+		t.Errorf("none: %+v", v)
 	}
 }

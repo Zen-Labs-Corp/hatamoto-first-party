@@ -160,9 +160,12 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 // bookViewSQL reads everything the /book screens need in one statement; null
 // when the session does not exist. $1 session, $2 customer (0 for none), $3
 // class category, $4 allow desk, $5 terms version, $6 the first moment a
-// session cannot be booked yet, $7 time zone.
-const bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
+// session cannot be booked yet, $7 time zone, $8 the visitor's level, $9 the
+// visitor's tiers (a JSON array). The class's booking rule shows as booking,
+// members_only and included, the same expressions bookSQL decides with.
+var bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
    ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.id = $1::bigint),
+ ` + ruleCTE("$1::bigint") + `,
  mem AS (` + usableMembershipSQL + `),
  lot AS (` + usableLotSQL + `),
  bk AS (SELECT id, status, source, first_class, purchase_id, membership_id FROM cb_bookings
@@ -185,7 +188,10 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
  'credit_size', (SELECT sum(k.delta) FILTER (WHERE k.delta > 0 AND k.reason IN ('purchase', 'adjust')) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
  'waitlist_pos', (SELECT pos FROM wl), 'waitlist_count', (SELECT count(*) FROM cb_waitlist WHERE session_id = $1::bigint),
  'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int),
- 'source', (SELECT CASE WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END),
+ 'booking', COALESCE((SELECT booking FROM cr), 'open'),
+ 'members_only', ` + ruleMembersOnly("$8::text", tiersArray("$9")) + ` IS TRUE,
+ 'included_tier', (SELECT t FROM unnest((SELECT included_tiers FROM cr)) t WHERE t = ANY(` + tiersArray("$9") + `) ORDER BY t LIMIT 1),
+ 'source', (SELECT CASE WHEN ` + ruleIncluded(tiersArray("$9")) + ` THEN 'included' WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END),
  'mem_unlimited', (SELECT unlimited FROM mem), 'mem_left', (SELECT allowance_count - used FROM mem), 'lot_left', (SELECT lot_left FROM lot),
  'needs_category', EXISTS (SELECT 1 FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id WHERE m.customer_id = $2::bigint AND m.status = 'active' AND p.applies_to LIKE 'category:%')
    OR EXISTS (SELECT 1 FROM cb_credits k JOIN cb_purchases pu ON pu.id = k.purchase_id JOIN cb_products pr ON pr.id = pu.product_id WHERE k.customer_id = $2::bigint AND pr.applies_to LIKE 'category:%')
@@ -203,6 +209,13 @@ type bookView struct {
 	Capacity       int       `json:"capacity"`
 	SpacesLeft     int       `json:"spaces_left"`
 	OpensOK        bool      `json:"opens_ok"`
+
+	// Booking is the class's rule: open or none. MembersOnly is the who rule
+	// failing for this visitor; IncludedTier is the tier the class is
+	// included for.
+	Booking      string  `json:"booking"`
+	MembersOnly  bool    `json:"members_only"`
+	IncludedTier *string `json:"included_tier"`
 
 	BookingID          int64   `json:"booking_id"`
 	BookingStatus      *string `json:"booking_status"`
@@ -227,11 +240,12 @@ type bookView struct {
 // loadBookView reads the view. The class category matters only to a customer
 // who holds something bound to a category, so the entry is looked up (one
 // entities call) and the view read again only then.
-func loadBookView(session int64, customer int64, s settings) (*bookView, error) {
+func loadBookView(session int64, customer int64, s settings, level string, tiers []string) (*bookView, error) {
+	level, tiers = visitorArgs(level, tiers)
 	read := func(category string) (*bookView, error) {
 		var v *bookView
 		err := dbJSON(bookViewSQL, &v, session, customer, category, s.PayAtDesk, s.TermsVersion,
-			opensBefore(s, now()).UTC().Format(time.RFC3339), s.Loc.String())
+			opensBefore(s, now()).UTC().Format(time.RFC3339), s.Loc.String(), level, tiers)
 		return v, err
 	}
 	v, err := read("")
@@ -298,10 +312,12 @@ func bookContent(q map[string]string, sess *customerSession, s settings, key []b
 		return map[string]any{"screen": "none", "text": "Pick a class on the schedule to book a spot.", "href": "/schedule", "link": "See the schedule"}, nil
 	}
 	var customer int64
+	var level string
+	var tiers []string
 	if sess != nil {
-		customer = sess.CustomerID
+		customer, level, tiers = sess.CustomerID, sess.Level, sess.Tiers
 	}
-	v, err := loadBookView(id, customer, s)
+	v, err := loadBookView(id, customer, s, level, tiers)
 	if err != nil {
 		return nil, err
 	}
@@ -340,6 +356,8 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 		return closed("This class was cancelled.")
 	case !v.StartsAt.After(at):
 		return closed("This class has already started.")
+	case v.Booking == "none":
+		return closed("No booking needed for this class.")
 	case !v.OpensOK:
 		return closed("Booking for this class is not open yet.")
 	}
@@ -367,6 +385,9 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 				"line", start.Format("Mon 15:04")+" "+v.ClassName)
 		}
 		return set("booked", bookedFields(v, sess, s, key, start, at)...)
+	}
+	if v.MembersOnly {
+		return closed("This class is for members.")
 	}
 	back := ""
 	if full {
@@ -398,6 +419,9 @@ func joinMeta(parts ...string) string {
 // payLine says what the booking will use.
 func payLine(v *bookView) string {
 	switch v.Source {
+	case "included":
+		return includedLine(v) + ", so there's nothing to pay."
+
 	case "membership":
 		if v.MemUnlimited || v.MemLeft == nil {
 			return "It uses your membership, so there's nothing to pay."
@@ -413,6 +437,19 @@ func payLine(v *bookView) string {
 	return "You pay at the desk."
 }
 
+// includedLine is "Included in Family plus": the tier that makes the class
+// free for this visitor, in words.
+func includedLine(v *bookView) string {
+	if v.IncludedTier == nil {
+		return "Included with your membership"
+	}
+	words := strings.Split(*v.IncludedTier, "-")
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return "Included in " + strings.Join(words, " ")
+}
+
 // waitlistScreen is the full-class screen: join, listed, or why not.
 func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, sid string, s settings, start, at time.Time) map[string]any {
 	booked := joinMeta(v.InstructorName, strconv.Itoa(v.Capacity)+" of "+strconv.Itoa(v.Capacity)+" booked")
@@ -426,11 +463,14 @@ func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, 
 		return set("waitlist", "state", "closed", "booked_line", booked, "text", "The waitlist for this class is closed.")
 	case v.WaitlistCount >= s.WaitlistMax:
 		return set("waitlist", "state", "closed", "booked_line", booked, "text", "The waitlist for this class is full.")
-	case v.Source != "membership" && v.Source != "credit":
+	case v.Source != "membership" && v.Source != "credit" && v.Source != "included":
 		return set("waitlist", "state", "closed", "booked_line", booked,
 			"text", "The waitlist is for members and class pack holders. Ask the studio.")
 	}
 	pay := "It uses one credit when a spot opens."
+	if v.Source == "included" {
+		pay = includedLine(v) + ", so there's nothing to pay."
+	}
 	if v.Source == "membership" {
 		pay = "It uses your membership, so there's nothing to pay."
 		if !v.MemUnlimited && v.MemLeft != nil {

@@ -71,6 +71,29 @@ func testSettings(t *testing.T) settings {
 	return s
 }
 
+// TestRowModelNoBooking: a class that is not booked online lists with its
+// time, place and coach and no spaces, link or waitlist.
+func TestRowModelNoBooking(t *testing.T) {
+	s := testSettings(t)
+	nowT := time.Date(2026, 12, 10, 12, 0, 0, 0, s.Loc)
+	start := time.Date(2026, 12, 11, 7, 0, 0, 0, s.Loc)
+	for _, left := range []int{3, 0} {
+		r := sessionRow{ID: 7, ClassID: "c1", ClassName: "Open session", InstructorName: "Maya", RoomName: "Studio 1",
+			StartsAt: start, EndsAt: start.Add(time.Hour), Status: "scheduled", SpacesLeft: left, Booking: "none"}
+		got := rowContent(r, s, nowT)
+		if got["spaces"] != "" || got["action_href"] != "" || got["action_label"] != "" || got["note"] != "No booking needed" || got["cls"] != "cb-row" {
+			t.Errorf("%d left: %v", left, got)
+		}
+		if got["name"] != "Open session" || got["time"] != "07:00" || got["meta"] != "60 min · Maya · Studio 1" {
+			t.Errorf("%d left: time, place and coach are missing: %v", left, got)
+		}
+	}
+	r := sessionRow{ID: 7, ClassName: "Open session", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "cancelled", Booking: "none"}
+	if got := rowContent(r, s, nowT); got["spaces"] != "Cancelled" {
+		t.Errorf("a cancelled class still says so: %v", got)
+	}
+}
+
 func TestRowModel(t *testing.T) {
 	s := testSettings(t)
 	nowT := time.Date(2026, 12, 10, 12, 0, 0, 0, s.Loc)
