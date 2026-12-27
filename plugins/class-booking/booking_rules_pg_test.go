@@ -122,10 +122,10 @@ func TestBookingRulesWaitlist(t *testing.T) {
 	setRule(t, e, "open", "tiers", "{gold}", "{gold}")
 
 	st := defaultSettings()
-	if got, err := joinWaitlist(s, c, st, "members", []string{"basic"}); err != nil || got != "members_only" {
+	if got, err := joinWaitlist(s, c, st, "members", []string{"basic"}, nil); err != nil || got != "members_only" {
 		t.Fatalf("join without the tier: %q %v", got, err)
 	}
-	if got, err := joinWaitlist(s, c, st, "members", []string{"gold"}); err != nil || got != "joined" {
+	if got, err := joinWaitlist(s, c, st, "members", []string{"gold"}, nil); err != nil || got != "joined" {
 		t.Fatalf("join with the tier (included, so no credit needed): %q %v", got, err)
 	}
 	if n := count(t, e, `SELECT count(*) FROM cb_waitlist WHERE included`); n != 1 {
@@ -148,7 +148,7 @@ func TestBookingRulesClosedSessionRefusesJoin(t *testing.T) {
 	c := addCustomer(t, e, true)
 	seedCredits(t, e, c, 1, "", "all")
 	setRule(t, e, "none", "everyone", "{}", "{}")
-	if got, err := joinWaitlist(s, c, defaultSettings(), "members", nil); err != nil || got != "closed" {
+	if got, err := joinWaitlist(s, c, defaultSettings(), "members", nil, nil); err != nil || got != "closed" {
 		t.Errorf("join a none class: %q %v", got, err)
 	}
 	if got, err := ruleGate(s, "members", nil); err != nil || got != "closed" {
