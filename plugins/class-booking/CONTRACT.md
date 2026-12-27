@@ -138,6 +138,8 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `GET /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
+| `GET /admin/rooms/hours` | owner+editor | hourly | every room with its hourly rules (defaults when it has none), prices included |
+| `POST /admin/rooms/{id}/hours` | owner+editor | hourly | upserts the rules of one room: `enabled`, `open_hours` (at most 21 `{day 0-6, opens, closes}`), `step_minutes`, `min_minutes`, `max_minutes`, `buffer_minutes`, `lead_minutes`, `horizon_days`, `hour_price`, `half_day_price`, `day_price`, `cancel_window_hours`, `entry_id` (a `space` entry, linked to one room only: 409 otherwise); only the owner may change a price (403 for an editor); every save moves the room's `hold_seq` |
 | `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
 | `POST /admin/rules` body | owner+editor | days | accepts `kind` (`class`, the default, or `day`; a rule never changes kind), `title` (a `day` rule: 1 to 80 characters, with no `class_id` or `instructor_id`) and `cancel_hours` (0 to 168); a `day` rule may run up to 1440 minutes |
 | `POST /admin/rooms` body | owner+editor | days | accepts `arrival_text` (at most 1000 characters; absent keeps it, empty clears it); a save of the text moves no session |

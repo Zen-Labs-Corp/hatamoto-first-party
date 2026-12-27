@@ -76,6 +76,8 @@ func writeError(err error) sdk.HTTPResponse {
 		switch msg := he.Message; {
 		case strings.Contains(msg, "cb_rooms_name_key"):
 			return failReply(http.StatusConflict, "that room name is already used")
+		case strings.Contains(msg, "cb_room_hours_entry_key"):
+			return failReply(http.StatusConflict, "that space entry is linked to another room")
 		case strings.Contains(msg, "cb_sessions_occurrence_key"):
 			return failReply(http.StatusConflict, "that class already exists on that day")
 		case strings.Contains(msg, "foreign key"):

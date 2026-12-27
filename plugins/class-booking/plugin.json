@@ -13,6 +13,8 @@
     { "method": "GET", "path": "/admin/rooms", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/rooms", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/rooms/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/rooms/hours", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/rooms/{id}/hours", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/rules", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/rules/{id}/delete", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/class-rules", "roles": ["owner", "editor"] },
