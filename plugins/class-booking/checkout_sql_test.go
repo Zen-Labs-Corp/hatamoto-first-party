@@ -34,16 +34,36 @@ func TestStartCheckoutRetries(t *testing.T) {
 
 func TestStartCheckoutActiveKeyAlready(t *testing.T) {
 	h := newFakeHost(t)
-	h.answer = func(call) (string, error) {
-		return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: `duplicate key value violates unique constraint "cb_bookings_active_key"`}
+	held := `true`
+	checks := 0
+	// the message names no constraint: the state decides, not the text
+	h.answer = func(c call) (string, error) {
+		if c.sql == activeBookingSQL {
+			checks++
+			return held, nil
+		}
+		return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "database: anything"}
 	}
 	res, err := startCheckout(1, 2, 3, "", defaultSettings())
 	if err != nil || res.Reason != "already" {
 		t.Fatalf("%+v %v", res, err)
 	}
-	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+	held = `false`
+	if _, err := startCheckout(1, 2, 3, "", defaultSettings()); err == nil {
+		t.Error("a refusal without an active booking must be returned")
+	}
+	checks = 0
+	h.answer = func(c call) (string, error) {
+		if c.sql == activeBookingSQL {
+			checks++
+		}
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+	}
 	if _, err := startCheckout(1, 2, 3, "", defaultSettings()); err == nil {
 		t.Error("a host failure must be returned")
+	}
+	if checks != 0 {
+		t.Errorf("%d follow-up queries after a host failure", checks)
 	}
 }
 
