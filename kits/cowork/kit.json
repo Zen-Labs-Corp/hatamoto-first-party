@@ -1,0 +1,371 @@
+{
+  "name": "cowork",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Coworking space",
+  "description": "Day passes, meeting rooms by the hour, monthly plans with included hours, tours, events.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "class-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "appointments",
+      "range": "^0.2",
+      "grant": "all"
+    },
+    {
+      "name": "event-calendar",
+      "range": "^0.9",
+      "grant": "all"
+    },
+    {
+      "name": "event-tickets",
+      "range": "^0.8",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.2",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kasumi",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "space",
+      "name": "Spaces",
+      "schema": {
+        "type": "object",
+        "title": "Space",
+        "description": "A room, booth or area members and visitors can use.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "enum": [
+              "Meeting room",
+              "Phone booth",
+              "Event space",
+              "Private office",
+              "Desk area"
+            ],
+            "default": "Meeting room"
+          },
+          "capacity": {
+            "type": "integer",
+            "title": "Capacity",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 4
+          },
+          "size_m2": {
+            "type": "number",
+            "title": "Size (m²)",
+            "minimum": 0
+          },
+          "equipment": {
+            "type": "array",
+            "title": "Equipment",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Screen",
+                "Whiteboard",
+                "Video call kit",
+                "Speakerphone",
+                "Flip chart",
+                "Kitchenette",
+                "Step-free access"
+              ]
+            }
+          },
+          "photos": {
+            "type": "array",
+            "title": "Photos",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "description": "The id of the location entry this space is in."
+          }
+        },
+        "required": [
+          "capacity"
+        ],
+        "x-hm-order": [
+          "summary",
+          "kind",
+          "capacity",
+          "size_m2",
+          "equipment",
+          "photos",
+          "location"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/spaces/{slug}",
+        "archive_path": "/spaces"
+      }
+    },
+    {
+      "slug": "location",
+      "name": "Locations",
+      "schema": {
+        "type": "object",
+        "title": "Location",
+        "description": "A building or floor with its own address and opening hours. Public: never put door codes or wifi details here.",
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "x-hm-field": "plaintext"
+          },
+          "public_hours": {
+            "type": "array",
+            "title": "Opening hours (visitors)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "days": {
+                  "type": "string",
+                  "title": "Days",
+                  "enum": [
+                    "Mon-Fri",
+                    "Sat",
+                    "Sun",
+                    "Every day"
+                  ]
+                },
+                "opens": {
+                  "type": "string",
+                  "title": "Opens",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                },
+                "closes": {
+                  "type": "string",
+                  "title": "Closes",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                }
+              },
+              "required": [
+                "days",
+                "opens",
+                "closes"
+              ]
+            },
+            "maxItems": 8
+          },
+          "member_hours": {
+            "type": "string",
+            "title": "Member hours",
+            "description": "For example: 24/7 with your door code. Never the code itself.",
+            "x-hm-field": "plaintext"
+          },
+          "transit": {
+            "type": "string",
+            "title": "Getting here",
+            "x-hm-field": "plaintext"
+          },
+          "parking": {
+            "type": "string",
+            "title": "Parking",
+            "x-hm-field": "plaintext"
+          },
+          "access_notes": {
+            "type": "string",
+            "title": "Access",
+            "description": "Say whether the entrance is step-free.",
+            "x-hm-field": "plaintext"
+          },
+          "map_link": {
+            "type": "string",
+            "title": "Map link",
+            "x-hm-field": "url"
+          },
+          "photos": {
+            "type": "array",
+            "title": "Photos",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "maxLength": 40
+          }
+        },
+        "x-hm-order": [
+          "address",
+          "public_hours",
+          "member_hours",
+          "transit",
+          "parking",
+          "access_notes",
+          "map_link",
+          "photos",
+          "phone"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/locations/{slug}"
+      }
+    },
+    {
+      "slug": "class-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [],
+  "menus": [],
+  "forms": [
+    {
+      "slug": "office-enquiry",
+      "name": "Office enquiry",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "company",
+          "type": "text",
+          "label": "Company",
+          "name": "company",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "team_size",
+          "type": "number",
+          "label": "Team size",
+          "name": "team_size",
+          "required": false,
+          "validation": {
+            "min": 1
+          },
+          "position": 3
+        },
+        {
+          "id": "move_in_month",
+          "type": "text",
+          "label": "Move-in month",
+          "name": "move_in_month",
+          "required": false,
+          "help_text": "For example: March 2027",
+          "position": 4
+        },
+        {
+          "id": "budget",
+          "type": "select",
+          "label": "Budget per month",
+          "name": "budget",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 1,000",
+              "value": "Under 1,000"
+            },
+            {
+              "label": "1,000 to 2,500",
+              "value": "1,000 to 2,500"
+            },
+            {
+              "label": "2,500 to 5,000",
+              "value": "2,500 to 5,000"
+            },
+            {
+              "label": "Over 5,000",
+              "value": "Over 5,000"
+            }
+          ],
+          "position": 5
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 6
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to the privacy policy",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 7
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send enquiry",
+        "success_message": "Thank you. We will reply as soon as we can.",
+        "success_redirect_url": "/private-offices?sent=1",
+        "store_submissions": true,
+        "notify_subject": "New office enquiry from {{name}}",
+        "notify_reply_to": "email",
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "switches": {
+    "homepage": "home",
+    "comments": false
+  }
+}
