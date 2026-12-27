@@ -109,6 +109,7 @@ In site sign-in mode (`signin_mode` `site`) `POST /signin`, `GET /s/{token}`, `P
 | `GET /ics/{token}` | public | book | calendar file for one booking |
 | `GET /account/data` | public | book | Download my data (JSON), signed-in customer only |
 | `POST /account/delete` | public | book | anonymises the customer, keeps finance rows (upfront default "Self delete") |
+| `POST /account/attendees/delete` | public | book | the signed-in customer forgets one saved attendee (own id only; past bookings keep theirs) |
 | `POST /checkout` | public | pay | creates the Stripe Checkout session; 303 to `/book?step=pay` (or `/pricing`), which prints the checked Checkout link (core refuses an off-site `Location`) |
 | `GET /portal` | public | pay | answers a page with one checked link to the Stripe billing portal |
 | `POST /stripe/webhook` | public | pay | signature checked with `stripe_webhook_secret`; idempotent |

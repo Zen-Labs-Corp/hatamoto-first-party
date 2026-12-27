@@ -277,6 +277,24 @@ func TestAccountAnonymousShowsSignin(t *testing.T) {
 	}
 }
 
+func TestAccountSavedPeople(t *testing.T) {
+	r := newPageRig(t, true)
+	r.account = `{"credits":0,"upcoming":[],"past":[],"waitlist":[],"receipts":[]}`
+	if c, _ := r.render(t, "/account", nil); c["saved"] != nil {
+		t.Errorf("an account without saved people has a saved list: %v", c["saved"])
+	}
+	r.account = `{"credits":0,"saved_attendees":[{"id":4,"first_name":"Ana","age":11}],"past":[],"waitlist":[],"receipts":[],
+ "upcoming":[{"session_id":9,"class_name":"Sample Class","room_name":"Room A","starts_at":"2026-12-14T17:00:00Z","status":"booked","attendee_count":2,"attendees":"Ana, Bo"}]}`
+	c, _ := r.render(t, "/account", nil)
+	saved, _ := c["saved"].([]map[string]any)
+	if len(saved) != 1 || saved[0]["label"] != "Ana (11)" || saved[0]["id"] != int64(4) || saved[0]["csrf"] == "" {
+		t.Errorf("saved: %v", c["saved"])
+	}
+	if up := c["upcoming"].([]map[string]any); up[0]["attendees"] != "for Ana, Bo" {
+		t.Errorf("upcoming: %v", up)
+	}
+}
+
 func TestAccountScreen(t *testing.T) {
 	r := newPageRig(t, true)
 	r.account = `{"membership":{"name":"8 a month","renews":"2027-01-01T00:00:00Z","price_cents":11900,"currency":"EUR","unlimited":false,"period":"month","classes_left":5},

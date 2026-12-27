@@ -370,3 +370,44 @@ func TestPGAccountDataHasAttendees(t *testing.T) {
 		t.Errorf("saved: %s", res.Body)
 	}
 }
+
+// TestPGSavedAttendeeDelete: a customer forgets their own saved attendee, not
+// another customer's, and the post needs the csrf value like the other posts.
+func TestPGSavedAttendeeDelete(t *testing.T) {
+	f := newAccountFixture(t)
+	other := addCustomer(t, f.e, true)
+	seed(t, f.e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', '2010-01-01'), ($2, 'Bo', '2011-02-02')`, f.id, other)
+	mine := count(t, f.e, `SELECT id FROM cb_saved_attendees WHERE customer_id = $1`, f.id)
+	theirs := count(t, f.e, `SELECT id FROM cb_saved_attendees WHERE customer_id = $1`, other)
+	if res := f.c.post("/account/attendees/delete", url.Values{"id": {itoa(int(mine))}, "csrf": {"bad"}}); res.Status != http.StatusForbidden {
+		t.Errorf("bad csrf: %d", res.Status)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, f.id); n != 1 {
+		t.Fatal("a refused post deleted")
+	}
+	if res := f.c.post("/account/attendees/delete", url.Values{"id": {itoa(int(theirs))}}); res.Status != http.StatusSeeOther || res.Headers["Location"] != "/account" {
+		t.Errorf("other's id: %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, other); n != 1 {
+		t.Error("another customer's saved attendee was deleted")
+	}
+	if res := f.c.post("/account/attendees/delete", url.Values{"id": {itoa(int(mine))}}); res.Status != http.StatusSeeOther || res.Headers["Location"] != "/account" {
+		t.Errorf("own id: %d %v", res.Status, res.Headers)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_saved_attendees WHERE customer_id = $1`, f.id); n != 0 {
+		t.Error("the saved attendee is still there")
+	}
+}
+
+// TestPGAccountViewSavedPeople: the account page lists the customer's saved
+// people with their age today.
+func TestPGAccountViewSavedPeople(t *testing.T) {
+	f := newAccountFixture(t)
+	dob := time.Now().AddDate(-9, 0, -1).Format(dateLayout)
+	seed(t, f.e, `INSERT INTO cb_saved_attendees (customer_id, first_name, dob) VALUES ($1, 'Ana', $2::date)`, f.id, dob)
+	c := pagePG(t, f.e, f.id, "/account", nil)
+	saved, _ := c["saved"].([]map[string]any)
+	if len(saved) != 1 || saved[0]["label"] != "Ana (9)" {
+		t.Errorf("saved: %v", c["saved"])
+	}
+}

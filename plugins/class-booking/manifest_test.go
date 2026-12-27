@@ -125,6 +125,7 @@ var publicRouteRows = []struct{ method, path string }{
 	{"GET", "/ics/{token}"},
 	{"GET", "/account/data"},
 	{"POST", "/account/delete"},
+	{"POST", "/account/attendees/delete"},
 	{"POST", "/checkout"},
 	{"POST", "/stripe/webhook"},
 	{"GET", "/portal"},

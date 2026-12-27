@@ -34,7 +34,8 @@ import (
 // class_account: screen "signin" (as class_signin "form") | "signin_site" (href,
 //   link) | "account"; site (true in site sign-in mode: no sign-out); name,
 //   membership, classes_left, credits, upcoming [{when, class, room,
-//   cancel_href, note}], past [{when, class, status}], waitlist [{when, class,
+//   cancel_href, note, attendees}], saved [{csrf, id, label}] (only when the
+//   customer saved people), past [{when, class, status}], waitlist [{when, class,
 //   position, href}], csrf, data_href.
 
 const (
@@ -661,7 +662,11 @@ const accountViewSQL = `SELECT jsonb_build_object(
  'receipts', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC, x.id DESC) FROM (SELECT pu.id, pu.paid_at, pr.name, pu.amount_cents, pu.currency
      FROM cb_purchases pu JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.customer_id = $1::bigint AND pu.status = 'paid' AND pu.paid_at IS NOT NULL
      ORDER BY pu.paid_at DESC, pu.id DESC LIMIT 20) x), '[]'::jsonb),
- 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status
+ 'saved_attendees', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.last_used_at DESC, x.id) FROM (SELECT z.id, z.first_name, z.last_used_at,
+       date_part('year', age((now() AT TIME ZONE $2::text)::date, z.dob))::int AS age
+     FROM cb_saved_attendees z WHERE z.customer_id = $1::bigint ORDER BY z.last_used_at DESC, z.id LIMIT 20) x), '[]'::jsonb),
+ 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status, b.attendee_count,
+       (SELECT string_agg(a.first_name, ', ' ORDER BY a.position) FROM cb_attendees a WHERE a.booking_id = b.id) AS attendees
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
      WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked', 'attended', 'late_cancelled') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
  'past', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT s.class_name, b.starts_at, b.status
@@ -699,7 +704,14 @@ type accountView struct {
 		RoomName  string    `json:"room_name"`
 		StartsAt  time.Time `json:"starts_at"`
 		Status    string    `json:"status"`
+		Count     int       `json:"attendee_count"`
+		Attendees string    `json:"attendees"`
 	} `json:"upcoming"`
+	Saved []struct {
+		ID        int64  `json:"id"`
+		FirstName string `json:"first_name"`
+		Age       int    `json:"age"`
+	} `json:"saved_attendees"`
 	Past []struct {
 		ClassName string    `json:"class_name"`
 		StartsAt  time.Time `json:"starts_at"`
@@ -790,6 +802,9 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 		default:
 			row["note"] = "Held"
 		}
+		if u.Count > 1 && u.Attendees != "" {
+			row["attendees"] = "for " + u.Attendees
+		}
 		upcoming = append(upcoming, row)
 	}
 	past := []map[string]any{}
@@ -807,5 +822,12 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 		receipts = append(receipts, map[string]any{"when": p.PaidAt.In(s.Loc).Format("2 Jan 2006"), "product": p.Name, "amount": formatMoney(p.AmountCents, p.Currency)})
 	}
 	c["receipts"] = receipts
+	if len(v.Saved) > 0 {
+		saved := []map[string]any{}
+		for _, a := range v.Saved {
+			saved = append(saved, map[string]any{"csrf": sess.CSRF, "id": a.ID, "label": a.FirstName + " (" + strconv.Itoa(a.Age) + ")"})
+		}
+		c["saved"] = saved
+	}
 	return c, nil
 }

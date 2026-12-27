@@ -152,6 +152,15 @@ func TestClassAccountScreens(t *testing.T) {
 	has(t, "empty account", out, []string{"No upcoming classes.", "Download my data"}, "Past classes", "Waitlist", "Membership", "Credits left")
 }
 
+func TestClassAccountSavedPeople(t *testing.T) {
+	c := map[string]any{"screen": "account", "csrf": "c5", "data_href": "/d", "upcoming": []map[string]any{{"when": "Mon 18:00", "class": "Sample Class", "room": "Room A", "attendees": "for Ana, Bo"}},
+		"saved": []map[string]any{{"csrf": "c5", "id": 4, "label": "Ana (11)"}}}
+	has(t, "saved", renderSection(t, "class_account", c), []string{"Saved people", "Ana (11)", `action="/p/class-booking/account/attendees/delete"`,
+		`name="csrf" value="c5"`, `name="id" value="4"`, "for Ana, Bo"})
+	delete(c, "saved")
+	has(t, "no saved", renderSection(t, "class_account", c), nil, "Saved people")
+}
+
 func TestBookSectionsEmptyContent(t *testing.T) {
 	for _, name := range []string{"class_signin", "class_book", "class_account"} {
 		for _, c := range []map[string]any{nil, {}} {

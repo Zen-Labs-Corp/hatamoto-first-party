@@ -10,6 +10,7 @@ import (
 func init() {
 	publicRoute("GET /account/data", serveAccountData)
 	publicRoute("POST /account/delete", serveAccountDelete)
+	publicRoute("POST /account/attendees/delete", serveSavedAttendeeDelete)
 }
 
 // dataSQL is everything the plugin holds about one customer, as one document,
@@ -58,6 +59,27 @@ func serveAccountData(r sdk.HTTPRequest) sdk.HTTPResponse {
 	res.Headers["Cache-Control"] = "private, no-store"
 	res.SetCookies = cookies
 	return res
+}
+
+// deleteSavedAttendeeSQL forgets one saved attendee of a customer; another
+// customer's id deletes nothing. Past bookings keep their attendee rows (the
+// booking history). $1 saved attendee id, $2 customer.
+const deleteSavedAttendeeSQL = `DELETE FROM cb_saved_attendees WHERE id = $1::bigint AND customer_id = $2::bigint`
+
+// serveSavedAttendeeDelete answers POST /account/attendees/delete {id}: the
+// signed-in customer forgets one saved attendee, then sees the account again.
+func serveSavedAttendeeDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
+	v, sess, cookies, refuse := customerForm(r, "/account")
+	if refuse != nil {
+		return *refuse
+	}
+	if id, ok := parseSessionID(v.Get("id")); ok {
+		if err := dbExec(deleteSavedAttendeeSQL, id, sess.CustomerID); err != nil {
+			logStep("delete saved attendee", err)
+			return plain(http.StatusServiceUnavailable, "try again later")
+		}
+	}
+	return see303("/account", nil, cookies...)
 }
 
 // serveAccountDelete answers POST /account/delete: anonymise the signed-in

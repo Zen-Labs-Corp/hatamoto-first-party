@@ -53,6 +53,7 @@
     { "method": "GET", "path": "/ics/{token}", "public": true },
     { "method": "GET", "path": "/account/data", "public": true },
     { "method": "POST", "path": "/account/delete", "public": true },
+    { "method": "POST", "path": "/account/attendees/delete", "public": true },
     { "method": "POST", "path": "/checkout", "public": true },
     { "method": "GET", "path": "/portal", "public": true },
     { "method": "POST", "path": "/stripe/webhook", "public": true }
