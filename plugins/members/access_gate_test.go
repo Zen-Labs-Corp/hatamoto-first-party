@@ -379,3 +379,35 @@ func TestAccessGateFailsOpen(t *testing.T) {
 		})
 	}
 }
+
+// TestAccessGateNothingToBuyForAnyEntry pins the members side of the refusal
+// the host logs for an answer without plans: with nothing to buy (payments
+// off, or tiers that have no price yet) the answer is the input, for an entry
+// of any type, so the gate renders plain.
+func TestAccessGateNothingToBuyForAnyEntry(t *testing.T) {
+	in := sdk.AccessGateValue{
+		Entity:   sdk.EntityRef{ID: "ep1", SchemaSlug: "episode"},
+		Required: sdk.AccessRequirement{Level: sdk.AccessPaid},
+	}
+	cases := map[string]func(h *fakeHost){
+		"payments off": func(h *fakeHost) { h.settings = `{}` },
+		"tiers without prices": func(h *fakeHost) {
+			h.db[sqlListTiers] = func([]any) (string, int64, error) {
+				return mustJSON([]tier{gateTier("pro", "Pro", nil, nil)}), 0, nil
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			h, _ := gateHost(t, gateTier("pro", "Pro", i64(500), nil))
+			setup(h)
+			got := askGate(t, h, in)
+			if len(got.Plans) != 0 || got.CheckoutAction != "" || got.SignupAction != "" || got.SignedIn {
+				t.Fatalf("answer with nothing to buy: %+v", got)
+			}
+			if got.Entity != in.Entity || got.Required.Level != in.Required.Level {
+				t.Fatalf("input not returned unchanged: %+v", got)
+			}
+		})
+	}
+}
