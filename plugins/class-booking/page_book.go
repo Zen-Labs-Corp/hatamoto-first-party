@@ -258,6 +258,10 @@ type bookView struct {
 	MemLeft       *int   `json:"mem_left"`
 	LotLeft       *int   `json:"lot_left"`
 	NeedsCategory bool   `json:"needs_category"`
+
+	// RefundLine is what a card-paid desk day gets back when cancelled in
+	// time; set by bookContent, not read from the database.
+	RefundLine string `json:"-"`
 }
 
 // loadBookView reads the view. The class category matters only to a customer
@@ -347,6 +351,18 @@ func bookContent(q map[string]string, sess *customerSession, s settings, key []b
 	if err != nil {
 		return nil, err
 	}
+	if v != nil && v.Kind == "day" {
+		// A desk day cancels by its rule's window, and a card-paid one in time
+		// goes back to the card (days_cancel.go).
+		if s, _, err = windowFor(id, s); err != nil {
+			return nil, err
+		}
+		if v.BookingSource == "card" && v.BookingID != 0 {
+			if v.RefundLine, err = cardRefundLine(v.BookingID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return payStep(bookScreen(v, id, q["step"], sess, s, key, now()), v, id, q, sess, s), nil
 }
 
@@ -406,8 +422,12 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 			if late {
 				lateVal = "1"
 			}
+			rule := cancelText(late, v.BookingSource, v.BookingUnlimited, s, start)
+			if v.RefundLine != "" && (!late || s.LateCancelRule == "free") {
+				rule += " " + v.RefundLine
+			}
 			return set("cancel", "csrf", csrf, "session", sid, "late", lateVal,
-				"rule", cancelText(late, v.BookingSource, v.BookingUnlimited, s, start),
+				"rule", rule,
 				"line", start.Format("Mon 15:04")+" "+v.ClassName)
 		}
 		return set("booked", bookedFields(v, sess, s, key, start, at)...)
