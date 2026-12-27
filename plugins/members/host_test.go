@@ -329,6 +329,7 @@ type model struct {
 	peopleConsents map[[2]string]*personConsentRow // (person id, kind)
 	nextPerN       int64
 	tierSlugs      map[int64]string // tier id -> slug, for the People list
+	sealOpens      []sealOpenRow
 }
 
 // personRow, answerRow and personConsentRow are the people tables; the sealed
@@ -348,6 +349,13 @@ type answerRow struct {
 	Key      string
 	Value    *string
 	Sealed   string
+}
+
+// sealOpenRow is a seal_opens row.
+type sealOpenRow struct {
+	UserID, Field, Action string
+	PersonID              int64
+	At                    time.Time
 }
 
 type personConsentRow struct {
@@ -1148,6 +1156,41 @@ func (h *fakeHost) usePeopleModel(m *model) {
 			out = append(out, peopleCountRow{DOB: row.DOB, Paid: row.Paid, Photo: row.Photo})
 		}
 		return mustJSON(out), 0, nil
+	}
+	h.db[sqlPersonOwner] = func(a []any) (string, int64, error) {
+		for _, r := range m.people {
+			if r.ID == argInt(a, 0) {
+				return fmt.Sprintf(`{"member_id":%d}`, r.MemberID), 0, nil
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlLoggedSealed] = func(a []any) (string, int64, error) {
+		id, field := argInt(a, 0), argStr(a, 1)
+		for _, r := range m.people {
+			if r.ID != id {
+				continue
+			}
+			sealed := ""
+			switch field {
+			case "emergency":
+				sealed = r.EmergencySealed
+			case "medical":
+				sealed = r.MedicalSealed
+			default:
+				for _, an := range m.answers {
+					if an.PersonID != nil && *an.PersonID == id && an.Key == field {
+						sealed = an.Sealed
+					}
+				}
+			}
+			if sealed == "" {
+				break
+			}
+			m.sealOpens = append(m.sealOpens, sealOpenRow{UserID: argStr(a, 2), PersonID: id, Field: field, Action: "open", At: argTime(a, 3)})
+			return mustJSON(map[string]string{"sealed": sealed}), 0, nil
+		}
+		return "null", 0, nil
 	}
 	h.db[sqlSubscriptionOf] = func(a []any) (string, int64, error) {
 		return mustJSON(map[string]string{"id": m.subs[argInt(a, 0)]}), 0, nil
