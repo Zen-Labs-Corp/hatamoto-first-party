@@ -52,12 +52,14 @@ func visitorArgs(level string, tiers []string) (string, []string) {
 }
 
 // ruleGateSQL says what the class's rule means for a visitor buying toward a
-// session: closed (not bookable by this visitor) or included (booking is free,
-// so there is nothing to buy), else empty. $1 session, $2 level, $3 tiers (a
+// session: closed (not bookable by this visitor), included (booking is free,
+// so there is nothing to buy) or age (the class has an age range, which needs
+// named attendees a card checkout does not carry), else empty. $1 session, $2 level, $3 tiers (a
 // JSON array).
 var ruleGateSQL = `WITH ` + ruleCTE("$1::bigint") + `
 SELECT to_jsonb(CASE WHEN ` + ruleNone + ` OR ` + ruleMembersOnly("$2::text", tiersArray("$3")) + ` THEN 'closed'
-  WHEN ` + ruleIncluded(tiersArray("$3")) + ` THEN 'included' ELSE '' END)`
+  WHEN ` + ruleIncluded(tiersArray("$3")) + ` THEN 'included'
+  WHEN (SELECT min_age FROM cr) IS NOT NULL OR (SELECT max_age FROM cr) IS NOT NULL THEN 'age' ELSE '' END)`
 
 // ruleGate runs ruleGateSQL.
 func ruleGate(session int64, level string, tiers []string) (string, error) {

@@ -165,6 +165,19 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return back()
 		case gate == "included":
 			return seeBook(session, "confirm", cookies)
+		case gate == "age":
+			return seeBook(session, "", cookies) // the page asks who is coming and pays at the desk
+		}
+		// A card checkout holds one unnamed place: a party pays at the desk.
+		if len(v["attendee"]) > 0 || len(v["new_name"]) > 0 {
+			var saved []savedAttendee
+			if err := dbJSON(savedAttendeesSQL, &saved, sess.CustomerID); err != nil {
+				logStep("checkout attendees", err)
+				return back()
+			}
+			if att, why, ok := parseAttendees(v, saved, s.MaxAttendees, now().In(s.Loc)); !ok || why != "" || len(att) > 1 {
+				return seeBook(session, "card", cookies)
+			}
 		}
 	}
 	category := ""

@@ -51,7 +51,7 @@ const (
 )
 
 // bookSteps are the values of the step query key a /book screen reads.
-var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "credits": true, "attendees": true}
+var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true, "places": true, "age": true, "credits": true, "attendees": true, "card": true}
 
 // bookPageFilter fills the section of /signin, /book or /account. It fails
 // open: a settings, session or database error leaves the page as it was.
@@ -483,6 +483,8 @@ func stepNotice(step string, s settings) string {
 		return "Someone is outside the age range of this class."
 	case "credits":
 		return "A booking for several people takes one credit or membership class for each person."
+	case "card":
+		return "A card payment books one place. For several people, pay at the desk or use credits."
 	case "attendees":
 		return "Check the names and dates of birth (at most " + strconv.Itoa(s.MaxAttendees) + " people)."
 	}

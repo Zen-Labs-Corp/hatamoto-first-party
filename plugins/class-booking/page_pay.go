@@ -98,6 +98,14 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 		focus = n
 	}
 	deskOK := deskProduct(products, 0, category, used) != nil
+	if v.MinAge != nil || v.MaxAge != nil {
+		// A card booking names nobody, so the age rule is checked at the
+		// desk booking only: keep book's confirm screen (its picker and notice).
+		if desk && !deskOK {
+			return noDeskScreen(c)
+		}
+		return c
+	}
 	var offered []product
 	for _, p := range products {
 		if p.sellable() && appliesToClass(p, category) && !(p.Kind == "intro" && used) {

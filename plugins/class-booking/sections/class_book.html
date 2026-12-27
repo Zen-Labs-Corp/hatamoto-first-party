@@ -86,10 +86,16 @@
 </form>{{end}}
 {{else if $c.options}}<p>{{$c.greeting}}</p>
 {{with $c.intro_refused}}<p>{{.}}</p>{{end}}
-<form method="post" action="/p/class-booking/checkout">
+{{with $c.notice}}<p class="cb-notice">{{.}}</p>
+{{end}}<form method="post" action="/p/class-booking/checkout">
 <input type="hidden" name="csrf" value="{{$c.csrf}}">
 <input type="hidden" name="session" value="{{$c.session}}">
 {{range $c.options}}<p><label>{{if .checked}}<input type="radio" name="product" value="{{.id}}" checked>{{else}}<input type="radio" name="product" value="{{.id}}">{{end}} {{.label}} · {{.price}}</label> <small>{{.terms}}</small>{{with .renewal}} <small>{{.}}</small>{{end}}</p>
+{{end}}{{if $c.picker}}<fieldset class="cb-attendees"><legend>Who is coming?</legend>
+{{range $c.attendees}}<label>{{if .disabled}}<input type="checkbox" name="attendee" value="{{.id}}" disabled>{{else}}<input type="checkbox" name="attendee" value="{{.id}}">{{end}} {{.label}}</label>{{with .note}} <small>{{.}}</small>{{end}}
+{{end}}<label>First name <input type="text" name="new_name" maxlength="40" autocomplete="off"></label> <label>Date of birth <input type="date" name="new_dob"></label>
+<p>One place for each person, up to {{$c.max}}. Pay at the desk for more than one; a card payment books one place.</p>
+</fieldset>
 {{end}}<button type="submit">{{$c.button}}</button>
 {{with $c.desk}}<button type="submit" name="pay" value="desk">{{.}}</button>{{end}}
 </form>
