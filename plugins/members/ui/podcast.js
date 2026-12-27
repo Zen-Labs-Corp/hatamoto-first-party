@@ -10,6 +10,7 @@
     ownerEmail: "Owner e-mail", ownerEmailHint: "Public in the feed: use a role address.",
     artwork: "Artwork address", artworkHint: "A square image of 1400 to 3000 pixels, from the media library.",
     source: "Episodes come from", sourceHint: "The content type name, for example episode.",
+    authorField: "Item author from field", authorFieldHint: "The entry field that holds the author. Empty = the show author.",
     support: "Support link in apps", supportLabel: "Support link text",
     locked: "Only you can move this show to another host", moving: "Moving away", newFeed: "New feed address",
     newFeedHint: "Set this only after the show has moved to another host.",
@@ -26,7 +27,7 @@
   ];
   const ICONS = { ok: "✓", warn: "!", fail: "✗" };
   const TEXT_KEYS = ["content_type", "title", "description", "author", "owner_name", "owner_email", "category", "subcategory",
-    "language", "show_type", "artwork_url", "funding_url", "funding_label", "new_feed_url"];
+    "language", "show_type", "artwork_url", "funding_url", "funding_label", "new_feed_url", "author_field"];
 
   // ---- Pure helpers (also run by node)
 
@@ -130,6 +131,7 @@
         language: input("pc-language", s.language, { maxLength: 35 }),
         artwork_url: input("pc-artwork", s.artwork_url, { maxLength: 2048 }),
         content_type: input("pc-type", s.content_type, { maxLength: 64 }),
+        author_field: input("pc-author-field", s.author_field, { maxLength: 64 }),
         funding_url: input("pc-funding", s.funding_url, { maxLength: 2048 }),
         funding_label: input("pc-funding-label", s.funding_label, { maxLength: 128 }),
         new_feed_url: input("pc-new-feed", s.new_feed_url, { maxLength: 2048 }),
@@ -166,6 +168,7 @@
         el("span", { textContent: STR.explicit }), explicit, el("span", { textContent: STR.order }), order,
         ...field(STR.artwork, f.artwork_url, STR.artworkHint),
         ...field(STR.source, f.content_type, STR.sourceHint),
+        ...field(STR.authorField, f.author_field, STR.authorFieldHint),
         ...field(STR.support, f.funding_url), ...field(STR.supportLabel, f.funding_label),
         el("label", { htmlFor: "pc-locked", textContent: STR.locked }), locked);
       const moving = el("details", {}, el("summary", { textContent: STR.moving }),

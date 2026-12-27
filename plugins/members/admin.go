@@ -121,10 +121,13 @@ func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		// sensitive tells the People tab whether to offer the sealed details; the server decides again on every call.
 		sensitive := false
+		// signIn tells the tabs whether member sign-in is on; a settings error counts as on.
+		signIn := true
 		if s, err := loadSettings(); err == nil {
 			sensitive = mayOpenSensitive(r.User, s)
+			signIn = s.signInEnabled()
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs, "sensitive": sensitive})
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs, "sensitive": sensitive, "sign_in": signIn})
 	})
 }
 

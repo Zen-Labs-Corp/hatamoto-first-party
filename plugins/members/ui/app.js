@@ -153,8 +153,15 @@ function copyField(value, label = STRINGS.csvLabel) {
 
 // ---- Members tab
 
+// signInNotice is true when the "sign-in is off" line shows: sign-in is off
+// (a server that does not say counts as on) and the tab is one of the member tabs.
+function signInNotice(me, tab) {
+  return Boolean(me) && me.sign_in === false && ["members", "tiers", "emails"].includes(tab);
+}
+
 function showTab(tab) {
   state.tab = tab;
+  $("#signin-off").hidden = !signInNotice(state.me, tab);
   for (const t of TABS) {
     $(`#tab-${t}`).classList.toggle("active", t === tab);
     $(`#panel-${t}`).hidden = t !== tab;
@@ -332,5 +339,5 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS, toolbar, copyField };
+  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS, toolbar, copyField, signInNotice };
 }
