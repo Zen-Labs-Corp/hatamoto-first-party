@@ -32,7 +32,7 @@ func init() {
 // reminder for each. The marker is on the booking, so the queue row can be
 // deleted after it was sent. $1 time zone.
 const queueRemindersSQL = `WITH due AS (UPDATE cb_bookings b SET reminder_queued_at = now()
-   WHERE b.id IN (SELECT id FROM cb_bookings WHERE status = 'booked' AND reminder_queued_at IS NULL AND starts_at > now()
+   WHERE b.id IN (SELECT id FROM cb_bookings WHERE status = 'booked' AND room_id IS NULL AND reminder_queued_at IS NULL AND starts_at > now()
      AND ((date_trunc('day', starts_at AT TIME ZONE $1::text) - interval '6 hours') AT TIME ZONE $1::text) <= now() ORDER BY id LIMIT 500)
    RETURNING b.id)
  INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'reminder', id FROM due ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING`
@@ -74,22 +74,27 @@ const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count 
 // mailFactsSQL is what a queued mail says, or null when there is nothing to
 // send any more: the customer is anonymised, the booking is not in the state
 // the kind needs, or the waitlist entry is gone. $1 kind, $2 ref id, $3 time
-// zone.
+// zone, $4 currency (what a desk room booking owes is in it).
 const mailFactsSQL = `SELECT COALESCE(
- (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
-    'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `,
-    'day', s.kind = 'day', 'refund_cents', COALESCE(b.refund_cents, 0),
+ (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', COALESCE(s.class_name, ''), 'instructor', COALESCE(s.instructor_name, ''), 'room', r.name,
+    'starts_at', COALESCE(s.starts_at, b.starts_at), 'ends_at', b.ends_at, 'room_booking', b.room_id IS NOT NULL, 'cancel_hours', rh.cancel_window_hours,
+    'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `,
+    'day', COALESCE(s.kind = 'day', false), 'refund_cents', COALESCE(b.refund_cents, 0),
     'refund_currency', (SELECT pu.currency FROM cb_purchases pu WHERE pu.id = b.purchase_id),
     'dates', CASE WHEN s.kind = 'day' AND $1::text = 'booked' THEN (SELECT jsonb_agg(x.starts_at ORDER BY x.starts_at) FROM cb_bookings x
        WHERE x.hold_id = b.hold_id AND x.customer_id = b.customer_id AND x.status = 'booked') END,
-    'arrival', CASE WHEN s.kind = 'day' AND $1::text = 'booked' THEN COALESCE(r.arrival_text, '') END,
+    'arrival', CASE WHEN (s.kind = 'day' OR b.room_id IS NOT NULL) AND $1::text = 'booked' THEN COALESCE(r.arrival_text, '') END,
     'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'),
-    'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents * GREATEST(1, (SELECT count(*) FROM cb_bookings x WHERE x.hold_id = b.hold_id AND x.status = 'booked')), 'currency', p.currency)
+    'owing', CASE WHEN b.room_id IS NOT NULL THEN CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN
+         jsonb_build_object('cents', b.price_cents, 'currency', COALESCE((SELECT pu.currency FROM cb_purchases pu WHERE pu.id = b.hold_id), $4::text)) END
+       WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents * GREATEST(1, (SELECT count(*) FROM cb_bookings x WHERE x.hold_id = b.hold_id AND x.status = 'booked')), 'currency', p.currency)
        FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%' AND p.applies_to <> 'kind:day')
        ORDER BY (p.id IS NOT DISTINCT FROM b.desk_product_id) DESC, p.price_cents, p.id LIMIT 1) END)
-  FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
+  FROM cb_bookings b LEFT JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = COALESCE(s.room_id, b.room_id)
+  LEFT JOIN cb_room_hours rh ON rh.room_id = b.room_id JOIN cb_customers c ON c.id = b.customer_id
   WHERE $1::text <> 'waitlist_joined' AND b.id = $2::bigint AND c.anonymised_at IS NULL
-    AND (($1::text IN ('booked', 'waitlist_promoted', 'reminder') AND b.status = 'booked' AND s.starts_at > now())
+    AND (($1::text IN ('booked', 'waitlist_promoted', 'reminder') AND b.status = 'booked' AND COALESCE(s.starts_at, b.starts_at) > now()
+          AND NOT ($1::text IN ('waitlist_promoted', 'reminder') AND b.room_id IS NOT NULL))
       OR ($1::text = 'cancelled' AND b.status = 'cancelled') OR ($1::text = 'late_cancel' AND b.status = 'late_cancelled')
       OR ($1::text = 'session_cancelled' AND b.status = 'cancelled_by_studio')
       OR ($1::text = 'booking_failed_refunded' AND b.status = 'cancelled' AND b.refund_state IS NOT NULL))),
@@ -98,13 +103,14 @@ const mailFactsSQL = `SELECT COALESCE(
     'position', (SELECT count(*) FROM cb_waitlist p WHERE p.session_id = w.session_id AND (p.created_at, p.id) <= (w.created_at, w.id)))
   FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = w.customer_id
   WHERE $1::text = 'waitlist_joined' AND w.id = $2::bigint AND c.anonymised_at IS NULL AND s.status = 'scheduled' AND s.starts_at > now()),
- (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', bs.class_name, 'instructor', bs.instructor_name, 'room', br.name,
-    'starts_at', bs.starts_at, 'booking_id', 0, 'source', '', 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', NULL::jsonb,
+ (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', COALESCE(bs.class_name, ''), 'instructor', COALESCE(bs.instructor_name, ''), 'room', br.name,
+    'starts_at', COALESCE(bs.starts_at, bk.starts_at), 'ends_at', bk.ends_at, 'room_booking', bk.room_id IS NOT NULL,
+    'booking_id', 0, 'source', '', 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', NULL::jsonb,
     'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = pu.product_id),
     'amount_cents', pu.amount_cents, 'currency', pu.currency, 'paid_at', pu.paid_at)
   FROM cb_purchases pu JOIN cb_customers c ON c.id = pu.customer_id
   LEFT JOIN cb_bookings bk ON bk.purchase_id = pu.id AND bk.status = 'booked'
-  LEFT JOIN cb_sessions bs ON bs.id = bk.session_id LEFT JOIN cb_rooms br ON br.id = bs.room_id
+  LEFT JOIN cb_sessions bs ON bs.id = bk.session_id LEFT JOIN cb_rooms br ON br.id = COALESCE(bs.room_id, bk.room_id)
   WHERE $1::text = 'purchase_receipt' AND pu.id = $2::bigint AND pu.status = 'paid' AND c.anonymised_at IS NULL ORDER BY bk.id LIMIT 1),
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', '', 'instructor', '', 'room', '', 'booking_id', 0, 'source', '', 'position', 0,
     'credits', 0, 'allowance', NULL::jsonb, 'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = m.product_id))
@@ -153,7 +159,12 @@ type mailRow struct {
 	// purchase and Arrival the room's own arrival text ("" = use the default),
 	// both only for the booked mail. RefundCents and RefundCurrency are what a
 	// booking_failed_refunded mail says.
-	Day            bool        `json:"day"`
+	Day bool `json:"day"`
+	// RoomBooking is an hourly room booking: no class or instructor, its start
+	// and end are the booking's, and CancelHours is the room's own cancel window.
+	RoomBooking    bool        `json:"room_booking"`
+	EndsAt         time.Time   `json:"ends_at"`
+	CancelHours    *int        `json:"cancel_hours"`
 	Dates          []time.Time `json:"dates"`
 	Arrival        string      `json:"arrival"`
 	RefundCents    int64       `json:"refund_cents"`
@@ -265,7 +276,7 @@ func forget(m queuedMail) bool {
 // nothing to send any more. A facts failure is a factsError.
 func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplate) (sendable bool, err error) {
 	var row *mailRow
-	if err := dbJSON(mailFactsSQL, &row, m.Kind, m.RefID, s.Loc.String()); err != nil {
+	if err := dbJSON(mailFactsSQL, &row, m.Kind, m.RefID, s.Loc.String(), s.Currency); err != nil {
 		return false, factsError{err}
 	}
 	if row == nil {
@@ -278,12 +289,29 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	if !row.StartsAt.IsZero() {
 		f.When = whenText(row.StartsAt, s.Loc)
 	}
+	if row.RoomBooking {
+		// The room takes the place of the class: "Canal Room, Tue 9 Dec, 10:00 to 12:00".
+		f.RoomBooking, f.Class, f.Room = true, row.Room, ""
+		if !row.EndsAt.IsZero() {
+			f.When += " to " + row.EndsAt.In(s.Loc).Format("15:04")
+		}
+	}
 	if row.Product != nil {
 		f.Product = row.Product.Name
+	} else if row.RoomBooking {
+		f.Product = "Room booking, " + row.Room
 	}
 	switch m.Kind {
 	case "booked", "waitlist_promoted", "reminder":
-		if dl := cancelDeadline(row.StartsAt, s); !row.Day && s.LateCancelRule != "free" && dl.After(now()) {
+		if row.RoomBooking {
+			window := time.Duration(s.RoomCancelWindowHours) * time.Hour
+			if row.CancelHours != nil {
+				window = time.Duration(*row.CancelHours) * time.Hour
+			}
+			if dl := row.StartsAt.Add(-window); dl.After(now()) {
+				f.Lines = append(f.Lines, "Cancel free until: "+dl.In(s.Loc).Format("Mon 2 Jan, 15:04"))
+			}
+		} else if dl := cancelDeadline(row.StartsAt, s); !row.Day && s.LateCancelRule != "free" && dl.After(now()) {
 			f.Lines = append(f.Lines, "Cancel free until: "+dl.In(s.Loc).Format("Mon 2 Jan, 15:04"))
 		}
 		if row.Owing != nil {
@@ -305,7 +333,7 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	case "booking_failed_refunded":
 		f.Lines = append(f.Lines, "Refunded: "+formatMoney(row.RefundCents, row.RefundCurrency))
 	}
-	if m.Kind == "booked" && row.Day {
+	if m.Kind == "booked" && (row.Day || row.RoomBooking) {
 		for _, d := range row.Dates {
 			f.Dates = append(f.Dates, d.In(s.Loc).Format("Mon 2 Jan"))
 		}
@@ -357,6 +385,13 @@ func sameLocalDay(a, b time.Time, loc *time.Location) bool {
 // receiptLines are the facts of a receipt: what was bought, what it cost and
 // when, and for a membership the plain terms of the renewal and how to cancel.
 func receiptLines(row *mailRow, s settings) []string {
+	if row.Product == nil && row.RoomBooking {
+		lines := []string{"Amount: " + formatMoney(row.AmountCents, row.Currency)}
+		if !row.PaidAt.IsZero() {
+			lines = append(lines, "Date: "+row.PaidAt.In(s.Loc).Format("Mon 2 Jan 2006"))
+		}
+		return lines
+	}
 	if row.Product == nil {
 		return nil
 	}
