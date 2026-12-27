@@ -15,7 +15,7 @@ import (
 
 // podcastFmt is the format of a stored item fragment: raising it rebuilds
 // every fragment on the next reconcile.
-const podcastFmt = 1
+const podcastFmt = 2
 
 // podcastGuestMax caps the guests read per episode (one host call each).
 const podcastGuestMax = 12
@@ -160,6 +160,16 @@ func attrSeconds(a map[string]any, key string) int {
 	return int(attrInt(a, key))
 }
 
+// siteOrHTTPURL reports whether s is empty, a path on this site or an http(s)
+// URL with a host.
+func siteOrHTTPURL(s string) bool {
+	if s == "" || strings.HasPrefix(s, "/") && sitePathOrHTTPS(s) {
+		return true
+	}
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
+}
+
 // buildItem maps an entry to its <item> fragment. origin is the site origin
 // for absolute URLs ("" = unknown: relative paths stay and the item gets
 // no_origin). The access level comes from the entry's access attribute; the
@@ -171,11 +181,17 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup) builtItem {
 	if attrs == nil {
 		attrs = map[string]any{}
 	}
+	var extra []string
+	audio := attrText(attrs, "audio")
+	if !siteOrHTTPURL(audio) {
+		audio = ""
+		extra = append(extra, "bad_audio_url")
+	}
 	it := feedItem{
 		GUID:          attrText(attrs, "guid"),
 		Title:         e.Name,
 		Link:          siteURL(origin, cmp.Or(e.URL, e.Path)),
-		Enclosure:     siteURL(origin, attrText(attrs, "audio")),
+		Enclosure:     siteURL(origin, audio),
 		Type:          attrText(attrs, "audio_type"),
 		Length:        attrInt(attrs, "audio_bytes"),
 		Image:         siteURL(origin, attrText(attrs, "featured_image")),
@@ -193,12 +209,11 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup) builtItem {
 	if t, err := time.Parse(time.RFC3339, e.PublishedAt); err == nil {
 		it.Published = t
 	}
-	var extra []string
 	if origin == "" {
 		extra = append(extra, "no_origin")
 	}
 	if it.Enclosure != "" && (it.Length <= 0 || it.Type == "") {
-		info, err := m.find(attrText(attrs, "audio"))
+		info, err := m.find(audio)
 		switch {
 		case errors.Is(err, errMediaDenied):
 			extra = append(extra, "no_media_access")

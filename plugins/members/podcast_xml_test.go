@@ -159,3 +159,16 @@ func TestPodcastHead(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteItemTranscriptNeedsAbsoluteLink(t *testing.T) {
+	for link, want := range map[string]string{
+		"https://example.org/ep": `<podcast:transcript url="https://example.org/ep#transcript"`,
+		"/ep":                    "",
+	} {
+		var b strings.Builder
+		writeItem(&b, feedItem{GUID: "g", Title: "T", Link: link, HasTranscript: true})
+		if got := b.String(); want == "" && strings.Contains(got, "podcast:transcript") || want != "" && !strings.Contains(got, want) {
+			t.Errorf("link %q: %s", link, got)
+		}
+	}
+}

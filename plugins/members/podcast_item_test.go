@@ -135,3 +135,23 @@ func TestBuildItemGuestsSkipUnpublishedAndCap(t *testing.T) {
 		t.Fatalf("%d guests, want %d", got, podcastGuestMax)
 	}
 }
+
+func TestBuildItemAudioURLCheck(t *testing.T) {
+	h := podcastFixture(t)
+	for _, bad := range []string{"javascript:alert(1)", "data:audio/mpeg;base64,AA", "//evil.example/a.mp3", "ftp://x/a.mp3"} {
+		e := fixtureEntry(t, h, "e1")
+		e.Attributes["audio"] = bad
+		b := buildItem(e, podcastOrigin, &mediaLookup{})
+		if strings.Contains(b.XML, "<enclosure") || !hasProblem(b, "no_audio") || !hasProblem(b, "bad_audio_url") {
+			t.Errorf("%q: problems %v\n%s", bad, b.Problems, b.XML)
+		}
+	}
+	for _, ok := range []string{"/media/e1.mp3", "http://cdn.example/a.mp3", "https://cdn.example/a.mp3"} {
+		e := fixtureEntry(t, h, "e1")
+		e.Attributes["audio"] = ok
+		b := buildItem(e, podcastOrigin, &mediaLookup{})
+		if !strings.Contains(b.XML, "<enclosure") || hasProblem(b, "bad_audio_url") {
+			t.Errorf("%q: problems %v\n%s", ok, b.Problems, b.XML)
+		}
+	}
+}

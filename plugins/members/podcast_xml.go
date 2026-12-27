@@ -314,7 +314,7 @@ func writeItemParts(b *strings.Builder, it feedItem, encoded bool) (problems []s
 	if it.Image != "" {
 		b.WriteString(`<itunes:image href="` + xmlAttr(it.Image) + `"/>`)
 	}
-	if it.HasTranscript && it.Link != "" {
+	if it.HasTranscript && (strings.HasPrefix(it.Link, "https://") || strings.HasPrefix(it.Link, "http://")) {
 		b.WriteString(`<podcast:transcript url="` + xmlAttr(it.Link+"#transcript") + `" type="text/html"/>`)
 	}
 	for _, p := range it.Persons {
