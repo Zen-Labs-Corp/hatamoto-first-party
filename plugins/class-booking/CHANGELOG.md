@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12
+
+- Front desk: the desk days of the chosen day are listed next to the classes (time, room, booked of capacity, waitlist), so a space that sells day passes and has no classes still shows who is coming. Opening one shows the roster, check-in and no-show as for a class. The empty line reads "Nothing on this day." No setting, permission or migration changes.
+
 ## 0.1.11
 
 - Plans include desk days and room hours: a membership product can grant a number of desk days and room hours (or unlimited) for each paid period. The units are granted once per paid invoice and expire at the renewal date, or carry over up to a cap you set.

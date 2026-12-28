@@ -12,15 +12,15 @@ func init() { adminRoute("GET /admin/today", serveToday) }
 // todaySQL is the sessions that start in [$1, $2), earliest first, with their
 // room and counts. It carries no customer data: the roster is its own route.
 const todaySQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.starts_at, x.id), '[]'::jsonb) FROM (
- SELECT s.id, s.rule_id, s.class_id, s.class_name, s.instructor_id, s.instructor_name, s.room_id, rm.name AS room_name,
+ SELECT s.id, s.kind, s.rule_id, s.class_id, s.class_name, s.instructor_id, s.instructor_name, s.room_id, rm.name AS room_name,
    s.starts_at, s.ends_at, s.capacity, s.status, s.detached, s.rule_changed, s.class_missing, s.instructor_missing,
    ` + takenExpr + ` AS booked,
    (SELECT count(*) FROM cb_waitlist w WHERE w.session_id = s.id) AS waitlist
  FROM cb_sessions s JOIN cb_rooms rm ON rm.id = s.room_id
- WHERE s.kind = 'class' AND s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz
+ WHERE s.kind IN ('class', 'day') AND s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz
  ORDER BY s.starts_at, s.id LIMIT 100) x`
 
-// serveToday is GET /admin/today?day=YYYY-MM-DD: the classes of one local day
+// serveToday is GET /admin/today?day=YYYY-MM-DD: the classes and desk days of one local day
 // (today by default) for the Front desk tab, with the days before and after.
 func serveToday(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadSettings()
