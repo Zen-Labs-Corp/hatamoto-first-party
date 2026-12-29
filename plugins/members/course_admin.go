@@ -28,7 +28,8 @@ const (
 		`ORDER BY e.id DESC LIMIT 100) x`
 	sqlEnrol = `WITH i AS (INSERT INTO course_enrolments (member_id, course_id, source, starts_at, ends_at) ` +
 		`SELECT $1::bigint, c.id, 'comp', $3::timestamptz, $4::timestamptz FROM course_map c WHERE c.id = $2::bigint AND c.published ` +
-		`ON CONFLICT (member_id, course_id) DO UPDATE SET revoked_at = NULL, ends_at = excluded.ends_at RETURNING course_id) ` +
+		`ON CONFLICT (member_id, course_id) DO UPDATE SET revoked_at = NULL, ends_at = excluded.ends_at RETURNING member_id, course_id), ` +
+		`k AS (UPDATE course_certificates SET revoked_at = NULL WHERE revoked_at IS NOT NULL AND (member_id, course_id) IN (SELECT member_id, course_id FROM i)) ` +
 		`SELECT coalesce(jsonb_agg(c.key), '[]'::jsonb) FROM i JOIN course_map c ON c.id = i.course_id`
 	sqlRevoke = `UPDATE course_enrolments SET revoked_at = $2::timestamptz WHERE id = $1::bigint AND revoked_at IS NULL`
 )
