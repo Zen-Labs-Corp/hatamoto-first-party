@@ -43,6 +43,8 @@ assert.equal(C.lessonWarning(1), "! 1 lesson is public without being a preview")
 assert.equal(C.lessonWarning(2), "! 2 lessons are public without being previews");
 
 assert.equal(C.priceText(null), "\u2014");
+assert.equal(C.offerWarning(null), "No open offer: nobody can join yet.");
+assert.equal(C.offerWarning({ amount: 0, currency: "EUR" }), "");
 assert.equal(C.priceText({ amount: 0, currency: "EUR" }), "Free");
 assert.equal(C.priceText({ amount: 8900, currency: "EUR" }), "EUR 89");
 
