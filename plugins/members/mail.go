@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"html"
+	"net/http"
 	"net/url"
 	"strings"
 	"unicode"
@@ -27,6 +28,15 @@ func siteBase() (string, error) {
 		return "", errNoBase
 	}
 	return u.Scheme + "://" + u.Host, nil
+}
+
+// siteNotReady is the public answer while the site address is unknown: a clear
+// 503 that says what is missing, where a plain "try again later" would hide it
+// from the owner for weeks. It is logged so the owner finds it in the log.
+func siteNotReady(step string) sdk.HTTPResponse {
+	logWarn(step + ": site address unknown")
+	return noticePage(http.StatusServiceUnavailable, "This site is not ready",
+		"This site has no public address set yet, so it cannot send sign-in links or take orders. Please tell the site owner to set the Site address in Settings.", "")
 }
 
 // foreignOrigin reports whether the request carries an Origin whose host is

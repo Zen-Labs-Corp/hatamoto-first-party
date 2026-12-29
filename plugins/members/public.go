@@ -91,9 +91,7 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return *refused
 	}
 	if _, err := siteBase(); err != nil {
-		logWarn("signin: site address unknown")
-		return noticePage(http.StatusServiceUnavailable, "Sign-in is not ready",
-			"This site cannot send sign-in links yet. Please try again later.", "")
+		return siteNotReady("signin")
 	}
 	email, ok := normEmail(form.Get("email"))
 	if !ok {
@@ -190,9 +188,7 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	origin, err := siteBase()
 	if err != nil {
-		logWarn("signin: site address unknown")
-		return noticePage(http.StatusServiceUnavailable, "Sign-in is not ready",
-			"This site cannot send sign-in links yet. Please try again later.", "")
+		return siteNotReady("signin")
 	}
 	if foreignOrigin(r, origin) {
 		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")

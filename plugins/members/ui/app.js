@@ -159,8 +159,15 @@ function signInNotice(me, tab) {
   return Boolean(me) && me.sign_in === false && ["members", "tiers", "emails"].includes(tab);
 }
 
+// siteAddressNotice is true when the server says the site address is not known
+// (a server that does not say counts as known). It shows on every tab.
+function siteAddressNotice(me) {
+  return Boolean(me) && me.site_address === false;
+}
+
 function showTab(tab) {
   state.tab = tab;
+  $("#site-address-off").hidden = !siteAddressNotice(state.me);
   $("#signin-off").hidden = !signInNotice(state.me, tab);
   for (const t of TABS) {
     $(`#tab-${t}`).classList.toggle("active", t === tab);
@@ -339,5 +346,5 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS, toolbar, copyField, signInNotice };
+  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS, toolbar, copyField, signInNotice, siteAddressNotice };
 }

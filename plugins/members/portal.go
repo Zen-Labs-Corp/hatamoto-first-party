@@ -40,7 +40,7 @@ func servePortal(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	origin, err := siteBase()
 	if err != nil {
-		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", pathAccount)
+		return siteNotReady("portal")
 	}
 	var out struct {
 		URL string `json:"url"`

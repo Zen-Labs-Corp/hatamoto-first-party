@@ -96,6 +96,19 @@ func TestAdminMeReportsSignIn(t *testing.T) {
 	}
 }
 
+// TestAdminMeReportsSiteAddress: the admin page learns whether the site address
+// is known, so it can warn the owner instead of leaving visitors a 503.
+func TestAdminMeReportsSiteAddress(t *testing.T) {
+	h, _ := site(t)
+	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["site_address"] != true {
+		t.Errorf("with an address: site_address %v", body["site_address"])
+	}
+	h.entities = nil
+	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["site_address"] != false {
+		t.Errorf("without an address: site_address %v", body["site_address"])
+	}
+}
+
 func toStrings(v any) []string {
 	var out []string
 	for _, x := range v.([]any) {

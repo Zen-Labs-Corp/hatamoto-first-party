@@ -85,7 +85,7 @@ func serveEnrol(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	origin, err := siteBase()
 	if err != nil {
-		return tryLater()
+		return siteNotReady("courses")
 	}
 	if foreignOrigin(r, origin) {
 		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
