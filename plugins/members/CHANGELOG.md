@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.5
+
+- Sign-in: `POST /signin` from another site is refused (403), the same check checkout already had. A request without an `Origin` header, such as a plain client, works as before.
+- Data export: `/p/members/export/me` now includes a `plan` object (tier, status, interval, collection, period end, cancel at period end, past due since, complimentary tier and end).
+- Regression fixtures for full Stripe-shaped events (checkout, subscription updated and deleted, invoice paid and failed) so the mapper stays lenient with every field Stripe sends.
+- The update needs no new permission and no migration.
+
 ## 0.4.4
 
 - Feed-only mode: the new setting **Member sign-in and accounts** (`sign_in_enabled`, default on, so existing sites are unchanged). Off: `/subscribe`, `/signin`, `/welcome` and `/account` redirect to the home page, the sign-in, signup, account, checkout, portal, course enrolment, session and private-feed routes answer 404, and the plugin sets no cookie. The public podcast feed keeps working. The Members, Tiers and Emails tabs say that sign-in is off.
