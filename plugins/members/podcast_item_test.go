@@ -44,9 +44,8 @@ func TestBuildItemImported(t *testing.T) {
 	if len(b.Problems) != 0 {
 		t.Fatalf("problems %v", b.Problems)
 	}
-	// One lookup tells a private file from a public one; the entry's size and type win.
-	if n := len(h.callsOf(sdk.FnMediaList)); n > 1 {
-		t.Fatalf("%d media lookups for one episode", n)
+	if n := len(h.callsOf(sdk.FnMediaList)); n != 0 {
+		t.Fatalf("%d media lookups though size and type are set", n)
 	}
 }
 

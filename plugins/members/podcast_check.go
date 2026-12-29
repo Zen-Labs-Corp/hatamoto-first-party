@@ -104,7 +104,11 @@ func checkEpisodes(show podcastShow, items []checkItem, add func(level, code, te
 	}
 	var bad []string
 	denied := false
+	var priv []string
 	for _, it := range items {
+		if it.has("private_audio") {
+			priv = append(priv, it.Title)
+		}
 		if it.has("no_audio") || it.has("no_size") || it.has("no_type") {
 			bad = append(bad, it.Title)
 		}
@@ -114,6 +118,9 @@ func checkEpisodes(show podcastShow, items []checkItem, add func(level, code, te
 		add("ok", "episodes", noun+" of type "+show.ContentType+", every one with audio size and type")
 	} else {
 		add("warn", "episodes", fmt.Sprintf("%d of %s lack audio, size or type: %s", len(bad), noun, named(bad)))
+	}
+	if len(priv) > 0 {
+		add("warn", "private_audio", fmt.Sprintf("Public episodes whose audio is a private file get no audio in the public feed: %s", named(priv)))
 	}
 	if denied {
 		add("warn", "media_access", "Allow media access for this plugin so sizes and types can be read from the library")

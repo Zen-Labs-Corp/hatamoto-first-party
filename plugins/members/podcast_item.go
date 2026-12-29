@@ -215,6 +215,23 @@ func siteOrHTTPURL(s string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
+// bareFileName reports whether s is a file name alone: no directory, scheme
+// or query.
+func bareFileName(s string) bool {
+	return s != "" && !strings.ContainsAny(s, "/\\:?#% ") && s != "." && s != ".."
+}
+
+// ownAudio reports whether audio is a site path or an address on the site's
+// own host: the only forms that may name a private file by file name.
+func ownAudio(origin, audio string) bool {
+	if strings.HasPrefix(audio, "/") {
+		return !strings.HasPrefix(audio, "//")
+	}
+	a, err1 := url.Parse(audio)
+	o, err2 := url.Parse(origin)
+	return err1 == nil && err2 == nil && origin != "" && a.Host != "" && strings.EqualFold(a.Host, o.Host)
+}
+
 // enclosureURL is the enclosure address of an audio value: a private-media
 // marker stays as it is.
 func enclosureURL(origin, audio string) string {
@@ -245,6 +262,17 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup, authorField string
 				audio = info.PublicURL
 			} else {
 				private, audio = info, privateAudioPrefix+info.ID
+			}
+		} else if errors.Is(err, errMediaDenied) {
+			extra = append(extra, "no_media_access")
+		}
+	}
+	if private == nil && bareFileName(audio) {
+		// A bare file name names a private library file; nothing else.
+		info, err := m.find(audio)
+		if err == nil && info == nil {
+			if private = m.privateOf(audio); private != nil {
+				audio = privateAudioPrefix + private.ID
 			}
 		} else if errors.Is(err, errMediaDenied) {
 			extra = append(extra, "no_media_access")
@@ -282,14 +310,19 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup, authorField string
 	if origin == "" {
 		extra = append(extra, "no_origin")
 	}
-	if private == nil && it.Enclosure != "" {
+	if private == nil && it.Enclosure != "" && (it.Length <= 0 || it.Type == "") && ownAudio(origin, audio) {
 		// A file in a private folder has no public address: the entry names it
-		// by file name, and the private feed signs it.
+		// by file name (a site path or an address on this site, never another
+		// host), and the private feed signs it. One lookup also fills size and type.
 		if info, err := m.find(audio); err == nil && info == nil {
 			if private = m.privateOf(audio); private != nil {
 				it.Enclosure = privateAudioPrefix + private.ID
 			}
 		}
+	}
+	if private != nil && level == "public" {
+		// The public feed drops the enclosure of a marked episode.
+		extra = append(extra, "private_audio")
 	}
 	if private != nil {
 		if it.Length <= 0 {

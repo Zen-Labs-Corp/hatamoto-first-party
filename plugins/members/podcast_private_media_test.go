@@ -202,3 +202,81 @@ func TestSignPrivateAudioBatchesAtTheHostLimit(t *testing.T) {
 		t.Fatalf("ok %v sizes %v", ok, sizes)
 	}
 }
+
+func TestPrivateNameMatchNeverCrossesHosts(t *testing.T) {
+	for _, audio := range []string{"https://cdn.podhost.com/show/secret.mp3", "//cdn.podhost.com/secret.mp3"} {
+		h := podcastFixture(t)
+		h.media = append(h.media, map[string]any{"id": secretID, "filename": "secret.mp3", "mime_type": "audio/mpeg", "file_size": 777})
+		h.entities = append(h.entities, episodeEntry("p1", "S", map[string]any{"audio": audio}))
+		b := buildItem(fixtureEntry(t, h, "p1"), podcastOrigin, &mediaLookup{}, "")
+		if strings.Contains(b.XML, privateAudioPrefix) {
+			t.Fatalf("%s became private\n%s", audio, b.XML)
+		}
+	}
+	// The site's own host still matches.
+	h := podcastFixture(t)
+	h.media = append(h.media, map[string]any{"id": secretID, "filename": "secret.mp3", "mime_type": "audio/mpeg", "file_size": 777})
+	h.entities = append(h.entities, episodeEntry("p1", "S", map[string]any{"audio": podcastOrigin + "/x/secret.mp3"}))
+	if b := buildItem(fixtureEntry(t, h, "p1"), podcastOrigin, &mediaLookup{}, ""); !strings.Contains(b.XML, privateAudioPrefix+secretID) {
+		t.Fatalf("own-host address not matched\n%s", b.XML)
+	}
+}
+
+func TestPublicEpisodeWithPrivateAudioIsFlagged(t *testing.T) {
+	h := podcastFixture(t)
+	h.media = append(h.media, map[string]any{"id": secretID, "filename": "secret.mp3", "mime_type": "audio/mpeg", "file_size": 777})
+	h.entities = append(h.entities, episodeEntry("p1", "S", map[string]any{"audio": secretID}))
+	b := buildItem(fixtureEntry(t, h, "p1"), podcastOrigin, &mediaLookup{}, "")
+	if !(checkItem{Problems: b.Problems}).has("private_audio") {
+		t.Fatalf("problems %v", b.Problems)
+	}
+}
+
+func TestBareFileNameNamesPrivateFile(t *testing.T) {
+	h := podcastFixture(t)
+	h.media = append(h.media, map[string]any{"id": secretID, "filename": "secret.mp3", "mime_type": "audio/mpeg", "file_size": 777})
+	h.entities = append(h.entities, episodeEntry("p1", "S", map[string]any{"audio": "secret.mp3", "access": map[string]any{"level": "paid"}}),
+		episodeEntry("p2", "T", map[string]any{"audio": "nothere.mp3"}))
+	b := buildItem(fixtureEntry(t, h, "p1"), podcastOrigin, &mediaLookup{}, "")
+	if !strings.Contains(b.XML, privateAudioPrefix+secretID) || len(b.Problems) != 0 {
+		t.Fatalf("problems %v\n%s", b.Problems, b.XML)
+	}
+	if b := buildItem(fixtureEntry(t, h, "p2"), podcastOrigin, &mediaLookup{}, ""); !(checkItem{Problems: b.Problems}).has("bad_audio_url") {
+		t.Fatalf("problems %v", b.Problems)
+	}
+}
+
+func TestSignFallsBackPerIDOnInvalidArgument(t *testing.T) {
+	h, _ := privateAudioRig(t)
+	useClock(t, t0)
+	stale := "aaaaaaaa-2222-3333-4444-555555555555"
+	body := `<enclosure url="` + privateAudioPrefix + stale + `" length="1"/><enclosure url="` + privateAudioPrefix + secretID + `" length="1"/>`
+	out, ok := signPrivateAudio(body, podcastOrigin)
+	if ok || strings.Contains(out, stale) || !strings.Contains(out, "/-/pm/tok-"+secretID) {
+		t.Fatalf("ok %v\n%s", ok, out)
+	}
+	_ = h
+}
+
+func TestPrivateFeedNotModifiedWithoutCache(t *testing.T) {
+	h, _ := privateAudioRig(t)
+	useClock(t, t0)
+	first, _ := serve(privateRequest(rigToken+".xml", nil))
+	resetPodcastCaches()
+	signs := len(h.callsOf(sdk.FnMediaSign))
+	again, _ := serve(privateRequest(rigToken+".xml", map[string]string{"if-none-match": first.Headers["ETag"]}))
+	if again.Status != http.StatusNotModified || len(h.callsOf(sdk.FnMediaSign)) != signs {
+		t.Fatalf("status %d, %d sign calls", again.Status, len(h.callsOf(sdk.FnMediaSign))-signs)
+	}
+}
+
+func TestPrivateFeedValidatorChangesEveryTwelveHours(t *testing.T) {
+	_, _ = privateAudioRig(t)
+	clock := useClock(t, t0.Add(-2*time.Hour)) // 10:00 UTC
+	first, _ := serve(privateRequest(rigToken+".xml", nil))
+	*clock = t0.Add(time.Hour) // 13:00, the same UTC day
+	next, _ := serve(privateRequest(rigToken+".xml", map[string]string{"if-none-match": first.Headers["ETag"]}))
+	if next.Status != http.StatusOK || next.Headers["ETag"] == first.Headers["ETag"] {
+		t.Fatalf("status %d etag %q", next.Status, next.Headers["ETag"])
+	}
+}

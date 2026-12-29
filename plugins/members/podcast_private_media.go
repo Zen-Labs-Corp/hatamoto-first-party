@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"regexp"
 	"strings"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -57,8 +59,34 @@ func signPrivateAudio(body, origin string) (out string, ok bool) {
 		}, &links)
 		if err != nil {
 			logWarn("podcast: private audio " + hostCode(err))
-			urls = nil
-			break
+			if !isHostCode(err, sdk.ErrInvalidArgument) {
+				urls = nil
+				break
+			}
+			// One id the host refuses (deleted or public now) fails the whole
+			// call: ask again id by id and drop only the refused ones.
+			for _, id := range ids[:n] {
+				var one []sdk.MediaLink
+				if err := callHost(sdk.FnMediaSign, sdk.MediaSignArgs{
+					IDs: []string{id}, Size: sdk.MediaSizeOriginal, TTLSeconds: sdk.MaxMediaLinkTTL,
+				}, &one); err != nil {
+					if !isHostCode(err, sdk.ErrInvalidArgument) {
+						urls = nil
+						break
+					}
+					continue
+				}
+				for _, l := range one {
+					if l.URL != "" {
+						urls[l.ID] = siteURL(origin, l.URL)
+					}
+				}
+			}
+			if urls == nil {
+				break
+			}
+			ids = ids[n:]
+			continue
 		}
 		for _, l := range links {
 			if l.URL != "" {
@@ -80,10 +108,23 @@ func signPrivateAudio(body, origin string) (out string, ok bool) {
 	return out, ok
 }
 
+// isHostCode reports whether err is a host error with that code.
+func isHostCode(err error, code string) bool {
+	var he *sdk.HostError
+	return errors.As(err, &he) && he.Code == code
+}
+
+// signBucket names the validator bucket of a moment: half a link's life, so
+// a 304 never approves a link with less than 12 hours left.
+func signBucket(at time.Time) string {
+	at = at.UTC()
+	return at.Format("20060102") + string(rune('a'+at.Hour()/12))
+}
+
 // dayETag is the validator of a private feed that holds signed links. The
-// links live 24 hours, so the validator changes with the UTC day and an app
-// that keeps getting 304 never holds a link older than its life. The cached
-// body keeps the markers, never a link.
+// links live 24 hours and the validator changes every 12 (see signBucket), so
+// an app that keeps getting 304 never holds a link with under 12 hours left.
+// The cached body keeps the markers, never a link.
 func dayETag(base, day string) string {
 	return strings.TrimSuffix(base, `"`) + "-d" + day + `"`
 }

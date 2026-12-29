@@ -67,9 +67,15 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return privateUnavailable()
 		}
 		base := etag
+		bucket := dayETag(base, signBucket(at))
+		// A client holding the bucket's validator got this content with links
+		// minted in the bucket, so it matches whether or not the cache holds the body.
+		if etagMatch(r.Headers["if-none-match"], bucket) {
+			return privateNotModified(row.ID, r.Headers["user-agent"], bucket)
+		}
 		cached, hit := cachedPrivate(base)
 		if hit && hasPrivateAudio(cached) {
-			etag = dayETag(base, at.UTC().Format("20060102"))
+			etag = bucket
 		}
 		if etagMatch(r.Headers["if-none-match"], etag) {
 			return privateNotModified(row.ID, r.Headers["user-agent"], etag)
@@ -88,7 +94,7 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if hasPrivateAudio(body) {
 			var signed bool
 			if body, signed = signPrivateAudio(body, origin); signed {
-				etag = dayETag(base, at.UTC().Format("20060102"))
+				etag = bucket
 			} else {
 				etag = partialETag(base)
 			}
