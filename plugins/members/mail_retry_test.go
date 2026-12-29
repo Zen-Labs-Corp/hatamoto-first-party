@@ -46,6 +46,12 @@ func newRetryRig(t *testing.T) *retryRig {
 	return r
 }
 
+// sealedRow is the body a queued mail holds, as the fake host seals it.
+func sealedRow(text string) string {
+	b, _ := json.Marshal([2]string{text, ""})
+	return "S(mail_retry):" + string(b)
+}
+
 // TestSigninMailRateLimitedIsRetried: a sign-in link the host quota refused is
 // queued and goes out on a later tick, once the quota has room. The visitor's
 // answer is the same either way.
@@ -56,8 +62,12 @@ func TestSigninMailRateLimitedIsRetried(t *testing.T) {
 	m.member(1).Email = "ada@example.com"
 	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
 	res := post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
-	if res.Status != 303 || len(r.h.mails) != 0 || len(r.rows) != 1 || r.rows[0].To != "ada@example.com" || !strings.Contains(r.rows[0].Text, "/p/members/verify?t=") {
+	if res.Status != 303 || len(r.h.mails) != 0 || len(r.rows) != 1 || r.rows[0].To != "ada@example.com" || !strings.HasPrefix(r.rows[0].Text, "S(mail_retry):") || r.rows[0].HTML != "" {
 		t.Fatalf("%d, %d mails, queue %+v", res.Status, len(r.h.mails), r.rows)
+	}
+	// The link went through data.seal; the table holds only the sealed value.
+	if len(r.h.seals) != 1 || !strings.Contains(r.h.seals[0].Plaintext, "/p/members/verify?t=") {
+		t.Errorf("seals %+v", r.h.seals)
 	}
 	if r.rows[0].ExpiresAt.Sub(t0) != linkMailTTL {
 		t.Errorf("expiry %v", r.rows[0].ExpiresAt)
@@ -79,7 +89,7 @@ func TestSigninMailRateLimitedIsRetried(t *testing.T) {
 func TestMailRetryExpires(t *testing.T) {
 	r := newRetryRig(t)
 	clock := useClock(t, t0)
-	r.rows = []waitingMail{{Kind: "signin_signin", To: "ada@example.com", Subject: "s", Text: "t", ExpiresAt: t0.Add(linkMailTTL)}}
+	r.rows = []waitingMail{{Kind: "signin_signin", To: "ada@example.com", Subject: "s", Text: sealedRow("t"), ExpiresAt: t0.Add(linkMailTTL)}}
 	*clock = t0.Add(linkMailTTL + time.Second)
 	_ = onMailRetry(sdk.CronEvent{})
 	if len(r.h.mails) != 0 || len(r.rows) != 0 {
@@ -91,7 +101,7 @@ func TestMailRetryExpires(t *testing.T) {
 func TestMailRetrySendsFewPerTick(t *testing.T) {
 	r := newRetryRig(t)
 	for range 8 {
-		r.rows = append(r.rows, waitingMail{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: "t", ExpiresAt: t0.Add(time.Hour)})
+		r.rows = append(r.rows, waitingMail{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: sealedRow("t"), ExpiresAt: t0.Add(time.Hour)})
 	}
 	_ = onMailRetry(sdk.CronEvent{})
 	if len(r.h.mails) != retryPerTick || len(r.rows) != 8-retryPerTick {
@@ -134,5 +144,17 @@ func TestMailRetryQueuesOnlyOptedInMails(t *testing.T) {
 	}
 	if err := sendCourseMail("ada@example.com", welcomeFreeMail("Go", "https://x/y"), s); err == nil || len(r.rows) != 1 {
 		t.Fatalf("welcome: %v, queue %d", err, len(r.rows))
+	}
+}
+
+// TestMailRetryWithoutSealingQueuesNothing: a host that cannot seal gets no
+// link in plain text in the table; the mail is dropped.
+func TestMailRetryWithoutSealingQueuesNothing(t *testing.T) {
+	r := newRetryRig(t)
+	r.h.sealOff = true
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
+	_ = sendMail(mailOut{Kind: "signin_signin", To: "a@example.com", Subject: "s", Text: "https://x/verify?t=abc", TTL: linkMailTTL, Queue: true})
+	if len(r.rows) != 0 {
+		t.Fatalf("queued %+v", r.rows)
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -48,6 +49,27 @@ const sqlMailRetryTake = `WITH x AS (DELETE FROM mail_retry WHERE expires_at <= 
 const sqlMailRetryPut = `INSERT INTO mail_retry (kind, to_email, subject, body_text, body_html, attempts, expires_at) ` +
 	`VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::int, $7::timestamptz)`
 
+// retrySealContext binds the sealed body of a waiting mail to this use.
+const retrySealContext = "mail_retry"
+
+// sealBody seals the text and HTML of a mail into one value for body_text: a
+// waiting sign-in mail holds a live link, and the table must not hold it as
+// plain text (a database dump would). body_html stays empty.
+func sealBody(text, html string) (string, error) {
+	b, _ := json.Marshal([2]string{text, html})
+	return sealValue(string(b), retrySealContext)
+}
+
+// openBody is the text and HTML sealBody sealed.
+func openBody(sealed string) (text, html string, ok bool) {
+	plain, ok := openValue(sealed, retrySealContext)
+	var parts [2]string
+	if !ok || json.Unmarshal([]byte(plain), &parts) != nil {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
 // mailOut is one mail to send.
 type mailOut struct {
 	Kind, To, Subject, Text, HTML string
@@ -69,13 +91,26 @@ func sendMail(m mailOut) error {
 		"html":    m.HTML,
 	}, nil)
 	if err != nil && m.Queue && hostCode(err) == sdk.ErrRateLimited {
-		if qerr := dbExec(sqlMailRetryAdd, m.Kind, m.To, m.Subject, m.Text, m.HTML, timeArg(now().Add(m.TTL))); qerr != nil {
-			logWarn("mail: retry queue " + hostCode(qerr))
-		}
+		queueMail(m)
 	}
 	return err
 }
 
+// queueMail keeps m for the retry cron with its body sealed. A host that cannot
+// seal queues nothing: the mail is lost, which beats a link in plain text.
+func queueMail(m mailOut) {
+	sealed, err := sealBody(m.Text, m.HTML)
+	if err != nil {
+		logWarn("mail: retry seal " + hostCode(err))
+		return
+	}
+	if err := dbExec(sqlMailRetryAdd, m.Kind, m.To, m.Subject, sealed, "", timeArg(now().Add(m.TTL))); err != nil {
+		logWarn("mail: retry queue " + hostCode(err))
+	}
+}
+
+// waitingMail is a queued mail as the take statement answers it; Text holds
+// the sealed body and HTML is empty.
 type waitingMail struct {
 	Kind      string    `json:"kind"`
 	To        string    `json:"to"`
@@ -95,7 +130,12 @@ func onMailRetry(sdk.CronEvent) error {
 		return nil
 	}
 	for i, w := range rows {
-		err := callHost(sdk.FnMailSend, map[string]any{"to": []string{w.To}, "subject": w.Subject, "text": w.Text, "html": w.HTML}, nil)
+		text, html, ok := openBody(w.Text)
+		if !ok {
+			logWarn("mail: retry open " + w.Kind)
+			continue
+		}
+		err := callHost(sdk.FnMailSend, map[string]any{"to": []string{w.To}, "subject": w.Subject, "text": text, "html": html}, nil)
 		if err == nil {
 			continue
 		}
