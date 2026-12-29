@@ -99,3 +99,11 @@ func TestExportMePeopleSQL(t *testing.T) {
 	assertGuardWords(t, sqlExportMe)
 	assertGuardWords(t, sqlLoggedOwnSealed)
 }
+
+// TestExportMeBillingCompany: the invoice company a member gave at checkout is
+// the member's own data and is part of the download.
+func TestExportMeBillingCompany(t *testing.T) {
+	if !strings.Contains(sqlExportMe, "'billing_company', billing_company") {
+		t.Error("sqlExportMe lacks billing_company")
+	}
+}

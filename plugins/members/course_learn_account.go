@@ -5,7 +5,7 @@ package main
 // when there is one, and the lessons they ticked. The active predicate is the one
 // of sqlCourseEnrolled. Ticks are read without the course (see sqlCourseViewer).
 const sqlMyCourses = `SELECT coalesce(jsonb_agg(jsonb_build_object('entity_id', c.entity_id, 'title', c.title, 'name', (SELECT m.name FROM members m WHERE m.id = e.member_id), ` +
-	`'certificate', (SELECT k.code FROM course_certificates k WHERE k.member_id = e.member_id AND k.course_id = c.id), 'done', ` +
+	`'certificate', (SELECT k.code FROM course_certificates k WHERE k.member_id = e.member_id AND k.course_id = c.id AND k.revoked_at IS NULL), 'done', ` +
 	`coalesce((SELECT jsonb_agg(p.lesson) FROM course_progress p WHERE p.member_id = e.member_id), '[]'::jsonb)) ` +
 	`ORDER BY e.starts_at DESC, e.id DESC), '[]'::jsonb) FROM course_enrolments e JOIN course_map c ON c.id = e.course_id ` +
 	`WHERE e.member_id = $1::bigint AND c.published AND e.revoked_at IS NULL AND e.starts_at <= $2::timestamptz ` +

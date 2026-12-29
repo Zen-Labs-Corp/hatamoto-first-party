@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"hatamoto.dev/sdk"
 )
 
 // Course mails: the enrolment welcome, the receipt, the withdrawal
@@ -37,9 +35,12 @@ type orderView struct {
 }
 
 // courseMail is one course mail: text lines, an optional link with its lead
-// line. Kind names the mail in logs only.
+// line. Kind names the mail in logs only. Queue keeps the mail for the retry
+// cron when the host quota refuses it; set it only for a mail whose caller
+// does not retry on its own, or the member gets it twice.
 type courseMail struct {
 	Kind, Subject string
+	Queue         bool
 	Lines         []string
 	LinkLead      string
 	Link          string
@@ -81,12 +82,7 @@ func sendCourseMail(to string, m courseMail, s settings) error {
 		text.WriteString("\n-- \n" + addr + "\n")
 		page.WriteString("<p><small>" + strings.ReplaceAll(html.EscapeString(addr), "\n", "<br>\n") + "</small></p>\n")
 	}
-	err := callHost(sdk.FnMailSend, map[string]any{
-		"to":      []string{to},
-		"subject": m.Subject,
-		"text":    text.String(),
-		"html":    page.String(),
-	}, nil)
+	err := sendMail(mailOut{Kind: m.Kind, To: to, Subject: m.Subject, Text: text.String(), HTML: page.String(), TTL: courseMailTTL, Queue: m.Queue})
 	if err != nil {
 		logWarn("courses: mail " + m.Kind + " " + hostCode(err))
 	}
@@ -97,6 +93,7 @@ func welcomeFreeMail(title, link string) courseMail {
 	title = oneLine(title)
 	return courseMail{
 		Kind:     "course_welcome_free",
+		Queue:    true,
 		Subject:  "You're enrolled in " + title,
 		Lines:    []string{"You're enrolled in " + title + "."},
 		LinkLead: "Open the course:",
@@ -110,6 +107,7 @@ func certificateMail(title, link string) courseMail {
 	title = oneLine(title)
 	return courseMail{
 		Kind:     "course_certificate",
+		Queue:    true,
 		Subject:  "Your certificate: " + title,
 		Lines:    []string{"You finished " + title + "."},
 		LinkLead: "Your certificate:",
@@ -127,7 +125,7 @@ func receiptMail(o orderView, title string, waiver bool, until time.Time, signin
 	if o.AmountTotal != nil {
 		total = *o.AmountTotal
 	}
-	m := courseMail{Kind: "course_receipt", Subject: "Receipt: " + title}
+	m := courseMail{Kind: "course_receipt", Subject: "Receipt: " + title, Queue: true}
 	m.Lines = append(m.Lines, "Paid: "+formatAmount(total, o.Currency))
 	if o.Tax != nil && *o.Tax > 0 {
 		m.Lines = append(m.Lines, "Tax: "+formatAmount(*o.Tax, o.Currency))
@@ -164,6 +162,7 @@ func withdrawalAckMail(title string, refunded int64, cur string) courseMail {
 	title = oneLine(title)
 	return courseMail{
 		Kind:    "course_withdrawal_ack",
+		Queue:   true,
 		Subject: "Your withdrawal: " + title,
 		Lines: []string{
 			"We received your withdrawal from " + title + ". Your access has ended.",
@@ -177,6 +176,7 @@ func refundMail(title string, refunded int64, cur string, full bool) courseMail 
 	title = oneLine(title)
 	m := courseMail{
 		Kind:    "course_refund",
+		Queue:   true,
 		Subject: "Refund: " + title,
 		Lines: []string{
 			"We refunded " + formatAmount(refunded, cur) + " for " + title + ".",

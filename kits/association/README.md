@@ -53,6 +53,9 @@ texts, or colour settings. Comments stay off.
 - `event-calendar` declares `builder.island` (the interactive calendar views) and `http.fetch.any`
   (importing an iCal link or event feed from another host). The review screen marks both "Handle
   with care": they are your own ticks. Without `builder.island` the calendar shows its plain list.
+- `members` declares `client.key` (limits sign-in requests per visitor address; only keyed hashes
+  are kept). It is your own tick. Without it there is no per-visitor-address limit; the per-email
+  limits still apply.
 - `event-tickets` declares `builder.island` (the booking widgets) and `client.key` (limits how
   many unpaid bookings one connection can hold; no address is stored). Both are your own ticks.
   Without them the plugin still works, with plain forms and a coarser cap.
@@ -60,7 +63,7 @@ texts, or colour settings. Comments stay off.
 With the CLI, grant them with `--grant` on the apply (fresh or existing site):
 
 ```
-hatamoto kit apply association --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key --activate-theme --homepage
+hatamoto kit apply association --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key --activate-theme --homepage
 ```
 
 ## Permissions
@@ -152,8 +155,8 @@ only what is missing; new menu items go in by hand.
 ## Apply
 
 ```
-hatamoto kit apply association --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key    # fresh site
-hatamoto kit apply association --activate-theme --homepage --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key    # existing site
+hatamoto kit apply association --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key    # fresh site
+hatamoto kit apply association --activate-theme --homepage --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing.

@@ -122,6 +122,17 @@ func TestEnrolCoursesOffAnswers404(t *testing.T) {
 	}
 }
 
+// TestEnrolWithoutSiteAddressSaysSo: with no site address the order form
+// answers a clear 503 that names the missing address, not a bare retry text.
+func TestEnrolWithoutSiteAddressSaysSo(t *testing.T) {
+	f := newEnrolFix(t)
+	f.h.entities = nil
+	res := enrolPost(url.Values{"course": {"basics"}}, nil)
+	if res.Status != 503 || !strings.Contains(res.Body, "This site is not ready") || !strings.Contains(res.Body, "Site address") {
+		t.Errorf("%d %s", res.Status, res.Body)
+	}
+}
+
 func TestEnrolRefusesBadCSRFAndCrossOrigin(t *testing.T) {
 	f := newEnrolFix(t)
 	f.member(1, "ada@example.com", "active")

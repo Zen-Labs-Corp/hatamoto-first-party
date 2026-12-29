@@ -102,6 +102,17 @@ func TestCourseAccessOwnerTierEnrolledOnPostIsOrdinary(t *testing.T) {
 	}
 }
 
+// TestCourseAccessEnrolledOnNonLessonStaysClosed: the enrolled choice means the
+// course of a lesson. On a page or post it has no course to check, so it
+// grants nobody, an enrolled student included (it fails closed, no leak).
+func TestCourseAccessEnrolledOnNonLessonStaysClosed(t *testing.T) {
+	c := newCourseCheck(t, `{}`, true, planState{})
+	c.enrolled(yes)
+	if out := c.run(t, "page", "p1", "enrolled"); out.Granted {
+		t.Fatal("an enrolled student was granted a page locked with the enrolled choice")
+	}
+}
+
 func TestCourseAccessEnrolledLesson(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -256,7 +267,7 @@ func TestCourseOptions(t *testing.T) {
 	})
 	t.Run("on", func(t *testing.T) {
 		setup(t, `{}`, true)
-		want := "Members=members/,Paid subscribers=paid/,Pro=tiers/pro,Students of this lesson's course=tiers/enrolled,Students of Basics=tiers/course-basics,Students of Advanced=tiers/course-adv"
+		want := "Members=members/,Paid subscribers=paid/,Pro=tiers/pro,Students of this lesson's course (lessons only)=tiers/enrolled,Students of Basics=tiers/course-basics,Students of Advanced=tiers/course-adv"
 		if s := optionTitles(get(t, 1000)); s != want {
 			t.Fatal(s)
 		}

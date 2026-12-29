@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Now accepts `members` 0.5 (the range is `>=0.4.4 <1.0.0`). No page, form or menu changes.
+
 ## 0.1.1
 
 README: set `PUBLIC_BASE_URL` for the page cache, the access log keeps IP address and user agent, the email

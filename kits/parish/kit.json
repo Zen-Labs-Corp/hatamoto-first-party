@@ -1,7 +1,7 @@
 {
   "kit": 1,
   "name": "parish",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "title": "Place of worship",
   "description": "Service times, sermons and a podcast, events, groups and giving for a church, mosque, synagogue or temple.",
   "sdk": "^0.36",
@@ -28,7 +28,7 @@
     },
     {
       "name": "members",
-      "range": "^0.4.4",
+      "range": ">=0.4.4 <1.0.0",
       "grant": "all"
     },
     {

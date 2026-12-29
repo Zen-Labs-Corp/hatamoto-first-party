@@ -736,7 +736,7 @@ func TestSignInAndSignUpRefuseWithoutSiteAddress(t *testing.T) {
 	useClock(t, t0)
 	for _, pattern := range []string{"/signup", "/signin"} {
 		res := post(pattern, url.Values{"email": {"ada@example.com"}}, nil)
-		if res.Status != 503 || !strings.Contains(res.Body, "Sign-in is not ready") || len(res.SetCookies) != 0 {
+		if res.Status != 503 || !strings.Contains(res.Body, "This site is not ready") || !strings.Contains(res.Body, "Site address") || len(res.SetCookies) != 0 {
 			t.Errorf("%s: status %d cookies %v body %q", pattern, res.Status, res.SetCookies, res.Body)
 		}
 	}

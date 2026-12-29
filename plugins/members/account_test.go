@@ -407,13 +407,14 @@ func TestAccountPlanKeptForPaidAndCompOnNoPlanSite(t *testing.T) {
 }
 
 // The dues rows of the export carry states, amounts and dates, never a Stripe id.
+// The billing company is the member's own entry and is exported.
 func TestExportMeDuesSQL(t *testing.T) {
 	for _, want := range []string{"'invoices'", "'renewal_reminders'", "FROM invoices i WHERE i.member_id = $1::bigint", "FROM renewal_reminders r WHERE r.member_id = $1::bigint", "'amount', x.amount", "'sent_at', x.sent_at"} {
 		if !strings.Contains(sqlExportMe, want) {
 			t.Errorf("sqlExportMe lacks %s", want)
 		}
 	}
-	for _, bad := range []string{"subscription_id", "billing_company", "invoice_due_at"} {
+	for _, bad := range []string{"subscription_id", "invoice_due_at"} {
 		if strings.Contains(sqlExportMe, bad) {
 			t.Errorf("sqlExportMe exports %s", bad)
 		}

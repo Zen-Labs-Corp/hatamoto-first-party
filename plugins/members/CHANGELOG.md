@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- New permission `client.key` (the owner approves it on update). The plugin counts sign-in, sign-up and course enrolment requests per visitor address and hour from the key the host gives each request, new setting **Sign-in requests per visitor address and hour** (`signin_per_address_hour`, default 30, 0 turns it off). Past the limit the page answers as always and sends no mail, so it says nothing about any account. The network of the visitor (the /64 of an IPv6 address, from the host's network key) is counted too, at four times that limit, so changing address inside a network does not get round it. A host that gives no key (or no address) leaves the per-address limit off; the 5 per email address limit and the site-wide limit are unchanged. Needs core 1.5.11 or later with the declared SDK range; nothing else changes there.
+- Sign-up origin check: `POST /signup` from another site is refused (403), like sign-in; the README already said so.
+- Sign-in origin check: hosts are compared as punycode, so a site address stored in Unicode (`bücher.example`) accepts the `xn--` form a browser sends. The plugin cannot read a site's other host names, so the site address stays the one that is accepted.
+- Account export: the plan part now includes the billing company.
+- Certificates: a course order that is refunded or withdrawn marks the certificate of that course as withdrawn (migration 020); if the student buys the course again or is enrolled by hand, the certificate is valid again under its old code. The check page answers 410 "Certificate no longer valid" and shows no name; the certificate leaves the student's account page.
+- Retention: a certificate no longer keeps its student for ever. It is kept for `order_retention_years` (default 10) from the day it was issued; after that the member is deleted with it by the hourly clean-up, like any inactive member.
+- Mail quota: a sign-in, confirmation, receipt or certificate mail refused by the host with `rate_limited` is queued, unless a delivery or renewal run already retries it itself (migration 021, table `mail_retry`) and sent again by the new one-minute job `mailretry`, five per run. The queued text is sealed with `data.seal`, so a waiting sign-in link is not readable in a database dump; a host without sealing queues nothing. Link mails expire after 10 minutes, receipts and certificates after 24 hours; at most 500 wait, oldest first (a mail put back keeps its place). A mail that fails for another reason is tried three times in all, then dropped. The README Limits section documents the host quota (360 an hour, burst 10).
+- Access picker: the choice for the course of a lesson is now labelled "Students of this lesson's course (lessons only)". On a page or post it grants nobody (fail closed); the README says so.
+- Site address: when it is empty the Members page shows a warning, and sign-in, sign-up, enrolment, checkout and billing answer "This site is not ready" with a 503 that names the missing address instead of a bare retry text.
+- Courses tab: a course with no open offer says "No open offer: nobody can join yet". A course without an offer stays closed by design; the README explains how to open a free course.
+- Migrations 020 and 021. The `mailretry` cron and `on_cron_mailretry` timeout are new in the manifest.
+
 ## 0.4.5
 
 - Sign-in: `POST /signin` from another site is refused (403), the same check checkout already had. Only the host of the `Origin` is compared, so an http or https mismatch, a default port or letter case does not lock out a real sign-in, and `null` passes. Course enrolment uses the same check. A request without an `Origin` header, such as a plain client, works as before.
@@ -18,7 +32,7 @@
 
 - A signed-out visitor who presses **Choose people and join** on `/subscribe` now signs up with an email the site has never seen: the sign-in page says "Create your account", sends the confirm mail, and the link in it opens the people form of that plan.
 - With **Offer the free plan** off, that household join still works. Only the join link of a plan you offer for a household does; any other `/signin?join=1` still signs in known members only.
-- No migration. No new permission.
+- The update needs no migration and no new permission.
 
 ## 0.4.2
 
@@ -29,12 +43,12 @@
 - Structured data of an entry that is not public no longer lists its audio file (associatedMedia).
 - An episode audio address must be a path on the site or an http(s) address; other values are left out of the feed. The transcript link in the feed is always a full address ending in #transcript.
 - A Stripe checkout and the checkout return ignore a tier that does not exist or is a course tier. A subscription event with such a tier still applies its status change (cancel, delete, past due) to the member who holds that subscription; only the tier is not granted.
-- No migration. No new permission.
+- The update needs no migration and no new permission.
 
 ## 0.4.1
 
 - Podcast feeds: an entry published without the editor (command line, seed content, an import) now reaches the public and private feeds at the next feed request, without a re-save. A feed request checks the newest entries at most once every 10 seconds; an import starts a full walk of the show's type.
-- No migration. No new permission.
+- The update needs no migration and no new permission.
 
 ## 0.4.0
 

@@ -382,7 +382,10 @@ type pruneOrderRow struct {
 	Unpaid       bool      // paid_at IS NULL and status open or expired
 	HasSession   bool      // stripe_session_id IS NOT NULL; an open order with one is not pruned early
 }
-type pruneCertRow struct{ MemberID int64 }
+type pruneCertRow struct {
+	MemberID int64
+	IssuedAt time.Time // zero: issued now
+}
 
 func argStr(a []any, i int) string { s, _ := a[i].(string); return s }
 func argInt(a []any, i int) int64  { f, _ := a[i].(float64); return int64(f) }
@@ -1016,7 +1019,7 @@ func (h *fakeHost) usePruneModel(m *model) {
 	// The guards of keepPlanSQL: a live subscription, a period that ended after
 	// the cutoff, a comp that has not ended before it, a live pending claim, a
 	// course enrolment that has not ended or been revoked, a course order at or
-	// after the order cutoff, or a certificate.
+	// after the order cutoff, or a certificate issued after it.
 	kept := func(r *memberRow, c, oc time.Time) bool {
 		p := m.plans[r.ID]
 		if slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) ||
@@ -1028,7 +1031,7 @@ func (h *fakeHost) usePruneModel(m *model) {
 		if slices.ContainsFunc(m.enrolments, func(e *pruneEnrolRow) bool {
 			return e.MemberID == r.ID && !e.Revoked && (e.EndsAt == nil || !e.EndsAt.Before(c))
 		}) || slices.ContainsFunc(m.orders, func(o *pruneOrderRow) bool { return o.MemberID == r.ID && !o.At.Before(oc) }) ||
-			slices.ContainsFunc(m.certs, func(k *pruneCertRow) bool { return k.MemberID == r.ID }) {
+			slices.ContainsFunc(m.certs, func(k *pruneCertRow) bool { return k.MemberID == r.ID && !k.IssuedAt.Before(oc) }) {
 			return true
 		}
 		if slices.ContainsFunc(m.people, func(pp *personRow) bool { return pp.MemberID == r.ID }) {

@@ -42,7 +42,7 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'confirmed_at', confirmed_at, 'last_active_at', last_active_at, 'fulfilment', fulfilment, 'delivery_address', delivery_address) FROM members WHERE id = $1::bigint), ` +
 	`'plan', (SELECT jsonb_build_object('tier', tier_slug, 'status', plan_status, 'interval', plan_interval, 'collection', collection, ` +
 	`'current_period_end', current_period_end, 'cancel_at_period_end', cancel_at_period_end, 'past_due_since', past_due_since, ` +
-	`'complimentary_until', comp_until, 'complimentary_tier', comp_tier) FROM members WHERE id = $1::bigint), ` +
+	`'complimentary_until', comp_until, 'complimentary_tier', comp_tier, 'billing_company', billing_company) FROM members WHERE id = $1::bigint), ` +
 	`'consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'text_version', text_version, 'page', page, 'how', how, ` +
 	`'confirmed', confirmed, 'created_at', created_at, 'confirmed_at', confirmed_at) ORDER BY id), '[]'::jsonb) FROM consents WHERE member_id = $1::bigint), ` +
 	`'lists', (SELECT coalesce(jsonb_agg(g.slug ORDER BY g.slug), '[]'::jsonb) FROM segments g JOIN member_segments ms ON ms.segment_id = g.id ` +
@@ -65,8 +65,8 @@ const sqlExportMe = `SELECT jsonb_build_object(` +
 	`coalesce((SELECT jsonb_agg(c.title ORDER BY c.id) FROM course_map c WHERE c.id = ANY(o.courses)), '[]'::jsonb) AS courses ` +
 	`FROM course_orders o JOIN course_offers f ON f.id = o.offer_id WHERE (o.member_id = $1::bigint OR o.id IN (SELECT u.id FROM course_orders u JOIN members m ON m.id = $1::bigint ` +
 	`WHERE u.member_id IS NULL AND u.email <> '' AND lower(u.email) = lower(m.email) AND m.checkout_ref IS NULL)) ORDER BY o.id LIMIT 1000) x), ` +
-	`'certificates', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', x.code, 'name', x.name, 'course', x.title, 'issued_at', x.issued_at) ORDER BY x.id), '[]'::jsonb) ` +
-	`FROM (SELECT k.id, k.code, k.name, k.title, k.issued_at FROM course_certificates k WHERE k.member_id = $1::bigint ORDER BY k.id LIMIT 1000) x), ` +
+	`'certificates', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', x.code, 'name', x.name, 'course', x.title, 'issued_at', x.issued_at, 'revoked_at', x.revoked_at) ORDER BY x.id), '[]'::jsonb) ` +
+	`FROM (SELECT k.id, k.code, k.name, k.title, k.issued_at, k.revoked_at FROM course_certificates k WHERE k.member_id = $1::bigint ORDER BY k.id LIMIT 1000) x), ` +
 	`'invoices', (SELECT coalesce(jsonb_agg(jsonb_build_object('status', x.status, 'amount', x.amount, 'currency', x.currency, 'due_at', x.due_at, 'paid_at', x.paid_at) ORDER BY x.created_at), '[]'::jsonb) ` +
 	`FROM (SELECT i.status, i.amount, i.currency, i.due_at, i.paid_at, i.created_at FROM invoices i WHERE i.member_id = $1::bigint ORDER BY i.created_at LIMIT 1000) x), ` +
 	`'renewal_reminders', (SELECT coalesce(jsonb_agg(jsonb_build_object('period_end', x.period_end, 'sent_at', x.sent_at) ORDER BY x.period_end), '[]'::jsonb) ` +

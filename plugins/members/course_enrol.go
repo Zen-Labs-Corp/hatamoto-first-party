@@ -85,7 +85,7 @@ func serveEnrol(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	origin, err := siteBase()
 	if err != nil {
-		return tryLater()
+		return siteNotReady("courses")
 	}
 	if foreignOrigin(r, origin) {
 		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
@@ -115,7 +115,7 @@ func serveEnrol(r sdk.HTTPRequest) sdk.HTTPResponse {
 	back := enrolBack(c)
 	switch enrolState(c, cfg) {
 	case "free":
-		return enrolFree(form, sess, cfg, c, origin)
+		return enrolFree(r, form, sess, cfg, c, origin)
 	case "paid":
 		return enrolPaid(form, sess, cfg, c, origin)
 	case "enrolled":
@@ -129,7 +129,7 @@ func serveEnrol(r sdk.HTTPRequest) sdk.HTTPResponse {
 // enrolFree enrols a signed-in member, or a signed-out student by address.
 // An address that is already a member is never changed from this unverified
 // form: it only gets a sign-in link.
-func enrolFree(form url.Values, sess *session, cfg settings, c *coursePrice, origin string) sdk.HTTPResponse {
+func enrolFree(r sdk.HTTPRequest, form url.Values, sess *session, cfg settings, c *coursePrice, origin string) sdk.HTTPResponse {
 	tryLater := func() sdk.HTTPResponse {
 		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", enrolBack(c))
 	}
@@ -161,7 +161,7 @@ func enrolFree(form url.Values, sess *session, cfg settings, c *coursePrice, ori
 		return noticePage(http.StatusUnprocessableEntity, "Check the address", "Enter a valid email address.", enrolBack(c))
 	}
 	checkEmail := noticePage(http.StatusOK, "Check your email", "We sent a link to "+email+". Open it to start "+oneLine(c.Title)+".", "")
-	if !rateAllow(email) {
+	if !clientAllow(r) || !rateAllow(email) {
 		return checkEmail
 	}
 	m, err := memberByEmail(email)

@@ -63,7 +63,8 @@ where you sell: write it yourself.
 - Use Home as the homepage.
 - Both forms, Contact and Trade enquiry (each is ticked by default).
 - Six permissions are your own ticks (see Permissions): `site.scripts`, `builder.island`,
-  `http.fetch.any`, `client.key`, `media.private` and `access.identity`.
+  `http.fetch.any`, `client.key` (on `event-tickets` and on `members`), `media.private` and
+  `access.identity`.
 - Comments stay off: the kit does not use them.
 
 ## Permissions
@@ -90,7 +91,7 @@ stays a separate tick.
   chat and workflow services it can post to.
 - `popups`: `settings`.
 
-Six permissions are your own ticks: nothing in the kit grants them. On the command line each is
+Six permissions are your own ticks (`client.key` on two plugins): nothing in the kit grants them. On the command line each is
 `--grant <plugin>:<permission>`.
 
 - `site.scripts` (`popups`): lets `popups` show an offer bar on your public pages, for example for a
@@ -104,6 +105,8 @@ Six permissions are your own ticks: nothing in the kit grants them. On the comma
 - `client.key` (`event-tickets`): reads keyed visitor and network identifiers of a booking request,
   only to cap how many unpaid bookings one connection holds open. Without it the plugin uses site-wide
   counts instead.
+- `client.key` (`members`): limits sign-in requests per visitor address, storing only keyed hashes.
+  Without it there is no per-visitor-address limit; the per-email limits still apply.
 - `media.private` (`cart`): lets `cart` send expiring links to private media files, for example a
   digital download. Without it those links are not sent.
 - `access.identity` (`cart`): lets `cart` know who the signed-in visitor is. Without it the shop

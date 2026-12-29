@@ -16,7 +16,7 @@ class Node {
   }
 }
 global.document = { createElement: (tag) => new Node(tag) };
-const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS, toolbar, copyField, signInNotice } = require("./app.js");
+const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS, toolbar, copyField, signInNotice, siteAddressNotice } = require("./app.js");
 
 assert.equal(emailsLabel(2, 3), "2 of 3");
 assert.deepEqual(parseLabels(" a, b ,,a"), ["a", "b"]);
@@ -98,3 +98,8 @@ for (const tab of ["podcast", "people", "dashboard"]) assert.equal(signInNotice(
 assert.equal(signInNotice({ sign_in: true }, "members"), false);
 assert.equal(signInNotice({}, "members"), false);
 assert.equal(signInNotice(null, "members"), false);
+
+assert.equal(siteAddressNotice({ site_address: false }), true);
+assert.equal(siteAddressNotice({ site_address: true }), false);
+assert.equal(siteAddressNotice({}), false);
+assert.equal(siteAddressNotice(null), false);

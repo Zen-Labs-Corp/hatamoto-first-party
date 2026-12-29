@@ -196,3 +196,13 @@ func TestCertIssuer(t *testing.T) {
 		}
 	}
 }
+
+// TestCertificatePageRevoked: a certificate whose order was refunded or
+// withdrawn is not shown as valid; the check page says it was withdrawn.
+func TestCertificatePageRevoked(t *testing.T) {
+	certSite(t, strings.Replace(certRow, `"issued_at"`, `"revoked_at":"2026-03-05T10:00:00Z","issued_at"`, 1))
+	res := certGet("7KQ2-9MXD")
+	if res.Status != 410 || !strings.Contains(res.Body, "no longer valid") || strings.Contains(res.Body, "certifies that") || strings.Contains(res.Body, "Ada Lovelace") {
+		t.Errorf("%d %s", res.Status, res.Body)
+	}
+}

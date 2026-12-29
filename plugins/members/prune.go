@@ -82,7 +82,9 @@ const (
 	// claim cascades with the member and the subscription keeps billing. It is
 	// also kept while it has a course enrolment that has not ended or been
 	// revoked, a course order paid inside the order retention ($3; an open or expired
-	// checkout was never paid and does not count) or a certificate.
+	// checkout was never paid and does not count) or a certificate issued inside
+	// the same order retention ($3): the student's name and address and the
+	// certificate go together when it ends.
 	keepPlanSQL = `coalesce(plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') ` +
 		`AND (current_period_end IS NULL OR current_period_end < $1::timestamptz) ` +
 		`AND (comp_until IS NULL OR comp_until < $1::timestamptz) ` +
@@ -90,7 +92,7 @@ const (
 		`AND NOT EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `)) ` +
 		`AND NOT EXISTS (SELECT 1 FROM course_enrolments e WHERE e.member_id = members.id AND e.revoked_at IS NULL AND (e.ends_at IS NULL OR e.ends_at >= $1::timestamptz)) ` +
 		`AND NOT EXISTS (SELECT 1 FROM course_orders o WHERE o.member_id = members.id AND o.paid_at >= $3::timestamptz) ` +
-		`AND NOT EXISTS (SELECT 1 FROM course_certificates k WHERE k.member_id = members.id) ` +
+		`AND NOT EXISTS (SELECT 1 FROM course_certificates k WHERE k.member_id = members.id AND k.issued_at >= $3::timestamptz) ` +
 		`AND NOT EXISTS (SELECT 1 FROM people pp WHERE pp.member_id = members.id)`
 	// The member statements pick a batch of ids, blank the contact data of the
 	// course orders of those members, then delete the members.

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"html"
+	"net/http"
 	"net/url"
 	"strings"
 	"unicode"
@@ -29,6 +30,15 @@ func siteBase() (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 
+// siteNotReady is the public answer while the site address is unknown: a clear
+// 503 that says what is missing, where a plain "try again later" would hide it
+// from the owner for weeks. It is logged so the owner finds it in the log.
+func siteNotReady(step string) sdk.HTTPResponse {
+	logWarn(step + ": site address unknown")
+	return noticePage(http.StatusServiceUnavailable, "This site is not ready",
+		"This site has no public address set yet, so it cannot send sign-in links or take orders. Please tell the site owner to set the Site address in Settings.", "")
+}
+
 // foreignOrigin reports whether the request carries an Origin whose host is
 // not the site's own. Browsers send Origin on every cross-origin form post, so
 // this is the CSRF check of the forms that sit on cached pages and have no
@@ -50,14 +60,18 @@ func foreignOrigin(r sdk.HTTPRequest, origin string) bool {
 	return true
 }
 
-// originHost returns the lowercase host of an origin without a default port,
-// or "" when it cannot be read.
+// originHost returns the lowercase punycode host of an origin without a
+// default port, or "" when it cannot be read: a site address stored as
+// bücher.example and the xn--bcher-kva.example a browser sends match.
 func originHost(origin string) string {
 	u, err := url.Parse(strings.TrimSpace(origin))
 	if err != nil || u.Host == "" {
 		return ""
 	}
-	host := strings.ToLower(u.Hostname())
+	host := asciiHost(u.Hostname())
+	if host == "" {
+		return ""
+	}
 	if port := u.Port(); port != "" && port != "80" && port != "443" {
 		return host + ":" + port
 	}
@@ -128,12 +142,7 @@ func sendLink(to, purpose, raw string, s settings) error {
 	if addr := strings.TrimSpace(s.PostalAddress); addr != "" {
 		b.WriteString("\n-- \n" + addr + "\n")
 	}
-	err = callHost(sdk.FnMailSend, map[string]any{
-		"to":      []string{to},
-		"subject": subject,
-		"text":    b.String(),
-		"html":    linkHTML(lead, link, s),
-	}, nil)
+	err = sendMail(mailOut{Kind: "signin_" + purpose, To: to, Subject: subject, Text: b.String(), HTML: linkHTML(lead, link, s), TTL: linkMailTTL, Queue: true})
 	if err != nil {
 		logWarn("signin: mail " + hostCode(err))
 	}

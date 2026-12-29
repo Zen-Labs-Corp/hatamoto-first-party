@@ -6,7 +6,8 @@
 (function (root) {
   const STR = {
     courses: "Courses", overview: "Overview", students: "Students", offers: "Offers", orders: "Orders", refresh: "Refresh", noCourses: "No published course yet.",
-    course: "Course", lessons: "Lessons", open: "Open", closed: "Closed", openHelp: "Open courses can be joined, closed ones cannot.",
+    course: "Course", lessons: "Lessons", open: "Open", closed: "Closed", openHelp: "Open courses can be joined, closed ones cannot. A course also needs an open offer, free or paid, made in the Offers view; without one nobody can join it.",
+    noOffer: "No open offer: nobody can join yet.",
     search: "Search", searchLabel: "Search by email", noStudents: "No students yet.", revoke: "Revoke", revoked: "revoked", ended: "ended",
     revokedOk: "Enrolment revoked.", enrolled: "Member enrolled.", enrolHeading: "Enrol by hand", email: "Email", until: "Until (optional)",
     enrol: "Enrol", noCourseToEnrol: "Publish a course first.", openOk: "Saved.",
@@ -57,12 +58,18 @@
     return root.membersCoursesOverview.fmtMoney(price.amount, price.currency);
   }
 
+  // offerWarning explains the dash: a course with no open offer cannot be
+  // joined, free or paid, until the owner makes an offer in the Offers view.
+  function offerWarning(price) {
+    return price ? "" : STR.noOffer;
+  }
+
   // progressLabel is "6 of 14", the lessons a student has ticked.
   function progressLabel(row) {
     return `${Number(row.done) || 0} of ${Number(row.lessons) || 0}`;
   }
 
-  const helpers = { lessonWarning, priceText, progressLabel, summaryLine, statusLine, studentLabel, enrolmentState, STR };
+  const helpers = { lessonWarning, offerWarning, priceText, progressLabel, summaryLine, statusLine, studentLabel, enrolmentState, STR };
 
   function mount(panel, deps) {
     const { api, el, say, run, confirmButton } = deps;
@@ -122,7 +129,10 @@
           const lessons = el("td", { textContent: summaryLine(c.lessons, c.previews) });
           const warning = lessonWarning(c.public_lessons);
           if (warning) lessons.append(el("div", { className: "muted", textContent: warning }));
-          body.append(el("tr", {}, el("td", { textContent: c.title }), lessons, el("td", { textContent: priceText(c.price) }),
+          const price = el("td", { textContent: priceText(c.price) });
+          const noOffer = offerWarning(c.price);
+          if (noOffer) price.append(el("div", { className: "muted", textContent: noOffer }));
+          body.append(el("tr", {}, el("td", { textContent: c.title }), lessons, price,
             el("td", { className: "actions" }, toggle), el("td", { textContent: String(c.students || 0) })));
         }
         out.push(el("div", { className: "table-scroll" }, el("table", {}, el("thead", {}, head), body)));

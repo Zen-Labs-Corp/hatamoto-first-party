@@ -127,7 +127,9 @@ func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 			sensitive = mayOpenSensitive(r.User, s)
 			signIn = s.signInEnabled()
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs, "sensitive": sensitive, "sign_in": signIn})
+		// siteAddress tells the page whether the site address is known: without it no sign-in link, receipt or checkout can be made.
+		_, baseErr := siteBase()
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs, "sensitive": sensitive, "sign_in": signIn, "site_address": baseErr == nil})
 	})
 }
 

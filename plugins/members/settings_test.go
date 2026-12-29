@@ -27,6 +27,15 @@ func TestSettingsOrderYears(t *testing.T) {
 	}
 }
 
+func TestSettingsSigninPerAddress(t *testing.T) {
+	i := func(n int) *int { return &n }
+	for in, want := range map[*int]int{nil: 30, i(-1): 30, i(0): 0, i(1): 1, i(50): 50, i(1000): 1000, i(5000): 1000} {
+		if got := (settings{SigninPerAddressHour: in}).signinPerAddress(); got != want {
+			t.Errorf("signin_per_address_hour %v -> %d, want %d", in, got, want)
+		}
+	}
+}
+
 func TestSettingsDues(t *testing.T) {
 	i := func(n int) *int { return &n }
 	b := func(v bool) *bool { return &v }

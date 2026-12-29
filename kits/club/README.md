@@ -98,6 +98,8 @@ These permissions are your own ticks, because nothing in the kit grants them:
   importing events from any calendar address.
 - `builder.island` and `client.key` (`event-tickets`): the ticket widget on a page, and the
   publishable key the buyer's browser uses for payment.
+- `client.key` (`members`): limits sign-in requests per visitor address, storing only keyed hashes.
+  Without it there is no per-visitor-address limit; the per-email limits still apply.
 
 On the command line, pass them as one comma-separated `--grant` value, for example
 `--grant fixtures:entities.write.own,class-booking:access.identity`. Repeating `--grant` keeps only
@@ -161,8 +163,8 @@ wider access asks you again on the review screen.
 ## Apply
 
 ```
-hatamoto kit apply club --grant fixtures:entities.write.own,class-booking:access.identity    # fresh site
-hatamoto kit apply club --activate-theme --homepage --grant fixtures:entities.write.own,class-booking:access.identity    # existing site
+hatamoto kit apply club --grant fixtures:entities.write.own,class-booking:access.identity,members:client.key    # fresh site
+hatamoto kit apply club --activate-theme --homepage --grant fixtures:entities.write.own,class-booking:access.identity,members:client.key    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing.

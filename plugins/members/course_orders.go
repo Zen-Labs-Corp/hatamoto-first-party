@@ -52,6 +52,12 @@ func courseOrderOf(raw json.RawMessage) (cs courseSession, orderID int64, ok boo
 	return cs, id, true
 }
 
+// sqlCertRestore is a CTE that follows the enrolment CTE e: a student whose
+// enrolment comes back (a repurchase after a refund) gets the withdrawn
+// certificate of that course back, with its code, instead of none for ever.
+const sqlCertRestore = `k AS (UPDATE course_certificates SET revoked_at = NULL WHERE revoked_at IS NOT NULL ` +
+	`AND (member_id, course_id) IN (SELECT member_id, course_id FROM e)) `
+
 const (
 	// sqlGrantOrder moves an order from $8 to paid and enrols its member, in one
 	// statement: a replay or the webhook and return racing grants once, and a
@@ -62,7 +68,8 @@ const (
 		`e AS (INSERT INTO course_enrolments (member_id, course_id, source, order_id, starts_at) SELECT o.member_id, c.id, 'order', o.id, $7::timestamptz ` +
 		`FROM o JOIN course_map c ON c.id = ANY (o.courses) ON CONFLICT (member_id, course_id) DO UPDATE SET source = 'order', order_id = excluded.order_id, ` +
 		`revoked_at = NULL, ends_at = NULL, starts_at = excluded.starts_at ` +
-		`WHERE course_enrolments.revoked_at IS NOT NULL OR course_enrolments.ends_at IS NOT NULL RETURNING 1) ` +
+		`WHERE course_enrolments.revoked_at IS NOT NULL OR course_enrolments.ends_at IS NOT NULL RETURNING member_id, course_id), ` +
+		sqlCertRestore +
 		`SELECT jsonb_build_object('granted', (SELECT count(*) FROM o), 'courses', (SELECT count(*) FROM e))`
 
 	// sqlHoldOrder parks a paid order whose address belongs to a member nobody
@@ -87,7 +94,8 @@ const (
 		`e AS (INSERT INTO course_enrolments (member_id, course_id, source, order_id, starts_at) SELECT o.member_id, c.id, 'order', o.id, $2::timestamptz ` +
 		`FROM o JOIN course_map c ON c.id = ANY (o.courses) ON CONFLICT (member_id, course_id) DO UPDATE SET source = 'order', order_id = excluded.order_id, ` +
 		`revoked_at = NULL, ends_at = NULL, starts_at = excluded.starts_at ` +
-		`WHERE course_enrolments.revoked_at IS NOT NULL OR course_enrolments.ends_at IS NOT NULL RETURNING 1) ` +
+		`WHERE course_enrolments.revoked_at IS NOT NULL OR course_enrolments.ends_at IS NOT NULL RETURNING member_id, course_id), ` +
+		sqlCertRestore +
 		`SELECT coalesce(jsonb_agg(o.id), '[]'::jsonb) FROM o`
 )
 

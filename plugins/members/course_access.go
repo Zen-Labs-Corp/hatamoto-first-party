@@ -130,7 +130,7 @@ func courseOptionItems() []sdk.BuilderDataItem {
 		return nil
 	}
 	items := []sdk.BuilderDataItem{
-		{Title: "Students of this lesson's course", Attrs: map[string]string{"level": sdk.AccessTiers, "tier": enrolledTier}},
+		{Title: "Students of this lesson's course (lessons only)", Attrs: map[string]string{"level": sdk.AccessTiers, "tier": enrolledTier}},
 	}
 	for _, r := range rows {
 		if r.Title == "" || !courseKeyRe.MatchString(r.Key) {
