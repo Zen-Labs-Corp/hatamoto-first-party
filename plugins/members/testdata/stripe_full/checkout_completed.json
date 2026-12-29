@@ -1,0 +1,45 @@
+{
+ "api_version": "2025-09-30.clover",
+ "created": 1800000000,
+ "data": {
+  "object": {
+   "amount_total": 12000,
+   "client_reference_id": null,
+   "currency": "eur",
+   "customer": "cus_A",
+   "customer_details": {
+    "address": {
+     "country": "GB"
+    },
+    "email": "a@qa.example",
+    "name": "Q",
+    "tax_exempt": "none",
+    "tax_ids": []
+   },
+   "customer_email": "a@qa.example",
+   "expires_at": 1798565768,
+   "id": "cs_test_1",
+   "livemode": false,
+   "metadata": {
+    "hm_interval": "year",
+    "hm_tier": "individual"
+   },
+   "mode": "subscription",
+   "object": "checkout.session",
+   "payment_status": "paid",
+   "status": "complete",
+   "subscription": "sub_A",
+   "success_url": "https://x/y",
+   "url": null
+  }
+ },
+ "id": "evt_full5",
+ "livemode": false,
+ "object": "event",
+ "pending_webhooks": 1,
+ "request": {
+  "id": null,
+  "idempotency_key": null
+ },
+ "type": "checkout.session.completed"
+}
