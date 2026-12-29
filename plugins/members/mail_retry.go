@@ -1,0 +1,119 @@
+package main
+
+import (
+	"time"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func init() { guest.OnCron("mailretry", onMailRetry) }
+
+// The host lets a plugin send 360 mails an hour with a burst of 10, so a
+// cohort that starts at once (many sign-in links, receipts and certificates in
+// a minute) hits rate_limited after the tenth. A mail refused for that reason
+// is kept here and sent again by the one-minute mailretry cron, a few per tick,
+// until it expires. Any other failure is not retried: the address or the
+// message is wrong and trying again will not help.
+
+const (
+	// linkMailTTL is how long a sign-in or confirm mail waits: its link works
+	// for 15 minutes, so a retry after 10 is the last that is still useful.
+	linkMailTTL = 10 * time.Minute
+	// courseMailTTL is how long a receipt or certificate mail waits.
+	courseMailTTL = 24 * time.Hour
+	// retryPerTick is how many waiting mails one run sends; the quota refills
+	// at one mail every ten seconds, so a minute holds six.
+	retryPerTick = 5
+	// retryAttempts is how many times a waiting mail may fail with another error.
+	retryAttempts = 3
+)
+
+// sqlMailRetryAdd queues one mail unless 500 wait already, so a flood cannot
+// fill the table. Arguments: kind,
+// address, subject, text, html, expiry.
+const sqlMailRetryAdd = `INSERT INTO mail_retry (kind, to_email, subject, body_text, body_html, expires_at) ` +
+	`SELECT $1::text, $2::text, left($3::text, 300), $4::text, $5::text, $6::timestamptz WHERE (SELECT count(*) FROM mail_retry) < 500`
+
+// sqlMailRetryTake removes the expired mails and hands out up to $2 of the
+// others, oldest first, in one statement: the rows leave the table when they
+// are taken, so two overlapping runs never send one mail twice.
+const sqlMailRetryTake = `WITH x AS (DELETE FROM mail_retry WHERE expires_at <= $1::timestamptz), ` +
+	`d AS (DELETE FROM mail_retry WHERE id IN (SELECT id FROM mail_retry WHERE expires_at > $1::timestamptz ORDER BY id LIMIT $2::int FOR UPDATE SKIP LOCKED) RETURNING *) ` +
+	`SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'to', to_email, 'subject', subject, 'text', body_text, 'html', body_html, ` +
+	`'attempts', attempts, 'expires_at', expires_at) ORDER BY id), '[]'::jsonb) FROM d`
+
+// sqlMailRetryPut puts a taken mail back with its attempt count. Arguments:
+// kind, address, subject, text, html, attempts, expiry.
+const sqlMailRetryPut = `INSERT INTO mail_retry (kind, to_email, subject, body_text, body_html, attempts, expires_at) ` +
+	`VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::int, $7::timestamptz)`
+
+// mailOut is one mail to send.
+type mailOut struct {
+	Kind, To, Subject, Text, HTML string
+	// TTL is how long the mail may wait for quota.
+	TTL time.Duration
+}
+
+// sendMail sends m through the host. A mail the quota refuses is queued for
+// the retry cron; the error is still returned, so a caller logs and answers
+// as before.
+func sendMail(m mailOut) error {
+	err := callHost(sdk.FnMailSend, map[string]any{
+		"to":      []string{m.To},
+		"subject": m.Subject,
+		"text":    m.Text,
+		"html":    m.HTML,
+	}, nil)
+	if err != nil && hostCode(err) == sdk.ErrRateLimited {
+		if qerr := dbExec(sqlMailRetryAdd, m.Kind, m.To, m.Subject, m.Text, m.HTML, timeArg(now().Add(m.TTL))); qerr != nil {
+			logWarn("mail: retry queue " + hostCode(qerr))
+		}
+	}
+	return err
+}
+
+type waitingMail struct {
+	Kind      string    `json:"kind"`
+	To        string    `json:"to"`
+	Subject   string    `json:"subject"`
+	Text      string    `json:"text"`
+	HTML      string    `json:"html"`
+	Attempts  int       `json:"attempts"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// onMailRetry sends the waiting mails. It stops at the first rate_limited
+// answer and puts that mail back, so the quota gets time to refill.
+func onMailRetry(sdk.CronEvent) error {
+	var rows []waitingMail
+	if err := dbJSON(sqlMailRetryTake, &rows, timeArg(now()), retryPerTick); err != nil {
+		logWarn("mail: retry take " + hostCode(err))
+		return nil
+	}
+	for i, w := range rows {
+		err := callHost(sdk.FnMailSend, map[string]any{"to": []string{w.To}, "subject": w.Subject, "text": w.Text, "html": w.HTML}, nil)
+		if err == nil {
+			continue
+		}
+		code := hostCode(err)
+		logWarn("mail: retry " + w.Kind + " " + code)
+		if code == sdk.ErrRateLimited {
+			// Put this one and every untried mail back for the next tick.
+			for _, rest := range rows[i:] {
+				putBack(rest, rest.Attempts)
+			}
+			return nil
+		}
+		if w.Attempts+1 < retryAttempts {
+			putBack(w, w.Attempts+1)
+		}
+	}
+	return nil
+}
+
+func putBack(w waitingMail, attempts int) {
+	if err := dbExec(sqlMailRetryPut, w.Kind, w.To, w.Subject, w.Text, w.HTML, attempts, timeArg(w.ExpiresAt)); err != nil {
+		logWarn("mail: retry requeue " + hostCode(err))
+	}
+}

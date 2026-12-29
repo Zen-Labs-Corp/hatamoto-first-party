@@ -58,6 +58,9 @@ func onImportCompleted() int32 { return guest.Run(sdk.ImportCompleted.Export()) 
 //go:wasmexport on_cron_send
 func onCronSend() int32 { return guest.Run(guest.CronExport("send")) }
 
+//go:wasmexport on_cron_mailretry
+func onCronMailretry() int32 { return guest.Run(guest.CronExport("mailretry")) }
+
 //go:wasmexport on_cron_renewals
 func onCronRenewals() int32 { return guest.Run(guest.CronExport("renewals")) }
 

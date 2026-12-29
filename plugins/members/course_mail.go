@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"hatamoto.dev/sdk"
 )
 
 // Course mails: the enrolment welcome, the receipt, the withdrawal
@@ -81,12 +79,7 @@ func sendCourseMail(to string, m courseMail, s settings) error {
 		text.WriteString("\n-- \n" + addr + "\n")
 		page.WriteString("<p><small>" + strings.ReplaceAll(html.EscapeString(addr), "\n", "<br>\n") + "</small></p>\n")
 	}
-	err := callHost(sdk.FnMailSend, map[string]any{
-		"to":      []string{to},
-		"subject": m.Subject,
-		"text":    text.String(),
-		"html":    page.String(),
-	}, nil)
+	err := sendMail(mailOut{Kind: m.Kind, To: to, Subject: m.Subject, Text: text.String(), HTML: page.String(), TTL: courseMailTTL})
 	if err != nil {
 		logWarn("courses: mail " + m.Kind + " " + hostCode(err))
 	}

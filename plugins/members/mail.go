@@ -142,12 +142,7 @@ func sendLink(to, purpose, raw string, s settings) error {
 	if addr := strings.TrimSpace(s.PostalAddress); addr != "" {
 		b.WriteString("\n-- \n" + addr + "\n")
 	}
-	err = callHost(sdk.FnMailSend, map[string]any{
-		"to":      []string{to},
-		"subject": subject,
-		"text":    b.String(),
-		"html":    linkHTML(lead, link, s),
-	}, nil)
+	err = sendMail(mailOut{Kind: "signin_" + purpose, To: to, Subject: subject, Text: b.String(), HTML: linkHTML(lead, link, s), TTL: linkMailTTL})
 	if err != nil {
 		logWarn("signin: mail " + hostCode(err))
 	}

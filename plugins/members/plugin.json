@@ -32,6 +32,7 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "on_cron_send": 10000,
+      "on_cron_mailretry": 10000,
       "on_cron_snapshot": 10000,
       "on_cron_renewals": 10000,
       "on_cron_podcast": 10000
@@ -964,6 +965,10 @@
     },
     {
       "name": "send",
+      "every": "1m"
+    },
+    {
+      "name": "mailretry",
       "every": "1m"
     },
     {

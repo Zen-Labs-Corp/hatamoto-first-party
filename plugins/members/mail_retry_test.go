@@ -1,0 +1,115 @@
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// retryRig is a fake queue table for the mail_retry statements.
+type retryRig struct {
+	h    *fakeHost
+	rows []waitingMail
+}
+
+func newRetryRig(t *testing.T) *retryRig {
+	t.Helper()
+	h, _ := site(t)
+	r := &retryRig{h: h}
+	h.db[sqlMailRetryAdd] = func(a []any) (string, int64, error) {
+		exp, _ := time.Parse(time.RFC3339Nano, argStr(a, 5))
+		r.rows = append(r.rows, waitingMail{Kind: argStr(a, 0), To: argStr(a, 1), Subject: argStr(a, 2), Text: argStr(a, 3), HTML: argStr(a, 4), ExpiresAt: exp})
+		return "null", 1, nil
+	}
+	h.db[sqlMailRetryTake] = func(a []any) (string, int64, error) {
+		at := argTime(a, 0)
+		var live, out []waitingMail
+		for _, w := range r.rows {
+			if w.ExpiresAt.After(at) {
+				live = append(live, w)
+			}
+		}
+		n := min(len(live), int(argInt(a, 1)))
+		out, r.rows = live[:n], append([]waitingMail(nil), live[n:]...)
+		b, _ := json.Marshal(out)
+		return string(b), 0, nil
+	}
+	h.db[sqlMailRetryPut] = func(a []any) (string, int64, error) {
+		exp, _ := time.Parse(time.RFC3339Nano, argStr(a, 6))
+		r.rows = append(r.rows, waitingMail{Kind: argStr(a, 0), To: argStr(a, 1), Subject: argStr(a, 2), Text: argStr(a, 3), HTML: argStr(a, 4), Attempts: int(argInt(a, 5)), ExpiresAt: exp})
+		return "null", 1, nil
+	}
+	return r
+}
+
+// TestSigninMailRateLimitedIsRetried: a sign-in link the host quota refused is
+// queued and goes out on a later tick, once the quota has room. The visitor's
+// answer is the same either way.
+func TestSigninMailRateLimitedIsRetried(t *testing.T) {
+	r := newRetryRig(t)
+	m := r.h.useModel()
+	addMember(m, 1, "active", t0, t0)
+	m.member(1).Email = "ada@example.com"
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
+	res := post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	if res.Status != 303 || len(r.h.mails) != 0 || len(r.rows) != 1 || r.rows[0].To != "ada@example.com" || !strings.Contains(r.rows[0].Text, "/p/members/verify?t=") {
+		t.Fatalf("%d, %d mails, queue %+v", res.Status, len(r.h.mails), r.rows)
+	}
+	if r.rows[0].ExpiresAt.Sub(t0) != linkMailTTL {
+		t.Errorf("expiry %v", r.rows[0].ExpiresAt)
+	}
+	// Still limited: the mail waits.
+	_ = onMailRetry(sdk.CronEvent{})
+	if len(r.h.mails) != 0 || len(r.rows) != 1 {
+		t.Fatalf("limited tick: %d mails, queue %d", len(r.h.mails), len(r.rows))
+	}
+	// The quota has room.
+	delete(r.h.hostErr, sdk.FnMailSend)
+	_ = onMailRetry(sdk.CronEvent{})
+	if len(r.h.mails) != 1 || len(r.rows) != 0 {
+		t.Fatalf("free tick: %d mails, queue %d", len(r.h.mails), len(r.rows))
+	}
+}
+
+// TestMailRetryExpires: a link mail past its 10 minutes is dropped, not sent.
+func TestMailRetryExpires(t *testing.T) {
+	r := newRetryRig(t)
+	clock := useClock(t, t0)
+	r.rows = []waitingMail{{Kind: "signin_signin", To: "ada@example.com", Subject: "s", Text: "t", ExpiresAt: t0.Add(linkMailTTL)}}
+	*clock = t0.Add(linkMailTTL + time.Second)
+	_ = onMailRetry(sdk.CronEvent{})
+	if len(r.h.mails) != 0 || len(r.rows) != 0 {
+		t.Fatalf("%d mails, queue %d", len(r.h.mails), len(r.rows))
+	}
+}
+
+// TestMailRetrySendsFewPerTick: a tick sends at most retryPerTick mails.
+func TestMailRetrySendsFewPerTick(t *testing.T) {
+	r := newRetryRig(t)
+	for range 8 {
+		r.rows = append(r.rows, waitingMail{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: "t", ExpiresAt: t0.Add(time.Hour)})
+	}
+	_ = onMailRetry(sdk.CronEvent{})
+	if len(r.h.mails) != retryPerTick || len(r.rows) != 8-retryPerTick {
+		t.Fatalf("%d mails, queue %d", len(r.h.mails), len(r.rows))
+	}
+}
+
+// TestMailRetryOtherErrorsAreNotQueued: only the quota is worth waiting for.
+func TestMailRetryOtherErrorsAreNotQueued(t *testing.T) {
+	r := newRetryRig(t)
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "x"}
+	_ = sendMail(mailOut{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: "t", TTL: courseMailTTL})
+	if len(r.rows) != 0 {
+		t.Fatalf("queued %+v", r.rows)
+	}
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
+	_ = sendMail(mailOut{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: "t", TTL: courseMailTTL})
+	if len(r.rows) != 1 || r.rows[0].ExpiresAt.Sub(t0) != courseMailTTL {
+		t.Fatalf("queue %+v", r.rows)
+	}
+}
