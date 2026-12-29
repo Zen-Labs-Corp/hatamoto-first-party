@@ -65,6 +65,17 @@ func clientKey(addrKey string, window time.Time) string {
 	return "c:" + hex.EncodeToString(mac.Sum(nil))[:32]
 }
 
+// netKey is the counter key of a visitor network key (the /64 of an IPv6
+// address) for one hour, built like clientKey with its own prefix.
+func netKey(key string, window time.Time) string {
+	mac := hmac.New(sha256.New, []byte("members net "+timeArg(window)))
+	mac.Write([]byte(key))
+	return "n:" + hex.EncodeToString(mac.Sum(nil))[:32]
+}
+
+// netLimitFactor is how many times the per-address limit a whole network may use.
+const netLimitFactor = 4
+
 // clientAllow counts one sign-in, sign-up or enrol request for the visitor's
 // address in the current UTC hour and reports whether it is within the limit
 // (the signin_per_address_hour setting). The host gives the key to a plugin
@@ -72,7 +83,9 @@ func clientKey(addrKey string, window time.Time) string {
 // or no address) or with the setting at 0 there is no per-address limit and the
 // per-email and site-wide limits still apply. Callers answer a refusal like
 // success, so the limit says nothing about any account. It fails closed when the
-// counter does not answer, like rateAllow.
+// counter does not answer, like rateAllow. An IPv6 client can change its address
+// inside its /64 at no cost, so the host's network key (NetKey) is counted too,
+// at four times the limit; with no NetKey only the address is counted.
 func clientAllow(r sdk.HTTPRequest) bool {
 	if r.AddrKey == "" {
 		return true
@@ -91,7 +104,18 @@ func clientAllow(r sdk.HTTPRequest) bool {
 		logWarn("signin: client counter " + hostCode(err))
 		return false
 	}
-	return n <= limit
+	if n > limit {
+		return false
+	}
+	if r.NetKey == "" {
+		return true
+	}
+	n, err = counterBump(netKey(r.NetKey, windowStart()))
+	if err != nil {
+		logWarn("signin: net counter " + hostCode(err))
+		return false
+	}
+	return n <= limit*netLimitFactor
 }
 
 // defaultNewMailsPerHour is the budget when the host does not tell the mail

@@ -128,3 +128,55 @@ func TestSigninPerAddressLimit(t *testing.T) {
 		t.Error("limit 0 still refused everything")
 	}
 }
+
+// TestSigninPerNetworkLimit: an IPv6 client that changes its address inside its
+// /64 gets a new AddrKey each time but keeps its NetKey, so the network is
+// limited at four times the setting. Without a NetKey only the address counts.
+func TestSigninPerNetworkLimit(t *testing.T) {
+	h, m := site(t)
+	h.settings = `{"signin_per_address_hour":2}`
+	counts := map[string]int{}
+	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
+		counts[argStr(a, 0)]++
+		return strconv.Itoa(counts[argStr(a, 0)]), 0, nil
+	}
+	for i := range 20 {
+		addMember(m, int64(i+1), "active", t0, t0)
+		m.member(int64(i + 1)).Email = "u" + strconv.Itoa(i) + "@example.com"
+	}
+	next := 0
+	send := func(addr, net string) {
+		next++
+		req := formReq("/signin", url.Values{"email": {"u" + strconv.Itoa(next) + "@example.com"}}, nil)
+		req.AddrKey, req.NetKey = addr, net
+		if res := do(req); res.Status != 303 {
+			t.Fatalf("%d", res.Status)
+		}
+	}
+	// Ten requests from ten addresses of one network: eight are within 4x2.
+	for i := range 10 {
+		send("addr-"+strconv.Itoa(i), "net-1")
+	}
+	if len(h.mails) != 8 {
+		t.Errorf("%d mails, want 8", len(h.mails))
+	}
+	for k := range counts {
+		if strings.Contains(k, "net-") || strings.Contains(k, "addr-") {
+			t.Errorf("counter key %q holds a host key", k)
+		}
+	}
+	// Another network starts at zero.
+	n := len(h.mails)
+	send("addr-x", "net-2")
+	if len(h.mails) != n+1 {
+		t.Error("other network refused")
+	}
+	// No NetKey: only the address counts, as before.
+	h.mails = nil
+	for range 3 {
+		send("addr-y", "")
+	}
+	if len(h.mails) != 2 {
+		t.Errorf("%d mails without a net key, want 2", len(h.mails))
+	}
+}
