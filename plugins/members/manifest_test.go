@@ -79,7 +79,7 @@ func TestManifestPermissions(t *testing.T) {
 	for i, p := range m.Permissions {
 		got[i] = string(p)
 	}
-	want := []string{"builder.data", "client.key", "data.seal", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.read", "settings", "terms.read"}
+	want := []string{"builder.data", "client.key", "data.seal", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.private", "media.read", "settings", "terms.read"}
 	if !slices.Equal(sortedCopy(got), want) {
 		t.Fatalf("permissions %v", sortedCopy(got))
 	}
@@ -374,7 +374,7 @@ func TestManifestPaid(t *testing.T) {
 	if got := m.Limits.HookTimeoutsMS["render.page"]; got != 5000 {
 		t.Errorf("render.page timeout %d", got)
 	}
-	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read", "data.seal", "client.key"}
+	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read", "media.private", "data.seal", "client.key"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions %v", m.Permissions)
 	}

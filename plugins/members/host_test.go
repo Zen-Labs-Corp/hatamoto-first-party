@@ -45,6 +45,7 @@ type fakeHost struct {
 	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
 	hostErr  map[string]error                // fails every call of that function
 	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
+	signErr  error                           // fails a media.sign call
 	kv       map[string]string               // key-value store
 	kvTTL    map[string]float64              // ttl_seconds of each key set
 	dbCap    bool                            // db.query answers no rows over 1 MiB of HTML-escaped JSON
@@ -141,6 +142,25 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 			}
 		}
 		return jsonInto(mustJSON(map[string]any{"items": items}), out)
+	case sdk.FnMediaSign:
+		if h.signErr != nil {
+			return h.signErr
+		}
+		sa, _ := args.(sdk.MediaSignArgs)
+		links := []sdk.MediaLink{}
+		for _, id := range sa.IDs {
+			priv := false
+			for _, m := range h.media {
+				if m["id"] == id && m["public_url"] == nil {
+					priv = true
+				}
+			}
+			if !priv {
+				return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "not a private item"}
+			}
+			links = append(links, sdk.MediaLink{ID: id, URL: "/-/pm/tok-" + id, ExpiresAt: "2030-01-01T00:00:00Z"})
+		}
+		return jsonInto(mustJSON(links), out)
 	case sdk.FnMediaGet:
 		for _, m := range h.media {
 			if m["id"] == a["id"] {
