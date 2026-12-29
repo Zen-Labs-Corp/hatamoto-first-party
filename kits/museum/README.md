@@ -70,6 +70,9 @@ Members.
 - `event-calendar` declares `builder.island` (the interactive calendar views) and `http.fetch.any`
   (importing an iCal link or event feed from another host). The review screen marks both "Handle
   with care": they are your own ticks. Without `builder.island` the calendar shows its plain list.
+- `members` declares `client.key` (limits sign-in requests per visitor address; only keyed hashes
+  are kept). It is your own tick. Without it there is no per-visitor-address limit; the per-email
+  limits still apply.
 - `event-tickets` declares `builder.island` (the booking widgets) and `client.key` (limits how many
   unpaid bookings one connection can hold; no address is stored). Both are your own ticks. Without
   them the plugin still works, with plain forms and a coarser cap.
@@ -225,10 +228,10 @@ has. A second apply prints `already applied: nothing to change`.
 ## Apply
 
 ```
-hatamoto kit apply museum --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,event-tickets:ui.allow:camera,cart:access.identity,cart:media.private
+hatamoto kit apply museum --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key,event-tickets:ui.allow:camera,cart:access.identity,cart:media.private
                                                             # fresh site
 hatamoto kit apply museum --activate-theme --homepage \
-  --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,event-tickets:ui.allow:camera,cart:access.identity,cart:media.private
+  --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key,event-tickets:ui.allow:camera,cart:access.identity,cart:media.private
                                                             # existing site
 ```
 

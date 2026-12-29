@@ -41,7 +41,7 @@ cannot set plugin settings, so the steps below are yours. Add your own content i
 
 - Use Home as the homepage.
 - Make `omotenashi` the active theme (a fresh site does this by itself).
-- Three plugins declare permissions the review screen marks "Handle with care". Each is your own tick (see
+- Four plugins declare permissions the review screen marks "Handle with care". Each is your own tick (see
   Permissions).
 - Comments stay off: the kit does not use them.
 
@@ -55,6 +55,8 @@ stays a separate tick:
 - `builder.island` and `client.key` (`event-tickets`): `builder.island` runs the booking form and seat picker on
   an event page, so sales need it. `client.key` caps unpaid holds per visitor and network, storing only
   keyed hashes; without it site-wide caps apply and tickets still sell.
+- `client.key` (`members`): limits sign-in requests per visitor address, storing only keyed hashes.
+  Without it there is no per-visitor-address limit; the per-email limits still apply.
 - `site.scripts` (`popups`): shows the notice bar and pop-ups. Without the tick there are none and
   nothing else breaks.
 
@@ -65,7 +67,7 @@ The other permissions are not marked: `donations` uses `settings`, `http.fetch`,
 `http.fetch`, `db`, `log` and `events.personal`; `share-buttons` uses `settings`.
 
 On the command line this is
-`--grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,popups:site.scripts`.
+`--grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key,popups:site.scripts`.
 
 ## After applying
 
@@ -129,8 +131,8 @@ slug, such as a `contact` form your site already has. A second apply prints
 ## Apply
 
 ```
-hatamoto kit apply parish --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,popups:site.scripts    # fresh site
-hatamoto kit apply parish --activate-theme --homepage --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,popups:site.scripts    # existing site
+hatamoto kit apply parish --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key,popups:site.scripts    # fresh site
+hatamoto kit apply parish --activate-theme --homepage --grant event-calendar:builder.island,event-calendar:http.fetch.any,event-tickets:builder.island,event-tickets:client.key,members:client.key,popups:site.scripts    # existing site
 ```
 
 Add `--dry-run` to print the steps and change nothing. In the admin, the same is under Settings > Kits.

@@ -50,7 +50,7 @@ yourself or have it checked.
 
 ## What the owner ticks on the review screen
 
-- `members`: `client.key`, which limits sign-in requests per visitor address and keeps keyed hashes only. Without it sign-in requests are not limited.
+- `members`: `client.key`, which limits sign-in requests per visitor address and keeps keyed hashes only. Without it there is no per-visitor-address limit; the per-email limits still apply.
 - Use **Home** as the homepage.
 - Make `ichi-go-ichi-e` the active theme (a fresh site does this by itself).
 - Comments stay off: the kit does not use them.

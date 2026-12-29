@@ -49,7 +49,7 @@ editor. The Press kit starts with a placeholder bio, one contact row and a hint 
 
 ## What the owner ticks on the review screen
 
-- `members`: `client.key`, which limits sign-in requests per visitor address and keeps keyed hashes only. Without it sign-in requests are not limited.
+- `members`: `client.key`, which limits sign-in requests per visitor address and keeps keyed hashes only. Without it there is no per-visitor-address limit; the per-email limits still apply.
 - `event-calendar`: `builder.island` (the interactive calendar and map views) and
   `http.fetch.any` (importing a tour-date feed or iCal link from another host).
 - `popups`: `site.scripts`, for the pop-up script.
@@ -59,12 +59,12 @@ editor. The Press kit starts with a placeholder bio, one contact row and a hint 
 On the command line:
 
 ```
-hatamoto kit apply band --grant event-calendar:builder.island,event-calendar:http.fetch.any,popups:site.scripts --activate-theme --homepage
+hatamoto kit apply band --grant event-calendar:builder.island,event-calendar:http.fetch.any,members:client.key,popups:site.scripts --activate-theme --homepage
 ```
 
 ## Permissions
 
-`grant: "all"` covers all seven plugins, bar the three permissions listed above, which stay
+`grant: "all"` covers all seven plugins, bar the four permissions listed above, which stay
 separate ticks. In short:
 
 - `event-calendar`: `entities.read`, `builder.data`, `settings`, `db` and `http.fetch` to keep and
