@@ -29,6 +29,23 @@ func siteBase() (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 
+// foreignOrigin reports whether the request carries an Origin that is not the
+// site's own origin. Browsers send Origin on every cross-origin form post, so
+// this is the CSRF check of the forms that sit on cached pages and have no
+// session to hold a token ("null" from a sandboxed frame is foreign too). A
+// request with no Origin (a plain client, an older browser) passes.
+func foreignOrigin(r sdk.HTTPRequest, origin string) bool {
+	o := headerValue(r.Headers, "origin")
+	return o != "" && !strings.EqualFold(o, origin)
+}
+
+// crossSite is foreignOrigin against the site's own address. When the address
+// is unknown the callers refuse the request anyway, so it answers false then.
+func crossSite(r sdk.HTTPRequest) bool {
+	origin, err := siteBase()
+	return err == nil && foreignOrigin(r, origin)
+}
+
 // oneLine trims s and turns control characters into spaces.
 func oneLine(s string) string {
 	return strings.TrimSpace(strings.Map(func(r rune) rune {

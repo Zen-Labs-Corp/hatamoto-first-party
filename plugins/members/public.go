@@ -193,6 +193,9 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return noticePage(http.StatusServiceUnavailable, "Sign-in is not ready",
 			"This site cannot send sign-in links yet. Please try again later.", "")
 	}
+	if crossSite(r) {
+		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
+	}
 	join := form.Get("join") == "1"
 	from := pathOrEmpty(form.Get("from"))
 	email, ok := normEmail(form.Get("email"))
