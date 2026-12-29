@@ -2,7 +2,7 @@
 
 ## 0.4.5
 
-- Sign-in: `POST /signin` from another site is refused (403), the same check checkout already had. A request without an `Origin` header, such as a plain client, works as before.
+- Sign-in: `POST /signin` from another site is refused (403), the same check checkout already had. Only the host of the `Origin` is compared, so an http or https mismatch, a default port or letter case does not lock out a real sign-in, and `null` passes. Course enrolment uses the same check. A request without an `Origin` header, such as a plain client, works as before.
 - Data export: `/p/members/export/me` now includes a `plan` object (tier, status, interval, collection, period end, cancel at period end, past due since, complimentary tier and end).
 - Regression fixtures for full Stripe-shaped events (checkout, subscription updated and deleted, invoice paid and failed) so the mapper stays lenient with every field Stripe sends.
 - The update needs no new permission and no migration.

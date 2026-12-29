@@ -19,12 +19,12 @@ func TestSigninCrossOrigin(t *testing.T) {
 	if status != 403 || len(h.mails) != 0 || len(m.members) != 0 {
 		t.Fatalf("foreign: %d, %d mails, %d members", status, len(h.mails), len(m.members))
 	}
-	for _, origin := range []string{"null", "https://site.example.com.evil.example"} {
+	for _, origin := range []string{"https://site.example.com.evil.example", "https://site.example.com:8443"} {
 		if _, _, status := signin(origin); status != 403 {
 			t.Errorf("origin %q: %d, want 403", origin, status)
 		}
 	}
-	for _, origin := range []string{"https://site.example.com", ""} {
+	for _, origin := range []string{"https://site.example.com", "", "null", "https://site.example.com:443", "http://site.example.com", "HTTPS://Site.Example.COM"} {
 		h, m, status := signin(origin)
 		if status != 303 || len(h.mails) != 1 || m.byEmail("new@example.com") == nil {
 			t.Errorf("origin %q: %d, %d mails", origin, status, len(h.mails))

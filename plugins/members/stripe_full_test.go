@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -19,15 +18,6 @@ func fullEvent(t *testing.T, name string) stripeEvent {
 		t.Fatal(err)
 	}
 	return ev
-}
-
-// TestExportMeCarriesPlan guards the plan part of the export statement.
-func TestExportMeCarriesPlan(t *testing.T) {
-	for _, want := range []string{"'plan'", "'current_period_end'", "'status', plan_status", "'tier', tier_slug"} {
-		if !strings.Contains(sqlExportMe, want) {
-			t.Errorf("sqlExportMe lacks %s", want)
-		}
-	}
 }
 
 // TestMapEventFullStripeShape runs the mapper over events as Stripe sends them

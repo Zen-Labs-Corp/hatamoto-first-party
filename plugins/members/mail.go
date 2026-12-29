@@ -29,21 +29,39 @@ func siteBase() (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 
-// foreignOrigin reports whether the request carries an Origin that is not the
-// site's own origin. Browsers send Origin on every cross-origin form post, so
+// foreignOrigin reports whether the request carries an Origin whose host is
+// not the site's own. Browsers send Origin on every cross-origin form post, so
 // this is the CSRF check of the forms that sit on cached pages and have no
-// session to hold a token ("null" from a sandboxed frame is foreign too). A
-// request with no Origin (a plain client, an older browser) passes.
+// session to hold a token. Only the host is compared (lowercased, default port
+// dropped): the stored site address can say http while a CDN serves https.
+// A request with no Origin (a plain client, an older browser) passes, and so
+// does "null": browsers send it for privacy-redirected and some same-site
+// posts, and refusing it locked out real sign-ins. A refusal is logged.
 func foreignOrigin(r sdk.HTTPRequest, origin string) bool {
 	o := headerValue(r.Headers, "origin")
-	return o != "" && !strings.EqualFold(o, origin)
+	if o == "" || o == "null" {
+		return false
+	}
+	got, want := originHost(o), originHost(origin)
+	if got != "" && got == want {
+		return false
+	}
+	logWarn("origin refused: got " + oneLine(o) + ", expected " + origin)
+	return true
 }
 
-// crossSite is foreignOrigin against the site's own address. When the address
-// is unknown the callers refuse the request anyway, so it answers false then.
-func crossSite(r sdk.HTTPRequest) bool {
-	origin, err := siteBase()
-	return err == nil && foreignOrigin(r, origin)
+// originHost returns the lowercase host of an origin without a default port,
+// or "" when it cannot be read.
+func originHost(origin string) string {
+	u, err := url.Parse(strings.TrimSpace(origin))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if port := u.Port(); port != "" && port != "80" && port != "443" {
+		return host + ":" + port
+	}
+	return host
 }
 
 // oneLine trims s and turns control characters into spaces.

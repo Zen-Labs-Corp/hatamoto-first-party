@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,5 +26,14 @@ func TestExportMePlanPG(t *testing.T) {
 	if doc.Plan["tier"] != "pro" || doc.Plan["status"] != "past_due" || doc.Plan["interval"] != "year" || doc.Plan["current_period_end"] == nil {
 		b, _ := json.Marshal(doc.Plan)
 		t.Fatalf("plan %s", b)
+	}
+}
+
+// TestExportMeCarriesPlan guards the plan part of the export statement.
+func TestExportMeCarriesPlan(t *testing.T) {
+	for _, want := range []string{"'plan'", "'current_period_end'", "'status', plan_status", "'tier', tier_slug"} {
+		if !strings.Contains(sqlExportMe, want) {
+			t.Errorf("sqlExportMe lacks %s", want)
+		}
 	}
 }
