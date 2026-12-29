@@ -1,0 +1,78 @@
+{
+ "api_version": "2025-09-30.clover",
+ "created": 1800000000,
+ "data": {
+  "object": {
+   "account_country": "GB",
+   "account_name": "Assoc",
+   "amount_due": 12000,
+   "amount_paid": 12000,
+   "amount_remaining": 0,
+   "attempt_count": 1,
+   "attempted": true,
+   "billing_reason": "subscription_cycle",
+   "collection_method": "charge_automatically",
+   "created": 1798565767,
+   "currency": "eur",
+   "customer": "cus_A",
+   "customer_email": "x@y.example",
+   "due_date": null,
+   "hosted_invoice_url": "https://invoice.stripe.com/i/acct_1/test_x",
+   "id": "in_A1",
+   "invoice_pdf": "https://pay.stripe.com/invoice/x/pdf",
+   "lines": {
+    "data": [
+     {
+      "amount": 12000,
+      "currency": "eur",
+      "id": "il_1",
+      "object": "line_item",
+      "parent": {
+       "type": "subscription_item_details"
+      },
+      "period": {
+       "end": 1825920000,
+       "start": 1794384000
+      }
+     }
+    ],
+    "has_more": false,
+    "object": "list",
+    "total_count": 1
+   },
+   "livemode": false,
+   "metadata": {},
+   "next_payment_attempt": null,
+   "number": "AB-0001",
+   "object": "invoice",
+   "paid": true,
+   "parent": {
+    "quote_details": null,
+    "subscription_details": {
+     "metadata": {},
+     "subscription": "sub_A"
+    },
+    "type": "subscription_details"
+   },
+   "period_end": 1798565767,
+   "period_start": 1767029767,
+   "status": "paid",
+   "status_transitions": {
+    "finalized_at": 1798565767,
+    "marked_uncollectible_at": null,
+    "paid_at": 1798565767,
+    "voided_at": null
+   },
+   "subscription": "sub_A"
+  }
+ },
+ "id": "evt_full3",
+ "livemode": false,
+ "object": "event",
+ "pending_webhooks": 1,
+ "request": {
+  "id": null,
+  "idempotency_key": null
+ },
+ "type": "invoice.paid"
+}

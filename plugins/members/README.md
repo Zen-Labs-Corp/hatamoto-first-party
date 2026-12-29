@@ -135,6 +135,7 @@ A tier can be paid by invoice as well as by card. In the **Tiers** tab tick **Me
 - **Renewals tab** (owner only). Plans due in 30, 60 and 90 days, plans in grace, plans lapsed this year, the plans themselves (nearest end first, at most 200) and the invoices paid this year by tier and currency. The CSV is the Members CSV address with `?view=renewals`.
 - **Renewal date.** An invoice plan on a tier with a renewal date is anchored to that date by the same rules as a card subscription, so it renews on that date.
 - **Only paid members.** A site that sells paid membership only can turn **Offer the free plan** off.
+- **Members-only files and the free plan.** While **Offer the free plan** is on, a file at the `members` level is open to any signed-in free member, including one whose paid plan has lapsed. To limit it to paying members, turn **Offer the free plan** off.
 
 ## Stripe setup
 

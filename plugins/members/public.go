@@ -188,10 +188,14 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refused != nil {
 		return *refused
 	}
-	if _, err := siteBase(); err != nil {
+	origin, err := siteBase()
+	if err != nil {
 		logWarn("signin: site address unknown")
 		return noticePage(http.StatusServiceUnavailable, "Sign-in is not ready",
 			"This site cannot send sign-in links yet. Please try again later.", "")
+	}
+	if foreignOrigin(r, origin) {
+		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
 	}
 	join := form.Get("join") == "1"
 	from := pathOrEmpty(form.Get("from"))

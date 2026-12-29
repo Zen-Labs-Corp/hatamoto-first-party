@@ -89,7 +89,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return tryLater()
 	}
-	if o := headerValue(r.Headers, "origin"); o != "" && o != origin {
+	if foreignOrigin(r, origin) {
 		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
 	}
 	if form.Get("pay") == "invoice" {

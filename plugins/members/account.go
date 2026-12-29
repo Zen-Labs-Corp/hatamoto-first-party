@@ -40,6 +40,9 @@ const sqlPrefsAdd = `INSERT INTO member_segments (member_id, segment_id, created
 const sqlExportMe = `SELECT jsonb_build_object(` +
 	`'member', (SELECT jsonb_build_object('email', email, 'name', name, 'status', status, 'source', source, 'created_at', created_at, ` +
 	`'confirmed_at', confirmed_at, 'last_active_at', last_active_at, 'fulfilment', fulfilment, 'delivery_address', delivery_address) FROM members WHERE id = $1::bigint), ` +
+	`'plan', (SELECT jsonb_build_object('tier', tier_slug, 'status', plan_status, 'interval', plan_interval, 'collection', collection, ` +
+	`'current_period_end', current_period_end, 'cancel_at_period_end', cancel_at_period_end, 'past_due_since', past_due_since, ` +
+	`'complimentary_until', comp_until, 'complimentary_tier', comp_tier) FROM members WHERE id = $1::bigint), ` +
 	`'consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'text_version', text_version, 'page', page, 'how', how, ` +
 	`'confirmed', confirmed, 'created_at', created_at, 'confirmed_at', confirmed_at) ORDER BY id), '[]'::jsonb) FROM consents WHERE member_id = $1::bigint), ` +
 	`'lists', (SELECT coalesce(jsonb_agg(g.slug ORDER BY g.slug), '[]'::jsonb) FROM segments g JOIN member_segments ms ON ms.segment_id = g.id ` +
