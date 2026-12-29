@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Private podcast audio: an episode whose audio is a private library file (a private folder or a private attachment, no public address) is signed in the private feed with `media.sign` after the member's plan holds (original size, 24 hours, one call for up to 500 files); the public feed leaves such an enclosure out. The feed's `ETag` then changes with the UTC day and the stored feed never holds a link. The entry's `audio` field may be a media id or a file name. A host that cannot sign (grant missing or core older than 1.5.12) drops the enclosure of a private file and keeps public files as before; the feed never fails for it.
+- New permission `media.private`, known to core 1.5.11; the owner approves it on update. The release is planned as 0.5.1 with core 1.5.12; the SDK range is unchanged.
+
 ## 0.5.0
 
 - New permission `client.key` (the owner approves it on update). The plugin counts sign-in, sign-up and course enrolment requests per visitor address and hour from the key the host gives each request, new setting **Sign-in requests per visitor address and hour** (`signin_per_address_hour`, default 30, 0 turns it off). Past the limit the page answers as always and sends no mail, so it says nothing about any account. The network of the visitor (the /64 of an IPv6 address, from the host's network key) is counted too, at four times that limit, so changing address inside a network does not get round it. A host that gives no key (or no address) leaves the per-address limit off; the 5 per email address limit and the site-wide limit are unchanged. Needs core 1.5.11 or later with the declared SDK range; nothing else changes there.

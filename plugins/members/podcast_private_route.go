@@ -66,17 +66,32 @@ func servePrivateFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logWarn("podcast: private stamp " + hostCode(err))
 			return privateUnavailable()
 		}
+		base := etag
+		cached, hit := cachedPrivate(base)
+		if hit && hasPrivateAudio(cached) {
+			etag = dayETag(base, at.UTC().Format("20060102"))
+		}
 		if etagMatch(r.Headers["if-none-match"], etag) {
 			return privateNotModified(row.ID, r.Headers["user-agent"], etag)
 		}
-		if b, ok := cachedPrivate(etag); ok {
-			body = b
+		if hit {
+			body = cached
 		} else {
 			if body, err = assemblePrivate(show, origin, feedURL, tiers); err != nil {
 				logWarn("podcast: private feed " + hostCode(err))
 				return privateUnavailable()
 			}
-			keepPrivate(etag, body)
+			keepPrivate(base, body)
+		}
+		// The cache holds the marked body; links are minted per answer, after
+		// the gate above, and are never kept.
+		if hasPrivateAudio(body) {
+			var signed bool
+			if body, signed = signPrivateAudio(body, origin); signed {
+				etag = dayETag(base, at.UTC().Format("20060102"))
+			} else {
+				etag = partialETag(base)
+			}
 		}
 	} else {
 		body, etag = lapsedFeed(show, origin, feedURL)

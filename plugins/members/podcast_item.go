@@ -57,8 +57,10 @@ type mediaInfo struct {
 // mediaLookup finds library items by their public path and remembers the
 // answers for one run.
 type mediaLookup struct {
-	cache  map[string]*mediaInfo
-	denied bool
+	cache   map[string]*mediaInfo
+	private map[string]*mediaInfo // private item (no public_url) by the path asked for
+	byID    map[string]*mediaInfo
+	denied  bool
 }
 
 var errMediaDenied = errors.New("media access denied")
@@ -90,15 +92,58 @@ func (m *mediaLookup) find(p string) (*mediaInfo, error) {
 		m.cache[p] = nil
 		return nil, err
 	}
-	var found *mediaInfo
+	var found, priv *mediaInfo
+	privN := 0
 	for i := range res.Items {
-		if res.Items[i].PublicURL != "" && urlPath(res.Items[i].PublicURL) == want {
-			found = &res.Items[i]
-			break
+		it := &res.Items[i]
+		switch {
+		case it.PublicURL != "" && urlPath(it.PublicURL) == want:
+			if found == nil {
+				found = it
+			}
+		case it.PublicURL == "" && it.Filename == path.Base(want):
+			priv = it
+			privN++
 		}
 	}
 	m.cache[p] = found
+	if found == nil && privN == 1 { // a name two private files share names none
+		if m.private == nil {
+			m.private = map[string]*mediaInfo{}
+		}
+		m.private[p] = priv
+	}
 	return found, nil
+}
+
+// privateOf returns the private library item (no public_url) the last find of
+// p met by file name, nil when there is none or the name is ambiguous.
+func (m *mediaLookup) privateOf(p string) *mediaInfo { return m.private[p] }
+
+// byMediaID returns the library item with that id, nil when the host does not
+// know it or refuses it.
+func (m *mediaLookup) byMediaID(id string) (*mediaInfo, error) {
+	if m.denied {
+		return nil, errMediaDenied
+	}
+	if it, ok := m.byID[id]; ok {
+		return it, nil
+	}
+	if m.byID == nil {
+		m.byID = map[string]*mediaInfo{}
+	}
+	var it mediaInfo
+	if err := callHost(sdk.FnMediaGet, map[string]any{"id": id}, &it); err != nil {
+		var he *sdk.HostError
+		if errors.As(err, &he) && he.Code == sdk.ErrCapabilityDenied {
+			m.denied = true
+			return nil, errMediaDenied
+		}
+		m.byID[id] = nil
+		return nil, err
+	}
+	m.byID[id] = &it
+	return &it, nil
 }
 
 // urlPath is the path of an absolute or relative URL.
@@ -170,6 +215,15 @@ func siteOrHTTPURL(s string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
+// enclosureURL is the enclosure address of an audio value: a private-media
+// marker stays as it is.
+func enclosureURL(origin, audio string) string {
+	if strings.HasPrefix(audio, privateAudioPrefix) {
+		return audio
+	}
+	return siteURL(origin, audio)
+}
+
 // buildItem maps an entry to its <item> fragment. origin is the site origin
 // for absolute URLs ("" = unknown: relative paths stay and the item gets
 // no_origin). The access level comes from the entry's access attribute; the
@@ -184,7 +238,19 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup, authorField string
 	}
 	var extra []string
 	audio := attrText(attrs, "audio")
-	if !siteOrHTTPURL(audio) {
+	var private *mediaInfo // the audio is a private library item: see podcast_private_media.go
+	if mediaIDRe.MatchString(audio) {
+		if info, err := m.byMediaID(audio); err == nil && info != nil {
+			if info.PublicURL != "" {
+				audio = info.PublicURL
+			} else {
+				private, audio = info, privateAudioPrefix+info.ID
+			}
+		} else if errors.Is(err, errMediaDenied) {
+			extra = append(extra, "no_media_access")
+		}
+	}
+	if private == nil && !siteOrHTTPURL(audio) {
 		audio = ""
 		extra = append(extra, "bad_audio_url")
 	}
@@ -192,7 +258,7 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup, authorField string
 		GUID:          attrText(attrs, "guid"),
 		Title:         e.Name,
 		Link:          siteURL(origin, cmp.Or(e.URL, e.Path)),
-		Enclosure:     siteURL(origin, audio),
+		Enclosure:     enclosureURL(origin, audio),
 		Type:          attrText(attrs, "audio_type"),
 		Length:        attrInt(attrs, "audio_bytes"),
 		Image:         siteURL(origin, attrText(attrs, "featured_image")),
@@ -216,7 +282,23 @@ func buildItem(e podcastEntry, origin string, m *mediaLookup, authorField string
 	if origin == "" {
 		extra = append(extra, "no_origin")
 	}
-	if it.Enclosure != "" && (it.Length <= 0 || it.Type == "") {
+	if private == nil && it.Enclosure != "" {
+		// A file in a private folder has no public address: the entry names it
+		// by file name, and the private feed signs it.
+		if info, err := m.find(audio); err == nil && info == nil {
+			if private = m.privateOf(audio); private != nil {
+				it.Enclosure = privateAudioPrefix + private.ID
+			}
+		}
+	}
+	if private != nil {
+		if it.Length <= 0 {
+			it.Length = private.FileSize
+		}
+		if it.Type == "" {
+			it.Type = private.MimeType
+		}
+	} else if it.Enclosure != "" && (it.Length <= 0 || it.Type == "") {
 		info, err := m.find(audio)
 		switch {
 		case errors.Is(err, errMediaDenied):

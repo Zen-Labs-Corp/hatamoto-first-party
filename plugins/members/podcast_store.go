@@ -210,7 +210,7 @@ func assembleFeed() (body, etag string, left int, err error) {
 		b.WriteString(x)
 	}
 	b.WriteString(feedTail)
-	body = b.String()
+	body = stripPrivateAudio(b.String()) // the public feed never names a private file
 	sum := sha256.Sum256([]byte(body))
 	return body, `"` + hex.EncodeToString(sum[:])[:16] + `"`, left, nil
 }
