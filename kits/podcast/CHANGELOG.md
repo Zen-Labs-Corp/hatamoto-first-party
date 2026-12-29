@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Now accepts `members` 0.5 (the range is `>=0.4.2 <1.0.0`). The README names the new `client.key` tick. No page, form or menu changes.
+
 ## 0.1.2
 
 Requires members 0.4.2 and kazahana 1.9.1: feed and JSON-LD fixes, a site address and tier fixes in members, and the episode player, transcript anchor and form contrast fixes in the theme.

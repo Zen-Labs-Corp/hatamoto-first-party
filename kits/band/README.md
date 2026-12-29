@@ -49,6 +49,7 @@ editor. The Press kit starts with a placeholder bio, one contact row and a hint 
 
 ## What the owner ticks on the review screen
 
+- `members`: `client.key`, which limits sign-in requests per visitor address and keeps keyed hashes only. Without it sign-in requests are not limited.
 - `event-calendar`: `builder.island` (the interactive calendar and map views) and
   `http.fetch.any` (importing a tour-date feed or iCal link from another host).
 - `popups`: `site.scripts`, for the pop-up script.

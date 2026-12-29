@@ -31,6 +31,7 @@ feed for supporters. It installs three plugins and the `kazahana` theme, adds tw
 
 ## What the owner ticks on the review screen
 
+- `members`: `client.key`, which limits sign-in requests per visitor address and keeps keyed hashes only. Without it sign-in requests are not limited.
 - Use **Home** as the homepage.
 - Make `kazahana` the active theme (a fresh site does this by itself).
 - Comments on episodes, with sign-in by email. You moderate from Comments. The apply refuses
