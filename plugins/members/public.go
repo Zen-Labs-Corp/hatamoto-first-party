@@ -90,8 +90,12 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refused != nil {
 		return *refused
 	}
-	if _, err := siteBase(); err != nil {
+	origin, err := siteBase()
+	if err != nil {
 		return siteNotReady("signin")
+	}
+	if foreignOrigin(r, origin) {
+		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
 	}
 	email, ok := normEmail(form.Get("email"))
 	if !ok {

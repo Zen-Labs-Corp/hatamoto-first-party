@@ -65,7 +65,7 @@ func TestSignupArrivalLabel(t *testing.T) {
 		want   string
 	}{
 		{"hm_attr search", `{"f":{"h":"bing.com"}}`, nil, "search"},
-		{"own host", `{"f":{"h":"example.com"}}`, nil, "direct"},
+		{"own host", `{"f":{"h":"site.example.com"}}`, nil, "direct"},
 		{"hm_attr wins over the cookie", `{"f":{"h":"bing.com"}}`, map[string]string{"ref": "social"}, "search"},
 		{"invalid falls back to the cookie", `{"f":`, map[string]string{"ref": "social"}, "social"},
 		{"oversize falls back", `{"f":{"s":"` + strings.Repeat("a", 1100) + `"}}`, map[string]string{"ref": "shared"}, "shared"},
@@ -79,7 +79,7 @@ func TestSignupArrivalLabel(t *testing.T) {
 			form.Set("hm_attr", c.attr)
 		}
 		req := formReq("/signup", form, c.cookie)
-		req.Headers["origin"] = "https://example.com"
+		req.Headers["origin"] = "https://site.example.com"
 		res := do(req)
 		if len(m.events) == 0 || m.events[0].Kind != "signup" || m.events[0].Ref != c.want {
 			t.Errorf("%s: events %+v, want ref %q", c.name, m.events, c.want)

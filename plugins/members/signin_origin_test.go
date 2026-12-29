@@ -180,3 +180,25 @@ func TestSigninPerNetworkLimit(t *testing.T) {
 		t.Errorf("%d mails without a net key, want 2", len(h.mails))
 	}
 }
+
+// TestSignupCrossOrigin: a sign-up post from another site is refused before it
+// creates a member or sends a mail; the same site, no Origin and null pass.
+func TestSignupCrossOrigin(t *testing.T) {
+	signup := func(origin string) (*fakeHost, *model, int) {
+		h, m := site(t)
+		req := formReq("/signup", url.Values{"email": {"new@example.com"}}, nil)
+		if origin != "" {
+			req.Headers["origin"] = origin
+		}
+		return h, m, do(req).Status
+	}
+	h, m, status := signup("https://evil.example")
+	if status != 403 || len(h.mails) != 0 || len(m.members) != 0 {
+		t.Fatalf("foreign: %d, %d mails, %d members", status, len(h.mails), len(m.members))
+	}
+	for _, origin := range []string{"https://site.example.com", "", "null"} {
+		if _, m, status := signup(origin); status != 303 || m.byEmail("new@example.com") == nil {
+			t.Errorf("origin %q: %d", origin, status)
+		}
+	}
+}
