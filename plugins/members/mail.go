@@ -50,14 +50,18 @@ func foreignOrigin(r sdk.HTTPRequest, origin string) bool {
 	return true
 }
 
-// originHost returns the lowercase host of an origin without a default port,
-// or "" when it cannot be read.
+// originHost returns the lowercase punycode host of an origin without a
+// default port, or "" when it cannot be read: a site address stored as
+// bücher.example and the xn--bcher-kva.example a browser sends match.
 func originHost(origin string) string {
 	u, err := url.Parse(strings.TrimSpace(origin))
 	if err != nil || u.Host == "" {
 		return ""
 	}
-	host := strings.ToLower(u.Hostname())
+	host := asciiHost(u.Hostname())
+	if host == "" {
+		return ""
+	}
 	if port := u.Port(); port != "" && port != "80" && port != "443" {
 		return host + ":" + port
 	}

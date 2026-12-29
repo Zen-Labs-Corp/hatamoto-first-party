@@ -31,3 +31,32 @@ func TestSigninCrossOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestSigninOriginIDN(t *testing.T) {
+	cases := map[string]string{
+		"bücher.example":      "xn--bcher-kva.example",
+		"münchen.de":          "xn--mnchen-3ya.de",
+		"例え.jp":               "xn--r8jz45g.jp",
+		"Site.Example.COM":    "site.example.com",
+		"shop.bücher.example": "shop.xn--bcher-kva.example",
+	}
+	for in, want := range cases {
+		if got := asciiHost(in); got != want {
+			t.Errorf("asciiHost(%q) = %q, want %q", in, got, want)
+		}
+	}
+	h, m := site(t)
+	h.entities[0]["url"] = "https://bücher.example/signin"
+	for _, origin := range []string{"https://xn--bcher-kva.example", "https://bücher.example", "https://BÜCHER.example"} {
+		req := formReq("/signin", url.Values{"email": {"new@example.com"}, "join": {"1"}}, nil)
+		req.Headers["origin"] = origin
+		if status := do(req).Status; status != 303 {
+			t.Errorf("origin %q: %d, want 303", origin, status)
+		}
+	}
+	req := formReq("/signin", url.Values{"email": {"new2@example.com"}, "join": {"1"}}, nil)
+	req.Headers["origin"] = "https://xn--evil-kva.example"
+	if status := do(req).Status; status != 403 || m.byEmail("new2@example.com") != nil {
+		t.Errorf("foreign punycode: %d", status)
+	}
+}
