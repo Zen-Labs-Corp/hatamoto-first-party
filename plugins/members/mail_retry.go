@@ -53,11 +53,14 @@ type mailOut struct {
 	Kind, To, Subject, Text, HTML string
 	// TTL is how long the mail may wait for quota.
 	TTL time.Duration
+	// Queue keeps a mail the quota refused. Leave it off for a caller that
+	// retries on its own (delivery, renewal reminders): it would send twice.
+	Queue bool
 }
 
-// sendMail sends m through the host. A mail the quota refuses is queued for
-// the retry cron; the error is still returned, so a caller logs and answers
-// as before.
+// sendMail sends m through the host. With m.Queue, a mail the quota refuses is
+// queued for the retry cron; the error is still returned, so a caller logs and
+// answers as before.
 func sendMail(m mailOut) error {
 	err := callHost(sdk.FnMailSend, map[string]any{
 		"to":      []string{m.To},
@@ -65,7 +68,7 @@ func sendMail(m mailOut) error {
 		"text":    m.Text,
 		"html":    m.HTML,
 	}, nil)
-	if err != nil && hostCode(err) == sdk.ErrRateLimited {
+	if err != nil && m.Queue && hostCode(err) == sdk.ErrRateLimited {
 		if qerr := dbExec(sqlMailRetryAdd, m.Kind, m.To, m.Subject, m.Text, m.HTML, timeArg(now().Add(m.TTL))); qerr != nil {
 			logWarn("mail: retry queue " + hostCode(qerr))
 		}

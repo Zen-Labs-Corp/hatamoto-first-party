@@ -108,8 +108,31 @@ func TestMailRetryOtherErrorsAreNotQueued(t *testing.T) {
 		t.Fatalf("queued %+v", r.rows)
 	}
 	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
-	_ = sendMail(mailOut{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: "t", TTL: courseMailTTL})
+	_ = sendMail(mailOut{Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: "t", TTL: courseMailTTL, Queue: true})
 	if len(r.rows) != 1 || r.rows[0].ExpiresAt.Sub(t0) != courseMailTTL {
 		t.Fatalf("queue %+v", r.rows)
+	}
+}
+
+// TestMailRetryQueuesOnlyOptedInMails: a delivery or renewal mail has its own
+// retry (it releases its claim on error), so a refused one must not also be
+// queued; a one-shot course mail is.
+func TestMailRetryQueuesOnlyOptedInMails(t *testing.T) {
+	r := newRetryRig(t)
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
+	s := settings{}
+	for _, m := range []courseMail{
+		{Kind: mailDeliverySent, Subject: "s", Lines: []string{"a"}},
+		{Kind: "renewal_reminder", Subject: "s", Lines: []string{"a"}},
+	} {
+		if err := sendCourseMail("ada@example.com", m, s); err == nil {
+			t.Fatalf("%s: want the error back", m.Kind)
+		}
+	}
+	if len(r.rows) != 0 {
+		t.Fatalf("queued %+v", r.rows)
+	}
+	if err := sendCourseMail("ada@example.com", welcomeFreeMail("Go", "https://x/y"), s); err == nil || len(r.rows) != 1 {
+		t.Fatalf("welcome: %v, queue %d", err, len(r.rows))
 	}
 }
