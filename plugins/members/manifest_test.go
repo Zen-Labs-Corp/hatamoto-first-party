@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.4.5" {
+	if m.Name != "members" || m.SDK != ">=0.32.0 <0.34.0" || m.Version != "0.5.0" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	// Core asks a provider only when its range admits the SDK of the feature
@@ -79,12 +79,12 @@ func TestManifestPermissions(t *testing.T) {
 	for i, p := range m.Permissions {
 		got[i] = string(p)
 	}
-	want := []string{"builder.data", "data.seal", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.read", "settings", "terms.read"}
+	want := []string{"builder.data", "client.key", "data.seal", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "media.read", "settings", "terms.read"}
 	if !slices.Equal(sortedCopy(got), want) {
 		t.Fatalf("permissions %v", sortedCopy(got))
 	}
 	raw, _ := os.ReadFile("plugin.json")
-	for _, bad := range []string{"site.scripts", "client.key", "full_blocks"} {
+	for _, bad := range []string{"site.scripts", "full_blocks"} {
 		if strings.Contains(string(raw), bad) {
 			t.Errorf("plugin.json contains %q", bad)
 		}
@@ -374,7 +374,7 @@ func TestManifestPaid(t *testing.T) {
 	if got := m.Limits.HookTimeoutsMS["render.page"]; got != 5000 {
 		t.Errorf("render.page timeout %d", got)
 	}
-	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read", "data.seal"}
+	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log", "media.read", "data.seal", "client.key"}
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions %v", m.Permissions)
 	}

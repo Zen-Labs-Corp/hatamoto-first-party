@@ -2,7 +2,11 @@ package main
 
 import (
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 func TestSigninCrossOrigin(t *testing.T) {
@@ -58,5 +62,69 @@ func TestSigninOriginIDN(t *testing.T) {
 	req.Headers["origin"] = "https://xn--evil-kva.example"
 	if status := do(req).Status; status != 403 || m.byEmail("new2@example.com") != nil {
 		t.Errorf("foreign punycode: %d", status)
+	}
+}
+
+// TestSigninPerAddressLimit: with the host's address key, one visitor address
+// gets the setting's number of requests an hour; past it the answer is the same
+// 303 and no mail goes out, for a known and an unknown address alike. Without a
+// key there is no per-address limit.
+func TestSigninPerAddressLimit(t *testing.T) {
+	h, m := site(t)
+	h.settings = `{"signin_per_address_hour":3}`
+	counts := map[string]int{}
+	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
+		counts[argStr(a, 0)]++
+		return strconv.Itoa(counts[argStr(a, 0)]), 0, nil
+	}
+	for i, e := range []string{"a", "b", "c"} {
+		addMember(m, int64(i+1), "active", t0, t0)
+		m.member(int64(i + 1)).Email = e + "@example.com"
+	}
+	send := func(key, email string) sdk.HTTPResponse {
+		req := formReq("/signin", url.Values{"email": {email}}, nil)
+		req.AddrKey = key
+		return do(req)
+	}
+	var answers []string
+	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com", "a@example.com", "nobody@example.com"} {
+		res := send("visitor-1", email)
+		answers = append(answers, strconv.Itoa(res.Status)+" "+res.Headers["Location"])
+		if res.Status != 303 {
+			t.Fatalf("%s: %d", email, res.Status)
+		}
+	}
+	if len(h.mails) != 3 {
+		t.Errorf("%d mails, want 3 (the fourth request of one address is past the limit)", len(h.mails))
+	}
+	// A refused request answers like a sent one: same status and target.
+	if answers[3][:3] != answers[0][:3] {
+		t.Errorf("answers differ: %v", answers)
+	}
+	// Another address is counted on its own.
+	if res := send("visitor-2", "b@example.com"); res.Status != 303 || len(h.mails) != 4 {
+		t.Errorf("other visitor: %d, %d mails", res.Status, len(h.mails))
+	}
+	for k := range counts {
+		if strings.Contains(k, "visitor-") {
+			t.Errorf("counter key %q holds the host key", k)
+		}
+	}
+	// No key from the host: no per-address limit.
+	before := len(counts)
+	for range 5 {
+		send("", "c@example.com")
+	}
+	if got := counts; len(got) > before+1 {
+		t.Errorf("keyless requests made counters: %v", got)
+	}
+	// The setting at 0 turns the limit off.
+	h.settings = `{"signin_per_address_hour":0}`
+	n := len(h.mails)
+	for range 5 {
+		send("visitor-3", "a@example.com")
+	}
+	if len(h.mails) == n {
+		t.Error("limit 0 still refused everything")
 	}
 }

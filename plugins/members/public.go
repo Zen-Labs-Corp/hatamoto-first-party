@@ -97,7 +97,7 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return see("/signin?e=email")
 	}
-	if !rateAllow(email) {
+	if !clientAllow(r) || !rateAllow(email) {
 		return sentAnswer(sentJoinPath, email, false)
 	}
 	st, err := loadSettings()
@@ -213,7 +213,7 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return sentAnswer(done, "", false)
 	}
-	if !rateAllow(email) {
+	if !clientAllow(r) || !rateAllow(email) {
 		return sentAnswer(done, email, false)
 	}
 	if err != nil {

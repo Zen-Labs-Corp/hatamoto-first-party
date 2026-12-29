@@ -46,6 +46,8 @@ type settings struct {
 
 	OrderRetentionYears int `json:"order_retention_years"`
 
+	SigninPerAddressHour *int `json:"signin_per_address_hour"`
+
 	DirectoryEnabled        bool             `json:"directory_enabled"`
 	DirectoryMode           string           `json:"directory_mode"`
 	DirectoryApproval       *bool            `json:"directory_approval"`
@@ -100,6 +102,23 @@ func (s settings) orderYears() int {
 		return 12
 	}
 	return s.OrderRetentionYears
+}
+
+// defaultSigninPerAddressHour is how many sign-in, sign-up and enrol requests
+// one visitor address may make in an hour. It is high enough for a classroom
+// behind one network address.
+const defaultSigninPerAddressHour = 30
+
+// signinPerAddress is the hourly limit per visitor address: 0 turns it off,
+// 1 to 1000 otherwise, 30 when unset.
+func (s settings) signinPerAddress() int {
+	switch {
+	case s.SigninPerAddressHour == nil || *s.SigninPerAddressHour < 0:
+		return defaultSigninPerAddressHour
+	case *s.SigninPerAddressHour > 1000:
+		return 1000
+	}
+	return *s.SigninPerAddressHour
 }
 
 // stripeKey is the Stripe key, or "" when unset or not shaped like one.

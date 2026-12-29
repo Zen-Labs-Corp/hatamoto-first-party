@@ -57,6 +57,43 @@ func rateAllow(email string) bool {
 	return n <= signInsPerHour
 }
 
+// clientKey is the counter key of a visitor address key for one hour: a keyed
+// hash, so the table holds neither the host's key nor an address.
+func clientKey(addrKey string, window time.Time) string {
+	mac := hmac.New(sha256.New, []byte("members client "+timeArg(window)))
+	mac.Write([]byte(addrKey))
+	return "c:" + hex.EncodeToString(mac.Sum(nil))[:32]
+}
+
+// clientAllow counts one sign-in, sign-up or enrol request for the visitor's
+// address in the current UTC hour and reports whether it is within the limit
+// (the signin_per_address_hour setting). The host gives the key to a plugin
+// with the client.key permission, from core 1.5.11; with no key (an older host,
+// or no address) or with the setting at 0 there is no per-address limit and the
+// per-email and site-wide limits still apply. Callers answer a refusal like
+// success, so the limit says nothing about any account. It fails closed when the
+// counter does not answer, like rateAllow.
+func clientAllow(r sdk.HTTPRequest) bool {
+	if r.AddrKey == "" {
+		return true
+	}
+	st, err := loadSettings()
+	if err != nil {
+		logWarn("signin: settings " + hostCode(err))
+		return false
+	}
+	limit := st.signinPerAddress()
+	if limit == 0 {
+		return true
+	}
+	n, err := counterBump(clientKey(r.AddrKey, windowStart()))
+	if err != nil {
+		logWarn("signin: client counter " + hostCode(err))
+		return false
+	}
+	return n <= limit
+}
+
 // defaultNewMailsPerHour is the budget when the host does not tell the mail
 // quota: a third of the default of 360 mail recipients per hour.
 const defaultNewMailsPerHour = 120
