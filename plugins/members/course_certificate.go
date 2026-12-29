@@ -55,7 +55,7 @@ const sqlCertInsert = `WITH i AS (INSERT INTO course_certificates (code, member_
 	`SELECT $3::text, m.id, c.id, left(m.name, 120), c.title, $4::int, $5::int, $6::timestamptz FROM members m, course_map c WHERE m.id = $1::bigint AND c.entity_id = $2::text ` +
 	`ON CONFLICT DO NOTHING RETURNING code, title) SELECT coalesce((SELECT jsonb_build_object('code', i.code, 'title', i.title, 'email', m.email, 'name', m.name) FROM i, members m WHERE m.id = $1::bigint), 'null'::jsonb)`
 
-const sqlCertByCode = `SELECT coalesce((SELECT jsonb_build_object('code', code, 'name', name, 'title', title, 'lessons', lessons, 'minutes', minutes, 'issued_at', issued_at) FROM course_certificates WHERE code = $1::text), 'null'::jsonb)`
+const sqlCertByCode = `SELECT coalesce((SELECT jsonb_build_object('code', code, 'name', name, 'title', title, 'lessons', lessons, 'minutes', minutes, 'issued_at', issued_at, 'revoked_at', revoked_at) FROM course_certificates WHERE code = $1::text), 'null'::jsonb)`
 
 // issued is a certificate that was just created.
 type issued struct {

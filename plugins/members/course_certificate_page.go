@@ -48,7 +48,8 @@ a{color:#0b5fff}
 `))
 
 // serveCertificate shows the certificate with the code in ?c=, to anyone who
-// has it. An unknown or malformed code, and a site with courses off, answer 404.
+// has it. An unknown or malformed code, and a site with courses off, answer 404; a
+// certificate withdrawn after a refund or an EU withdrawal answers 410 and says so.
 func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	cfg, bad := coursesGuard()
 	if bad != nil {
@@ -62,11 +63,12 @@ func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return notFound()
 	}
 	var c *struct {
-		Name     string    `json:"name"`
-		Title    string    `json:"title"`
-		Lessons  int       `json:"lessons"`
-		Minutes  int       `json:"minutes"`
-		IssuedAt time.Time `json:"issued_at"`
+		Name     string     `json:"name"`
+		Title    string     `json:"title"`
+		Lessons  int        `json:"lessons"`
+		Minutes  int        `json:"minutes"`
+		IssuedAt time.Time  `json:"issued_at"`
+		Revoked  *time.Time `json:"revoked_at"`
 	}
 	if err := dbJSON(sqlCertByCode, &c, code); err != nil {
 		logWarn("certificate: lookup " + hostCode(err))
@@ -74,6 +76,10 @@ func serveCertificate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if c == nil {
 		return notFound()
+	}
+	if c.Revoked != nil {
+		return noticePage(http.StatusGone, "Certificate no longer valid",
+			"This certificate was withdrawn because the course order behind it was refunded.", "")
 	}
 	base, _ := siteBase()
 	d := certData{

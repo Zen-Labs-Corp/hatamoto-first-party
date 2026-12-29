@@ -311,3 +311,13 @@ func TestCourseRefundSQLGuardWords(t *testing.T) {
 		assertGuardWords(t, q)
 	}
 }
+
+// TestEndOrderRevokesCertificate: the statement that ends an order marks the
+// certificate of the course.
+func TestEndOrderRevokesCertificate(t *testing.T) {
+	for _, want := range []string{"UPDATE course_certificates c SET revoked_at = $4::timestamptz"} {
+		if !strings.Contains(sqlEndOrder, want) {
+			t.Errorf("sqlEndOrder lacks %q", want)
+		}
+	}
+}

@@ -37,11 +37,15 @@ const (
 	sqlAnyOpenOrder    = `SELECT to_jsonb(EXISTS (SELECT 1 FROM course_orders WHERE status = 'open'))`
 
 	// sqlEndOrder ends a paid, held or open order as refunded or withdrawn
-	// ($2) and revokes the enrolments that order granted, in one statement.
+	// ($2) and revokes the enrolments that order granted, in one statement. A
+	// certificate of a course whose order enrolment this revokes is marked
+	// revoked, so the check page stops vouching for it. A member has one
+	// enrolment per course, so a comp or a later order is never revoked here.
 	sqlEndOrder = `WITH o AS (UPDATE course_orders SET status = $2::text, refunded_amount = $3::bigint, refunded_at = $4::timestamptz, ` +
 		`withdrawn_at = CASE WHEN $2::text = 'withdrawn' THEN $4::timestamptz END ` +
 		`WHERE id = $1::bigint AND status IN ('open','held','paid') RETURNING id, member_id), ` +
-		`r AS (UPDATE course_enrolments SET revoked_at = $4::timestamptz WHERE order_id IN (SELECT id FROM o) AND source = 'order' AND revoked_at IS NULL RETURNING 1) ` +
+		`r AS (UPDATE course_enrolments SET revoked_at = $4::timestamptz WHERE order_id IN (SELECT id FROM o) AND source = 'order' AND revoked_at IS NULL RETURNING member_id, course_id), ` +
+		`k AS (UPDATE course_certificates c SET revoked_at = $4::timestamptz WHERE c.revoked_at IS NULL AND (c.member_id, c.course_id) IN (SELECT member_id, course_id FROM r) RETURNING 1) ` +
 		`SELECT jsonb_build_object('ended', (SELECT count(*) FROM o), 'member_id', (SELECT member_id FROM o))`
 
 	sqlPartialRefund = `UPDATE course_orders SET refunded_amount = greatest(refunded_amount, $2::bigint) WHERE id = $1::bigint`
