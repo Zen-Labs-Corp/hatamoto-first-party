@@ -27,7 +27,14 @@ func TestMailRetryPG(t *testing.T) {
 	if err := dbJSON(`SELECT count(*) FROM mail_retry`, &left); err != nil || left != 1 {
 		t.Fatalf("left %d, %v", left, err)
 	}
-	if err := dbExec(sqlMailRetryPut, "course_receipt", "b@example.com", "s", "t", "h", 1, timeArg(at.Add(time.Hour))); err != nil {
+	if err := dbExec(sqlMailRetryPut, got[1].ID, timeArg(got[1].CreatedAt), "course_receipt", "b@example.com", "s", "t", "h", 1, timeArg(at.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	var back []waitingMail
+	if err := dbJSON(sqlMailRetryTake, &back, timeArg(at), 5); err != nil || len(back) != 2 || back[0].To != "b@example.com" || back[0].ID != got[1].ID || !back[0].CreatedAt.Equal(got[1].CreatedAt) || back[0].Attempts != 1 {
+		t.Fatalf("put back: %+v, %v", back, err)
+	}
+	if err := dbExec(sqlMailRetryPut, back[0].ID, timeArg(back[0].CreatedAt), "course_receipt", "b@example.com", "s", "t", "h", 1, timeArg(at.Add(time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	seed(t, e, `INSERT INTO mail_retry (kind, to_email, subject, body_text, expires_at) SELECT 'k', 'x@example.com', 's', 't', $1 FROM generate_series(1, 600)`, at.Add(time.Hour))

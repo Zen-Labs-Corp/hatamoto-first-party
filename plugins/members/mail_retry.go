@@ -14,8 +14,9 @@ func init() { guest.OnCron("mailretry", onMailRetry) }
 // cohort that starts at once (many sign-in links, receipts and certificates in
 // a minute) hits rate_limited after the tenth. A mail refused for that reason
 // is kept here and sent again by the one-minute mailretry cron, a few per tick,
-// until it expires. Any other failure is not retried: the address or the
-// message is wrong and trying again will not help.
+// until it expires. Any other failure is tried again up to retryAttempts times
+// in all, then the mail is dropped; a put-back keeps the mail's id and creation
+// time, so the oldest still goes first.
 
 const (
 	// linkMailTTL is how long a sign-in or confirm mail waits: its link works
@@ -26,7 +27,8 @@ const (
 	// retryPerTick is how many waiting mails one run sends; the quota refills
 	// at one mail every ten seconds, so a minute holds six.
 	retryPerTick = 5
-	// retryAttempts is how many times a waiting mail may fail with another error.
+	// retryAttempts is how many sends of a waiting mail may fail with an error
+	// other than rate_limited before it is dropped.
 	retryAttempts = 3
 )
 
@@ -41,13 +43,14 @@ const sqlMailRetryAdd = `INSERT INTO mail_retry (kind, to_email, subject, body_t
 // are taken, so two overlapping runs never send one mail twice.
 const sqlMailRetryTake = `WITH x AS (DELETE FROM mail_retry WHERE expires_at <= $1::timestamptz), ` +
 	`d AS (DELETE FROM mail_retry WHERE id IN (SELECT id FROM mail_retry WHERE expires_at > $1::timestamptz ORDER BY id LIMIT $2::int FOR UPDATE SKIP LOCKED) RETURNING *) ` +
-	`SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'to', to_email, 'subject', subject, 'text', body_text, 'html', body_html, ` +
+	`SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'created_at', created_at, 'kind', kind, 'to', to_email, 'subject', subject, 'text', body_text, 'html', body_html, ` +
 	`'attempts', attempts, 'expires_at', expires_at) ORDER BY id), '[]'::jsonb) FROM d`
 
-// sqlMailRetryPut puts a taken mail back with its attempt count. Arguments:
-// kind, address, subject, text, html, attempts, expiry.
-const sqlMailRetryPut = `INSERT INTO mail_retry (kind, to_email, subject, body_text, body_html, attempts, expires_at) ` +
-	`VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::int, $7::timestamptz)`
+// sqlMailRetryPut puts a taken mail back with its id, creation time and attempt
+// count. Arguments: id, created_at, kind, address, subject, text, html,
+// attempts, expiry.
+const sqlMailRetryPut = `INSERT INTO mail_retry (id, created_at, kind, to_email, subject, body_text, body_html, attempts, expires_at) ` +
+	`VALUES ($1::bigint, $2::timestamptz, $3::text, $4::text, $5::text, $6::text, $7::text, $8::int, $9::timestamptz)`
 
 // retrySealContext binds the sealed body of a waiting mail to this use.
 const retrySealContext = "mail_retry"
@@ -112,6 +115,8 @@ func queueMail(m mailOut) {
 // waitingMail is a queued mail as the take statement answers it; Text holds
 // the sealed body and HTML is empty.
 type waitingMail struct {
+	ID        int64     `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
 	Kind      string    `json:"kind"`
 	To        string    `json:"to"`
 	Subject   string    `json:"subject"`
@@ -156,7 +161,7 @@ func onMailRetry(sdk.CronEvent) error {
 }
 
 func putBack(w waitingMail, attempts int) {
-	if err := dbExec(sqlMailRetryPut, w.Kind, w.To, w.Subject, w.Text, w.HTML, attempts, timeArg(w.ExpiresAt)); err != nil {
+	if err := dbExec(sqlMailRetryPut, w.ID, timeArg(w.CreatedAt), w.Kind, w.To, w.Subject, w.Text, w.HTML, attempts, timeArg(w.ExpiresAt)); err != nil {
 		logWarn("mail: retry requeue " + hostCode(err))
 	}
 }

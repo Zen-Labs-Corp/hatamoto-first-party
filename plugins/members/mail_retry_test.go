@@ -39,8 +39,8 @@ func newRetryRig(t *testing.T) *retryRig {
 		return string(b), 0, nil
 	}
 	h.db[sqlMailRetryPut] = func(a []any) (string, int64, error) {
-		exp, _ := time.Parse(time.RFC3339Nano, argStr(a, 6))
-		r.rows = append(r.rows, waitingMail{Kind: argStr(a, 0), To: argStr(a, 1), Subject: argStr(a, 2), Text: argStr(a, 3), HTML: argStr(a, 4), Attempts: int(argInt(a, 5)), ExpiresAt: exp})
+		exp, _ := time.Parse(time.RFC3339Nano, argStr(a, 8))
+		r.rows = append(r.rows, waitingMail{ID: argInt(a, 0), CreatedAt: argTime(a, 1), Kind: argStr(a, 2), To: argStr(a, 3), Subject: argStr(a, 4), Text: argStr(a, 5), HTML: argStr(a, 6), Attempts: int(argInt(a, 7)), ExpiresAt: exp})
 		return "null", 1, nil
 	}
 	return r
@@ -156,5 +156,30 @@ func TestMailRetryWithoutSealingQueuesNothing(t *testing.T) {
 	_ = sendMail(mailOut{Kind: "signin_signin", To: "a@example.com", Subject: "s", Text: "https://x/verify?t=abc", TTL: linkMailTTL, Queue: true})
 	if len(r.rows) != 0 {
 		t.Fatalf("queued %+v", r.rows)
+	}
+}
+
+// TestMailRetryPutBackKeepsPlaceAndRetriesOtherErrors: a quota refusal puts the
+// mail back with its id and creation time (so it stays first in line); another
+// error puts it back with one more attempt until retryAttempts, then drops it.
+func TestMailRetryPutBackKeepsPlaceAndRetriesOtherErrors(t *testing.T) {
+	r := newRetryRig(t)
+	made := t0.Add(-time.Minute)
+	r.rows = []waitingMail{{ID: 7, CreatedAt: made, Kind: "course_receipt", To: "a@example.com", Subject: "s", Text: sealedRow("t"), ExpiresAt: t0.Add(time.Hour)}}
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrRateLimited, Message: "x"}
+	_ = onMailRetry(sdk.CronEvent{})
+	if len(r.rows) != 1 || r.rows[0].ID != 7 || !r.rows[0].CreatedAt.Equal(made) || r.rows[0].Attempts != 0 {
+		t.Fatalf("after quota: %+v", r.rows)
+	}
+	r.h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "x"}
+	for i := 1; i < retryAttempts; i++ {
+		_ = onMailRetry(sdk.CronEvent{})
+		if len(r.rows) != 1 || r.rows[0].Attempts != i || r.rows[0].ID != 7 {
+			t.Fatalf("attempt %d: %+v", i, r.rows)
+		}
+	}
+	_ = onMailRetry(sdk.CronEvent{})
+	if len(r.rows) != 0 {
+		t.Fatalf("not dropped after %d attempts: %+v", retryAttempts, r.rows)
 	}
 }
