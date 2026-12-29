@@ -17,7 +17,7 @@ func TestCoursePrunePG(t *testing.T) {
 	orderCutoff := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)
 	inside := time.Date(2020, 6, 1, 0, 0, 0, 0, time.UTC)
 	past := time.Date(2018, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, email := range []string{"plain", "enrolled", "ended", "revoked", "ordered", "abandoned", "certified", "pending-plain", "pending-enrolled"} {
+	for _, email := range []string{"plain", "enrolled", "ended", "revoked", "ordered", "abandoned", "certified", "oldcert", "pending-plain", "pending-enrolled"} {
 		status := "unsubscribed"
 		if email[:4] == "pend" {
 			status = "pending"
@@ -47,6 +47,9 @@ func TestCoursePrunePG(t *testing.T) {
 	order("ended", time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC))
 	seed(t, e, `INSERT INTO course_certificates (code, member_id, course_id, name, title) SELECT 'ABCD2345', m.id, c.id, 'N', 'Basics' FROM members m, course_map c `+
 		`WHERE m.email = 'certified@example.com' AND c.key = 'basics'`)
+	// A certificate older than the order retention no longer keeps its student.
+	seed(t, e, `INSERT INTO course_certificates (code, member_id, course_id, name, title, issued_at) SELECT 'ABCD2346', m.id, c.id, 'N', 'Basics', '2010-01-01' FROM members m, course_map c `+
+		`WHERE m.email = 'oldcert@example.com' AND c.key = 'basics'`)
 
 	left := func() []string {
 		var out []string

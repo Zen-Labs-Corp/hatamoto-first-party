@@ -327,7 +327,13 @@ func TestPruneKeepsCourseMembers(t *testing.T) {
 		{"order past the retention", func(m *model, id int64) {
 			m.orders = append(m.orders, &pruneOrderRow{ID: id, MemberID: id, Email: "a@example.com", At: t0.AddDate(-11, 0, 0)})
 		}, false},
-		{"certificate", func(m *model, id int64) { m.certs = append(m.certs, &pruneCertRow{MemberID: id}) }, true},
+		{"certificate", func(m *model, id int64) { m.certs = append(m.certs, &pruneCertRow{MemberID: id, IssuedAt: t0}) }, true},
+		{"certificate inside the retention", func(m *model, id int64) {
+			m.certs = append(m.certs, &pruneCertRow{MemberID: id, IssuedAt: t0.AddDate(-9, 0, 0)})
+		}, true},
+		{"certificate past the retention", func(m *model, id int64) {
+			m.certs = append(m.certs, &pruneCertRow{MemberID: id, IssuedAt: t0.AddDate(-11, 0, 0)})
+		}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, got := courseKeepRig(t, c.add)
