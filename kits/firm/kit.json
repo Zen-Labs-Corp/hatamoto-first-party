@@ -1,6 +1,6 @@
 {
   "name": "firm",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.35",
   "title": "Law and accounting firm",
@@ -469,6 +469,7 @@
           "label": "You may use these details to reply to my enquiry. We keep them for 90 days.",
           "name": "consent",
           "required": true,
+          "link": "/privacy",
           "position": 16
         },
         {
@@ -849,7 +850,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. The requests we store hold no IP address. Our web server's request log records the IP address and browser of every visit, form sends included, and keeps them for [how long your host keeps server logs]. Copies of requests we receive by email stay in our mailbox for [your mail retention].]</p>"
+            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. On Hatamoto 1.5.12 or later the requests we store hold no IP address, browser or referrer, each one records the exact consent wording the visitor ticked, Hatamoto's own request log does not carry the IP address or browser for these two forms, and our mail log shows masked addresses. On earlier versions the stored request keeps the browser and referrer, records no consent wording, Hatamoto's request log records the IP address and browser of every visit, form sends included, and the mail log shows full addresses. [Delete the sentences that do not apply to your version.] A proxy or web server in front of Hatamoto keeps its own log, which still records the IP address and browser of every visit: [describe it and how long your host keeps it]. Copies of requests we receive by email stay in our mailbox for [your mail retention].]</p>"
           }
         }
       ]

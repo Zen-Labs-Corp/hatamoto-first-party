@@ -180,7 +180,7 @@ var submitSettings = map[string]any{"submit_hold": "first", "contributor_retenti
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.18.1" {
+	if m.Name != "listings" || m.Version != "0.18.2" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -486,7 +486,7 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
 		}
 	}
-	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed", "form.submitted"} {
+	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed", "form.submitted", "form.submission.purged"} {
 		if name := "on_" + strings.ReplaceAll(hook, ".", "_"); !has(name) {
 			t.Errorf("hook %q has no //go:wasmexport %s", hook, name)
 		}
@@ -495,6 +495,9 @@ func TestManifestWasmExports(t *testing.T) {
 		if name := "func_" + f; !has(name) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, name)
 		}
+	}
+	if !has("filter_form_submit_before") {
+		t.Error("form.submit.before is filtered but there is no //go:wasmexport filter_form_submit_before")
 	}
 	if !has("filter_render_head") {
 		t.Error("render.head is filtered but there is no //go:wasmexport filter_render_head")
@@ -564,7 +567,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	}
 	// The one place the sdk range is pinned. Bump it with go.mod when the
 	// range moves; TestPrivateMailNeedsSDK036 holds the floor.
-	if m.Version != "0.18.1" || m.SDK != "^0.36" {
+	if m.Version != "0.18.2" || m.SDK != "^0.36" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }

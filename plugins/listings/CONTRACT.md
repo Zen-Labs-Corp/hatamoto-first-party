@@ -992,6 +992,9 @@ Decisions (0.16.3, a patch release with one new setting and no new route, permis
 - D8. `dashFileLinkTTL` is 600 seconds for the dashboard Download. Links in mails keep 604800.
 - D9. The responses view and the CSV leave out a response whose submission a complete, error-free read did not find. The cleanup deletes it after a second complete read: it is due an hour after a complete run that missed rows, instead of at the next 8-hour run.
 - D10. The session cookie is `hmp_listings_sid` in the browser. The plugin cannot set `Secure`; the host adds it when the site is served over HTTPS.
+- D11. The plugin exports `on_form_submission_purged` (action `form.submission.purged`, payload `form_id`, `form_slug`, `submission_ids`, `reason`). It deletes the `lst_enquiries` rows with that `form_slug` and a `submission_id` in the list, so their `lst_responses` go too. Up to 5000 ids of at most `maxRefID` characters are used, a repeat changes nothing, a failure is logged with the form slug only and returns no error. The hook is not in `limits.hook_timeouts_ms`.
+- D12. The plugin exports `filter_form_submit_before` (filter `form.submit.before`, value `form_id`, `form_slug`, `fields`, `source_path`). For an enquiry form whose kind is not `report`, on a published entry whose `apply_mode` is set to something other than `on_site`, it returns a reject (`hatamoto:reject:` and a short reason), which core turns into a 422. Any other case, and any settings or entity read error, returns the value unchanged.
+- D13. D11 and D12 take effect on Hatamoto 1.5.12 or later. The manifest `sdk` range stays `^0.36` and an older host ignores both exports, so the cleanup of section 26 stays the fallback. The cleanup visits five forms per run, the ones swept longest ago first.
 
 The manifest still has 63 routes. Sections 1 to 29 keep their names.
 

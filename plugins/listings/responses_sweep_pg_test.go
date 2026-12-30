@@ -42,3 +42,21 @@ func TestPGSweepDeletesResponseOfPurgedSubmission(t *testing.T) {
 		t.Errorf("responses left = %d, want 1 (the response goes with its enquiry)", n)
 	}
 }
+
+// More forms than one run visits: the forms not swept for longest go first, so
+// the next run reaches the ones past the limit.
+func TestPGSweepReachesEveryFormInTurn(t *testing.T) {
+	e := openPG(t)
+	forms := map[string]subsFn{}
+	for _, f := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		seed(t, e, `INSERT INTO lst_enquiries (submission_id, form_slug, kind, routed) VALUES ($1, $1, '', 'owner')`, "s-"+f)
+		forms[f] = listFn([]string{"s-" + f}, nil)
+	}
+	withForms(t, forms)
+	for i := 0; i < 2; i++ {
+		runEnquirySweep(sweepState{Pass: int64(i)}, farDeadline())
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_enquiries WHERE sweep_pass = 0`); n != 0 {
+		t.Errorf("rows never swept after two runs = %d, want 0", n)
+	}
+}

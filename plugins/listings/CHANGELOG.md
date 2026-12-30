@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.2
+
+- Purge cleanup: when core removes submissions (deleted, past retention or form deleted), the plugin deletes their enquiry rows and responses at once instead of at the next cleanup.
+- An enquiry posted straight to the form of an entry that takes its responses on another site (`apply_mode` other than `on_site`) is refused with a 422 and not stored. Reports about the entry still go through.
+- The cleanup now reaches every enquiry form: it visits five forms per run, the ones swept longest ago first, where it used to visit the same first five by name.
+- The purge cleanup and the refusal take effect on Hatamoto 1.5.12 or later. An older host never calls the new exports, loads the plugin as before and keeps the cleanup that runs every 8 hours. The `sdk` range, the permissions and the hook timeouts are unchanged.
+
 ## 0.18.1
 
 - The representative example and its statement show only together: if the example, any figure or the statement cannot be produced, the section shows "Finance details are temporarily unavailable, please call us" instead of the APR. New `payment` fields `credit_state` and `credit_statement`, and the marked form `=credit_<field>`, which answers empty (not `=`) when the instance has no shown example, so the section falls back to the unavailable line.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3
+
+The consultation consent box now links the Privacy page, so the consent wording stored with each submission
+includes the link. Privacy placeholder and README now describe the privacy behaviour of Hatamoto 1.5.12 and
+later: the stored consultation and newsletter requests keep no IP address, user agent or referrer, each records
+the exact consent wording ticked, Hatamoto's own request log does not carry the IP address or user agent for
+them, and the mail log masks addresses. On earlier versions the stored request still keeps the user agent and
+referrer, no consent wording is recorded, and the request log and mail log still show the IP address and browser
+or full addresses. A proxy or web server in front of Hatamoto keeps its own log either way. If
+your site already applied the kit, applying it again keeps your existing Privacy page and Consultation form, so
+copy the new Privacy text and add the `/privacy` link to the consent box by hand.
+
 ## 0.1.2
 
 Needs `murasaki` 0.5.1 or newer. Consultation form: in step 2 the consent box now comes before "How did you

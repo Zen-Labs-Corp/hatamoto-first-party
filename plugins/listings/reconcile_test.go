@@ -434,7 +434,7 @@ func dueSweepHost(t *testing.T) *fakeHost {
 	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 3)}})
 	delete(h.kv, keySweep)
 	h.answer = func(c call) (string, error) {
-		if strings.Contains(c.sql, "DISTINCT form_slug") {
+		if strings.Contains(c.sql, "GROUP BY form_slug") {
 			return `[]`, nil
 		}
 		return dbClock, nil
@@ -454,7 +454,7 @@ func TestMaintainRunsTheDueSweepThenTheReconcile(t *testing.T) {
 	}
 	formsAt, upsertAt := -1, -1
 	for i, c := range h.calls {
-		if strings.Contains(c.sql, "DISTINCT form_slug") {
+		if strings.Contains(c.sql, "GROUP BY form_slug") {
 			formsAt = i
 		}
 		if c.sql == upsertSQL {
@@ -716,7 +716,7 @@ func TestCatchupNeverRunsTheSweep(t *testing.T) {
 		t.Fatal("enquiry sweep state written")
 	}
 	for _, c := range h.calls {
-		if strings.Contains(c.sql, "DISTINCT form_slug") {
+		if strings.Contains(c.sql, "GROUP BY form_slug") {
 			t.Fatalf("enquiry sweep ran: %s", c.sql)
 		}
 	}
