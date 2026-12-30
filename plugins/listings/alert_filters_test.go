@@ -100,7 +100,7 @@ func TestSnapshotSizeAndBareSearch(t *testing.T) {
 
 func TestAlertTitle(t *testing.T) {
 	spec, q, areas, s := alertFixture(t)
-	if got, want := alertTitle(spec, q, areas, s), `2+ size, Semi, £200k-£500k, F2, 55.5+ f3, Kingsbridge, Three, "garden"`; got != want {
+	if got, want := alertTitle(spec, q, areas, s), `2+ size, Semi, £200k-£500k, F2, 55.5+ f3, Kingsbridge, Three, matching your search words`; got != want {
 		t.Errorf("title = %q, want %q", got, want)
 	}
 	only := func(vals map[string]string) string {
@@ -125,10 +125,13 @@ func TestAlertTitle(t *testing.T) {
 	if got := alertTitle(spec, readQuery(map[string]string{"min": "300000"}, spec, nil), nil, eur); got != "from CHF 300k" {
 		t.Errorf("currency = %q", got)
 	}
-	long := readQuery(map[string]string{"q": strings.Repeat("ä", 100)}, spec, nil)
-	long.Q = strings.Repeat("ä", 300)
-	if got := alertTitle(spec, long, nil, s); utf8.RuneCountInString(got) != maxAlertTitle || !utf8.ValidString(got) {
+	long := readQuery(map[string]string{"area": "a1"}, spec, map[string]bool{"a1": true})
+	if got := alertTitle(spec, long, []option{{Value: "a1", Text: "a1", Label: strings.Repeat("ä", 300)}}, s); utf8.RuneCountInString(got) != maxAlertTitle || !utf8.ValidString(got) {
 		t.Errorf("long title has %d runes", utf8.RuneCountInString(got))
+	}
+	onlyQ := readQuery(map[string]string{"q": "my secret <b>name</b>"}, spec, nil)
+	if got := alertTitle(spec, onlyQ, nil, s); got != "matching your search words" || strings.Contains(got, "secret") {
+		t.Errorf("q only title = %q", got)
 	}
 }
 

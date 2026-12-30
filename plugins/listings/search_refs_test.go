@@ -219,7 +219,7 @@ func TestAlertKeepsDirectoryFilters(t *testing.T) {
 	if !a.Filters[0].Desc || !slices.Equal(a.QFields, []string{"name", "text"}) || a.Filters[0].Value != nil {
 		t.Fatalf("snapshot = %+v", a)
 	}
-	if a.Title != `Cafes, Pubs, "tea"` {
+	if a.Title != "Cafes, Pubs, matching your search words" {
 		t.Errorf("title = %q", a.Title)
 	}
 	rs, rq := a.spec()

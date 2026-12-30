@@ -201,7 +201,7 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 		}
 	}
 	if q.Q != "" {
-		parts = append(parts, `"`+q.Q+`"`)
+		parts = append(parts, "matching your search words")
 	}
 	parts = slices.DeleteFunc(parts, func(p string) bool { return p == "" })
 	if len(parts) == 0 {
