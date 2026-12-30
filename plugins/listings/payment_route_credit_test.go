@@ -98,3 +98,11 @@ func TestServeCreditSimpleModeUnchanged(t *testing.T) {
 		t.Errorf("%d %s", res.Status, res.Body)
 	}
 }
+
+func TestServeCreditNoStatement(t *testing.T) {
+	creditHost(t, `{"credit_apr":9.9}`)
+	status, body := creditGet(map[string]string{"price": "10000"})
+	if status != http.StatusNotFound || strings.Contains(body, "APR") {
+		t.Fatalf("no statement: got %d %q", status, body)
+	}
+}
