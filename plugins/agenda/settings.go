@@ -24,7 +24,7 @@ const (
 	maxConsentBytes    = 500
 	maxSenderBytes     = 80
 	maxMailText        = 4000 // runes of a mail_* setting
-	defaultConsent     = "If accepted, my name, photo, bio and talk are published, and the talk is recorded."
+	defaultConsent     = "If accepted, my name, bio and talk are published, and the talk is recorded."
 	dateTimeLayout     = "2006-01-02T15:04"
 )
 

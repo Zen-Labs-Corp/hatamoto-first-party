@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+Fixes from the conference QA follow-ups.
+
+- Proposal form: abstract, notes and bio are text areas that keep line breaks (the page script turns the one-line fields into text areas; without JavaScript they stay one line). Required fields say "(required)" in their label. The default consent line no longer mentions a photo.
+- Text-direction control characters are removed from proposal fields.
+- The cap of 30 new proposals per hour is counted in the insert statement, not in a read before it.
+- Form tokens carry a random part: two pages opened in the same millisecond no longer share a token, so the second post is not refused as "expired". Tokens issued before the update still work.
+
 ## 0.1.2
 
 Fixes from the first load and accessibility test.

@@ -26,10 +26,36 @@ type proposalInput struct {
 	Links                                        []string
 }
 
-// singleLine turns control characters into spaces and trims s.
+// bidiControl reports the invisible characters that reorder the text around
+// them (marks, embeddings, overrides, isolates). A title or name must not be
+// able to make the text next to it read backwards.
+func bidiControl(r rune) bool {
+	return r == 0x061C || r == 0x200E || r == 0x200F || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
+}
+
+// singleLine turns control characters into spaces, drops text-direction
+// controls and trims s.
 func singleLine(s string) string {
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		switch {
+		case bidiControl(r):
+			return -1
+		case unicode.IsControl(r):
+			return ' '
+		}
+		return r
+	}, s))
+}
+
+// multiLine keeps the line breaks of a text area (as "\n"), turns other
+// control characters into spaces, drops text-direction controls and trims s.
+func multiLine(s string) string {
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		switch {
+		case bidiControl(r):
+			return -1
+		case r != '\n' && unicode.IsControl(r):
 			return ' '
 		}
 		return r
@@ -39,10 +65,19 @@ func singleLine(s string) string {
 // field cleans one form field. ok is false when it is longer than max runes
 // (never cut: the sender is told to shorten it) or, with required, empty.
 func field(v url.Values, key string, max int, required bool) (string, bool) {
+	return clean(v, key, max, required, singleLine)
+}
+
+// textField is field for a text area: line breaks are kept.
+func textField(v url.Values, key string, max int, required bool) (string, bool) {
+	return clean(v, key, max, required, multiLine)
+}
+
+func clean(v url.Values, key string, max int, required bool, tidy func(string) string) (string, bool) {
 	if len(v.Get(key)) > 4*max { // far over the cap: do not scan it
 		return "", false
 	}
-	s := singleLine(v.Get(key))
+	s := tidy(v.Get(key))
 	if utf8.RuneCountInString(s) > max || (required && s == "") {
 		return "", false
 	}
@@ -106,17 +141,17 @@ var cfpFields = []string{"title", "format", "level", "track", "abstract", "notes
 // email is not read (it is not editable) and consent is not asked again.
 func cleanProposal(v url.Values, s settings, forEdit bool) (in proposalInput, bad []string) {
 	failed := map[string]bool{}
-	take := func(dst *string, key string, max int, required bool) {
+	take := func(dst *string, key string, max int, required bool, get func(url.Values, string, int, bool) (string, bool)) {
 		var good bool
-		if *dst, good = field(v, key, max, required); !good {
+		if *dst, good = get(v, key, max, required); !good {
 			failed[key] = true
 		}
 	}
-	take(&in.Title, "title", maxTitle, true)
-	take(&in.Abstract, "abstract", maxAbstract, true)
-	take(&in.Notes, "notes", maxNotes, false)
-	take(&in.Name, "name", maxName, true)
-	take(&in.Bio, "bio", maxBio, false)
+	take(&in.Title, "title", maxTitle, true, field)
+	take(&in.Abstract, "abstract", maxAbstract, true, textField)
+	take(&in.Notes, "notes", maxNotes, false, textField)
+	take(&in.Name, "name", maxName, true, field)
+	take(&in.Bio, "bio", maxBio, false, textField)
 
 	formats := make([]string, len(s.Formats))
 	for i, f := range s.Formats {

@@ -259,11 +259,38 @@
     return null;
   }
 
+  // COPIED are the attributes a field keeps when it becomes a text area.
+  var COPIED = ['id', 'name', 'maxlength', 'aria-invalid', 'aria-describedby'];
+
+  // textAreas turns the long-text inputs of the proposal form (marked
+  // data-rows) into text areas. The host allows no changing text inside a
+  // textarea tag, so the page carries single-line inputs and a visitor without
+  // script keeps those. The value, required and the other attributes move over.
+  function textAreas(doc, form) {
+    var inputs = form.querySelectorAll('input[data-rows]');
+    for (var i = 0; i < inputs.length; i++) {
+      var inp = inputs[i];
+      var ta = doc.createElement('textarea');
+      COPIED.forEach(function (a) {
+        var v = inp.getAttribute(a);
+        if (v !== null && v !== undefined) ta.setAttribute(a, v);
+      });
+      ta.setAttribute('rows', inp.getAttribute('data-rows'));
+      if (inp.required) ta.required = true;
+      ta.value = inp.value;
+      inp.replaceWith(ta);
+    }
+  }
+
   // cfpDraft keeps what the visitor typed in this tab when a proposal post
   // comes back with an error, puts it back and moves focus to the first field
   // to fix (else to the alert). Consent is never restored. A sent or saved
   // proposal clears the draft. Nothing leaves the browser.
   function cfpDraft(win, doc) {
+    try {
+      var first = proposalForm(doc);
+      if (first) textAreas(doc, first);
+    } catch (e) { /* the one-line inputs stay */ }
     try {
       var st = session(win);
       if (!st) return;

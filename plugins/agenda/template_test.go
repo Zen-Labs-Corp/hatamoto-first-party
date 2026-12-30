@@ -649,7 +649,13 @@ func TestCFPFormLabels(t *testing.T) {
 	for _, path := range []string{"/call-for-proposals", "/cfp-edit"} {
 		out := renderSection(t, "cfp_form", cfpContent(t, path, map[string]string{"token": routeToken}, cfpOpenAt, "f"))
 		if strings.Contains(out, "<textarea") {
-			t.Error("textarea in the form")
+			t.Error("textarea in the form: the host allows no changing text inside it")
+		}
+		// the long texts are one-line inputs the page script turns into text areas
+		for _, name := range []string{"abstract", "notes", "bio"} {
+			if !regexp.MustCompile(`<input id="cfp-` + name + `" name="` + name + `" data-rows="\d+"`).MatchString(out) {
+				t.Errorf("%s: %s is not marked for a text area", path, name)
+			}
 		}
 		fields := regexp.MustCompile(`<(?:input|select)\b[^>]*>`).FindAllString(out, -1)
 		seen := 0

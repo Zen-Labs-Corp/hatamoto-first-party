@@ -145,3 +145,22 @@ func TestLoadEditableNoToken(t *testing.T) {
 		t.Errorf("withdraw = %v, %v", ok, err)
 	}
 }
+
+func TestInsertProposalCountsTheSiteCapInTheStatement(t *testing.T) {
+	calls := storeHost(t, `{"id":7,"slot":2,"full":false}`)
+	if _, err := insertProposal(sampleInput(), 3, storeNow); err != nil {
+		t.Fatal(err)
+	}
+	c := (*calls)[0]
+	if !strings.Contains(c.sql, "FROM proposals WHERE created_at > $12::timestamptz - interval '1 hour') >= $13::int") ||
+		!strings.Contains(c.sql, "slot IS NOT NULL AND NOT site_full") {
+		t.Errorf("the insert does not count the site cap:\n%s", c.sql)
+	}
+	if c.args[12] != cfpNewPerHour {
+		t.Errorf("cap arg = %v", c.args[12])
+	}
+	calls = storeHost(t, `{"id":0,"slot":2,"full":true}`)
+	if _, err := insertProposal(sampleInput(), 3, storeNow); !errors.Is(err, errFull) || len(*calls) != 1 {
+		t.Errorf("err = %v after %d calls, want errFull after 1", err, len(*calls))
+	}
+}

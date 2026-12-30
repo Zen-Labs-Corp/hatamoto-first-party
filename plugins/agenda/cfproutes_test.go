@@ -63,7 +63,7 @@ func newRouteHost(t *testing.T) *routeHost {
 				return fakeCell(out, h.used)
 			case strings.Contains(q, "FROM outbox o"):
 				return fakeCell(out, h.mails)
-			case strings.Contains(q, "FROM proposals WHERE created_at"):
+			case strings.HasPrefix(q, "SELECT to_jsonb(count(*)) FROM proposals WHERE created_at"):
 				return fakeCell(out, h.recent)
 			case strings.Contains(q, "SET used_at"):
 				h.writes = append(h.writes, "answer")
@@ -322,6 +322,7 @@ func TestCFPPostOutcomes(t *testing.T) {
 		{"busy by rate", func(h *routeHost) { h.mails = "5" }, nil, "busy"},
 		{"just under the rate", func(h *routeHost) { h.mails = "4" }, nil, "sent"},
 		{"limit", func(h *routeHost) { h.insert = `{"id":0,"slot":null}` }, nil, "limit"},
+		{"full at the insert", func(h *routeHost) { h.insert = `{"id":0,"slot":1,"full":true}` }, nil, "full"},
 		{"busy by race", func(h *routeHost) { h.insert = `{"id":0,"slot":1}` }, nil, "busy"},
 		{"host error", func(h *routeHost) { h.dbErr = errors.New("pq: secret detail") }, nil, "error"},
 	} {
