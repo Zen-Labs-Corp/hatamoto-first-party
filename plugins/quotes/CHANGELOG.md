@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.6
+
+- Accessibility: "Past" and "Closed" days in the month calendar use the page text colour, not grey, so they meet the 4.5:1 contrast minimum on light and dark pages. The permissions are unchanged.
+
 ## 0.5.5
 
 - Fix: a deposit paid on a quote version that was replaced by a newer one no longer accepts the job at the old price. The payment is not marked paid and the owner gets a mail to refund it.
