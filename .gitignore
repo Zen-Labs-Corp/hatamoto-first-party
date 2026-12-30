@@ -2,3 +2,6 @@ build/
 plugins/listings/listings
 plugins/client-gallery/client-gallery
 plugins/agenda/agenda
+
+# local server state from a dev run
+/data/
