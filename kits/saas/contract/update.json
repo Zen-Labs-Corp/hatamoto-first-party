@@ -14,11 +14,15 @@
     "title": "Update",
     "description": "One product update. The publish date is the changelog date.",
     "properties": {
-      "summary": {
+      "excerpt": {
         "type": "string",
         "title": "Summary",
         "maxLength": 280,
-        "x-hm-field": "plaintext"
+        "x-hm-field": "plaintext",
+        "x-hm-alias": [
+          "summary"
+        ],
+        "description": "Shown in the changelog list and in the RSS and Atom feeds."
       },
       "kinds": {
         "type": "array",
@@ -54,10 +58,10 @@
       }
     },
     "required": [
-      "summary"
+      "excerpt"
     ],
     "x-hm-order": [
-      "summary",
+      "excerpt",
       "kinds",
       "version",
       "image",

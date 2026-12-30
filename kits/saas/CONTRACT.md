@@ -81,7 +81,7 @@ The `contract/*.json` files are the source; these tables are a reading aid.
 
 | Name | Type | Owner | Notes |
 |---|---|---|---|
-| `summary` | plain text, at most 280 | saas-kit | required |
+| `excerpt` | plain text, at most 280 (title "Summary", alias `summary`) | saas-kit | required; core builds the RSS and Atom item text from `excerpt` or the body, so a `summary` key left the feed items empty |
 | `kinds` | array of enum `new`, `improved`, `fixed`, at least 1, unique | saas-kit | labels are the theme's (D2) |
 | `version` | plain text, at most 20 | saas-kit | |
 | `image` | image | saas-kit | |
@@ -91,12 +91,12 @@ The body of every type is the entry content. The `update` date is the publish da
 
 ## 5. Forms
 
-`contract/forms.json` is the kit `forms` array (core kit.forms shape): `{slug, name, fields, settings}`. A field `id` equals its `name`. Every form: `store_submissions` `true`, `retention_days` `90`, `no_ip` `true`, `rate_limit_per_hour` `5`, honeypot on (no `honeypot_off`), no `notify_email` (a kit form notifies the site admin email). The `product_news` opt-in is a yes/no `checkbox` (not a `consent` field: core makes a consent field mandatory), optional and unticked. Textarea limits are `validation.max_length`. The kit lists `kit.forms` in `requires`.
+`contract/forms.json` is the kit `forms` array (core kit.forms shape): `{slug, name, fields, settings}`. A field `id` equals its `name`. Every form: `store_submissions` `true`, `retention_days` `90`, `no_ip` `true`, `rate_limit_per_hour` `5`, honeypot on (no `honeypot_off`), no `notify_email` (a kit form notifies the site admin email). The `product_news` opt-in is a yes/no `checkbox` (not a `consent` field: core makes a consent field mandatory), optional and unticked. `ads_consent` is a second yes/no checkbox on `waitlist` and `demo` ("Share my email with advertising partners to measure ads"), optional and unticked: it is the ads-conversions consent field, apart from the newsletter tick. Textarea limits are `validation.max_length`. The kit lists `kit.forms` in `requires`.
 
 | Slug | Name | Fields (`name`: type) | Owner | Page |
 |---|---|---|---|---|
-| `waitlist` | Waitlist | `email`: email (required, "Work email"); `role`: select `Freelancer`, `Founder`, `Finance team`, `Developer`, `Other`; `product_news`: yes/no checkbox | saas-kit | `home` band, `variant` `split` |
-| `demo` | Book a demo | `name`: text (required); `email`: email (required, "Work email"); `company`: text (required); `team_size`: select `1-10`, `11-50`, `51-200`, `201-1000`, `1000+` (required); `goal`: textarea, at most 1000; `product_news`: yes/no checkbox; `source`: hidden | saas-kit | `/demo` |
+| `waitlist` | Waitlist | `email`: email (required, "Work email"); `role`: select `Freelancer`, `Founder`, `Finance team`, `Developer`, `Other`; `product_news`: yes/no checkbox; `ads_consent`: yes/no checkbox | saas-kit | `home` band, `variant` `split` |
+| `demo` | Book a demo | `name`: text (required); `email`: email (required, "Work email"); `company`: text (required); `team_size`: select `1-10`, `11-50`, `51-200`, `201-1000`, `1000+` (required); `goal`: textarea, at most 1000; `product_news`: yes/no checkbox; `ads_consent`: yes/no checkbox; `source`: hidden | saas-kit | `/demo` |
 | `contact` | Contact | `name`: text (required); `email`: email (required); `topic`: select `Sales`, `Support`, `Partnerships`, `Press` (required); `message`: textarea (required), at most 2000 | saas-kit | `/contact` |
 
 Form settings:
@@ -122,6 +122,7 @@ Personal data. Every form keeps what it lists for 90 days with the visitor's IP 
 | `message` | to answer the question asked | 90 days, IP off |
 | `source` | to know which page led to the demo request | 90 days, IP off |
 | `product_news` | to record that the visitor asked for product email (`waitlist`, `demo`); the email provider keeps its own opt-in record | 90 days, IP off |
+| `ads_consent` | to record that the visitor agreed to a hashed email going to ad platforms (`waitlist`, `demo`) | 90 days, IP off |
 
 ## 6. Pricing
 

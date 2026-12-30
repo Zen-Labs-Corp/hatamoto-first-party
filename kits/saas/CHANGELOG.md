@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+Waitlist and Book a demo get a separate, unticked "Share my email with advertising partners to measure ads" box (`ads_consent`). The README now points the ads-conversions consent field at it instead of the product news box.
+
+The Changelog type stores its summary as `excerpt` (title still "Summary"; entries saved with `summary` keep working through an alias), so the RSS and Atom items carry text instead of an empty body.
+
+README step 12 says that a kit applied on the command line leaves the form notification address empty and where to set it.
+
 ## 0.1.2
 
 Now installs `kyouka-suigetsu` `^0.2`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.

@@ -48,6 +48,14 @@
         "name": "product_news",
         "required": false,
         "position": 2
+      },
+      {
+        "id": "ads_consent",
+        "type": "checkbox",
+        "label": "Share my email with advertising partners to measure ads",
+        "name": "ads_consent",
+        "required": false,
+        "position": 3
       }
     ],
     "settings": {
@@ -138,6 +146,14 @@
         "position": 5
       },
       {
+        "id": "ads_consent",
+        "type": "checkbox",
+        "label": "Share my email with advertising partners to measure ads",
+        "name": "ads_consent",
+        "required": false,
+        "position": 6
+      },
+      {
         "id": "source",
         "type": "hidden",
         "label": "Source",
@@ -146,7 +162,7 @@
         "hidden": {
           "source": "referrer"
         },
-        "position": 6
+        "position": 7
       }
     ],
     "settings": {
