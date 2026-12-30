@@ -107,7 +107,7 @@ func TestPGAlertsPageManageView(t *testing.T) {
 	if strings.Contains(html, "jo@example.com") || strings.Contains(html, "a@example.com") {
 		t.Error("the full email is shown")
 	}
-	for _, want := range []string{`action="/p/listings/alerts/update"`, `action="/p/listings/alerts/confirm"`, `action="/p/listings/alerts/unsubscribe"`,
+	for _, want := range []string{`aria-label="How often: 2&#43; bed"`, `aria-label="Delete: 2&#43; bed"`, `action="/p/listings/alerts/update"`, `action="/p/listings/alerts/confirm"`, `action="/p/listings/alerts/unsubscribe"`,
 		`<input type="hidden" name="all" value="1">`, `<input type="hidden" name="t" value="` + view + `">`, `<option value="daily" selected>`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q", want)
