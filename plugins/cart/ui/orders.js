@@ -562,7 +562,7 @@ const OrdersTab = (() => {
   // csv saves the order list as a file (owner).
   async function csv() {
     if (!isOwner()) return;
-    await downloadCSV("/admin/orders.csv", {}, extraBox);
+    await downloadCSV("/admin/orders.csv", { ...filters }, extraBox);
   }
 
   return { open };

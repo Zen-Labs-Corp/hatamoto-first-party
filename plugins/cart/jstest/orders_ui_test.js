@@ -332,6 +332,16 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   same(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query, { tab: "all", q: "1042", from: "2027-03-01", status: "paid", tag: "wholesale", code: "SPRING10" });
   assert.equal(ctl(ctx, "Search").value, "1042", "the search stays in the box");
   assert.equal(ctl(ctx, "Discount code").value, "SPRING10", "the code stays in the box");
+  // Export CSV on the All tab sends the search; on another tab it sends none
+  ctx = await boot("owner", { download: () => ({ ok: true }) });
+  await buttons(panel(ctx), /^All/)[0].handlers.click();
+  ctl(ctx, "From").value = "2027-03-01";
+  await buttons(panel(ctx), "Search")[0].handlers.click();
+  await buttons(panel(ctx), "Export CSV")[0].handlers.click();
+  same(ctx.downloads.pop(), { path: "/admin/orders.csv", query: { from: "2027-03-01" } });
+  await buttons(panel(ctx), /^Shipped/)[0].handlers.click();
+  await buttons(panel(ctx), "Export CSV")[0].handlers.click();
+  same(ctx.downloads.pop(), { path: "/admin/orders.csv", query: {} });
   await buttons(panel(ctx), /^Shipped/)[0].handlers.click();
   assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query.q, undefined);
 
