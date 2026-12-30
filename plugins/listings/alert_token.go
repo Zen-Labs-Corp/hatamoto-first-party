@@ -56,14 +56,20 @@ func emailHash(key []byte, email string) string {
 // plus-aliases of one mailbox count as one for the alert limits. An address
 // without a tag hashes as before.
 func mailboxHash(key []byte, email string) string {
+	return keyedHash(key, "email", mailboxForm(email))
+}
+
+// mailboxForm is the lower-cased address with the "+tag" of the local part
+// dropped; a value without "@" is only lower-cased.
+func mailboxForm(email string) string {
 	local, domain, ok := strings.Cut(strings.ToLower(email), "@")
 	if !ok {
-		return emailHash(key, email)
+		return strings.ToLower(email)
 	}
 	if i := strings.IndexByte(local, '+'); i > 0 {
 		local = local[:i]
 	}
-	return keyedHash(key, "email", local+"@"+domain)
+	return local + "@" + domain
 }
 
 // signFilters makes the form field of a search: base64url(raw) "." mac. The

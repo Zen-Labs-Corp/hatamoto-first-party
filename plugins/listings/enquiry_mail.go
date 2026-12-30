@@ -167,7 +167,7 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		st.Reply = statusNone
 		return st
 	}
-	if !replyAllowed(to) {
+	if rt.Kind != "submitter" && !replyAllowed(to) {
 		st.Reply = statusLimited
 		return st
 	}
@@ -189,15 +189,17 @@ const (
 	replyCapTTL    = 2 * 24 * 3600
 )
 
-// replyAllowed counts one auto-reply to addr today and reports false once the
-// cap is reached. A secret or kv error allows the reply (fail open). The count
+// replyAllowed counts one auto-reply to addr's mailbox today (plus-aliases
+// count as one) and reports false once the cap is reached. Only the buyer
+// reply is capped: a submitter's confirmation is not, since applying to
+// several posts in a day is normal. A secret or kv error allows the reply (fail open). The count
 // is read then written, so a burst across instances can pass the cap by a few.
 func replyAllowed(addr string) bool {
 	k, err := hmacSecret()
 	if err != nil {
 		return true
 	}
-	key := replyCapPrefix + now().UTC().Format("2006-01-02") + ":" + keyedHash(k, "reply", strings.ToLower(addr))
+	key := replyCapPrefix + now().UTC().Format("2006-01-02") + ":" + keyedHash(k, "reply", mailboxForm(addr))
 	var n int
 	if _, err := kvGet(key, &n); err != nil {
 		return true

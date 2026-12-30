@@ -260,3 +260,29 @@ func TestAutoReplyCapPerAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoReplyCapPlusAlias(t *testing.T) {
+	h := newMailHost(t)
+	h.siteInfo = `{"title":"Example Homes"}`
+	rt := route{Kind: "contact", To: "jo@example.com"}
+	var last mailStatus
+	for _, addr := range []string{"ann@example.com", "ann+1@example.com", "Ann+x@example.com", "ann+y@example.com"} {
+		ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{"name": "Ann", "email": addr}}
+		last = sendEnquiryMails(defaultSettings(), rt, nil, "info", ev, true)
+	}
+	if last.Reply != "rate_limited" {
+		t.Errorf("4th alias Reply = %q, want rate_limited", last.Reply)
+	}
+}
+
+func TestAutoReplyCapSkipsSubmitter(t *testing.T) {
+	h := newMailHost(t)
+	h.siteInfo = `{"title":"Example Jobs"}`
+	rt := route{Kind: "submitter", To: "poster@example.com"}
+	for i := 1; i <= 5; i++ {
+		ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{"name": "Ann", "email": "ann@example.com"}}
+		if st := sendEnquiryMails(defaultSettings(), rt, nil, "info", ev, false); st.Reply != statusSent {
+			t.Fatalf("application %d: Reply = %q, want sent", i, st.Reply)
+		}
+	}
+}
