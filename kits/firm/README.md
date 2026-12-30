@@ -19,7 +19,7 @@ Plugin details: [appointments](../../plugins/appointments/README.md),
 - Two forms:
   - Consultation, in two steps: about you, then your matter. It sends the visitor on to `/book`. Step 2
     ends with a pointer to the Privacy page, the consent box, then How did you hear about us. The consent
-    sentence has no link; the page intro links Privacy.
+    sentence links Privacy.
   - Newsletter. It sits on no page: add a contact_form block with the form slug `newsletter` where you
     want it.
 - 15 pages: Home, Book a consultation, Book, People, Insights, About, Fees, Thanks, Contact, Client login,
@@ -115,13 +115,15 @@ A fresh install sends nothing to a mailing tool until you set `forms` in `subscr
 
 ## Data kept
 
-- Consultation: 90 days. The stored request holds no IP address. It stores names, contact details, the practice-area
+- Consultation: 90 days. The stored request holds no IP address, user agent or referrer. It records the consent wording the visitor ticked. It stores names, contact details, the practice-area
   answers, any other parties' names in the answers, and the summary.
-- Newsletter: 365 days (1 year). The stored sign-up holds no IP address.
+- Newsletter: 365 days (1 year). The stored sign-up holds no IP address, user agent or referrer, and records the consent wording ticked.
 - Notification mails to you carry every answer, other parties' names and the summary included. They stay
   in your mailbox after the 90-day deletion: delete them under your own mail retention.
-- Your web server's request log records the IP address and browser of every request, form sends included,
-  for as long as your host keeps logs. The Privacy page placeholder says so; adapt the period.
+- On Hatamoto 1.5.12 or later the request log does not carry the IP address or user agent for these two
+  forms, and the mail log masks addresses. On earlier versions your web server's request log still records the
+  IP address and browser of every request, form sends included, for as long as your host keeps logs. The Privacy
+  page placeholder says so; adapt the period.
 - The forms ask for no ID, no tax numbers and no files.
 - Plugin data: what each plugin README lists. The plugin README wins.
 

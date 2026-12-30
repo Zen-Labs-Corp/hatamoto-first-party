@@ -1,6 +1,6 @@
 {
   "name": "firm",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.35",
   "title": "Law and accounting firm",
@@ -469,6 +469,7 @@
           "label": "You may use these details to reply to my enquiry. We keep them for 90 days.",
           "name": "consent",
           "required": true,
+          "link": "/privacy",
           "position": 16
         },
         {
@@ -849,7 +850,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. The requests we store hold no IP address. Our web server's request log records the IP address and browser of every visit, form sends included, and keeps them for [how long your host keeps server logs]. Copies of requests we receive by email stay in our mailbox for [your mail retention].]</p>"
+            "body": "<p>[Who we are, what we collect, why. Consultation requests are kept for 90 days, newsletter sign-ups for 1 year. The requests we store hold no IP address, browser or referrer, and each one records the exact consent wording the visitor ticked. On Hatamoto 1.5.12 or later our web server's request log does not carry the IP address or browser for these two forms. On earlier versions the request log records the IP address and browser of every visit, form sends included. Either way the log keeps what it holds for [how long your host keeps server logs]. Our mail log shows masked addresses. Copies of requests we receive by email stay in our mailbox for [your mail retention].]</p>"
           }
         }
       ]
