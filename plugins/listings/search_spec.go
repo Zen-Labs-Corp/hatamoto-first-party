@@ -46,6 +46,7 @@ var defaultText = map[string]string{
 	"ranking": "How results are ranked", "feed": "RSS feed of this search",
 	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
+	"alert_frequency": "How often", "pages": "Pages", "page": "Page {n}",
 }
 
 var (

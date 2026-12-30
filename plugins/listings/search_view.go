@@ -314,7 +314,7 @@ func pagerView(path string, spec searchSpec, q searchQuery, total int, t map[str
 		p.Page = n
 		return hrefFor(path, spec, p, "")
 	}
-	p := map[string]any{"prev_href": "", "next_href": "", "prev_label": t["prev"], "next_label": t["next"]}
+	p := map[string]any{"prev_href": "", "next_href": "", "prev_label": t["prev"], "next_label": t["next"], "label": t["pages"]}
 	if q.Page > 1 {
 		p["prev_href"] = at(min(q.Page-1, last))
 	}
@@ -323,7 +323,7 @@ func pagerView(path string, spec searchSpec, q searchQuery, total int, t map[str
 	}
 	pages := []map[string]any{}
 	for n := max(1, q.Page-2); n <= min(last, q.Page+2); n++ {
-		pages = append(pages, map[string]any{"n": n, "href": at(n), "cur": n == q.Page})
+		pages = append(pages, map[string]any{"n": n, "href": at(n), "cur": n == q.Page, "label": strings.ReplaceAll(t["page"], "{n}", strconv.Itoa(n))})
 	}
 	p["pages"] = pages
 	return p
@@ -394,7 +394,7 @@ func alertView(key []byte, path string, spec searchSpec, q searchQuery, areas []
 	t := spec.Text
 	return map[string]any{
 		"action": alertRoute, "s": signFilters(key, raw),
-		"summary": t["alert"], "email_label": t["alert_email"], "daily": t["alert_daily"], "instant": t["alert_instant"],
+		"summary": t["alert"], "freq_label": t["alert_frequency"], "email_label": t["alert_email"], "daily": t["alert_daily"], "instant": t["alert_instant"],
 		"create": t["alert_create"], "note": t["alert_note"], "title": alertTitle(spec, q, areas, s),
 		"instant_on": s.AlertFrequency == "instant", "daily_on": s.AlertFrequency != "instant",
 	}

@@ -334,3 +334,29 @@ func TestSearchViewJobCard(t *testing.T) {
 		t.Errorf("plain card = %v", plain)
 	}
 }
+
+func TestSearchViewPagerAndFrequencyLabels(t *testing.T) {
+	res := searchResult{Total: 40, Rows: []searchRow{{ID: "a", Name: "A"}}}
+	view := func(spec searchSpec) map[string]any {
+		return searchView("/entries-page", spec, readQuery(map[string]string{"page": "2"}, spec, nil), res, nil, nil, false, defaultSettings(), false)
+	}
+	v := view(viewSpec(t, nil))
+	p, _ := v["pager"].(map[string]any)
+	if p == nil || p["label"] != "Pages" {
+		t.Fatalf("pager = %v", v["pager"])
+	}
+	for _, pg := range p["pages"].([]map[string]any) {
+		if pg["n"] == 2 && pg["label"] != "Page 2" {
+			t.Errorf("page 2 label = %v", pg["label"])
+		}
+	}
+	custom := viewSpec(t, map[string]any{"text": map[string]any{"pages": "Seiten", "page": "Seite {n}"}})
+	p, _ = view(custom)["pager"].(map[string]any)
+	if p["label"] != "Seiten" || p["pages"].([]map[string]any)[0]["label"] == "Page 1" {
+		t.Errorf("text prop ignored: %v", p)
+	}
+	a := alertView([]byte("k"), "/entries-page", viewSpec(t, nil), searchQuery{}, nil, defaultSettings())
+	if a["freq_label"] != "How often" {
+		t.Errorf("freq_label = %v", a["freq_label"])
+	}
+}
