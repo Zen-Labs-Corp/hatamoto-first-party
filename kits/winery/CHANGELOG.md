@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+No page, form or menu changes, the same plugin and theme ranges. The
+README now says the age check is a notice and not a lock, to set one currency in `cart`,
+`table-booking` and the theme, and to fill in the Site address before the booking forms are used.
 ## 0.1.4
 
 Now accepts `members` 0.5 (the range is `>=0.4.0 <1.0.0`). No page, form or menu changes.

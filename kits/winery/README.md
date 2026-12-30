@@ -4,10 +4,10 @@ A site for a winery, a brewery or a distillery: tastings and tours that people b
 shop with delivery and pickup, a club that bills on a schedule and ships or holds each delivery,
 events with tickets, private event enquiries, gift cards and an age check at the door. It installs
 eight plugins (`table-booking`, `cart`, `members`, `event-calendar`, `event-tickets`, `reviews`,
-`form-alerts` and `popups`) and the `itadakimasu` theme (0.3 or newer), adds five content types, 32
+`form-alerts` and `popups`) and the `itadakimasu` theme (0.3 or newer; 0.3.2 adds the page headings and the age form focus), adds five content types, 32
 pages, two forms and a header and a footer menu. It needs a Hatamoto release that reports SDK 0.36
 or newer (`sdk ^0.36`) with `site.age-confirm`, `kit.forms`, `media.private`, `kit.page-doc` and
-`kit.theme-settings`, `members` 0.2 or 0.3 (the club fields need 0.2.0 or newer), `cart` 0.4.1 or newer and `table-booking` 0.1.5 or newer. Plugin
+`kit.theme-settings`, `members` 0.4 or newer, `cart` 0.4.1 or newer and `table-booking` 0.1.5 or newer (0.1.6 says why a form is refused while the site address is empty). Plugin
 details: [table-booking](../../plugins/table-booking/README.md), [cart](../../plugins/cart/README.md),
 [members](../../plugins/members/README.md),
 [event-calendar](../../plugins/event-calendar/README.md),
@@ -58,7 +58,9 @@ where you sell: write it yourself.
 ## What the owner ticks on the review screen
 
 - Turn on the age check. It is your own tick: the kit never ticks it for you. On the command line it
-  is `--age-confirm`. The check is a self-declared date of birth, not an identity check.
+  is `--age-confirm`. The check is a self-declared date of birth, not an identity check. It is a notice, not a lock: the page
+  is still sent to the browser and covered by the form, so it keeps no one out who reads the page source,
+  and a visitor can answer again as often as they like. Do not rely on it for anything that must not be public.
 - Make `itadakimasu` the active theme (a fresh site does this by itself).
 - Use Home as the homepage.
 - Both forms, Contact and Trade enquiry (each is ticked by default).
@@ -121,24 +123,29 @@ Six permissions are your own ticks (`client.key` on two plugins): nothing in the
    days the visitor is remembered. The kit never switches the check on by itself: tick it on
    the review screen (`--age-confirm` on the command line) or turn it on here. You check the ages for the
    places you sell in.
-2. Open Settings > Business. Pick the type (Winery, Brewery or Distillery) and fill in the opening
+2. Open Settings > General and fill in the Site address (the full address of your site, for example
+   `https://www.example.com`). While it is empty, the booking, enquiry and gift card forms answer 503
+   and say the address is missing.
+3. Open Settings > Business. Pick the type (Winery, Brewery or Distillery) and fill in the opening
    hours, holiday hours, address and map. The Visit page and the footer read them from there.
-3. Set up Stripe, test mode first, with a restricted key and a webhook for each of `table-booking`,
+4. Set up Stripe, test mode first, with a restricted key and a webhook for each of `table-booking`,
    `cart`, `members` and `event-tickets`. The plugins store the keys write-only. Check that Stripe
    allows alcohol in your country before you go live.
-4. Open Appearance > Theme settings and set Currency symbol to match the currency of `cart`. It
-   shows `£` before shop prices until you change it.
-5. In `cart`: the delivery zones and the regions you are licensed to ship to, the pickup point, the
+5. Pick one currency for the whole site. Open Appearance > Theme settings and set Currency symbol to
+   match the currency of `cart` (it shows `£` before shop prices until you change it), then set the
+   Currency of `cart` (default GBP) and of `table-booking` (default EUR) to the same code. Until you do,
+   the pouring list and the tastings can show a different currency from the shop.
+6. In `cart`: the delivery zones and the regions you are licensed to ship to, the pickup point, the
    tax mode, the case size steps and the card statement text.
-6. In `members`: create your club tiers: the price per delivery, how often it bills (every month,
+7. In `members`: create your club tiers: the price per delivery, how often it bills (every month,
    every 3 months or every year), delivery or pickup, the perks text and the member code. Make the
    same code in Stripe, and for a code that needs a minimum amount, set that there too.
-7. In `table-booking`: the tastings and tours (prices for tasters and non-drinkers), the slots, the
+8. In `table-booking`: the tastings and tours (prices for tasters and non-drinkers), the slots, the
    tasting bar covers, the private spaces, the gift cards and the age statement text.
-8. Add your events, your tasting list and your products with their specs (alcohol by volume,
+9. Add your events, your tasting list and your products with their specs (alcohol by volume,
    allergens) and photos. Create entries under Content > Products, Experience, Private space and
    Menu.
-9. Edit the default text of every page, and write the legal pages: terms (sale, club and
+10. Edit the default text of every page, and write the legal pages: terms (sale, club and
    bookings), delivery and returns, and the privacy notice. Terms and Privacy ship as stubs: replace
    them before going live. Point `form-alerts` at the two forms,
    and choose the mail sender under Settings > Email.

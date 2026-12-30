@@ -76,6 +76,19 @@ func TestEnquiryPostRedirects(t *testing.T) {
 	}
 }
 
+// A blank site address refuses the post with a sentence the guest can read, not a bare "unavailable".
+func TestEnquiryBlankSiteURLSaysSo(t *testing.T) {
+	h := newEnquireHost(t)
+	h.entities = func(string, map[string]any) (string, error) { return `{"url":""}`, nil }
+	res, _ := serve(enquiryPost())
+	if res.Status != http.StatusServiceUnavailable || res.Body != noSiteAddressText || h.inserted != 0 {
+		t.Errorf("status %d body %q inserted %d", res.Status, res.Body, h.inserted)
+	}
+	if !strings.Contains(res.Body, "Site address") {
+		t.Errorf("body does not name the Site address setting: %q", res.Body)
+	}
+}
+
 func TestEnquiryMailsOwnerAndGuest(t *testing.T) {
 	h := newEnquireHost(t)
 	serve(enquiryPost())

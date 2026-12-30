@@ -156,7 +156,7 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 
 - One venue per site.
 - The admin page is in English.
-- Booking is for one location, in one language (English), with deposits, guarantees and prepaid experiences through Stripe only. Online bookings need the booking pages, and mail needs the site address and the mail setting of your site. Mail is sent within its hourly quota; if the quota is used up, mail waits and goes out later.
+- Booking is for one location, in one language (English), with deposits, guarantees and prepaid experiences through Stripe only. Online bookings need the booking pages, and mail needs the site address and the mail setting of your site. While the site address is empty (Settings, General), the guest forms (enquiry, payment, gift cards, manage a booking) answer 503 with a sentence that says so. Mail is sent within its hourly quota; if the quota is used up, mail waits and goes out later.
 - Menus show up to 12 menus, 40 sections per menu and 100 items per section. A menu with a "Valid on" date shows only on that date in the venue time zone. The board reads the 500 newest published menus; unpublish past dated menus, because older ones beyond that are not read.
 - Menu text is in one language.
 - QR posters are printed with the browser's print, because the admin page cannot open the print dialog itself.
