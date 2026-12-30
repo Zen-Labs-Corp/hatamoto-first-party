@@ -99,6 +99,7 @@ var noticeText = map[string][2]string{
 	"no_rooms":   {"No rooms available", "We have no room for those dates and guests. Please try other dates."},
 	"hold_ended": {"Your room is no longer held", "The time ran out and the room was released. Please choose it again."},
 	"not_found":  {"Booking not found", "We could not find that booking. Please use the link in your confirmation email."},
+	"no_token":   {"Use your booking link", "This page opens from the link in your booking email. Please use that link to see your stay and the house guide."},
 	"error":      {"Something went wrong", "Please try again in a moment."},
 	"confirmed":  {"Your booking is confirmed", "Thank you. Your booking is confirmed."},
 	"cancelled":  {"This booking was cancelled", "This booking is cancelled. You are welcome to book again."},

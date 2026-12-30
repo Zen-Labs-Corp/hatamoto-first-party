@@ -144,7 +144,7 @@ func TestCalendarPageDepartureStep(t *testing.T) {
 func TestCalendarPageRefusals(t *testing.T) {
 	// A hotel room keeps the search form.
 	out, h := calPage(t, calCell, map[string]string{"room": "r1"})
-	if out.Blocks[0].Type != "stay_search" || len(h.calls) != 0 {
+	if out.Blocks[0].Type != "stay_search" || len(otherCalls(h)) != 0 {
 		t.Errorf("hotel room: %+v, %d calls", out.Blocks[0], len(h.calls))
 	}
 	// A check-in without a check-out only means something on a home.
@@ -158,7 +158,7 @@ func TestCalendarPageRefusals(t *testing.T) {
 	}
 	// A past arrival is a dates problem.
 	out, h = calPage(t, calCell, map[string]string{"room": "h1", "checkin": "2026-12-30"})
-	if c := out.Blocks[0].Content; out.Blocks[0].Type != "stay_search" || c["problem"] == nil || len(h.calls) != 0 {
+	if c := out.Blocks[0].Content; out.Blocks[0].Type != "stay_search" || c["problem"] == nil || len(otherCalls(h)) != 0 {
 		t.Errorf("past arrival: %+v", out.Blocks[0])
 	}
 	// An unknown or inactive type is a bad link, a failed read the error notice.

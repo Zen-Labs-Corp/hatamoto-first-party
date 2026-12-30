@@ -55,8 +55,8 @@ func TestBookNoDatesShowsSearch(t *testing.T) {
 		}
 	}
 	// Only the offer of the rate link is read.
-	if len(h.calls) != 0 || len(h.entityCalls) != 1 {
-		t.Errorf("%d db calls, %d entity calls", len(h.calls), len(h.entityCalls))
+	if n := len(otherCalls(h)); n != 0 || len(h.entityCalls) != 1 {
+		t.Errorf("%d db calls, %d entity calls", n, len(h.entityCalls))
 	}
 }
 
@@ -71,7 +71,7 @@ func TestBookBadDatesProblem(t *testing.T) {
 		if out.Blocks[0].Type != "stay_search" || c["problem"] == nil || c["problem"] == "" {
 			t.Errorf("%s: %+v", name, out.Blocks[0])
 		}
-		if len(h.calls) != 0 {
+		if len(otherCalls(h)) != 0 {
 			t.Errorf("%s: queried the database", name)
 		}
 		if h := renderSection(t, "stay_search", c); !strings.Contains(h, `role="alert"`) {
@@ -319,4 +319,16 @@ func TestResultsShowRuleText(t *testing.T) {
 	if r1 := out.Blocks[0].Content["rooms"].([]map[string]any)[0]; r1["reason_text"] != "This room takes arrivals on Tuesday and Friday." {
 		t.Errorf("room: %+v", r1)
 	}
+}
+
+// otherCalls are the database calls of a page except the one that words the
+// search heading (all homes or not).
+func otherCalls(h *fakeHost) []call {
+	var out []call
+	for _, c := range h.calls {
+		if c.sql != allHomesSQL {
+			out = append(out, c)
+		}
+	}
+	return out
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2
+
+Patch release: wording and speed on holiday-home sites.
+
+- The search form says "Find a home" when every active room type is a whole home (it still says "Find a room" on a hotel).
+- On a whole home the rate step lists the price lines of each rate (nights, fees, tax included) under its name, as the booking details step does. Hotel rooms keep totals only.
+- /my-stay opened without a booking link says to use the link in the booking email, instead of "This link does not work". The house guide still shows only with a valid link.
+- The guest calendar of a home is cheaper to build: a day now needs one possible check-out date to count as bookable, not the whole list for every rate. Same grid, about four times less work in the test benchmark.
+
 ## 0.3.1
 
 Fix release: load and hold budget, double-booking guard and admin keyboard access.

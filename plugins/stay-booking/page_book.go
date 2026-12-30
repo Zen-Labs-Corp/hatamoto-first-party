@@ -59,7 +59,11 @@ func searchForm(p sdk.PageContext, st stepState, today, problem string) sdk.Page
 	if in == "" {
 		in, out, adults, kids = today, addDays(today, 1), 2, 0
 	}
-	c := map[string]any{"title": "Find a room", "checkin": in, "checkout": out, "today": today,
+	title := "Find a room"
+	if allHomes() {
+		title = "Find a home"
+	}
+	c := map[string]any{"title": title, "checkin": in, "checkout": out, "today": today,
 		"adult_options": options(1, maxSearchAdults, adults), "child_options": options(0, maxSearchKids, kids)}
 	if problem != "" {
 		c["problem"] = problem

@@ -172,6 +172,14 @@ func (x calIndex) stayOK(arrive string, n int) bool {
 // the arrival and departure rules of refusal() on the stay, nights up to
 // MaxNights, no taken night, turnover kept.
 func (x calIndex) planDepartures(plan int64, arrive string) []string {
+	return x.planDeparturesUpTo(plan, arrive, 0)
+}
+
+// planDeparturesUpTo is planDepartures that stops after limit dates (0 = all).
+// The calendar grid only asks whether a day has any, so it stops at the first;
+// walking every night of every plan for every day made a month grid cost about
+// 70 ms of CPU (qa L4).
+func (x calIndex) planDeparturesUpTo(plan int64, arrive string, limit int) []string {
 	rules := x.c.matching(plan)
 	minStay, arriveDays, closedIn := 1, 127, false
 	for _, r := range rules {
@@ -199,6 +207,9 @@ func (x calIndex) planDepartures(plan int64, arrive string) []string {
 			continue
 		}
 		out = append(out, co)
+		if limit > 0 && len(out) >= limit {
+			break
+		}
 	}
 	return out
 }
@@ -228,7 +239,7 @@ func (x calIndex) arrivable(day string) bool {
 		return false
 	}
 	for _, p := range x.c.Plans {
-		if len(x.planDepartures(p, day)) > 0 {
+		if len(x.planDeparturesUpTo(p, day, 1)) > 0 {
 			return true
 		}
 	}
