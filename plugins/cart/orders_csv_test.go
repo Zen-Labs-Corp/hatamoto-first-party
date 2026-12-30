@@ -237,8 +237,74 @@ func TestAdminSlip(t *testing.T) {
 	}
 }
 
+const seedCSVOrders = `INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, currency, items_total, shipping_total, total, number, created_at, updated_at)
+  SELECT md5(g::text || clock_timestamp()::text), md5(g::text || clock_timestamp()::text), 'paid', 'sold', now(), 'delivery', 'GBP', 100, 0, 100, nextval('order_no'), now(), now() FROM generate_series(1, $1::int) g`
+
+// TestAdminOrdersCSVRowCap: exactly maxCSVRows orders export, one more is a 413 reply.
+func TestAdminOrdersCSVRowCap(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seed(t, e, seedCSVOrders, maxCSVRows)
+	resp, err := serve(adminRequest("GET", "/admin/orders.csv", "owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, rerr := csv.NewReader(strings.NewReader(strings.TrimPrefix(resp.Body, csvBOM))).ReadAll()
+	if resp.Status != 200 || rerr != nil || len(recs) != maxCSVRows+1 {
+		t.Fatalf("at the cap: status %d, %d records, err %v", resp.Status, len(recs), rerr)
+	}
+	seed(t, e, seedCSVOrders, 1)
+	resp, err = serve(adminRequest("GET", "/admin/orders.csv", "owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Status != 413 || !strings.Contains(resp.Body, "5000 at most") || !strings.Contains(resp.Body, "All tab") {
+		t.Errorf("over the cap: status %d, body %q", resp.Status, resp.Body)
+	}
+	if resp.Headers["Content-Disposition"] != "" {
+		t.Errorf("a refusal carries a file name: %v", resp.Headers)
+	}
+}
+
+// TestAdminOrdersCSVFilter: the export takes the All tab's search; a bad value is a 400.
+func TestAdminOrdersCSVFilter(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seed(t, e, seedCSVOrders, 4)
+	seed(t, e, `UPDATE orders SET created_at = '2026-01-10T12:00:00Z' WHERE id IN (SELECT id FROM orders ORDER BY id LIMIT 2)`)
+	seed(t, e, `UPDATE orders SET status = 'shipped' WHERE id = (SELECT min(id) FROM orders)`)
+	rows := func(q map[string]string) (int, int) {
+		code, _, body := adminCall(t, "GET", "/admin/orders.csv", "owner", 0, q, "")
+		if code != 200 {
+			return code, 0
+		}
+		recs, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, csvBOM))).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code, len(recs) - 1
+	}
+	for _, c := range []struct {
+		q    map[string]string
+		want int
+	}{
+		{nil, 4},
+		{map[string]string{"from": "2026-02-01"}, 2},
+		{map[string]string{"to": "2026-01-10"}, 2},
+		{map[string]string{"status": "shipped"}, 1},
+		{map[string]string{"status": "paid", "to": "2026-01-10"}, 1},
+	} {
+		if code, n := rows(c.q); code != 200 || n != c.want {
+			t.Errorf("%v: status %d, %d rows, want %d", c.q, code, n, c.want)
+		}
+	}
+	for _, q := range []map[string]string{{"from": "01/02/2026"}, {"status": "nope"}, {"code": "a b"}} {
+		if code, _ := rows(q); code != 400 {
+			t.Errorf("%v = %d, want 400", q, code)
+		}
+	}
+}
+
 // TestAdminOrdersCSVAnswerCap fills the file with quote-heavy names, which double in the CSV
-// and again in the JSON answer, to just under and just over maxAnswerBytes.
+// and again in the JSON answer, to just under and just over maxOrdersCSVBytes.
 func TestAdminOrdersCSVAnswerCap(t *testing.T) {
 	e, _ := adminShop(t, nil)
 	const orders = 6
@@ -259,11 +325,11 @@ func TestAdminOrdersCSVAnswerCap(t *testing.T) {
 	_, base := encoded(0)
 	// Each quote costs 2 bytes in the CSV and 2 more in the JSON; a quoted field adds 2 quotes.
 	// Six quoted fields add 4*6 bytes of their own.
-	under := (maxAnswerBytes - base - 4*orders) / 4
-	if code, size := encoded(under); code != 200 || size > maxAnswerBytes || maxAnswerBytes-size > 4*orders+4 {
-		t.Errorf("just under: status %d, encoded %d of %d", code, size, maxAnswerBytes)
+	under := (maxOrdersCSVBytes - base - 4*orders) / 4
+	if code, size := encoded(under); code != 200 || size > maxOrdersCSVBytes || maxOrdersCSVBytes-size > 4*orders+4 {
+		t.Errorf("just under: status %d, encoded %d of %d", code, size, maxOrdersCSVBytes)
 	}
 	if code, size := encoded(under + orders); code != 413 {
-		t.Errorf("just over: status %d, encoded %d of %d", code, size, maxAnswerBytes)
+		t.Errorf("just over: status %d, encoded %d of %d", code, size, maxOrdersCSVBytes)
 	}
 }
