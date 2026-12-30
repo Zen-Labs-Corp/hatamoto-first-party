@@ -122,3 +122,14 @@ func TestRoomNoReminder(t *testing.T) {
 		t.Errorf("%d reminder mails", n)
 	}
 }
+
+// The receipt goes out after the visitor cancelled in time: it still names the
+// room (it used to be "Receipt:" with nothing after it).
+func TestRoomReceiptMailAfterCancel(t *testing.T) {
+	m := newRoomMailRig(t)
+	seed(t, m.e, `UPDATE cb_bookings SET status = 'cancelled' WHERE id = $1`, m.booking)
+	got := m.send(t, "purchase_receipt", m.pur)
+	if got.Subject != "Receipt: Room booking, Canal Room" || !strings.Contains(got.Text, "Amount: EUR 50.00") {
+		t.Errorf("receipt %q:\n%s", got.Subject, got.Text)
+	}
+}

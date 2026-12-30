@@ -704,7 +704,7 @@ const accountViewSQL = `SELECT jsonb_build_object(
          'units_left', COALESCE(l.units_left, 0),
          'units_of', COALESCE(l.units_of, CASE WHEN g.kind = 'hour' THEN g.quantity * 60 ELSE g.quantity END, 0),
          'expires_at', l.expires_at) ORDER BY g.kind)
-       FROM cb_plan_grants g LEFT JOIN LATERAL (SELECT sum(k.delta) AS units_left, sum(k.delta) FILTER (WHERE k.delta > 0) AS units_of,
+       FROM cb_plan_grants g LEFT JOIN LATERAL (SELECT sum(k.delta) AS units_left, sum(k.delta) FILTER (WHERE k.delta > 0 AND k.reason <> 'cancel') AS units_of,
            min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at
          FROM cb_credits k JOIN cb_purchases lp ON lp.id = k.purchase_id
         WHERE k.customer_id = m.customer_id AND k.kind = g.kind AND lp.membership_id = m.id

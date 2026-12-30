@@ -420,3 +420,29 @@ func TestAllowanceQuoteMatchesTheHold(t *testing.T) {
 		t.Error("a quote spent hours")
 	}
 }
+
+// A cancel puts hours back as a positive row; it is not a bigger grant, so the
+// "of N" of the account line stays the size of the plan's lot.
+func TestAllowanceOfIgnoresReturnedHours(t *testing.T) {
+	r := newRoomRig(t)
+	c := addCustomer(t, r.e, true)
+	planOf(t, r.e, c, 4, 240, 0, "active")
+	seed(t, r.e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+		SELECT $1, 'hour', -120, 'booking', purchase_id, expires_at FROM cb_credits WHERE customer_id = $1 LIMIT 1`, c)
+	seed(t, r.e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+		SELECT $1, 'hour', 120, 'cancel', purchase_id, expires_at FROM cb_credits WHERE customer_id = $1 LIMIT 1`, c)
+	seed(t, r.e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+		SELECT $1, 'hour', -120, 'booking', purchase_id, expires_at FROM cb_credits WHERE customer_id = $1 LIMIT 1`, c)
+	seed(t, r.e, `INSERT INTO cb_credits (customer_id, kind, delta, reason, purchase_id, expires_at)
+		SELECT $1, 'hour', 120, 'cancel', purchase_id, expires_at FROM cb_credits WHERE customer_id = $1 LIMIT 1`, c)
+	var q struct {
+		UnitsLeft int `json:"units_left"`
+		UnitsOf   int `json:"units_of"`
+	}
+	if err := dbJSON(allowanceQuoteSQL("hour", "room"), &q, c, 60, 5000, 1); err != nil {
+		t.Fatal(err)
+	}
+	if q.UnitsLeft != 240 || q.UnitsOf != 240 {
+		t.Errorf("left %d of %d, want 240 of 240", q.UnitsLeft, q.UnitsOf)
+	}
+}

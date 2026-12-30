@@ -40,6 +40,12 @@ func listEntries(schema string) ([]entry, error) {
 			NextCursor *string `json:"next_cursor"`
 		}
 		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			// A site without the content type (a kit with no classes) has no
+			// entries: that is an empty list, not a failure.
+			var he *sdk.HostError
+			if errors.As(err, &he) && he.Code == sdk.ErrNotFound && cursor == "" {
+				return all, nil
+			}
 			return nil, err
 		}
 		all = append(all, res.Items...)

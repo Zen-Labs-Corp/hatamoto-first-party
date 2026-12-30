@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- Update `kasumi` to 0.2.5 (the range stays `>=0.2.4`): the Locations page lists every location (it showed only the first),
+  the room hold page works with a mouse, and the pricing table no longer needs a sideways scroll on a phone.
+- The Privacy page text says the site's email log keeps sign-in and booking emails for 30 days.
+- README: switch off Stripe adaptive pricing, Theme > Colour preset needs `kasumi` 0.2.5.
+- Use with `class-booking` 0.1.12 or later (Front desk lists desk days, room hours "of N" is right
+  after a cancel, receipts name the room).
+
 ## 0.1.0
 
 First release: class-booking (day passes, meeting rooms by the hour, plans with included hours),

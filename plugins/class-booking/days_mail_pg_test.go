@@ -46,6 +46,12 @@ func TestDayBookedMailListsDatesAndArrival(t *testing.T) {
 	if strings.Contains(sent[0].Text, "Cancel free until") {
 		t.Error("a day mail names the class cancel window")
 	}
+	if strings.Contains(sent[0].Text, "Class:") {
+		t.Errorf("a day mail says Class:\n%s", sent[0].Text)
+	}
+	if !strings.Contains(sent[0].Text, "Booking: ") {
+		t.Errorf("a day mail lacks the Booking line:\n%s", sent[0].Text)
+	}
 }
 
 func TestDayBookedMailArrivalDefault(t *testing.T) {
