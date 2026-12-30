@@ -559,10 +559,12 @@ const OrdersTab = (() => {
     return out;
   }
 
+  const ORDERS_CSV_REFUSAL = "The export is limited to 5000 orders. Search the All tab by date or status, then export again.";
+
   // csv saves the order list as a file (owner).
   async function csv() {
     if (!isOwner()) return;
-    await downloadCSV("/admin/orders.csv", { ...filters }, extraBox);
+    await downloadCSV("/admin/orders.csv", { ...filters }, extraBox, ORDERS_CSV_REFUSAL);
   }
 
   return { open };

@@ -308,7 +308,11 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   // a refusal shows the message; a rejection shows its text
   ctx = await boot("owner", { download: () => ({ ok: false }) });
   await buttons(panel(ctx), "Export CSV")[0].handlers.click();
-  assert.match(ctx.notice().textContent, /could not be downloaded/);
+  assert.match(ctx.notice().textContent, /limited to 5000 orders. Search the All tab/);
+  // a body the host does pass wins
+  ctx = await boot("owner", { download: () => ({ ok: false, body: JSON.stringify({ error: "Too many." }) }) });
+  await buttons(panel(ctx), "Export CSV")[0].handlers.click();
+  assert.equal(ctx.notice().textContent, "Too many.");
   ctx = await boot("owner", { download: () => { throw new Error("One download per click."); } });
   await buttons(panel(ctx), "Export CSV")[0].handlers.click();
   assert.equal(ctx.notice().textContent, "One download per click.");
