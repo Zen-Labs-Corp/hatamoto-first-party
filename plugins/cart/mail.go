@@ -54,13 +54,17 @@ func init() {
 func mailCron(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
-	if err := drainMail(over, mailBatch); err != nil {
+	busy, err := drainQueue(over, mailBatch)
+	if err != nil {
 		code := "error"
 		var he *sdk.HostError
 		if errors.As(err, &he) {
 			code = he.Code
 		}
 		logLine("cart mail drain failed: " + code)
+	}
+	if busy {
+		return // order mail first: recovery and review mail wait for the next tick
 	}
 	recoverMail(over)
 }
@@ -149,19 +153,29 @@ func claimMail() (*queuedMail, error) {
 	return q, err
 }
 
-// drainMail sends queued mail in order, at most max entries while over() is
+// drainMail is drainQueue for the callers that do not need to know whether
+// mail was left due.
+func drainMail(over func() bool, max int) error {
+	_, err := drainQueue(over, max)
+	return err
+}
+
+// drainQueue sends queued mail in order, at most max entries while over() is
 // false. It stops at the first rate-limit or unavailable answer, leaving the
 // rest queued; any other error backs that entry off, and one that keeps
 // failing is dropped. An entry with nothing to send (unknown kind, order
-// gone, no recipient) is dropped so the queue never sticks.
-func drainMail(over func() bool, max int) error {
-	for done := 0; done < max && !over(); done++ {
+// gone, no recipient) is dropped so the queue never sticks. busy reports a
+// drain that may have left due mail: the host limited or could not send, or max
+// was reached.
+func drainQueue(over func() bool, max int) (busy bool, err error) {
+	done := 0
+	for ; done < max && !over(); done++ {
 		q, err := claimMail()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if q == nil {
-			return nil
+			return false, nil
 		}
 		m, ok, err := compose(q.Kind, q.OrderID, q.detail())
 		if err == nil && ok {
@@ -181,7 +195,7 @@ func drainMail(over func() bool, max int) error {
 				_ = dbExec(sqlMailEvent, q.OrderID, stamp(now()), q.Kind)
 			}
 		case errors.As(err, &he) && (he.Code == sdk.ErrRateLimited || he.Code == sdk.ErrUnavailable):
-			return nil // the lease runs out and the entry is tried again
+			return true, nil // the lease runs out and the entry is tried again
 		case q.Attempts+1 >= maxMailAttempts:
 			_ = dbExec(sqlMailDone, q.ID)
 		default:
@@ -189,5 +203,5 @@ func drainMail(over func() bool, max int) error {
 			_ = dbExec(sqlMailRetry, q.ID, stamp(now().Add(delay)))
 		}
 	}
-	return nil
+	return done >= max, nil
 }
