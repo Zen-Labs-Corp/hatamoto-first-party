@@ -380,3 +380,21 @@ func TestCreditStateNoneWithoutStatement(t *testing.T) {
 		}
 	}
 }
+
+func TestCreditNoStatementIsNotUnavailableOnHostError(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	origNow := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = origNow })
+	if got := callCredit(t, `""`, `"credit_state"`, `10000`); got != "none" {
+		t.Fatalf("state = %q, want none", got)
+	}
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	clock = clock.Add(creditMemoTTL + time.Second)
+	if got := callCredit(t, `""`, `"credit_unavailable"`, `10000`); got != "" {
+		t.Errorf("credit_unavailable = %q, want empty", got)
+	}
+}

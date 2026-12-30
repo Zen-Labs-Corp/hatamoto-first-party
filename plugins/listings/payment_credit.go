@@ -178,7 +178,7 @@ func (m *creditMemo) build(id string, price json.RawMessage) {
 		return
 	}
 	m.known, m.statement = true, s.creditStatement()
-	creditSeen = s.CreditAPRSet
+	creditSeen = s.CreditAPRSet && m.statement != ""
 	if !s.CreditAPRSet {
 		return
 	}
