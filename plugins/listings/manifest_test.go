@@ -496,6 +496,9 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, name)
 		}
 	}
+	if !has("filter_form_submit_before") {
+		t.Error("form.submit.before is filtered but there is no //go:wasmexport filter_form_submit_before")
+	}
 	if !has("filter_render_head") {
 		t.Error("render.head is filtered but there is no //go:wasmexport filter_render_head")
 	}
