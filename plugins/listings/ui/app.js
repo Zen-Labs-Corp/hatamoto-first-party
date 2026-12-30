@@ -46,6 +46,7 @@ const STRINGS = {
   gone: "submission no longer kept",
   mailUnavailable: "mail not configured",
   mailLimited: "mail quota reached",
+  replyLimited: "daily limit for this address reached",
   mailNone: "not mailed",
   ownerMissing: "Set the owner address in Settings: enquiries without a contact person are stored but not mailed.",
   mailDown: "Mail is not configured: enquiries are stored, no mail was sent.",
@@ -505,6 +506,7 @@ function enquiryRows(it, visit, realty, zone) {
   detail.append(copyField(it.submission_id), " ", it.found ? STRINGS.idHint : it.unknown ? STRINGS.dash : STRINGS.gone);
   const note = mailNote(it.staff_mail);
   if (note) detail.append(" | ", note);
+  if (it.reply_mail === "rate_limited") detail.append(" | ", STRINGS.replyLimited);
   return [main, el("tr", { className: "detail" }, detail)];
 }
 
