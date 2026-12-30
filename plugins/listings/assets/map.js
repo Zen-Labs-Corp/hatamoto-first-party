@@ -58,6 +58,21 @@
     return L.divIcon({ className: "lst-pin-wrap", html: el, iconSize: null });
   }
 
+  // pinName is the accessible name of a marker: the entry's slug words from its
+  // link, then the price tag, so "orchard row, £425k"; "Listing" when neither exists.
+  function pinName(p) {
+    var parts = [];
+    var seg = p.href.split(/[?#]/)[0].split("/").filter(Boolean).pop();
+    if (seg) {
+      try {
+        seg = decodeURIComponent(seg);
+      } catch (e) {}
+      parts.push(seg.replace(/[-_]+/g, " "));
+    }
+    if (p.label) parts.push(p.label);
+    return parts.join(", ") || "Listing";
+  }
+
   function meta(name) {
     var m = document.querySelector('meta[name="' + name + '"]');
     return m ? m.getAttribute("content") || "" : "";
@@ -128,7 +143,13 @@
         single = p;
         if (mode !== "results") return;
       }
-      var m = L.marker(ll, { icon: pinIcon(L, p.label || (mode === "point" ? label : "")), keyboard: !!p.href });
+      var name = pinName(p);
+      var m = L.marker(ll, { icon: pinIcon(L, p.label || (mode === "point" ? label : "")), keyboard: !!p.href, title: name, alt: name });
+      // Leaflet's title is no name for a button that has text (the price), so set aria-label too.
+      m.on("add", function () {
+        var icon = m.getElement && m.getElement();
+        if (icon) icon.setAttribute("aria-label", name);
+      });
       if (p.href) {
         m.on("click", function () {
           root.location.assign(p.href);

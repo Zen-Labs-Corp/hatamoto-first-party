@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.4
+
+- Accessibility: each map pin has a name (the words of its link, then the price, for example "orchard row, £425k"), so a keyboard or screen reader user no longer lands on an unnamed button. The permissions and the hook timeouts are unchanged.
+
 ## 0.18.3
 
 - The finance example needs its statement: with `credit_apr` set and `credit_statement` empty, the section behaves as if `credit_apr` were unset. Set the statement to show the example.
