@@ -153,7 +153,7 @@ func TestInsertProposalCountsTheSiteCapInTheStatement(t *testing.T) {
 	}
 	c := (*calls)[0]
 	if !strings.Contains(c.sql, "FROM proposals WHERE created_at > $12::timestamptz - interval '1 hour') >= $13::int") ||
-		!strings.Contains(c.sql, "slot IS NOT NULL AND NOT site_full") {
+		!strings.Contains(c.sql, "WHERE NOT (SELECT site_full FROM cap)") {
 		t.Errorf("the insert does not count the site cap:\n%s", c.sql)
 	}
 	if c.args[12] != cfpNewPerHour {

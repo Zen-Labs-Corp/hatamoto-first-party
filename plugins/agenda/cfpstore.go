@@ -49,26 +49,28 @@ func linksJSON(links []string) string {
 // the loser inserts nothing. The site-wide hourly cap ($13) is counted in the
 // same statement as the insert, not in a read before it, so the gap between
 // reading and writing is gone (posts that start at the very same moment still
-// share one snapshot).
-const insertProposalSQL = `WITH sp AS (
-  INSERT INTO speakers_map (email, name, bio, links) VALUES ($1::text, $2::text, $3::text, $4::jsonb)
+// share one snapshot). A refused post writes nothing, not even the speaker.
+const insertProposalSQL = `WITH cap AS (
+  SELECT (SELECT count(*) FROM proposals WHERE created_at > $12::timestamptz - interval '1 hour') >= $13::int AS site_full),
+sp AS (
+  INSERT INTO speakers_map (email, name, bio, links)
+  SELECT $1::text, $2::text, $3::text, $4::jsonb WHERE NOT (SELECT site_full FROM cap)
   ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
   RETURNING id),
 free AS (
   SELECT sp.id AS speaker_id,
     (SELECT min(g) FROM generate_series(1, $5::int) AS g
       WHERE g NOT IN (SELECT p.slot FROM proposals p
-        WHERE p.speaker_id = sp.id AND p.status <> 'withdrawn' AND p.slot IS NOT NULL)) AS slot,
-    (SELECT count(*) FROM proposals WHERE created_at > $12::timestamptz - interval '1 hour') >= $13::int AS site_full
+        WHERE p.speaker_id = sp.id AND p.status <> 'withdrawn' AND p.slot IS NOT NULL)) AS slot
   FROM sp),
 ins AS (
   INSERT INTO proposals (speaker_id, slot, title, abstract, format, level, track, notes, consent_at, created_at, updated_at)
   SELECT speaker_id, slot, $6::text, $7::text, $8::text, $9::text, $10::text, $11::text, $12::timestamptz, $12::timestamptz, $12::timestamptz
-  FROM free WHERE slot IS NOT NULL AND NOT site_full
+  FROM free WHERE slot IS NOT NULL
   ON CONFLICT DO NOTHING
   RETURNING id),
 m AS (INSERT INTO outbox (mail, proposal_id, created_at) SELECT 'proposal-received', id, $12::timestamptz FROM ins RETURNING 1)
-SELECT jsonb_build_object('id', COALESCE((SELECT id FROM ins), 0), 'slot', (SELECT slot FROM free), 'full', (SELECT site_full FROM free))`
+SELECT jsonb_build_object('id', COALESCE((SELECT id FROM ins), 0), 'slot', (SELECT slot FROM free), 'full', (SELECT site_full FROM cap))`
 
 // insertProposal stores a new proposal and queues its receipt mail. It
 // returns errLimit when the speaker has perEmail live proposals, errFull when
@@ -86,11 +88,11 @@ func insertProposal(in proposalInput, perEmail int, now time.Time) (int64, error
 		if err != nil {
 			return 0, err
 		}
-		if res.Slot == nil {
-			return 0, errLimit
-		}
 		if res.Full {
 			return 0, errFull
+		}
+		if res.Slot == nil {
+			return 0, errLimit
 		}
 		if res.ID != 0 {
 			return res.ID, nil

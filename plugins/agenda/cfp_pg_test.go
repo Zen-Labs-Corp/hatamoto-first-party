@@ -526,6 +526,9 @@ func TestPGSiteCapIsCountedInTheInsert(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM proposals`); n != cfpNewPerHour {
 		t.Errorf("%d proposals, want %d", n, cfpNewPerHour)
 	}
+	if n := count(t, e, `SELECT count(*) FROM speakers_map WHERE email = 'over@example.org'`); n != 0 {
+		t.Errorf("a refused post left %d speaker rows", n)
+	}
 	// an hour later the old ones no longer count
 	if _, err := insertProposal(pgInput("later@example.org"), 3, now.Add(2*time.Hour)); err != nil {
 		t.Errorf("an hour later: %v", err)
