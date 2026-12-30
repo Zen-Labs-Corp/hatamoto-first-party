@@ -167,6 +167,10 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		st.Reply = statusNone
 		return st
 	}
+	if !replyAllowed(to) {
+		st.Reply = statusLimited
+		return st
+	}
 	subject, text, html := replyBodyFor(s, e, kind)
 	if rt.Kind == "submitter" {
 		subject, text, html = responseReply(s, e, kind)
@@ -177,6 +181,32 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 	}
 	st.Reply = mailCode(err)
 	return st
+}
+
+const (
+	replyCapPerDay = 3
+	replyCapPrefix = "reply:"
+	replyCapTTL    = 2 * 24 * 3600
+)
+
+// replyAllowed counts one auto-reply to addr today and reports false once the
+// cap is reached. A secret or kv error allows the reply (fail open). The count
+// is read then written, so a burst across instances can pass the cap by a few.
+func replyAllowed(addr string) bool {
+	k, err := hmacSecret()
+	if err != nil {
+		return true
+	}
+	key := replyCapPrefix + now().UTC().Format("2006-01-02") + ":" + keyedHash(k, "reply", strings.ToLower(addr))
+	var n int
+	if _, err := kvGet(key, &n); err != nil {
+		return true
+	}
+	if n >= replyCapPerDay {
+		return false
+	}
+	_ = kvSetTTL(key, n+1, replyCapTTL)
+	return true
 }
 
 // entryTitle is the entry name, with the town when the entry has one
