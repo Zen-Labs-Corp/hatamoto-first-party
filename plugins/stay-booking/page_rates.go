@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -108,6 +109,11 @@ func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool, kind, t
 	at := nounsOf(kind).AtPlace // "at the hotel" for rooms
 	card := map[string]any{"key": pl.Code, "name": pl.Name, "price": shortMoney(q.Total, q.Currency),
 		"checked": pl.Code == st.Rate}
+	if kind == kindHome { // a hotel room keeps its 0.2.1 step: totals only
+		if t := quoteLinesText(q); t != "" {
+			card["lines"] = t
+		}
+	}
 	if d, ok := cancelDeadline(st.Q.CheckIn, pl); ok {
 		card["policy"] = "Free cancellation until " + shortDate(d) + "."
 	} else if pay.PayNow > 0 {
@@ -149,4 +155,22 @@ func extraCards(extras []extra, cur string) []map[string]any {
 		out = append(out, map[string]any{"id": strconv.FormatInt(e.ID, 10), "label": label, "disabled": e.Left == 0})
 	}
 	return out
+}
+
+// quoteLinesText is the price lines of a rate as one sentence ("2 nights x 120:
+// 240; Cleaning: 60; Tax (included): 30"), what the mockup shows beside the
+// rate. A city tax due at the property is left out (it is not in the total).
+func quoteLinesText(q quoteResult) string {
+	var parts []string
+	for _, l := range q.Lines {
+		label := l.Label
+		switch l.Kind {
+		case "city_tax_hotel":
+			continue
+		case "tax_included":
+			label = "Tax (included)"
+		}
+		parts = append(parts, label+" "+formatMoney(l.Cents, q.Currency))
+	}
+	return strings.Join(parts, ", ")
 }

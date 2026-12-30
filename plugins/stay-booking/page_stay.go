@@ -27,6 +27,9 @@ func stayWindow(checkIn, checkOut string, daysBefore int) (from, until string) {
 // A bad token, a held booking and a hotel room get a notice and no values.
 func pageStay(p sdk.PageContext, s flowSettings) sdk.PageContext {
 	st, problem := stateFromQuery(p.Query, hotelToday(s.Loc), newNightLimit(s.Base))
+	if problem == "" && st.Token == "" && p.Query["t"] == "" { // no link at all
+		return notice(p, s, "no_token")
+	}
 	if problem != "" || st.Token == "" {
 		return notice(p, s, "bad_link")
 	}
