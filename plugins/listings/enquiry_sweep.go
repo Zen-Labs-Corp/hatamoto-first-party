@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -80,12 +81,19 @@ func runEnquirySweep(st sweepState, deadline time.Time) {
 		return
 	}
 	var forms []string
-	if err := dbJSON(`SELECT COALESCE(jsonb_agg(f ORDER BY f), '[]'::jsonb) FROM (SELECT DISTINCT form_slug AS f FROM lst_enquiries ORDER BY 1 LIMIT 5) y`, &forms); err != nil {
+	if err := dbJSON(`SELECT COALESCE(jsonb_agg(f ORDER BY p, f), '[]'::jsonb) FROM (SELECT form_slug AS f, max(sweep_pass) AS p FROM lst_enquiries GROUP BY form_slug ORDER BY 2, 1 LIMIT 5) y`, &forms); err != nil {
 		logLine("listings: enquiry sweep cannot list forms")
 		return
 	}
 	all := true
 	missed := map[string][]string{}
+	// Forms past the per-run limit wait for a later run (the least recently
+	// swept go first) and keep their earlier strike.
+	for form, prior := range st.Missed {
+		if !slices.Contains(forms, form) {
+			missed[form] = prior
+		}
+	}
 	for _, form := range forms[:min(len(forms), sweepMaxForms)] {
 		m, ok := sweepForm(form, pass, started, st.Missed[form], deadline)
 		switch {

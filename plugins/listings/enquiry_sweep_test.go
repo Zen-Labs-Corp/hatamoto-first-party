@@ -58,7 +58,7 @@ func listFn(all []string, onCall func(offset int)) subsFn {
 func sweepTestHost(t *testing.T, forms ...string) *fakeHost {
 	h := newFakeHost(t)
 	h.answer = func(c call) (string, error) {
-		if strings.Contains(c.sql, "DISTINCT form_slug") {
+		if strings.Contains(c.sql, "GROUP BY form_slug") {
 			b, _ := json.Marshal(forms)
 			return string(b), nil
 		}
@@ -338,5 +338,15 @@ func TestSweepDeletesOnlyAfterTwoMisses(t *testing.T) {
 	dels := sweepCalls(h, "DELETE")
 	if len(dels) != 1 || dels[0].args[3] != `["gone1"]` {
 		t.Fatalf("deletes = %+v", dels)
+	}
+}
+
+// A form past the per-run limit keeps the strike it earned in an earlier run.
+func TestSweepKeepsStrikeOfFormsNotVisited(t *testing.T) {
+	h := sweepTestHost(t, "enquiry")
+	withForms(t, map[string]subsFn{"enquiry": listFn(ids("s", 0, 5), nil)})
+	runEnquirySweep(sweepState{Missed: map[string][]string{"late": {"gone9"}}}, farDeadline())
+	if got := fmt.Sprint(sweepSaved(t, h).Missed); got != "map[enquiry:[gone1] late:[gone9]]" {
+		t.Fatalf("missed = %s", got)
 	}
 }
