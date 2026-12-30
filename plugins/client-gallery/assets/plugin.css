@@ -63,3 +63,4 @@
 .cg .cg-parts { list-style: none; margin: 0 0 1rem; padding: 0; }
 .cg .cg-parts li { padding: .5rem 0; }
 .cg .cg-download-link { display: inline-block; padding: .6rem .25rem; }
+.cg .cg-vh { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

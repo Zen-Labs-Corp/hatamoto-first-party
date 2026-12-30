@@ -348,7 +348,7 @@ func filePage(g *pageGallery, code string, set pageSet, id string) (string, map[
 		back = url.Values{"view": {strconv.Itoa(n)}}
 	}
 	c := map[string]any{
-		"set_label": set.Label, "index": f.Pos + 1, "total": f.Total, "name": f.Name,
+		"title": g.Title, "set_label": set.Label, "index": f.Pos + 1, "total": f.Total, "name": f.Name,
 		"src": links[id], "back_href": pageHref(code, set.Key, back), "id": id, "set_key": set.Key,
 	}
 	ps.addPickProps(c, code)

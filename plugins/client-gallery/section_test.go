@@ -194,6 +194,13 @@ func TestFindSection(t *testing.T) {
 	if !strings.Contains(out, `method="post" action="/p/client-gallery/find"`) || !strings.Contains(out, "Find your gallery") || strings.Contains(out, "on their way") {
 		t.Errorf("find = %s", out)
 	}
+	if !strings.Contains(out, "<h1>Find your gallery</h1>") {
+		t.Errorf("a find page without a hero uses an h1: %s", out)
+	}
+	c["under_head"] = true
+	if out := renderSection(t, "client_gallery_find", c); strings.Contains(out, "<h1") || !strings.Contains(out, "<h2>Find your gallery</h2>") {
+		t.Errorf("under a hero the find heading is an h2: %s", out)
+	}
 	c["sent"] = true
 	if out := renderSection(t, "client_gallery_find", c); !strings.Contains(out, `role="status"`) {
 		t.Errorf("sent find = %s", out)

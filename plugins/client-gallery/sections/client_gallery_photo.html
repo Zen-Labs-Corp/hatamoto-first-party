@@ -1,5 +1,6 @@
 {{define "section-client_gallery_photo"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark">
-<nav class="cg-nav" aria-label="Files">
+{{with $c.title}}<h1 class="cg-vh">{{.}}</h1>
+{{end}}<nav class="cg-nav" aria-label="Files">
 {{with $c.prev_href}}<a rel="prev" href="{{.}}">Previous</a>{{end}}
 <span><a href="{{$c.back_href}}">{{$c.set_label}}</a> {{$c.index}} / {{$c.total}}</span>
 {{with $c.next_href}}<a rel="next" href="{{.}}">Next</a>{{end}}
