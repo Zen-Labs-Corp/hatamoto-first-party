@@ -5,7 +5,7 @@
 // first click (confirmButton).
 
 const DESK_STRINGS = {
-  title: "Front desk", today: "today", noSessions: "No classes this day.", cancelledTag: "cancelled",
+  title: "Front desk", today: "today", noSessions: "Nothing on this day.", cancelledTag: "cancelled",
   waitlist: "waitlist", none: "no instructor yet", backToDay: "< Back to the day", pays: "Pays with", firstClass: "1st class", attendees: "Attendees", register: "Register", present: "In", late: "Late", absent: "No", walkins: "Walk-ins from the register",
   checkIn: "Check in", checkedIn: "Checked in", noShow: "No-show", noShowTag: "No-show", noShowWait: "Available once the class has started", checkInWait: "Available on the day of the class",
   paidAtDesk: "Paid at desk", paidArmed: "Confirm paid", paidHint: "Click Confirm paid to record the payment at the desk.",
@@ -45,9 +45,11 @@ async function deskRun(fn) {
 }
 
 // sessionLine is "18:00 Reformer Strength . Studio 1 . Maya . 12/12 . waitlist 3".
+// A desk day has no class and no instructor: "08:00 Desk day . Hot desks . 2/24 . waitlist 0".
 function sessionLine(s) {
-  const parts = [`${s.start} ${s.class_name}`, s.room_name, s.instructor_name || DESK_STRINGS.none, `${s.booked}/${s.capacity}`,
-    `${DESK_STRINGS.waitlist} ${s.waitlist}`];
+  const parts = [`${s.start} ${s.class_name}`, s.room_name];
+  if (s.kind !== "day") parts.push(s.instructor_name || DESK_STRINGS.none);
+  parts.push(`${s.booked}/${s.capacity}`, `${DESK_STRINGS.waitlist} ${s.waitlist}`);
   if (s.status === "cancelled") parts.push(DESK_STRINGS.cancelledTag);
   return parts.join(" \u00b7 ");
 }

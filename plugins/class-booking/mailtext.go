@@ -50,6 +50,8 @@ type mailFacts struct {
 	// RoomBooking is an hourly room booking: Class holds the room's name and
 	// is labelled "Room", and there is no separate Room line.
 	RoomBooking bool
+	// Day is a desk-day booking: its first fact is labelled "Booking", not "Class".
+	Day bool
 }
 
 const templatesSQL = `SELECT COALESCE(jsonb_object_agg(kind, jsonb_build_object('subject', subject, 'intro', intro)), '{}'::jsonb) FROM cb_mail_templates`
@@ -129,6 +131,8 @@ func composeMail(kind string, f mailFacts, t mailTemplate) (subject, text string
 	first := "Class"
 	if f.RoomBooking {
 		first = "Room"
+	} else if f.Day {
+		first = "Booking"
 	}
 	for _, kv := range [][2]string{{first, f.Class}, {"When", f.When}, {"Room", f.Room}, {"Instructor", f.Instructor}} {
 		if v := val(kv[1]); v != "" {

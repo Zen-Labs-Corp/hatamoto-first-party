@@ -109,9 +109,9 @@ const mailFactsSQL = `SELECT COALESCE(
     'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = pu.product_id),
     'amount_cents', pu.amount_cents, 'currency', pu.currency, 'paid_at', pu.paid_at)
   FROM cb_purchases pu JOIN cb_customers c ON c.id = pu.customer_id
-  LEFT JOIN cb_bookings bk ON bk.purchase_id = pu.id AND bk.status = 'booked'
+  LEFT JOIN cb_bookings bk ON bk.purchase_id = pu.id AND bk.status IN ('booked', 'attended', 'no_show', 'cancelled', 'late_cancelled', 'cancelled_by_studio')
   LEFT JOIN cb_sessions bs ON bs.id = bk.session_id LEFT JOIN cb_rooms br ON br.id = COALESCE(bs.room_id, bk.room_id)
-  WHERE $1::text = 'purchase_receipt' AND pu.id = $2::bigint AND pu.status = 'paid' AND c.anonymised_at IS NULL ORDER BY bk.id LIMIT 1),
+  WHERE $1::text = 'purchase_receipt' AND pu.id = $2::bigint AND pu.status = 'paid' AND c.anonymised_at IS NULL ORDER BY (bk.status = 'booked') DESC NULLS LAST, bk.id LIMIT 1),
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', '', 'instructor', '', 'room', '', 'booking_id', 0, 'source', '', 'position', 0,
     'credits', 0, 'allowance', NULL::jsonb, 'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = m.product_id))
   FROM cb_memberships m JOIN cb_customers c ON c.id = m.customer_id
@@ -283,7 +283,7 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 		return false, nil
 	}
 	f := mailFacts{
-		Name: row.Name, Class: row.Class, Room: row.Room, Instructor: row.Instructor,
+		Name: row.Name, Class: row.Class, Room: row.Room, Instructor: row.Instructor, Day: row.Day,
 		Studio: s.StudioName, Sign: s.signName(),
 	}
 	if !row.StartsAt.IsZero() {

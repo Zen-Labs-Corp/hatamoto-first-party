@@ -80,7 +80,8 @@ These permissions are your own ticks, because nothing in the kit grants them:
 ## After applying
 
 1. Connect Stripe in Class booking: the restricted key and the webhook secret. Turn on the customer
-   portal, and set up Stripe Tax or your tax rates.
+   portal, and set up Stripe Tax or your tax rates. Switch off adaptive pricing in your Stripe
+   Checkout settings, or a visitor sees the fixed prices converted to their own currency.
 2. Set Class booking > Terms page path to `/house-rules`.
 3. Set the desk-day rule: how many desks you have and your opening hours.
 4. Add your rooms: hourly rules, prices, buffer time, and the space entry each room links to.
@@ -96,7 +97,7 @@ These permissions are your own ticks, because nothing in the kit grants them:
 13. Set the mail sender for Class booking and the other mail plugins.
 14. Pick a review source in Reviews.
 15. Set the retention periods (see Data kept).
-16. Set Theme > Colour preset to Bright (needs `kasumi` 0.2.4 or later).
+16. Set Theme > Colour preset to Bright (needs `kasumi` 0.2.5 or later).
 17. Add your spaces and locations under Spaces and Locations.
 
 ## Data kept
@@ -121,7 +122,7 @@ Update the plugins first, then apply the kit again. Pages and menus that already
 they are: new pages are created, and new menu items go in by hand. A plugin update that asks for
 wider access asks you again on the review screen.
 
-Update `class-booking` (0.1.11 or later) and `kasumi` (0.2.4 or later) before you apply. On older
+Update `class-booking` (0.1.12 or later) and `kasumi` (0.2.5 or later) before you apply. On older
 versions apply still works, but `/day-pass` and `/meeting-rooms` show only their intro text, and
 the space and location sections on Home are empty.
 

@@ -10,7 +10,7 @@ The owner column names the lane that ships each item: `contract`, `scaffold`, `s
 |---|---|---|---|
 | name | `class-booking` | contract | manifest `name`; folder, route `/p/class-booking/` and registry key |
 | DB schema | `plugin_class_booking` | scaffold | one schema per plugin |
-| version | `0.1.11` | contract | the plugin's own semver |
+| version | `0.1.12` | contract | the plugin's own semver |
 | `sdk` | `^0.32` | contract | `access.visitor` arrived in SDK 0.32; go.mod `hatamoto.dev/sdk v0.33.0` |
 | description | Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios. | contract | manifest `description` |
 | CSS prefix | `cb-` | contract | every class the plugin prints |

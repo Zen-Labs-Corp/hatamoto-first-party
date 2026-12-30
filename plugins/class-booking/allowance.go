@@ -20,7 +20,7 @@ func allowanceCTEs(kind, applies, cust, units, price, step, mode string) string 
           AND ms.status = 'active' AND (ms.current_period_end IS NULL OR ms.current_period_end > now()) ORDER BY ms.id DESC LIMIT 1),
  pg AS (SELECT g.quantity FROM cb_plan_grants g WHERE g.product_id = (SELECT product_id FROM pl) AND g.kind = '` + kind + `'),
  lot AS (SELECT k.purchase_id, sum(k.delta) AS units_left, min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at,
-           sum(k.delta) FILTER (WHERE k.delta > 0) AS units_of
+           sum(k.delta) FILTER (WHERE k.delta > 0 AND k.reason <> 'cancel') AS units_of
           FROM cb_credits k JOIN cb_purchases lp ON lp.id = k.purchase_id
          WHERE k.customer_id = ` + cust + ` AND k.kind = '` + kind + `' AND lp.membership_id = (SELECT id FROM pl)
          GROUP BY k.purchase_id HAVING sum(k.delta) > 0 AND min(k.expires_at) FILTER (WHERE k.delta > 0) > now()

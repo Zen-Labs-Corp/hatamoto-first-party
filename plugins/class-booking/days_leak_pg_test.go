@@ -10,7 +10,7 @@ import (
 
 // TestDaySessionsStayOffClassSurfaces: a day session shares the class and the
 // instructor of a class session here on purpose, so only the kind filter keeps
-// it off the schedule window, the template funcs, JSON-LD and the front desk.
+// it off the schedule window, the template funcs and JSON-LD (the front desk lists it).
 func TestDaySessionsStayOffClassSurfaces(t *testing.T) {
 	e := openPG(t)
 	e.settings = `{"timezone":"UTC"}`
@@ -53,7 +53,9 @@ func TestDaySessionsStayOffClassSurfaces(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("%d %v", code, body)
 	}
-	if list, _ := body["sessions"].([]any); len(list) != 1 || list[0].(map[string]any)["class_name"] != "Class c1" {
-		t.Errorf("front desk = %v, want the class session only", body["sessions"])
+	// The Front desk lists the desk day too (it is the arrivals list of a space
+	// with no classes); the public surfaces above stay class-only.
+	if list, _ := body["sessions"].([]any); len(list) != 2 || list[0].(map[string]any)["class_name"] != "Class c1" || list[1].(map[string]any)["class_name"] != "Desk day" {
+		t.Errorf("front desk = %v, want the class and the desk day", body["sessions"])
 	}
 }

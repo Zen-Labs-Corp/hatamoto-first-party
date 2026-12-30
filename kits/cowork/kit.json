@@ -1,6 +1,6 @@
 {
   "name": "cowork",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Coworking space",
@@ -48,7 +48,7 @@
   "themes": [
     {
       "name": "kasumi",
-      "range": ">=0.2.0 <1.0.0",
+      "range": ">=0.2.4 <1.0.0",
       "activate": true
     }
   ],
@@ -572,7 +572,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>[Who is responsible for your data, with contact details.] We keep customer records for 24 months after the last visit and office enquiries for 12 months. Replace this text.</p>"
+            "body": "<p>[Who is responsible for your data, with contact details.] We keep customer records for 24 months after the last visit and office enquiries for 12 months. The site's email log keeps the text of sign-in and booking emails for 30 days, also after an account is deleted. Replace this text.</p>"
           }
         }
       ]

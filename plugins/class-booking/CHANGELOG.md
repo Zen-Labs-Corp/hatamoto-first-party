@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.12
+
+- Front desk: the desk days of the chosen day are listed next to the classes (time, room, booked of capacity, waitlist), so a space that sells day passes and has no classes still shows who is coming. Opening one shows the roster, check-in and no-show as for a class. The empty line reads "Nothing on this day." No setting, permission or migration changes.
+- My account: the line "Room hours left in December" (4 of 12) no longer grows with every cancel. Hours put back by a cancel are not counted as a bigger grant, so the "of" stays the size of the plan's grant.
+- The receipt of a card payment that was cancelled in time still names the room (it came with an empty subject and body). The booked mail of a desk day says "Booking:" instead of "Class:".
+- Timetable and class rules tabs on a site with no class content type (a coworking kit) show empty lists, not a red "could not be read" notice.
+
 ## 0.1.11
 
 - Plans include desk days and room hours: a membership product can grant a number of desk days and room hours (or unlimited) for each paid period. The units are granted once per paid invoice and expire at the renewal date, or carry over up to a cap you set.
