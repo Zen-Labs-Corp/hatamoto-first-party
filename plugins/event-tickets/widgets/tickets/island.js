@@ -23,6 +23,7 @@ const CHECK = "Please check the highlighted fields.";
 const CLOSED = "Booking is closed.";
 const LATER = "Try again later.";
 const HOLDS = "Too many open bookings for this email. Finish or wait a few minutes.";
+const CLIENT_HOLDS = "Too many open bookings from your connection. Finish or wait a few minutes.";
 const BUSY = "This event is taking many bookings right now. Try again in a few minutes.";
 const COUPON_BAD = "This coupon code is not valid.";
 const CHANGED = "Prices changed. Please check the total and try again.";
@@ -103,6 +104,7 @@ function messageFor(status, body) {
   if (status === 422 || status === 400) return CHECK;
   if (status === 404) return CLOSED;
   if (status === 429 && body && body.error === "holds") return HOLDS;
+  if (status === 429 && body && body.error === "client_holds") return CLIENT_HOLDS;
   if (status === 429 && body && body.error === "busy") return BUSY;
   return LATER;
 }
@@ -339,9 +341,13 @@ function mount(box, env) {
         const plus = make(doc, "button", "plus", "+");
         minus.type = "button";
         plus.type = "button";
-        minus.setAttribute("aria-label", "Fewer tickets");
-        plus.setAttribute("aria-label", "More tickets");
+        const nameEl = row.querySelector(".name");
+        const what = (nameEl && nameEl.textContent.trim()) || "tickets";
+        minus.setAttribute("aria-label", "Fewer " + what);
+        plus.setAttribute("aria-label", "More " + what);
         const n = make(doc, "span", "count", String(qty[id] || 0));
+        n.setAttribute("aria-live", "polite");
+        n.setAttribute("aria-atomic", "true");
         counts[id] = n;
         minus.addEventListener("click", () => setQty(id, (qty[id] || 0) - 1));
         plus.addEventListener("click", () => setQty(id, Math.min((qty[id] || 0) + 1, t.left)));
@@ -656,5 +662,5 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined") module.exports = {
-    BOOKED, WAITLISTED, SOLD_OUT, CHECK, CLOSED, LATER, HOLDS, BUSY, COUPON_BAD, CHANGED, NO_PAY, HOLD_ENDED, clampQty, buildPayload, messageFor, safePath, redirectOK, swapRoute, mount,
+    BOOKED, WAITLISTED, SOLD_OUT, CHECK, CLOSED, LATER, HOLDS, CLIENT_HOLDS, BUSY, COUPON_BAD, CHANGED, NO_PAY, HOLD_ENDED, clampQty, buildPayload, messageFor, safePath, redirectOK, swapRoute, mount,
   };

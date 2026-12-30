@@ -253,6 +253,7 @@ func formContent(s settings, ft string, v *editView) map[string]any {
 	return map[string]any{
 		"ft":      ft,
 		"values":  map[string]string{},
+		"oneLine": map[string]string{},
 		"invalid": map[string]string{},
 		"aria":    map[string]map[string]string{},
 		"formats": options(formats, format),
@@ -300,7 +301,16 @@ func buildCFPForm(p sdk.PageContext, s settings, phase string) map[string]any {
 		c["until"] = s.closeLabel()
 		c["values"] = map[string]string{"title": v.Title, "abstract": v.Abstract, "notes": v.Notes, "email": v.Email,
 			"name": v.Name, "bio": v.Bio, "links": strings.Join(v.Links, " ")}
+		c["oneLine"] = map[string]string{"abstract": oneLine(v.Abstract), "notes": oneLine(v.Notes), "bio": oneLine(v.Bio)}
 	}
 	c["invalid"], c["errors"], c["aria"] = fieldErrors(p.Query, c)
 	return c
 }
+
+// lineBreaks turns every line break into one space.
+var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
+// oneLine is a long text as a one-line input shows it. An input drops line
+// breaks from its value and so joins the words around them; the form shows
+// a space there and carries the real text in data-value for the page script.
+func oneLine(s string) string { return lineBreaks.Replace(s) }

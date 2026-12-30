@@ -27,6 +27,10 @@ function form(action, fields) {
     getAttribute: function (k) { return k === 'action' ? action : null; },
     addEventListener: function (n, f) { (listeners[n] = listeners[n] || []).push(f); },
     submit: function () { (listeners.submit || []).forEach(function (f) { f({}); }); },
+    querySelectorAll: function (sel) {
+      if (sel !== 'input[data-rows]') throw new Error('unexpected selector ' + sel);
+      return fields.filter(function (f) { return f.type === 'text' && f.rows; });
+    },
     querySelector: function (sel) {
       if (sel !== '[aria-invalid="true"]') throw new Error('unexpected selector ' + sel);
       for (var i = 0; i < fields.length; i++) if (fields[i].attrs['aria-invalid'] === 'true') return fields[i];
@@ -45,11 +49,30 @@ function newFields() {
 
 function byName(fields, name) { return fields.filter(function (f) { return f.name === name; })[0]; }
 
+// longInput is a one-line input the page marks for a text area.
+// Like a real text input, .value drops line breaks; the attribute keeps them.
+// data is the page's data-value attribute, when it carries one.
+function longInput(name, rows, value, data) {
+  var attrs = { id: 'cfp-' + name, name: name, maxlength: '3000', 'aria-describedby': name + '-hint', 'data-rows': String(rows), value: value };
+  if (data !== undefined) attrs['data-value'] = data;
+  var f = field(name, 'text', '', attrs);
+  var current = value.replace(/[\r\n]/g, '');
+  Object.defineProperty(f, 'value', { get: function () { return current; }, set: function (v) { current = String(v).replace(/[\r\n]/g, ''); } });
+  f.rows = rows;
+  f.required = name === 'abstract';
+  f.getAttribute = function (k) { return k in this.attrs ? this.attrs[k] : null; };
+  f.replaceWith = function (n) { this.replacedBy = n; };
+  return f;
+}
+
 // page is a document stub holding the forms and an optional alert.
 function page(forms, alert) {
   return {
     querySelectorAll: function (sel) { if (sel !== 'form.cfp-form') throw new Error('unexpected selector ' + sel); return forms; },
-    getElementById: function (id) { return id === 'cfp-alert' ? alert || null : null; }
+    getElementById: function (id) { return id === 'cfp-alert' ? alert || null : null; },
+    createElement: function (tag) {
+      return { tag: tag, attrs: {}, value: '', focused: false, focus: function () { this.focused = true; }, setAttribute: function (k, v) { this.attrs[k] = String(v); } };
+    }
   };
 }
 
@@ -157,6 +180,58 @@ test('a page without the proposal form gets no listeners', function () {
   p.cfpDraft(win(st), d);
   p.cfpDraft(win(st, '?cfp=invalid'), d);
   assert.deepStrictEqual(st.data, {});
+});
+
+test('long-text inputs become text areas that keep value, name and aria', function () {
+  var abs = longInput('abstract', 8, 'Line one');
+  var bio = longInput('bio', 4, '');
+  var f = form('/p/agenda/cfp', [field('title', 'text', 'T'), abs, bio]);
+  p.cfpDraft(win(storage()), page([f]));
+  var ta = abs.replacedBy;
+  assert.strictEqual(ta.tag, 'textarea');
+  assert.strictEqual(ta.attrs.rows, '8');
+  assert.strictEqual(ta.attrs.name, 'abstract');
+  assert.strictEqual(ta.attrs.id, 'cfp-abstract');
+  assert.strictEqual(ta.attrs.maxlength, '3000');
+  assert.strictEqual(ta.attrs['aria-describedby'], 'abstract-hint');
+  assert.strictEqual(ta.required, true);
+  assert.strictEqual(ta.value, 'Line one');
+  assert.strictEqual(bio.replacedBy.attrs.rows, '4');
+  assert.ok(!bio.replacedBy.required);
+});
+
+test('a stored line break survives the upgrade to a text area', function () {
+  var abs = longInput('abstract', 8, 'One.\nTwo.');
+  p.cfpDraft(win(storage()), page([form('/p/agenda/cfp', [abs])]));
+  assert.strictEqual(abs.replacedBy.value, 'One.\nTwo.');
+});
+
+test('the data-value attribute is preferred over the one-line text', function () {
+  var abs = longInput('abstract', 8, 'One. Two.', 'One.\nTwo.');
+  p.cfpDraft(win(storage()), page([form('/p/agenda/cfp', [abs])]));
+  assert.strictEqual(abs.replacedBy.value, 'One.\nTwo.');
+});
+
+test('what the visitor already typed is kept', function () {
+  var abs = longInput('abstract', 8, 'One.\nTwo.', 'One.\nTwo.');
+  abs.value = 'typed already';
+  p.cfpDraft(win(storage()), page([form('/p/agenda/cfp', [abs])]));
+  assert.strictEqual(abs.replacedBy.value, 'typed already');
+});
+
+test('focus moves to the new text area when the visitor was typing in the field', function () {
+  var abs = longInput('abstract', 8, 'x');
+  var d = page([form('/p/agenda/cfp', [abs])]);
+  d.activeElement = abs;
+  p.cfpDraft(win(storage()), d);
+  assert.strictEqual(abs.replacedBy.focused, true);
+});
+
+test('text areas are made even when storage is blocked', function () {
+  var abs = longInput('abstract', 8, '');
+  var blocked = { get sessionStorage() { throw new Error('denied'); } };
+  p.cfpDraft(blocked, page([form('/p/agenda/cfp', [abs])]));
+  assert.strictEqual(abs.replacedBy.tag, 'textarea');
 });
 
 if (failures) { console.log(failures + ' failed'); process.exitCode = 1; } else console.log('all ok');

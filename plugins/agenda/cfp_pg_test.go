@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -501,5 +502,35 @@ func TestPGMailReceiptsLast(t *testing.T) {
 		if r.Mail != "proposal-received" {
 			t.Errorf("unexpected %q after the decision", r.Mail)
 		}
+	}
+}
+
+// The site cap is counted by the insert itself: once cfpNewPerHour proposals
+// are younger than an hour the next one stores nothing and says so.
+func TestPGSiteCapIsCountedInTheInsert(t *testing.T) {
+	e := openPG(t)
+	now := time.Date(2027, 2, 10, 6, 30, 0, 0, time.UTC)
+	fixedClock(t, now)
+	for i := 0; i < cfpNewPerHour-2; i++ {
+		sp := pgSpeaker(t, e, "cap"+strconv.Itoa(i)+"@example.org", "Cap", "", "https://example.org")
+		seedID(t, e, `INSERT INTO proposals (speaker_id, slot, title, abstract, format, track, created_at) VALUES ($1, 1, 't', 'a', 'Talk', 'Web', $2::timestamptz) RETURNING id`, sp, stamp(now.Add(-10*time.Minute)))
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := insertProposal(pgInput("ok"+strconv.Itoa(i)+"@example.org"), 3, now); err != nil {
+			t.Fatalf("post %d under the cap: %v", i, err)
+		}
+	}
+	if _, err := insertProposal(pgInput("over@example.org"), 3, now); !errors.Is(err, errFull) {
+		t.Fatalf("post over the cap: err %v, want errFull", err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM proposals`); n != cfpNewPerHour {
+		t.Errorf("%d proposals, want %d", n, cfpNewPerHour)
+	}
+	if n := count(t, e, `SELECT count(*) FROM speakers_map WHERE email = 'over@example.org'`); n != 0 {
+		t.Errorf("a refused post left %d speaker rows", n)
+	}
+	// an hour later the old ones no longer count
+	if _, err := insertProposal(pgInput("later@example.org"), 3, now.Add(2*time.Hour)); err != nil {
+		t.Errorf("an hour later: %v", err)
 	}
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2
+- A checkout of a plain event (no times) is now capped per visitor connection: by default 2 open bookings and 8 places (the `client_holds` and `client_hold_places` settings). Over the limit the guest is told "Too many open bookings from your connection. Finish or wait a few minutes." and no payment page is opened. Plain-event checkouts have no network limit and no site-wide limit, so a shared office or carrier network and a flood of unpaid checkouts cannot stop the main ticket sale. Without the `client.key` permission nothing changes for plain events: they have no connection limit, as in 0.8.1.
+- Tickets widget: each plus and minus button is named for its ticket type ("Fewer Early bird"), the count is announced when it changes, and the connection limit message is shown instead of "Try again later."
+
 ## 0.8.1
 - Fix: only the first free booking of a time could ever be made, the next ones answered 503 (a free order was stored with an empty pay code, which must be unique). Free orders now have no pay code; migration 010 repairs the existing row.
 - Free bookings are capped per visitor: a form token may book 4 times, a connection 20 and a network 60 per hour (connection and network need the `client.key` permission). Over the cap the guest is told "Too many bookings from your connection. Try again later." (429, `free_cap`). New table `free_clients` holds only keyed hashes and a count, deleted by the hourly upkeep once the hour is over.

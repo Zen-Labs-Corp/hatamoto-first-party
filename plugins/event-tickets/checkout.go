@@ -311,13 +311,17 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if q.Total == 0 {
 		provider = "none"
 	}
-	res, err := holdCart(holdIn{
+	res, capped, err := holdCartForClient(plainHoldLimits(g, s), holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers, Company: company, CompanyAddress: address, TaxID: taxID},
 		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code, HoldMinutes: s.holdMinutes(),
-	})
+	}, len(codes))
 	if err != nil {
 		plan.release(b.Event)
 		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	if capped {
+		plan.release(b.Event)
+		return tooManyClientHolds()
 	}
 	if res.OrderID == nil {
 		plan.release(b.Event)

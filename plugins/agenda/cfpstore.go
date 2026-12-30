@@ -13,6 +13,7 @@ const cfpMailsPerHour = 5
 var (
 	errLimit = errors.New("limit") // the email already has the most proposals allowed
 	errBusy  = errors.New("busy")  // parallel posts for one email kept taking the free slot
+	errFull  = errors.New("full")  // the site already took its most new proposals this hour
 )
 
 // editView is a proposal as the edit form shows it.
@@ -45,9 +46,15 @@ func linksJSON(links []string) string {
 // post must not rewrite a bio); the lowest free slot of 1..$5 is picked among
 // the speaker's live proposals, and the partial unique index on
 // (speaker_id, slot) makes the limit hold when two posts pick the same slot:
-// the loser inserts nothing.
-const insertProposalSQL = `WITH sp AS (
-  INSERT INTO speakers_map (email, name, bio, links) VALUES ($1::text, $2::text, $3::text, $4::jsonb)
+// the loser inserts nothing. The site-wide hourly cap ($13) is counted in the
+// same statement as the insert, not in a read before it, so the gap between
+// reading and writing is gone (posts that start at the very same moment still
+// share one snapshot). A refused post writes nothing, not even the speaker.
+const insertProposalSQL = `WITH cap AS (
+  SELECT (SELECT count(*) FROM proposals WHERE created_at > $12::timestamptz - interval '1 hour') >= $13::int AS site_full),
+sp AS (
+  INSERT INTO speakers_map (email, name, bio, links)
+  SELECT $1::text, $2::text, $3::text, $4::jsonb WHERE NOT (SELECT site_full FROM cap)
   ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
   RETURNING id),
 free AS (
@@ -63,21 +70,26 @@ ins AS (
   ON CONFLICT DO NOTHING
   RETURNING id),
 m AS (INSERT INTO outbox (mail, proposal_id, created_at) SELECT 'proposal-received', id, $12::timestamptz FROM ins RETURNING 1)
-SELECT jsonb_build_object('id', COALESCE((SELECT id FROM ins), 0), 'slot', (SELECT slot FROM free))`
+SELECT jsonb_build_object('id', COALESCE((SELECT id FROM ins), 0), 'slot', (SELECT slot FROM free), 'full', (SELECT site_full FROM cap))`
 
 // insertProposal stores a new proposal and queues its receipt mail. It
-// returns errLimit when the speaker has perEmail live proposals, errBusy when
-// a parallel post won the slot twice in a row.
+// returns errLimit when the speaker has perEmail live proposals, errFull when
+// the site took cfpNewPerHour proposals in the last hour, errBusy when a
+// parallel post won the slot twice in a row.
 func insertProposal(in proposalInput, perEmail int, now time.Time) (int64, error) {
 	for try := 0; try < 2; try++ {
 		var res struct {
 			ID   int64 `json:"id"`
 			Slot *int  `json:"slot"`
+			Full bool  `json:"full"`
 		}
 		err := dbJSON(insertProposalSQL, &res, in.Email, in.Name, in.Bio, linksJSON(in.Links), perEmail,
-			in.Title, in.Abstract, in.Format, in.Level, in.Track, in.Notes, stamp(now))
+			in.Title, in.Abstract, in.Format, in.Level, in.Track, in.Notes, stamp(now), cfpNewPerHour)
 		if err != nil {
 			return 0, err
+		}
+		if res.Full {
+			return 0, errFull
 		}
 		if res.Slot == nil {
 			return 0, errLimit

@@ -136,3 +136,39 @@ func TestEditToken(t *testing.T) {
 		t.Errorf("hash = %s", got)
 	}
 }
+
+// Two pages opened in the same millisecond must not share a token: the second
+// post would be answered "expired".
+func TestFormTokensOfOneMillisecondDiffer(t *testing.T) {
+	fixedClock(t, time.Date(2027, 2, 1, 12, 0, 0, 0, time.UTC))
+	seen := map[string]bool{}
+	for i := 0; i < 50; i++ {
+		tok := formToken(testKey)
+		if seen[tok] {
+			t.Fatalf("token %q issued twice in one millisecond", tok)
+		}
+		seen[tok] = true
+	}
+}
+
+func TestFormTokenNonceIsSigned(t *testing.T) {
+	now := time.Date(2027, 2, 1, 12, 0, 0, 0, time.UTC)
+	fixedClock(t, now.Add(time.Minute))
+	issued := strconv.FormatInt(now.UnixMilli(), 10)
+	tok := issued + ".0011223344556677." + mac(testKey, "form", issued+".0011223344556677")
+	if signed, age := formTokenCheck(testKey, tok); !signed || age != time.Minute {
+		t.Errorf("signed %v age %v", signed, age)
+	}
+	for _, bad := range []string{
+		issued + ".0011223344556678." + mac(testKey, "form", issued+".0011223344556677"), // nonce swapped
+		issued + ".0011223344556677." + mac(testKey, "form", issued),                     // signature of the old form
+		tok + ".x",
+	} {
+		if signed, _ := formTokenCheck(testKey, bad); signed {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if signed, _ := formTokenCheck(testKey, tokenIssuedAgo(time.Minute)); !signed {
+		t.Error("a token of the earlier form is refused")
+	}
+}

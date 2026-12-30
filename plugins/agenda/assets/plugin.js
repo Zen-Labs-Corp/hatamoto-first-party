@@ -259,11 +259,57 @@
     return null;
   }
 
+  // COPIED are the attributes a field keeps when it becomes a text area.
+  var COPIED = ['id', 'name', 'maxlength', 'aria-invalid', 'aria-describedby'];
+
+  // storedText is the text of a long field. A text input drops line breaks
+  // from .value, so the page carries the real text in data-value (the input
+  // shows it with spaces for a visitor without script). It is used unless the
+  // visitor already changed the field.
+  function storedText(inp) {
+    var attr = inp.getAttribute('value');
+    var real = inp.getAttribute('data-value');
+    if (real === null || real === undefined) real = attr;
+    if (attr === null || attr === undefined) return inp.value;
+    var shown = String(attr).replace(/[\r\n]/g, '');
+    return inp.value === shown || inp.value === String(attr) ? String(real) : inp.value;
+  }
+
+  // textAreas turns the long-text inputs of the proposal form (marked
+  // data-rows) into text areas. The host allows no changing text inside a
+  // textarea tag, so the page carries single-line inputs and a visitor without
+  // script keeps those. The value, required and the other attributes move over.
+  function textAreas(doc, form) {
+    var inputs = form.querySelectorAll('input[data-rows]');
+    for (var i = 0; i < inputs.length; i++) {
+      var inp = inputs[i];
+      var ta = doc.createElement('textarea');
+      COPIED.forEach(function (a) {
+        var v = inp.getAttribute(a);
+        if (v !== null && v !== undefined) ta.setAttribute(a, v);
+      });
+      ta.setAttribute('rows', inp.getAttribute('data-rows'));
+      if (inp.required) ta.required = true;
+      ta.value = storedText(inp);
+      var typing = doc.activeElement === inp;
+      var from = inp.selectionStart, to = inp.selectionEnd;
+      inp.replaceWith(ta);
+      if (typing) {
+        ta.focus();
+        try { if (typeof from === 'number') ta.setSelectionRange(from, to); } catch (e) { /* the caret stays at the end */ }
+      }
+    }
+  }
+
   // cfpDraft keeps what the visitor typed in this tab when a proposal post
   // comes back with an error, puts it back and moves focus to the first field
   // to fix (else to the alert). Consent is never restored. A sent or saved
   // proposal clears the draft. Nothing leaves the browser.
   function cfpDraft(win, doc) {
+    try {
+      var first = proposalForm(doc);
+      if (first) textAreas(doc, first);
+    } catch (e) { /* the one-line inputs stay */ }
     try {
       var st = session(win);
       if (!st) return;

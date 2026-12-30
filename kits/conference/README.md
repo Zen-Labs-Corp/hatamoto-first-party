@@ -44,12 +44,13 @@ Every placeholder is in `[square brackets]`, and the four pages on conduct, acce
 - Make `kyouka-suigetsu` the active theme (a fresh site does this by itself).
 - The review screen leaves seven permissions unticked: Hatamoto never lets a kit grant a "Handle with care"
   permission or a `ui.allow` one. Tick each:
-  - `agenda:site.scripts`: stars and My agenda (without it: no stars, My agenda asks for JavaScript).
+  - `agenda:site.scripts`: stars and My agenda, and the multi-line boxes of the proposal form (without it: no stars,
+    My agenda asks for JavaScript, and abstract, notes and bio are one-line fields).
   - `event-calendar:builder.island`: the interactive calendar and the map.
   - `event-calendar:http.fetch.any`: importing a feed from any host.
   - `event-tickets:builder.island`: the booking form and seat picker. Without it nobody can buy: the event page
     shows the ticket list and "Turn on JavaScript to reserve tickets".
-  - `event-tickets:client.key`: caps the open unpaid bookings per connection.
+  - `event-tickets:client.key`: caps the open unpaid bookings per connection, for ticket checkouts and times.
   - `event-tickets:ui.allow:camera`: the camera on the plugin's admin page, to scan tickets at the door.
   - `subscriber-sync:events.personal`: only useful with the cart plugin.
 
@@ -99,6 +100,8 @@ listed above under "What the owner ticks on the review screen" stay your own tic
    account: they type their name and save to go on. Write the mail texts `mail_accepted`, `mail_waitlisted`,
    `mail_declined` and `mail_reminder`, and set `sender_name`,
    `site_url` and `main_event` (the slug of the conference's Calendar event).
+   The call takes at most 30 new proposals an hour for the whole site, and `/agenda` holds up to about 100 requests a
+   second per host without a cache (more only with the core page cache).
 4. **Forms.** Make the four forms listed below.
 5. **Downloads.** Add the sponsor prospectus and a "convince your boss" PDF in Downloads, and link them on
    Become a sponsor.

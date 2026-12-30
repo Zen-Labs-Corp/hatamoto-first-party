@@ -649,7 +649,13 @@ func TestCFPFormLabels(t *testing.T) {
 	for _, path := range []string{"/call-for-proposals", "/cfp-edit"} {
 		out := renderSection(t, "cfp_form", cfpContent(t, path, map[string]string{"token": routeToken}, cfpOpenAt, "f"))
 		if strings.Contains(out, "<textarea") {
-			t.Error("textarea in the form")
+			t.Error("textarea in the form: the host allows no changing text inside it")
+		}
+		// the long texts are one-line inputs the page script turns into text areas
+		for _, name := range []string{"abstract", "notes", "bio"} {
+			if !regexp.MustCompile(`<input id="cfp-` + name + `" name="` + name + `" data-rows="\d+"`).MatchString(out) {
+				t.Errorf("%s: %s is not marked for a text area", path, name)
+			}
 		}
 		fields := regexp.MustCompile(`<(?:input|select)\b[^>]*>`).FindAllString(out, -1)
 		seen := 0
@@ -727,5 +733,21 @@ func TestRenderCFPAnswerGone(t *testing.T) {
 	}
 	if out := renderSection(t, "cfp_answer", nil); strings.Contains(out, "<section") || strings.Contains(out, "<form") {
 		t.Errorf("nil content printed markup:\n%s", out)
+	}
+}
+
+// A stored line break must not be joined away by the one-line input: the input
+// shows a space and data-value carries the real text for the page script.
+func TestCFPFormKeepsLineBreaks(t *testing.T) {
+	(&cfpPageHost{settings: pageSettings, editable: `{"id":7,"title":"T","abstract":"First.\nSecond.","format":"Talk","level":"","track":"","notes":"a\r\nb","email":"ada@example.org","name":"Ada","bio":"x\ny","links":[]}`}).install(t)
+	fixedClock(t, cfpOpenAt)
+	out := renderSection(t, "cfp_form", content(t, fill(t, cfpPage("/cfp-edit", map[string]string{"token": routeToken})), "f"))
+	for _, want := range []string{"value=\"First. Second.\" data-value=\"First.\nSecond.\"", `value="x y" data-value="x` + "\ny\""} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q\n%s", want, out)
+		}
+	}
+	if regexp.MustCompile(`<input[^>]*name="abstract"[^>]*\svalue="[^"]*\n`).MatchString(out) {
+		t.Error("a line break is left in the input value")
 	}
 }

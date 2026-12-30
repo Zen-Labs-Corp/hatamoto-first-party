@@ -282,7 +282,7 @@ function speakerBlock(sp) {
   if (!sp) return [];
   const lines = [el("p", {}, el("strong", { textContent: sp.name }))];
   if (sp.email) lines.push(el("p", { className: "muted", textContent: sp.email }));
-  if (sp.bio) lines.push(el("p", { textContent: sp.bio }));
+  if (sp.bio) lines.push(el("p", { className: "bio", textContent: sp.bio }));
   if (sp.links && sp.links.length) lines.push(el("p", { className: "muted", textContent: sp.links.join(" ") }));
   return lines;
 }

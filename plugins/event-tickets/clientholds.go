@@ -50,6 +50,18 @@ func coarseLimits(key []byte, slotID int64, s settings) []clientLimit {
 	}
 }
 
+// plainHoldLimits picks the limits of a plain-event checkout: only the
+// per-connection limit, and none without the client.key grant. The network
+// limit and the site-wide coarse limit are made for bookings of times; on the
+// main ticket sale a shared network (an office, a mobile carrier) or a few
+// unpaid checkouts would turn real buyers away.
+func plainHoldLimits(g guardedPost, s settings) []clientLimit {
+	if g.Addr == "" {
+		return nil
+	}
+	return clientLimits(guardedPost{Key: g.Key, Addr: g.Addr}, s)
+}
+
 // holdLimits picks the limits of a slot checkout: the per-connection limits
 // when the host gave a key, the coarse ones otherwise (coarse is true).
 func holdLimits(g guardedPost, s settings, slotID int64) (limits []clientLimit, coarse bool) {
@@ -112,6 +124,24 @@ func holdSlotForClient(limits []clientLimit, h holdIn, places int) (res holdResu
 		return res, true, nil
 	}
 	res, err = holdSlot(h)
+	if err != nil || res.OrderID == nil {
+		unclaimClient(limits, h.PayCode)
+	}
+	return res, false, err
+}
+
+// holdCartForClient is holdCart behind the connection limits, as
+// holdSlotForClient is for times. capped is true when a limit refused and
+// nothing was held.
+func holdCartForClient(limits []clientLimit, h holdIn, places int) (res holdResult, capped bool, err error) {
+	ok, err := claimClient(limits, h.PayCode, places, h.minutes())
+	if err != nil {
+		return res, false, err
+	}
+	if !ok {
+		return res, true, nil
+	}
+	res, err = holdCart(h)
 	if err != nil || res.OrderID == nil {
 		unclaimClient(limits, h.PayCode)
 	}

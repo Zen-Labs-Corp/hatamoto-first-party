@@ -65,21 +65,32 @@ func mac(key []byte, domain, msg string) string {
 }
 
 // formToken is the time token a form carries: issue time in milliseconds, a
-// dot and its signature.
+// random nonce and the signature of both, joined by dots. The nonce keeps two
+// pages opened in the same millisecond from sharing a token (the second post
+// would be told the form had expired).
 func formToken(key []byte) string {
 	issued := strconv.FormatInt(clock().UnixMilli(), 10)
-	return issued + "." + mac(key, "form", issued)
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	nonce := hex.EncodeToString(b[:])
+	return issued + "." + nonce + "." + mac(key, "form", issued+"."+nonce)
 }
 
 // formTokenCheck reports whether token carries this plugin's signature and,
-// when it does, how old it is.
+// when it does, how old it is. Tokens of the earlier two-part form (issue time
+// and signature) still count, so forms open during an update keep working.
 func formTokenCheck(key []byte, token string) (signed bool, age time.Duration) {
-	issued, sig, ok := strings.Cut(token, ".")
-	if !ok {
+	parts := strings.Split(token, ".")
+	if len(parts) != 2 && len(parts) != 3 {
 		return false, 0
 	}
+	issued, sig := parts[0], parts[len(parts)-1]
+	signedText := issued
+	if len(parts) == 3 {
+		signedText = issued + "." + parts[1]
+	}
 	got, err := hex.DecodeString(sig)
-	want, _ := hex.DecodeString(mac(key, "form", issued))
+	want, _ := hex.DecodeString(mac(key, "form", signedText))
 	if err != nil || !hmac.Equal(got, want) {
 		return false, 0
 	}

@@ -1,6 +1,6 @@
 {
   "name": "event-tickets",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "sdk": "^0.36",
   "description": "Free and paid tickets (Stripe, PayPal), RSVP, coupons, attendees and event emails for the event-calendar plugin.",
   "permissions": ["settings", "db", "entities.read", "mail.send", "http.fetch", "builder.data", "builder.island", "client.key"],
@@ -237,8 +237,8 @@
       },
       "slot_window_days": {"type": "integer", "title": "Days ahead times are made", "description": "How far ahead schedules make bookable times and sell them.", "default": 180, "minimum": 1, "maximum": 366},
       "hold_minutes": {"type": "integer", "title": "Hold time (minutes)", "description": "How long places stay held while a guest pays. A payment that arrives later takes them again if they are still free, otherwise it is refunded.", "default": 5, "minimum": 1, "maximum": 30},
-      "client_holds": {"type": "integer", "title": "Open bookings per visitor", "description": "How many unpaid bookings of times one visitor's connection may have open at once. Needs the Pseudonymous visitor keys permission.", "default": 2, "minimum": 1, "maximum": 20},
-      "client_hold_places": {"type": "integer", "title": "Held places per visitor", "description": "How many places one visitor's connection may hold in unpaid bookings of times. A first booking is never refused for its size.", "default": 8, "minimum": 1, "maximum": 1000},
+      "client_holds": {"type": "integer", "title": "Open bookings per visitor", "description": "How many unpaid bookings one visitor's connection may have open at once (times and plain-event checkouts). Needs the Pseudonymous visitor keys permission.", "default": 2, "minimum": 1, "maximum": 20},
+      "client_hold_places": {"type": "integer", "title": "Held places per visitor", "description": "How many places one visitor's connection may hold in unpaid bookings. A first booking is never refused for its size.", "default": 8, "minimum": 1, "maximum": 1000},
       "network_holds": {"type": "integer", "title": "Open bookings per network", "description": "The same for all visitors of one network together (an office or hotel shares one).", "default": 6, "minimum": 1, "maximum": 100},
       "network_hold_places": {"type": "integer", "title": "Held places per network", "description": "Places all visitors of one network may hold in unpaid bookings of times.", "default": 24, "minimum": 1, "maximum": 10000},
       "slot_holds": {"type": "integer", "title": "Open bookings per time without visitor keys", "description": "How many unpaid bookings one time may have open at once while the Pseudonymous visitor keys permission is not granted.", "default": 2, "minimum": 1, "maximum": 50},

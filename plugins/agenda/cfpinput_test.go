@@ -185,3 +185,37 @@ func TestCleanProposalNamesFields(t *testing.T) {
 		}
 	}
 }
+
+// Abstract, notes and bio come from text areas: their line breaks stay, other
+// control characters still become spaces. The one-line fields lose both.
+func TestCleanProposalKeepsLineBreaksOfTextAreas(t *testing.T) {
+	v := validPost()
+	v.Set("abstract", "  First line.\r\n\r\nSecond\tline.\rThird\x00 ")
+	v.Set("notes", "a\nb")
+	v.Set("bio", "x\r\ny")
+	v.Set("title", "One\ntwo")
+	in, ok := cleanOK(v, defaultSettings(), false)
+	if !ok {
+		t.Fatal("refused")
+	}
+	if in.Abstract != "First line.\n\nSecond line.\nThird" || in.Notes != "a\nb" || in.Bio != "x\ny" || in.Title != "One two" {
+		t.Errorf("abstract %q notes %q bio %q title %q", in.Abstract, in.Notes, in.Bio, in.Title)
+	}
+}
+
+func TestDefaultConsentMentionsNoPhoto(t *testing.T) {
+	if strings.Contains(strings.ToLower(defaultConsent), "photo") {
+		t.Errorf("consent line names a photo field the form does not have: %q", defaultConsent)
+	}
+}
+
+// Text-direction controls can make a title read backwards next to other text.
+func TestCleanProposalDropsBidiControls(t *testing.T) {
+	v := validPost()
+	v.Set("title", "Safe \u202Egnp.exe\u2069 talk")
+	v.Set("abstract", "Line\u200F one\nline\u2066 two")
+	in, ok := cleanOK(v, defaultSettings(), false)
+	if !ok || in.Title != "Safe gnp.exe talk" || in.Abstract != "Line one\nline two" {
+		t.Errorf("title %q abstract %q ok %v", in.Title, in.Abstract, ok)
+	}
+}

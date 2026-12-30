@@ -589,23 +589,66 @@ func TestSlotCheckoutCoarseClaimGivenBackWhenFull(t *testing.T) {
 	}
 }
 
-func TestCheckoutPlainEventWithoutKeysMakesNoClaims(t *testing.T) {
+func TestCheckoutPlainEventClaimsTheConnectionBeforeHolding(t *testing.T) {
 	h := newPayHost(t)
-	if code, m := h.checkout(t, nil); code != 200 {
+	h.addr, h.net = "addr-1", "net-1"
+	if code, m := h.checkout(t, map[string]any{"items": items(5, 2, 6, 1)}); code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}
-	if n := len(h.with("hold_clients")); n != 0 {
-		t.Errorf("%d hold_clients statements on a plain event", n)
+	claims := h.with("INSERT INTO hold_clients")
+	if len(claims) != 1 || !same(claims[0].args[0], "addr") {
+		t.Fatalf("claims %+v, want the connection only (no network limit)", claims)
+	}
+	if !same(claims[0].args[3], 3) {
+		t.Errorf("claim args %v, want 3 places", claims[0].args)
+	}
+	var order []string
+	for _, c := range h.calls {
+		switch {
+		case strings.Contains(c.sql, "INSERT INTO hold_clients"):
+			order = append(order, "claim")
+		case strings.Contains(c.sql, "INSERT INTO orders"):
+			order = append(order, "hold")
+		}
+	}
+	if strings.Join(order, ",") != "claim,hold" {
+		t.Errorf("order of statements: %v", order)
 	}
 }
 
-func TestCheckoutPlainEventIgnoresKeys(t *testing.T) {
+func TestCheckoutPlainEventRefusesAConnectionOverItsLimit(t *testing.T) {
+	h := newPayHost(t)
+	h.addr, h.net, h.claim = "addr-1", "net-1", 0
+	code, m := h.checkout(t, nil)
+	if code != 429 || m["error"] != "client_holds" || m["message"] != clientHoldsText {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a refused connection held places or called a provider")
+	}
+}
+
+func TestCheckoutPlainEventGivesTheClaimBackWhenSoldOut(t *testing.T) {
 	h := newPayHost(t)
 	h.addr, h.net = "addr-1", "net-1"
+	h.hold = `{"order_id":null,"full":[5],"changed":[],"coupon_gone":false}`
+	if code, m := h.checkout(t, nil); code != 409 || m["error"] != "sold out" {
+		t.Fatalf("%d %v", code, m)
+	}
+	if n := len(h.with("UPDATE hold_clients")); n != 1 {
+		t.Errorf("%d claims given back, want 1", n)
+	}
+}
+
+// Without client.key a plain event keeps the 0.8.1 behaviour: no claim at all,
+// so a flood of unpaid checkouts cannot lock the site's ticket sales.
+func TestCheckoutPlainEventWithoutKeysMakesNoClaims(t *testing.T) {
+	h := newPayHost(t)
+	h.claim = 0 // would refuse any claim
 	if code, m := h.checkout(t, nil); code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}
 	if n := len(h.with("hold_clients")); n != 0 {
-		t.Errorf("%d hold_clients statements on a plain event", n)
+		t.Errorf("%d hold_clients statements on a plain event without keys", n)
 	}
 }

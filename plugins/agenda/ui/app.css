@@ -111,3 +111,4 @@ tr.break td.time { color: var(--color-hai); }
 #steps button { display: block; margin: 4px 0 12px; }
 #steps-values label { display: block; margin: 6px 0; }
 #steps-values input { width: 100%; font: inherit; color: inherit; background: var(--color-paper); border: 1px solid var(--ag-field); border-radius: 6px; padding: 4px 8px; }
+#d-abstract, #d-notes, #d-speaker .bio { white-space: pre-line; }

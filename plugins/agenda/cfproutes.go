@@ -136,6 +136,9 @@ func serveCFPNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case errLimit:
 		p.refund()
 		return back(pathCFP, "limit", nil)
+	case errFull:
+		p.refund()
+		return back(pathCFP, "full", nil)
 	case errBusy:
 		p.refund()
 		return back(pathCFP, "busy", nil)
