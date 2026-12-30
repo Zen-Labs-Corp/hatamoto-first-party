@@ -30,11 +30,11 @@ func init() { guest.OnAction(formSubmissionPurged, onSubmissionsPurged) }
 // with the form slug only and the hook returns nil.
 func onSubmissionsPurged(ev purgedEvent) error {
 	ids := purgeIDs(ev.SubmissionIDs)
-	if ev.FormSlug == "" || len(ev.FormSlug) > maxRefID || len(ids) == 0 {
+	if len(ids) == 0 {
 		return nil
 	}
 	raw, _ := json.Marshal(ids)
-	if _, err := dbExecN(`DELETE FROM lst_enquiries WHERE form_slug = $1 AND submission_id IN (SELECT jsonb_array_elements_text($2::jsonb))`, ev.FormSlug, string(raw)); err != nil {
+	if _, err := dbExecN(`DELETE FROM lst_enquiries WHERE submission_id IN (SELECT jsonb_array_elements_text($1::jsonb))`, string(raw)); err != nil {
 		logID("listings: purge cleanup failed", ev.FormSlug)
 	}
 	return nil

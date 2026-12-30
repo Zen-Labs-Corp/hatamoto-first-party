@@ -23,7 +23,7 @@ func TestPurgeExportName(t *testing.T) {
 	}
 }
 
-func TestPurgeDeletesRowsByFormAndIDs(t *testing.T) {
+func TestPurgeDeletesRowsByIDs(t *testing.T) {
 	h := newFakeHost(t)
 	ev := purgedEvent{FormID: "f1", FormSlug: "listing-enquiry", SubmissionIDs: []string{"a", "b", "a", ""}, Reason: "purged"}
 	for i := 0; i < 2; i++ { // the same event twice is harmless
@@ -35,11 +35,8 @@ func TestPurgeDeletesRowsByFormAndIDs(t *testing.T) {
 	if len(dels) != 2 {
 		t.Fatalf("deletes = %d", len(dels))
 	}
-	if dels[0].args[0] != "listing-enquiry" || dels[0].args[1] != `["a","b"]` {
+	if len(dels[0].args) != 1 || dels[0].args[0] != `["a","b"]` {
 		t.Fatalf("args = %v", dels[0].args)
-	}
-	if !strings.Contains(dels[0].sql, "form_slug = $1") {
-		t.Errorf("sql = %s", dels[0].sql)
 	}
 	assertGuardWords(t, dels[0].sql)
 }
@@ -55,7 +52,7 @@ func TestPurgeCapsAndValidatesIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	if err := json.Unmarshal([]byte(sweepCalls(h, "DELETE")[0].args[1].(string)), &got); err != nil {
+	if err := json.Unmarshal([]byte(sweepCalls(h, "DELETE")[0].args[0].(string)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != maxPurgeIDs || got[0] != "s0" {
@@ -67,8 +64,6 @@ func TestPurgeIgnoresEmptyEvents(t *testing.T) {
 	h := newFakeHost(t)
 	for _, ev := range []purgedEvent{
 		{FormSlug: "enquiry"},
-		{SubmissionIDs: []string{"a"}},
-		{FormSlug: strings.Repeat("f", maxRefID+1), SubmissionIDs: []string{"a"}},
 	} {
 		if err := purged(t, ev); err != nil {
 			t.Fatal(err)

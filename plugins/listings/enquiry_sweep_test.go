@@ -58,6 +58,9 @@ func listFn(all []string, onCall func(offset int)) subsFn {
 func sweepTestHost(t *testing.T, forms ...string) *fakeHost {
 	h := newFakeHost(t)
 	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "SELECT DISTINCT form_slug") {
+			return `["late"]`, nil // the only waiting form that still has rows
+		}
 		if strings.Contains(c.sql, "GROUP BY form_slug") {
 			b, _ := json.Marshal(forms)
 			return string(b), nil
@@ -347,6 +350,17 @@ func TestSweepKeepsStrikeOfFormsNotVisited(t *testing.T) {
 	withForms(t, map[string]subsFn{"enquiry": listFn(ids("s", 0, 5), nil)})
 	runEnquirySweep(sweepState{Missed: map[string][]string{"late": {"gone9"}}}, farDeadline())
 	if got := fmt.Sprint(sweepSaved(t, h).Missed); got != "map[enquiry:[gone1] late:[gone9]]" {
+		t.Fatalf("missed = %s", got)
+	}
+}
+
+// A form whose rows are all gone (for example removed by the purge hook) drops
+// its strike, so the sweep does not stay on the hourly confirm cadence.
+func TestSweepDropsStrikeOfFormsWithoutRows(t *testing.T) {
+	h := sweepTestHost(t, "enquiry")
+	withForms(t, map[string]subsFn{"enquiry": listFn(ids("s", 0, 5), nil)})
+	runEnquirySweep(sweepState{Missed: map[string][]string{"gone": {"x"}}}, farDeadline())
+	if got := fmt.Sprint(sweepSaved(t, h).Missed); got != "map[enquiry:[gone1]]" {
 		t.Fatalf("missed = %s", got)
 	}
 }

@@ -85,12 +85,27 @@ func runEnquirySweep(st sweepState, deadline time.Time) {
 		logLine("listings: enquiry sweep cannot list forms")
 		return
 	}
+	var waiting []string
+	for form := range st.Missed {
+		if !slices.Contains(forms, form) {
+			waiting = append(waiting, form)
+		}
+	}
+	var live []string
+	if len(waiting) > 0 {
+		raw, _ := json.Marshal(waiting)
+		if err := dbJSON(`SELECT COALESCE(jsonb_agg(f), '[]'::jsonb) FROM (SELECT DISTINCT form_slug AS f FROM lst_enquiries WHERE form_slug IN (SELECT jsonb_array_elements_text($1::jsonb))) y`, &live, string(raw)); err != nil {
+			logLine("listings: enquiry sweep cannot list forms")
+			return
+		}
+	}
 	all := true
 	missed := map[string][]string{}
 	// Forms past the per-run limit wait for a later run (the least recently
-	// swept go first) and keep their earlier strike.
+	// swept go first) and keep their earlier strike. A form with no rows left
+	// has nothing to confirm, so its strike is dropped.
 	for form, prior := range st.Missed {
-		if !slices.Contains(forms, form) {
+		if slices.Contains(live, form) {
 			missed[form] = prior
 		}
 	}
