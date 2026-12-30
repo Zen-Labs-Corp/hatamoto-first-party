@@ -182,6 +182,9 @@ func (m *creditMemo) build(id string, price json.RawMessage) {
 	if !s.CreditAPRSet {
 		return
 	}
+	if m.statement == "" {
+		return // an APR without its statement is never shown: state "none", like an unset APR
+	}
 	var minor int64
 	m.currency = s.Currency
 	if id != "" {

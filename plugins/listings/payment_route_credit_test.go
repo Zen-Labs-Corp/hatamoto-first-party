@@ -53,7 +53,7 @@ func TestServeCreditEntry(t *testing.T) {
 }
 
 func TestServeCreditClampNotes(t *testing.T) {
-	creditHost(t, `{"credit_apr":9.9}`)
+	creditHost(t, `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`)
 	_, body := creditGet(map[string]string{"entry": "e1", "deposit": "10", "term": "50"})
 	for _, want := range []string{"raised to the minimum", "The term was set to 48 months.", "48 months"} {
 		if !strings.Contains(body, want) {
@@ -63,7 +63,7 @@ func TestServeCreditClampNotes(t *testing.T) {
 }
 
 func TestServeCreditPriceOnly(t *testing.T) {
-	creditHost(t, `{"credit_apr":0}`)
+	creditHost(t, `{"credit_apr":0,"credit_statement":"Example Motors is a credit broker, not a lender."}`)
 	status, body := creditGet(map[string]string{"price": "10000", "term": "48"})
 	if status != http.StatusOK || !strings.Contains(body, "£187.50") {
 		t.Errorf("%d %s", status, body)
@@ -75,7 +75,7 @@ func TestServeCreditErrors(t *testing.T) {
 	if status, _ := creditGet(map[string]string{"entry": "e1"}); status != http.StatusNotFound {
 		t.Errorf("APR unset: %d", status)
 	}
-	creditHost(t, `{"credit_apr":9.9}`)
+	creditHost(t, `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`)
 	for name, tc := range map[string]struct {
 		q    map[string]string
 		want int
@@ -92,7 +92,7 @@ func TestServeCreditErrors(t *testing.T) {
 }
 
 func TestServeCreditSimpleModeUnchanged(t *testing.T) {
-	creditHost(t, `{"credit_apr":9.9}`)
+	creditHost(t, `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`)
 	res, _ := serve(payRequest(http.MethodGet, map[string]string{"entry": "e1"}))
 	if res.Status != http.StatusOK || !strings.Contains(res.Body, "a month") || strings.Contains(res.Body, "Representative") {
 		t.Errorf("%d %s", res.Status, res.Body)
