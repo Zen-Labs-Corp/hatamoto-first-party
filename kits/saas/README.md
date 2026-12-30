@@ -73,8 +73,8 @@ separate tick, and `site.scripts` is the owner's own tick for three plugins.
 1. Open `appointments` settings and set `link` (a Cal.com or Calendly address). Tick `site.scripts` for the
    embed.
 2. In `crm-sync`, set the provider key and its field map, `forms` to `demo` and `contact`, `email_field` to
-   `email` and leave `consent_field` empty. Only the Waitlist form has a `product_news` field, so setting it
-   here would skip every demo and contact submission. With it empty, crm-sync sends every submission that has
+   `email` and leave `consent_field` empty. Contact has no `product_news` field and Book a demo's is optional, so
+   setting it here would skip every contact submission and most demo requests. With it empty, crm-sync sends every submission that has
    a valid email, so your privacy notice must cover that.
 3. In `subscriber-sync`, pick the email provider list for the waitlist, with double opt-in set in the
    provider. Set `forms` to `waitlist`, `email_field` to `email` and `consent_field` to `product_news`, or
@@ -82,8 +82,9 @@ separate tick, and `site.scripts` is the owner's own tick for three plugins.
 4. In `form-alerts`, set the Slack or Teams webhook and `forms` to `demo` and `contact`. An empty `forms`
    means all forms, so set it.
 5. In `ads-conversions`, connect your ad accounts only after you run a cookie consent banner. Set `forms` to
-   `demo` and the consent field to `product_news`, or leave consent empty only if your privacy notice covers
-   it. Tick `site.scripts`.
+   `demo` (add `waitlist` if you count those too) and the consent field to `ads_consent`, the separate tick
+   on both forms. Do not use `product_news`: it only agrees to product email. Leave consent empty only if
+   your privacy notice covers sending a hashed email without a tick. Tick `site.scripts`.
 6. In `popups`, add your announcement bar and tick `site.scripts`.
 7. In the theme settings, set the app sign-in and sign-up URLs and `status_url`, and `offer_currency` if you
    want plan prices in the page data.
@@ -94,7 +95,10 @@ separate tick, and `site.scripts` is the owner's own tick for three plugins.
 10. Docs: move it to your documentation with a redirect (Settings > Redirects), or delete the page before
     you apply a docs kit.
 11. Add logos and screenshots, then your first features, customers and changelog entries.
-12. Open Settings > Mail and set the mail sender and the notification recipient (the site admin email).
+12. Open Settings > Mail and set the mail sender and the notification recipient (the site admin email). A kit
+    applied on the command line has no signed-in user, so the notification address stays empty: open each form
+    in Forms and fill in its notify email, or the site sends no notification. Applied from the admin, the kit
+    uses the address of the user who applies it.
 
 ## Data kept
 
@@ -111,6 +115,7 @@ site admin email. Card data never touches the site: the kit has no checkout, and
 - `source`: to know which page led to the demo request.
 - `product_news`: to record that the visitor asked for product email; the email provider keeps its own
   opt-in record.
+- `ads_consent`: to record that the visitor agreed to a hashed email going to the ad platforms.
 
 With the plugins configured, form data also leaves the site. crm-sync sends submissions to your CRM, and
 subscriber-sync sends the email address to your email provider. form-alerts posts to Slack, Teams or another
