@@ -117,7 +117,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 | `f5` | search pages | search | facet slot |
 | `f6` | search pages | search | facet slot |
 | `view` | search pages | search | `grid` (default) or `list`; the map phase appends `map` |
-| `t` | alerts page | alerts | a status word (`sent`, `limit`, `gone`, `unavailable`, `confirmed`, `no_address`), a view token, or `stop-` plus a view token (the one-button unsubscribe view). The view token is random 32 bytes, 30 minutes, scoped to one alert, stored hashed in `lst_alerts` (`view_token_hash`, `view_expires_at`), minted by `GET /alerts/manage/{token}` or `GET /alerts/unsubscribe/{token}`; never the long-lived mail token |
+| `t` | alerts page | alerts | a status word (`sent`, `limit`, `gone`, `unavailable`, `confirmed`, `expired`, `no_address`), a view token, or `stop-` plus a view token (the one-button unsubscribe view). The view token is random 32 bytes, 30 minutes, scoped to one alert, stored hashed in `lst_alerts` (`view_token_hash`, `view_expires_at`), minted by `GET /alerts/manage/{token}` or `GET /alerts/unsubscribe/{token}`; never the long-lived mail token |
 
 ## 7. Builder sources
 
@@ -151,11 +151,11 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail; lands on `alerts_path?t=<word>#lst-alerts-message` |
-| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; changes nothing: for a pending alert it mints a 30 minute view token and answers 303 to `alerts_path?t=confirm-<view>`, a page with one Confirm button whose POST `/alerts/confirm` (with `next=confirmed`) activates the alert and lands on `alerts_path?t=confirmed`; 404 for an unknown token or an alert that is not pending (so a scanner cannot renew; the renewal mail links `GET /alerts/manage/{token}`) |
-| `GET /alerts/manage/{token}` | public | alerts | `{token}` is the mail token; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the manage view masks the email |
+| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; changes nothing: for a pending alert it mints a 30 minute view token and answers 303 to `alerts_path?t=confirm-<view>`, a page with one Confirm button whose POST `/alerts/confirm` (with `next=confirmed`) activates the alert and lands on `alerts_path?t=confirmed`; an unknown token or an alert that is not pending answers 303 to `alerts_path?t=expired#lst-alerts-message` (so a scanner cannot renew; the renewal mail links `GET /alerts/manage/{token}`) |
+| `GET /alerts/manage/{token}` | public | alerts | `{token}` is the mail token; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the manage view masks the email; an unknown, tampered or expired token answers 303 to `alerts_path?t=expired#lst-alerts-message` |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
 | `POST /alerts/update` | public | alerts | field `t`; frequency only in 0.4.0 (a visitor saves a new search to change filters) |
-| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the Unsubscribe link of every mail, and of the manage link of mails sent before 0.16.1; 303 to `alerts_path?t=stop-<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the page shows one Unsubscribe button and a link to the manage view |
+| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the Unsubscribe link of every mail, and of the manage link of mails sent before 0.16.1; 303 to `alerts_path?t=stop-<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the page shows one Unsubscribe button and a link to the manage view; a bad token answers 303 to `alerts_path?t=expired#lst-alerts-message` |
 | `POST /alerts/unsubscribe/{token}` | public | alerts | the RFC 8058 one-click unsubscribe of a mail client; the mail token in the path is the proof and the body is not read (size cap only); deletes the alert and its sends and answers 200; 404 for an unknown token |
 | `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the one-button view and the manage view; digests and renewals send the unsubscribe link as the `List-Unsubscribe` header together with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` when the site origin is https |
 | `GET /admin/status` | owner+editor | scaffold | |
@@ -332,8 +332,8 @@ Phase `forms-credit`; these rows add to sections 5, 8, 10 and 16. The `payment_e
 |---|---|---|---|
 | form routing prefix | `listing-` | forms-credit | every form whose slug starts with `listing-`, and `enquiry_form`, is an enquiry form |
 | submission kind | field `kind`, else slug suffix | forms-credit | a valid id `[a-z][a-z0-9_]{0,31}`; the suffix has `-` changed to `_`; else `enquiry`; empty for `enquiry_form` |
-| settings `reply_info`, `reply_test_drive`, `reply_finance`, `reply_part_exchange` | text | forms-credit | auto-reply text per kind |
-| setting `credit_apr` | number 0 to 99.99, no default | forms-credit | unset hides the full example |
+| settings `reply_info`, `reply_test_drive`, `reply_finance`, `reply_part_exchange` | text | forms-credit | auto-reply text per kind; an address gets at most 3 auto-replies a day (UTC), counted per mailbox with the `+tag` dropped and for contact routes only (a `submitter` confirmation is not capped); the extra reply is marked `rate_limited` and the staff mail is still sent |
+| setting `credit_apr` | number 0 to 99.99, no default | forms-credit | unset hides the full example; so does an empty `credit_statement` (the example never shows without its statement, in the section or on `GET /p/listings/payment?disclosure=full`, which answers 404) |
 | setting `credit_fees` | 0 to 100000, default 0 | forms-credit | other charges, whole units |
 | setting `credit_final_payment_percent` | 0 to 60, default 0 | forms-credit | optional final payment |
 | setting `credit_terms` | comma list of months, default `24,36,48,60` | forms-credit | up to 12 terms |
@@ -345,7 +345,7 @@ Phase `forms-credit`; these rows add to sections 5, 8, 10 and 16. The `payment_e
 | func `payment` field `credit_statement` | text | forms-credit | the statement of the same settings read as the example |
 | func `payment` marked fields | `=credit_<field>` | forms-credit | answers `=` and the plain value; empty means the call failed or this instance has no shown example (only `credit_last`, `credit_final` of a shown example answer a bare `=`) |
 | func `payment` field `credit_unavailable` | `1` or empty | forms-credit | still answered: `1` when `credit_apr` is set and host trouble kept the example out; the section now uses `credit_state` and shows the fallback line "Finance details are temporarily unavailable, please call us" |
-| section props | `disclosure`, `price` | forms-credit | `disclosure: "full"` or `credit_apr` set shows the full example; `price` for a page without an entry |
+| section props | `disclosure`, `price` | forms-credit | `disclosure: "full"` or `credit_apr` set shows the full example, only when `credit_statement` is also set; `price` for a page without an entry |
 | `render_page.sections` | adds `payment_estimate` | forms-credit | the template reads funcs; render.page changes nothing |
 | `GET /payment` | `disclosure=full` | forms-credit | the answer of the full form; 404 without APR or entry, 400 without a price |
 | migration | `007_enquiry_kinds.sql` | forms-credit | kind format check `^[a-z0-9_]{0,32}$` and an index on the kind |
@@ -955,7 +955,7 @@ Decisions (0.16.1, a patch release that adds two routes and one text key):
 
 - D1. A mail link that changes data must survive a mail scanner that opens every link. The confirm link opens a page with one Confirm button, and only its POST confirms; the unsubscribe link does the same with one Unsubscribe button, and mail clients use the RFC 8058 POST.
 - D2. The page query keys stay at 16 of 16. The one-button view is reached as `t=stop-<view token>`, a third value form of the key `t`.
-- D3. The plugin stays generic. The words "entries" come from `defaultText`, and a kit sets its own words in the prop `text`. The one new key is `alert_all`, the alert title when no filter is chosen.
+- D3. The plugin stays generic. The words "entries" come from `defaultText`, and a kit sets its own words in the prop `text`. The one new key is `alert_all`, the alert title when no filter is chosen. 0.18.3 adds `alert_frequency` (default "How often", the name of the Daily and Instant group), `pages` ("Pages", the pager name) and `page` ("Page {n}", the name of one page link).
 - D4. The site name for mails is the `site.info` title, else the host of the site address, read once per run or request.
 - D5. A sign-up while the site address is empty answers `?t=no_address` and logs one line without the email address.
 

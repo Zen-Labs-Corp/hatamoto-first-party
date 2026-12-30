@@ -10,8 +10,9 @@ import (
 )
 
 // serveAlerts answers the public alerts routes, which carry no user. ok is
-// false for any other route. Every unknown, tampered or expired token answers
-// the same 404. GET confirm, GET manage and GET
+// false for any other route. A GET link with an unknown, tampered or
+// expired token answers 303 to the alerts page with t=expired; the one-click
+// POST answers 404. GET confirm, GET manage and GET
 // unsubscribe never change an alert's state, because mail scanners fetch links:
 // they only lead to a page. Every other change is a POST, with the view token in the
 // field t, or the one-click POST of a mail client with the mail token in the path.

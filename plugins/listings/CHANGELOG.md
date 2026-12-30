@@ -3,7 +3,8 @@
 ## 0.18.3
 
 - The finance example needs its statement: with `credit_apr` set and `credit_statement` empty, the section behaves as if `credit_apr` were unset. Set the statement to show the example.
-- An address gets at most 3 auto-replies a day (UTC). The next enquiry from it still reaches you, and its reply is marked `rate_limited`.
+- A mailbox gets at most 3 auto-replies a day (UTC), and `name+tag@` counts as `name@`. The next enquiry from it still reaches you, and its reply is marked `rate_limited` (the inbox says "daily limit for this address reached"). Job and directory applicants are not limited.
+- `GET /p/listings/payment?disclosure=full` answers 404 when `credit_statement` is empty, like the section.
 - An alert link from a mail that is expired, used or unknown opens the alerts page with the expired message instead of a bare "not found". One-click unsubscribe from a mail client is unchanged.
 - Alert mails are full HTML documents with a language and a title.
 - Accessibility: the Daily and Instant choices are one named group, the frequency menu and the Change, Confirm and Delete buttons name their alert, the page links have names, each Enquire link names its car, and a card with no place no longer prints an empty line. New `text` words: `alert_frequency` ("How often"), `pages` ("Pages") and `page` ("Page {n}").
