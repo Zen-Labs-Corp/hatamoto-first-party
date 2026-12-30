@@ -1,5 +1,5 @@
 {{define "section-client_gallery_find"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark">
-{{with $c.heading}}<h1>{{.}}</h1>{{end}}
+{{with $c.heading}}{{if $c.under_head}}<h2>{{.}}</h2>{{else}}<h1>{{.}}</h1>{{end}}{{end}}
 {{with $c.intro}}<p>{{.}}</p>{{end}}
 {{if $c.sent}}<p class="cg-status" role="status">If that address has open galleries, the links are on their way.</p>{{end}}
 <form class="cg-find" method="post" action="{{$c.action}}">

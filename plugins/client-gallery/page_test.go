@@ -335,6 +335,17 @@ func TestFindPage(t *testing.T) {
 	if in.Blocks[1].Content["action"] != nil {
 		t.Error("input block changed")
 	}
+	if c["under_head"] != false {
+		t.Errorf("no hero, the find heading is the page's h1: %+v", c)
+	}
+	withHero := sdk.PageContext{Path: "/galleries", Blocks: []sdk.Block{
+		{ID: "b0", Type: "hero", Content: map[string]any{"headline": "Galleries"}},
+		{ID: "b1", Type: sectionFind, Content: map[string]any{"heading": "Find your gallery"}},
+	}}
+	out, _ = pageFilter(withHero)
+	if out.Blocks[1].Content["under_head"] != true {
+		t.Errorf("hero page: %+v", out.Blocks[1].Content)
+	}
 	out, _ = pageFilter(sdk.PageContext{Path: "/galleries"})
 	if len(out.Blocks) != 1 || out.Blocks[0].Content["sent"] != false || out.Blocks[0].Content["heading"] == nil {
 		t.Errorf("no block: %+v", out.Blocks)
@@ -454,5 +465,18 @@ func TestFilePageCounter(t *testing.T) {
 	c = blockOf(t, h.render(nil, nil)).Content
 	if out := renderSection(t, "client_gallery_grid", c); !strings.Contains(out, ">38 of 60</a>") {
 		t.Errorf("grid counter: %s", out)
+	}
+}
+
+// TestFilePageHeading checks the single-file section carries the gallery title as its h1 (hidden visually), once.
+func TestFilePageHeading(t *testing.T) {
+	h := newPageFake(t, 3, map[string]any{"session": true})
+	c := blockOf(t, h.render(map[string]string{"set": "ceremony", "photo": "m1"}, nil)).Content
+	if c["title"] == nil || c["title"] == "" {
+		t.Fatalf("file content has no title: %+v", c)
+	}
+	out := renderSection(t, "client_gallery_photo", c)
+	if n := strings.Count(out, "<h1"); n != 1 || !strings.Contains(out, `<h1 class="cg-vh">`) {
+		t.Errorf("file page h1 count %d in %s", n, out)
 	}
 }
