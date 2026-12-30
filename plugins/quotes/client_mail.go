@@ -91,9 +91,11 @@ func reviewMail(customerName, business, reviewLink, optoutURL string) (subject, 
 type ownerNote struct {
 	Kind, Ref, Customer, Email string
 	Version                    int
-	Total, Deposit             string
-	Reason, Text, Name         string
-	EarlyStart                 bool
+	// Latest is the newest sent version; set for an unmatched payment only.
+	Latest             int
+	Total, Deposit     string
+	Reason, Text, Name string
+	EarlyStart         bool
 	// Resource, Day and Until describe the date of the hold notices.
 	Resource, Day, Until string
 }
@@ -133,6 +135,13 @@ func ownerMail(n ownerNote) (subject, text, htmlBody string) {
 		lines = append(lines, who+" asked about quote "+n.Ref+":", strings.TrimSpace(n.Text))
 	case "unmatched":
 		subject = "A Stripe payment needs your attention"
+		if n.Version > 0 && n.Latest > n.Version {
+			v, l := strconv.Itoa(n.Version), strconv.Itoa(n.Latest)
+			lines = append(lines, "Stripe reports a paid Checkout session ("+oneLine(n.Text)+") of "+n.Deposit+" for version "+v+" of quote "+n.Ref+
+				", but version "+l+" was sent after it, so the job was not accepted at the old price.",
+				"Refund this payment in your Stripe dashboard. The customer can accept version "+l+" from their quote link.")
+			break
+		}
 		lines = append(lines, "Stripe reports a paid Checkout session ("+oneLine(n.Text)+") of "+n.Deposit+
 			" that does not match the deposit stored for it: the session is unknown, or the amount or currency differs.")
 		if n.Ref != "" {
@@ -141,7 +150,11 @@ func ownerMail(n ownerNote) (subject, text, htmlBody string) {
 		lines = append(lines, "Nothing was marked paid. Check the payment in your Stripe dashboard, then refund it or fix the cause and resend the event from Stripe.")
 	default:
 		subject = "Deposit paid for quote " + n.Ref
-		lines = append(lines, who+" paid the deposit for quote "+n.Ref+".", "Deposit: "+n.Deposit)
+		paid := who + " paid the deposit for quote " + n.Ref + "."
+		if n.Version > 0 {
+			paid = who + " paid the deposit for version " + strconv.Itoa(n.Version) + " of quote " + n.Ref + "."
+		}
+		lines = append(lines, paid, "Deposit: "+n.Deposit)
 	}
 	text, htmlBody = paragraphs(lines...)
 	return subject, text, htmlBody

@@ -122,6 +122,7 @@ ON CONFLICT (event_id) DO NOTHING`
 
 	// paidInfoSQL is what the owner mail about a paid session names.
 	paidInfoSQL = `SELECT COALESCE((SELECT jsonb_build_object('ref', q.prefix || q.number, 'version', a.version,
+  'latest', (SELECT max(v.version) FROM quote_versions v WHERE v.quote_id = q.id AND v.sent_at IS NOT NULL),
   'customer_name', c.name, 'customer_email', c.email, 'amount_minor', p.amount_minor, 'currency', p.currency)
   FROM payments p JOIN acceptances a ON a.id = p.acceptance_id JOIN quotes q ON q.id = a.quote_id
   JOIN requests r ON r.id = q.request_id JOIN customers c ON c.id = r.customer_id
@@ -298,14 +299,16 @@ func notifyPaid(s settings, sessionID string) {
 // recorded, so a redelivery from the Stripe dashboard is processed again.
 func notifyUnmatched(s settings, sessionID string, amount int64, currency string) {
 	var info *struct {
-		Ref string `json:"ref"`
+		Ref     string `json:"ref"`
+		Version int    `json:"version"`
+		Latest  int    `json:"latest"`
 	}
 	if err := dbJSON(paidInfoSQL, &info, sessionID); err != nil {
 		info = nil
 	}
 	n := ownerNote{Kind: "unmatched", Text: sessionID, Deposit: formatMoney(amount, strings.ToUpper(currency))}
 	if info != nil {
-		n.Ref = info.Ref
+		n.Ref, n.Version, n.Latest = info.Ref, info.Version, info.Latest
 	}
 	notifyOwner(s, n)
 }
