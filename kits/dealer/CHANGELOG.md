@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+Needs Hatamoto v1.5.10 or later, as before. No plugin or theme range changes.
+
+- The mileage filter reads "10,000 miles" to "100,000 miles", and the price filters read "Min price (£)" and "Max price (£)".
+- The Finance and Used cars copy no longer says what happens when "no finance rate is set on this site", and the two "See what a monthly payment could look like" subheadlines now read "Ask us about paying monthly for any car".
+- Note for the Listings settings: the finance example now needs `credit_statement`. With `credit_apr` set and no statement, no example shows.
+- Pages that already exist are kept: copy the new text from `kit.json` or delete the page before re-applying.
+
 ## 0.1.2
 
 Needs Hatamoto v1.5.10 or later: the `listings` version the registry serves needs it. The kit

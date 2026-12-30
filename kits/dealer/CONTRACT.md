@@ -68,7 +68,7 @@ Props of the `listing_search` section.
 | prop `filters` `f2` | attr `model`, kind `select`, `options` `"auto"`, `depends_on` `"f1"` | listings-facets | |
 | prop `filters` `f3` | attr `fuel`, kind `select`, `options` `"auto"` | listings-facets | |
 | prop `filters` `f4` | attr `gearbox`, kind `select`, `options` `"auto"` | listings-facets | |
-| prop `filters` `f5` | attr `mileage.value`, kind `max`, options 10000, 20000, 30000, 50000, 75000, 100000 | listings-facets | dotted attr and kind `max` |
+| prop `filters` `f5` | attr `mileage.value`, kind `max`, options 10000 to 100000 with mile labels | listings-facets | dotted attr and kind `max` |
 | prop `filters` `f6` | attr `year`, kind `range`, `options` `"auto"` | listings-facets | `range` is realty's "at least the value" |
 | prop `filters` `type` | attr `body`, kind `select`, `options` `"auto"` | listings-facets | |
 | prop `filters` `min`, `max` | price bounds | listings | realty meaning |

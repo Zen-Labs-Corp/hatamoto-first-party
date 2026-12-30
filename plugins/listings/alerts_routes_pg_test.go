@@ -90,10 +90,10 @@ func TestPGAlertConfirmLinkShowsPageAndPostConfirms(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE status = 'active'`); n != 1 {
 		t.Error("another alert was confirmed")
 	}
-	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", strings.Repeat("0", 64))); r.Status != 404 {
+	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", strings.Repeat("0", 64))); r.Status != 303 {
 		t.Errorf("unknown token: %d", r.Status)
 	}
-	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", tokA)); r.Status != 404 {
+	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", tokA)); r.Status != 303 {
 		t.Errorf("active alert behind a confirm link: %d", r.Status)
 	}
 }
@@ -117,14 +117,14 @@ func TestPGOneClickUnsubscribeDeletesRowAndSends(t *testing.T) {
 	}
 }
 
-func TestPGAlertRoutesAnswer404ForBadTokens(t *testing.T) {
+func TestPGAlertRoutesHandleBadTokens(t *testing.T) {
 	e := openPG(t)
 	seedAlerts(t, e)
 	tampered := strings.Repeat("0", 64)
 	for _, pat := range []string{"/alerts/confirm/{token}", "/alerts/manage/{token}", "/alerts/unsubscribe/{token}"} {
 		for _, tok := range []string{tampered, "short", strings.ToUpper(tokA)} {
-			if r, _ := serveAlerts(getReq(pat, tok)); r.Status != 404 {
-				t.Errorf("GET %s %q: %d", pat, tok, r.Status)
+			if r, _ := serveAlerts(getReq(pat, tok)); r.Status != 303 || r.Headers["Location"] != "/alerts?t=expired#lst-alerts-message" {
+				t.Errorf("GET %s %q: %d %v", pat, tok, r.Status, r.Headers)
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func TestPGUnsubscribeAllDeletesTheMailbox(t *testing.T) {
 func TestAlertRoutesArePublicInServe(t *testing.T) {
 	newFakeHost(t)
 	r, err := serve(getReq("/alerts/confirm/{token}", "zz"))
-	if err != nil || r.Status != 404 {
+	if err != nil || r.Status != 303 {
 		t.Errorf("%v %d", err, r.Status)
 	}
 	if r, _ := serve(postReq("/alerts/update", url.Values{})); r.Status != 404 {

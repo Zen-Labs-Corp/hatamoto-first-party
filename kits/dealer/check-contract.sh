@@ -106,11 +106,12 @@ if jq -e --slurpfile s "$s" --slurpfile f "$f" '.schemas == $s and .forms == $f[
 # A8: page props and counts the brief names
 p=$(jq -r 'def blk(s; t): [.pages[] | select(.slug == s) | .blocks[] | select(.type == t) | .props];
   (blk("used-cars"; "listing_search")[0] // {}) as $u
-  | (if ($u.fixed == null) and ([$u.filters[]?.key] | sort) == ["f1","f2","f3","f4","f5","f6","max","min","type"] and $u.sort.default == "newest" and (($u.labels // {}) | has("available") and has("reserved") and has("sold")) then empty else "used-cars listing_search props" end),
+  | (if ($u.fixed == null) and ([$u.filters[]?.key] | sort) == ["f1","f2","f3","f4","f5","f6","max","min","type"] and $u.sort.default == "newest" and ([$u.filters[] | select(.key == "f5").options[] | (type == "object" and (.label | test(" miles$")))] | all) and (($u.labels // {}) | has("available") and has("reserved") and has("sold")) then empty else "used-cars listing_search props" end),
   (if blk("recently-sold"; "listing_search")[0].fixed.status == ["sold"] then empty else "recently-sold fixed status" end),
   (if blk("finance"; "payment_estimate")[0] == {"disclosure":"full","price":10000} then empty else "finance payment_estimate props" end),
   (if (.plugins | length) == 6 and (.themes | length) == 1 and (.pages | length) == 19 and (.forms | length) == 4 and ([.menus[].items | length] == [7,9]) and .switches == {"homepage":"home"} then empty else "counts or switches" end),
   (if ([.pages[].blocks[].type] | index("listing_map")) != null then "listing_map block" else empty end)' "$k")
+grep -qF 'no finance rate is set' "$k" && p="$p"$'\n'"kit.json still says \"no finance rate is set\""
 if [ -z "$p" ]; then ok A8 "page props, counts and switches as the brief"; else bad A8 "$p"; fi
 
 # A9: no placeholder or stub text in kit.json; the legal pages reach a word minimum (tags stripped)
@@ -139,15 +140,15 @@ p=$(jq -r '.pages[] | select(.slug == ("contact", "home")) | .slug as $s
     elif ($b[0] | test("[0-9]{1,2}[:.][0-9]{2}|[0-9] ?(am|pm)\\b"; "i")) then "\($s): hours block holds a clock time" else empty end' "$k")
 [ -z "$p" ] && ok A11 "hours and visiting block on contact and home, no clock times" || bad A11 "$p"
 
-# A12: version 0.1.2, requires are core feature names, only core's top-level keys, the v1.5.10 requirement is stated
+# A12: version 0.1.3, requires are core feature names, only core's top-level keys, the v1.5.10 requirement is stated
 p=""
-jq -e '.version == "0.1.2"' "$k" >/dev/null || p="kit.json version is not 0.1.2"
+jq -e '.version == "0.1.3"' "$k" >/dev/null || p="kit.json version is not 0.1.3"
 jq -e '(.requires | type == "array") and all(.requires[]; type == "string")' "$k" >/dev/null || p="$p"$'\n'"requires is not an array of strings"
 x=$(jq -r 'keys[] | select(. as $key | ["name","version","kit","sdk","title","description","requires","plugins","themes","theme_settings","schemas","forms","pages","menus","switches"] | index($key) | not)' "$k")
 [ -z "$x" ] || p="$p"$'\n'"unknown top-level keys: $x"
 grep -qF 'Needs Hatamoto v1.5.10 or later' "$d/README.md" || p="$p"$'\n'"README lacks \"Needs Hatamoto v1.5.10 or later\""
-awk '/^## 0\.1\.2/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.10' || p="$p"$'\n'"CHANGELOG has no 0.1.2 entry naming v1.5.10"
-[ -z "$p" ] && ok A12 "version 0.1.2, requires, top-level keys, v1.5.10 stated" || bad A12 "${p#$'\n'}"
+awk '/^## 0\.1\.3/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.10' || p="$p"$'\n'"CHANGELOG has no 0.1.3 entry naming v1.5.10"
+[ -z "$p" ] && ok A12 "version 0.1.3, requires, top-level keys, v1.5.10 stated" || bad A12 "${p#$'\n'}"
 
 # A13: every plugin and theme range accepts later additive minors (>=X.Y.Z <1.0.0), so a new registry minor never refuses the kit
 p=$(jq -r '(.plugins[], .themes[]) | select(.range | test("^>=[0-9]+\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$") | not) | "\(.name): range \(.range) is not >=X.Y.Z <1.0.0"' "$k")

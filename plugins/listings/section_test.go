@@ -155,8 +155,8 @@ func sampleLst() map[string]any {
 			{"href": "", "photo": "", "name": "<script>alert(1)</script>", "place": "", "price": "", "reduced": "",
 				"status": "Sold", "tone_class": "lst-tone-neutral", "cta_text": "", "cta_href": ""},
 		},
-		"pager": map[string]any{"prev_href": "/entries-page?page=1", "prev_label": "Previous", "next_href": "/entries-page?page=3", "next_label": "Next",
-			"pages": []map[string]any{{"n": 1, "href": "/entries-page", "cur": false}, {"n": 2, "href": "/entries-page?page=2", "cur": true}}},
+		"pager": map[string]any{"label": "Pages", "prev_href": "/entries-page?page=1", "prev_label": "Previous", "next_href": "/entries-page?page=3", "next_label": "Next",
+			"pages": []map[string]any{{"n": 1, "href": "/entries-page", "cur": false, "label": "Page 1"}, {"n": 2, "href": "/entries-page?page=2", "cur": true, "label": "Page 2"}}},
 		"none_text": "No entries match. Try:",
 		"hints":     []map[string]any{{"text": "Kind: Any", "href": "/entries-page?min=100"}},
 	}
@@ -170,7 +170,8 @@ func TestSectionRendersSearch(t *testing.T) {
 		`<input type="hidden" name="view" value="list">`, `value="orchard"`, `42 entries`, `<span aria-current="true" data-lst-view="list">List</span>`, `<a href="/entries-page?view=map" data-lst-view="map">Map</a>`,
 		`<div class="lst-map-slot"></div>`, `<p class="lst-map-note">The map needs JavaScript.</p>`,
 		`<a class="lst-name" href="/entries/orchard-row">4 Orchard Row</a>`, `<span class="lst-reduced">Reduced</span>`, `<a class="lst-cta"`,
-		`<span aria-current="page">2</span>`, `rel="next"`, `<ul class="lst-hints"><li><a href="/entries-page?min=100">Kind: Any</a>`,
+		`<a href="/entries-page?page=2" aria-current="page" aria-label="Page 2">2</a>`, `<a href="/entries-page" aria-label="Page 1">1</a>`, `<nav class="lst-pager" aria-label="Pages">`,
+		`<a class="lst-cta" href="/entries/orchard-row" aria-label="Enquire: 4 Orchard Row">`, `rel="next"`, `<ul class="lst-hints"><li><a href="/entries-page?min=100">Kind: Any</a>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
@@ -181,6 +182,9 @@ func TestSectionRendersSearch(t *testing.T) {
 	}
 	if strings.Contains(out, "<script>") || !strings.Contains(out, "&lt;script&gt;") {
 		t.Error("a hostile name is not escaped")
+	}
+	if strings.Count(out, `class="lst-place"`) != 1 {
+		t.Errorf("a card without a place must print no lst-place: %d", strings.Count(out, `class="lst-place"`))
 	}
 	if strings.Count(out, `<a class="lst-name"`) != 1 || !strings.Contains(out, `<span class="lst-name">`) {
 		t.Error("a card without a link must show its name as text")
@@ -263,10 +267,10 @@ func TestSectionRendersAlertForm(t *testing.T) {
 	l := sampleLst()
 	l["alert"] = map[string]any{"action": "/p/listings/alerts", "s": "abc.def", "summary": "Email me new matches", "email_label": "Your email",
 		"daily": "Daily", "instant": "Instant", "create": "Create alert", "note": "Check your inbox.", "title": "2+ bed <b>",
-		"daily_on": true, "instant_on": false}
+		"daily_on": true, "instant_on": false, "freq_label": "How often"}
 	out := renderSection(t, "listing_search", map[string]any{"lst": l})
 	for _, want := range []string{`<details class="lst-alert">`, `<form method="post" action="/p/listings/alerts"`, `name="email"`,
-		`<input type="radio" name="frequency" value="daily" checked>`, `<input type="radio" name="frequency" value="instant">`,
+		`<div class="lst-alert-freq" role="radiogroup" aria-label="How often">`, `<input type="radio" name="frequency" value="daily" checked>`, `<input type="radio" name="frequency" value="instant">`,
 		`<input type="hidden" name="s" value="abc.def">`, `&lt;b&gt;`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
@@ -310,6 +314,23 @@ func TestSectionRendersJobCard(t *testing.T) {
 	cards[0]["company"], cards[0]["chips"], cards[0]["featured"] = "Tinsmith Labs", []string{"Remote", "Full time"}, "Featured"
 	out := renderSection(t, "listing_search", map[string]any{"lst": l})
 	for _, want := range []string{`class="lst-company">Tinsmith Labs`, `<ul class="lst-chips"><li>Remote</li><li>Full time</li></ul>`, `class="lst-featured-tag">Featured`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+}
+
+func TestSectionAlertsManageNamesItsControls(t *testing.T) {
+	out := renderSection(t, "listing_alerts", map[string]any{"lst": map[string]any{
+		"alert": map[string]any{"action": "/p/listings/alerts", "s": "x", "summary": "Email me", "email_label": "Your email", "title": "All",
+			"daily": "Daily", "instant": "Instant", "create": "Create", "note": "n", "daily_on": true, "freq_label": "How often"},
+		"manage": map[string]any{"t": "v", "email": "j***@example.com", "title": "Your alerts", "base": "/p/listings/alerts", "pending_text": "Waiting",
+			"change": "Change", "delete": "Delete", "delete_all": "Delete all", "freq_label": "How often",
+			"alerts": []map[string]any{{"id": int64(1), "title": "2 bed", "pending": true, "can_confirm": true, "confirm_label": "Confirm",
+				"freqs": []map[string]any{{"v": "daily", "l": "Daily", "sel": true}}}}},
+	}})
+	for _, want := range []string{`<select name="frequency" aria-label="How often: 2 bed">`, `aria-label="Change: 2 bed"`, `aria-label="Confirm: 2 bed"`,
+		`aria-label="Delete: 2 bed"`, `<div class="lst-alert-freq" role="radiogroup" aria-label="How often">`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
 		}

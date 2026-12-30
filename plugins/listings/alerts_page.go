@@ -12,7 +12,7 @@ const alertsSectionType = "listing_alerts"
 // alertsText are the words of the listing_alerts section; the text prop
 // overrides them, like the search section's.
 var alertsText = map[string]string{
-	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
+	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant", "alert_frequency": "How often",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
 	"alert_all": "All listings", "weekly": "Weekly", "manage": "Your alerts", "change": "Change", "confirm": "Confirm", "renew": "Keep this alert",
 	"pending": "Waiting for your confirmation", "delete": "Delete", "delete_all": "Delete all my alerts",
@@ -24,7 +24,7 @@ var alertsText = map[string]string{
 	"unsubscribe": "Unsubscribe", "unsubscribe_q": "Stop emails for this alert?", "manage_link": "Change this alert instead",
 }
 
-var alertsSentinels = []string{"sent", "limit", "gone", "unavailable", "confirmed", "no_address"}
+var alertsSentinels = []string{"sent", "limit", "gone", "unavailable", "confirmed", "no_address", "expired"}
 
 // stopPrefix starts the t of the one-button unsubscribe view: stop-<view token>.
 const stopPrefix = "stop-"
@@ -189,7 +189,7 @@ func manageView(t, email string, rows []manageRow, w map[string]string) map[stri
 		})
 	}
 	return map[string]any{
-		"t": t, "email": maskEmail(email), "title": w["manage"], "alerts": items, "base": alertRoute,
+		"t": t, "email": maskEmail(email), "freq_label": w["alert_frequency"], "title": w["manage"], "alerts": items, "base": alertRoute,
 		"pending_text": w["pending"], "change": w["change"], "delete": w["delete"], "delete_all": w["delete_all"],
 	}
 }

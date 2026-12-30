@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -191,6 +192,97 @@ func TestSubjectTownNotRepeated(t *testing.T) {
 		e := &entryRef{Name: c.name, Attributes: map[string]any{"town": c.town}}
 		if got := staffSubject(s, "", e, ""); got != c.want {
 			t.Errorf("name %q town %q: got %q, want %q", c.name, c.town, got, c.want)
+		}
+	}
+}
+
+func TestAutoReplyCapPerAddress(t *testing.T) {
+	h := newMailHost(t)
+	h.siteInfo = `{"title":"Example Homes"}`
+	clock := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return clock }
+	rt := route{Kind: "contact", To: "jo@example.com"}
+	send := func(addr string) mailStatus {
+		ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{"name": "Ann", "email": addr}}
+		return sendEnquiryMails(defaultSettings(), rt, nil, "info", ev, true)
+	}
+	count := func(to string) int {
+		n := 0
+		for _, m := range h.sent {
+			if m.To == to {
+				n++
+			}
+		}
+		return n
+	}
+	var last mailStatus
+	for i, addr := range []string{"Ann@Example.com", "ann@example.com", "ann@example.com", "ANN@example.com"} {
+		last = send(addr)
+		if want := i < 3; (last.Reply == statusSent) != want {
+			t.Errorf("send %d: Reply = %q", i+1, last.Reply)
+		}
+	}
+	if last.Reply != "rate_limited" {
+		t.Errorf("4th Reply = %q, want rate_limited", last.Reply)
+	}
+	if got := count("ann@example.com") + count("Ann@Example.com") + count("ANN@example.com"); got != 3 {
+		t.Errorf("replies to the buyer = %d, want 3", got)
+	}
+	if got := count("jo@example.com"); got != 4 {
+		t.Errorf("staff mails = %d, want 4", got)
+	}
+	for k := range h.kv {
+		if strings.Contains(strings.ToLower(k), "ann@") {
+			t.Errorf("kv key holds the address: %q", k)
+		}
+	}
+	if st := send("bob@example.com"); st.Reply != statusSent {
+		t.Errorf("other address Reply = %q", st.Reply)
+	}
+	clock = clock.Add(24 * time.Hour)
+	if st := send("ann@example.com"); st.Reply != statusSent {
+		t.Errorf("next UTC day Reply = %q", st.Reply)
+	}
+
+	inner := callHost
+	t.Cleanup(func() { callHost = inner })
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnKVGet || fn == sdk.FnKVSet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return inner(fn, args, out)
+	}
+	for i := 0; i < 5; i++ {
+		if st := send("cy@example.com"); st.Reply != statusSent {
+			t.Errorf("kv error send %d: Reply = %q, want sent", i+1, st.Reply)
+		}
+	}
+}
+
+func TestAutoReplyCapPlusAlias(t *testing.T) {
+	h := newMailHost(t)
+	h.siteInfo = `{"title":"Example Homes"}`
+	rt := route{Kind: "contact", To: "jo@example.com"}
+	var last mailStatus
+	for _, addr := range []string{"ann@example.com", "ann+1@example.com", "Ann+x@example.com", "ann+y@example.com"} {
+		ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{"name": "Ann", "email": addr}}
+		last = sendEnquiryMails(defaultSettings(), rt, nil, "info", ev, true)
+	}
+	if last.Reply != "rate_limited" {
+		t.Errorf("4th alias Reply = %q, want rate_limited", last.Reply)
+	}
+}
+
+func TestAutoReplyCapSkipsSubmitter(t *testing.T) {
+	h := newMailHost(t)
+	h.siteInfo = `{"title":"Example Jobs"}`
+	rt := route{Kind: "submitter", To: "poster@example.com"}
+	for i := 1; i <= 5; i++ {
+		ev := sdk.FormSubmittedEvent{SubmissionID: "s1", Fields: map[string]any{"name": "Ann", "email": "ann@example.com"}}
+		if st := sendEnquiryMails(defaultSettings(), rt, nil, "info", ev, false); st.Reply != statusSent {
+			t.Fatalf("application %d: Reply = %q, want sent", i, st.Reply)
 		}
 	}
 }

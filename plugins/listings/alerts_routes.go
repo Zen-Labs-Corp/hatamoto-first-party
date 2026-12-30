@@ -10,8 +10,9 @@ import (
 )
 
 // serveAlerts answers the public alerts routes, which carry no user. ok is
-// false for any other route. Every unknown, tampered or expired token answers
-// the same 404. GET confirm, GET manage and GET
+// false for any other route. A GET link with an unknown, tampered or
+// expired token answers 303 to the alerts page with t=expired; the one-click
+// POST answers 404. GET confirm, GET manage and GET
 // unsubscribe never change an alert's state, because mail scanners fetch links:
 // they only lead to a page. Every other change is a POST, with the view token in the
 // field t, or the one-click POST of a mail client with the mail token in the path.
@@ -65,11 +66,12 @@ func serveOneClick(r sdk.HTTPRequest) sdk.HTTPResponse {
 // of the mail token and sends the visitor to the alerts page with it (prefix is
 // stopPrefix or confirmPrefix for the one-button views). The alert itself is
 // not changed. The confirm link only leads to a page, for a pending alert only:
-// a scanner opening a renewal mail must not renew an active alert.
+// a scanner opening a renewal mail must not renew an active alert. A bad,
+// unknown or used token lands on the alerts page with the expired message.
 func serveAlertLink(r sdk.HTTPRequest, prefix string) sdk.HTTPResponse {
 	tok := r.PathValues["token"]
 	if !tokenRe.MatchString(tok) {
-		return notFound()
+		return alertsResult(loadSettings(), "expired")
 	}
 	view, err := newToken()
 	if err != nil {
@@ -84,7 +86,7 @@ func serveAlertLink(r sdk.HTTPRequest, prefix string) sdk.HTTPResponse {
 	case err != nil:
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	case n == 0:
-		return notFound()
+		return alertsResult(loadSettings(), "expired")
 	}
 	return alertsBack(loadSettings(), prefix+view)
 }

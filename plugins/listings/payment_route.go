@@ -111,7 +111,7 @@ func paymentPage(in payInput, currency, back string) string {
 // in whole units and the term in months; rate and fees come only from the
 // settings. It stores and logs nothing.
 func serveCredit(q func(string) string, s settings) sdk.HTTPResponse {
-	if !s.CreditAPRSet {
+	if !s.CreditAPRSet || s.creditStatement() == "" {
 		return plain(http.StatusNotFound, "No finance example is available.")
 	}
 	currency, back := s.Currency, ""

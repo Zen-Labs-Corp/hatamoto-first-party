@@ -32,7 +32,7 @@ func TestAlertsPageSentinelMessages(t *testing.T) {
 	h := newFakeHost(t)
 	for tok, want := range map[string]string{"sent": "Check your inbox. Nothing is sent until you confirm.", "gone": "Deleted.",
 		"confirmed": alertsText["confirmed"], "no_address": alertsText["no_address"], "stop-short": alertsText["expired"],
-		"limit": alertsText["limit"], "unavailable": alertsText["unavailable"], "bogus": alertsText["expired"]} {
+		"expired": alertsText["expired"], "limit": alertsText["limit"], "unavailable": alertsText["unavailable"], "bogus": alertsText["expired"]} {
 		out, _ := searchPage(alertsCtx(tok, alertsBlock()))
 		if m := alertsLst(t, out)["message"]; m != want {
 			t.Errorf("t=%s: message %v, want %q", tok, m, want)
@@ -107,7 +107,7 @@ func TestPGAlertsPageManageView(t *testing.T) {
 	if strings.Contains(html, "jo@example.com") || strings.Contains(html, "a@example.com") {
 		t.Error("the full email is shown")
 	}
-	for _, want := range []string{`action="/p/listings/alerts/update"`, `action="/p/listings/alerts/confirm"`, `action="/p/listings/alerts/unsubscribe"`,
+	for _, want := range []string{`aria-label="How often: 2&#43; bed"`, `aria-label="Delete: 2&#43; bed"`, `action="/p/listings/alerts/update"`, `action="/p/listings/alerts/confirm"`, `action="/p/listings/alerts/unsubscribe"`,
 		`<input type="hidden" name="all" value="1">`, `<input type="hidden" name="t" value="` + view + `">`, `<option value="daily" selected>`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q", want)
@@ -203,5 +203,22 @@ func TestSectionAlertsStates(t *testing.T) {
 	}
 	if strings.TrimSpace(renderSection(t, "listing_alerts", map[string]any{})) != "" {
 		t.Error("empty content must render nothing")
+	}
+}
+
+func TestAlertLinkWithMalformedTokenLandsOnExpired(t *testing.T) {
+	h := newFakeHost(t)
+	for _, pat := range []string{"/alerts/manage/{token}", "/alerts/confirm/{token}", "/alerts/unsubscribe/{token}"} {
+		r, ok := serveAlerts(sdk.HTTPRequest{Method: "GET", Path: pat, Pattern: pat, PathValues: map[string]string{"token": "short"}})
+		if !ok || r.Status != 303 || r.Headers["Location"] != "/alerts?t=expired#lst-alerts-message" {
+			t.Errorf("GET %s: %d %v", pat, r.Status, r.Headers)
+		}
+	}
+	r, _ := serveAlerts(sdk.HTTPRequest{Method: "POST", Path: "/alerts/unsubscribe/{token}", Pattern: "/alerts/unsubscribe/{token}", PathValues: map[string]string{"token": "short"}})
+	if r.Status != 404 {
+		t.Errorf("one-click POST with a bad token: %d", r.Status)
+	}
+	if len(h.dbCalls()) != 0 {
+		t.Error("a malformed token must not read the database")
 	}
 }

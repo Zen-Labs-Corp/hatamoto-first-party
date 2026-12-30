@@ -31,7 +31,7 @@ var creditFields = []string{"credit_show", "credit_price", "credit_deposit", "cr
 func TestPaymentCreditPrice(t *testing.T) {
 	lastCredit = creditMemo{}
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":0}`
+	h.settings = `{"credit_apr":0,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	for field, want := range map[string]string{
 		"credit_monthly": "£187.50", "credit_count": "48", "credit_last": "", "credit_total": "£10,000.00",
 		"credit_deposit": "£1,000.00", "credit_show": "1", "credit_price": "£10,000.00", "credit_amount": "£9,000.00",
@@ -51,7 +51,7 @@ func TestPaymentCreditPrice(t *testing.T) {
 func TestPaymentCreditEntry(t *testing.T) {
 	lastCredit = creditMemo{}
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	h.answer = func(call) (string, error) { return payRowJSON("1299500", "null"), nil }
 	ex, ok := creditMaths(1299500, 130000, 48, creditTerms{APRbp: 990})
 	if !ok {
@@ -85,7 +85,7 @@ func TestPaymentCreditHidden(t *testing.T) {
 			t.Errorf("APR unset: %s = %q", f, got)
 		}
 	}
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	for name, row := range map[string]string{
 		"rent": payRowJSON("200000", `"month"`), "no price": payRowJSON("null", "null"), "zero": payRowJSON("0", "null"),
 		"on request": `{"price_minor":1299500,"currency":"GBP","path":"/x","period":null,"qualifier":"on_request","status":"available"}`,
@@ -111,7 +111,7 @@ func TestPaymentCreditHidden(t *testing.T) {
 func TestPaymentCreditTerm(t *testing.T) {
 	lastCredit = creditMemo{}
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	for i, want := range []string{"24", "36", "48", "60", ""} {
 		if got := callCredit(t, `""`, `"credit_term"`, `10000`, string(rune('0'+i))); got != want {
 			t.Errorf("term %d = %q, want %q", i, got, want)
@@ -125,7 +125,7 @@ func TestPaymentCreditTerm(t *testing.T) {
 func TestPaymentCreditKeepsOldFields(t *testing.T) {
 	lastCredit = creditMemo{}
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	h.answer = func(call) (string, error) { return payRowJSON("42500000", "null"), nil }
 	if got := callPayment(t, "e1"); got != "10;£2,236;25;5" {
 		t.Errorf("full = %q", got)
@@ -149,7 +149,7 @@ func resetCredit() {
 func TestCreditRetriesSettingsOnce(t *testing.T) {
 	resetCredit()
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":0}`
+	h.settings = `{"credit_apr":0,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	orig := callHost
 	n := 0
 	callHost = func(fn string, a, o any) error {
@@ -170,7 +170,7 @@ func TestCreditRetriesSettingsOnce(t *testing.T) {
 func TestCreditServesLastGoodOnHostError(t *testing.T) {
 	resetCredit()
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":0}`
+	h.settings = `{"credit_apr":0,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	origNow := now
 	now = func() time.Time { return clock }
@@ -198,7 +198,7 @@ func TestCreditServesLastGoodOnHostError(t *testing.T) {
 func TestCreditUnavailableOnRowHostError(t *testing.T) {
 	resetCredit()
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
 	if got := callCredit(t, `"e1"`, `"credit_unavailable"`); got != "1" {
 		t.Errorf("credit_unavailable = %q, want 1", got)
@@ -217,7 +217,7 @@ func TestCreditUnavailableEmptyWhenNotConfigured(t *testing.T) {
 		t.Errorf("credit_apr unset: %q", got)
 	}
 	resetCredit()
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	for name, row := range map[string]string{
 		"no price": payRowJSON("null", "null"), "rent": payRowJSON("200000", `"month"`),
 		"on request": `{"price_minor":1299500,"currency":"GBP","path":"/x","period":null,"qualifier":"on_request","status":"available"}`,
@@ -243,7 +243,7 @@ func TestCreditState(t *testing.T) {
 	state := func() string { return callCredit(t, `""`, `"credit_state"`, `10000`) }
 	resetCredit()
 	h := newFakeHost(t)
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	if got := state(); got != "show" {
 		t.Errorf("example shown: %q, want show", got)
 	}
@@ -255,7 +255,7 @@ func TestCreditState(t *testing.T) {
 	}
 
 	resetCredit()
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	h.answer = func(call) (string, error) { return payRowJSON("null", "null"), nil }
 	if got := callCredit(t, `"e1"`, `"credit_state"`); got != "none" {
 		t.Errorf("entry without a price: %q, want none", got)
@@ -263,7 +263,7 @@ func TestCreditState(t *testing.T) {
 
 	resetCredit()
 	h = newFakeHost(t)
-	h.settings = `{"credit_apr":9.9}`
+	h.settings = `{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`
 	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	origNow := now
 	now = func() time.Time { return clock }
@@ -353,5 +353,48 @@ func TestCreditMarkedFieldsColdInstance(t *testing.T) {
 		if got := callCredit(t, `""`, `"=`+f+`"`, `10000`); got != "" {
 			t.Errorf("=%s on a cold instance = %q, want empty", f, got)
 		}
+	}
+}
+
+func TestCreditStateNoneWithoutStatement(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return payRowJSON("1299500", "null"), nil }
+	cases := []struct {
+		settings, state, apr string
+	}{
+		{`{"credit_apr":9.9}`, "none", ""},
+		{`{"credit_apr":9.9,"credit_statement":"Example Motors is a credit broker, not a lender."}`, "show", "=9.9%"},
+	}
+	for _, c := range cases {
+		resetCredit()
+		h.settings = c.settings
+		if got := callCredit(t, `"e1"`, `"credit_state"`); got != c.state {
+			t.Errorf("%s: credit_state = %q, want %q", c.settings, got, c.state)
+		}
+		if got := callCredit(t, `"e1"`, `"=credit_apr"`); got != c.apr {
+			t.Errorf("%s: =credit_apr = %q, want %q", c.settings, got, c.apr)
+		}
+		want := ""
+		if got := callCredit(t, `"e1"`, `"credit_unavailable"`); got != want {
+			t.Errorf("%s: credit_unavailable = %q", c.settings, got)
+		}
+	}
+}
+
+func TestCreditNoStatementIsNotUnavailableOnHostError(t *testing.T) {
+	resetCredit()
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	origNow := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = origNow })
+	if got := callCredit(t, `""`, `"credit_state"`, `10000`); got != "none" {
+		t.Fatalf("state = %q, want none", got)
+	}
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	clock = clock.Add(creditMemoTTL + time.Second)
+	if got := callCredit(t, `""`, `"credit_unavailable"`, `10000`); got != "" {
+		t.Errorf("credit_unavailable = %q, want empty", got)
 	}
 }

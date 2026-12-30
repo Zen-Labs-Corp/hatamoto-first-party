@@ -85,13 +85,13 @@ var kindWords = map[string]string{"new": "New", "drop": "Price reduced", "back":
 // alertTmpl is the html of every alert mail. html/template escapes every
 // value; no image is loaded except an entry photo the entry itself names.
 var alertTmpl = template.Must(template.New("alert").Parse(
-	`<div><p><strong>{{.Heading}}</strong></p>{{if .Intro}}<p>{{.Intro}}</p>{{end}}` +
+	`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{{.Heading}}</title></head><body><div><p><strong>{{.Heading}}</strong></p>{{if .Intro}}<p>{{.Intro}}</p>{{end}}` +
 		`{{if .ActionLink}}<p><a href="{{.ActionLink}}">{{.Action}}</a></p>{{end}}` +
 		`{{range .Items}}<div>{{if .Card.Photo}}<p><img src="{{.Card.Photo}}" alt="{{.Card.Name}}" width="320"></p>{{end}}` +
 		`<p>{{.Kind}}: <strong>{{if .Card.Link}}<a href="{{.Card.Link}}">{{.Card.Name}}</a>{{else}}{{.Card.Name}}{{end}}</strong>` +
 		`{{if .Card.Company}}<br>{{.Card.Company}}{{end}}{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
 		`{{if .More}}<p>{{.More}}{{if .MoreLink}} <a href="{{.MoreLink}}">{{.MoreText}}</a>{{end}}</p>{{end}}` +
-		`<hr><p>{{.SiteLine}}</p><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Unsubscribe}}">Unsubscribe</a></p></div>`))
+		`<hr><p>{{.SiteLine}}</p><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Unsubscribe}}">Unsubscribe</a></p></div></body></html>`))
 
 // itemData is an alertItem with the word for its kind.
 type itemData struct {
