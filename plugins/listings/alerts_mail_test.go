@@ -166,3 +166,19 @@ func TestSiteName(t *testing.T) {
 		t.Errorf("host error = %q", got)
 	}
 }
+
+func TestAlertMailsAreHTMLDocuments(t *testing.T) {
+	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
+	for name, m := range map[string]outMail{
+		"confirm": alertConfirmMail("https://shop.example", testAlert),
+		"renewal": renewalMail("https://shop.example", testAlert),
+		"digest":  digestMail("https://shop.example", testAlert, items, 0),
+	} {
+		if !strings.HasPrefix(m.HTML, "<!DOCTYPE html>") || !strings.Contains(m.HTML, `<html lang="en">`) {
+			t.Errorf("%s: html starts %.60q", name, m.HTML)
+		}
+		if !strings.Contains(m.HTML, "<title>") || !strings.HasSuffix(m.HTML, "</body></html>") {
+			t.Errorf("%s: html lacks title or the closing tags", name)
+		}
+	}
+}
