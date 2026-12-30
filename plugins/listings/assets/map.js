@@ -59,7 +59,7 @@
   }
 
   // pinName is the accessible name of a marker: the entry's slug words from its
-  // link, then the price tag, so "orchard row, £425k"; "Listing" when neither exists.
+  // link, then the price tag, so "orchard row, £425k"; "Listing" when the link has no slug.
   function pinName(p) {
     var parts = [];
     var seg = p.href.split(/[?#]/)[0].split("/").filter(Boolean).pop();
@@ -143,13 +143,21 @@
         single = p;
         if (mode !== "results") return;
       }
-      var name = pinName(p);
-      var m = L.marker(ll, { icon: pinIcon(L, p.label || (mode === "point" ? label : "")), keyboard: !!p.href, title: name, alt: name });
-      // Leaflet's title is no name for a button that has text (the price), so set aria-label too.
-      m.on("add", function () {
-        var icon = m.getElement && m.getElement();
-        if (icon) icon.setAttribute("aria-label", name);
-      });
+      var opts = { icon: pinIcon(L, p.label || (mode === "point" ? label : "")), keyboard: !!p.href };
+      // Only a pin with a link is a button; a pin without one stays unnamed and unfocusable.
+      var name = p.href ? pinName(p) : "";
+      if (name) {
+        opts.title = name;
+        opts.alt = name;
+      }
+      var m = L.marker(ll, opts);
+      if (name) {
+        // Leaflet's title is no name for a button that has text (the price), so set aria-label too.
+        m.on("add", function () {
+          var icon = m.getElement && m.getElement();
+          if (icon) icon.setAttribute("aria-label", name);
+        });
+      }
       if (p.href) {
         m.on("click", function () {
           root.location.assign(p.href);

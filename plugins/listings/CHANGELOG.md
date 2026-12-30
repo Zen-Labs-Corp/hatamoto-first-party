@@ -2,7 +2,7 @@
 
 ## 0.18.4
 
-- Accessibility: each map pin has a name (the words of its link, then the price, for example "orchard row, £425k"), so a keyboard or screen reader user no longer lands on an unnamed button. The permissions and the hook timeouts are unchanged.
+- Accessibility: each map pin that links to an entry has a name (the words of its link, then the price, for example "orchard row, £425k"), so a keyboard or screen reader user no longer lands on a button with no name when the price is empty. The permissions and the hook timeouts are unchanged.
 
 ## 0.18.3
 

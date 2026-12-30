@@ -115,12 +115,23 @@ global.document = { createElement: () => ({}) };
   const { L, log } = stubLeaflet();
   const pts = JSON.stringify([[52.5, -1.9, 0, "\u00a3425k", "/entries/orchard-row"], [52.6, -1.8, 0, "", "/entries/quay?x=1"], [52.7, -1.7, 0, "", ""]]);
   initMap(L, el({ "data-lst-mode": "results", "data-lst-points": pts }), "t", "c");
-  assert.deepEqual(log.markers.map((m) => m.o.title), ["orchard row, \u00a3425k", "quay", "Listing"]);
+  assert.deepEqual(log.markers.map((m) => m.o.title), ["orchard row, \u00a3425k", "quay", undefined]);
   assert.deepEqual(log.markers.map((m) => m.o.alt), log.markers.map((m) => m.o.title));
   const icon = { attrs: {}, setAttribute(k, v) { icon.attrs[k] = v; } };
   log.markers[1].getElement = () => icon;
   log.markers[1].handlers.add();
   assert.equal(icon.attrs["aria-label"], "quay");
+  assert.equal(log.markers[2].handlers.add, undefined);
+}
+
+{
+  // Point mode: an office pin without a link gets no name, title or aria-label.
+  const { L, log } = stubLeaflet();
+  initMap(L, el({ "data-lst-mode": "point", "data-lst-points": JSON.stringify([[52.5, -1.9, 0, "", ""]]) }), "t", "c");
+  assert.equal(log.markers.length, 1);
+  assert.equal(log.markers[0].o.title, undefined);
+  assert.equal(log.markers[0].o.alt, undefined);
+  assert.equal(log.markers[0].handlers.add, undefined);
 }
 
 {
