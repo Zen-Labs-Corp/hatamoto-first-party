@@ -596,13 +596,11 @@ func TestCheckoutPlainEventClaimsTheConnectionBeforeHolding(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	claims := h.with("INSERT INTO hold_clients")
-	if len(claims) != 2 || !same(claims[0].args[0], "addr") || !same(claims[1].args[0], "net") {
-		t.Fatalf("claims %+v", claims)
+	if len(claims) != 1 || !same(claims[0].args[0], "addr") {
+		t.Fatalf("claims %+v, want the connection only (no network limit)", claims)
 	}
-	for _, c := range claims {
-		if !same(c.args[3], 3) {
-			t.Errorf("claim args %v, want 3 places", c.args)
-		}
+	if !same(claims[0].args[3], 3) {
+		t.Errorf("claim args %v, want 3 places", claims[0].args)
 	}
 	var order []string
 	for _, c := range h.calls {
@@ -613,7 +611,7 @@ func TestCheckoutPlainEventClaimsTheConnectionBeforeHolding(t *testing.T) {
 			order = append(order, "hold")
 		}
 	}
-	if strings.Join(order, ",") != "claim,claim,hold" {
+	if strings.Join(order, ",") != "claim,hold" {
 		t.Errorf("order of statements: %v", order)
 	}
 }
@@ -637,31 +635,20 @@ func TestCheckoutPlainEventGivesTheClaimBackWhenSoldOut(t *testing.T) {
 	if code, m := h.checkout(t, nil); code != 409 || m["error"] != "sold out" {
 		t.Fatalf("%d %v", code, m)
 	}
-	if n := len(h.with("UPDATE hold_clients")); n != 2 {
-		t.Errorf("%d claims given back, want 2", n)
+	if n := len(h.with("UPDATE hold_clients")); n != 1 {
+		t.Errorf("%d claims given back, want 1", n)
 	}
 }
 
-// Without client.key a plain event degrades like a time: the site-wide coarse limit.
-func TestCheckoutPlainEventWithoutKeysClaimsTheSiteLimit(t *testing.T) {
+// Without client.key a plain event keeps the 0.8.1 behaviour: no claim at all,
+// so a flood of unpaid checkouts cannot lock the site's ticket sales.
+func TestCheckoutPlainEventWithoutKeysMakesNoClaims(t *testing.T) {
 	h := newPayHost(t)
+	h.claim = 0 // would refuse any claim
 	if code, m := h.checkout(t, nil); code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}
-	claims := h.with("INSERT INTO hold_clients")
-	if len(claims) != 1 {
-		t.Fatalf("%d claims, want 1", len(claims))
-	}
-	if c := claims[0]; !same(c.args[0], "net") || !same(c.args[5], 12) || !same(c.args[6], coarsePlaces) {
-		t.Errorf("claim args %v, want kind net, 12 holds, no places limit", c.args)
-	}
-	h = newPayHost(t)
-	h.claim = 0
-	code, m := h.checkout(t, nil)
-	if code != 429 || m["error"] != "busy" || m["message"] != busyText {
-		t.Fatalf("%d %v", code, m)
-	}
-	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
-		t.Error("a refused checkout held places or called a provider")
+	if n := len(h.with("hold_clients")); n != 0 {
+		t.Errorf("%d hold_clients statements on a plain event without keys", n)
 	}
 }

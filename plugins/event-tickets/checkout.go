@@ -311,8 +311,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if q.Total == 0 {
 		provider = "none"
 	}
-	limits, coarse := plainHoldLimits(g, s)
-	res, capped, err := holdCartForClient(limits, holdIn{
+	res, capped, err := holdCartForClient(plainHoldLimits(g, s), holdIn{
 		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers, Company: company, CompanyAddress: address, TaxID: taxID},
 		Q: q, Codes: codes, Provider: provider, PayCode: payCode, HoldCode: plan.Code, HoldMinutes: s.holdMinutes(),
 	}, len(codes))
@@ -322,9 +321,6 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if capped {
 		plan.release(b.Event)
-		if coarse {
-			return tooBusy()
-		}
 		return tooManyClientHolds()
 	}
 	if res.OrderID == nil {

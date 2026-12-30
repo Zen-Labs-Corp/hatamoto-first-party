@@ -50,14 +50,16 @@ func coarseLimits(key []byte, slotID int64, s settings) []clientLimit {
 	}
 }
 
-// plainHoldLimits picks the limits of a plain-event checkout: the connection
-// limits when the host gave a key, otherwise the site-wide coarse limit (coarse
-// is true). There is no per-time limit for an event without times.
-func plainHoldLimits(g guardedPost, s settings) (limits []clientLimit, coarse bool) {
-	if g.Addr != "" || g.Net != "" {
-		return clientLimits(g, s), false
+// plainHoldLimits picks the limits of a plain-event checkout: only the
+// per-connection limit, and none without the client.key grant. The network
+// limit and the site-wide coarse limit are made for bookings of times; on the
+// main ticket sale a shared network (an office, a mobile carrier) or a few
+// unpaid checkouts would turn real buyers away.
+func plainHoldLimits(g guardedPost, s settings) []clientLimit {
+	if g.Addr == "" {
+		return nil
 	}
-	return coarseLimits(g.Key, 0, s)[1:], true
+	return clientLimits(guardedPost{Key: g.Key, Addr: g.Addr}, s)
 }
 
 // holdLimits picks the limits of a slot checkout: the per-connection limits

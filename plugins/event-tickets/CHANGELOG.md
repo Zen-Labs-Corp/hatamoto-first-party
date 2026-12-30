@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.8.2
-- A checkout of a plain event (no times) is now capped per visitor connection and per network like a booking of a time: by default 2 open bookings and 8 places per connection, 6 and 24 per network (same settings). Over a limit the guest is told "Too many open bookings from your connection. Finish or wait a few minutes." and no payment page is opened. Without the `client.key` permission only the site-wide limit applies (`site_holds`, default 12, shared with times).
+- A checkout of a plain event (no times) is now capped per visitor connection: by default 2 open bookings and 8 places (the `client_holds` and `client_hold_places` settings). Over the limit the guest is told "Too many open bookings from your connection. Finish or wait a few minutes." and no payment page is opened. Plain-event checkouts have no network limit and no site-wide limit, so a shared office or carrier network and a flood of unpaid checkouts cannot stop the main ticket sale. Without the `client.key` permission nothing changes for plain events: they have no connection limit, as in 0.8.1.
 - Tickets widget: each plus and minus button is named for its ticket type ("Fewer Early bird"), the count is announced when it changes, and the connection limit message is shown instead of "Try again later."
 
 ## 0.8.1
