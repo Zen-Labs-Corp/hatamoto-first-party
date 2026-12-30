@@ -120,3 +120,23 @@ func TestReviewMailHTMLLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnerMailNamesVersions(t *testing.T) {
+	_, text, _ := ownerMail(ownerNote{Kind: "paid", Ref: "Q-1", Version: 3, Customer: "Priya", Deposit: "GBP 2.40"})
+	if !strings.Contains(text, "version 3 of quote Q-1") {
+		t.Errorf("paid mail = %q", text)
+	}
+	subject, text, _ := ownerMail(ownerNote{Kind: "unmatched", Ref: "Q-1", Version: 1, Latest: 2, Text: "cs_1", Deposit: "GBP 2.40"})
+	for _, want := range []string{"version 1", "version 2", "Refund"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("stale mail lacks %q: %q", want, text)
+		}
+	}
+	if subject != "A Stripe payment needs your attention" {
+		t.Errorf("subject = %q", subject)
+	}
+	_, text, _ = ownerMail(ownerNote{Kind: "unmatched", Ref: "Q-1", Version: 2, Latest: 2, Text: "cs_1", Deposit: "GBP 2.40"})
+	if !strings.Contains(text, "the amount or currency differs") || strings.Contains(text, "Refund this payment") {
+		t.Errorf("same-version mail = %q", text)
+	}
+}

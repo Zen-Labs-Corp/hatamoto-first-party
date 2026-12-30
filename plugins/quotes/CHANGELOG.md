@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5
+
+- Fix: a deposit paid on a quote version that was replaced by a newer one no longer accepts the job at the old price. The payment is not marked paid and the owner gets a mail to refund it.
+- The owner's deposit mail names the quote version.
+
 ## 0.5.4
 
 Fixes from a load, security and accessibility test.

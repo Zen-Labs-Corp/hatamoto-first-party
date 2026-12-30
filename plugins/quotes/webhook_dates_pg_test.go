@@ -24,7 +24,7 @@ func seedDatesQuote(t *testing.T, e *pgEnvT, n int) datesQuote {
 	req := count(t, e, fmt.Sprintf(`SELECT id FROM requests WHERE submission_id = 's%d'`, n))
 	seed(t, e, `INSERT INTO quotes (request_id, number, prefix) VALUES ($1, $2, 'Q-')`, req, 1000+n)
 	quote := count(t, e, `SELECT id FROM quotes WHERE request_id = $1`, req)
-	seed(t, e, `INSERT INTO quote_versions (quote_id, version, rev, currency) VALUES ($1, 1, 1, 'GBP')`, quote)
+	seed(t, e, `INSERT INTO quote_versions (quote_id, version, rev, currency, sent_at, hash) VALUES ($1, 1, 1, 'GBP', now(), $2)`, quote, strings.Repeat("a", 64))
 	seed(t, e, `INSERT INTO acceptances (quote_id, version, state, typed_name, version_hash, accepted_at)
 		VALUES ($1, 1, 'pending', 'A', $2, now())`, quote, strings.Repeat("a", 64))
 	acc := count(t, e, `SELECT id FROM acceptances WHERE quote_id = $1`, quote)

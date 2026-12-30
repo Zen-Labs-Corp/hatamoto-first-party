@@ -44,11 +44,16 @@ const (
 	// rows_affected 0 means a repeated event id, or an event that matched
 	// nothing: that one is left unrecorded, so Stripe may send it again once
 	// the owner fixed the cause. A session that is already paid is the one
-	// harmless repeat and is recorded as ignored.
+	// harmless repeat and is recorded as ignored. Only a session of the latest
+	// sent version matches: a superseded version matches nothing and goes to
+	// the unmatched owner mail, so a newer quote is never accepted at the old
+	// price.
 	webhookPaidSQL = `WITH p AS (
   UPDATE payments SET status = 'paid', paid_at = $5::timestamptz, payment_intent = NULLIF($4::text, ''), updated_at = $5::timestamptz
   WHERE session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $6::bigint AND currency = upper($7::text)
     AND NOT EXISTS (SELECT 1 FROM webhook_events WHERE event_id = $1::text)
+    AND EXISTS (SELECT 1 FROM acceptances ac WHERE ac.id = payments.acceptance_id
+      AND ac.version = (SELECT max(v.version) FROM quote_versions v WHERE v.quote_id = ac.quote_id AND v.sent_at IS NOT NULL))
   RETURNING acceptance_id),
 a AS (
   UPDATE acceptances SET state = 'accepted', paid_at = $5::timestamptz, updated_at = $5::timestamptz
@@ -117,6 +122,7 @@ ON CONFLICT (event_id) DO NOTHING`
 
 	// paidInfoSQL is what the owner mail about a paid session names.
 	paidInfoSQL = `SELECT COALESCE((SELECT jsonb_build_object('ref', q.prefix || q.number, 'version', a.version,
+  'latest', (SELECT max(v.version) FROM quote_versions v WHERE v.quote_id = q.id AND v.sent_at IS NOT NULL),
   'customer_name', c.name, 'customer_email', c.email, 'amount_minor', p.amount_minor, 'currency', p.currency)
   FROM payments p JOIN acceptances a ON a.id = p.acceptance_id JOIN quotes q ON q.id = a.quote_id
   JOIN requests r ON r.id = q.request_id JOIN customers c ON c.id = r.customer_id
@@ -293,14 +299,16 @@ func notifyPaid(s settings, sessionID string) {
 // recorded, so a redelivery from the Stripe dashboard is processed again.
 func notifyUnmatched(s settings, sessionID string, amount int64, currency string) {
 	var info *struct {
-		Ref string `json:"ref"`
+		Ref     string `json:"ref"`
+		Version int    `json:"version"`
+		Latest  int    `json:"latest"`
 	}
 	if err := dbJSON(paidInfoSQL, &info, sessionID); err != nil {
 		info = nil
 	}
 	n := ownerNote{Kind: "unmatched", Text: sessionID, Deposit: formatMoney(amount, strings.ToUpper(currency))}
 	if info != nil {
-		n.Ref = info.Ref
+		n.Ref, n.Version, n.Latest = info.Ref, info.Version, info.Latest
 	}
 	notifyOwner(s, n)
 }
