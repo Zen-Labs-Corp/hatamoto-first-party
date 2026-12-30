@@ -486,7 +486,7 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
 		}
 	}
-	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed", "form.submitted"} {
+	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed", "form.submitted", "form.submission.purged"} {
 		if name := "on_" + strings.ReplaceAll(hook, ".", "_"); !has(name) {
 			t.Errorf("hook %q has no //go:wasmexport %s", hook, name)
 		}

@@ -100,3 +100,9 @@ func funcCreditStatementExport() int32 {
 
 //go:wasmexport on_cron_responses
 func onCronResponses() int32 { return guest.Run(guest.CronExport("responses")) }
+
+// form.submission.purged needs Hatamoto 1.5.12; an older
+// host never calls these exports and ignores them.
+
+//go:wasmexport on_form_submission_purged
+func onFormSubmissionPurgedExport() int32 { return guest.Run(formSubmissionPurged.Export()) }
