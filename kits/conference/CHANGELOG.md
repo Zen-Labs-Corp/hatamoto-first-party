@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+README only; no page, menu, content type, plugin range or grant changes. The kit works with agenda 0.1.3 and
+event-tickets 0.8.2: the proposal form has text areas (with `agenda:site.scripts`), and a ticket checkout is capped
+per connection (with `event-tickets:client.key`).
+
 ## 0.1.2
 
 The agenda range is now ^0.1.2, so the kit installs the agenda release that is listed in the registry. No page, menu,
