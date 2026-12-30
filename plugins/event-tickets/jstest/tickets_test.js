@@ -155,6 +155,7 @@ function fillBuyer(form) {
   assert.equal(s.messageFor(422, { ok: false }), "Please check the highlighted fields.");
   assert.equal(s.messageFor(404, null), "Booking is closed.");
   assert.equal(s.messageFor(429, { ok: false, error: "busy" }), s.BUSY);
+  assert.equal(s.messageFor(429, { ok: false, error: "client_holds" }), s.CLIENT_HOLDS);
   assert.equal(s.messageFor(503, null), "Try again later.");
   assert.equal(s.messageFor(500, null), "Try again later.");
 
@@ -169,6 +170,11 @@ function fillBuyer(form) {
     assert.equal(form.rows[1].querySelector(".left").textContent, "Sold out");
     assert.equal(buttons(b, "plus").length, 1);
     assert.equal(buttons(b, "join").length, 1);
+    // each stepper is named for its ticket type and the count is a live region
+    assert.equal(buttons(b, "minus")[0].attrs["aria-label"], "Fewer Standard");
+    assert.equal(buttons(b, "plus")[0].attrs["aria-label"], "More Standard");
+    const count = b.all((n) => n.className === "count")[0];
+    assert.equal(count.attrs["aria-live"], "polite");
     const labels = b.all((n) => n.tag === "label").map((n) => n.textContent);
     assert.deepEqual(labels, ["Your name", "Your email", "Diet", "I agree"]);
     assert.equal(form.inputs.diet.tag, "select");
