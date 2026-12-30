@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+
+The README's star ratings step says the theme places the form from ichi-go-ichi-e 0.3.1. No page, form, menu or range changes.
+
 ## 0.4.3
 
 Now accepts `members` 0.5 (the range is `>=0.4.0 <1.0.0`). The README names the new `client.key` tick. No page, form or menu changes.

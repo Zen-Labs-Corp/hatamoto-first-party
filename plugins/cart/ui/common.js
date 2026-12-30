@@ -100,11 +100,17 @@ const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. This page cannot download
 
 // downloadCSV saves an owner CSV route as a file through core (SDK 0.32 bridge). On an older
 // core it shows the text in the box to copy instead. Call it from a click handler only.
-async function downloadCSV(path, query, box) {
+// refusal, when given, is shown if the download bridge answers ok:false without a body (core
+// 1.5.11 drops the route's reply), so a route with its own hint can still show it.
+async function downloadCSV(path, query, box, refusal) {
   try {
     if (typeof hatamoto.download === "function") {
       const r = await hatamoto.download({ path, query: query || {} });
-      if (!r || r.ok !== true) say("This file could not be downloaded. Narrow the range and try again.", true);
+      if (!r || r.ok !== true) {
+        let msg = refusal || "This file could not be downloaded. Narrow the range and try again.";
+        try { msg = JSON.parse(r.body).error || msg; } catch { /* no body */ }
+        say(msg, true);
+      }
       return;
     }
     const r = await hatamoto.route("GET", path, null, query || {});

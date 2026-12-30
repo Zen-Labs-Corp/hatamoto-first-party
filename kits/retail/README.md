@@ -120,8 +120,9 @@ community package there, and ticking it stops the apply.
     delivery page so customers can find it.
 18. Star ratings: open Settings > Plugins > Star ratings and add `product` to the entity types. A
     product with at least the set number of votes then carries its average in its structured data
-    for search engines. The ratings form shows on a page only when the theme's template places it;
-    the kit's theme does not do that yet.
+    for search engines. The ratings form shows on a page only when the theme's template places it.
+    With ichi-go-ichi-e 0.3.1 or later the product page shows the ratings form, so the review
+    links in cart's review request emails open a page where the buyer can rate.
 19. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
     its address has `new=1` (the first view after payment), so later visits to the order link do
     not count again.

@@ -13,7 +13,10 @@ import (
 )
 
 const (
-	maxCSVRows = 10000
+	maxCSVRows = 5000
+	// maxOrdersCSVBytes is the largest JSON-encoded orders file: the wasm memory of one
+	// instance (24 MiB) traps near 1.5 MB of CSV (builder, answer copy, JSON encode).
+	maxOrdersCSVBytes = 1280 << 10
 	// noLimit is the byte limit of a file whose size csvAnswer checks on the encoded body.
 	noLimit  = math.MaxInt32
 	csvBatch = 500
@@ -124,19 +127,31 @@ FROM (SELECT o.*, COALESCE((SELECT string_agg(COALESCE(NULLIF(l.sku, ''), l.name
 
 const csvTailSQL = ` ORDER BY o.id LIMIT ` + csvBatchText + `) x`
 
-// sqlOrdersCSV is a batch of numbered orders after the id in $1.
-const sqlOrdersCSV = csvSelectSQL + ` AND o.number IS NOT NULL` + csvTailSQL
+// csvFilterSQL is the All tab's search ($2..$8, see sqlTabAll).
+const csvFilterSQL = `
+    AND ($2::bigint IS NULL OR o.number = $2::bigint)
+    AND ($3::text IS NULL OR lower(COALESCE(o.email, '')) LIKE $3::text || '%' ESCAPE '\' OR lower(COALESCE(o.name, '')) LIKE $3::text || '%' ESCAPE '\')
+    AND ($4::timestamptz IS NULL OR o.created_at >= $4::timestamptz)
+    AND ($5::timestamptz IS NULL OR o.created_at < $5::timestamptz)
+    AND ($6::text IS NULL OR o.status = $6::text)
+    AND ($7::text IS NULL OR o.tags @> jsonb_build_array($7::text))
+    AND ($8::text IS NULL OR lower(o.discount_code) = lower($8::text))`
+
+// sqlOrdersCSV is a batch of numbered orders after the id in $1, narrowed by
+// the All tab's search in $2..$8.
+const sqlOrdersCSV = csvSelectSQL + ` AND o.number IS NOT NULL` + csvFilterSQL + csvTailSQL
 
 const csvBatchText = "500"
 
 const (
 	// csvStartBytes is the first size of the export buffer.
 	csvStartBytes = 64 << 10
-	tooManyOrders = "Too many orders for one file."
+	tooManyOrders = "Too many orders for one file (5000 at most). Search the All tab by date or status, then export again."
 )
 
 // serveOrdersCSV answers GET /admin/orders.csv (owner) as a file the download
-// bridge can save. A list that does not fit is refused with 413, as a cut file
+// bridge can save. It takes the All tab's search (q, from, to, status, tag, code)
+// and exports the orders it finds. A list that does not fit is refused with 413, as a cut file
 // would look complete.
 func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ownerOnly(r.User) {
@@ -146,6 +161,10 @@ func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	f, err := readFlow()
 	if err != nil {
 		return unavailable()
+	}
+	fl, _, ok := parseOrderFilter(r, f.OrderPrefix)
+	if !ok {
+		return failReply(http.StatusBadRequest, "bad request")
 	}
 	// Each batch is written into the file and dropped, so the export holds the
 	// file and one batch, never the whole list.
@@ -162,7 +181,7 @@ func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	rows := 0
 	for {
 		var batch []csvOrder
-		if err := dbJSON(sqlOrdersCSV, &batch, after); err != nil {
+		if err := dbJSON(sqlOrdersCSV, &batch, after, fl.number, fl.prefix, fl.from, fl.to, fl.status, fl.tag, fl.code); err != nil {
 			return unavailable()
 		}
 		start := b.Len()
@@ -178,9 +197,7 @@ func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 		rows += len(batch)
 		encoded += jsonEscapedLen(b.String()[start:]) // a batch ends on a record, never inside a rune
 		switch {
-		case rows > maxCSVRows:
-			return csvTooLarge()
-		case encoded > maxAnswerBytes:
+		case rows > maxCSVRows, encoded > maxOrdersCSVBytes:
 			return failReply(http.StatusRequestEntityTooLarge, tooManyOrders)
 		}
 		if len(batch) < csvBatch {

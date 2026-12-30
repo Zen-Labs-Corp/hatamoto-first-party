@@ -79,7 +79,7 @@ func TestPGSlipAndCSVCarryTheDiscount(t *testing.T) {
 		t.Errorf("slip totals = %s", body)
 	}
 	var rows []csvOrder
-	if err := dbJSON(sqlOrdersCSV, &rows, int64(0)); err != nil || len(rows) != 1 || rows[0].Discount != 290 {
+	if err := dbJSON(sqlOrdersCSV, &rows, int64(0), nil, nil, nil, nil, nil, nil, nil); err != nil || len(rows) != 1 || rows[0].Discount != 290 {
 		t.Errorf("csv rows = %+v err %v", rows, err)
 	}
 }

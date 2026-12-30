@@ -173,6 +173,53 @@ func TestMailHostErrorKeepsTheEntry(t *testing.T) {
 	}
 }
 
+// TestMailCronRateLimitedDrain: while the host limits order mail, the tick sends
+// what the allowance covers and runs no recovery or review mail; the next tick,
+// with the limit lifted, sends the rest and then runs recovery.
+func TestMailCronRateLimitedDrain(t *testing.T) {
+	var queue []queuedMail
+	for id := int64(1); id <= 6; id++ {
+		queue = append(queue, queuedMail{ID: id, Kind: mailOrderConfirmed, OrderID: 7})
+	}
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}), queue...)
+	orig := callHost
+	defer func() { callHost = orig }()
+	allowance, sent := 3, 0
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnMailSend {
+			if sent >= allowance {
+				return &sdk.HostError{Code: sdk.ErrRateLimited}
+			}
+			sent++
+		}
+		return orig(fn, args, out)
+	}
+	recoveryCalls := func() int {
+		n := 0
+		for _, c := range h.calls {
+			if c.sql == sqlRecoveryCounts {
+				n++
+			}
+		}
+		return n
+	}
+	mailCron(mailBudget)
+	if sent != 3 || len(h.done) != 3 || h.done[0] != 1 || h.done[1] != 2 || h.done[2] != 3 || len(h.retry) != 0 || len(h.queue) != 2 {
+		t.Errorf("sent %d, deleted %v, retried %d, %d left", sent, h.done, len(h.retry), len(h.queue))
+	}
+	if n := recoveryCalls(); n != 0 {
+		t.Errorf("recovery ran %d times while order mail was limited", n)
+	}
+	allowance = 100
+	mailCron(mailBudget)
+	if sent != 5 || len(h.done) != 5 || len(h.queue) != 0 {
+		t.Errorf("second tick: sent %d, deleted %v, %d left", sent, h.done, len(h.queue))
+	}
+	if recoveryCalls() == 0 {
+		t.Error("recovery did not run once the queue was drained")
+	}
+}
+
 func TestMailCronFailsOpen(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(c call) (string, error) {

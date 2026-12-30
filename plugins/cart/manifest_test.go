@@ -39,7 +39,7 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if ok, err := sdk.Satisfies("0.35.0", m.SDK); !ok || err != nil {
 		t.Fatalf("Satisfies(0.35.0, %q) = %v, %v", m.SDK, ok, err)
 	}
-	if m.Name != "cart" || m.SDK != "^0.35" || m.Version != "0.4.1" {
+	if m.Name != "cart" || m.SDK != "^0.35" || m.Version != "0.4.2" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	if m.Description != wantDescription || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -209,7 +209,7 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("route %d = %+v, want owner-only GET %s", 58+i, r, p)
 		}
 	}
-	if len(m.Cron) != 4 || m.Cron[3].Name != "refresh" || m.Cron[3].Every != "1m" || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
+	if len(m.Cron) != 4 || m.Cron[3].Name != "refresh" || m.Cron[3].Every != "1m" || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "1m" ||
 		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
 		t.Errorf("cron = %v", m.Cron)
 	}
@@ -250,8 +250,8 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("%s must be writeOnly", k)
 		}
 	}
-	if m.Version != "0.4.1" {
-		t.Errorf("version = %q, want 0.4.1", m.Version)
+	if m.Version != "0.4.2" {
+		t.Errorf("version = %q, want 0.4.2", m.Version)
 	}
 	for _, banned := range []string{"site.scripts", "kv", "data.seal", "entities.write.own", "http.fetch.any"} {
 		if slices.Contains(m.Permissions, sdk.Permission(banned)) {

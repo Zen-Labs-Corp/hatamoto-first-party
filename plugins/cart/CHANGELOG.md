@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 (unreleased)
+
+- The orders export holds at most 5000 orders and about 1.25 MB per file (it was 10000 orders). A bigger file could fail and pause the shop's other pages for up to 30 seconds. A refusal now names the limit and says to search the All tab by date or status, then export again.
+- The export follows the All tab search (number, name or email, dates, status, tag, discount code): the file holds the orders the search finds.
+- The mail job runs every minute (it was every five), so order mail goes out at the pace the hourly mail limit allows.
+- While order mail waits for the mail limit, review requests, reminders and stock alerts wait too.
+- No new permission, setting or migration.
+
 ## 0.4.1 (unreleased)
 
 - The orders export (orders.csv) is built batch by batch instead of holding every order and several copies of the file, so a shop with thousands of orders can download it from a small instance. A list over the row or size limit is still refused with the same message, now as soon as the limit is passed.
