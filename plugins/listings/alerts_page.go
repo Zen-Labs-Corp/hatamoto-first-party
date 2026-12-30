@@ -24,7 +24,7 @@ var alertsText = map[string]string{
 	"unsubscribe": "Unsubscribe", "unsubscribe_q": "Stop emails for this alert?", "manage_link": "Change this alert instead",
 }
 
-var alertsSentinels = []string{"sent", "limit", "gone", "unavailable", "confirmed", "no_address"}
+var alertsSentinels = []string{"sent", "limit", "gone", "unavailable", "confirmed", "no_address", "expired"}
 
 // stopPrefix starts the t of the one-button unsubscribe view: stop-<view token>.
 const stopPrefix = "stop-"
