@@ -20,7 +20,7 @@ func init() { publicRoute("POST /book/pay", servePay) }
 func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	origin := siteOrigin()
 	if origin == "" {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+		return noSiteAddress()
 	}
 	v, status := parseForm(r, origin)
 	if status != 0 {

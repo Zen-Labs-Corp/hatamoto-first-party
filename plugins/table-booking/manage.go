@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -418,7 +417,7 @@ func manageBack(t, step string, extra url.Values) sdk.HTTPResponse {
 func manageBooking(r sdk.HTTPRequest) (url.Values, *bookingView, *sdk.HTTPResponse) {
 	origin := siteOrigin()
 	if origin == "" {
-		res := plain(http.StatusServiceUnavailable, "unavailable")
+		res := noSiteAddress()
 		return nil, nil, &res
 	}
 	v, status := parseForm(r, origin)

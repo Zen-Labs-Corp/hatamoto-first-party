@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"net/mail"
 	"net/url"
 	"strconv"
@@ -170,7 +169,7 @@ func fieldsFrom(v url.Values, s giftSettings) (giftFields, string) {
 func serveGiftBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 	origin := siteOrigin()
 	if origin == "" {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+		return noSiteAddress()
 	}
 	v, status := parseForm(r, origin)
 	if status != 0 {
@@ -193,7 +192,7 @@ func serveGiftBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	s, err := readGiftSettings()
 	if err != nil {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+		return noSiteAddress()
 	}
 	keys := loadStripeKeys()
 	if !keys.ready() {

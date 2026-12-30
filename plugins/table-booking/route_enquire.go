@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"net/url"
 	"strconv"
 
@@ -39,7 +38,7 @@ func enquireBack(v url.Values, step string) sdk.HTTPResponse {
 func serveEnquire(r sdk.HTTPRequest) sdk.HTTPResponse {
 	origin := siteOrigin()
 	if origin == "" {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+		return noSiteAddress()
 	}
 	v, status := parseForm(r, origin)
 	if status != 0 {

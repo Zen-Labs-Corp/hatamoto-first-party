@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -133,7 +132,7 @@ func serveSlots(r sdk.HTTPRequest) sdk.HTTPResponse {
 func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	origin := siteOrigin()
 	if origin == "" {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+		return noSiteAddress()
 	}
 	v, status := parseForm(r, origin)
 	if status != 0 {
@@ -210,7 +209,7 @@ func (b bookingView) flow(loc *time.Location) flowParams {
 func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	origin := siteOrigin()
 	if origin == "" {
-		return plain(http.StatusServiceUnavailable, "unavailable")
+		return noSiteAddress()
 	}
 	v, status := parseForm(r, origin)
 	if status != 0 {

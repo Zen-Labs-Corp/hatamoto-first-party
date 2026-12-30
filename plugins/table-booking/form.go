@@ -81,3 +81,14 @@ func formError(status int) sdk.HTTPResponse {
 	res.Headers["Cache-Control"] = "no-store"
 	return res
 }
+
+// noSiteAddressText is what a guest reads when the site address is blank: the
+// forms and payment links need it to prove an Origin and build return links.
+const noSiteAddressText = "This form is not ready yet: the site owner needs to set the site address (Settings, General, Site address)."
+
+// noSiteAddress is the 503 for a guest post made before the site address is set.
+func noSiteAddress() sdk.HTTPResponse {
+	res := plain(http.StatusServiceUnavailable, noSiteAddressText)
+	res.Headers["Cache-Control"] = "no-store"
+	return res
+}
