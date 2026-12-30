@@ -170,7 +170,7 @@ func TestSectionRendersSearch(t *testing.T) {
 		`<input type="hidden" name="view" value="list">`, `value="orchard"`, `42 entries`, `<span aria-current="true" data-lst-view="list">List</span>`, `<a href="/entries-page?view=map" data-lst-view="map">Map</a>`,
 		`<div class="lst-map-slot"></div>`, `<p class="lst-map-note">The map needs JavaScript.</p>`,
 		`<a class="lst-name" href="/entries/orchard-row">4 Orchard Row</a>`, `<span class="lst-reduced">Reduced</span>`, `<a class="lst-cta"`,
-		`<span aria-current="page" aria-label="Page 2">2</span>`, `<a href="/entries-page" aria-label="Page 1">1</a>`, `<nav class="lst-pager" aria-label="Pages">`,
+		`<a href="/entries-page?page=2" aria-current="page" aria-label="Page 2">2</a>`, `<a href="/entries-page" aria-label="Page 1">1</a>`, `<nav class="lst-pager" aria-label="Pages">`,
 		`<a class="lst-cta" href="/entries/orchard-row" aria-label="Enquire: 4 Orchard Row">`, `rel="next"`, `<ul class="lst-hints"><li><a href="/entries-page?min=100">Kind: Any</a>`,
 	} {
 		if !strings.Contains(out, want) {
