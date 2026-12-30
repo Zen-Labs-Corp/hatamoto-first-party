@@ -163,7 +163,7 @@ Item fields follow core's builder item shape; see section 21.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `maintain` | every `5m` | cart-catalogue | hook `on_cron_maintain`; prunes carts 30 days after the last change; cart-checkout expires holds; cart-discovery anonymises orders past `retention_years` |
-| `mail` | every `5m` | cart-checkout | hook `on_cron_mail`; the mail queue |
+| `mail` | every `1m` | cart-checkout | hook `on_cron_mail`; the mail queue |
 | `daily` | every `1h` | cart-admin | hook `on_cron_daily`; low-stock email at `low_stock_hour` |
 | `refresh` | every `1m` | cart-collections | hook `on_cron_refresh`; builds the stored feed, then the missing or stale collection caches; `maintain` no longer does either |
 
