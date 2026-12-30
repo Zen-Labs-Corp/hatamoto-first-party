@@ -80,7 +80,7 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 2. Add your cars, photos and descriptions in the editor (Content > Used cars).
 3. Enter your finance figures in the Listings settings: `credit_apr`, `credit_fees`,
    `credit_terms`, `credit_final_payment_percent`, `credit_min_deposit_percent`, `credit_statement`
-   and `credit_frn`. Read the How we are paid page too. If you are not a credit broker, leave
+   and `credit_frn`. Read the How we are paid page too. `credit_statement` is required: without it no example shows, even with `credit_apr` set. If you are not a credit broker, leave
    `credit_apr` unset, remove the payment estimate block from the Finance page, and know that each
    car page still shows a simple estimate from `payment_rate_percent` and `payment_years` (set
    those in the Listings settings to figures you stand behind).
