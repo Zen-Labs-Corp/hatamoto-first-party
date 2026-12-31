@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 - Private podcast audio: an episode whose audio is a private library file (a private folder or a private attachment, no public address) is signed in the private feed with `media.sign` after the member's plan holds (original size, 24 hours, one call for up to 500 files); the public feed leaves such an enclosure out. The feed's `ETag` then changes every 12 hours, so a 304 never approves a link with less than 12 hours left, and a poll holding the current `ETag` gets its 304 without the feed being built or a link minted; the stored feed never holds a link. The entry's `audio` field may be a media id, a bare file name, a site path or an address on the site's own host; an address on another host is never matched to a private file. The feed check warns about a public episode whose audio is private. If one file cannot be signed (deleted or no longer private) only its enclosure is dropped; if the host cannot sign at all (grant missing, no link secret) every private enclosure is dropped and public files keep their address. The feed never fails for it.
-- New permission `media.private`, known to core 1.5.11; the owner approves it on update. Core 1.5.11 signs private-folder files once the grant is held; private attachments need core 1.5.12. The release is planned as 0.5.1; the SDK range is unchanged.
+- New permission `media.private`, known to core 1.5.11; the owner approves it on update. Core 1.5.11 signs private-folder files once the grant is held; private attachments need core 1.5.12. The SDK range is unchanged.
 
 ## 0.5.0
 
