@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.7
+
+- The Notify email setting accepts an empty value when a kit sets other settings of the plugin. It is checked as an address (one @, no spaces) instead of with the email format, which rejected the empty default. The permissions are unchanged.
+
 ## 0.5.6
 
 - Accessibility: "Past" and "Closed" days in the month calendar use the page text colour, not grey, so they meet the 4.5:1 contrast minimum on light and dark pages. The permissions are unchanged.

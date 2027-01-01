@@ -1,12 +1,13 @@
 {
   "name": "cowork",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Coworking space",
   "description": "Day passes, meeting rooms by the hour, monthly plans with included hours, tours, events.",
   "requires": [
-    "kit.forms"
+    "kit.forms",
+    "kit.plugin-settings"
   ],
   "plugins": [
     {
@@ -45,6 +46,11 @@
       "grant": "all"
     }
   ],
+  "plugin_settings": {
+    "class-booking": {
+      "terms_path": "/house-rules"
+    }
+  },
   "themes": [
     {
       "name": "kasumi",

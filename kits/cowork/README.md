@@ -5,7 +5,9 @@ included hours, tours, events and an office enquiry form. It installs the `class
 `appointments`, `event-calendar`, `event-tickets`, `reviews`, `form-alerts` and `subscriber-sync`
 plugins, the `kasumi` theme, three content types, 19 pages, one form and a header and a footer
 menu. It adds what is missing and keeps what you have. It needs a Hatamoto that serves `sdk ^0.36`
-and has kit forms (`kit.forms`).
+and has kit forms (`kit.forms`) and kit plugin settings (`kit.plugin-settings`): Hatamoto 1.5.12 or
+newer. Hatamoto 1.5.11 refuses the kit with an "unknown object member name plugin_settings" error, so update Hatamoto first. The kit sets Class booking > Terms
+page path to `/house-rules`; a value you change later is kept.
 Plugin details:
 [class-booking](../../plugins/class-booking/README.md),
 [appointments](../../plugins/appointments/README.md),
@@ -82,23 +84,22 @@ These permissions are your own ticks, because nothing in the kit grants them:
 1. Connect Stripe in Class booking: the restricted key and the webhook secret. Turn on the customer
    portal, and set up Stripe Tax or your tax rates. Switch off adaptive pricing in your Stripe
    Checkout settings, or a visitor sees the fixed prices converted to their own currency.
-2. Set Class booking > Terms page path to `/house-rules`.
-3. Set the desk-day rule: how many desks you have and your opening hours.
-4. Add your rooms: hourly rules, prices, buffer time, and the space entry each room links to.
-5. Add your plans with their included days and hours, the member discount and the member info.
-6. Add the day pass and the 10-day pack.
-7. Fill in the arrival info for each room. It goes in Class booking, never in a public space entry.
-8. Set the cancellation windows.
-9. Rewrite House rules and the membership terms in Policies, and have a lawyer check them.
-10. Paste your Cal or Calendly link in Appointments.
-11. Add your event-tickets keys and a member code. Paste the same code in Class booking > Members'
+2. Set the desk-day rule: how many desks you have and your opening hours.
+3. Add your rooms: hourly rules, prices, buffer time, and the space entry each room links to.
+4. Add your plans with their included days and hours, the member discount and the member info.
+5. Add the day pass and the 10-day pack.
+6. Fill in the arrival info for each room. It goes in Class booking, never in a public space entry.
+7. Set the cancellation windows.
+8. Rewrite House rules and the membership terms in Policies, and have a lawyer check them.
+9. Paste your Cal or Calendly link in Appointments.
+10. Add your event-tickets keys and a member code. Paste the same code in Class booking > Members'
     event code.
-12. Check the enquiry email: enquiries go to the site's admin address. `form-alerts` is optional.
-13. Set the mail sender for Class booking and the other mail plugins.
-14. Pick a review source in Reviews.
-15. Set the retention periods (see Data kept).
-16. Set Theme > Colour preset to Bright (needs `kasumi` 0.2.5 or later).
-17. Add your spaces and locations under Spaces and Locations.
+11. Check the enquiry email: enquiries go to the site's admin address. `form-alerts` is optional.
+12. Set the mail sender for Class booking and the other mail plugins.
+13. Pick a review source in Reviews.
+14. Set the retention periods (see Data kept).
+15. Set Theme > Colour preset to Bright (needs `kasumi` 0.2.5 or later).
+16. Add your spaces and locations under Spaces and Locations.
 
 ## Data kept
 

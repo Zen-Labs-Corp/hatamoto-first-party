@@ -4,8 +4,9 @@ Sets a site up for a wedding and event venue: spaces with capacities, packages, 
 day, a live date check and calendar, enquiry, brochure and contact forms, viewings, and proposals with
 holds and deposits. It installs `quotes`, `appointments`, `event-calendar`, `reviews`, `form-alerts`
 and `payment-links`, the `yuugen` theme, 20 pages and a header and a footer menu. It needs a Hatamoto
-with the `kit.forms`, `forms.prefill` and `plugin.page-sections` features (`sdk ^0.36`), `quotes`
-0.5.4 or newer and `yuugen` 0.4.2 or newer.
+with the `kit.forms`, `forms.prefill`, `forms.autocomplete`, `kit.plugin-settings` and
+`plugin.page-sections` features (Hatamoto 1.5.12 or newer; `sdk ^0.36`), `quotes` 0.5.7 or newer and
+`yuugen` 0.4.2 or newer. Hatamoto 1.5.11 refuses the kit with an "unknown object member name plugin_settings" error, so update Hatamoto first.
 Plugin details: [quotes](../../plugins/quotes/README.md),
 [appointments](../../plugins/appointments/README.md),
 [event-calendar](../../plugins/event-calendar/README.md),
@@ -37,8 +38,10 @@ Plugin details: [quotes](../../plugins/quotes/README.md),
   already holds a menu is kept: add the items by hand.
 - The six plugins and the `yuugen` theme, from the registry.
 
-Not included: sample spaces, packages or stories, plugin settings (a kit cannot set them: see After
-applying) and Stripe keys. The legal text (terms, privacy) depends on who you are and where you
+Plugin settings the kit sets in `quotes`: `resource_type` `space`, `units_label` `Guests` and
+`tour_page` `/viewings`. A value you change later is kept on the next apply.
+
+Not included: sample spaces, packages or stories, the other plugin settings and Stripe keys. The legal text (terms, privacy) depends on who you are and where you
 work: write it yourself.
 
 ## What the owner ticks on the review screen
@@ -82,21 +85,12 @@ command line they are `--grant event-calendar:builder.island,event-calendar:http
 
 ## After applying
 
-### First: turn dates on
-
-A kit cannot set plugin settings, and `quotes` keeps dates off until you do. Right after applying,
-open Settings > Plugins > Quotes and set:
-
-- `resource_type` to `space`. While it is empty, Dates (`/dates`) shows no date check and the
-  Prices tab is not there.
-- `units_label` to `Guests`, so the date check asks for guests (the default is "People").
-
 1. Open Settings > Locales > Business details and set your business type to **Event venue**. Turn on
    This locale has an office and fill in the address, or no business details are printed.
 2. Set the site address in Settings > General > Site address (the full address with `https://`, for
    example `https://www.example.com`). Proposal and payment links need it.
 3. Check that `resource_capacity_field` is `seated` and `resource_exclusive_field` is `exclusive`
-   (after `resource_type`, see First: turn dates on). Do this before you add spaces and prices.
+   (the defaults). Do this before you add spaces and prices.
 4. Add your spaces under Content > Spaces, with a capacity for each layout, whether the space is
    licensed for ceremonies and whether it can be hired for exclusive use. Use `covers` in Quotes if
    exclusive use should take only some spaces.
@@ -104,7 +98,7 @@ open Settings > Plugins > Quotes and set:
    special dates and the closed dates.
 6. Set the hold rules in Quotes: `hold_days`, `hold_reminder_days`, `hold_expiry`, `queue`,
    `show_held`, `show_prices`, `hold_on_send` and `date_window_months`.
-7. `units_label`: see First: turn dates on.
+7. Guests are counted with `units_label` (set to `Guests` by the kit).
 8. Add packages under Content > Packages (price per guest in minor units, minimum guests) and the
    quote templates in Quotes. The package cards on the Home, Weddings, Meetings and events and
    Packages pages show prices in GBP. If you charge in another currency, change `currency` on each
@@ -123,7 +117,7 @@ open Settings > Plugins > Quotes and set:
     and Thank you pages then show a booking button. The Viewings page always links to the Enquire form
     as well. Mark event
     days busy in that calendar, or subscribe it to the private iCal feed from the Calendar tab in
-    Quotes. Set `tour_page` in Quotes to `/viewings`.
+    Quotes.
 13. Open days: add them as Calendar events. The kit cannot place a list on a page, so on the Viewings
     page add a list bound to **Event calendar: Upcoming events** in the builder.
 14. Brochure: upload the PDF in Media and put its link in the Brochure form's confirmation message
