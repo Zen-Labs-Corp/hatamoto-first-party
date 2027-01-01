@@ -11,6 +11,8 @@ needs a Hatamoto with the `kit.forms`, `kit.theme-settings`, `plugin.page-sectio
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content types Place (`listing`, addressed as `/places/<slug>`), Category (`/category/<path>`) and

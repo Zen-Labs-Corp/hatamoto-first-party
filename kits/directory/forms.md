@@ -71,7 +71,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -79,7 +80,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "email"
       },
       {
         "id": "phone",
@@ -87,7 +89,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Phone",
         "name": "phone",
         "required": false,
-        "position": 2
+        "position": 2,
+        "autocomplete": "tel"
       },
       {
         "id": "message",
@@ -184,7 +187,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Your email",
         "name": "email",
         "required": false,
-        "position": 3
+        "position": 3,
+        "autocomplete": "email"
       }
     ]
   },
@@ -206,7 +210,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -214,7 +219,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "email"
       },
       {
         "id": "message",
@@ -253,7 +259,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -261,7 +268,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "email"
       },
       {
         "id": "org_name",
@@ -269,7 +277,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "label": "Business name",
         "name": "org_name",
         "required": true,
-        "position": 2
+        "position": 2,
+        "autocomplete": "organization"
       },
       {
         "id": "message",

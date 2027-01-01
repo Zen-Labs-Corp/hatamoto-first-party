@@ -16,6 +16,8 @@ Plugin details:
 [popups](../../plugins/popups/README.md),
 [form-alerts](../../plugins/form-alerts/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type **Teams** (`team`), addressed as `/teams/<slug>`; `/teams` lists them.

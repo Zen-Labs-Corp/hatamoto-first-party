@@ -1,11 +1,12 @@
 {
   "name": "museum",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Museum and gallery",
   "description": "Small museum or gallery: exhibitions, timed-entry tickets, collection pages, yearly membership, donations with Gift Aid and a shop",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "kit.page-doc"
   ],
@@ -747,28 +748,32 @@
           "type": "text",
           "label": "School or group",
           "name": "organisation",
-          "required": true
+          "required": true,
+          "autocomplete": "organization"
         },
         {
           "id": "f_name",
           "type": "text",
           "label": "Contact name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
           "type": "phone",
           "label": "Phone",
           "name": "phone",
-          "required": false
+          "required": false,
+          "autocomplete": "tel"
         },
         {
           "id": "f_dates",
@@ -856,21 +861,24 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
           "type": "phone",
           "label": "Phone",
           "name": "phone",
-          "required": false
+          "required": false,
+          "autocomplete": "tel"
         },
         {
           "id": "f_date",
@@ -957,21 +965,24 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
           "type": "phone",
           "label": "Phone",
           "name": "phone",
-          "required": false
+          "required": false,
+          "autocomplete": "tel"
         },
         {
           "id": "f_avail",

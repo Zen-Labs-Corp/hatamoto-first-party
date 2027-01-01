@@ -1,11 +1,12 @@
 {
   "name": "agency",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.35",
   "title": "Agency",
   "description": "Case studies, services, a project brief with a discovery call, and careers, for a marketing, design or development agency.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "kit.theme-settings"
   ],
@@ -658,7 +659,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 12
+          "position": 12,
+          "autocomplete": "name"
         },
         {
           "id": "company",
@@ -666,7 +668,8 @@
           "label": "Company",
           "name": "company",
           "required": true,
-          "position": 13
+          "position": 13,
+          "autocomplete": "organization"
         },
         {
           "id": "email",
@@ -675,7 +678,8 @@
           "name": "email",
           "required": true,
           "block_free_email": true,
-          "position": 14
+          "position": 14,
+          "autocomplete": "email"
         },
         {
           "id": "source",
@@ -754,7 +758,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -762,7 +767,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 2
+          "position": 2,
+          "autocomplete": "email"
         },
         {
           "id": "portfolio_url",
@@ -771,7 +777,8 @@
           "name": "portfolio_url",
           "placeholder": "https://",
           "required": false,
-          "position": 3
+          "position": 3,
+          "autocomplete": "url"
         },
         {
           "id": "cv",
@@ -854,7 +861,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -862,7 +870,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "message",
@@ -904,7 +913,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "email"
         },
         {
           "id": "consent",

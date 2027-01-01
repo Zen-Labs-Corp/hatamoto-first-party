@@ -14,6 +14,8 @@ Plugin details: [client-gallery](../../plugins/client-gallery/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type **Work** (`project`), addressed as `/work/<slug>`. Each story has a category

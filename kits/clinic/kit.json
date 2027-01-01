@@ -1,11 +1,12 @@
 {
   "name": "clinic",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Private clinic",
   "description": "Online booking with video appointments, encrypted pre-visit health forms, and treatment, condition and practitioner pages for a private clinic.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms"
   ],
   "plugins": [
@@ -329,7 +330,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
@@ -337,7 +339,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
@@ -345,7 +348,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 2
+          "position": 2,
+          "autocomplete": "tel"
         },
         {
           "id": "f_message",

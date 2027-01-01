@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Form fields that hold a name, email address or organisation now carry an explicit autofill token, so browsers and password managers fill them. The kit now requires Hatamoto v1.5.12 or later (`forms.autocomplete`), which it already needed for `kit.plugin-settings`. No page, content type or menu changes.
+
 ## 0.1.2
 
 Needs Hatamoto 1.5.12 or newer (`kit.plugin-settings`). The kit sets the Class booking terms page path to `/house-rules`, so that README step is gone. A value you changed by hand is kept.

@@ -11,6 +11,8 @@ details: [event-tickets](../../plugins/event-tickets/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - The seven plugins, from the registry, and the `omotenashi` theme, made the active theme.

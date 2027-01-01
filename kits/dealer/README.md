@@ -9,6 +9,8 @@ requests, finance with a representative example, part exchange and stock alerts.
 [share-buttons](../../plugins/share-buttons/README.md),
 [appointments](../../plugins/appointments/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type Used cars (`listing`), addressed as `/used-cars/<slug>`.

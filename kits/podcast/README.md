@@ -9,6 +9,8 @@ feed for supporters. It installs three plugins and the `kazahana` theme, adds tw
 [payment-links](../../plugins/payment-links/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Plugins: `members` (`>=0.3.0 <1.0.0`; sign-in, supporter plans, newsletter, the podcast feed and

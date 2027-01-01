@@ -40,7 +40,7 @@ trap 'rm -rf "$t"' EXIT
 mkdir -p "$t"
 jq -n --slurpfile s "$s" --slurpfile f "$f" '{name: "dealer-contract-check", version: "0.0.0", kit: 1, sdk: "^0.33",
   title: "Dealer contract check", description: "Throwaway kit for the dealer contract check.",
-  requires: ["kit.forms"], schemas: $s, forms: $f[0]}' >"$t/kit.json"
+  requires: ["forms.autocomplete", "kit.forms"], schemas: $s, forms: $f[0]}' >"$t/kit.json"
 out=$(scripts/check-kit.sh "$t" 2>&1 || true)
 if grep -Eq '^ok +schema shape' <<<"$out"; then ok A2 "schema shape (scripts/check-kit.sh step 3)"; else bad A2 "$(grep -A3 'schema shape' <<<"$out" || echo "$out")"; fi
 if grep -Eq '^ok +kit check' <<<"$out"; then ok A3 "kit check, forms (scripts/check-kit.sh step 2)"; else bad A3 "$(grep -A3 'kit check' <<<"$out" || echo "$out")"; fi
@@ -140,15 +140,15 @@ p=$(jq -r '.pages[] | select(.slug == ("contact", "home")) | .slug as $s
     elif ($b[0] | test("[0-9]{1,2}[:.][0-9]{2}|[0-9] ?(am|pm)\\b"; "i")) then "\($s): hours block holds a clock time" else empty end' "$k")
 [ -z "$p" ] && ok A11 "hours and visiting block on contact and home, no clock times" || bad A11 "$p"
 
-# A12: version 0.1.3, requires are core feature names, only core's top-level keys, the v1.5.10 requirement is stated
+# A12: version 0.1.4, requires are core feature names, only core's top-level keys, the v1.5.10 requirement is stated
 p=""
-jq -e '.version == "0.1.3"' "$k" >/dev/null || p="kit.json version is not 0.1.3"
+jq -e '.version == "0.1.4"' "$k" >/dev/null || p="kit.json version is not 0.1.4"
 jq -e '(.requires | type == "array") and all(.requires[]; type == "string")' "$k" >/dev/null || p="$p"$'\n'"requires is not an array of strings"
 x=$(jq -r 'keys[] | select(. as $key | ["name","version","kit","sdk","title","description","requires","plugins","themes","theme_settings","schemas","forms","pages","menus","switches"] | index($key) | not)' "$k")
 [ -z "$x" ] || p="$p"$'\n'"unknown top-level keys: $x"
 grep -qF 'Needs Hatamoto v1.5.10 or later' "$d/README.md" || p="$p"$'\n'"README lacks \"Needs Hatamoto v1.5.10 or later\""
-awk '/^## 0\.1\.3/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.10' || p="$p"$'\n'"CHANGELOG has no 0.1.3 entry naming v1.5.10"
-[ -z "$p" ] && ok A12 "version 0.1.3, requires, top-level keys, v1.5.10 stated" || bad A12 "${p#$'\n'}"
+awk '/^## 0\.1\.4/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.12' || p="$p"$'\n'"CHANGELOG has no 0.1.4 entry naming v1.5.12"
+[ -z "$p" ] && ok A12 "version 0.1.4, requires, top-level keys, v1.5.10 stated" || bad A12 "${p#$'\n'}"
 
 # A13: every plugin and theme range accepts later additive minors (>=X.Y.Z <1.0.0), so a new registry minor never refuses the kit
 p=$(jq -r '(.plugins[], .themes[]) | select(.range | test("^>=[0-9]+\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$") | not) | "\(.name): range \(.range) is not >=X.Y.Z <1.0.0"' "$k")

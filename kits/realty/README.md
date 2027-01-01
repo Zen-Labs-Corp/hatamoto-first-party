@@ -11,6 +11,8 @@ a Hatamoto with the `kit.forms` and `plugin.page-sections` features (`sdk ^0.32`
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content types Properties (`listing`), addressed as `/property/<slug>` and all listed at `/properties`, Agents (`agent`), addressed as

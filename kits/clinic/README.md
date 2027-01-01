@@ -12,6 +12,8 @@ Plugin details: [service-booking](../../plugins/service-booking/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [popups](../../plugins/popups/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type **Treatments** (`service`), addressed as `/treatments/<slug>`, with the list at

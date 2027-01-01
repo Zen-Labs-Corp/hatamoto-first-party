@@ -50,7 +50,7 @@ p=$(jq -r '
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end),
   (if .themes == [{"name":"ikigai","range":">=0.4.0 <1.0.0","activate":true}] then empty else "theme" end),
   (if .sdk == "^0.36" then empty else "sdk must be ^0.36" end),
-  (if .requires == ["kit.forms"] then empty else "requires must be [kit.forms]" end),
+  (if .requires == ["forms.autocomplete","kit.forms"] then empty else "requires must be [forms.autocomplete, kit.forms]" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if (keys - ["name","version","kit","sdk","title","description","requires","plugins","themes","schemas","forms","pages","menus","switches"]) == [] then empty else "unexpected top-level key" end)' "$kj")
 while read -r name range; do

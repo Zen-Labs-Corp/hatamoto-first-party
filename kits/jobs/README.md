@@ -9,6 +9,8 @@ content types, three forms, 16 pages and a header and a footer menu. It needs a 
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content types Job (`listing`, addressed as `/jobs/<slug>`) and Company (`/companies/<slug>`). Their

@@ -1,11 +1,12 @@
 {
   "name": "jobs",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Jobs",
   "description": "Turns this site into a niche job board: job pages, search, applications with CV, paid posting packages and job alerts.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "plugin.page-sections"
   ],
@@ -353,7 +354,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -361,7 +363,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -369,7 +372,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 2
+          "position": 2,
+          "autocomplete": "tel"
         },
         {
           "id": "cv",
@@ -392,7 +396,8 @@
           "label": "Profile link",
           "name": "profile_url",
           "required": false,
-          "position": 4
+          "position": 4,
+          "autocomplete": "url"
         },
         {
           "id": "note",
@@ -523,7 +528,8 @@
           "label": "Your email",
           "name": "email",
           "required": false,
-          "position": 4
+          "position": 4,
+          "autocomplete": "email"
         }
       ]
     },
@@ -545,7 +551,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -553,7 +560,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "message",
