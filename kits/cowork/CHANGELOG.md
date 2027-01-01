@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Needs Hatamoto 1.5.12 or newer (`kit.plugin-settings`). The kit sets the Class booking terms page path to `/house-rules`, so that README step is gone. A value you changed by hand is kept.
+
 ## 0.1.1
 
 - Update `kasumi` to 0.2.5 (the range is `>=0.2.4`): the Locations page lists every location (it showed only the first),

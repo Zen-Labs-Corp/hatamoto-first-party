@@ -1,6 +1,6 @@
 {
   "name": "venue",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Wedding and event venue",
@@ -8,12 +8,14 @@
   "requires": [
     "kit.forms",
     "forms.prefill",
-    "plugin.page-sections"
+    "plugin.page-sections",
+    "forms.autocomplete",
+    "kit.plugin-settings"
   ],
   "plugins": [
     {
       "name": "quotes",
-      "range": "^0.5.4",
+      "range": "^0.5.7",
       "grant": "all"
     },
     {
@@ -42,6 +44,13 @@
       "grant": "all"
     }
   ],
+  "plugin_settings": {
+    "quotes": {
+      "resource_type": "space",
+      "units_label": "Guests",
+      "tour_page": "/viewings"
+    }
+  },
   "themes": [
     {
       "name": "yuugen",
@@ -506,7 +515,8 @@
           "label": "Your names",
           "name": "name",
           "required": true,
-          "position": 7
+          "position": 7,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -514,7 +524,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 8
+          "position": 8,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -522,7 +533,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 9
+          "position": 9,
+          "autocomplete": "tel"
         },
         {
           "id": "heard",
@@ -597,7 +609,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -605,7 +618,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "event_type",
@@ -677,7 +691,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -685,7 +700,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "message",

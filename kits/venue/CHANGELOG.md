@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Needs Hatamoto 1.5.12 or newer (`kit.plugin-settings`, `forms.autocomplete`) and `quotes` 0.5.7 or newer. The kit sets the `quotes` settings `resource_type` (`space`), `units_label` (`Guests`) and `tour_page` (`/viewings`), so dates are on right after applying and the README no longer asks for them by hand. The name, email and phone fields of the Enquiry, Brochure and Contact forms carry autofill tokens on new sites: forms that already exist keep their fields.
+
 ## 0.1.1
 
 Viewings and Thank you use the appointments booking button instead of the embedded scheduler, so
