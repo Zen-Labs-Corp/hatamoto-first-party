@@ -28,7 +28,8 @@
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -36,7 +37,8 @@
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 2
+        "position": 2,
+        "autocomplete": "email"
       },
       {
         "id": "phone",
@@ -44,7 +46,8 @@
         "label": "Phone",
         "name": "phone",
         "required": false,
-        "position": 3
+        "position": 3,
+        "autocomplete": "tel"
       },
       {
         "id": "preferred_day",
@@ -217,7 +220,8 @@
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 4
+        "position": 4,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -225,7 +229,8 @@
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 5
+        "position": 5,
+        "autocomplete": "email"
       },
       {
         "id": "phone",
@@ -233,7 +238,8 @@
         "label": "Phone",
         "name": "phone",
         "required": false,
-        "position": 6
+        "position": 6,
+        "autocomplete": "tel"
       },
       {
         "id": "consent",
@@ -454,7 +460,8 @@
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 11
+        "position": 11,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -462,7 +469,8 @@
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 12
+        "position": 12,
+        "autocomplete": "email"
       },
       {
         "id": "phone",
@@ -470,7 +478,8 @@
         "label": "Phone",
         "name": "phone",
         "required": false,
-        "position": 13
+        "position": 13,
+        "autocomplete": "tel"
       },
       {
         "id": "consent",
@@ -501,7 +510,8 @@
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -509,7 +519,8 @@
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "email"
       },
       {
         "id": "phone",
@@ -517,7 +528,8 @@
         "label": "Phone",
         "name": "phone",
         "required": false,
-        "position": 2
+        "position": 2,
+        "autocomplete": "tel"
       },
       {
         "id": "message",

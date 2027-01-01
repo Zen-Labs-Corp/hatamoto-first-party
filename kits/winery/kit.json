@@ -1,16 +1,17 @@
 {
   "name": "winery",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Winery, brewery or distillery",
   "description": "Tastings and tours, a shop with delivery and pickup, a club that bills and ships, events and an age check at the door.",
   "requires": [
-    "site.age-confirm",
+    "forms.autocomplete",
     "kit.forms",
-    "media.private",
     "kit.page-doc",
-    "kit.theme-settings"
+    "kit.theme-settings",
+    "media.private",
+    "site.age-confirm"
   ],
   "plugins": [
     {
@@ -616,7 +617,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -624,7 +626,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -632,7 +635,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 2
+          "position": 2,
+          "autocomplete": "tel"
         },
         {
           "id": "message",
@@ -661,7 +665,8 @@
           "label": "Business name",
           "name": "business",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "organization"
         },
         {
           "id": "name",
@@ -669,7 +674,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -677,7 +683,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 2
+          "position": 2,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -685,7 +692,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 3
+          "position": 3,
+          "autocomplete": "tel"
         },
         {
           "id": "interest",

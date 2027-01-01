@@ -27,7 +27,7 @@ p=$(jq -r '
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if .sdk == "^0.36" then empty else "sdk must be ^0.36" end),
   (if .forms[0].settings | .retention_days == 365 and .no_ip == true and .store_submissions == true then empty else "private-tour settings" end),
-  (if .requires == ["kit.forms","kit.page-doc"] then empty else "requires must be [kit.forms, kit.page-doc]" end),
+  (if .requires == ["forms.autocomplete","kit.forms","kit.page-doc"] then empty else "requires must be [forms.autocomplete, kit.forms, kit.page-doc]" end),
   (if [.forms[]? | .slug] == ["private-tour"] then empty else "forms must be [private-tour]" end),
   (if [.forms[0].fields[]? | .name] == ["name","email","phone","date","group_size","message"] and [.forms[0].fields[]? | .type] == ["text","email","phone","date","number","textarea"] then empty else "private-tour fields" end),
   (if [.pages[] | select(.slug == "private-tours") | (.blocks[]?.props.body?, .page_doc.nodes[]?.c[]?.p.content.body?) // ""] | join(" ") | (contains("[form slug=\"private-tour\"]") and contains("href=\"/contact\"")) then empty else "private-tours page lacks the form or the contact link" end),

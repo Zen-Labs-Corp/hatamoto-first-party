@@ -1,11 +1,12 @@
 {
   "name": "trades",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Trades",
   "description": "Plumbers, electricians, builders and cleaners. Service and area pages, quote requests with photos, online quotes with deposits, booking and reviews.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "kit.theme-settings"
   ],
@@ -472,7 +473,8 @@
           "label": "Your name",
           "name": "name",
           "required": false,
-          "position": 6
+          "position": 6,
+          "autocomplete": "name"
         },
         {
           "id": "phone",
@@ -480,7 +482,8 @@
           "label": "Phone",
           "name": "phone",
           "required": true,
-          "position": 7
+          "position": 7,
+          "autocomplete": "tel"
         },
         {
           "id": "email",
@@ -488,7 +491,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 8
+          "position": 8,
+          "autocomplete": "email"
         },
         {
           "id": "postcode",
@@ -496,7 +500,8 @@
           "label": "Postcode of the job",
           "name": "postcode",
           "required": true,
-          "position": 9
+          "position": 9,
+          "autocomplete": "postal-code"
         },
         {
           "id": "consent",
@@ -527,7 +532,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "phone",
@@ -535,7 +541,8 @@
           "label": "Phone",
           "name": "phone",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "tel"
         },
         {
           "id": "postcode",
@@ -543,7 +550,8 @@
           "label": "Postcode",
           "name": "postcode",
           "required": true,
-          "position": 2
+          "position": 2,
+          "autocomplete": "postal-code"
         },
         {
           "id": "best_time",
@@ -595,7 +603,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -603,7 +612,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "message",

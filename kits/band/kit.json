@@ -1,11 +1,12 @@
 {
   "name": "band",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Band",
   "description": "A band or solo artist site: releases with players and listen links, tour dates with ticket status, videos, a press kit, merch links and your own mailing list.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms"
   ],
   "plugins": [
@@ -760,7 +761,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -768,7 +770,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "date",
@@ -784,7 +787,8 @@
           "label": "City",
           "name": "city",
           "required": false,
-          "position": 3
+          "position": 3,
+          "autocomplete": "off"
         },
         {
           "id": "venue",

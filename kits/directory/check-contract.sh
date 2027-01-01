@@ -46,7 +46,7 @@ if jq -e -S --slurpfile f "$f" '.forms == $f[0]' "$k" >/dev/null && [ -s "$f" ];
 p=$(jq -r '
   (if (.plugins | length) == 4 and (.themes | length) == 1 and (.schemas | length) == 3 and (.pages | length) == 20 and (.forms | length) == 4 then empty else "counts" end),
   (if .pages | map(.slug) == ["home","search","categories","areas","add-business","claim","sign-in","account","alerts","advertise","review-policy","ranking","content-rules","report","about","contact","terms","privacy","cookies","guides"] then empty else "page slugs differ from contract section 11" end),
-  (if .requires == ["kit.forms","kit.theme-settings","plugin.page-sections","plugin.suggest-edits"] then empty else "requires" end),
+  (if .requires == ["forms.autocomplete","kit.forms","kit.theme-settings","plugin.page-sections","plugin.suggest-edits"] then empty else "requires" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if .plugins | map(.name) == ["listings","form-alerts","subscriber-sync","share-buttons"] then empty else "plugin names" end),

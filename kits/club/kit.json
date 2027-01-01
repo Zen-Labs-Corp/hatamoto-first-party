@@ -1,12 +1,13 @@
 {
   "name": "club",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.36",
   "title": "Sports club",
   "description": "An amateur sports club or league: teams, fixtures, results and tables, membership with season fees and households, training sessions with booking, events and sponsors.",
   "requires": [
     "content.access",
+    "forms.autocomplete",
     "kit.forms"
   ],
   "plugins": [
@@ -480,28 +481,32 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_org",
           "type": "text",
           "label": "Organisation",
           "name": "organisation",
-          "required": false
+          "required": false,
+          "autocomplete": "organization"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
           "type": "phone",
           "label": "Phone",
           "name": "phone",
-          "required": false
+          "required": false,
+          "autocomplete": "tel"
         },
         {
           "id": "f_package",

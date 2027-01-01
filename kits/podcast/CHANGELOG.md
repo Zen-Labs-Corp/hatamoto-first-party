@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Form fields that hold a name, email address, phone number, organisation or address now carry an explicit autofill token, so browsers and password managers fill them. The kit now requires Hatamoto v1.5.12 or later (`forms.autocomplete`); an older core refuses it with a clear message. No page, content type or menu changes.
+
 ## 0.1.3
 
 Now accepts `members` 0.5 (the range is `>=0.4.2 <1.0.0`). The README names the new `client.key` tick. No page, form or menu changes.

@@ -11,6 +11,8 @@ Plugin details: [quotes](../../plugins/quotes/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [popups](../../plugins/popups/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type Services (`service`), addressed as `/services/<slug>`, with the list at `/services`.

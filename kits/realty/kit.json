@@ -1,11 +1,12 @@
 {
   "name": "realty",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Realty",
   "description": "Estate and letting agents: homes for sale and to rent with search, map, viewings, valuations, alerts and agent pages.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "plugin.page-sections"
   ],
@@ -502,7 +503,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -510,7 +512,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -518,7 +521,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 2
+          "position": 2,
+          "autocomplete": "tel"
         },
         {
           "id": "message",
@@ -612,7 +616,8 @@
           "label": "Property address",
           "name": "address",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "street-address"
         },
         {
           "id": "postcode",
@@ -620,7 +625,8 @@
           "label": "Postcode",
           "name": "postcode",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "postal-code"
         },
         {
           "id": "property_type",
@@ -726,7 +732,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 6
+          "position": 6,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -734,7 +741,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 7
+          "position": 7,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -742,7 +750,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 8
+          "position": 8,
+          "autocomplete": "tel"
         }
       ],
       "settings": {
@@ -765,7 +774,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -773,7 +783,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -781,7 +792,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 2
+          "position": 2,
+          "autocomplete": "tel"
         },
         {
           "id": "message",

@@ -10,6 +10,8 @@ a Hatamoto release later than 1.5.10 (an older Hatamoto refuses the kit). Plugin
 [form-alerts](../../plugins/form-alerts/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type **Tours** (`tour`), addressed as `/tours/<slug>`, with its list at `/tours`, and

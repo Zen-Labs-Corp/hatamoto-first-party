@@ -1,13 +1,14 @@
 {
   "kit": 1,
   "name": "parish",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "Place of worship",
   "description": "Service times, sermons and a podcast, events, groups and giving for a church, mosque, synagogue or temple.",
   "sdk": "^0.36",
   "requires": [
-    "kit.forms",
+    "forms.autocomplete",
     "forms.prefill",
+    "kit.forms",
     "kit.theme-settings"
   ],
   "plugins": [
@@ -366,14 +367,16 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_service",
@@ -432,14 +435,16 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_message",
@@ -518,21 +523,24 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
           "type": "phone",
           "label": "Phone (optional)",
           "name": "phone",
-          "required": false
+          "required": false,
+          "autocomplete": "tel"
         },
         {
           "id": "f_message",
@@ -571,7 +579,8 @@
           "type": "text",
           "label": "First name (optional)",
           "name": "first_name",
-          "required": false
+          "required": false,
+          "autocomplete": "given-name"
         },
         {
           "id": "f_request",
@@ -613,14 +622,16 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_message",
@@ -656,14 +667,16 @@
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_name",
           "type": "text",
           "label": "First name (optional)",
           "name": "first_name",
-          "required": false
+          "required": false,
+          "autocomplete": "given-name"
         },
         {
           "id": "f_consent",

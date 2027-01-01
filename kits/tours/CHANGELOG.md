@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+Form fields that hold a name, email address, phone number, organisation or address now carry an explicit autofill token, so browsers and password managers fill them. The kit now requires Hatamoto v1.5.12 or later (`forms.autocomplete`); an older core refuses it with a clear message. No page, content type or menu changes.
+
 ## 0.1.6
 
 Now installs `event-tickets` `^0.8`, the versions the registry lists today; the old range refused the kit on a fresh install. No page, form or menu changes.

@@ -15,6 +15,8 @@ details: [table-booking](../../plugins/table-booking/README.md), [cart](../../pl
 [reviews](../../plugins/reviews/README.md), [form-alerts](../../plugins/form-alerts/README.md),
 [popups](../../plugins/popups/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 Selling alcohol needs your own licences and permits, and in many places excise registration and an
 adult signature on delivery. The kit sets none of that up. The licences and permits, the excise
 rules and the adult-signature rule for your country or state are yours to meet.

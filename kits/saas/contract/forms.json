@@ -9,7 +9,8 @@
         "label": "Work email",
         "name": "email",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "email"
       },
       {
         "id": "role",
@@ -78,7 +79,8 @@
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -86,7 +88,8 @@
         "label": "Work email",
         "name": "email",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "email"
       },
       {
         "id": "company",
@@ -94,7 +97,8 @@
         "label": "Company",
         "name": "company",
         "required": true,
-        "position": 2
+        "position": 2,
+        "autocomplete": "organization"
       },
       {
         "id": "team_size",
@@ -186,7 +190,8 @@
         "label": "Name",
         "name": "name",
         "required": true,
-        "position": 0
+        "position": 0,
+        "autocomplete": "name"
       },
       {
         "id": "email",
@@ -194,7 +199,8 @@
         "label": "Email",
         "name": "email",
         "required": true,
-        "position": 1
+        "position": 1,
+        "autocomplete": "email"
       },
       {
         "id": "topic",

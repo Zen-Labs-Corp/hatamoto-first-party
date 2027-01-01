@@ -53,7 +53,7 @@ trap 'rm -rf "$t"' EXIT
 mkdir -p "$t"
 jq -n --slurpfile l "$ls" --slurpfile c "$cs" --slurpfile f "$f" '{name: "jobs-contract-check", version: "0.0.0", kit: 1, sdk: "^0.33",
   title: "Jobs contract check", description: "Throwaway kit for the jobs contract check.",
-  requires: ["kit.forms"], schemas: [$l[0], $c[0]], forms: $f[0]}' >"$t/kit.json"
+  requires: ["forms.autocomplete", "kit.forms"], schemas: [$l[0], $c[0]], forms: $f[0]}' >"$t/kit.json"
 out=$(scripts/check-kit.sh "$t" 2>&1 || true)
 if grep -Eq '^ok +schema shape' <<<"$out"; then ok A2 "schema shape (scripts/check-kit.sh step 3)"; else bad A2 "$(grep -A3 'schema shape' <<<"$out" || echo "$out")"; fi
 if grep -Eq '^ok +kit check' <<<"$out"; then ok A3 "kit check, forms (scripts/check-kit.sh step 2)"; else bad A3 "$(grep -A3 'kit check' <<<"$out" || echo "$out")"; fi
@@ -149,7 +149,7 @@ if jq -e --slurpfile fm "$f" '.forms == $fm[0]' "$kj" >/dev/null; then ok K2 "ki
 p=$(jq -r '
   (if (.plugins | length) == 4 and (.themes | length) == 1 and (.schemas | length) == 2 and (.pages | length) == 16 and (.forms | length) == 3 then empty else "counts" end),
   (if .pages | map(.slug) == ["home","jobs","remote-jobs","companies","post-a-job","post-done","employers","pricing","job-alerts","about","contact","report","posting-terms","candidate-privacy","privacy","cookies"] then empty else "page slugs differ from the brief" end),
-  (if .requires == ["kit.forms","plugin.page-sections"] then empty else "requires" end),
+  (if .requires == ["forms.autocomplete","kit.forms","plugin.page-sections"] then empty else "requires" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if .plugins | map(.name) == ["listings","form-alerts","subscriber-sync","share-buttons"] then empty else "plugin names" end),

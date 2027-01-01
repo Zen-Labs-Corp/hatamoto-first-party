@@ -1,11 +1,12 @@
 {
   "name": "charity",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Small charity",
   "description": "Donations through Stripe, campaigns with goals, volunteer roles and impact reports for a small charity.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms"
   ],
   "plugins": [
@@ -315,21 +316,24 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_phone",
           "type": "phone",
           "label": "Phone",
           "name": "phone",
-          "required": false
+          "required": false,
+          "autocomplete": "tel"
         },
         {
           "id": "f_role",
@@ -403,14 +407,16 @@
           "type": "text",
           "label": "Your name",
           "name": "name",
-          "required": true
+          "required": true,
+          "autocomplete": "name"
         },
         {
           "id": "f_email",
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_message",
@@ -445,14 +451,16 @@
           "type": "email",
           "label": "Email",
           "name": "email",
-          "required": true
+          "required": true,
+          "autocomplete": "email"
         },
         {
           "id": "f_name",
           "type": "text",
           "label": "Name (optional)",
           "name": "name",
-          "required": false
+          "required": false,
+          "autocomplete": "name"
         },
         {
           "id": "f_consent",

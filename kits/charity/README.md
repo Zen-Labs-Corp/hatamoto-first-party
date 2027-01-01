@@ -8,6 +8,8 @@ menu. It needs a Hatamoto with the `kit.forms` feature (`sdk ^0.33`). Plugin det
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md), [popups](../../plugins/popups/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content types Causes (`cause`), addressed as `/causes/<slug>`, Campaigns (`campaign`), as

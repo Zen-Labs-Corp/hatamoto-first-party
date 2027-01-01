@@ -1,11 +1,12 @@
 {
   "name": "firm",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "kit": 1,
   "sdk": "^0.35",
   "title": "Law and accounting firm",
   "description": "Practice areas, people, insights and a consultation intake that books straight into your calendar, for a law, accounting or advisory firm.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "kit.theme-settings"
   ],
@@ -240,7 +241,8 @@
           "label": "Your name",
           "name": "name",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -248,7 +250,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 2
+          "position": 2,
+          "autocomplete": "email"
         },
         {
           "id": "phone",
@@ -256,7 +259,8 @@
           "label": "Phone",
           "name": "phone",
           "required": false,
-          "position": 3
+          "position": 3,
+          "autocomplete": "tel"
         },
         {
           "id": "channel",
@@ -514,7 +518,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "email"
         },
         {
           "id": "consent",
@@ -789,7 +794,9 @@
             "heading": "Find us",
             "email": "[hello@example.com]",
             "phone": "[+00 0000 000000]",
-            "address": {"street": "[Office address]"}
+            "address": {
+              "street": "[Office address]"
+            }
           }
         },
         {

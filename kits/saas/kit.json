@@ -1,11 +1,12 @@
 {
   "name": "saas",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "kit": 1,
   "sdk": "^0.35",
   "title": "SaaS product",
   "description": "A product site for a software company: feature pages, pricing with a monthly and yearly switch, a changelog with a feed, a waitlist and demo booking.",
   "requires": [
+    "forms.autocomplete",
     "kit.forms",
     "schema.feed"
   ],
@@ -273,7 +274,8 @@
           "label": "Work email",
           "name": "email",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "email"
         },
         {
           "id": "role",
@@ -342,7 +344,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -350,7 +353,8 @@
           "label": "Work email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "company",
@@ -358,7 +362,8 @@
           "label": "Company",
           "name": "company",
           "required": true,
-          "position": 2
+          "position": 2,
+          "autocomplete": "organization"
         },
         {
           "id": "team_size",
@@ -450,7 +455,8 @@
           "label": "Name",
           "name": "name",
           "required": true,
-          "position": 0
+          "position": 0,
+          "autocomplete": "name"
         },
         {
           "id": "email",
@@ -458,7 +464,8 @@
           "label": "Email",
           "name": "email",
           "required": true,
-          "position": 1
+          "position": 1,
+          "autocomplete": "email"
         },
         {
           "id": "topic",

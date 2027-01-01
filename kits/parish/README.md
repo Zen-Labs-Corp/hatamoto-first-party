@@ -11,6 +11,8 @@ Plugin details: [donations](../../plugins/donations/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md), [popups](../../plugins/popups/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content types Sermons (`sermon`), addressed as `/sermons/<slug>`, Sermon series (`sermon-series`), as

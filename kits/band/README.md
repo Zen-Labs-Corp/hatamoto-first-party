@@ -14,6 +14,8 @@ Plugin details: [event-calendar](../../plugins/event-calendar/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
 [popups](../../plugins/popups/README.md).
 
+Needs Hatamoto v1.5.12 or later: the form fields carry autofill tokens, which core refuses below that (`forms.autocomplete`).
+
 ## What it creates
 
 - Content type Releases (`release`), addressed as `/music/<slug>`: cover, album, EP or single,
